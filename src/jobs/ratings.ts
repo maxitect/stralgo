@@ -12,7 +12,7 @@ const BATCH_SIZE = 10_000;
  */
 export async function ratings(source: () => Promise<Readable> = fetchRatings) {
   const gzipped = await source();
-  const counts = await getDb().transaction(async (tx) => {
+  const loading = getDb().transaction(async (tx) => {
     await tx.execute(sql`
       create temporary table ratings_load on commit drop as
       select imdb_id, average_rating, vote_count from ${imdbRatings} with no data
@@ -62,6 +62,8 @@ export async function ratings(source: () => Promise<Readable> = fetchRatings) {
     `);
     return { read, ...rows[0]! };
   });
+  // A failure before the first read leaves the file open, and Node ends the process when it collects an open handle
+  const counts = await loading.finally(() => gzipped.destroy());
 
   const { read, inserted, updated } = counts;
   const unchanged = read - inserted - updated;

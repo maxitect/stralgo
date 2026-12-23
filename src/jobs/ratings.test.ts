@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { asc, desc, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getDb } from '../db/index.js';
 import { withJobRun } from '../db/job-run.js';
 import { imdbRatings, jobRunCounts, jobRuns } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
@@ -92,6 +93,23 @@ describe('ratings', () => {
       outcome: 'succeeded',
       counters: { ratings_inserted: 1, ratings_updated: FIXTURE_ROWS - 1 },
     });
+  });
+
+  it('keeps none of the batches read before a bad row', async () => {
+    await run();
+    const before = await held();
+    // More rows than one batch holds, so that the first is loaded when the last row fails
+    const rows = Array.from({ length: 10_001 }, (_, i) => `tt${99200000 + i}\t5.5\t10`);
+    const tsv = ['tconst\taverageRating\tnumVotes', ...rows, 'tt99300000\t5.5\tmany'];
+    await expect(run(() => Promise.resolve(Readable.from([gzipSync(tsv.join('\n'))])))).rejects.toThrow('numVotes');
+    expect(await held()).toEqual(before);
+  });
+
+  it('closes the dataset when the database fails before it is read', async () => {
+    const source = await fixture()();
+    vi.spyOn(getDb(), 'transaction').mockRejectedValueOnce(new Error('no connection'));
+    await expect(ratings(() => Promise.resolve(source))).rejects.toThrow('no connection');
+    expect(source.destroyed).toBe(true);
   });
 
   it('records a failed download', async () => {

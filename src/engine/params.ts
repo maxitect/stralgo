@@ -21,6 +21,18 @@ export const params = {
   // SPEC §6.8, Because You Watched
   because_window_days: 60,
   because_rotation_size: 3,
+  // SPEC §6.6: the positions of a served row that are logged as impressions
+  impression_depth: 20,
+  // SPEC §6.6, decay and cooldown
+  decay_max: 0.25,
+  decay_rate: 0.85,
+  cooldown_after_days: 10,
+  cooldown_days: 45,
+  // SPEC §6.6, exploration: the positions of the top that are filled from a lower band of ranks
+  explore_slots: 2,
+  explore_top_n: 20,
+  explore_rank_min: 50,
+  explore_rank_max: 300,
   // SPEC §6.1
   film_home_window_days: 120,
   quality_floor: 6,

@@ -389,12 +389,12 @@ with `shared_bonus = 0.15`. The minimum keeps a title one viewer would dislike o
 
 Writing impressions is the one exception to "jobs write, the addon reads": a failure to write is logged and never fails the request.
 
-The catalog route logs an **impression** for each title in the first `impression_depth = 20` positions of a served row, at most once per title per row per day.
+The catalog route logs an **impression** for each title in the first `impression_depth = 20` positions of a served row, at most once per title per row per day. Only a request without `skip` is logged, under the calendar day in the configured timezone (section 10.8), and the response does not wait for the write.
 
 - **Opened** means the title appears in the library with any play after its first impression. Opened titles leave the rows through eligibility.
 - **Decay.** `decay(c) = decay_max × (1 − decay_rate ^ d)`, where `d` is the number of distinct days the title was shown and not opened, `decay_max = 0.25` and `decay_rate = 0.85`.
-- **Cooldown.** After `cooldown_after_days = 10` shown days, the title is ineligible for `cooldown_days = 45`, and `d` resets to half.
-- **Exploration.** `explore_slots = 2` positions in each row's top 20 are filled from candidates ranked 50 to 300, chosen with a generator seeded by the date and the row id. The same day always yields the same row.
+- **Cooldown.** After `cooldown_after_days = 10` shown days, the title is ineligible for `cooldown_days = 45`, and `d` resets to half. The cooldown starts the day after the last of those days. It is computed from the impressions each time, never stored, and the state on a date follows from the days before it alone, so a day's own impressions do not change that day's rows. Curator picks are not exempt.
+- **Exploration.** `explore_slots = 2` positions in each row's top 20 are filled from candidates ranked 50 to 300, chosen with a generator seeded by the date and the row id. The same day always yields the same row. The top and the band are `explore_top_n = 20`, `explore_rank_min = 50` and `explore_rank_max = 300`.
 
 Watchlist titles are capped at `watchlist_cap = 2` per row. They are things the viewers already know about.
 
@@ -615,7 +615,7 @@ Relational tables in third normal form, under the rules of `.claude/rules/databa
 
 Engagement, profiles and scores are computed, never stored, apart from the score breakdown written with each `recommendation_items` row for the admin Rows page.
 
-Beyond foreign keys and checks, triggers guard these rules: `library_snapshots`, `taste_dossiers`, `curator_runs`, `curator_picks` and `curator_pick_sources` reject `UPDATE` and `DELETE`, and an audience without a viewer is rejected at commit. A curator run is therefore inserted once, when it has ended, and its counts are not stored: they are those of its picks.
+Beyond foreign keys and checks, triggers guard these rules: `library_snapshots`, `impressions`, `taste_dossiers`, `curator_runs`, `curator_picks` and `curator_pick_sources` reject `UPDATE` and `DELETE`, and an audience without a viewer is rejected at commit. A curator run is therefore inserted once, when it has ended, and its counts are not stored: they are those of its picks.
 
 **Denormalised copies**, each with its reason and its guard:
 

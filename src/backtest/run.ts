@@ -72,6 +72,7 @@ function eligibilityContext(data: Data, viewerId: number, visible: ProfileInputs
     seenElsewhere: visible.titles.filter((title) => title.seen.length),
     opinions: visible.titles.flatMap(({ titleId, opinions = [] }) => opinions.map((one) => ({ ...one, titleId }))),
     curatorPicks: new Set(),
+    cooling: new Set(),
     poolMeans: data.means,
   };
 }

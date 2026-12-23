@@ -22,6 +22,8 @@ export type Context = {
   seenElsewhere: readonly Mark[];
   opinions: readonly Pick<typeof titleOpinions.$inferSelect, 'titleId' | 'viewerId' | 'opinion'>[];
   curatorPicks: ReadonlySet<string>;
+  /** The titles in cooldown on the date, by `rotationState`. */
+  cooling: ReadonlySet<string>;
   /** The mean rating of each type, for the types that have rated titles. */
   poolMeans: Partial<Record<Title['type'], number>>;
 };
@@ -54,6 +56,7 @@ const rules = {
     weightedRating(rating.averageRating, rating.voteCount, poolMeans[type]!, type) < params.quality_floor,
   min_votes: ({ imdbId, rating }, { curatorPicks }) =>
     !curatorPicks.has(imdbId) && (rating?.voteCount ?? 0) < params.min_votes,
+  cooldown: ({ imdbId }, { cooling }) => cooling.has(imdbId),
 } satisfies Record<string, Rule>;
 
 export type RuleName = keyof typeof rules;

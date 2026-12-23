@@ -5,7 +5,7 @@ type: feat
 milestone: M2
 epic: E4
 depends_on: [T010]
-serial: [schedule]
+serial: []
 migrations: false
 own_db: false
 requires_human: false

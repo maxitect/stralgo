@@ -5,7 +5,7 @@ type: feat
 milestone: M4
 epic: E7
 depends_on: [T007, T034]
-serial: [host, schedule, deploy-docs]
+serial: [host]
 migrations: false
 own_db: false
 requires_human: true

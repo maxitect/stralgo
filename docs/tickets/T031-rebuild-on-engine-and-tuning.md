@@ -5,7 +5,7 @@ type: feat
 milestone: M3
 epic: E6
 depends_on: [T023, T028, T029, T030]
-serial: [params, host, schedule]
+serial: [host]
 migrations: false
 own_db: false
 requires_human: true

@@ -5,7 +5,7 @@ type: chore
 milestone: M5
 epic: E8
 depends_on: [T036, T037, T038]
-serial: [params, host]
+serial: [host]
 migrations: false
 own_db: false
 requires_human: true

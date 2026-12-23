@@ -5,7 +5,7 @@ type: feat
 milestone: M5
 epic: E9
 depends_on: [T013]
-serial: [host, schedule, deploy-docs]
+serial: [host]
 migrations: false
 own_db: false
 requires_human: true
@@ -27,22 +27,21 @@ The database is an instance's only state (`SPEC §10.6`). Its labels, snapshots 
 - `deploy/compose.yaml`: the backup directory mounted into `scheduler`, with a default that works on any Docker host. A household moves it with `deploy/local/compose.override.yaml`.
 - The `pg_dump` client in the image, matching the server's major version.
 - `SPEC §10.4` gains the `backup` row with its schedule.
-- One restore drill on the production host: load the newest dump into a scratch database, `stralgo_restore_drill`, in the `db` container. Compare row counts with production for `titles`, `title_embeddings`, `library_snapshots`, `title_audiences`, `impressions` and `taste_dossiers`. Check the `vector` extension and run one nearest-neighbour query. Drop the scratch database.
+- One restore drill on the production host: load the newest dump into a scratch database, `stralgo_restore_drill`, in the `db` container. Compare row counts with production for every table that exists at the time. Check the `vector` extension, and run one nearest-neighbour query if `title_embeddings` exists. Drop the scratch database.
 - A runbook in `deploy/README.md`, generic, with exact commands for: update (`deploy/update.sh`); restart; rotate `ADDON_TOKEN` and reinstall the addon on the account; refresh `STREMIO_AUTH_KEY` (the procedure T003 recorded); restore from a weekly dump.
 - `.private/infra/` records what is specific to the production host: where the backup directory sits, the dump size, the drill's date and duration, and how the dump relates to the host's own backups.
 
 **Out**
 
-- Host-level and off-site backups: each household's own concern. Job monitors (T039). Application code beyond the job: none is expected.
+- Host-level and off-site backups: each household's own concern. Job monitors. Application code beyond the job: none is expected.
 
 ## Notes
 
-- Choose a Sunday slot after the curator chain normally ends (T035 recorded its duration).
+- Choose a Sunday slot after the curator chain (06:30, `SPEC §10.4`) normally ends. The trial runs took about a minute each (D7).
 - A dump holds the watch history. It stays in the mounted directory and is never committed. The runbook tells a household to treat the directory as private.
 - The directory is a fixed path inside the container, overridable by a variable so the local test can use a scratch folder.
 - Check free disk on the production host before the drill. The scratch restore doubles the database's footprint for a few minutes.
 - The `db` container is sized at 1 GB (`SPEC §10.6`). Restore with a single job.
-- If T039 has merged, `backup` gets its own `MONITOR_URL_BACKUP` here, in the same pattern. Otherwise list that as a follow-up in the report.
 - The token rotation is written down and not rehearsed: rehearsing it breaks the install on every device.
 - After a rotation the old URL returns `404` (`SPEC §8.1`). The new manifest URL contains the token and is never pasted into a chat, a log or a document.
 - The runbook names no host, path or tool of the maintainer's. Placeholders such as `<your-host>` stand in.
@@ -52,7 +51,6 @@ The database is an instance's only state (`SPEC §10.6`). Its labels, snapshots 
 
 1. Approve the deploy and the commands the orchestrator states: the first manual backup and the drill.
 2. Read the runbook. For the token rotation and the Stremio key refresh, confirm you could carry out each step with what you have, and report any unclear step.
-3. If T039 is done, create a push monitor for the backup in your own tool and add its URL to the instance's `.env` on the production host.
 
 ## Acceptance criteria
 
@@ -61,7 +59,7 @@ The database is an instance's only state (`SPEC §10.6`). Its labels, snapshots 
 - [ ] **AC2**: The job is scheduled weekly, keeps 8 dumps and never prunes after a bad dump.
   - _Verify (unit):_ the schedule test lists `backup` once a week in the configured timezone. _Verify (cli):_ against the local database, with the backup directory overridden to a scratch folder holding 9 dummy dumps, the job leaves 8 files and the oldest is gone. With an unreachable database it exits non-zero and all files remain.
 - [ ] **AC3**: The drill restored production faithfully and cleaned up.
-  - _Verify (host):_ the six row counts are equal between the production and scratch databases; `select extname from pg_extension where extname = 'vector'` returns one row in scratch; the nearest-neighbour query returns rows, reported as a count; afterwards `psql -l` does not list `stralgo_restore_drill`.
+  - _Verify (host):_ the row counts of every table are equal between the production and scratch databases; `select extname from pg_extension where extname = 'vector'` returns one row in scratch; the nearest-neighbour query, if embeddings exist, returns rows, reported as a count; afterwards `psql -l` does not list `stralgo_restore_drill`.
 - [ ] **AC4**: The runbook is complete, generic and usable.
   - _Verify (code):_ `deploy/README.md` has the five procedures, each with its commands, and no hostname, address or home-directory path. `.private/infra/` holds the drill's date and duration. _Verify (human):_ the user confirms step 2 with no open question.
 - [ ] **AC5**: No dump and no secret is tracked.

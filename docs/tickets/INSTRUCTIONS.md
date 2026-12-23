@@ -22,7 +22,7 @@ Do not restate those documents in reports, pull requests or code comments. Follo
    - Tickets that deploy carry the `host` serial tag, so two never deploy at once.
    - Record every change to the host in the server docs, never in a committed file.
 4. **Verification only you can do.** The `stremio` and `host` methods (section 2.3) are yours. Run them when the implementer hands back, and give the reviewer the evidence.
-5. **Shared documents.** Tickets edit `docs/SPEC.md` in their own branch (decision records in §11, new parameter names). Two branches may both touch it; when a merge reports a conflict, send it to the reviewer to rebase. Shared code files have serial tags instead: `params`, `schedule`, `deploy-docs`.
+5. **Shared documents.** Tickets edit `docs/SPEC.md` in their own branch (decision records in §11, new parameter names). The same goes for shared code files: `src/engine/params.ts`, `src/schedule.ts` and `deploy/README.md` carry no serial tag, so that tickets can run in parallel. Expect conflicts there: when a merge reports one, send it to the reviewer to rebase, keeping what each side added. Only `host` and migrations stay serial.
 6. **After T001 merges**, delete the `ORCH_PREFLIGHT_GATES=0` line from `orchestrate.env`.
 7. **Escalate** to the user, rather than guess, when a ticket is `BLOCKED`, contradicts `SPEC.md`, or needs a decision that isn't in the docs.
 

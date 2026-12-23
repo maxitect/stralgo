@@ -5,7 +5,7 @@ type: feat
 milestone: M2
 epic: E5
 depends_on: [T018, T021]
-serial: [params]
+serial: []
 migrations: false
 own_db: false
 requires_human: false

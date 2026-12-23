@@ -5,7 +5,7 @@ type: docs
 milestone: M5
 epic: E9
 depends_on: [T040, T041]
-serial: [deploy-docs]
+serial: []
 migrations: false
 own_db: false
 requires_human: true

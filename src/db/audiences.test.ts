@@ -92,6 +92,20 @@ describe('writes', () => {
   });
 });
 
+describe('a wider transaction', () => {
+  it('takes a manual audience with it when it rolls back', async () => {
+    await writeManualAudience(title, [alexId]);
+    const before = await stored();
+    await expect(
+      db.transaction(async (tx) => {
+        await writeManualAudience(title, [samId], tx);
+        throw new Error('later step failed');
+      }),
+    ).rejects.toThrow('later step failed');
+    expect(await stored()).toEqual(before);
+  });
+});
+
 describe('reads', () => {
   it('returns the set of viewers and their source', async () => {
     await writeManualAudience(title, [samId, alexId]);

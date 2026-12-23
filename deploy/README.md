@@ -112,8 +112,6 @@ stralgo.example.com {
 }
 ```
 
-Then add `https://stralgo.example.com/<token>/manifest.json` in Stremio, under Addons.
-
 ## Installing the addon
 
 Do this once `https://<host>/health` answers `200` and the first jobs have finished. The address of the addon is:
@@ -128,15 +126,16 @@ In Stremio, signed in to the account whose auth key is in `deploy/.env`:
 
 1. Open **Addons** and choose **Add addon**.
 2. Paste the address into the **Paste addon URL** field and choose **Add**.
-3. Choose **Install**.
+3. If the account has several Stremio profiles, each keeps its own addons. From the main profile, tick **Apply this change to all profiles**, or repeat these steps in each profile that should show the rows.
+4. Choose **Install**.
 
-An addon belongs to the account, so installing, removing or reordering one affects every device signed in to it. Restart or refresh Stremio on a device to see the change.
+Addons are saved to the account, so installing, removing or reordering one affects every device signed in to it. Restart or refresh Stremio on a device to see the change.
 
 The home board follows the order of the account's addons, so expect a newly installed row below the others. Some clients also keep their own saved row order and put a new row last, whatever the addon order. Signing out and back in on that client fixes it.
 
 ### After changing the token
 
-Put a new value from `openssl rand -hex 32` in `ADDON_TOKEN` in `deploy/.env`, then run `docker compose -f deploy/compose.yaml up -d` (with the override file too, if you have one). The old address stops working at once. In Stremio, uninstall the old addon, then install the new address.
+Put a new value from `openssl rand -hex 32` in `ADDON_TOKEN` in `deploy/.env`, then run `docker compose -f deploy/compose.yaml up -d` (with the override file too, if you have one). The old address stops working at once. In Stremio, uninstall the old addon, then install the new address, in every profile that had it. The row goes below the others again.
 
 ## Settings for your machine
 

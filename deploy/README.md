@@ -7,7 +7,30 @@ One Docker Compose project: `app` (the addon), `scheduler` (the daily jobs) and 
 - A machine that stays on, with `git`, `curl`, `openssl`, Docker Engine 25 or later and the Compose plugin 2.24 or later. About 5 GB of free disk and 2 GB of free memory.
 - A hostname with HTTPS in front of the machine, because Stremio clients require it.
 - A TMDB API key: create a free account at themoviedb.org, then Settings > API. Take the API key, not the read access token.
-- The auth key of your Stremio account. Sign in at web.stremio.com, open the browser console and run `JSON.parse(localStorage.getItem('profile')).auth.key`. It gives full access to the account: keep it as you would a password.
+- An auth key for your Stremio account, from a session that only stralgo uses (below). It gives full access to the account: keep it as you would a password.
+
+### Getting a Stremio auth key
+
+A key ends when the sign-in session it came from ends. **Do not copy the key of the browser or app you use every day:** signing out there kills the key, and the `sync` job then fails with `Session does not exist`. Give stralgo a session of its own.
+
+With a Stremio email and password, paste this whole block into a terminal. The password is typed at a hidden prompt, so it stays out of the shell history:
+
+```sh
+(
+  printf 'Stremio email: '; IFS= read -r email
+  printf 'Stremio password (hidden): '; trap 'stty echo' EXIT; stty -echo
+  IFS= read -r password; stty echo; echo
+  json() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+  reply=$(printf '{"type":"Login","email":"%s","password":"%s"}' "$(json "$email")" "$(json "$password")" |
+    curl -sS -H 'content-type: application/json' --data-binary @- https://api.strem.io/api/login)
+  case $reply in
+    *'"authKey":"'*) key=${reply#*'"authKey":"'}; echo "Auth key: ${key%%\"*}" ;;
+    *) echo "Sign-in failed: $reply" ;;
+  esac
+)
+```
+
+An account made with Facebook or Google has no password to use here. Sign in at web.stremio.com in a private window, open the browser console, run `JSON.parse(localStorage.getItem('profile')).auth.key`, copy the key, and close the window **without signing out**. This way is untested.
 
 Run every command below from the repository root. If Docker needs root on your machine, prefix the `docker` commands with `sudo`.
 
@@ -46,7 +69,7 @@ Run the block once, before the first start: the database keeps the password it w
 
 | Name | Value |
 |---|---|
-| `STREMIO_AUTH_KEY` | Uncomment, and paste the auth key |
+| `STREMIO_AUTH_KEY` | Uncomment, and paste the auth key ([from a session of its own](#getting-a-stremio-auth-key)) |
 | `TMDB_API_KEY` | Uncomment, and paste the TMDB key |
 
 `DATABASE_URL`, `PORT`, `CONFIG_PATH` and `POSTGRES_PORT` are for development: the compose file sets what the containers need.
@@ -134,9 +157,7 @@ Addons are saved to the account, so installing, removing or reordering one affec
 
 The home board follows the order of the account's addons, so expect a newly installed row below the others. Some clients also keep their own saved row order and put a new row last, whatever the addon order. Signing out and back in on that client fixes it.
 
-### After changing the token
-
-Put a new value from `openssl rand -hex 32` in `ADDON_TOKEN` in `deploy/.env`, then run `docker compose -f deploy/compose.yaml up -d` (with the override file too, if you have one). The old address stops working at once. In Stremio, uninstall the old addon, then install the new address, in every profile that had it. The row goes below the others again.
+To change the token later, see [Rotate the addon token](#rotate-the-addon-token).
 
 ## Settings for your machine
 
@@ -175,6 +196,7 @@ Times are in the `timezone` of `config.json`.
 | Daily 05:30 | `sync`, then `enrich`, then `expand tmdb_related` |
 | Daily 06:15 | `rebuild` |
 | Sunday 06:00 | `expand tmdb_discover tmdb_trending people` |
+| Sunday 07:00 | `backup` |
 
 A failed job stops the jobs after it and is logged; the scheduler carries on. When the scheduler starts, it runs whatever was missed while it was stopped. A failed job is not repeated until its next time.
 
@@ -212,10 +234,127 @@ docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 
 Then, in every profile that has the addon, uninstall it and install the address again (see "Installing the addon"). In the web client, **Upgrade** in the addon's details does the same and keeps the addon's place in the list. The web client can reuse a manifest it read in the last 75 minutes, so if **Upgrade** is missing or the old rows come back, wait and try again.
 
+## Runbook
+
+The commands below leave out the override file. If you have one, name both files, as [above](#settings-for-your-machine).
+
+### Update
+
+```sh
+./deploy/update.sh
+```
+
+See [Updating](#updating).
+
+### Restart
+
+```sh
+docker compose -f deploy/compose.yaml restart
+curl -i http://127.0.0.1:8080/health
+```
+
+`restart` does not read `deploy/.env` or a changed compose file again. After editing either, run `docker compose -f deploy/compose.yaml up -d`. If you removed the published port, check `https://<host>/health` instead.
+
+### Rotate the addon token
+
+Do this if the address of the addon may have leaked. The old address stops working at once, and the rows are gone from every device until the addon is installed again.
+
+```sh
+sed -i.bak "s/^ADDON_TOKEN=.*/ADDON_TOKEN=$(openssl rand -hex 32)/" deploy/.env && rm deploy/.env.bak
+docker compose -f deploy/compose.yaml up -d
+grep ADDON_TOKEN= deploy/.env
+```
+
+In Stremio, uninstall the old addon, then install the new address as in [Installing the addon](#installing-the-addon), in every profile that had it. The rows go below the others again. The address holds the token: do not paste it into a chat, a log or a document.
+
+### Refresh the Stremio auth key
+
+Do this when `sync` fails: `/health` lists it as `failed`, and its log says `Session does not exist` or another error from Stremio. The addon keeps serving the last recommendations meanwhile.
+
+1. Get a new key, [from a session of its own](#getting-a-stremio-auth-key).
+2. Put it in `STREMIO_AUTH_KEY` in `deploy/.env`, with an editor.
+3. Apply it, and run the jobs that were missed:
+
+```sh
+docker compose -f deploy/compose.yaml up -d
+docker compose -f deploy/compose.yaml run --rm scheduler job sync
+docker compose -f deploy/compose.yaml run --rm scheduler job enrich
+docker compose -f deploy/compose.yaml run --rm scheduler job expand
+docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
+```
+
+### Restore a weekly dump
+
+This replaces the database with a dump. It works on the running instance and on a new machine. On a new machine, first set up `config.json` and `deploy/.env`, copy the dump into `deploy/backups/`, and run `docker compose -f deploy/compose.yaml build` and `docker compose -f deploy/compose.yaml up -d db`.
+
+1. Pick a dump, and put its name in `DUMP`:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm --no-deps --user root scheduler ls -l /backups
+DUMP=stralgo-<date>.sql.gz
+```
+
+2. Check the file, and load it into a new database beside the live one. Stop here if either command fails: the live database is untouched.
+
+```sh
+docker compose -f deploy/compose.yaml run --rm --no-deps -T --user root scheduler gunzip -t /backups/$DUMP &&
+docker compose -f deploy/compose.yaml exec -T db createdb -U stralgo stralgo_restore &&
+docker compose -f deploy/compose.yaml run --rm --no-deps -T --user root scheduler gunzip -c /backups/$DUMP |
+  docker compose -f deploy/compose.yaml exec -T db psql -U stralgo -d stralgo_restore -v ON_ERROR_STOP=1 --single-transaction -q >/dev/null
+```
+
+To try again after a failure, first remove what was loaded with `docker compose -f deploy/compose.yaml exec -T db dropdb -U stralgo --if-exists stralgo_restore`.
+
+3. Swap the databases and start again. The old one is kept as `stralgo_before_restore`:
+
+```sh
+docker compose -f deploy/compose.yaml stop app scheduler
+docker compose -f deploy/compose.yaml exec -T db psql -U stralgo -d postgres -v ON_ERROR_STOP=1 \
+  -c 'alter database stralgo rename to stralgo_before_restore' -c 'alter database stralgo_restore rename to stralgo'
+docker compose -f deploy/compose.yaml up -d
+curl -i http://127.0.0.1:8080/health
+```
+
+4. Once the rows look right, delete the old database. This cannot be undone:
+
+```sh
+docker compose -f deploy/compose.yaml exec -T db dropdb -U stralgo stralgo_before_restore
+```
+
+If Docker needs root, run `sudo -v` first, so that a command with two `sudo docker` halves asks for the password once.
+
+## Backups
+
+Every Sunday the `backup` job writes `stralgo-<date>.sql.gz` to `deploy/backups/` and keeps the 8 newest. The database is the only state of an instance, and a dump holds all of it, the watch history included: **treat the directory as private**. The files can be read by their owner alone (mode 600), which is the user inside the container.
+
+To run one now:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm scheduler job backup
+```
+
+To copy a dump off the machine, take it out of the container:
+
+```sh
+(umask 077; docker compose -f deploy/compose.yaml run --rm --no-deps -T --user root scheduler cat /backups/stralgo-<date>.sql.gz > stralgo-<date>.sql.gz)
+```
+
+The dumps sit on the same disk as the database, so keep a copy elsewhere. To write them to another directory, mount it on both services that use it, in `deploy/local/compose.override.yaml`, with an absolute path:
+
+```yaml
+services:
+  backup-init:
+    volumes: ['/path/to/backups:/backups']
+  scheduler:
+    volumes: ['/path/to/backups:/backups']
+```
+
+At each start `backup-init` gives that directory to the container's user, so it needs no setting up by hand. Use a directory that holds nothing else.
+
 ## Monitoring
 
 Point an HTTP monitor at `https://stralgo.example.com/health` with a timeout above 10 seconds. `200` means the app and the database answer. It does not report failed jobs in its status: each job's last outcome is in the `jobs` list of the body.
 
 ## When the instance is down
 
-Its rows are missing from Stremio, and everything else in Stremio works. All state is in the database, in the `postgres-data` volume. `docker compose -f deploy/compose.yaml down` keeps it; adding `-v` deletes it.
+Its rows are missing from Stremio, and everything else in Stremio works. All state is in the database, in the `postgres-data` volume. `docker compose -f deploy/compose.yaml down` keeps it; adding `-v` deletes it. The [weekly dumps](#backups) are what survives that.

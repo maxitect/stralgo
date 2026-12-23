@@ -167,7 +167,13 @@ The catalogue grows from six sources. Each title records every source that produ
 | `people` | Other work by the directors and creators of the best-engaged titles | Weekly |
 | `curator` | Curator picks | Weekly |
 
-A new title is stored with its IMDb id and the full details of section 4.1 in one write, so it is never half there. An entry with no IMDb id is skipped and counted. A title already held gains a `title_sources` row for the source and is not fetched again. A failed request does not stop the other titles, but the job ends as failed, and a later run stores what is missing.
+A new title is stored with its IMDb id and the full details of section 4.1 in one write, so it is never half there. An entry with no IMDb id is skipped and counted. A title already held gains a `title_sources` row for the source and is not fetched again.
+
+When a request gets no usable answer, `expand` asks once more after `RETRY_DELAY_MS = 1000`, unless TMDB refused it with a 4xx status. A title or list that fails again is logged and left for a later run, and the job still succeeds, so one bad answer does not stop the jobs chained after it. The job fails, keeping what it stored, in three cases:
+
+- TMDB rejects the key: at once.
+- `OUTAGE_FAILURES = 50` titles and lists fail in a row: at once.
+- More than one title or list fails, and they are over `MAX_FAILED_SHARE = 0.1` of those tried: at the end.
 
 What `expand` reads, and how deep:
 

@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadConfig } from '../config.js';
@@ -33,6 +34,9 @@ const TRENDING_PAGES = 5;
 const TOP_RATED_MIN_VOTES = 200;
 const RECENT_DAYS = 365;
 const BEST_ENGAGED_TITLES = 50;
+const RETRY_DELAY_MS = 1000;
+const OUTAGE_FAILURES = 50;
+const MAX_FAILED_SHARE = 0.1;
 
 const tmdb = {
   discoverMovies,
@@ -106,7 +110,7 @@ async function selectPeople() {
   return people;
 }
 
-/** Grows the catalogue from the named sources of SPEC §4.2. A failed request fails the job once the rest is done. */
+/** Grows the catalogue from the named sources of SPEC §4.2. A failed title or list is left for a later run. */
 export async function expand(wanted: Source[] = parseSources([]), client: typeof tmdb = tmdb, now = new Date()) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the expand job needs it to read titles');
@@ -116,7 +120,18 @@ export async function expand(wanted: Source[] = parseSources([]), client: typeof
   const wait = throttle(REQUEST_INTERVAL_MS);
   const limit =
     <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
-    async (...args: A) => (await wait(), call(...args));
+    async (...args: A) => {
+      await wait();
+      try {
+        return await call(...args);
+      } catch (error) {
+        // TMDB would refuse the same request again
+        if (/HTTP 4\d\d$/.test(errorMessage(error))) throw error;
+        await sleep(RETRY_DELAY_MS);
+        await wait();
+        return call(...args);
+      }
+    };
   const api: typeof tmdb = {
     discoverMovies: limit(client.discoverMovies),
     discoverSeries: limit(client.discoverSeries),
@@ -192,18 +207,24 @@ export async function expand(wanted: Source[] = parseSources([]), client: typeof
     return { imdbId, outcome: added ? ('added' as const) : ('known' as const) };
   }
 
+  // Per source, what became of each TMDB entry it found: `failed` until one attempt succeeds
   const tallies = new Map(
-    wanted.map((source) => [source, { seen: new Set<string>(), added: 0, known: 0, skipped: 0 }]),
+    wanted.map((source) => [source, new Map<string, 'added' | 'known' | 'skipped' | 'failed'>()]),
   );
   const failures: unknown[] = [];
-  let rejectedKey: unknown;
+  let attempts = 0;
+  let failedInARow = 0;
+  let fatal: unknown;
   const attempt = async (label: string, work: () => Promise<void>) => {
-    // No request can succeed with a rejected key, so the job fails at once
-    if (rejectedKey) throw rejectedKey;
+    if (fatal) throw fatal;
+    attempts += 1;
     try {
       await work();
+      failedInARow = 0;
     } catch (error) {
-      if (isHttpStatus(error, 401)) rejectedKey = error;
+      failedInARow += 1;
+      // Nothing more can succeed with a rejected key or during an outage, so the job fails at once
+      if (isHttpStatus(error, 401) || failedInARow >= OUTAGE_FAILURES) fatal ??= error;
       failures.push(error);
       console.warn(`expand: ${label} failed: ${errorMessage(error)}`);
     }
@@ -216,18 +237,17 @@ export async function expand(wanted: Source[] = parseSources([]), client: typeof
     await Promise.all(
       candidates.map((candidate) => {
         const key = pair(candidate.type, candidate.tmdbId);
-        const first = !tally.seen.has(key);
-        tally.seen.add(key);
+        if (!tally.has(key)) tally.set(key, 'failed');
         return attempt(key, async () => {
           const { imdbId, outcome } = await ensure(candidate);
-          if (first) tally[outcome] += 1;
+          if (tally.get(key) === 'failed') tally.set(key, outcome);
           if (!imdbId || imdbId === seedTitleId) return;
           await getDb().insert(titleSources).values({ titleId: imdbId, source, seedTitleId }).onConflictDoNothing();
           held.push(imdbId);
         });
       }),
     );
-    if (rejectedKey) throw rejectedKey;
+    if (fatal) throw fatal;
     return held;
   }
 
@@ -341,18 +361,24 @@ export async function expand(wanted: Source[] = parseSources([]), client: typeof
   };
 
   for (const source of wanted) await run[source]();
-  if (rejectedKey) throw rejectedKey;
+  if (fatal) throw fatal;
 
   const total = { rowsRead: 0, rowsWritten: 0, rowsSkipped: 0 };
-  for (const [source, { seen, added, known, skipped }] of tallies) {
+  for (const [source, tally] of tallies) {
+    const counts = { added: 0, known: 0, skipped: 0, failed: 0 };
+    for (const outcome of tally.values()) counts[outcome] += 1;
     console.log(
-      `expand ${source}: ${seen.size} found, ${added} added, ${known} already known, ${skipped} skipped, ` +
-        `${seen.size - added - known - skipped} failed`,
+      `expand ${source}: ${tally.size} found, ${counts.added} added, ${counts.known} already known, ` +
+        `${counts.skipped} skipped, ${counts.failed} failed`,
     );
-    total.rowsRead += seen.size;
-    total.rowsWritten += added;
-    total.rowsSkipped += skipped;
+    total.rowsRead += tally.size;
+    total.rowsWritten += counts.added;
+    total.rowsSkipped += counts.skipped;
   }
-  if (failures.length) throw new Error(`${failures.length} requests failed, first: ${errorMessage(failures[0])}`);
+  if (failures.length) {
+    const summary = `${failures.length} of ${attempts} titles and lists failed, first: ${errorMessage(failures[0])}`;
+    if (failures.length > 1 && failures.length > attempts * MAX_FAILED_SHARE) throw new Error(summary);
+    console.warn(`expand: ${summary}`);
+  }
   return total;
 }

@@ -179,10 +179,20 @@ describe('expand tmdb_related', () => {
     await expect(related(client)).resolves.toMatchObject({ rowsWritten: 7 });
   });
 
-  it('leaves a seed unexpanded when its request fails, and expands the rest', async () => {
+  it('asks again once after a failed request', async () => {
+    const client = fakeClient();
+    client.fetchSeriesRecommendations.mockRejectedValueOnce(new Error('TMDB /tv/101/recommendations returned HTTP 500'));
+    await expect(related(client)).resolves.toMatchObject({ rowsWritten: 2 });
+    expect(client.fetchSeriesRecommendations).toHaveBeenCalledTimes(2);
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it('succeeds with a warning when one seed keeps failing, and reads it on the next run', async () => {
     const client = fakeClient();
     client.fetchSeriesRecommendations.mockRejectedValue(new Error('TMDB /tv/101/recommendations returned HTTP 500'));
-    await expect(related(client)).rejects.toThrow('1 requests failed');
+    await expect(related(client)).resolves.toMatchObject({ rowsWritten: 1 });
+    expect(client.fetchSeriesRecommendations).toHaveBeenCalledTimes(2);
+    expect(console.warn).toHaveBeenLastCalledWith(expect.stringMatching(/^expand: 1 of \d+ titles and lists failed/));
     expect((await contents()).related).toHaveLength(2);
     await expect(related()).resolves.toMatchObject({ rowsRead: 1, rowsWritten: 1 });
   });
@@ -196,7 +206,7 @@ describe('expand tmdb_related', () => {
     });
     const seedLinks = async () => (await contents()).related.filter((row) => row.seedTitleId === FILM);
 
-    await expect(related(client)).rejects.toThrow('HTTP 500');
+    await related(client);
     expect(await seedLinks()).toEqual([]);
     expect((await contents()).titles.find((title) => title.imdbId === FILM)?.expandedAt).toBeNull();
 
@@ -272,7 +282,7 @@ describe('expand with all sources', () => {
       return { ...recordedFilm, id, title: `Film ${id}` };
     });
     await expect(withJobRun('expand tmdb_discover', () => expand(['tmdb_discover'], client))).rejects.toThrow(
-      'requests failed',
+      'titles and lists failed',
     );
     expect(await db.select().from(jobRuns)).toMatchObject([{ outcome: 'failed' }]);
     const stored = (await contents()).titles.filter((title) => title.imdbId.startsWith('tt81'));
@@ -283,6 +293,25 @@ describe('expand with all sources', () => {
     healthy.discoverMovies.mockResolvedValue(films(1, 2, 3, 4));
     await expect(expand(['tmdb_discover'], healthy)).resolves.toMatchObject({ rowsWritten: 2 });
     expect(healthy.fetchMovie).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops at once during an outage', async () => {
+    const client = fakeClient();
+    client.discoverMovies.mockImplementation(async (_region, _filters, page) => {
+      if (page > 1) throw new Error('TMDB /discover/movie returned HTTP 429');
+      return { ...films(1), total_pages: 500 };
+    });
+    await expect(expand(['tmdb_discover'], client)).rejects.toThrow('HTTP 429');
+    expect(client.discoverMovies).toHaveBeenCalledTimes(51);
+    expect(client.discoverSeries).not.toHaveBeenCalled();
+    expect((await contents()).titles.some((title) => title.tmdbId === 1 && title.enrichedAt)).toBe(true);
+  });
+
+  it('counts a title that fails in one list and is stored from the next', async () => {
+    const client = fakeClient();
+    client.discoverMovies.mockResolvedValue(films(1));
+    client.fetchExternalIds.mockRejectedValueOnce(new Error('TMDB /movie/1/external_ids returned HTTP 429'));
+    await expect(expand(['tmdb_discover'], client)).resolves.toEqual({ rowsRead: 1, rowsWritten: 1, rowsSkipped: 0 });
   });
 
   it.each(['FR', 'GB'])('asks every discover list for the configured region, %s', async (region) => {

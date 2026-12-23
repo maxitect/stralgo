@@ -8,6 +8,7 @@ const db = useTestDb();
 
 const alex = { slug: 'alex', name: 'Alex' };
 const sam = { slug: 'sam', name: 'Sam' };
+const kit = { slug: 'kit', name: 'Kit' };
 const title = 'tt9900001';
 const stored = () =>
   db
@@ -57,10 +58,21 @@ describe('writes', () => {
     expect(await stored()).toEqual(before);
   });
 
-  it('keeps the old audience when a viewer does not exist', async () => {
+  it('rejects an unknown or deactivated viewer and changes nothing', async () => {
+    await ensureViewers({ viewers: [alex, kit] });
     await writeProposedAudience(title, [alexId], 'guess');
     const before = await stored();
-    await expect(writeManualAudience(title, [alexId, 999])).rejects.toThrow();
+    for (const viewerIds of [[samId], [alexId, samId], [alexId, 999]]) {
+      await expect(writeManualAudience(title, viewerIds)).rejects.toThrow('active viewers only');
+      await expect(writeProposedAudience(title, viewerIds, 'auto', 1)).rejects.toThrow('active viewers only');
+    }
+    expect(await stored()).toEqual(before);
+  });
+
+  it('keeps the old audience when the insert fails', async () => {
+    await writeProposedAudience(title, [alexId], 'guess');
+    const before = await stored();
+    await expect(writeProposedAudience(title, [samId], 'auto', 'high' as never)).rejects.toThrow('insert into');
     expect(await stored()).toEqual(before);
   });
 
@@ -85,11 +97,19 @@ describe('reads', () => {
   });
 
   it('leaves out a deactivated viewer', async () => {
-    const kit = { slug: 'kit', name: 'Kit' };
     await ensureViewers({ viewers: [alex, sam, kit] });
     await writeManualAudience(title, [alexId, samId]);
     await ensureViewers({ viewers: [alex, kit] });
     expect(await audience()).toEqual({ viewerIds: [alexId], source: 'manual' });
+  });
+
+  it('has no entry while every viewer in the audience is deactivated', async () => {
+    await writeManualAudience(title, [samId]);
+    await ensureViewers({ viewers: [alex, kit] });
+    expect(await audience()).toBeUndefined();
+    await writeProposedAudience(title, [alexId], 'auto', 1);
+    await ensureViewers({ viewers: [alex, sam] });
+    expect(await audience()).toEqual({ viewerIds: [samId], source: 'manual' });
   });
 
   it('gives a lone viewer every title, without reading or writing the table', async () => {

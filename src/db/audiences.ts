@@ -34,7 +34,9 @@ export async function readAudiences(titleIds: string[]): Promise<Map<string, { v
 
 async function replaceAudience(titleId: string, viewerIds: number[], source: Source, confidence: number | null) {
   if (!viewerIds.length) throw new Error('An audience needs at least one viewer');
-  if ((await activeViewerIds()).length === 1) return;
+  const active = await activeViewerIds();
+  if (active.length === 1) return;
+  if (!viewerIds.every((id) => active.includes(id))) throw new Error('An audience holds active viewers only');
 
   await getDb().transaction(async (tx) => {
     // Concurrent writes to one title take turns, so a manual audience cannot land between the check and the delete

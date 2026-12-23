@@ -52,6 +52,13 @@ describe('splitHistory', () => {
     expect(visibleIds).not.toContain('sam');
   });
 
+  it('never hides a title whose audience is only a guess', () => {
+    const guess = { ...audience(1), source: 'guess' as const };
+    const history = add(inputs(20, 2, [1]), entry(film('guessed', 25), { audience: guess }));
+
+    expect([...split(history).hidden].sort()).toEqual(ids(6, 20));
+  });
+
   it('never hides a title the viewer marked as seen before, and keeps it in the profile', () => {
     let history = change(inputs(20), 'f20', { seen: [mark(1)] });
     history = change(history, 'f02', { seen: [mark(1)] });

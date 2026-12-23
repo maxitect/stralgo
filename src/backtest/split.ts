@@ -37,7 +37,8 @@ export function splitHistory(inputs: ProfileInputs, viewer: Pick<typeof viewers.
     const given = answer(title, viewer.id);
     return !!given && TURNED_DOWN.has(given.opinion);
   };
-  const theirs = (title: Title) => inputs.viewers.length === 1 || title.audience?.viewerIds.includes(viewer.id);
+  const theirs = ({ audience }: Title) =>
+    inputs.viewers.length === 1 || (audience?.source !== 'guess' && audience?.viewerIds.includes(viewer.id));
 
   const finished = inputs.titles
     .flatMap((title) => {

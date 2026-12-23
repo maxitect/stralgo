@@ -32,6 +32,9 @@ export const film = (titleId: string, watchedOn: number, state: Partial<Item> = 
 export const audience = (...viewerIds: number[]) => ({ viewerIds, source: 'manual' as const });
 export const mark = (viewerId: number) => ({ viewerId, createdAt: day(30) });
 
+type Opinion = NonNullable<Title['opinions']>[number];
+export const answer = (viewerId: number, opinion: Opinion['opinion']): Opinion => ({ viewerId, opinion, updatedAt: day(30) });
+
 export const entry = (item: Item, extra: Partial<Title> = {}): Title => ({
   titleId: item.titleId,
   item,

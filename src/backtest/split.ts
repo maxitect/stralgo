@@ -7,6 +7,8 @@ export const HIDDEN_COUNT = 15;
 
 const FINISHED = new Set<ReturnType<typeof engagement>['kind']>(['watched', 'rewatched', 'completed', 'committed']);
 
+const TURNED_DOWN = new Set<NonNullable<ReturnType<typeof answer>>['opinion']>(['disliked', 'not_interested']);
+
 type Title = ProfileInputs['titles'][number];
 
 const lastTouched = (item: Pick<NonNullable<Title['item']>, 'lastWatched' | 'mtime'>) => item.lastWatched ?? item.mtime;
@@ -31,13 +33,17 @@ function before(title: Title, cutoff: Date, told: boolean): Title[] {
  */
 export function splitHistory(inputs: ProfileInputs, viewer: Pick<typeof viewers.$inferSelect, 'id'>) {
   const own = (title: Title) => title.seen.some((mark) => mark.viewerId === viewer.id);
+  const turnedDown = (title: Title) => {
+    const given = answer(title, viewer.id);
+    return !!given && TURNED_DOWN.has(given.opinion);
+  };
   const theirs = (title: Title) => inputs.viewers.length === 1 || title.audience?.viewerIds.includes(viewer.id);
 
   const finished = inputs.titles
     .flatMap((title) => {
       const { titleId, item, snapshots, episodes } = title;
       const lastWatched = item?.lastWatched;
-      if (!item || !lastWatched || own(title) || !theirs(title)) return [];
+      if (!item || !lastWatched || own(title) || turnedDown(title) || !theirs(title)) return [];
       const { kind } = engagement(item, snapshots, episodes, lastWatched);
       return FINISHED.has(kind) ? [{ titleId, lastWatched }] : [];
     })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
 import { splitHistory } from './split.js';
-import { audience, day, entry, film, filmId, inputs, mark } from './test-history.js';
+import { answer, audience, day, entry, film, filmId, inputs, mark } from './test-history.js';
 
 const alex = { id: 1 };
 const ids = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => filmId(from + index));
@@ -67,6 +67,22 @@ describe('splitHistory', () => {
     expect(f20).toMatchObject({ item: undefined, snapshots: [], episodes: [] });
     const profile = buildProfile(alex, visible, cutoff);
     expect(profile.exemplars.map((exemplar) => exemplar.titleId).sort()).toEqual(visibleIds);
+  });
+
+  it('never hides a title the viewer turned down, and keeps it as an anti-exemplar', () => {
+    let history = change(inputs(20), 'f20', { opinions: [answer(1, 'disliked')] });
+    history = change(history, 'f19', { opinions: [answer(1, 'not_interested')] });
+    // Neither the other viewer's answer nor a good one keeps a title from being hidden
+    history = change(history, 'f18', { opinions: [answer(2, 'disliked')] });
+    history = change(history, 'f17', { opinions: [answer(1, 'favourite')] });
+
+    const { hidden, cutoff, visible, visibleIds } = split(history);
+
+    expect([...hidden].sort()).toEqual(ids(4, 18));
+    expect(visibleIds).toEqual([...ids(1, 3), 'f19', 'f20']);
+    // Watched after the cutoff, so only the answer stays
+    expect(visible.titles.find((title) => title.titleId === 'f20')).toMatchObject({ item: undefined, snapshots: [] });
+    expect(buildProfile(alex, visible, cutoff).antiExemplars.map(({ titleId }) => titleId)).toEqual(['f20', 'f19']);
   });
 
   it('leaves no snapshot from the cutoff on, and no trace of a hidden title', () => {

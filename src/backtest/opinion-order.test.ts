@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { RankerInput } from './baselines.js';
 import { holdOut, isHeldOut, MIN_PAIRS, orderedPairs, pairOrder } from './opinion-order.js';
 import { backtest, type Data, rankers } from './run.js';
-import { day, inputs } from './test-history.js';
+import { answer, day, inputs } from './test-history.js';
 
 type Opinion = NonNullable<Data['inputs']['titles'][number]['opinions']>[number];
 
 const [alex, sam] = [1, 2];
-const said = (opinion: Opinion['opinion'], viewerId = alex): Opinion => ({ viewerId, opinion, updatedAt: day(30) });
+const said = (opinion: Opinion['opinion'], viewerId = alex) => answer(viewerId, opinion);
 const date = day(31);
 
 /** Ids the measure holds out, and ids it keeps */
@@ -49,7 +49,7 @@ const shown = ({ visible, profile, links }: RankerInput) => JSON.stringify([visi
 
 describe('a hidden title', () => {
   // f20 is the latest, so it is hidden. f01 is before the cutoff
-  const answers = { f20: [said('disliked'), said('liked', sam)], f01: [said('liked')] };
+  const answers = { f20: [said('liked'), said('disliked', sam)], f01: [said('liked')] };
 
   it('reaches no ranker through its answers, whoever gave them', () => {
     const seen: RankerInput[] = [];

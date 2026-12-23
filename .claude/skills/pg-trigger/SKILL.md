@@ -25,6 +25,8 @@ pnpm db:generate --custom --name=<concern>
 
 - One concern per migration, after the migration that creates its tables.
 - Separate statements with `--> statement-breakpoint`.
+- A move that must read what the generated migration drops takes three files: a custom one that checks and stashes into `TEMPORARY ... ON COMMIT DROP` tables, the generated one, then a custom one that reloads. The migrator applies all pending files in one transaction, so the three succeed or fail together. See `0006` to `0008`.
+- Generating a table and dropping another at once makes drizzle-kit ask whether it is a rename, which needs a terminal.
 
 ## 2. Function
 

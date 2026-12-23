@@ -15,12 +15,16 @@ export default defineConfig(
         {
           patterns: [
             {
-              regex: '^(\\.\\./)+(db|sources|jobs|addon|admin)(/|$)',
+              regex: '^(\\./)*\\.\\./(.*/)?(db|sources|jobs|addon|admin)(/|$)',
               message: 'src/engine/ is pure: no database, source, job, addon or admin imports.',
             },
             { regex: '^@?hono(/|$)', message: 'src/engine/ is pure: no Hono imports.' },
           ],
         },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'ImportExpression', message: 'src/engine/ is pure: no dynamic imports.' },
       ],
     },
   },

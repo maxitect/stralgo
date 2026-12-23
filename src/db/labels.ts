@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { readAudiences, writeManualAudience } from './audiences.js';
 import { getDb } from './index.js';
 import { externalWatches, libraryItems, librarySnapshots, seriesEpisodes, titles, viewers } from './schema/index.js';
@@ -8,22 +8,33 @@ export const activeViewers = () =>
 
 /**
  * Sets a title's manual audience and replaces its watches outside Stremio with one per viewer of that audience
- * in `seenBy`, in one transaction (SPEC §8.3).
+ * in `seenBy`, in one transaction (SPEC §8.3). A mark made on the Dismiss page stays; one saved here becomes
+ * the Label page's.
  */
 export async function writeLabel(titleId: string, viewerIds: number[], seenBy: number[], db: Pick<ReturnType<typeof getDb>, 'select' | 'transaction'> = getDb()) {
   await db.transaction(async (tx) => {
     await writeManualAudience(titleId, viewerIds, tx);
-    await tx.delete(externalWatches).where(eq(externalWatches.titleId, titleId));
-    if (seenBy.length) await tx.insert(externalWatches).values(seenBy.map((viewerId) => ({ titleId, viewerId })));
+    await tx.delete(externalWatches).where(and(eq(externalWatches.titleId, titleId), eq(externalWatches.fromDismiss, false)));
+    if (seenBy.length) {
+      await tx
+        .insert(externalWatches)
+        .values(seenBy.map((viewerId) => ({ titleId, viewerId })))
+        .onConflictDoUpdate({ target: [externalWatches.titleId, externalWatches.viewerId], set: { fromDismiss: false } });
+    }
   });
 }
 
 const groupByTitle = <Row extends { titleId: string }>(rows: Row[]) => Map.groupBy(rows, (row) => row.titleId);
 
-/** The manual audience of each title that has one, with who saw it outside Stremio. */
+/** The manual audience of each title that has one, with who the Label page says saw it outside Stremio. */
 export async function readLabels(titleIds: string[]) {
   const audiences = await readAudiences(titleIds);
-  const seen = groupByTitle(await getDb().select().from(externalWatches).where(inArray(externalWatches.titleId, titleIds)));
+  const seen = groupByTitle(
+    await getDb()
+      .select()
+      .from(externalWatches)
+      .where(and(inArray(externalWatches.titleId, titleIds), eq(externalWatches.fromDismiss, false))),
+  );
   return new Map(
     [...audiences]
       .filter(([, audience]) => audience.source === 'manual')

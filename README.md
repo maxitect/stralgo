@@ -15,10 +15,12 @@ _A screenshot of the rows will go here._
 | Daily sync of the Stremio library, TMDB details, IMDb ratings, catalogue growth, title embeddings, weekly database backup | Built |
 | Catalog addon with a film row and a series row: _For Us_ with two or more viewers, _For You_ with one | Built |
 | The ranking behind those rows | A placeholder: what TMDB recommends for the titles you have watched. It does not use viewers, ratings or embeddings |
-| Admin pages: label who watched what, and rate titles | Built. The ratings are stored and nothing ranks with them yet |
+| Admin pages: label who watched what, rate titles, and read and correct each viewer's taste dossier | Built. The viewer profiles and the backtest read the ratings; the rows do not yet |
 | Backtest against three baselines | Built |
 | The engine that replaces the placeholder: taste match, scores, eligibility, diversity, freshness | Partly built, not yet driving the rows |
-| A row per viewer, _Because You Watched_, the weekly AI curator and _This Week's Picks_ | Not built |
+| The weekly AI curator: the dossiers and the brief it reads | Built |
+| The curator's research run, its picks and _This Week's Picks_ | Not built |
+| A row per viewer and _Because You Watched_ | Not built |
 | Automatic audience for new titles, dismissing a title, stats, monitor pings | Not built |
 
 ## Requirements

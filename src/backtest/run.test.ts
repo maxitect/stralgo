@@ -62,6 +62,32 @@ describe('backtest', () => {
     expect(input!.profile.exemplars.map((exemplar) => exemplar.titleId).sort()).toEqual(before);
     expect(input!.links.map((link) => link.seedTitleId)).toEqual(['f01', 'f02', 'f01']);
     expect([...input!.pool].filter((titleId) => before.includes(titleId))).toEqual([]);
+    expect([...input!.library.keys()]).toEqual(before);
+  });
+
+  /** The order the engine ranker gives, every vector being the same, so that taste cannot tell candidates apart. */
+  const engineOrder = (made: ReturnType<typeof data>) => {
+    const [engine] = rankers;
+    let order: string[] = [];
+    const rank = (input: RankerInput) => (order = engine!.rank!(input));
+    backtest(made, { date, rankers: [{ ...engine!, rank }] });
+    return order;
+  };
+
+  it('ranks by the viewer score, where quality decides between equal tastes', () => {
+    const made = data(1);
+    made.ratings.set('c2', { averageRating: 9, voteCount: 5000 });
+    expect(engineOrder(made)[0]).toBe('c2');
+  });
+
+  it('counts freshness at the cutoff, not at the date of the run', () => {
+    const made = data(1);
+    // c1 is rated higher. c2 is fully fresh at the cutoff, by more than that makes up, and much less so a year on
+    made.ratings.set('c1', { averageRating: 10, voteCount: 5000 });
+    const fresh = made.titles.find((title) => title.imdbId === 'c2')!;
+    fresh.releaseDate = fresh.homeReleaseDate = '2025-12-01';
+    const order = engineOrder(made);
+    expect(order.indexOf('c2')).toBeLessThan(order.indexOf('c1'));
   });
 
   /** f06 too few votes, f07 rated below the floor, f08 not out at the cutoff, f09 out only at home, c1 too few votes */

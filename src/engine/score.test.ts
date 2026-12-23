@@ -319,6 +319,16 @@ describe('viewerTaste', () => {
     expect(match(at(0)).exemplars[0]!.titleId).toBe('l0');
   });
 
+  it('does not count a candidate against itself as its own anti-exemplar', () => {
+    // The one pair, 60 degrees apart, sets the threshold well under the candidate's similarity to itself
+    const made = viewerOf([['a', 1, at(60)]], [['own', 1, at(0)]]);
+    const match = tasteMatcher(made.profile, made.vectors);
+    const like = Math.cos((60 * Math.PI) / 180);
+
+    expect(match(at(0), 'own').taste).toBeCloseTo(like);
+    expect(match(at(0)).taste).toBeCloseTo(like - params.anti_weight * (1 - like));
+  });
+
   it('gives a candidate that is the only exemplar no taste and no reason', () => {
     const only = viewerOf([['a', 1, at(0)]], [['a', 1, at(0)]]);
     expect(tasteMatcher(only.profile, only.vectors)(at(0), 'a')).toEqual({ taste: 0, exemplars: [] });

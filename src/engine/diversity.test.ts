@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCaps, mmr } from './diversity.js';
+import { applyCaps, fitsCaps, mmr } from './diversity.js';
 import { params } from './params.js';
 
 const id = (i: number) => `t${String(i).padStart(3, '0')}`;
@@ -168,5 +168,31 @@ describe('applyCaps', () => {
     const twins = [{ centroid: [1, 0.02, 0, 0] }, { centroid: [1, -0.02, 0, 0] }, { centroid: axis(1) }];
     const sharedTaste = head(applyCaps(row, twins)).filter((title) => title.vector[0] === 1);
     expect(sharedTaste.length).toBeGreaterThanOrEqual(2 * params.cluster_cap);
+  });
+});
+
+describe('the type floor alone', () => {
+  it('promotes the best of the scarce type and keeps each type in the order given', () => {
+    const row = [...titles(12, 0), ...titles(5, 0, 'series')];
+    const floored = applyCaps(row, []);
+    expect(head(floored)).toEqual([...row.slice(0, 7), ...row.slice(12, 15)]);
+    for (const type of ['movie', 'series']) {
+      expect(floored.filter((t) => t.type === type)).toEqual(row.filter((t) => t.type === type));
+    }
+  });
+});
+
+describe('fitsCaps', () => {
+  const draw = titles(1, 0, 'movie', 99)[0]!;
+
+  it('refuses a title whose cluster is at the cap in the places it would join', () => {
+    expect(fitsCaps([...titles(2, 0), ...titles(7, 1)], draw, clusters)).toBe(true);
+    expect(fitsCaps([...titles(3, 0), ...titles(7, 1)], draw, clusters)).toBe(false);
+    expect(fitsCaps([...titles(9, 1), ...titles(3, 0)], draw, clusters)).toBe(true);
+  });
+
+  it('takes any title when there is no cluster to count', () => {
+    expect(fitsCaps(titles(9, 0), draw, [])).toBe(true);
+    expect(fitsCaps(titles(9, 0), {}, clusters)).toBe(true);
   });
 });

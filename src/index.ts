@@ -1,5 +1,5 @@
 import { serve } from '@hono/node-server';
-import { app } from './addon/app.js';
+import { createApp } from './addon/app.js';
 import { loadConfig } from './config.js';
 import { closeDb } from './db/index.js';
 import { ensureViewers } from './db/viewers.js';
@@ -22,6 +22,7 @@ async function main([mode, jobName]: string[]): Promise<void> {
 
   switch (mode) {
     case 'serve': {
+      const app = createApp({ token: env.ADDON_TOKEN, config });
       const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => console.log(`Listening on port ${port}`));
       onStop(() => server.close(() => void closeDb()));
       return;

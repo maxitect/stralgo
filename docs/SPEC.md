@@ -410,12 +410,13 @@ GET /{token}/catalog/{type}/{id}.json
 GET /{token}/catalog/{type}/{id}/skip={n}.json
 GET /{token}/admin/…            admin pages (8.3)
 POST /{token}/admin/…           admin actions (label, dismiss, seen elsewhere)
-GET /health                      no token; returns status and last job times only
+GET /health                      no token; returns status, the latest run's age and each job's last outcome and times
 ```
 
 - `token` is 32 random bytes, hex-encoded, from the environment. A wrong or missing token returns 404 with an empty body.
 - Responses carry `Cache-Control: max-age=900, stale-while-revalidate=3600, stale-if-error=86400` and `Access-Control-Allow-Origin: *` (the Stremio web client needs it).
-- Admin responses carry `Cache-Control: no-store`.
+- Admin and `/health` responses carry `Cache-Control: no-store`. `/health` carries no title, viewer or error text.
+- When the database is down, or gives no answer within 10 seconds, the catalog and `/health` return 500 with an empty body and `Cache-Control: no-store`. A monitor reads any status but 200 as down. A 200 says the app and database answer, not that the jobs succeed: read `jobs` and `latestRunAgeSeconds` for that.
 - The catalog route reads the latest successful recommendation run. If none exists it returns an empty list, never an error.
 
 ### 8.2 Manifest and metas

@@ -1,3 +1,65 @@
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
+import { timeout } from 'hono/timeout';
+import type { z } from 'zod';
+import type { configSchema } from '../config.js';
+import { errorMessage } from '../error-message.js';
+import { catalogMetas } from './catalog.js';
+import { health } from './health.js';
+import { buildManifest } from './manifest.js';
+import { requestLog } from './request-log.js';
+import { householdRows } from './rows.js';
+import { CATALOG_TYPE } from './schemas.js';
+import { matchesToken, rawSegments } from './token.js';
 
-export const app = new Hono().get('/health', (c) => c.json({ status: 'ok' }));
+// SPEC §8.1. Set per route, so that admin routes can set their own
+const stremioHeaders: MiddlewareHandler = async (c, next) => {
+  await next();
+  if (c.res.ok) {
+    c.header('Cache-Control', 'max-age=900, stale-while-revalidate=3600, stale-if-error=86400');
+    c.header('Access-Control-Allow-Origin', '*');
+  }
+};
+
+/** Routes under the secret segment. */
+function addonRoutes(config: z.infer<typeof configSchema>) {
+  const manifest = buildManifest(config);
+  const rowIds = new Set(householdRows(config).map((row) => row.id));
+  const metas = async (type: string, id: string, skip: number) =>
+    type === CATALOG_TYPE && rowIds.has(id) ? catalogMetas(id, skip) : [];
+
+  return new Hono()
+    .get('/manifest.json', stremioHeaders, (c) => c.json(manifest))
+    .get('/catalog/:type/:file{[^/]+\\.json}', stremioHeaders, async (c) => {
+      const { type, file } = c.req.param();
+      return c.json({ metas: await metas(type, file.slice(0, -'.json'.length), 0) });
+    })
+    .get('/catalog/:type/:id/:extra{skip=\\d+\\.json}', stremioHeaders, async (c) => {
+      const { type, id, extra } = c.req.param();
+      return c.json({ metas: await metas(type, id, Number(extra.slice('skip='.length, -'.json'.length))) });
+    });
+}
+
+export function createApp({ token, config }: { token: string; config: z.infer<typeof configSchema> }) {
+  return (
+    new Hono()
+      .use(requestLog(token))
+      // A database that accepts connections but never answers would otherwise hold the request open
+      .use(timeout(10_000))
+      .get('/health', async (c) => {
+        c.header('Cache-Control', 'no-store');
+        return c.json(await health());
+      })
+      // Everything registered from here on needs the token as its first path segment
+      .use(async (c, next) => {
+        if (!matchesToken(rawSegments(c.req.url)[0] ?? '', token)) return c.body(null, 404);
+        await next();
+      })
+      .route('/:token', addonRoutes(config))
+      .notFound((c) => c.body(null, 404))
+      .onError((error, c) => {
+        console.error(`Request failed: ${errorMessage(error)}`);
+        c.header('Cache-Control', 'no-store');
+        return c.body(null, 500);
+      })
+  );
+}

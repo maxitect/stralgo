@@ -20,6 +20,7 @@ const context = (over: Partial<Context> = {}): Context => ({
   library: new Map(),
   dismissals: [],
   seenElsewhere: [],
+  opinions: [],
   curatorPicks: new Set(),
   poolMeans: { movie: 6.3, series: 7 },
   ...over,
@@ -98,6 +99,31 @@ describe('eligible', () => {
   it('ignores the dismissal of another title', () => {
     const other = { titleId: 'tt0000002', viewerId: alex };
     expect(verdict(film(), { dismissals: [other], seenElsewhere: [other] })).toEqual(passes);
+  });
+});
+
+describe('the answers of SPEC 6.1', () => {
+  /** The verdict in the row of one viewer, of the other, and in a shared one. */
+  const answered = (opinion: Context['opinions'][number]['opinion']) => {
+    const opinions = [{ titleId, viewerId: alex, opinion }];
+    return [[alex], [sam], [alex, sam]].map((viewerIds) => verdict(film(), { viewerIds, opinions }));
+  };
+  const gone = removedBy('dismissed');
+
+  it.each(['favourite', 'liked', 'disliked', 'not_interested'] as const)(
+    'removes a title answered %s from the rows that serve that viewer alone',
+    (opinion) => {
+      expect(answered(opinion)).toEqual([gone, passes, gone]);
+    },
+  );
+
+  it.each(['interested', 'skip'] as const)('keeps a title answered %s in every row', (opinion) => {
+    expect(answered(opinion)).toEqual([passes, passes, passes]);
+  });
+
+  it('ignores the answer on another title', () => {
+    const opinions = [{ titleId: 'tt0000002', viewerId: alex, opinion: 'disliked' as const }];
+    expect(verdict(film(), { opinions })).toEqual(passes);
   });
 });
 

@@ -1,11 +1,11 @@
-import type { externalWatches, titleAudiences, viewers } from '../db/schema/index.js';
+import type { externalWatches, titleAudiences, titleOpinions, viewers } from '../db/schema/index.js';
 import { clusterTaste } from './clusters.js';
 import { engagement, engagementAgeDays, recencyWeight } from './engagement.js';
 import { params } from './params.js';
 
 type ViewerId = (typeof viewers.$inferSelect)['id'];
 
-/** One title the household has a signal on: in the library, or marked as seen elsewhere. */
+/** One title the household has a signal on: in the library, marked as seen elsewhere, or answered. */
 type ProfileTitle = {
   titleId: (typeof externalWatches.$inferSelect)['titleId'];
   /** Absent for a title that was never in the library. */
@@ -15,6 +15,8 @@ type ProfileTitle = {
   /** Absent for an unlabelled title. */
   audience?: { viewerIds: readonly ViewerId[]; source: (typeof titleAudiences.$inferSelect)['source'] | null };
   seen: readonly Pick<typeof externalWatches.$inferSelect, 'viewerId' | 'createdAt'>[];
+  /** Each viewer's own answer on the title. */
+  opinions?: readonly Pick<typeof titleOpinions.$inferSelect, 'viewerId' | 'opinion' | 'updatedAt'>[];
   /** Absent for a title not yet embedded. */
   vector?: readonly number[];
 };
@@ -27,22 +29,41 @@ export type ProfileInputs = {
 
 const DAY_MS = 86_400_000;
 
+const daysSince = (date: Date, today: Date) => Math.max(0, (today.getTime() - date.getTime()) / DAY_MS);
+
+/** The viewer's answer on the title. A skip says nothing. */
+export function answer({ opinions }: ProfileTitle, viewerId: ViewerId) {
+  const found = opinions?.find((one) => one.viewerId === viewerId);
+  return found && found.opinion !== 'skip' ? { opinion: found.opinion, updatedAt: found.updatedAt } : undefined;
+}
+
 // SPEC §5.3. A mark is the viewer's own answer, so it needs no label
-function audienceShare({ audience, seen }: ProfileTitle, viewerId: ViewerId, viewerCount: number) {
-  if (viewerCount === 1 || seen.some((mark) => mark.viewerId === viewerId)) return 1;
+function audienceShare(title: ProfileTitle, viewerId: ViewerId, viewerCount: number) {
+  const { audience, seen } = title;
+  if (viewerCount === 1 || answer(title, viewerId) || seen.some((mark) => mark.viewerId === viewerId)) return 1;
   if (!audience || audience.source === 'guess') return params.unconfirmed_audience_weight;
   return audience.viewerIds.includes(viewerId) ? 1 : 0;
 }
 
 // SPEC §5.1 and §5.2
-function signal({ item, snapshots, episodes, seen }: ProfileTitle, viewerId: ViewerId, today: Date) {
+function signal(title: ProfileTitle, viewerId: ViewerId, today: Date) {
+  const { item, snapshots, episodes, seen } = title;
+  // Their own word replaces the library value and the mark, higher or lower
+  const own = answer(title, viewerId);
+  if (own) {
+    return {
+      value: params[`opinion_${own.opinion}`],
+      kind: own.opinion === 'favourite' ? ('favourite' as const) : ('opinion' as const),
+      ageDays: daysSince(own.updatedAt, today),
+    };
+  }
   const library = item && engagement(item, snapshots, episodes, today);
   const mark = seen.find((watch) => watch.viewerId === viewerId);
   if (mark && (!library || library.value < params.seen_elsewhere_engagement)) {
     return {
       value: params.seen_elsewhere_engagement,
       kind: 'seen_elsewhere' as const,
-      ageDays: Math.max(0, (today.getTime() - mark.createdAt.getTime()) / DAY_MS),
+      ageDays: daysSince(mark.createdAt, today),
     };
   }
   return item && library && { ...library, ageDays: engagementAgeDays(item, library.kind, today) };
@@ -56,7 +77,10 @@ export function buildProfile(viewer: Pick<typeof viewers.$inferSelect, 'id'>, in
     const found = signal(title, viewer.id, today);
     if (!found || found.value === 0) return [];
     const { value, kind, ageDays } = found;
-    const weight = Math.abs(value) * recencyWeight(value, ageDays) * share;
+    const weight =
+      kind === 'favourite'
+        ? value * params.opinion_favourite_weight * share
+        : Math.abs(value) * recencyWeight(value, ageDays) * share;
     return [{ titleId: title.titleId, kind, weight, positive: value > 0, vector: title.vector }];
   });
   entries.sort((a, b) => b.weight - a.weight || a.titleId.localeCompare(b.titleId));

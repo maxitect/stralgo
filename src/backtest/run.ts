@@ -11,6 +11,7 @@ import {
   type RankerInput,
 } from './baselines.js';
 import { medianRank, recallAtK } from './metrics.js';
+import { holdOut, orderedPairs, pairOrder } from './opinion-order.js';
 import { HIDDEN_COUNT, splitHistory } from './split.js';
 
 const RECALL_K = 100;
@@ -35,6 +36,7 @@ function eligibilityContext(data: Data, viewerId: number, visible: ProfileInputs
     ),
     dismissals: [],
     seenElsewhere: visible.titles.filter((title) => title.seen.length),
+    opinions: visible.titles.flatMap(({ titleId, opinions = [] }) => opinions.map((one) => ({ ...one, titleId }))),
     curatorPicks: new Set(),
     poolMeans: data.means,
   };
@@ -47,27 +49,59 @@ function eligibility(data: Data, context: Context, cutoff: Date) {
     eligible({ ...known.get(titleId)!, rating: data.ratings.get(titleId) }, context, cutoff).rule;
 }
 
-function backtestViewer(data: Data, viewer: ProfileInputs['viewers'][number], label: string, list: Ranker[]) {
-  const { finished, split } = splitHistory(data.inputs, viewer);
-  if (!split) throw new Error(`${label} has ${finished} finished titles: the backtest needs ${HIDDEN_COUNT}`);
-  const { hidden, cutoff, visible } = split;
+type Viewer = ProfileInputs['viewers'][number];
 
-  // Everything still visible is known to the viewer: in the library, or marked as seen
+/** What a ranker is given for the viewer: the visible history, and every candidate it does not hold. */
+function rankerInput(data: Data, viewer: Viewer, visible: ProfileInputs, today: Date): RankerInput {
+  // Everything still visible is known to the viewer: in the library, marked as seen, or answered
   const known = new Set(visible.titles.map((title) => title.titleId));
   const inLibrary = new Set(visible.titles.flatMap(({ item }) => item?.titleId ?? []));
   // In id order, so that a ranker's ties do not depend on the order rows were read in
   const pool = new Set([...data.vectors.keys()].filter((titleId) => data.ratings.has(titleId) && !known.has(titleId)).sort());
-  const input: RankerInput = {
+  return {
     visible,
-    profile: buildProfile(viewer, visible, cutoff),
+    profile: buildProfile(viewer, visible, today),
     pool,
     vectors: data.vectors,
     ratings: data.ratings,
     means: data.means,
     links: data.links.filter((link) => inLibrary.has(link.seedTitleId)),
     titles: data.titles,
-    today: cutoff,
+    today,
   };
+}
+
+/** The place of each candidate the ranker lists, 1 first. */
+function positions(rank: NonNullable<Ranker['rank']>, input: RankerInput) {
+  const ranked = rank(input).filter((titleId) => input.pool.has(titleId));
+  return new Map(ranked.map((titleId, index) => [titleId, index + 1]));
+}
+
+/** SPEC §9.2: how well each ranker orders the answers the profile was built without. */
+function opinionOrder(data: Data, viewer: Viewer, list: Ranker[], today: Date) {
+  const { answered, held, visible } = holdOut(data.inputs, viewer.id);
+  const input = rankerInput(data, viewer, visible, today);
+  // No ranker can place a title outside the pool, so it makes no pair
+  const placeable = held.filter(({ titleId }) => input.pool.has(titleId));
+  const pairs = orderedPairs(placeable);
+  const results = list.map(({ name, rank }) => {
+    // With no pair there is nothing to order, and the ranker is not run
+    const ranked = rank && pairs.liked.length + pairs.favourite.length ? positions(rank, input) : undefined;
+    return {
+      name,
+      liked: ranked && pairOrder(pairs.liked, ranked),
+      favourite: ranked && pairOrder(pairs.favourite, ranked),
+    };
+  });
+  return { answered, held: held.length, outside: held.length - placeable.length, pairs, results };
+}
+
+function backtestViewer(data: Data, viewer: Viewer, label: string, list: Ranker[], today: Date) {
+  const { finished, split } = splitHistory(data.inputs, viewer);
+  if (!split) throw new Error(`${label} has ${finished} finished titles: the backtest needs ${HIDDEN_COUNT}`);
+  const { hidden, cutoff, visible } = split;
+  const input = rankerInput(data, viewer, visible, cutoff);
+  const { pool } = input;
 
   const removedBy = eligibility(data, eligibilityContext(data, viewer.id, visible, cutoff), cutoff);
   const eligiblePool = new Set([...pool].filter((titleId) => !removedBy(titleId)));
@@ -77,19 +111,29 @@ function backtestViewer(data: Data, viewer: ProfileInputs['viewers'][number], la
   const results = list.map(({ name, engine, rank }) => {
     if (!rank) return { name };
     const candidates = engine ? eligiblePool : pool;
-    const ranked = rank({ ...input, pool: candidates }).filter((titleId) => candidates.has(titleId));
-    const position = new Map(ranked.map((titleId, index) => [titleId, index + 1]));
+    const position = positions(rank, { ...input, pool: candidates });
     return { name, ranks: hidden.map((titleId) => position.get(titleId)) };
   });
   const missing = hidden.filter((id) => !pool.has(id)).length;
-  return { label, hidden, poolSize: pool.size, missing, removed, results };
+  const order = opinionOrder(data, viewer, list, today);
+  return { label, hidden, poolSize: pool.size, missing, removed, results, order };
 }
 
 type Report = ReturnType<typeof backtestViewer>;
 
 const line = (name: string, recall: string, median: string) => `${name.padEnd(28)}${recall.padEnd(16)}${median}`;
 
-function table({ label, hidden, poolSize, missing, removed, results }: Report): string {
+function orderTable({ answered, held, outside, pairs, results }: Report['order']): string[] {
+  const share = (value: number | undefined) => value?.toFixed(3) ?? 'n/a';
+  return [
+    `opinion order: ${held} of ${answered} answers held out, ${outside} of them outside the pool; pairs: ` +
+      `liked over disliked ${pairs.liked.length}, favourite over liked ${pairs.favourite.length}`,
+    line('ranker', 'liked/disliked', 'favourite/liked'),
+    ...results.map(({ name, liked, favourite }) => line(name, share(liked), share(favourite))),
+  ];
+}
+
+function table({ label, hidden, poolSize, missing, removed, results, order }: Report): string {
   const rows = results.map(({ name, ranks }) => {
     if (!ranks) return line(name, 'n/a', 'n/a');
     const { hits, total, recall } = recallAtK(ranks, RECALL_K);
@@ -100,6 +144,7 @@ function table({ label, hidden, poolSize, missing, removed, results }: Report): 
       `hidden removed by ${removed.join(', ')}`,
     line('ranker', `recall@${RECALL_K}`, 'median rank'),
     ...rows,
+    ...orderTable(order),
   ].join('\n');
 }
 
@@ -133,7 +178,7 @@ export function backtest(
   }: { anonymise?: boolean; detailDir?: string; date: Date; rankers?: Ranker[] },
 ): string {
   const reports = data.inputs.viewers.map((viewer, index) =>
-    backtestViewer(data, viewer, anonymise ? `viewer-${index + 1}` : viewer.slug, list),
+    backtestViewer(data, viewer, anonymise ? `viewer-${index + 1}` : viewer.slug, list, date),
   );
   if (detailDir) {
     const names = new Map(data.titles.map((title) => [title.imdbId, title.name]));

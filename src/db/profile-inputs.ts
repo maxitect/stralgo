@@ -4,9 +4,9 @@ import { readAudiences } from './audiences.js';
 import { readVectors } from './embeddings.js';
 import { getDb } from './index.js';
 import { activeViewers, readLibrary } from './labels.js';
-import { externalWatches, viewers } from './schema/index.js';
+import { externalWatches, titleOpinions, viewers } from './schema/index.js';
 
-/** Everything `buildProfile` reads, for every active viewer: the library, its history, the marks and the vectors. */
+/** Everything `buildProfile` reads, for every active viewer: the library, its history, the marks, the answers and the vectors. */
 export async function loadProfileInputs(): Promise<ProfileInputs> {
   const library = new Map((await readLibrary()).map((entry) => [entry.item.titleId, entry]));
   const marks = await getDb()
@@ -17,7 +17,20 @@ export async function loadProfileInputs(): Promise<ProfileInputs> {
     .orderBy(asc(externalWatches.titleId), asc(viewers.position));
   const seen = Map.groupBy(marks, (mark) => mark.titleId);
 
-  const titleIds = [...new Set([...library.keys(), ...seen.keys()])].sort();
+  const answers = await getDb()
+    .select({
+      titleId: titleOpinions.titleId,
+      viewerId: titleOpinions.viewerId,
+      opinion: titleOpinions.opinion,
+      updatedAt: titleOpinions.updatedAt,
+    })
+    .from(titleOpinions)
+    .innerJoin(viewers, eq(viewers.id, titleOpinions.viewerId))
+    .where(eq(viewers.active, true))
+    .orderBy(asc(titleOpinions.titleId), asc(viewers.position));
+  const opinions = Map.groupBy(answers, (answer) => answer.titleId);
+
+  const titleIds = [...new Set([...library.keys(), ...seen.keys(), ...opinions.keys()])].sort();
   const audiences = await readAudiences(titleIds);
   const vectors = await readVectors(titleIds);
 
@@ -30,6 +43,7 @@ export async function loadProfileInputs(): Promise<ProfileInputs> {
       episodes: library.get(titleId)?.episodes ?? [],
       audience: audiences.get(titleId),
       seen: seen.get(titleId) ?? [],
+      opinions: opinions.get(titleId) ?? [],
       vector: vectors.get(titleId),
     })),
   };

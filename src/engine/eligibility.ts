@@ -1,4 +1,4 @@
-import type { externalWatches, imdbRatings, titles } from '../db/schema/index.js';
+import type { externalWatches, imdbRatings, titleOpinions, titles } from '../db/schema/index.js';
 import type { engagement } from './engagement.js';
 import { params } from './params.js';
 import { watchableDate, weightedRating } from './score.js';
@@ -20,18 +20,25 @@ export type Context = {
   /** A null viewer dismisses for the viewers together: it holds only for a row that serves several. */
   dismissals: readonly (Mark & { viewerId: ViewerId | null })[];
   seenElsewhere: readonly Mark[];
+  opinions: readonly Pick<typeof titleOpinions.$inferSelect, 'titleId' | 'viewerId' | 'opinion'>[];
   curatorPicks: ReadonlySet<string>;
   /** The mean rating of each type, for the types that have rated titles. */
   poolMeans: Partial<Record<Title['type'], number>>;
 };
+
+// The answers that leave a title to be recommended
+const STAYS = new Set<Context['opinions'][number]['opinion']>(['interested', 'skip']);
 
 type Rule = (candidate: Candidate, context: Context, date: Date) => boolean;
 
 /** Each holds when it removes the candidate, in the order of SPEC §6.1. Curator picks skip the last two. */
 const rules = {
   library: ({ imdbId }, { library }) => library.has(imdbId) && library.get(imdbId) !== 'watchlist',
-  dismissed: ({ imdbId }, { viewerIds, dismissals, seenElsewhere }) =>
+  dismissed: ({ imdbId }, { viewerIds, dismissals, seenElsewhere, opinions }) =>
     seenElsewhere.some((mark) => mark.titleId === imdbId) ||
+    opinions.some(
+      ({ titleId, viewerId, opinion }) => titleId === imdbId && !STAYS.has(opinion) && viewerIds.includes(viewerId),
+    ) ||
     dismissals.some(
       ({ titleId, viewerId }) =>
         titleId === imdbId && (viewerId === null ? viewerIds.length > 1 : viewerIds.includes(viewerId)),

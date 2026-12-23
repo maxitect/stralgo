@@ -59,6 +59,14 @@ export const params = {
   cluster_seed: 1,
   cluster_restarts: 10,
   cluster_max_iterations: 100,
+  // SPEC §5.1: the value of a viewer's own answer
+  opinion_favourite: 1,
+  opinion_liked: 1,
+  opinion_disliked: -0.8,
+  opinion_interested: 0.4,
+  opinion_not_interested: -0.4,
+  // SPEC §5.3: how much more an all-time favourite weighs as an exemplar. It does not decay either
+  opinion_favourite_weight: 2,
   // SPEC §8.3, which titles the Rate page asks about
   question_pool_size: 3000,
   question_spread_count: 40,

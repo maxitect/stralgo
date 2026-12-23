@@ -8,6 +8,7 @@ import {
   externalWatches,
   librarySnapshots,
   titleEmbeddings,
+  titleOpinions,
   titles,
   viewers,
 } from './schema/index.js';
@@ -77,9 +78,32 @@ describe('loadProfileInputs', () => {
     ]);
   });
 
-  it('gives a single viewer the whole library and drops a deactivated viewer’s marks', async () => {
+  it('returns each viewer’s answers, on titles outside the library too', async () => {
+    const [first, second] = await configure([alex, sam]);
+    await db.insert(titleOpinions).values([
+      { titleId: elsewhere, viewerId: second!.id, opinion: 'disliked', updatedAt: today },
+      { titleId: elsewhere, viewerId: first!.id, opinion: 'favourite', updatedAt: today },
+    ]);
+
+    const inputs = await loadProfileInputs();
+
+    expect(inputs.titles).toMatchObject([
+      { titleId: inLibrary, opinions: [] },
+      {
+        titleId: elsewhere,
+        item: undefined,
+        opinions: [
+          { viewerId: first!.id, opinion: 'favourite', updatedAt: today },
+          { viewerId: second!.id, opinion: 'disliked', updatedAt: today },
+        ],
+      },
+    ]);
+  });
+
+  it('gives a single viewer the whole library and drops a deactivated viewer’s marks and answers', async () => {
     const [, second] = await configure([alex, sam]);
     await db.insert(externalWatches).values({ titleId: elsewhere, viewerId: second!.id });
+    await db.insert(titleOpinions).values({ titleId: elsewhere, viewerId: second!.id, opinion: 'liked' });
     await configure([alex]);
 
     const inputs = await loadProfileInputs();

@@ -38,10 +38,11 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T018](./T018-series-episodes.md) | Episode data for library series | T010 | ✔ | |
 | [T019](./T019-engagement-engine.md) | Engagement engine and recency weight | T008, T018 | | |
 | [T020](./T020-audience-schema-and-admin-shell.md) | Audience schema and the admin shell | T012 | ✔ | |
-| [T021](./T021-labelling-pass.md) | Labelling pass: guesses, Label page, the user labels the library | T017, T019, T020 | | ✔ |
+| [T021](./T021-labelling-pass.md) | Labelling pass: guesses, Label page, the user labels the library | T017, T019, T020, T044 | | ✔ |
 | [T022](./T022-viewer-profiles.md) | Viewer profiles: exemplars, anti-exemplars, taste clusters | T018, T021 | | |
 | [T023](./T023-attribution-engine-and-queue.md) | Attribution engine, `attribute` job and the one-tap queue | T022 | | |
 | [T043](./T043-rows-per-type.md) | Separate film and series rows | T011, T012, T014 | | |
+| [T044](./T044-strict-3nf.md) | Strict 3NF schema, enforced by the database | T018, T020, T043 | ✔ | |
 
 ## M3: Engine
 

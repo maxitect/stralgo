@@ -2,9 +2,13 @@ import { desc, sql, type SQLWrapper } from 'drizzle-orm';
 import { getDb } from './index.js';
 import { imdbRatings, titles } from './schema/index.js';
 
+// The letters that no decomposition reaches
+const letters = (text: SQLWrapper) =>
+  sql`translate(replace(replace(replace(${text}, 'ß', 'ss'), 'æ', 'ae'), 'œ', 'oe'), 'øłđ', 'old')`;
+
 // Lower case, without accents and apostrophes, every other run of punctuation as one space. Built in, no extension
 const fold = (text: SQLWrapper | string) =>
-  sql<string>`btrim(regexp_replace(translate(regexp_replace(normalize(lower(${text}), NFD), '[\\u0300-\\u036f''’]', '', 'g'), 'øłđ', 'old'), '[^[:alnum:]]+', ' ', 'g'))`;
+  sql<string>`btrim(regexp_replace(${letters(sql`regexp_replace(normalize(lower(${text}), NFD), '[\\u0300-\\u036f''’\`]', '', 'g')`)}, '[^[:alnum:]]+', ' ', 'g'))`;
 
 /** Titles of the pool whose name holds the query: the name itself first, then those that start with it. */
 export async function searchTitles(query: string, limit: number): Promise<string[]> {

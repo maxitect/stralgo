@@ -342,11 +342,20 @@ dislike(v, c) = weighted mean of cos(x, a) over the 3 anti-exemplars a nearest t
 taste(v, c)   = like(v, c) − anti_weight × max(0, dislike(v, c) − dislike_threshold)
 ```
 
-with `anti_weight = 0.5` and `dislike_threshold` set at the 90th percentile of exemplar-to-anti-exemplar similarity, so that an anti-exemplar only counts when the candidate is unusually close to it.
+with `anti_weight = 0.5` and `dislike_threshold` set at the 90th percentile of exemplar-to-anti-exemplar similarity, so that an anti-exemplar only counts when the candidate is unusually close to it. The parameters are `like_neighbours = 5`, `dislike_neighbours = 3` and `dislike_threshold_percentile = 0.9`. The percentile is taken over every exemplar and anti-exemplar pair of the viewer, by nearest rank. Exemplars and anti-exemplars with no vector do not count. A profile with no exemplar gives `taste = 0`, and one with no anti-exemplar `taste = like`.
 
 The 5 nearest exemplars are kept with the score, in order of their share of `like`. They supply the reason (6.9).
 
-Five is a starting value, not a finding. The backtest compares it with more neighbours and with every exemplar (T025), and the best on hidden titles stands. A mean over a whole history risks landing between a viewer's tastes, on titles that match none of them.
+The backtest compares `like_neighbours` with more neighbours and with every exemplar, and the best on hidden titles stands. A mean over a whole history risks landing between a viewer's tastes, on titles that match none of them. Measured 23 Dec 2026 (recall@100 of 15, median rank), for `viewer-1` and `viewer-2`:
+
+| `like_neighbours` | `viewer-1` | `viewer-2` |
+|---|---|---|
+| 5 | 1, 408 | 1, 1358 |
+| 10 | 1, 424 | 1, 1515 |
+| 20 | 1, 499 | 1, 1400 |
+| every exemplar | 1, 791 | 0, 2075 |
+
+No value finds more hidden titles than 5 for either viewer, so 5 stays.
 
 `taste` is rescaled to `[0, 1]` across the candidate pool by percentile rank, per viewer, so that viewers' scores are comparable.
 
@@ -724,7 +733,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | D8 | Embedding model and provider: `gemini-embedding-2` (Google, hosted) at 768 dimensions, key `GEMINI_API_KEY`. About $1.50 to embed 50,000 titles at $0.20 per million tokens; a billed account is needed, because the free tier's 1,000 texts a day cannot fill the catalogue. Spike S4 (T006): leave-one-out over 91 watched titles in a pool of 2,000 gave recall@100 of 0.24, against 0.07 for `voyage-4` and 0.11 for `embeddinggemma-2` on CPU. A blind reading of 12 neighbour lists leaned to `voyage-4`, without separating the three. 1,536 and 3,072 dimensions did no better than 768. The CPU model did not fit safely in the memory sizes of section 10.6 | Decided 23 Dec 2026 |
 | D9 | One mixed catalog per row, or one per type | Decided 23 Dec 2026, revised the same day: _For Us_ and each viewer's row are one catalog per type, because the first real row held forty series and no film, as a single ranking lets one type fill a row. _This Week's Picks_ and _Because You Watched_ stay mixed, because each has one theme and is short; both types open correctly from a mixed catalog on the TV and web clients |
 | D10 | Whether our rows can sit above Cinemeta's on the home board | Decided 23 Dec 2026: yes, because the home board follows addon order and the spike rows moved above Cinemeta's. A client that keeps its own saved row order puts new rows last until a sign-out and sign-in, which rows added later may need again |
-| D11 | Backtest baseline numbers and the engine's first result. Baselines, measured 23 Dec 2026 over a pool of 26,538 titles with 15 hidden per viewer (recall@100, median rank): IMDb votes 0/15 and 4440 for `viewer-1`, 0/15 and 5212 for `viewer-2`; IMDb weighted rating 1/15 and 1392, 0/15 and 6220; TMDB recommendations 1/15 and 26539 for both (most hidden titles are not recommended by any visible one, and take the pool size plus one). 13 of the 15 hidden titles are the same for the two viewers. The engine's first result is open: T025 | Baselines measured 23 Dec 2026 |
+| D11 | Backtest baseline numbers and the engine's first result. Baselines, measured 23 Dec 2026 over a pool of 26,538 titles with 15 hidden per viewer (recall@100, median rank): IMDb votes 0/15 and 4440 for `viewer-1`, 0/15 and 5212 for `viewer-2`; IMDb weighted rating 1/15 and 1392, 0/15 and 6220; TMDB recommendations 1/15 and 26539 for both (most hidden titles are not recommended by any visible one, and take the pool size plus one). 13 of the 15 hidden titles are the same for the two viewers. The engine's first result, taste alone (6.2) over the eligible candidates, on the same day and pool: 1/15 and 408 for `viewer-1`, 1/15 and 1358 for `viewer-2`. That equals the best baseline's recall@100 for each viewer, short of the 50% margin of 9.2 | Baselines measured 23 Dec 2026 |
 | D12 | Open source, configuration-driven, no hosted service. No personal data, names or server details in the repository | Decided 23 Dec 2026 |
 | D13 | Jobs are scheduled inside a container (`schedule` mode), not by host timers | Decided 23 Dec 2026 |
 | D14 | The project's licence | Open: maintainer to choose (T042) |

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { type Context, eligible, ruleNames } from '../engine/eligibility.js';
 import { engagement } from '../engine/engagement.js';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
+import { rescaleTaste, tasteMatcher } from '../engine/score.js';
 import {
   imdbVotes,
   imdbWeightedRating,
@@ -16,8 +17,21 @@ import { HIDDEN_COUNT, splitHistory } from './split.js';
 
 const RECALL_K = 100;
 
+// The engine so far: taste alone
+const byTaste =
+  (likeNeighbours?: number) =>
+  ({ profile, vectors, pool }: RankerInput) => {
+    const match = tasteMatcher(profile, vectors, likeNeighbours);
+    const scores = rescaleTaste(new Map([...pool].map((titleId) => [titleId, match(vectors.get(titleId)!).taste])));
+    return [...pool].sort((a, b) => scores.get(b)! - scores.get(a)!);
+  };
+
 export const rankers: Ranker[] = [
-  { name: 'engine', engine: true },
+  { name: 'engine', engine: true, rank: byTaste() },
+  // The same with more of the history behind each score (SPEC §6.2)
+  { name: 'engine_like_10', engine: true, rank: byTaste(10) },
+  { name: 'engine_like_20', engine: true, rank: byTaste(20) },
+  { name: 'engine_like_all', engine: true, rank: byTaste(Infinity) },
   { name: 'imdb_votes', rank: imdbVotes },
   { name: 'imdb_weighted_rating', rank: imdbWeightedRating },
   { name: 'tmdb_recommendations', rank: tmdbRecommendations },

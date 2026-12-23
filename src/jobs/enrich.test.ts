@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { asc, desc, eq, getTableName, sql } from 'drizzle-orm';
+import type { PgInsertValue } from 'drizzle-orm/pg-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { loadConfig } from '../config.js';
@@ -525,7 +526,7 @@ describe('enrich: home release dates', () => {
   const RECENT = 489999;
 
   /** Enriched films, so that only the release date check has work. */
-  const film = (index: number, released: number, values: Partial<Record<keyof typeof titles.$inferInsert, unknown>> = {}) =>
+  const film = (index: number, released: number, values: Partial<PgInsertValue<typeof titles>> = {}) =>
     db.insert(titles).values({
       imdbId: `tt99100${String(index).padStart(2, '0')}`,
       tmdbId: RECENT + index,

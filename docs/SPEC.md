@@ -383,7 +383,7 @@ The score breakdown holds what each term adds, so its entries sum to the score a
 score_us(c) = min over viewers v of score(v, c) + shared_bonus × mean over viewers v of score(v, c)
 ```
 
-with `shared_bonus = 0.15`. The minimum keeps a title one viewer would dislike out of the top rows; the bonus breaks ties toward titles everyone likes a lot. A shared title's breakdown is that of the lowest viewer plus `shared_bonus` times the mean, component by component.
+with `shared_bonus = 0.15`. The minimum keeps a title one viewer would dislike out of the top rows; the bonus breaks ties toward titles everyone likes a lot. A shared title's breakdown is that of the lowest viewer plus `shared_bonus` times the mean, component by component. A viewer with no exemplar has a taste of 0 everywhere, so the minimum follows them.
 
 ### 6.6 Staying fresh
 

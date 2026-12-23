@@ -165,6 +165,25 @@ describe('constraints', () => {
     expect(await db.$count(titleAudiences)).toBe(0);
   });
 
+  it('rejects moving an audience with no viewer to another title before commit', async () => {
+    await db.insert(titles).values({ imdbId: 'tt9900002', name: 'Second Film', type: 'movie' });
+    await expect(
+      db.transaction(async (tx) => {
+        await label(tx, []);
+        await tx.update(titleAudiences).set({ titleId: 'tt9900002' });
+      }),
+    ).rejects.toMatchObject(check!);
+  });
+
+  it('accepts a set replaced within one transaction', async () => {
+    await write([alexId]);
+    await db.transaction(async (tx) => {
+      await tx.delete(titleAudienceViewers);
+      await tx.insert(titleAudienceViewers).values({ titleId: title, viewerId: samId });
+    });
+    expect(await stored()).toMatchObject([{ viewerId: samId }]);
+  });
+
   it('lets a viewer go while another stays, and never the last', async () => {
     await write([alexId, samId]);
     await remove(alexId);

@@ -27,7 +27,7 @@ END;
 $$;
 --> statement-breakpoint
 CREATE CONSTRAINT TRIGGER trg_title_audiences_require_viewer
-AFTER INSERT ON public.title_audiences
+AFTER INSERT OR UPDATE OF title_id ON public.title_audiences
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION public.trg_title_audiences_require_viewer();
 --> statement-breakpoint

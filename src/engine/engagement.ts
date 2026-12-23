@@ -27,7 +27,7 @@ const daysBetween = (from: Date, to: Date) => (to.getTime() - from.getTime()) / 
 const lastPlayed = (item: Item) => item.lastWatched ?? item.mtime;
 
 // `lastWatched` is set on items never played (SPEC §1.3), so only the counters show a play
-const hasPlayed = (item: Item) =>
+export const hasPlayed = (item: Item) =>
   [item.timeWatched, item.timeOffset, item.overallTimeWatched, item.timesWatched, item.flaggedWatched].some(
     (count) => count > 0,
   );

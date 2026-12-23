@@ -5,6 +5,8 @@ import { latestRun } from '../db/latest-run.js';
 import { imdbRatings, titles } from '../db/schema/index.js';
 import { metaPreviewSchema } from './schemas.js';
 
+export const posterUrl = (titleId: string) => `https://images.metahub.space/poster/medium/${titleId}/img`;
+
 /** The row's meta previews from the latest run, in rank order (SPEC §8.2). */
 export async function catalogMetas(rowId: string, skip: number): Promise<z.infer<typeof metaPreviewSchema>[]> {
   const items = (await latestRun(rowId)).slice(skip);
@@ -33,7 +35,7 @@ export async function catalogMetas(rowId: string, skip: number): Promise<z.infer
       id: titleId,
       type,
       name,
-      poster: `https://images.metahub.space/poster/medium/${titleId}/img`,
+      poster: posterUrl(titleId),
       description: reason,
       releaseInfo: releaseDate?.slice(0, 4),
       imdbRating: rating?.toFixed(1),

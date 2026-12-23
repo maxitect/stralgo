@@ -1,10 +1,11 @@
 import { asc, eq, inArray } from 'drizzle-orm';
 import type { ProfileInputs } from '../engine/profile.js';
 import { readAudiences } from './audiences.js';
+import { readVectors } from './embeddings.js';
 import { getDb } from './index.js';
 import { externalWatches, libraryItems, librarySnapshots, seriesEpisodes, viewers } from './schema/index.js';
 
-/** Everything `buildProfile` reads, for every active viewer: the library, its history and the marks. */
+/** Everything `buildProfile` reads, for every active viewer: the library, its history, the marks and the vectors. */
 export async function loadProfileInputs(): Promise<ProfileInputs> {
   const db = getDb();
   const active = await db
@@ -40,6 +41,7 @@ export async function loadProfileInputs(): Promise<ProfileInputs> {
   );
   const seen = Map.groupBy(marks, (mark) => mark.titleId);
   const audiences = await readAudiences(titleIds);
+  const vectors = await readVectors(titleIds);
 
   return {
     viewers: active,
@@ -50,6 +52,7 @@ export async function loadProfileInputs(): Promise<ProfileInputs> {
       episodes: episodes.get(titleId) ?? [],
       audience: audiences.get(titleId),
       seen: seen.get(titleId) ?? [],
+      vector: vectors.get(titleId),
     })),
   };
 }

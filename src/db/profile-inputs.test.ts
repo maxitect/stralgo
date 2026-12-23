@@ -2,7 +2,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { buildProfile } from '../engine/profile.js';
 import { writeManualAudience } from './audiences.js';
 import { loadProfileInputs } from './profile-inputs.js';
-import { externalWatches, librarySnapshots, titles, viewers } from './schema/index.js';
+import {
+  currentModel,
+  embeddingModels,
+  externalWatches,
+  librarySnapshots,
+  titleEmbeddings,
+  titles,
+  viewers,
+} from './schema/index.js';
 import { useTestDb } from './test-db.js';
 import { ensureViewers } from './viewers.js';
 
@@ -48,6 +56,11 @@ describe('loadProfileInputs', () => {
     const [first, second] = await configure([alex, sam]);
     await writeManualAudience(inLibrary, [second!.id]);
     await db.insert(externalWatches).values({ titleId: elsewhere, viewerId: first!.id, createdAt: today });
+    const vector = Array.from({ length: currentModel.dimension }, (_, i) => (i ? 0 : 1));
+    await db.insert(embeddingModels).values(currentModel);
+    await db
+      .insert(titleEmbeddings)
+      .values({ titleId: inLibrary, modelId: currentModel.id, embedding: vector, documentHash: 'hash' });
 
     const inputs = await loadProfileInputs();
 
@@ -56,6 +69,7 @@ describe('loadProfileInputs', () => {
       { titleId: inLibrary, item: { timeOffset: 900 }, audience: { viewerIds: [second!.id], source: 'manual' }, seen: [] },
       { titleId: elsewhere, item: undefined, snapshots: [], seen: [{ viewerId: first!.id, createdAt: today }] },
     ]);
+    expect(inputs.titles.map((title) => title.vector)).toEqual([vector, undefined]);
     expect(inputs.titles[0]!.snapshots.map(({ timeOffset }) => timeOffset)).toEqual([200, 900]);
     expect(inputs.viewers.map((viewer) => buildProfile(viewer, inputs, today).exemplars.map((e) => e.titleId))).toEqual([
       [elsewhere],

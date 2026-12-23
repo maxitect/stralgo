@@ -99,6 +99,13 @@
       "when": 1798066286260,
       "tag": "0013_strong_amazoness",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798067394529,
+      "tag": "0014_taste_dossiers",
+      "breakpoints": true
     }
   ]
 }

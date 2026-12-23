@@ -433,7 +433,17 @@ Weekly, Sunday 06:30 in the configured timezone. The curator is optional: an ins
 
 ### 7.4 Taste dossier
 
-A short prose description of each viewer's taste, and one for the shared taste, versioned in the database. The first version is drafted from the labelled history. Each curator run may revise it; the previous versions are kept, and a revision is shown on the admin page. The dossier is input to the curator only. The engine never reads it.
+A short prose description of each viewer's taste, and one for the shared taste, versioned in the database. The shared dossier exists only with two or more viewers. The dossier is input to the curator only. The engine never reads it.
+
+Each version is a row of `taste_dossiers` and is never changed: a revision appends the next one, and the previous ones are shown on the admin page. A version has one of three sources:
+
+- `draft`: version 1, written by the unscheduled `dossier-draft` job for each subject that has no dossier. Running it again drafts only the subjects added since.
+- `manual`: the household's edit on the Dossier page.
+- `curator`: a curator run's revision (7.2).
+
+A version holds at most `dossier_max_chars = 8000` characters, with a one-line note of at most `dossier_note_max_chars = 200`.
+
+The draft is template prose from the profiles (5.3), with no model call. A viewer's draft names up to `dossier_draft_titles = 10` of each: the liked titles only they are confirmed to have watched, the heaviest exemplars, the early drops and the other anti-exemplars. A title only saved to the library is not one they like. It then describes each taste cluster that has at least `dossier_draft_recurring_min = 2` liked titles by its `dossier_draft_group_titles = 3` heaviest and by the genres, keywords, people and countries that at least two of its titles share, up to `dossier_draft_recurring_count = 5` of each. It says that the clusters overlap: they are not separate tastes. The shared draft is built the same way from only the titles whose confirmed audience is every viewer.
 
 ---
 
@@ -481,7 +491,7 @@ Server-rendered HTML, usable on a phone, behind the same token.
   - _Not for us_ (two or more viewers): the title leaves _For Us_, _Because You Watched_ and picks made for `us`, and stays eligible for each viewer's own row. No profile changes.
   - _Seen elsewhere_: records a watch outside Stremio for the chosen audience, one `external_watches` row per viewer. The title leaves every row and becomes an exemplar, as a watched library title does.
 - **Stats**: weekly conversions (titles opened after being shown), by row.
-- **Dossier**: the current taste dossiers and their revision history.
+- **Dossier**: at `/admin/dossier`, each current taste dossier with a form to correct it, then its versions with source, date and note. A save appends a `manual` version; a text that is unchanged, or already the current one, appends nothing. When another version was saved while the form was open, both are kept, the later is current and the page says so.
 
 ---
 
@@ -576,7 +586,7 @@ Relational tables in third normal form, under the rules of `.claude/rules/databa
 
 Engagement, profiles and scores are computed, never stored, apart from the score breakdown written with each `recommendation_items` row for the admin Rows page.
 
-Beyond foreign keys and checks, triggers guard two rules: `library_snapshots` rejects `UPDATE` and `DELETE`, and an audience without a viewer is rejected at commit.
+Beyond foreign keys and checks, triggers guard these rules: `library_snapshots` and `taste_dossiers` reject `UPDATE` and `DELETE`, and an audience without a viewer is rejected at commit.
 
 **Denormalised copies**, each with its reason and its guard:
 

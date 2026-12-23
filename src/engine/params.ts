@@ -65,4 +65,13 @@ export const params = {
   question_disagreement_weight: 1,
   question_series_every: 4,
   question_favourite_every: 5,
+  // SPEC §7.4: the longest dossier a version may hold, and its one-line note
+  dossier_max_chars: 8000,
+  dossier_note_max_chars: 200,
+  // SPEC §7.4, the draft: how many titles a list names, how many a taste group is described by, how many of a
+  // group's titles must share a genre, keyword, person or country, and how many of each are named
+  dossier_draft_titles: 10,
+  dossier_draft_group_titles: 3,
+  dossier_draft_recurring_min: 2,
+  dossier_draft_recurring_count: 5,
 } as const;

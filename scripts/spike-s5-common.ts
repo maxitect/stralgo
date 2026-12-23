@@ -43,6 +43,10 @@ export function runArgs(runtime: string, defaults: Record<string, string>) {
     ),
   });
   const args = values as Record<string, string>;
+  // A limit that is not a number would reach the API as null, which lifts the spending cap
+  for (const name of Object.keys(defaults)) {
+    if (!(Number(args[name]) > 0)) throw new Error(`--${name} must be a number above 0`);
+  }
   const path = resolve(args.brief ?? '');
   const brief = readBrief(path);
   const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-');

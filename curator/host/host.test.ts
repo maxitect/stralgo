@@ -104,6 +104,16 @@ case $job in curator-brief) echo '# Curator brief' ;; curator-ingest) cat > '${d
     expect(result.stdout + result.stderr).not.toContain('Curator brief');
   });
 
+  it('passes variables inside AS_AGENT and hides the lock from the agent and the jobs', () => {
+    const held = `if (: >&9) 2>/dev/null; then echo lock-open >> '${dir}/log'; fi`;
+    const claude = stub('held-agent', `${held}; cat > '${dir}/stdin'; cat '${dir}/reply'`);
+    const docker = stub('held-docker', `${held}; cat > /dev/null`);
+    const result = run('weekly.sh', env(0, { AS_AGENT: 'env CURATOR_MAX_SEARCHES=3', CLAUDE_BIN: claude, DOCKER: docker }));
+    expect(result.status).toBe(0);
+    expect(readFileSync(join(dir, 'stdin'), 'utf8')).toContain('Search limit: 3 web searches.');
+    expect(log()).toBe('');
+  });
+
   it('ingests and rebuilds nothing when the agent fails', () => {
     const result = run('weekly.sh', env(1));
     expect(result.status).not.toBe(0);

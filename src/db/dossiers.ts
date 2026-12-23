@@ -30,7 +30,8 @@ export const readDossiers = () =>
 
 /**
  * Appends a version and returns its number. Writers to one subject take turns, so two at once get two numbers.
- * A draft is only ever the first version: with one already there, nothing is written and nothing returned.
+ * Nothing is written or returned for a draft of a subject that has a version, nor for a manual text that is already
+ * the latest, such as a second tap on Save.
  */
 export async function addDossierVersion(
   { viewerId, body, note, source }: Pick<Version, 'viewerId' | 'body' | 'note' | 'source'>,
@@ -42,12 +43,12 @@ export async function addDossierVersion(
     // The shared dossier has no row to lock. Viewer ids start at 1, so 0 is its key
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('taste_dossiers'), ${viewerId ?? 0})`);
     const [latest] = await tx
-      .select({ version: tasteDossiers.version })
+      .select({ version: tasteDossiers.version, body: tasteDossiers.body })
       .from(tasteDossiers)
       .where(viewerId === null ? isNull(tasteDossiers.viewerId) : eq(tasteDossiers.viewerId, viewerId))
       .orderBy(desc(tasteDossiers.version))
       .limit(1);
-    if (latest && source === 'draft') return undefined;
+    if (latest && (source === 'draft' || (source === 'manual' && latest.body === body))) return undefined;
     const version = (latest?.version ?? 0) + 1;
     await tx.insert(tasteDossiers).values({ viewerId, version, body, note, source });
     return version;

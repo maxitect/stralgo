@@ -12,13 +12,15 @@ const note = z
   .transform((text) => text.replace(/\s+/g, ' ').trim())
   .pipe(z.string().max(params.dossier_note_max_chars));
 
+// A textarea sends CRLF, and counts it as one character
+const bodyText = z.string().transform((text) => text.replace(/\r\n?/g, '\n').trim());
+
 const editSchema = z.object({
   // Empty for the shared dossier
   viewer: z.string(),
   // The version the edit started from
   base: z.coerce.number().int().positive(),
-  // A textarea sends CRLF, and counts it as one character
-  body: z.string().transform((text) => text.replace(/\r\n?/g, '\n').trim()),
+  body: bodyText,
   note,
 });
 
@@ -153,15 +155,15 @@ export function dossierRoutes(config: z.infer<typeof configSchema>) {
 
       const target = `#${anchor(edit.viewer)}`;
       // Nothing was edited. Saving it would undo whatever was saved since the page loaded
-      if (edit.body === base.body) return c.redirect(`dossier${target}`, 303);
-      const version = (await addDossierVersion({
+      if (edit.body === bodyText.parse(base.body)) return c.redirect(`dossier${target}`, 303);
+      const version = await addDossierVersion({
         viewerId: subject.viewerId,
         body: edit.body,
         note: edit.note,
         source: 'manual',
-      }))!;
+      });
       const missed =
-        version > edit.base + 1
+        version && version > edit.base + 1
           ? `?${new URLSearchParams({ viewer: edit.viewer, missed: String(version - 1) })}`
           : '';
       return c.redirect(`dossier${missed}${target}`, 303);

@@ -139,6 +139,32 @@ describe('POST /admin/dossier', () => {
     expect((await stored()).map(({ version }) => version)).toEqual([2, 1]);
   });
 
+  it('writes one version for a double tap on Save, and blames nobody', async () => {
+    const page = await household([alex]);
+    const responses = await Promise.all([page.post({ body: 'Changed' }), page.post({ body: 'Changed' })]);
+
+    expect(responses.map((response) => response.headers.get('location'))).toEqual(Array(2).fill('dossier#viewer-alex'));
+    expect((await stored()).map(({ version }) => version)).toEqual([2, 1]);
+  });
+
+  it('sees no edit in a curator text that only its line ends and outer space tell apart', async () => {
+    const page = await household([alex]);
+    const [{ viewerId }] = (await readDossiers()) as [Awaited<ReturnType<typeof readDossiers>>[number]];
+    await addDossierVersion({ viewerId, body: '\nOne\r\nTwo\n', note: '', source: 'curator' });
+    await page.post({ base: '2', body: 'One\r\nTwo\r\n' });
+
+    expect((await stored()).map(({ version }) => version)).toEqual([2, 1]);
+  });
+
+  it('counts a line end once and an emoji twice, as a textarea does', async () => {
+    const page = await household([alex]);
+    const lines = (count: number) => `${'😀'.repeat(params.dossier_max_chars / 2 - count)}${'\r\nx'.repeat(count)}`;
+
+    expect((await page.post({ body: lines(100) })).status).toBe(303);
+    expect((await stored())[0]!.body).toHaveLength(params.dossier_max_chars);
+    expect((await page.post({ body: `${lines(100)}x` })).status).toBe(400);
+  });
+
   it.each([
     ['empty', ' \r\n '],
     ['over the cap', 'x'.repeat(params.dossier_max_chars + 1)],

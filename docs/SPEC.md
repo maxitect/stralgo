@@ -491,7 +491,7 @@ Server-rendered HTML, usable on a phone, behind the same token.
   - _Not for us_ (two or more viewers): the title leaves _For Us_, _Because You Watched_ and picks made for `us`, and stays eligible for each viewer's own row. No profile changes.
   - _Seen elsewhere_: records a watch outside Stremio for the chosen audience, one `external_watches` row per viewer. The title leaves every row and becomes an exemplar, as a watched library title does.
 - **Stats**: weekly conversions (titles opened after being shown), by row.
-- **Dossier**: at `/admin/dossier`, each current taste dossier with a form to correct it, then its versions with source, date and note. A save appends a `manual` version; an unchanged text appends nothing. When another version was saved while the form was open, both are kept, the later is current and the page says so.
+- **Dossier**: at `/admin/dossier`, each current taste dossier with a form to correct it, then its versions with source, date and note. A save appends a `manual` version; a text that is unchanged, or already the current one, appends nothing. When another version was saved while the form was open, both are kept, the later is current and the page says so.
 
 ---
 

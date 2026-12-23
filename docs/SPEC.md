@@ -443,7 +443,7 @@ Every placed title carries one short reason, shown in the meta preview `descript
 - a watchlist title says "On your watchlist";
 - a title that would not be in its row without its `people` part (by score it is among the first `row_size` titles the row could take, and with no `people` part it would score below the next one; in a shared row the score without is `score_us` of each viewer's score less their own `people` part, since the lowest viewer can change) names its strongest person. Both are read after decay and cooldown and before the diversity re-rank. A title the re-rank brings up from further down names no one, nor does an exploration draw (6.6), nor a title in _Because You Watched_. The reason reads "With _{name}_" for cast, "Directed by _{name}_" or "Created by _{name}_" otherwise. In a shared row the person is that of the viewer with the largest `people` part, ties in configuration order. The curator and watchlist reasons come first;
 - a title in _Because You Watched_ says "Because you watched _{X}_", a watchlist title there too;
-- otherwise "Because you liked _{A}_, _{B}_ and _{C}_": the exemplars with the largest share of `like`, at most `reason_exemplars = 3`. In the shared rows the viewers' exemplars are taken in turn, in configuration order, without repeats, so that every viewer is represented. A title with no exemplar, for a viewer with no liked title yet or a title with no vector, says "Highly rated on IMDb".
+- otherwise "Because you liked _{A}_, _{B}_ and _{C}_": the exemplars with the largest share of `like`, at most `reason_exemplars = 3`. Only a title the viewer watched or said they liked is named: never one that is only on the watchlist, or one they answered _want to watch_. In the shared rows the viewers' exemplars are taken in turn, in configuration order, without repeats, so that every viewer is represented. A title with no exemplar, for a viewer with no liked title yet or a title with no vector, says "Highly rated on IMDb", as does one whose exemplars may not be named.
 
 ---
 
@@ -504,7 +504,7 @@ GET /health                      no token; returns status, the latest run's age 
 ```
 
 - `token` is 32 random bytes, hex-encoded, from the environment. A wrong or missing token returns 404 with an empty body.
-- Responses carry `Cache-Control: max-age=900, stale-while-revalidate=3600, stale-if-error=86400` and `Access-Control-Allow-Origin: *` (the Stremio web client needs it).
+- Responses carry `Cache-Control: max-age=900, stale-while-revalidate=3600, stale-if-error=86400` (a catalog with no metas carries `no-store`) and `Access-Control-Allow-Origin: *` (the Stremio web client needs it).
 - Admin and `/health` responses carry `Cache-Control: no-store`. `/health` carries no title, viewer or error text.
 - When the database is down, or gives no answer within 10 seconds, the catalog, the admin pages and `/health` return 500 with an empty body and `Cache-Control: no-store`. A monitor reads any status but 200 as down. A 200 says the app and database answer, not that the jobs succeed: read `jobs` and `latestRunAgeSeconds` for that.
 - The catalog route reads the latest successful recommendation run. If none exists it returns an empty list, never an error. It serves a row only under the type its catalog declares (2.3): an unknown id, or a known id under another type, returns an empty list.
@@ -663,7 +663,7 @@ Some columns look like copies and are not:
 | `curator` | Section 7.2. Scheduled here when `curator.runtime` is `api`; with `host` the scheduler leaves it out and the host starts the chain | Sunday 06:30 |
 | `backup` | `pg_dump` to the mounted backup directory, keeping 8 | Sunday 07:00 |
 
-Each job writes a `job_runs` row with its start, end, outcome and the rows it read, wrote and skipped. A count only one job has goes in `job_run_counts`: `enrich` counts the episodes added and updated, `ratings` the ratings inserted and updated (its skipped rows are the unchanged ones), and `embed` the titles embedded, re-embedded, unchanged and failed. `curator-brief` records the titles and dossiers it printed as its rows read, and logs the count of each section and the brief's length. A job that fails leaves the previous data in place.
+Each job writes a `job_runs` row with its start, end, outcome and the rows it read, wrote and skipped. A count only one job has goes in `job_run_counts`: `enrich` counts the episodes added and updated, `ratings` the ratings inserted and updated (its skipped rows are the unchanged ones), and `embed` the titles embedded, re-embedded, unchanged and failed. `curator-brief` records the titles and dossiers it printed as its rows read, and logs the count of each section and the brief's length. A job that fails leaves the previous data in place. A `rebuild` with no title to place fails, so that the previous run stays the latest.
 
 `ratings` downloads the file to a temporary one first, so the download's timeout does not count the database's time, then loads and merges it in one transaction. It is a chain of its own, so a bad download stops no other job. A row that left IMDb's file keeps its last rating.
 

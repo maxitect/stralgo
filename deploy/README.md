@@ -286,7 +286,7 @@ The contract is the two jobs: `curator-brief` prints the brief, and `curator-ing
 ./deploy/update.sh
 ```
 
-It pulls the code, builds the image, migrates the database, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If Docker needs root, keep `git` running as yourself:
+It pulls the code, builds the image, migrates the database, runs `rebuild`, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If `rebuild` fails, as it does on a fresh install with nothing to rank, the update warns and goes on. If Docker needs root, keep `git` running as yourself:
 
 ```sh
 DOCKER='sudo docker' ./deploy/update.sh
@@ -294,13 +294,7 @@ DOCKER='sudo docker' ./deploy/update.sh
 
 ### When an update adds or removes a row
 
-Stremio keeps the manifest the addon was installed with, so it goes on asking for the old rows, and a row that no longer exists is empty. First fill the new rows, without waiting for the daily run:
-
-```sh
-docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
-```
-
-Then, in every profile that has the addon, uninstall it and install the address again (see "Installing the addon"). In the web client, **Upgrade** in the addon's details does the same and keeps the addon's place in the list. The web client can reuse a manifest it read in the last 75 minutes, so if **Upgrade** is missing or the old rows come back, wait and try again.
+Stremio keeps the manifest the addon was installed with, so it goes on asking for the old rows, and a row that no longer exists is empty. `update.sh` has already filled the new rows. In every profile that has the addon, uninstall it and install the address again (see "Installing the addon"). In the web client, **Upgrade** in the addon's details does the same and keeps the addon's place in the list. The web client can reuse a manifest it read in the last 75 minutes, so if **Upgrade** is missing or the old rows come back, wait and try again.
 
 ## Runbook
 

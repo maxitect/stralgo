@@ -22,6 +22,8 @@ check='fetch("http://127.0.0.1:8080/health", { signal: AbortSignal.timeout(15000
 git pull --ff-only
 compose build
 compose run --rm app job migrate
+# Rows that are new in this version stay empty until a run holds them. A fresh install has nothing to rank yet
+compose run --rm app job rebuild || echo 'update: rebuild failed, the rows are as the last run left them' >&2
 # `app` alone first: a plain `up` waits for it to be healthy, which would outlast the 60 seconds below
 compose up -d app
 

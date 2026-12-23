@@ -41,7 +41,7 @@ Times are ISO 8601 strings. Durations and positions are whole milliseconds; `fla
 
 `lastWatched` is set even on an item that was never played, to about the time the item was created. It does not show that a title was played; the playback times and counters do.
 
-`state.watched` is `{anchorVideoId}:{anchorLength}:{base64(zlib(bytes))}`: one bit per video of the series' Cinemeta episode list, least significant bit first, ordered by season (specials, season 0, first), episode, then release date. The anchor is the last watched video, at bit `anchorLength - 1`, so the bits still line up when episodes are added or dropped before it. If the anchor is not in the list, nothing counts as watched.
+`state.watched` is `{anchorVideoId}:{anchorLength}:{base64(zlib(bytes))}`: one bit per video of the series' Cinemeta episode list, least significant bit first, ordered by season (specials, season 0, first), episode, then release date. The anchor is the video at bit `anchorLength - 1`, so the bits still line up when episodes are added or dropped before it. It is normally the last watched video, but a few real bitfields have later bits set, so read the bits and not the anchor. If the anchor is not in the list, nothing counts as watched.
 
 A film can carry the field too, as an empty bitfield with the anchor `undefined`. Read episodes from series only.
 

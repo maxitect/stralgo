@@ -93,8 +93,8 @@ export async function fetchSeriesVideos(seriesId: string): Promise<z.infer<typeo
  *
  * The field is `{anchorVideoId}:{anchorLength}:{base64(zlib(bytes))}`, one bit per video, least significant
  * bit first. Videos are ordered by season (specials, season 0, first), episode, then release date, as
- * stremio-core does. The anchor is the last watched video, at bit `anchorLength - 1`, which keeps the bits
- * aligned when videos are added or dropped before it. If the anchor is gone, nothing counts as watched.
+ * stremio-core does. The anchor is the video at bit `anchorLength - 1`, which keeps the bits aligned when
+ * videos are added or dropped before it. If the anchor is gone, nothing counts as watched.
  */
 export function decodeWatched(
   watched: string,

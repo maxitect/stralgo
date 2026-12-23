@@ -6,7 +6,7 @@ interface Labelled {
   viewerIds: number[];
 }
 
-export function cosine(a: readonly number[], b: readonly number[]) {
+export function cosine(a: ArrayLike<number>, b: ArrayLike<number>) {
   let dot = 0;
   let aa = 0;
   let bb = 0;

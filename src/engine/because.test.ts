@@ -1,8 +1,10 @@
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { anchorAudience, anchorNeighbours, pickAnchor } from './because.js';
+import { eligible } from './eligibility.js';
 import { params } from './params.js';
 import type { ProfileInputs } from './profile.js';
+import { assembleRows, type RowsInput, type RowViewer } from './rows.js';
 
 type Title = ProfileInputs['titles'][number];
 type Item = NonNullable<Title['item']>;
@@ -69,7 +71,7 @@ const airing = (n: number, nextAir: Date) =>
     },
   );
 
-const anchorId = (titles: Title[], date = today) => pickAnchor(titles, date)?.titleId;
+const anchorId = (titles: Title[], date = today) => pickAnchor(titles, [alex, sam], date)?.titleId;
 
 /** A seeded generator, so that a failing library can be rebuilt. */
 function random(seed: number) {
@@ -193,13 +195,133 @@ describe('anchorNeighbours', () => {
   const pool = [candidate(4, 0, 1), candidate(3, 1, 1), candidate(1, 1, 0), candidate(2, 5, 1), candidate(5, 1, 1)];
 
   it('lists the closest first, with the similarity, without the anchor', () => {
-    const found = anchorNeighbours(anchor, pool, 40);
+    const found = anchorNeighbours(anchor, pool);
 
     expect(found.map(({ titleId }) => titleId)).toEqual([id(2), id(3), id(5), id(4)]);
     expect(found[1]!.similarity).toBeCloseTo(Math.SQRT1_2);
   });
+});
 
-  it('keeps at most the size asked for', () => {
-    expect(anchorNeighbours(anchor, pool, 2)).toHaveLength(2);
+/** Cosine similarity to the anchor's vector falls as `angle` grows. */
+const at = (angle: number) => [Math.cos(angle), Math.sin(angle)];
+
+describe('the Because You Watched row', () => {
+  const anchor = title(900, {}, { vector: at(0) });
+  const films = Array.from({ length: 200 }, (_, index) => index + 1);
+  /** The later the film, the closer to the anchor and the less to anyone's taste. */
+  const viewer = ({ id: viewerId, slug }: typeof alex): RowViewer => ({
+    id: viewerId,
+    slug,
+    taste: new Map(films.map((n) => [id(n), { taste: (200 - n) / 200, exemplars: [] }])),
+  });
+  const candidate = (n: number) => ({
+    imdbId: id(n),
+    type: 'movie' as const,
+    releaseDate: '2015-01-01',
+    homeReleaseDate: null,
+    rating: { averageRating: 8, voteCount: 50_000 },
+  });
+  const input = (viewers = [alex, sam], over: Partial<RowsInput> = {}): RowsInput => ({
+    viewers: viewers.map(viewer),
+    candidates: [...films, 900].map(candidate),
+    titles: [anchor],
+    vectors: new Map([...films.map((n) => [id(n), at((200 - n) / 200)] as const), [id(900), at(0)]]),
+    library: new Map([[id(900), 'watched']]),
+    dismissals: [],
+    seenElsewhere: [],
+    curatorPicks: new Set(),
+    poolMeans: { movie: 6.3 },
+    ...over,
+  });
+  const row = (given: RowsInput) => assembleRows(given, today).at(-1)!;
+  const ids = (given: RowsInput) => row(given).items.map((item) => item.titleId);
+
+  it.each([
+    ['Alex and Sam', [alex, sam], ['for-us', 'for-alex', 'for-sam']],
+    ['Alex alone', [alex], ['for-alex']],
+  ])('holds the closest unplaced eligible titles, for %s', (_, viewers, keys) => {
+    const given = input(viewers);
+    const unwatchable = id(200);
+    const candidates = given.candidates.map((one) =>
+      one.imdbId === unwatchable ? { ...one, releaseDate: '2027-01-01' } : one,
+    );
+    const rows = assembleRows({ ...given, candidates }, today);
+    const { rowId, items } = rows.at(-1)!;
+    const earlier = new Set(rows.slice(0, -1).flatMap((one) => one.items.map((item) => item.titleId)));
+    const found = items.map((item) => item.titleId);
+
+    expect(rows.map((one) => one.rowId)).toEqual([
+      ...keys.flatMap((key) => [`${key}-movie`, `${key}-series`]),
+      'because',
+    ]);
+    expect(rowId).toBe('because');
+    expect(found).toHaveLength(params.row_size);
+    expect(found[0]).toBe(id(199));
+    expect(found).not.toContain(id(900));
+    expect(found.filter((titleId) => earlier.has(titleId))).toEqual([]);
+    const context = { ...given, viewerIds: viewers.map((one) => one.id) };
+    for (const titleId of found) {
+      expect(eligible(candidates.find((one) => one.imdbId === titleId)!, context, today).eligible).toBe(true);
+    }
+    const similarities = items.map((item) => item.total);
+    expect(similarities).toEqual(similarities.toSorted((a, b) => b - a));
+  });
+
+  it('points every title at the anchor, with the similarity as its score', () => {
+    for (const item of row(input()).items) {
+      expect(item.exemplars).toEqual([{ titleId: id(900), share: item.total }]);
+      expect(item.breakdown).toEqual({ taste: item.total, quality: 0, freshness: 0, intent: 0, curator: 0, decay: 0 });
+    }
+    expect(row(input()).items[0]!.total).toBeCloseTo(Math.cos(0));
+  });
+
+  it('applies the dismissals of the viewers in the audience of the anchor', () => {
+    const dismissals = [{ titleId: id(200), viewerId: sam.id }];
+    // Alex's own row would otherwise take the title that Sam's dismissal leaves free
+    const without = input([alex, sam]).viewers.map((one) => ({
+      ...one,
+      taste: new Map([...one.taste, [id(200), { taste: -1, exemplars: [] }]]),
+    }));
+    const forAlex = { ...anchor, audience: { viewerIds: [alex.id], source: 'manual' as const } };
+
+    expect(ids(input([alex, sam], { viewers: without, dismissals }))).not.toContain(id(200));
+    expect(ids(input([alex, sam], { viewers: without, dismissals, titles: [forAlex] }))).toContain(id(200));
+  });
+
+  it('counts the watchlist cap', () => {
+    const library = new Map([[id(900), 'watched' as const], ...[196, 197, 198].map((n) => [id(n), 'watchlist' as const] as const)]);
+    const viewers = input([alex]).viewers.map((one) => ({
+      ...one,
+      taste: new Map([...one.taste, ...[196, 197, 198].map((n) => [id(n), { taste: -1, exemplars: [] }] as const)]),
+    }));
+
+    const found = ids(input([alex], { library, viewers }));
+
+    expect(found.filter((titleId) => library.get(titleId) === 'watchlist')).toHaveLength(params.watchlist_cap);
+  });
+
+  it('is empty with nothing finished in the window, and leaves the other rows as they were', () => {
+    const five = [1, 2, 3, 4, 5];
+    const tastes = new Map(five.map((n) => [id(n), { taste: 1, exemplars: [] }]));
+    const rows = assembleRows(
+      input([alex, sam], {
+        viewers: [alex, sam].map(({ id: viewerId, slug }) => ({ id: viewerId, slug, taste: tastes })),
+        candidates: [...five, 6, 7, 8].map(candidate),
+        titles: [title(900, ago(params.because_window_days + 1), { vector: at(0) })],
+        library: new Map(five.map((n) => [id(n), 'watchlist' as const])),
+      }),
+      today,
+    );
+
+    // The rows of this pool before the step, as the watchlist cap test of the other rows has them
+    expect(Object.fromEntries(rows.map((one) => [one.rowId, one.items.map((item) => item.titleId)]))).toEqual({
+      'for-us-movie': [1, 2, 6, 7, 8].map(id),
+      'for-us-series': [],
+      'for-alex-movie': [3, 4].map(id),
+      'for-alex-series': [],
+      'for-sam-movie': [5].map(id),
+      'for-sam-series': [],
+      because: [],
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { Hono, type MiddlewareHandler } from 'hono';
+import { timeout } from 'hono/timeout';
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
 import { errorMessage } from '../error-message.js';
@@ -42,6 +43,8 @@ export function createApp({ token, config }: { token: string; config: z.infer<ty
   return (
     new Hono()
       .use(requestLog(token))
+      // A database that accepts connections but never answers would otherwise hold the request open
+      .use(timeout(10_000))
       .get('/health', async (c) => {
         c.header('Cache-Control', 'no-store');
         return c.json(await health());
@@ -55,6 +58,7 @@ export function createApp({ token, config }: { token: string; config: z.infer<ty
       .notFound((c) => c.body(null, 404))
       .onError((error, c) => {
         console.error(`Request failed: ${errorMessage(error)}`);
+        c.header('Cache-Control', 'no-store');
         return c.body(null, 500);
       })
   );

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { configSchema } from '../config.js';
 import { jobRuns, recommendationItems, recommendationRuns, titles } from '../db/schema/index.js';
@@ -145,6 +145,24 @@ describe('health', () => {
   });
 });
 
+describe('unresponsive database', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([catalog, '/health'])('answers %s with an uncached, empty 500', async (path) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const query = vi.spyOn(db.$client, 'query').mockImplementation(() => new Promise(() => {}));
+    const pending = app.request(path);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const response = await pending;
+    query.mockRestore();
+    expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.text()).toBe('');
+  });
+});
+
 describe('logs', () => {
   it('writes <token> for the token and drops the query', async () => {
     await app.request(`${catalog}?key=${token}`);
@@ -166,6 +184,7 @@ describe('logs', () => {
     failure.mockRestore();
     vi.unstubAllEnvs();
     expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe('no-store');
     expect(await response.text()).toBe('');
     expect(logged()).toContain('Request failed: failed for <redacted>');
     expect(logged()).not.toContain(token);

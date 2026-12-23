@@ -344,7 +344,7 @@ taste(v, c)   = like(v, c) − anti_weight × max(0, dislike(v, c) − dislike_t
 
 with `anti_weight = 0.5` and `dislike_threshold` set at the 90th percentile of exemplar-to-anti-exemplar similarity, so that an anti-exemplar counts only when the candidate is closer to it than most exemplars are to anti-exemplars. The parameters are `like_neighbours = 5`, `dislike_neighbours = 3` and `dislike_threshold_percentile = 0.9`. The percentile is taken over every exemplar and anti-exemplar pair of the viewer, by nearest rank. It is not rare where it matters: on 23 Dec 2026 the term lowered 3.3% of `viewer-1`'s eligible titles, but 72 of the 100 that `like` alone ranked highest (29 of 100 for `viewer-2`). Exemplars and anti-exemplars with no vector do not count. A profile with no exemplar gives `taste = 0`, and one with no anti-exemplar `taste = like`.
 
-The 5 nearest exemplars are kept with the score, in order of their share of `like`. They supply the reason (6.9).
+The 5 nearest exemplars are kept with the score, in order of their share of `like`. They supply the reason (6.9). A candidate is never its own exemplar or anti-exemplar: a watchlist title, or one a viewer is interested in, is both, and the next nearest take its place.
 
 The backtest compares `like_neighbours` with more neighbours and with every exemplar, and the best on hidden titles stands. A mean over a whole history risks landing between a viewer's tastes, on titles that match none of them. Measured 23 Dec 2026 (recall@100 of 15, median rank), for `viewer-1` and `viewer-2`:
 

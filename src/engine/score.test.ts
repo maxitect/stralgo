@@ -298,6 +298,29 @@ describe('viewerTaste', () => {
     expect(found.get('near')!.exemplars.map((exemplar) => exemplar.titleId)).toEqual(['liked']);
   });
 
+  // A watchlist title, or one a viewer is interested in, is an exemplar and a candidate at once
+  it('leaves a candidate out of its own exemplars and anti-exemplars, so the next nearest take its place', () => {
+    const liked: [string, number, number[]][] = [0, 10, 20, 30, 40, 50].map((degrees) => [`l${degrees}`, 1, at(degrees)]);
+    const made = viewerOf(liked, [['x', 1, at(90)], ['l0', 1, at(0)]]);
+    const exemplars = made.profile.exemplars.map((entry) =>
+      entry.titleId === 'l0' ? { ...entry, kind: 'watchlist' as const } : entry,
+    );
+    const own = { ...made, profile: { ...made.profile, exemplars } };
+    const found = viewerTaste(own.profile, own.vectors, ['l0']).get('l0')!;
+
+    expect(found.exemplars.map((exemplar) => exemplar.titleId)).toEqual(['l10', 'l20', 'l30', 'l40', 'l50']);
+    const match = tasteMatcher(own.profile, own.vectors);
+    const others = viewerOf(liked.slice(1), [['x', 1, at(90)]]);
+    const expected = tasteMatcher(others.profile, others.vectors)(at(0));
+    expect(match(at(0), 'l0')).toEqual(expected);
+    expect(match(at(0)).exemplars[0]!.titleId).toBe('l0');
+  });
+
+  it('gives a candidate that is the only exemplar no taste and no reason', () => {
+    const only = viewerOf([['a', 1, at(0)]], [['a', 1, at(0)]]);
+    expect(tasteMatcher(only.profile, only.vectors)(at(0), 'a')).toEqual({ taste: 0, exemplars: [] });
+  });
+
   it('is 0 everywhere for a viewer with no exemplar', () => {
     const found = viewerTaste(viewerOf([]).profile, vectors, ['near', 'far']);
     expect([...found.values()].map(({ taste }) => taste)).toEqual([0, 0]);

@@ -110,20 +110,22 @@ export function dislikeThreshold(profile: Profile, vectors: Vectors): number {
 
 /**
  * One viewer's taste, as a function of a candidate's vector. It returns the raw `taste` and the nearest exemplars
- * behind it, largest share first; the shares sum to `like`. `likeNeighbours` is `Infinity` for every exemplar.
+ * behind it, largest share first; the shares sum to `like`. `likeNeighbours` is `Infinity` for every exemplar. A
+ * candidate named by `titleId` is not its own neighbour.
  */
 export function tasteMatcher(profile: Profile, vectors: Vectors, likeNeighbours: number = params.like_neighbours) {
   const exemplars = embedded(profile.exemplars, vectors);
   const antiExemplars = embedded(profile.antiExemplars, vectors);
   const threshold = percentile(exemplars, antiExemplars);
 
-  return (vector: ArrayLike<number>) => {
+  return (vector: ArrayLike<number>, titleId?: string) => {
     if (!exemplars.length) return { taste: 0, exemplars: [] };
     const candidate = unit(vector);
-    const like = nearest(exemplars, candidate, likeNeighbours);
-    const dislike = nearest(antiExemplars, candidate, params.dislike_neighbours);
+    const others = (entries: Embedded) => entries.filter((entry) => entry.titleId !== titleId);
+    const like = nearest(others(exemplars), candidate, likeNeighbours);
+    const dislike = nearest(others(antiExemplars), candidate, params.dislike_neighbours);
     // SPEC §6.2
-    const excess = antiExemplars.length ? Math.max(0, dislike.mean - threshold) : 0;
+    const excess = dislike.shares.length ? Math.max(0, dislike.mean - threshold) : 0;
     return {
       taste: like.mean - params.anti_weight * excess,
       exemplars: like.shares.sort((a, b) => b.share - a.share),
@@ -156,7 +158,7 @@ export function viewerTaste(
   const matches = new Map(
     [...candidateIds].flatMap((titleId) => {
       const vector = vectors.get(titleId);
-      return vector ? [[titleId, match(vector)] as const] : [];
+      return vector ? [[titleId, match(vector, titleId)] as const] : [];
     }),
   );
   const rescaled = rescaleTaste(new Map([...matches].map(([titleId, { taste }]) => [titleId, taste])));

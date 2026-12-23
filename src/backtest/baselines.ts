@@ -1,5 +1,6 @@
 import type { poolMeans } from '../db/pool-means.js';
 import type { imdbRatings, titleRelated, titles } from '../db/schema/index.js';
+import type { Context } from '../engine/eligibility.js';
 import { isWatched, rankNaive } from '../engine/naive.js';
 import type { buildProfile, ProfileInputs } from '../engine/profile.js';
 import { weightedRating } from '../engine/score.js';
@@ -17,6 +18,8 @@ export type RankerInput = {
   vectors: ReadonlyMap<string, Float32Array>;
   links: (typeof titleRelated.$inferSelect)[];
   titles: Pick<typeof titles.$inferSelect, 'imdbId' | 'type' | 'name' | 'releaseDate' | 'homeReleaseDate'>[];
+  /** The engagement kind of each library title on the cutoff date */
+  library: Context['library'];
   today: Date;
 };
 

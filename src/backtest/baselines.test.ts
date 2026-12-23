@@ -28,6 +28,7 @@ const input = {
   profile: buildProfile({ id: 1 }, visible, day(20)),
   pool: new Set(titles.map((item) => item.imdbId)),
   vectors: new Map(),
+  library: new Map(),
   ratings,
   means: { movie: 6.5, series: 7 },
   links: [...from('a', 'f01'), ...from('b', 'f03'), ...from('c', 'f01', 'f02', 'f03'), ...from('d', 'f02', 'f03')],

@@ -1,10 +1,11 @@
+import { deflateSync } from 'node:zlib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { configSchema } from '../config.js';
 import { impressions, jobRuns, librarySnapshots, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
-import { hasPlayed } from '../engine/engagement.js';
+import { engagement } from '../engine/engagement.js';
 import { conversionStats, reachesTarget } from './stats.js';
 
 const db = useTestDb();
@@ -44,6 +45,12 @@ async function snapshot(titleId: string, lastWatched: string, values: Partial<ty
     ...values,
   });
 }
+
+/** A `state.watched` marking one episode, anchored on it. */
+const bitfield = (season: number, episode: number) =>
+  `tt9900001:${season}:${episode}:1:${deflateSync(Buffer.from([1])).toString('base64')}`;
+
+const series = (watched: string | null) => ({ stremioType: 'series', timeWatched: 0, watched });
 
 async function show(titleId: string, rowId: string, at: string, shownOn = at.slice(0, 10)) {
   await addTitle(titleId);
@@ -113,6 +120,20 @@ describe('conversions by row', () => {
     expect(await weekOf(week)).toMatchObject({ started: 1, shownFirst: 1 });
   });
 
+  it('counts a series marked watched in its bitfield alone, and not again when played later', async () => {
+    await snapshot('tt9900001', '2026-07-07T20:00:00Z', series(bitfield(1, 1)));
+    await snapshot('tt9900001', '2026-07-15T20:00:00Z', { stremioType: 'series', watched: bitfield(1, 2) });
+    expect(await weekOf('2026-07-06')).toMatchObject({ started: 1 });
+    expect(await weekOf(week)).toMatchObject({ started: 0 });
+  });
+
+  it('counts a series shown, then marked through the bitfield the next day', async () => {
+    await show('tt9900001', 'for-us-series', '2026-07-14T19:00:00Z');
+    await snapshot('tt9900001', '2026-07-15T20:00:00Z', series(bitfield(1, 1)));
+    expect(await rowsOf()).toEqual({ [`${week} for-us-series`]: [1, 1] });
+    expect(await weekOf(week)).toMatchObject({ started: 1, shownFirst: 1 });
+  });
+
   it('covers twelve weeks, newest first', async () => {
     const { weeks } = await stats();
     expect(weeks).toHaveLength(12);
@@ -157,20 +178,48 @@ describe('the live measure', () => {
     expect((await stats()).trailing).toEqual({ started: 2, shownFirst: 1 });
   });
 
-  // The query states in SQL the rule `hasPlayed` states for the rest of the app
+  // The query states in SQL the rule the rest of the app applies to decide that a title was played
   it('counts as played what the rest of the app counts as played', async () => {
     const counters = ['timeWatched', 'timeOffset', 'overallTimeWatched', 'timesWatched', 'flaggedWatched'] as const;
-    const items = Array.from({ length: 2 ** counters.length }, (_, mask) => ({
+    const combinations = Array.from({ length: 2 ** counters.length }, (_, mask) => ({
       ...unplayed,
       duration: 5000,
       ...Object.fromEntries(counters.map((counter, bit) => [counter, (mask >> bit) & 1])),
     }));
+    const items = [
+      ...combinations.flatMap((item) => [
+        { ...item, stremioType: 'movie' },
+        { ...item, stremioType: 'series' },
+      ]),
+      series(bitfield(1, 1)),
+      series(bitfield(2, 1)),
+      // Only a special marked, and no anchor at all
+      series(bitfield(0, 1)),
+      series(`undefined:1:${deflateSync(Buffer.from([0])).toString('base64')}`),
+      series(''),
+      // A film's bitfield marks no episode
+      { stremioType: 'movie', timeWatched: 0, watched: bitfield(1, 1) },
+    ];
     for (const [index, item] of items.entries()) {
       await snapshot(`tt99001${String(index).padStart(2, '0')}`, '2026-07-15T20:00:00Z', item);
     }
-    const stored = await db.select().from(librarySnapshots);
-    const played = stored.filter((row) => hasPlayed({ ...row, videoId: row.videoId, watched: row.watched }));
-    expect(played).toHaveLength(31);
+    const episodes = [
+      [0, 1],
+      [1, 1],
+      [2, 1],
+    ].map(([seasonNumber, episodeNumber]) => ({
+      titleId: 'tt9900001',
+      seasonNumber: seasonNumber!,
+      episodeNumber: episodeNumber!,
+      airDate: '2026-01-01',
+    }));
+    // A title never played, and not removed, is a watchlist title
+    const played = (await db.select().from(librarySnapshots)).filter((row) => {
+      const own = episodes.map((episode) => ({ ...episode, titleId: row.titleId }));
+      const watched = row.watched?.replace('tt9900001', row.titleId) ?? null;
+      return engagement({ ...row, watched }, [], own, now).kind !== 'watchlist';
+    });
+    expect(played).toHaveLength(2 * 31 + 2);
     expect(await weekOf(week)).toMatchObject({ started: played.length });
   });
 });
@@ -189,6 +238,20 @@ describe('weeks in the configured timezone', () => {
   it('keeps it in the week ending that Sunday in UTC', async () => {
     expect(await weekOf(week, 'UTC')).toMatchObject({ started: 0 });
     expect(await weekOf('2026-07-06', 'UTC')).toMatchObject({ started: 1 });
+  });
+});
+
+describe('weeks across a clock change', () => {
+  // London goes forward on Sunday 29 March 2026 and back on Sunday 25 October 2026
+  it.each([
+    ['2026-04-10T12:00:00Z', '2026-03-22T23:30:00Z', '2026-03-16'],
+    ['2026-04-10T12:00:00Z', '2026-03-29T23:30:00Z', '2026-03-30'],
+    ['2026-11-06T12:00:00Z', '2026-10-18T23:30:00Z', '2026-10-19'],
+    ['2026-11-06T12:00:00Z', '2026-10-25T23:30:00Z', '2026-10-19'],
+  ])('on %s puts a play at %s in the week of %s', async (today, playedAt, start) => {
+    await snapshot('tt9900001', playedAt);
+    const { measure } = await conversionStats('Europe/London', new Date(today));
+    expect(measure.filter((one) => one.started > 0)).toEqual([{ week: start, started: 1, shownFirst: 0 }]);
   });
 });
 
@@ -217,6 +280,12 @@ describe('the Stats page', () => {
     expect(html).toContain('1 of 1 (100%)');
     expect(html).toContain('Target of one in three reached.');
     expect(lines(html)).toEqual(expect.arrayContaining(['For Us (films)', 'For Us (series)']));
+  });
+
+  it('says nothing of the target when nothing was started', async () => {
+    const html = await (await page([alex])).text();
+    expect(html).toContain('none started');
+    expect(html).not.toContain('Target');
   });
 
   it('shows For You and no For Us for one viewer', async () => {

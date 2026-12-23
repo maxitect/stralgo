@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, count, desc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, asc, countDistinct, count, desc, eq, gte, lt, or, sql } from 'drizzle-orm';
 import { getDb } from '../db/index.js';
 import { impressions, librarySnapshots } from '../db/schema/index.js';
 
@@ -25,7 +25,8 @@ export async function conversionStats(timeZone: string, now: Date) {
   const since = weeks.at(-1)!;
 
   const snapshot = librarySnapshots;
-  // Each title's first snapshot with a play. `lastWatched` is set on titles never played, so only the counters count
+  // Each title's first snapshot with a play. `lastWatched` is set on titles never played, so it proves none. A play
+  // shows in the counters, or for a series in a bitfield anchored on a regular episode, which needs no decoding
   const played = db.$with('played').as(
     db
       .selectDistinctOn([snapshot.titleId], {
@@ -34,7 +35,10 @@ export async function conversionStats(timeZone: string, now: Date) {
       })
       .from(snapshot)
       .where(
-        sql`greatest(${snapshot.timeWatched}, ${snapshot.timeOffset}, ${snapshot.overallTimeWatched}, ${snapshot.timesWatched}, ${snapshot.flaggedWatched}) > 0`,
+        or(
+          sql`greatest(${snapshot.timeWatched}, ${snapshot.timeOffset}, ${snapshot.overallTimeWatched}, ${snapshot.timesWatched}, ${snapshot.flaggedWatched}) > 0`,
+          and(eq(snapshot.stremioType, 'series'), sql`${snapshot.watched} ~ '^tt[0-9]+:[1-9][0-9]*:[0-9]+:[0-9]+:'`),
+        ),
       )
       .orderBy(snapshot.titleId, asc(snapshot.capturedAt), asc(snapshot.id)),
   );

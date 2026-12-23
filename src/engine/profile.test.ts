@@ -1,0 +1,234 @@
+import { describe, expect, it } from 'vitest';
+import { recencyWeight } from './engagement.js';
+import { params } from './params.js';
+import { buildProfile, type ProfileInputs } from './profile.js';
+
+type Title = ProfileInputs['titles'][number];
+type Item = NonNullable<Title['item']>;
+
+const DAY_MS = 86_400_000;
+const today = new Date('2026-12-01T00:00:00Z');
+const daysAgo = (days: number) => new Date(today.getTime() - days * DAY_MS);
+const id = (n: number) => `tt99${String(n).padStart(5, '0')}`;
+
+const alex = { id: 1, slug: 'alex', name: 'Alex' };
+const sam = { id: 2, slug: 'sam', name: 'Sam' };
+const two = (titles: Title[]): ProfileInputs => ({ viewers: [alex, sam], titles });
+const one = (titles: Title[]): ProfileInputs => ({ viewers: [alex], titles });
+
+const item = (titleId: string, changes: Partial<Item> = {}): Item => ({
+  titleId,
+  stremioType: 'movie',
+  removed: false,
+  ctime: daysAgo(400),
+  mtime: daysAgo(100),
+  lastWatched: daysAgo(100),
+  timeWatched: 0,
+  timeOffset: 0,
+  duration: 1000,
+  overallTimeWatched: 0,
+  timesWatched: 0,
+  flaggedWatched: 0,
+  videoId: null,
+  watched: null,
+  ...changes,
+});
+
+const both = { viewerIds: [alex.id, sam.id], source: 'manual' as const };
+
+const title = (n: number, changes: Partial<Item> = {}, rest: Partial<Title> = {}): Title => ({
+  titleId: id(n),
+  item: item(id(n), changes),
+  snapshots: [],
+  episodes: [],
+  audience: both,
+  seen: [],
+  ...rest,
+});
+
+const watched = { flaggedWatched: 1, timesWatched: 1, timeWatched: 1000 };
+const abandoned = { timeOffset: 200, timeWatched: 200 };
+/** Stale, at the first episode of a ten-episode series. */
+const droppedEarly = (n: number, rest: Partial<Title> = {}) =>
+  title(
+    n,
+    { stremioType: 'series', videoId: `${id(n)}:1:1`, timeWatched: 100, timeOffset: 100 },
+    {
+      episodes: Array.from({ length: 10 }, (_, episode) => ({
+        titleId: id(n),
+        seasonNumber: 1,
+        episodeNumber: episode + 1,
+        airDate: '2020-01-01',
+      })),
+      ...rest,
+    },
+  );
+
+const weights = (entries: { titleId: string; weight: number }[]) =>
+  Object.fromEntries(entries.map(({ titleId, weight }) => [titleId, weight]));
+
+describe('weights', () => {
+  it('splits positive and negative titles and leaves out the neutral ones', () => {
+    const inputs = one([
+      title(1, watched),
+      title(2, { ...abandoned, lastWatched: daysAgo(500) }),
+      title(3, { removed: true }),
+    ]);
+    const { exemplars, antiExemplars } = buildProfile(alex, inputs, today);
+
+    expect(exemplars).toEqual([
+      { titleId: id(1), kind: 'watched', weight: params.film_watched_engagement * recencyWeight(1, 100) },
+    ]);
+    expect(antiExemplars).toEqual([
+      {
+        titleId: id(2),
+        kind: 'abandoned',
+        weight: Math.abs(params.film_abandoned_engagement) * recencyWeight(-1, 500),
+      },
+    ]);
+  });
+});
+
+describe('seen before', () => {
+  const mark = (createdAt: Date) => [{ viewerId: alex.id, createdAt }];
+
+  it('turns a dropped series into an exemplar for the viewer who marked it only', () => {
+    const inputs = two([droppedEarly(1, { seen: mark(daysAgo(200)) })]);
+
+    const forAlex = buildProfile(alex, inputs, today);
+    expect(forAlex.exemplars).toEqual([
+      { titleId: id(1), kind: 'seen_elsewhere', weight: params.seen_elsewhere_engagement * recencyWeight(1, 200) },
+    ]);
+    expect(forAlex.antiExemplars).toEqual([]);
+
+    const forSam = buildProfile(sam, inputs, today);
+    expect(forSam.exemplars).toEqual([]);
+    expect(forSam.antiExemplars).toMatchObject([{ titleId: id(1), kind: 'dropped_early' }]);
+  });
+
+  it('keeps a higher library value', () => {
+    const series = droppedEarly(1, { seen: mark(daysAgo(5)) });
+    const committed = {
+      ...series,
+      item: { ...series.item!, videoId: `${id(1)}:3:2` },
+      episodes: [1, 2, 3].flatMap((seasonNumber) =>
+        [1, 2].map((episodeNumber) => ({ titleId: id(1), seasonNumber, episodeNumber, airDate: '2020-01-01' })),
+      ),
+    };
+
+    expect(buildProfile(alex, one([committed]), today).exemplars).toEqual([
+      { titleId: id(1), kind: 'committed', weight: params.committed_engagement * recencyWeight(1, 100) },
+    ]);
+  });
+
+  it('keeps an equal library value, with its own kind and date', () => {
+    const inputs = one([title(1, watched, { seen: mark(daysAgo(5)) })]);
+    expect(buildProfile(alex, inputs, today).exemplars).toEqual([
+      { titleId: id(1), kind: 'watched', weight: params.film_watched_engagement * recencyWeight(1, 100) },
+    ]);
+  });
+
+  it('gives a mark dated after today a recency weight of 1', () => {
+    const inputs = two([droppedEarly(1, { seen: mark(daysAgo(-30)) })]);
+    expect(weights(buildProfile(alex, inputs, today).exemplars)).toEqual({
+      [id(1)]: params.seen_elsewhere_engagement,
+    });
+  });
+
+  it('counts a marked title outside the library, for its marker only', () => {
+    const inputs = two([{ titleId: id(1), snapshots: [], episodes: [], seen: mark(daysAgo(10)) }]);
+
+    expect(weights(buildProfile(alex, inputs, today).exemplars)).toEqual({
+      [id(1)]: params.seen_elsewhere_engagement * recencyWeight(1, 10),
+    });
+    expect(buildProfile(sam, inputs, today).exemplars).toEqual([]);
+  });
+});
+
+describe('audiences', () => {
+  const full = params.film_watched_engagement * recencyWeight(1, 100);
+  const half = full * params.unconfirmed_audience_weight;
+  const titles = [
+    title(1, watched, { audience: { viewerIds: [alex.id], source: 'manual' } }),
+    title(2, watched, { audience: { viewerIds: [alex.id, sam.id], source: 'auto' } }),
+    title(3, watched, { audience: { viewerIds: [alex.id], source: 'guess' } }),
+    title(4, watched, { audience: undefined }),
+  ];
+
+  it('gives each of two viewers their own titles, and half of the unconfirmed ones', () => {
+    expect(weights(buildProfile(alex, two(titles), today).exemplars)).toEqual({
+      [id(1)]: full,
+      [id(2)]: full,
+      [id(3)]: half,
+      [id(4)]: half,
+    });
+    expect(weights(buildProfile(sam, two(titles), today).exemplars)).toEqual({
+      [id(2)]: full,
+      [id(3)]: half,
+      [id(4)]: half,
+    });
+  });
+
+  it('gives one viewer every title at full weight, with no audience', () => {
+    const unlabelled = titles.map((entry) => ({ ...entry, audience: undefined }));
+    expect(weights(buildProfile(alex, one(unlabelled), today).exemplars)).toEqual({
+      [id(1)]: full,
+      [id(2)]: full,
+      [id(3)]: full,
+      [id(4)]: full,
+    });
+  });
+});
+
+/** `size` watched films near each axis in `groups`. */
+const grouped = (groups: number, size: number) =>
+  Array.from({ length: groups * size }, (_, n) => {
+    const vector = Array.from({ length: 8 }, (_, axis) => (axis === n % groups ? 1 : 0.01 * ((n * (axis + 1)) % 5)));
+    return title(n + 1, watched, { vector });
+  });
+
+describe('taste clusters', () => {
+  it('finds four separated groups', () => {
+    const { clusters } = buildProfile(alex, one(grouped(4, 6)), today);
+    const expected = [0, 1, 2, 3].map((group) => Array.from({ length: 6 }, (_, i) => id(i * 4 + group + 1)));
+
+    expect(clusters.map((cluster) => cluster.titleIds)).toEqual(expected);
+    clusters.forEach(({ centroid }, group) => expect(centroid[group]).toBeGreaterThan(0.9));
+  });
+
+  it('holds three exemplars in one cluster', () => {
+    const { clusters } = buildProfile(alex, one(grouped(3, 1)), today);
+    expect(clusters.map((cluster) => cluster.titleIds)).toEqual([[id(1), id(2), id(3)]]);
+  });
+
+  it('keeps identical vectors in one cluster', () => {
+    const same = Array.from({ length: 6 }, (_, n) => title(n + 1, watched, { vector: [1, 0] }));
+    expect(buildProfile(alex, one(same), today).clusters).toHaveLength(1);
+  });
+
+  it('leaves out anti-exemplars and titles without a vector', () => {
+    const titles = [
+      title(1, watched, { vector: [1, 0] }),
+      title(2, watched),
+      title(3, abandoned, { vector: [0, 1] }),
+    ];
+    const { exemplars, clusters } = buildProfile(alex, one(titles), today);
+
+    expect(exemplars).toHaveLength(2);
+    expect(clusters.map((cluster) => cluster.titleIds)).toEqual([[id(1)]]);
+    expect(buildProfile(alex, one([title(2, watched)]), today).clusters).toEqual([]);
+  });
+
+  it('stays in the range and gives the same result for the same titles in any order', () => {
+    // No structure to find, so the seed decides
+    const titles = Array.from({ length: 40 }, (_, n) =>
+      title(n + 1, watched, { vector: Array.from({ length: 5 }, (_, axis) => Math.sin((n + 1) * (axis + 3))) }),
+    );
+    const first = buildProfile(alex, one(titles), today);
+
+    expect(first.clusters.length).toBeGreaterThanOrEqual(params.cluster_k_min);
+    expect(first.clusters.length).toBeLessThanOrEqual(params.cluster_k_max);
+    expect(buildProfile(alex, one(titles), today)).toEqual(first);
+    expect(buildProfile(alex, one([...titles].reverse()), today)).toEqual(first);
+  });
+});

@@ -32,7 +32,7 @@ const DAY_MS = 86_400_000;
 const daysSince = (date: Date, today: Date) => Math.max(0, (today.getTime() - date.getTime()) / DAY_MS);
 
 /** The viewer's answer on the title. A skip says nothing. */
-function answer({ opinions }: ProfileTitle, viewerId: ViewerId) {
+export function answer({ opinions }: ProfileTitle, viewerId: ViewerId) {
   const found = opinions?.find((one) => one.viewerId === viewerId);
   return found && found.opinion !== 'skip' ? { opinion: found.opinion, updatedAt: found.updatedAt } : undefined;
 }

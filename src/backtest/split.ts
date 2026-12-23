@@ -1,6 +1,6 @@
 import type { viewers } from '../db/schema/index.js';
 import { engagement } from '../engine/engagement.js';
-import type { ProfileInputs } from '../engine/profile.js';
+import { answer, type ProfileInputs } from '../engine/profile.js';
 
 // SPEC §9.2
 export const HIDDEN_COUNT = 15;
@@ -12,16 +12,16 @@ type Title = ProfileInputs['titles'][number];
 const lastTouched = (item: Pick<NonNullable<Title['item']>, 'lastWatched' | 'mtime'>) => item.lastWatched ?? item.mtime;
 
 /**
- * What a title carried before the cutoff. A mark says nothing about when the title was watched, so it keeps the
- * title known to the viewer who made it, without its library state.
+ * What a title carried before the cutoff. A mark or an answer says nothing about when the title was watched, so it
+ * keeps the title known to the viewer who gave it, without its library state.
  */
-function before(title: Title, cutoff: Date, marked: boolean): Title[] {
+function before(title: Title, cutoff: Date, told: boolean): Title[] {
   const { item, snapshots } = title;
   if (item && lastTouched(item) < cutoff) {
     // Episodes aired later stay: engagement counts only those aired by its date
     return [{ ...title, snapshots: snapshots.filter((snapshot) => lastTouched(snapshot) < cutoff) }];
   }
-  return marked ? [{ ...title, item: undefined, snapshots: [], episodes: [] }] : [];
+  return told ? [{ ...title, item: undefined, snapshots: [], episodes: [] }] : [];
 }
 
 /**
@@ -49,7 +49,10 @@ export function splitHistory(inputs: ProfileInputs, viewer: Pick<typeof viewers.
   const cutoff = latest.at(-1)!.lastWatched;
   const hidden = latest.map(({ titleId }) => titleId);
   const isHidden = new Set(hidden);
-  const titles = inputs.titles.flatMap((title) => (isHidden.has(title.titleId) ? [] : before(title, cutoff, own(title))));
+  // A hidden title leaves whole, with every viewer's mark and answer on it
+  const titles = inputs.titles.flatMap((title) =>
+    isHidden.has(title.titleId) ? [] : before(title, cutoff, own(title) || !!answer(title, viewer.id)),
+  );
 
   return { finished: finished.length, split: { hidden, cutoff, visible: { ...inputs, titles } } };
 }

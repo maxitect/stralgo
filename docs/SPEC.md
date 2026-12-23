@@ -233,7 +233,8 @@ Country: … · Network: …
 - In the template, `{type}` is `movie` or `series`, the cast is the top five, countries are their codes, films are "Directed by" and series "Created by". The cast is in billing order and every other list is sorted by name, so that the text changes only when the data does. A missing field drops its label, and an empty line is left out.
 - Vectors live in pgvector with an HNSW cosine index.
 - The model id is stored with each vector. Changing model means re-embedding everything; vectors from different models are never compared.
-- A title is re-embedded only when its document text changes.
+- A title is re-embedded only when its document text changes. A SHA-256 of the text is stored with the vector.
+- `embed` sends 100 documents to a request and stores each batch as it arrives, so an interrupted run resumes without paying for them again. A batch that fails is logged, counted and left for a later run, and the job still succeeds. The job fails, keeping what it stored, in three cases: the provider rejects the key (at once), `OUTAGE_FAILED_BATCHES = 3` batches fail in a row (at once), or more than one title fails and they are over `MAX_FAILED_SHARE = 0.1` of those sent (at the end).
 
 ---
 
@@ -586,7 +587,7 @@ Two columns look like copies and are not:
 | `curator` | Section 7.2. Scheduled here when `curator.runtime` is `api`; with `host` the scheduler leaves it out and the host starts the chain | Sunday 06:30 |
 | `backup` | `pg_dump` to the mounted backup directory, keeping 8 | Sunday 07:00 |
 
-Each job writes a `job_runs` row with its start, end, outcome and the rows it read, wrote and skipped. A count only one job has goes in `job_run_counts`: `enrich` counts the episodes added and updated, `ratings` the ratings inserted and updated (its skipped rows are the unchanged ones). A job that fails leaves the previous data in place.
+Each job writes a `job_runs` row with its start, end, outcome and the rows it read, wrote and skipped. A count only one job has goes in `job_run_counts`: `enrich` counts the episodes added and updated, `ratings` the ratings inserted and updated (its skipped rows are the unchanged ones), and `embed` the titles embedded, re-embedded, unchanged and failed. A job that fails leaves the previous data in place.
 
 `ratings` downloads the file to a temporary one first, so the download's timeout does not count the database's time, then loads and merges it in one transaction. It is a chain of its own, so a bad download stops no other job. A row that left IMDb's file keeps its last rating.
 
@@ -667,6 +668,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 
 - IMDb's datasets are licensed for personal, non-commercial use. An instance downloads them itself; the project never redistributes them. This rules out running stralgo as a paid or hosted service.
 - TMDB requires attribution: the README and the admin footer carry the TMDB notice, and state that the project is not endorsed by TMDB.
+- The embedding documents of section 4.6 hold public catalogue metadata only: nothing about the history or the viewers. On a billed account Google does not use them for training and logs them for a limited period; free quota may be used and reviewed, except for users in the EEA, the UK and Switzerland (https://aistudio.google.com/docs/terms).
 - The project is not affiliated with Stremio.
 - The project's own licence is decision D14.
 

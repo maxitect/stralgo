@@ -71,6 +71,7 @@ Run the block once, before the first start: the database keeps the password it w
 |---|---|
 | `STREMIO_AUTH_KEY` | Uncomment, and paste the auth key ([from a session of its own](#getting-a-stremio-auth-key)) |
 | `TMDB_API_KEY` | Uncomment, and paste the TMDB key |
+| `GEMINI_API_KEY` | Uncomment, and paste a Gemini API key from a billed account ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)) |
 
 `DATABASE_URL`, `PORT`, `CONFIG_PATH` and `POSTGRES_PORT` are for development: the compose file sets what the containers need.
 

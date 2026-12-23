@@ -4,6 +4,7 @@ import { loadConfig } from './config.js';
 import { closeDb } from './db/index.js';
 import { ensureViewers } from './db/viewers.js';
 import { loadEnv } from './env.js';
+import { errorMessage } from './error-message.js';
 import { jobs } from './jobs/registry.js';
 import { schedule } from './schedule.js';
 
@@ -22,10 +23,7 @@ async function main([mode, jobName]: string[]): Promise<void> {
   switch (mode) {
     case 'serve': {
       const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => console.log(`Listening on port ${port}`));
-      onStop(() => {
-        server.close();
-        void closeDb();
-      });
+      onStop(() => server.close(() => void closeDb()));
       return;
     }
     case 'job': {
@@ -50,7 +48,7 @@ async function main([mode, jobName]: string[]): Promise<void> {
 }
 
 main(process.argv.slice(2)).catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
+  console.error(errorMessage(error));
   process.exitCode = 1;
   void closeDb();
 });

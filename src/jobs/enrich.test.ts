@@ -245,6 +245,31 @@ describe('enrich', () => {
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('already held'));
   });
 
+  it('keeps the type of a title when another title holds the pair TMDB lists', async () => {
+    await db.insert(titles).values([
+      { imdbId: UNKNOWN, tmdbId: 289, name: 'Holder', type: 'movie', enrichedAt: new Date() },
+      { imdbId: FILM, name: 'Unnamed', type: 'series' },
+    ]);
+    await run();
+
+    expect(await title(FILM)).toMatchObject({ type: 'series', tmdbId: null, enrichedAt: null });
+    expect((await title(FILM)).enrichFailedAt).toBeInstanceOf(Date);
+    expect(await title(UNKNOWN)).toMatchObject({ type: 'movie', tmdbId: 289 });
+  });
+
+  it('gives the pair to one title when two in the same run resolve to it', async () => {
+    await db.insert(titles).values([FILM, UNKNOWN].map((imdbId) => ({ imdbId, name: 'Unnamed', type: 'movie' as const })));
+    const client = fakeClient();
+    client.findByImdbId.mockResolvedValue(findSchema.parse(load(`find-${FILM}`)));
+    await run(client);
+
+    const rows = [await title(FILM), await title(UNKNOWN)];
+    expect(rows.filter((row) => row.enrichedAt && row.tmdbId === 289)).toHaveLength(1);
+    expect(rows.filter((row) => row.enrichFailedAt && row.tmdbId === null)).toHaveLength(1);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 2, rowsWritten: 1, rowsSkipped: 0 });
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('already held'));
+  });
+
   it('leaves a title pending when its request fails, with nothing half written', async () => {
     await add(FILM, SERIES);
     const client = fakeClient();
@@ -256,6 +281,47 @@ describe('enrich', () => {
     expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 2, rowsWritten: 1, rowsSkipped: 0 });
     await run();
     expect(await lastRun()).toMatchObject({ rowsRead: 1, rowsWritten: 1 });
+  });
+
+  it('rolls back a title whose write fails half way, and continues', async () => {
+    await add(FILM, SERIES);
+    await run();
+    await db.update(titles).set({ enrichedAt: null });
+    const before = { title: await title(FILM), links: await links(FILM) };
+    const client = fakeClient();
+    // Too large for the id column, so the write fails after the title and its old links have changed
+    client.fetchMovie.mockResolvedValue({
+      ...movie(289),
+      title: 'Renamed',
+      genres: [],
+      keywords: { keywords: [{ id: 3_000_000_000, name: 'Out of range' }] },
+    });
+    await run(client);
+
+    expect({ title: await title(FILM), links: await links(FILM) }).toEqual(before);
+    expect((await title(SERIES)).enrichedAt).toBeInstanceOf(Date);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 2, rowsWritten: 1, rowsSkipped: 0 });
+  });
+
+  it.each([
+    ['a stored TMDB id', 289],
+    ['a TMDB id it has just resolved', null],
+  ])('skips a title when TMDB answers 404 for %s, and retries it a week later', async (_, tmdbId) => {
+    await db.insert(titles).values({ imdbId: FILM, tmdbId, name: 'Unnamed', type: 'movie' });
+    await add(SERIES);
+    const client = fakeClient();
+    client.fetchMovie.mockRejectedValue(new Error('TMDB /movie/289 returned HTTP 404'));
+    await run(client);
+
+    expect(await title(FILM)).toMatchObject({ tmdbId, enrichedAt: null });
+    expect((await title(FILM)).enrichFailedAt).toBeInstanceOf(Date);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 2, rowsWritten: 1, rowsSkipped: 1 });
+
+    await run(client);
+    expect(await lastRun()).toMatchObject({ rowsRead: 0 });
+    await db.update(titles).set({ enrichFailedAt: sql`now() - interval '8 days'` }).where(eq(titles.imdbId, FILM));
+    await run();
+    expect(await title(FILM)).toMatchObject({ tmdbId: 289, enrichFailedAt: null });
   });
 
   it('fails the job when TMDB rejects the key', async () => {

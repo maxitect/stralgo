@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { and, eq, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { loadConfig } from '../config.js';
 import { getDb } from '../db/index.js';
 import {
@@ -12,7 +12,6 @@ import {
   titleKeywords,
   titleNetworks,
   titlePeople,
-  titleRole,
   titles,
 } from '../db/schema/index.js';
 import { envSchema } from '../env.js';
@@ -29,8 +28,8 @@ const tmdb = { findByImdbId, fetchMovie, fetchSeries };
 
 type Title = Pick<typeof titles.$inferSelect, 'imdbId' | 'tmdbId' | 'type'>;
 type Request = Parameters<typeof findByImdbId>[1];
-type Entity = { id: number; name: string };
-type Person = Entity & { role: (typeof titleRole.enumValues)[number]; billingOrder: number | null };
+type Entity = typeof people.$inferSelect;
+type Person = Entity & Pick<typeof titlePeople.$inferSelect, 'role' | 'billingOrder'>;
 type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 
 function throttle(intervalMs: number) {
@@ -193,23 +192,30 @@ const markFailed = (imdbId: string) =>
     .set({ enrichFailedAt: sql`now()` })
     .where(eq(titles.imdbId, imdbId));
 
-async function enrichTitle(title: Title, client: typeof tmdb, request: Request): Promise<'enriched' | 'unresolved'> {
+const isHttpStatus = (error: unknown, status: number) => errorMessage(error).endsWith(`HTTP ${status}`);
+
+async function enrichTitle(title: Title, client: typeof tmdb, request: Request): Promise<'enriched' | 'unresolved' | 'failed'> {
   const resolved = await resolve(title, client, request);
-  if (!resolved) {
+  const details =
+    resolved &&
+    (await fetchDetails(resolved.type, resolved.tmdbId, client, request).catch((error: unknown) => {
+      if (isHttpStatus(error, 404)) return undefined;
+      throw error;
+    }));
+  if (!details) {
     await markFailed(title.imdbId);
     return 'unresolved';
   }
   const { type, tmdbId } = resolved;
-  const [holder] = await getDb()
-    .select({ imdbId: titles.imdbId })
-    .from(titles)
-    .where(and(eq(titles.type, type), eq(titles.tmdbId, tmdbId), ne(titles.imdbId, title.imdbId)));
-  if (holder) {
+  try {
+    await save(title.imdbId, type, tmdbId, details);
+  } catch (error) {
+    if (!errorMessage(error).includes('titles_type_tmdb_id_unique')) throw error;
     // The first title keeps the pair; this one waits a week like an unresolved one
     await markFailed(title.imdbId);
-    throw new Error(`TMDB ${type} ${tmdbId} is already held by ${holder.imdbId}`);
+    console.warn(`enrich: ${title.imdbId} failed: TMDB ${type} ${tmdbId} is already held by another title`);
+    return 'failed';
   }
-  await save(title.imdbId, type, tmdbId, await fetchDetails(type, tmdbId, client, request));
   return 'enriched';
 }
 
@@ -258,7 +264,7 @@ export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES)
         counts[await enrichTitle(title, limited, { apiKey, language, region })] += 1;
       } catch (error) {
         // No title can succeed with a rejected key, so the job fails
-        if (errorMessage(error).endsWith('HTTP 401')) rejectedKey = error;
+        if (isHttpStatus(error, 401)) rejectedKey = error;
         counts.failed += 1;
         console.warn(`enrich: ${title.imdbId} failed: ${errorMessage(error)}`);
       }

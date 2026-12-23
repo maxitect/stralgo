@@ -1,7 +1,9 @@
+import { loadConfig } from '../config.js';
 import { getDb } from '../db/index.js';
 import { withJobRun } from '../db/job-run.js';
 import { params } from '../engine/params.js';
 import { loadEnv } from '../env.js';
+import { errorMessage } from '../error-message.js';
 import { extractJson } from '../sources/agent-output.js';
 import { claudeAgent, type CuratorAgent } from '../sources/anthropic.js';
 import { loadBrief } from './curator-brief.js';
@@ -41,21 +43,41 @@ async function withTimeout(agent: CuratorAgent, brief: string, ms: number): Prom
   }
 }
 
-/** One run at a time, across processes: a second one must not pay for the same week. */
-async function withLock<T>(run: () => Promise<T>): Promise<T> {
+/** A run costs money, so it is refused unless the configuration asks for this runtime. */
+export function assertCuratorApi(): void {
+  const { enabled, runtime } = loadConfig().curator;
+  if (!enabled || runtime !== 'api') {
+    throw new Error('The curator job needs curator.enabled true and curator.runtime "api" in the configuration');
+  }
+}
+
+/**
+ * One run at a time, across processes: a second one must not pay for the same week. The lock lasts as long as its
+ * connection, so `assertHeld` fails once the connection is gone.
+ */
+async function withLock(run: (assertHeld: () => Promise<void>) => Promise<void>): Promise<void> {
   const connection = await getDb().$client.connect();
+  let broken = false;
   try {
     const { rows } = await connection.query<{ locked: boolean }>(
       "select pg_try_advisory_lock(hashtext('stralgo.curator')) as locked",
     );
     if (!rows[0]!.locked) throw new Error('Another curator run is in progress');
     try {
-      return await run();
+      await run(async () => {
+        await connection.query('select 1').catch((error: unknown) => {
+          throw new Error(`The curator's lock was lost, nothing is ingested: ${errorMessage(error)}`);
+        });
+      });
     } finally {
-      await connection.query("select pg_advisory_unlock(hashtext('stralgo.curator'))");
+      // A failed unlock must not fail a run that has ended: closing the connection frees the lock
+      await connection.query("select pg_advisory_unlock(hashtext('stralgo.curator'))").catch((error: unknown) => {
+        broken = true;
+        console.error(`curator: cannot release the lock: ${errorMessage(error)}`);
+      });
     }
   } finally {
-    connection.release();
+    connection.release(broken);
   }
 }
 
@@ -65,9 +87,11 @@ export async function curator(
   agent: CuratorAgent = claudeAgent({ apiKey: loadEnv().ANTHROPIC_API_KEY }),
   timeoutMs = params.curator_timeout_minutes * 60_000,
 ): Promise<void> {
-  await withLock(async () => {
+  await withLock(async (assertHeld) => {
     const brief = await steps.brief();
-    await steps.ingest(extractJson(await withTimeout(agent, brief, timeoutMs)));
+    const reply = await withTimeout(agent, brief, timeoutMs);
+    await assertHeld();
+    await steps.ingest(extractJson(reply));
     await steps.rebuild();
   });
 }

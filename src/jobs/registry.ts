@@ -1,7 +1,7 @@
 import { withJobRun } from '../db/job-run.js';
 import { migrateDb } from '../db/migrate.js';
 import { backup } from './backup.js';
-import { briefStep, curator } from './curator.js';
+import { assertCuratorApi, briefStep, curator } from './curator.js';
 import { curatorBrief, parseBriefArgs } from './curator-brief.js';
 import { curatorIngestFromStdin } from './curator-ingest.js';
 import { dossierDraft } from './dossier-draft.js';
@@ -19,7 +19,6 @@ const unwired = () => Promise.reject(new Error('The curator chain is not wired y
 
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
-  curator: () => curator({ brief: briefStep, ingest: unwired, rebuild: () => jobs.rebuild!([]) }),
   // Run once per environment, not scheduled
   'dossier-draft': () => dossierDraft(),
   'curator-ingest': curatorIngestFromStdin,
@@ -40,6 +39,11 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   'curator-brief': async (args) => {
     const date = parseBriefArgs(args);
     await withJobRun('curator-brief', () => curatorBrief(date));
+  },
+  // Refused before `job_runs`: a run that never started must not count as the week's
+  curator: async () => {
+    assertCuratorApi();
+    await withJobRun('curator', () => curator({ brief: briefStep, ingest: unwired, rebuild: () => jobs.rebuild!([]) }));
   },
   enrich: async (args) => {
     const recheck = parseEnrichArgs(args);

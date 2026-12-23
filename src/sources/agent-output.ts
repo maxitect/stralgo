@@ -17,23 +17,33 @@ function closingBrace(text: string, start: number): number {
   return -1;
 }
 
+// Far above the braces of a reply in prose, or of the picks inside a broken object
+const maxAttempts = 100;
+
 /**
- * The last JSON object with a `picks` list in an agent's reply, whatever text surrounds it. The ingest validates it.
- * The error says nothing of the reply, which may quote the brief.
+ * The one JSON object with a `picks` list in an agent's reply, whatever text surrounds it. The ingest validates it.
+ * Two such objects are refused: one of them may be a page's. An error says nothing of the reply, which may quote
+ * the brief.
  */
 export function extractJson(reply: string): string {
   let found: string | undefined;
+  let attempts = 0;
   for (let start = reply.indexOf('{'); start !== -1; start = reply.indexOf('{', start + 1)) {
+    if (++attempts > maxAttempts) throw new Error('The agent reply holds too many braces to read');
     const end = closingBrace(reply, start);
     if (end === -1) continue;
     const candidate = reply.slice(start, end + 1);
+    let picks: unknown;
     try {
-      if (!Array.isArray((JSON.parse(candidate) as { picks?: unknown }).picks)) continue;
+      ({ picks } = JSON.parse(candidate) as { picks?: unknown });
     } catch {
       continue;
     }
-    found = candidate;
+    // Only top-level objects count: what a parsed one holds is skipped
     start = end;
+    if (!Array.isArray(picks)) continue;
+    if (found !== undefined) throw new Error('The agent returned more than one JSON object with picks');
+    found = candidate;
   }
   if (found === undefined) throw new Error('The agent returned no JSON object with picks');
   return found;

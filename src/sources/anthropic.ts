@@ -32,42 +32,51 @@ export function claudeAgent({ apiKey, fetch }: { apiKey?: string; fetch?: typeof
     ];
     const texts: string[] = [];
     const used = { requests: 0, input: 0, output: 0, searches: 0 };
+    let unfinished = false;
+    const count = (usage: Anthropic.Beta.BetaUsage) => {
+      // After a fallback the totals are the serving model's alone: `iterations` has each attempt
+      const fellBack = usage.iterations?.some((iteration) => iteration.type === 'fallback_message');
+      for (const part of fellBack ? usage.iterations! : [usage]) {
+        used.input += part.input_tokens + (part.cache_creation_input_tokens ?? 0) + (part.cache_read_input_tokens ?? 0);
+        used.output += part.output_tokens;
+      }
+      used.searches += usage.server_tool_use?.web_search_requests ?? 0;
+    };
     const started = Date.now();
     try {
       for (;;) {
-        const message = await client.beta.messages
-          .stream(
-            {
-              model,
-              max_tokens: params.curator_max_tokens,
-              betas: ['server-side-fallback-2026-07-01'],
-              fallbacks: 'default',
-              output_config: { effort },
-              system,
-              // `direct`: no code execution behind the search. The limit counts over the whole turn
-              tools: [
-                {
-                  type: 'web_search_20260318',
-                  name: 'web_search',
-                  allowed_callers: ['direct'],
-                  max_uses: params.curator_max_searches,
-                },
-              ],
-              messages,
-            },
-            { signal },
-          )
-          .finalMessage()
-          .catch((error: unknown) => {
-            throw safeError(error);
-          });
         used.requests += 1;
-        used.input +=
-          message.usage.input_tokens +
-          (message.usage.cache_creation_input_tokens ?? 0) +
-          (message.usage.cache_read_input_tokens ?? 0);
-        used.output += message.usage.output_tokens;
-        used.searches += message.usage.server_tool_use?.web_search_requests ?? 0;
+        const stream = client.beta.messages.stream(
+          {
+            model,
+            max_tokens: params.curator_max_tokens,
+            betas: ['server-side-fallback-2026-07-01'],
+            fallbacks: 'default',
+            output_config: { effort },
+            system,
+            // `direct`: no code execution behind the search. The limit counts over the whole turn
+            tools: [
+              {
+                type: 'web_search_20260318',
+                name: 'web_search',
+                allowed_callers: ['direct'],
+                max_uses: params.curator_max_searches,
+              },
+            ],
+            messages,
+          },
+          { signal },
+        );
+        let partial: Anthropic.Beta.BetaUsage | undefined;
+        stream.on('streamEvent', (_event, snapshot) => {
+          partial = snapshot.usage;
+        });
+        const message = await stream.finalMessage().catch((error: unknown) => {
+          unfinished = true;
+          if (partial) count(partial);
+          throw safeError(error);
+        });
+        count(message.usage);
         // Citations split a reply into several text blocks
         texts.push(...message.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])));
 
@@ -78,13 +87,18 @@ export function claudeAgent({ apiKey, fetch }: { apiKey?: string; fetch?: typeof
         if (used.requests > params.curator_max_continuations) {
           throw new Error(`The curator's turn paused more than ${params.curator_max_continuations} times`);
         }
+        // Continuing would replay one model's turn to another
+        if (message.content.some((block) => block.type === 'fallback')) {
+          throw new Error("The curator's turn paused after a model fallback");
+        }
         messages.push({ role: 'assistant', content: message.content });
       }
     } finally {
       const seconds = Math.round((Date.now() - started) / 1000);
       console.log(
-        `curator: ${used.requests} answered requests, ${used.input} input tokens, ${used.output} output tokens, ` +
-          `${used.searches} searches, ${seconds} s`,
+        `curator: ${used.requests} requests sent, ${used.input} input tokens, ${used.output} output tokens, ` +
+          `${used.searches} searches, ${seconds} s` +
+          (unfinished ? '. One request did not finish: its cost is unknown, see the Claude Console' : ''),
       );
     }
   };

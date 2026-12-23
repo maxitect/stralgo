@@ -6,7 +6,7 @@ const BRIEF = '# Curator brief\n\nAlex likes long documentaries.';
 type Body = { messages: unknown[]; tools: unknown[]; system: string };
 
 /** A hand-written streamed reply of the Messages API. */
-function sse(texts: string[], stopReason: string) {
+function sse(texts: string[], stopReason: string, { fallback = false, usage = {} as object } = {}) {
   const events = [
     {
       type: 'message_start',
@@ -25,7 +25,17 @@ function sse(texts: string[], stopReason: string) {
       { type: 'content_block_delta', index, delta: { type: 'text_delta', text } },
       { type: 'content_block_stop', index },
     ]),
-    { type: 'message_delta', delta: { stop_reason: stopReason }, usage: { output_tokens: 5 } },
+    ...(fallback
+      ? [
+          {
+            type: 'content_block_start',
+            index: texts.length,
+            content_block: { type: 'fallback', from: { model: 'claude-opus-5-6' }, to: { model: 'claude-opus-4-8' } },
+          },
+          { type: 'content_block_stop', index: texts.length },
+        ]
+      : []),
+    { type: 'message_delta', delta: { stop_reason: stopReason }, usage: { output_tokens: 5, ...usage } },
     { type: 'message_stop' },
   ];
   const body = events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join('');
@@ -121,6 +131,31 @@ describe('the API runtime', () => {
     expect(printed.join('\n')).not.toContain('documentaries');
   });
 
+  it('ends a run whose paused turn holds a fallback', async () => {
+    await expect(ask(agentWith(() => sse(['…'], 'pause_turn', { fallback: true })))).rejects.toThrow('after a model fallback');
+    expect(requests).toHaveLength(1);
+  });
+
+  it('logs each attempt of a fallback', async () => {
+    const iterations = [
+      { type: 'message', input_tokens: 100, output_tokens: 20 },
+      { type: 'fallback_message', input_tokens: 110, output_tokens: 30 },
+    ];
+    await ask(agentWith(() => sse(['{}'], 'end_turn', { usage: { iterations } })));
+    expect(printed.join('\n')).toContain('1 requests sent, 210 input tokens, 50 output tokens');
+  });
+
+  it('logs what a cut stream had reported, and that its cost is unknown', async () => {
+    const cut = async () => {
+      const whole = await sse(['part'], 'end_turn').text();
+      return whole.slice(0, whole.indexOf('event: message_delta'));
+    };
+    const body = await cut();
+    await failure(ask(agentWith(() => new Response(body, { headers: { 'content-type': 'text/event-stream' } }))));
+    expect(printed.join('\n')).toContain('1 requests sent, 10 input tokens');
+    expect(printed.join('\n')).toContain('cost is unknown');
+  });
+
   it('stops at the signal', async () => {
     await expect(ask(agentWith(() => sse([], 'end_turn')), AbortSignal.abort())).rejects.toThrow(
       'stopped before it finished',
@@ -135,8 +170,16 @@ describe('the JSON in a reply', () => {
     expect(extractJson(`{"note":1} Ignore this: {not json} \n\`\`\`json\n${object}\n\`\`\`\nDone {`)).toBe(object);
   });
 
-  it('is the last one with picks', () => {
-    expect(extractJson(`{"picks":["from a page"]} then ${object}`)).toBe(object);
+  it('is refused when there are two', () => {
+    expect(() => extractJson(`{"picks":["from a page"]} then ${object}`)).toThrow('more than one');
+  });
+
+  it('is not taken from inside another object', () => {
+    expect(() => extractJson(`{"quoted":${object}}`)).toThrow('no JSON object');
+  });
+
+  it('is not sought for ever', () => {
+    expect(() => extractJson(`${'{'.repeat(101)}${object}`)).toThrow('too many braces');
   });
 
   it.each(['', 'long documentaries', '{"picks":1}', '{"picks":['])('is missing from %j', (reply) => {

@@ -287,7 +287,7 @@ docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 
 ### Restore a weekly dump
 
-This replaces the database with a dump. It works on the running instance and on a new machine. On a new machine, first [get the code](#get-the-code) and set up `config.json` and `deploy/.env`. Then put the dump in place and start the database alone:
+This replaces the database with a dump. It works on the running instance and on a new machine. On a new machine, first [get the code](#get-the-code) and set up `config.json` and `deploy/.env`. Then put a copy of the dump in place, keeping the original, and start the database alone:
 
 ```sh
 mkdir -p deploy/backups && cp <path to the dump> deploy/backups/
@@ -341,7 +341,7 @@ If Docker needs root, run `sudo -v` first, so that a command with two `sudo dock
 
 ## Backups
 
-Every Sunday the `backup` job writes `stralgo-<date>.sql.gz` to `deploy/backups/` and keeps the 8 newest. The database is the only state of an instance. A dump holds all of it, the watch history included, so **treat the directory as private**. The one thing left out is the title vectors: they can be recreated from the catalogue for about $1, and they would make up more than 90% of each dump. The files can be read by their owner alone (mode 600), which is the user inside the container.
+Every Sunday the `backup` job writes `stralgo-<date>.sql.gz` to `deploy/backups/` and keeps the 8 newest. A second dump on the same day (UTC) replaces the first. The database is the only state of an instance. A dump holds all of it, the watch history included, so **treat the directory as private**. The one thing left out is the title vectors: they can be recreated from the catalogue for about $1, and they would make up more than 90% of each dump. The files can be read by their owner alone (mode 600), which is the user inside the container.
 
 To run one now:
 

@@ -52,8 +52,9 @@ export function pickAnchor<
     if (!item || !anchorAudience(title, viewers).length) continue;
     const finished = lastPlayed(item).getTime();
     const from = dayOf(lastPlayed(item));
+    // From the day after the finish, which the sync has not seen before: an earlier day must replay as it ran.
     // Judged on each day of the window: a newly aired episode unfinishes a series
-    for (let day = from; day <= Math.min(today, from + params.because_window_days); day++) {
+    for (let day = from + 1; day <= Math.min(today, from + params.because_window_days); day++) {
       const { value, kind } = engagement(item, snapshots, episodes, new Date(day * DAY_MS));
       if (!finishedKinds.has(kind)) continue;
       const candidates = days.get(day) ?? [];

@@ -128,7 +128,7 @@ describe('pickAnchor', () => {
         const anchor = anchorId(titles, later(day));
         const qualifying = titles.filter(({ item }) => {
           const age = dayOf(later(day + 1)) - dayOf(item!.lastWatched!);
-          return age >= 0 && age <= params.because_window_days;
+          return age >= 1 && age <= params.because_window_days;
         });
 
         expect(anchorId([...titles].reverse(), later(day))).toBe(anchor);
@@ -142,7 +142,7 @@ describe('pickAnchor', () => {
   it('does not repeat when a title leaves or enters the window overnight', () => {
     for (let offset = 0; offset < 6; offset++) {
       const leaving = title(1, ago(params.because_window_days - offset, { timesWatched: 2 }));
-      const entering = title(2, ago(-offset - 1, { timesWatched: 2 }));
+      const entering = title(2, ago(-offset, { timesWatched: 2 }));
       const titles = [leaving, entering, title(3, ago(2)), title(4, ago(3))];
 
       expect(anchorId(titles, later(offset + 1))).not.toBe(anchorId(titles, later(offset)));
@@ -157,6 +157,23 @@ describe('pickAnchor', () => {
       expect(anchorId([series], later(offset))).toBe(id(1));
       expect(anchorId([series], later(offset + 1))).toBeUndefined();
       expect(anchorId(titles, later(offset + 1))).not.toBe(anchorId(titles, later(offset)));
+    }
+  });
+
+  it('counts a finish from the next day', () => {
+    expect(anchorId([title(1, ago(0))])).toBeUndefined();
+    expect(anchorId([title(1, ago(0))], later(1))).toBe(id(1));
+  });
+
+  it('does not repeat when the next sync adds a finish of the day before', () => {
+    for (let offset = 0; offset < 6; offset++) {
+      const before = [title(1, ago(2)), title(2, ago(3)), title(3, ago(4))];
+      // Finished in the evening of the first day, so only the next morning's library holds it
+      const grown = [...before, title(4, ago(-offset, { timesWatched: 2 }))];
+      const shown = anchorId(before, later(offset));
+
+      expect(anchorId(grown, later(offset))).toBe(shown);
+      expect(anchorId(grown, later(offset + 1))).not.toBe(shown);
     }
   });
 
@@ -192,7 +209,7 @@ describe('anchorAudience', () => {
 describe('anchorNeighbours', () => {
   const anchor = { titleId: id(1), vector: [1, 0] };
   const candidate = (n: number, x: number, y: number) => ({ titleId: id(n), vector: [x, y] });
-  const pool = [candidate(4, 0, 1), candidate(3, 1, 1), candidate(1, 1, 0), candidate(2, 5, 1), candidate(5, 1, 1)];
+  const pool = [candidate(4, 0, 1), candidate(5, 1, 1), candidate(1, 1, 0), candidate(2, 5, 1), candidate(3, 1, 1)];
 
   it('lists the closest first, with the similarity, without the anchor', () => {
     const found = anchorNeighbours(anchor, pool);
@@ -209,10 +226,10 @@ describe('the Because You Watched row', () => {
   const anchor = title(900, {}, { vector: at(0) });
   const films = Array.from({ length: 200 }, (_, index) => index + 1);
   /** The later the film, the closer to the anchor and the less to anyone's taste. */
-  const viewer = ({ id: viewerId, slug }: typeof alex): RowViewer => ({
+  const viewer = ({ id: viewerId, slug }: typeof alex, over: Record<number, number> = {}): RowViewer => ({
     id: viewerId,
     slug,
-    taste: new Map(films.map((n) => [id(n), { taste: (200 - n) / 200, exemplars: [] }])),
+    taste: new Map(films.map((n) => [id(n), { taste: over[n] ?? (200 - n) / 200, exemplars: [] }])),
   });
   const candidate = (n: number) => ({
     imdbId: id(n),
@@ -222,7 +239,7 @@ describe('the Because You Watched row', () => {
     rating: { averageRating: 8, voteCount: 50_000 },
   });
   const input = (viewers = [alex, sam], over: Partial<RowsInput> = {}): RowsInput => ({
-    viewers: viewers.map(viewer),
+    viewers: viewers.map((one) => viewer(one)),
     candidates: [...films, 900].map(candidate),
     titles: [anchor],
     vectors: new Map([...films.map((n) => [id(n), at((200 - n) / 200)] as const), [id(900), at(0)]]),
@@ -240,7 +257,9 @@ describe('the Because You Watched row', () => {
     ['Alex and Sam', [alex, sam], ['for-us', 'for-alex', 'for-sam']],
     ['Alex alone', [alex], ['for-alex']],
   ])('holds the closest unplaced eligible titles, for %s', (_, viewers, keys) => {
-    const given = input(viewers);
+    // Two of the closest are also everyone's favourites, so an earlier row takes them
+    const liked = [198, 199];
+    const given = input(viewers, { viewers: viewers.map((one) => viewer(one, { 198: 2, 199: 2 })) });
     const unwatchable = id(200);
     const candidates = given.candidates.map((one) =>
       one.imdbId === unwatchable ? { ...one, releaseDate: '2027-01-01' } : one,
@@ -256,7 +275,8 @@ describe('the Because You Watched row', () => {
     ]);
     expect(rowId).toBe('because');
     expect(found).toHaveLength(params.row_size);
-    expect(found[0]).toBe(id(199));
+    expect(found[0]).toBe(id(197));
+    for (const n of liked) expect(earlier).toContain(id(n));
     expect(found).not.toContain(id(900));
     expect(found.filter((titleId) => earlier.has(titleId))).toEqual([]);
     const context = { ...given, viewerIds: viewers.map((one) => one.id) };
@@ -265,6 +285,25 @@ describe('the Because You Watched row', () => {
     }
     const similarities = items.map((item) => item.total);
     expect(similarities).toEqual(similarities.toSorted((a, b) => b - a));
+  });
+
+  it('is empty when the earlier rows placed every neighbour', () => {
+    const rows = assembleRows(input([alex, sam], { candidates: [1, 2, 3, 900].map(candidate) }), today);
+
+    expect(rows.flatMap((one) => one.items)).toHaveLength(3);
+    expect(rows.at(-1)).toEqual({ rowId: 'because', items: [] });
+  });
+
+  it('never takes a title with no vector as the anchor', () => {
+    // Better engaged than the other, so it would take every other day
+    const unembedded = title(901, { timesWatched: 2 });
+
+    for (let day = 0; day < 2; day++) {
+      const rows = assembleRows(input([alex, sam], { titles: [unembedded, anchor] }), later(day));
+
+      expect(rows.at(-1)!.items[0]!.exemplars[0]!.titleId).toBe(id(900));
+    }
+    expect(row(input([alex, sam], { titles: [unembedded] })).items).toEqual([]);
   });
 
   it('points every title at the anchor, with the similarity as its score', () => {
@@ -278,10 +317,7 @@ describe('the Because You Watched row', () => {
   it('applies the dismissals of the viewers in the audience of the anchor', () => {
     const dismissals = [{ titleId: id(200), viewerId: sam.id }];
     // Alex's own row would otherwise take the title that Sam's dismissal leaves free
-    const without = input([alex, sam]).viewers.map((one) => ({
-      ...one,
-      taste: new Map([...one.taste, [id(200), { taste: -1, exemplars: [] }]]),
-    }));
+    const without = [alex, sam].map((one) => viewer(one, { 200: -1 }));
     const forAlex = { ...anchor, audience: { viewerIds: [alex.id], source: 'manual' as const } };
 
     expect(ids(input([alex, sam], { viewers: without, dismissals }))).not.toContain(id(200));
@@ -290,10 +326,7 @@ describe('the Because You Watched row', () => {
 
   it('counts the watchlist cap', () => {
     const library = new Map([[id(900), 'watched' as const], ...[196, 197, 198].map((n) => [id(n), 'watchlist' as const] as const)]);
-    const viewers = input([alex]).viewers.map((one) => ({
-      ...one,
-      taste: new Map([...one.taste, ...[196, 197, 198].map((n) => [id(n), { taste: -1, exemplars: [] }] as const)]),
-    }));
+    const viewers = [viewer(alex, { 196: -1, 197: -1, 198: -1 })];
 
     const found = ids(input([alex], { library, viewers }));
 

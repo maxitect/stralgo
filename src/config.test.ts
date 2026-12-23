@@ -46,5 +46,4 @@ describe('configSchema', () => {
   test('names a missing region', () => {
     expect(failedPaths({ viewers: [alex] })).toEqual(['region']);
   });
-
 });

@@ -1,0 +1,84 @@
+---
+name: pg-trigger
+description: Write PostgreSQL trigger functions, constraint triggers and custom Drizzle migrations for this repository (self-hosted PostgreSQL, no Supabase, no RLS). Use when hedging a denormalised column, guarding an append-only table, or enforcing a rule that foreign keys and checks cannot express. Use this and not db-trigger, which is for Supabase projects.
+---
+
+# Triggers in this repository
+
+Plain PostgreSQL 19 in Docker, locally and in production. There are no Supabase roles and no row-level security. The app connects as the database owner.
+
+A trigger exists for one of three reasons:
+
+1. **Hedge.** It keeps a denormalised copy right, so that application code never supplies it. List the case in `docs/SPEC.md` §10.3.
+2. **Integrity.** It enforces a rule that foreign keys and checks cannot, such as "an audience has at least one viewer".
+3. **Append-only.** It rejects `UPDATE` and `DELETE` on a history table.
+
+Business logic and side effects belong in the jobs. If a foreign key, a `CHECK`, a generated column or a view can do the work, use that and no trigger.
+
+## 1. Create the migration
+
+Drizzle's schema cannot express a trigger:
+
+```bash
+pnpm db:generate --custom --name=<concern>
+```
+
+- One concern per migration, after the migration that creates its tables.
+- Separate statements with `--> statement-breakpoint`.
+
+## 2. Function
+
+```sql
+CREATE FUNCTION public.trg_<guarantee>() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO ''
+AS $$
+BEGIN
+  -- schema-qualified names only: public.table_name
+  RETURN NEW;
+END;
+$$;
+```
+
+- Always `SET search_path TO ''`, with every table and function qualified. Never `SECURITY DEFINER`.
+- The function and the trigger share a name that states the guarantee, such as `trg_title_audiences_require_viewer`.
+- Raise with an `ERRCODE`, so that a test can assert the class of failure.
+- Dynamic identifiers go through `format('%I')`, and values through `USING`.
+
+## 3. Patterns
+
+**Hedged copy.** Fill it before the write, and pair it with a composite foreign key where one is possible, so that the copy cannot drift:
+
+```sql
+CREATE TRIGGER trg_<child>_fill_<column>
+BEFORE INSERT OR UPDATE OF <source_fk>, <column> ON public.<child>
+FOR EACH ROW EXECUTE FUNCTION public.trg_<child>_fill_<column>();
+```
+
+If the source value can change, the source table needs a trigger too, or an `ON UPDATE CASCADE` on the composite key. In Drizzle, declare the column ``.notNull().default(sql`NULL`)``, so that insert types treat it as optional.
+
+**Rule across rows**, checked at commit:
+
+```sql
+CREATE CONSTRAINT TRIGGER trg_<table>_<rule>
+AFTER INSERT ON public.<table>
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION public.trg_<table>_<rule>();
+```
+
+Ask which writes could break the rule. "At least one child" also needs a trigger on `DELETE` and `UPDATE` of the child, which must allow for the parent being deleted in the same transaction.
+
+**Append-only.** See `library_snapshots` in the first migrations.
+
+| Timing | Use | Returns |
+|---|---|---|
+| `BEFORE` | fill or reject | `NEW` (`OLD` on `DELETE`) |
+| `AFTER`, constraint | check at commit | `NULL` |
+
+Two transactions can each pass a check that only their sum would fail. Lock the parent row when that matters.
+
+## 4. Test
+
+A Vitest test against the local test database proves that the valid path works, and that each misuse fails: a wrong value, a missing row at commit, a direct write to a guarded copy.
+
+Run `pnpm db:migrate`, then `pnpm test`. Never run a migration against the production database: `deploy/update.sh` does that.

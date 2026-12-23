@@ -1,5 +1,6 @@
 // Spike S5 (PLAN M0), throwaway. Shared by the two curator trial runs and the resolution script.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -71,6 +72,7 @@ export function finishRun(
   const parsed = brief.schema.safeParse(json);
   const summary = {
     ...meta,
+    briefSha256: createHash('sha256').update(brief.text).digest('hex'),
     parsed: parsed.success,
     picks: parsed.success ? parsed.data.picks.length : null,
     issues: parsed.success ? [] : parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.code}`),

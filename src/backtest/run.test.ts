@@ -138,6 +138,12 @@ describe('backtest', () => {
     expect(report).toMatch(/^all +14\/15 0\.933 /m);
   });
 
+  it('reports how alike the top ten are before and after the re-rank', () => {
+    expect(backtest(data(1), { date })).toContain(
+      'engine top 10, mean pairwise cosine: 1.000 before the re-rank, 1.000 after',
+    );
+  });
+
   it('replaces the slugs with viewer numbers', () => {
     const report = backtest(data(), { date, anonymise: true });
     expect(report).toMatch(/^viewer-1: /);
@@ -158,8 +164,8 @@ describe('backtest', () => {
     const written = readFileSync(join(detailDir, '2026-01-25.md'), 'utf8');
     expect(written).toContain('## alex');
     expect(written).toContain('## sam');
-    expect(written).toContain('| Name of f10 | 7 | 7 | 7 | 7 | 7 | 7 | 1 |');
-    expect(written).toContain('| Name of f20 | unranked | unranked | unranked | unranked | unranked | unranked | unranked |');
+    expect(written).toContain('| Name of f10 | 7 | 7 | 7 | 7 | 7 | 7 | 7 | 1 |');
+    expect(written).toContain('| Name of f20 | unranked | unranked | unranked | unranked | unranked | unranked | unranked | unranked |');
   });
 
   it('refuses a viewer with fewer than 15 finished titles, naming them and the count', () => {

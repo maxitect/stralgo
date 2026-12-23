@@ -536,6 +536,7 @@ The backtest is the engine's acceptance test and its tuning tool.
    - The pool is every title with a vector and an IMDb rating. A hidden title outside it counts as a miss, and a title a ranker leaves out has the pool size plus one for the median.
    - The TMDB baseline breaks ties by IMDb votes, not by TMDB popularity as in section 4.2: library titles have no popularity stored, so a hidden title would lose every tie.
    - The engine ranks only the candidates that pass eligibility (6.1) on the cutoff date. The baselines rank the whole pool. Each viewer's header line counts the hidden titles each rule removes, a title counting for the first rule that does.
+   - The engine's ranking has its first `mmr_window` titles re-ranked as a row is (6.7), over the viewer's own clusters and with no type floor. `engine_score_order` is the ranking before it. Each viewer's table ends with the mean pairwise cosine similarity of the engine's top 10, before and after. Measured 23 Dec 2026, for `viewer-1` and `viewer-2`: recall@100 4/15 and 2/15 before, 5/15 and 2/15 after; similarity 0.746 and 0.748 before, 0.707 and 0.711 after.
 3. Report **recall@100**: the share of hidden titles in the top 100. Also report the median rank.
 
 Ratings and votes are those of the day of the run, not of the cutoff.

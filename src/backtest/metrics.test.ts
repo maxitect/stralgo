@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { medianRank, recallAtK } from './metrics.js';
+import { meanSimilarity, medianRank, recallAtK } from './metrics.js';
 
 const ranks = [101, 1, undefined, 100, 50];
 
@@ -15,5 +15,12 @@ describe('metrics', () => {
 
   it('averages the two middle ranks of an even number', () => {
     expect(medianRank([1, 2, 5, 9], 10)).toBe(3.5);
+  });
+});
+
+describe('meanSimilarity', () => {
+  it('is the mean over every pair, whatever the lengths', () => {
+    expect(meanSimilarity([[2, 0], [1, 0], [0, 3]])).toBeCloseTo(1 / 3, 10);
+    expect(meanSimilarity([[1, 0]])).toBeUndefined();
   });
 });

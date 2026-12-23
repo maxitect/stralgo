@@ -4,8 +4,11 @@ import { titleAudiences, titleAudienceViewers, titles, viewers } from './schema/
 
 type Source = (typeof titleAudiences.$inferSelect)['source'];
 
-const activeViewerIds = async () =>
-  (await getDb().select({ id: viewers.id }).from(viewers).where(eq(viewers.active, true)).orderBy(asc(viewers.position))).map(
+/** The pool, or a transaction to join. */
+type Db = Pick<ReturnType<typeof getDb>, 'select' | 'transaction'>;
+
+const activeViewerIds = async (db: Db = getDb()) =>
+  (await db.select({ id: viewers.id }).from(viewers).where(eq(viewers.active, true)).orderBy(asc(viewers.position))).map(
     ({ id }) => id,
   );
 
@@ -33,13 +36,13 @@ export async function readAudiences(titleIds: string[]): Promise<Map<string, { v
   return audiences;
 }
 
-async function replaceAudience(titleId: string, viewerIds: number[], source: Source, confidence: number | null) {
+async function replaceAudience(titleId: string, viewerIds: number[], source: Source, confidence: number | null, db: Db = getDb()) {
   if (!viewerIds.length) throw new Error('An audience needs at least one viewer');
-  const active = await activeViewerIds();
+  const active = await activeViewerIds(db);
   if (active.length === 1) return;
   if (!viewerIds.every((id) => active.includes(id))) throw new Error('An audience holds active viewers only');
 
-  await getDb().transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     // Concurrent writes to one title take turns, so a manual audience cannot land between the check and the delete
     await tx.select({ id: titles.imdbId }).from(titles).where(eq(titles.imdbId, titleId)).for('no key update');
     if (source !== 'manual') {
@@ -56,8 +59,8 @@ async function replaceAudience(titleId: string, viewerIds: number[], source: Sou
 }
 
 /** Replaces the title's audience with the household's answer. */
-export const writeManualAudience = (titleId: string, viewerIds: number[]) =>
-  replaceAudience(titleId, viewerIds, 'manual', null);
+export const writeManualAudience = (titleId: string, viewerIds: number[], db?: Db) =>
+  replaceAudience(titleId, viewerIds, 'manual', null, db);
 
 /** Replaces the title's audience with a guess or an automatic label. A manual audience is left as it is. */
 export const writeProposedAudience = (

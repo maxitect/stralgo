@@ -210,11 +210,11 @@ Viewers come from configuration: one or more, each with a slug and a display nam
 Each library title has an **audience**: a non-empty set of viewers. With two viewers, Alex and Sam, the possible audiences are Alex, Sam, and both. `title_audiences` holds the title's one source (`guess`, `auto` or `manual`), confidence and time of decision, and `title_audience_viewers` its viewers.
 
 - **One viewer.** Every title's audience is that viewer. Nothing below applies: there is no labelling, no attribution and no shared row.
-- **Bootstrap.** A one-off labelling pass covers the existing library. The system pre-fills a guess for each title; the household corrects it on an admin page.
+- **Bootstrap.** A one-off labelling pass covers the existing library. The system pre-fills a guess for each title; the household corrects it on an admin page. The guess is the most common manual audience among the `guess_neighbours = 5` labelled titles most similar to it by cosine similarity of their vectors. A tie goes to the larger audience, then to configuration order. With no manual label, or no vector for the title, the guess is every viewer. It is worked out when the page loads and is never stored.
 - **Ongoing.** When the sync finds a new title, the attribution engine (section 5.4) assigns an audience with a confidence. At or above `attribution_confidence = 0.75` the label is applied automatically. Below it, the title joins a queue on the admin page and is answered with one tap. Until answered, it counts for every viewer at half weight.
 - A manual label always overrides an automatic one, and is never overwritten by the engine.
 - A title whose whole audience is deactivated counts as unlabelled. If the label was manual, only a new manual one replaces it, and it returns if its viewer does.
-- Labels can be exported and imported (`labels:export`, `labels:import`), so a household can back them up, and a developer can run the backtest locally against production labels.
+- Labels can be exported and imported (`labels:export`, `labels:import <file>`), so a household can back them up, and a developer can run the backtest locally against production labels. The file is a CSV of `imdb_id,viewer,seen_before`, one line per title per viewer of each manual audience, written under `.private/labels/`. An import replaces the audience and the watches outside Stremio of each title it names, writes nothing if any line is invalid, and skips, with a count, a title the database does not hold.
 
 ### 4.6 Embeddings
 
@@ -463,7 +463,7 @@ GET /health                      no token; returns status, the latest run's age 
 
 Server-rendered HTML, usable on a phone, behind the same token.
 
-- **Label**: the bootstrap labelling pass and the one-tap attribution queue (4.5). A "Seen before" checkbox on each title in the labelling pass records a watch outside Stremio, as _Seen elsewhere_ does below. Labelled titles stay listed with their audience and engagement kind, so the household can review and correct them. One button per viewer and one for everyone; with three or more viewers, a checkbox form covers the other combinations.
+- **Label**: the bootstrap labelling pass and the one-tap attribution queue (4.5). An "Already seen before Stremio" checkbox on each title in the labelling pass records a watch outside Stremio, as _Seen elsewhere_ does below. On a title to label it is saved with the audience tapped. Labelled titles stay listed with their audience and engagement kind, so the household can review and correct them; there, a change of the checkbox is saved at once and leaves the audience as it is. The page works out each guess and engagement kind with the engine as it loads, the one exception to request handlers reading stored results. One button per viewer and one for everyone; with three or more viewers, a checkbox form covers the other combinations.
 - **Rows**: today's rows with each title's score breakdown and reason, for debugging.
 - **Dismiss**: three actions on a title. The token identifies nobody, so the viewer is chosen on the page.
   - _Not for {viewer}_, one per viewer: the title leaves every row that serves that viewer, and becomes an anti-exemplar in that viewer's profile.

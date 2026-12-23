@@ -150,7 +150,7 @@ describe('unresponsive database', () => {
     vi.useRealTimers();
   });
 
-  it.each([catalog, '/health'])('answers %s with an uncached, empty 500', async (path) => {
+  it.each([catalog, '/health', `/${token}/admin/`])('answers %s with an uncached, empty 500', async (path) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const query = vi.spyOn(db.$client, 'query').mockImplementation(() => new Promise(() => {}));
     const pending = app.request(path);

@@ -1,6 +1,7 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { timeout } from 'hono/timeout';
 import type { z } from 'zod';
+import { adminRoutes } from '../admin/routes.js';
 import type { configSchema } from '../config.js';
 import { errorMessage } from '../error-message.js';
 import { catalogMetas } from './catalog.js';
@@ -55,6 +56,7 @@ export function createApp({ token, config }: { token: string; config: z.infer<ty
         await next();
       })
       .route('/:token', addonRoutes(config))
+      .route('/:token', adminRoutes(config))
       .notFound((c) => c.body(null, 404))
       .onError((error, c) => {
         console.error(`Request failed: ${errorMessage(error)}`);

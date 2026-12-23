@@ -1,9 +1,6 @@
 import { z } from 'zod';
 import { titleType } from '../db/schema/index.js';
 
-// SPEC §11 D9: a mixed catalog is declared as `movie`, and each meta carries its own type
-export const CATALOG_TYPE = 'movie';
-
 export const manifestSchema = z.strictObject({
   id: z.string().min(1),
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
@@ -13,7 +10,7 @@ export const manifestSchema = z.strictObject({
   types: z.array(z.enum(titleType.enumValues)),
   catalogs: z.array(
     z.strictObject({
-      type: z.literal(CATALOG_TYPE),
+      type: z.enum(titleType.enumValues),
       id: z.string().min(1),
       name: z.string().min(1),
       extra: z.array(z.strictObject({ name: z.literal('skip') })),

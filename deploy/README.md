@@ -200,6 +200,16 @@ It pulls the code, builds the image, migrates the database, restarts and checks 
 DOCKER='sudo docker' ./deploy/update.sh
 ```
 
+### When an update adds or removes a row
+
+Stremio keeps the manifest the addon was installed with, so it goes on asking for the old rows, and a row that no longer exists is empty. First fill the new rows, without waiting for the daily run:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
+```
+
+Then, in every profile that has the addon, uninstall it and install the address again (see "Installing the addon"). In the web client, **Upgrade** in the addon's details does the same and keeps the addon's place in the list. The web client can reuse a manifest it read in the last 75 minutes, so if **Upgrade** is missing or the old rows come back, wait and try again.
+
 ## Monitoring
 
 Point an HTTP monitor at `https://stralgo.example.com/health` with a timeout above 10 seconds. `200` means the app and the database answer. It does not report failed jobs in its status: each job's last outcome is in the `jobs` list of the body.

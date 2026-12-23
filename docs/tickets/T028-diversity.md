@@ -36,8 +36,8 @@ A row ordered by score alone fills with near-duplicates of the strongest exempla
 ## Notes
 
 - Order matters for the one-row-per-title rule: a title that MMR drops from _For Us_ must stay available to the viewer rows. Diversify, then mark as placed.
-- _For Us_ has no cluster set of its own. Use the union of every viewer's clusters for its cap, and record that sentence in `SPEC §6.7`. A single-viewer household has no shared row, and its one row uses that viewer's clusters.
-- The type floor applies only to a mixed row. Read D9 in `SPEC §11`: if rows are one catalog per type, skip the floor and say so in the report.
+- _For Us_ has no cluster set of its own. Use the union of every viewer's clusters for its cap, and record that sentence in `SPEC §6.7`. A single-viewer household has no shared row, and its rows use that viewer's clusters.
+- The type floor applies only to a mixed row (D9 in `SPEC §11`): _This Week's Picks_ and _Because You Watched_. The split rows hold one type each.
 - When a cap cannot be met (fewer than three eligible series, one cluster holding the whole window), fill as far as the pool allows and keep the remaining positions in MMR order. The function never returns a short row because of a cap.
 - MMR over the whole pool is wasteful; `mmr_window` bounds it. The window must be at least 100 in the backtest path.
 - Diversity trades recall for variety. The backtest bound in AC6 is one hidden title per viewer.
@@ -54,7 +54,7 @@ A row ordered by score alone fills with near-duplicates of the strongest exempla
 - [ ] **AC4**: A mixed row carries films and series in its top 10.
   - _Verify (unit):_ a fixture with films scoring above every series yields at least `type_floor` series in the top 10; a single-type row is returned unchanged by the type rule.
 - [ ] **AC5**: Diversified assembly works with one viewer and with two.
-  - _Verify (unit):_ `src/engine/rows.test.ts`: with Alex and Sam, a title MMR drops from _For Us_ can still be placed in a viewer row, the rows stay disjoint, and the _For Us_ cap counts clusters from the two profiles. With Alex alone, the one row is diversified against Alex's clusters and holds `row_size` titles.
+  - _Verify (unit):_ `src/engine/rows.test.ts`: with Alex and Sam, a title MMR drops from a _For Us_ row can still be placed in a viewer row, the rows stay disjoint, and the _For Us_ cap counts clusters from the two profiles. With Alex alone, the film row and the series row are diversified against Alex's clusters and each holds `row_size` titles.
 - [ ] **AC6**: The backtest report is included and recall@100 fell by no more than the allowed bound.
   - _Verify (backtest):_ `pnpm backtest`: engine recall@100 for each viewer is no more than 1/15 below the figure in the T027 report. The report shows both tables and, per viewer, the mean pairwise cosine similarity of the top 10 before and after, which must be lower after. A larger fall is fixed by raising `mmr_lambda` in `params.ts` and `SPEC §6.7`, or the ticket is `BLOCKED`.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.

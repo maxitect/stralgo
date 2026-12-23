@@ -44,6 +44,7 @@ Goal 3 of the product is rows that change (`SPEC §2.1`). A catalog request carr
 - The route computes today's date in the `timezone` from `src/config.ts` and passes it down. No timezone name is written outside `src/config.ts`. The engine never reads the clock, and its generator is written in `src/engine/`; `Math.random` is not used.
 - Every request with the token counts, including `curl` and the Stremio MCP. Verify against the local server only. Production checks belong to T031.
 - Exploration runs last, after MMR and the caps if T028 has merged. A draw that would break a T028 cap is replaced by the next draw from the same generator. Whichever of T028 and T029 merges second integrates the two in `assembleRows`.
+- A film row and a series row are two rows: each has its own id, impressions and exploration slots, drawn from the candidates of its type.
 - Impressions are recorded per row and carry no viewer. Decay and cooldown apply to a title in every row, so nothing here depends on how many viewers are configured.
 - The backtest passes an empty impression history and skips exploration, since a seeded draw is noise in a recall figure. The engine row must therefore match the previous merged ticket exactly.
 

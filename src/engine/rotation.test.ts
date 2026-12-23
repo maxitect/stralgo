@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { params } from './params.js';
-import { decay, rotationState, shownDays } from './rotation.js';
+import { decay, explore, rotationState, shownDays } from './rotation.js';
 
 type Item = NonNullable<Parameters<typeof shownDays>[1]>;
 
@@ -95,5 +95,39 @@ describe('rotationState', () => {
 
   it('gives the same state whatever the order of the days', () => {
     expect(rotationState(first.toReversed(), at(end))).toEqual({ d: half });
+  });
+});
+
+describe('explore', () => {
+  const ranking = Array.from({ length: 400 }, (_, index) => ({ titleId: `tt${index + 1}`, rank: index + 1 }));
+  const row = ranking.slice(0, params.row_size);
+  const drawn = (items: typeof ranking) => items.slice(0, params.explore_top_n).filter((i) => i.rank >= 50);
+
+  it('fills the slots from the band and keeps the row at its size', () => {
+    const explored = explore(row, ranking, at(0), 'for-us-movie');
+    expect(explored).toHaveLength(params.row_size);
+    expect(new Set(explored.map((item) => item.titleId)).size).toBe(params.row_size);
+    expect(drawn(explored)).toHaveLength(params.explore_slots);
+    expect(drawn(explored).every((item) => item.rank <= params.explore_rank_max)).toBe(true);
+  });
+
+  it('is seeded by the date and the row id', () => {
+    const of = (date: number, rowId: string) => explore(row, ranking, at(date), rowId);
+    expect(of(0, 'for-us-movie')).toEqual(of(0, 'for-us-movie'));
+    expect(of(0, 'for-us-movie')).not.toEqual(of(1, 'for-us-movie'));
+    expect(of(0, 'for-us-movie')).not.toEqual(of(0, 'for-us-series'));
+  });
+
+  it('replaces a draw that does not fit with the next', () => {
+    const even = (_: unknown, draw: { rank: number }) => draw.rank % 2 === 0;
+    const found = drawn(explore(row, ranking, at(0), 'for-us-movie', even));
+    expect(found).toHaveLength(params.explore_slots);
+    expect(found.every((item) => item.rank % 2 === 0)).toBe(true);
+    expect(explore(row, ranking, at(0), 'for-us-movie', () => false)).toEqual(row);
+  });
+
+  it('leaves a row whose ranking stops short of the band', () => {
+    const short = ranking.slice(0, params.explore_rank_min - 1);
+    expect(explore(short.slice(0, params.row_size), short, at(0), 'for-us-movie')).toEqual(row);
   });
 });

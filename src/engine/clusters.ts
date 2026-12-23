@@ -3,7 +3,7 @@ import { params } from './params.js';
 type Point = { titleId: string; vector: readonly number[] };
 
 // Mulberry32: a small seeded generator, so that equal inputs give equal clusters
-function seeded(seed: number) {
+export function seeded(seed: number) {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;

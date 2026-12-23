@@ -1,9 +1,10 @@
-import type { titles, viewers } from '../db/schema/index.js';
+import type { impressions, titles, viewers } from '../db/schema/index.js';
 import { anchorAudience, anchorNeighbours, pickAnchor } from './because.js';
 import { applyCaps, diversify } from './diversity.js';
 import { type Candidate, type Context, eligible } from './eligibility.js';
 import { params } from './params.js';
 import type { buildProfile, ProfileInputs } from './profile.js';
+import { decay, explore, rotationState, shownDays } from './rotation.js';
 import { type Breakdown, type Exemplar, score, scoreUs, type ViewerTaste } from './score.js';
 
 type Type = (typeof titles.$inferSelect)['type'];
@@ -21,7 +22,7 @@ export type RowViewer = Pick<Viewer, 'id' | 'slug'> & {
   clusters: Record<Type, readonly Pick<ReturnType<typeof buildProfile>['clusters'][number], 'centroid'>[]>;
 };
 
-export type RowsInput = Omit<Context, 'viewerIds'> & {
+export type RowsInput = Omit<Context, 'viewerIds' | 'cooling'> & {
   /** The active viewers, in configuration order. */
   viewers: readonly RowViewer[];
   candidates: readonly Candidate[];
@@ -29,6 +30,8 @@ export type RowsInput = Omit<Context, 'viewerIds'> & {
   titles: ProfileInputs['titles'];
   /** The embedding of each candidate that has one. */
   vectors: ReadonlyMap<string, ArrayLike<number>>;
+  /** Every impression so far, of any row. */
+  impressions: readonly Pick<typeof impressions.$inferSelect, 'titleId' | 'shownOn'>[];
 };
 
 export type RowItem = {
@@ -68,6 +71,19 @@ function shared(items: readonly RowItem[]): RowItem {
   };
 }
 
+/** The titles cooling on the date, and what each shown title loses (SPEC §6.6). */
+function rotation(shown: RowsInput['impressions'], date: Date) {
+  const cooling = new Set<string>();
+  const decays = new Map<string, number>();
+  // An opened title is in the library, so eligibility removes it and its open day needs no care here
+  for (const [titleId, ofTitle] of Map.groupBy(shown, (impression) => impression.titleId)) {
+    const { d, coolingUntil } = rotationState(shownDays(ofTitle), date);
+    if (coolingUntil !== undefined) cooling.add(titleId);
+    decays.set(titleId, decay(d));
+  }
+  return { cooling, decays };
+}
+
 /** The titles not yet placed, in rank order, watchlist titles no more than their cap (SPEC §6.6). */
 function open(ranked: readonly RowItem[], placed: ReadonlySet<string>, library: Context['library']): RowItem[] {
   let watchlist = 0;
@@ -81,7 +97,7 @@ function open(ranked: readonly RowItem[], placed: ReadonlySet<string>, library: 
  * The anchor's unplaced neighbours (SPEC §6.8, step 5). Their taste match is against the anchor alone, so the
  * similarity is the taste entry and the whole score.
  */
-function because(input: RowsInput, placed: ReadonlySet<string>, date: Date): Row {
+function because(input: RowsInput & Pick<Context, 'cooling'>, placed: ReadonlySet<string>, date: Date): Row {
   const rowId = 'because';
   // A title with no vector has no neighbours, so it is no anchor
   const anchor = pickAnchor(
@@ -121,13 +137,14 @@ function because(input: RowsInput, placed: ReadonlySet<string>, date: Date): Row
 /** The rows of the date in home-board order, a title in one of them at most (SPEC §2.3 and §6.8). */
 export function assembleRows(input: RowsInput, date: Date): Row[] {
   const { viewers: household, candidates } = input;
+  const { cooling, decays } = rotation(input.impressions, date);
   const scored = new Map(
     household.map((viewer) => [
       viewer.id,
       new Map(
         candidates.map((candidate) => {
-          const { total, breakdown } = score(viewer, candidate, input, date);
           const titleId = candidate.imdbId;
+          const { total, breakdown } = score(viewer, candidate, input, date, { decay: decays.get(titleId) });
           const exemplars = viewer.taste.get(titleId)?.exemplars ?? [];
           return [titleId, { titleId, total, breakdown, exemplars }] as const;
         }),
@@ -150,23 +167,27 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
 
   const placed = new Set<string>();
   const rows = audiences.flatMap(({ id, serves, item }) => {
-    const context = { ...input, viewerIds: serves.map((viewer) => viewer.id) };
+    const context = { ...input, cooling, viewerIds: serves.map((viewer) => viewer.id) };
     return TYPES.map((type) => {
+      const rowId = splitRowId(id, type);
       const ranked = candidates
         .filter((candidate) => candidate.type === type && eligible(candidate, context, date).eligible)
         .map((candidate) => item(candidate.imdbId))
         .sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
+      // What exploration ranks: no watchlist title past the cap is in it, so none is drawn past it
+      const ranking = open(ranked, placed, input.library);
       // SPEC §6.7: a title the re-rank leaves out is not placed, and stays free for the later rows
-      const items = diversify(
-        open(ranked, placed, input.library),
+      const diverse = diversify(
+        ranking,
         input.vectors,
         serves.flatMap((viewer) => viewer.clusters[type]),
         () => type,
         params.row_size,
       );
+      const items = explore(diverse, ranking, date, rowId);
       for (const { titleId } of items) placed.add(titleId);
-      return { rowId: splitRowId(id, type), items };
+      return { rowId, items };
     });
   });
-  return [...rows, because(input, placed, date)];
+  return [...rows, because({ ...input, cooling }, placed, date)];
 }

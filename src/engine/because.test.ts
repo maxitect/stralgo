@@ -320,6 +320,7 @@ describe('the Because You Watched row', () => {
     opinions: [],
     curatorPicks: new Set(),
     poolMeans: { movie: 6.3 },
+    impressions: [],
     ...over,
   });
   const row = (given: RowsInput) => assembleRows(given, today).at(-1)!;
@@ -351,7 +352,7 @@ describe('the Because You Watched row', () => {
     for (const n of liked) expect(earlier).toContain(id(n));
     expect(found).not.toContain(id(900));
     expect(found.filter((titleId) => earlier.has(titleId))).toEqual([]);
-    const context = { ...given, viewerIds: viewers.map((one) => one.id) };
+    const context = { ...given, cooling: new Set<string>(), viewerIds: viewers.map((one) => one.id) };
     for (const titleId of found) {
       expect(eligible(candidates.find((one) => one.imdbId === titleId)!, context, today).eligible).toBe(true);
     }

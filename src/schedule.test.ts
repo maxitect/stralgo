@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema } from './config.js';
 import { jobRuns } from './db/schema/index.js';
@@ -153,6 +154,7 @@ describe('start-up', () => {
   it.each([
     ['the daily expand', 'expand tmdb_related', '2026-12-20T06:00:01Z', [...DAILY, 'rebuild', WEEKLY]],
     ['the Sunday expand', WEEKLY, '2026-12-23T05:30:01Z', [...DAILY, 'rebuild']],
+    ['an expand from before it took sources', 'expand', '2026-12-23T05:30:01Z', [...DAILY, 'rebuild', WEEKLY]],
   ])('does not count %s as the other one', async (_case, job, startedAt, expected) => {
     await record(job, startedAt);
     await start();
@@ -169,6 +171,13 @@ describe('start-up', () => {
     await record(WEEKLY, '2026-12-20T06:00:01Z');
     await start();
     expect(ran).toEqual(DAILY);
+  });
+
+  it('runs the Sunday chain again, and no other, when it was cut off', async () => {
+    await succeeded('2026-12-23');
+    await db.update(jobRuns).set({ outcome: 'running' }).where(eq(jobRuns.jobName, WEEKLY));
+    await start();
+    expect(ran).toEqual([WEEKLY]);
   });
 
   it('leaves a failed chain until its next time', async () => {

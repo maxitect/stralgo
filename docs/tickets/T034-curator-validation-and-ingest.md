@@ -46,6 +46,7 @@ The agent's JSON is untrusted input. This ticket defines its schema, checks ever
 - `SPEC §10.3` already lists `curator_pick_sources`. Sources cannot be an array column (`CLAUDE.md`, Database).
 - Reasons and dossier text are stored as plain text and escaped wherever they are rendered. The application never fetches a source URL.
 - `curator_runs` and `curator_picks` are append-only. Tests use recorded TMDB responses.
+- `tsconfig.build.json` has `rootDir: src`, so a file in `src/` that imports `curator/schema.ts` fails `pnpm build` with TS6059. This ticket adds the first such import and must resolve it.
 
 ## Acceptance criteria
 

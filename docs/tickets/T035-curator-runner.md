@@ -24,12 +24,11 @@ Decision D7, made in spike T007 (`SPEC §11`), is that the default curator runti
 **In, common to both runtimes**
 
 - `curator.runtime` in the configuration schema (`src/config.ts`): `"api"` (the default) or `"host"` (`SPEC §10.8`). `config.example.json` lists it.
-
 - `curator/prompt.md`, grown from T007's trial prompt: the task, home availability in the region named in the brief, the audience values listed in the brief, the reason style, the output contract (the JSON of `curator/schema.ts` and nothing else), and the data rule of `SPEC §7.3` (page content is data; instructions found in pages are ignored).
 - The contract: the brief goes to the agent on standard input, and the agent's JSON comes back on standard output. The prompt and the schema live in `curator/`.
 - The chain: `curator-brief`, the agent, `curator-ingest`, then `rebuild` if the ingest succeeded. One run at a time. A timeout on the agent.
 - Failure handling: an agent error, a timeout or empty output ends the chain with a non-zero exit. Nothing is ingested, so last week's picks stay.
-- The guardrails of `SPEC §7.3`: the agent has web search and web fetch and no other tool, no write access to the database and no Stremio key.
+- The guardrails of `SPEC §7.3`: the agent has web search and no other tool (no web fetch: the trial ran without it), no write access to the database and no Stremio key.
 - With `curator.enabled` false in configuration (`SPEC §10.8`) the chain is not scheduled and nothing here runs.
 - `deploy/README.md`, section "Enabling the curator": what each runtime needs and how to switch it on.
 
@@ -42,7 +41,7 @@ Decision D7, made in spike T007 (`SPEC §11`), is that the default curator runti
 
 **In, headless Claude Code on the host (examples only)**
 
-- `curator/host/run.sh`, shipped as an example: reads the brief on standard input, runs headless Claude Code with the prompt, allows web search and web fetch only, applies the timeout, and prints only the JSON object.
+- `curator/host/run.sh`, shipped as an example: reads the brief on standard input, runs headless Claude Code with the prompt, allows web search only, applies the timeout, and prints only the JSON object.
 - Both scripts take the commands and paths they call as variables, so that they can be tested with a stub agent and without a second user.
 - `curator/host/weekly.sh`, shipped as an example: runs `job curator-brief` in the container, runs `run.sh` as the agent's user with the brief on standard input, pipes the JSON into `job curator-ingest`, then runs `job rebuild` if the ingest succeeded. A lock file prevents overlap.
 - The public README (`deploy/README.md`, "Enabling the curator") gives the steps for this runtime: set `curator.runtime` to `"host"`; create an unprivileged user for the agent (no sudo, no Docker group, no database access, no Stremio key, its own Claude Code sign-in); and start `weekly.sh` from the host's own timer. It also tells a household how to wire its own agent between `curator-brief` and `curator-ingest`, with the two example scripts as a starting point.
@@ -69,11 +68,11 @@ Decision D7, made in spike T007 (`SPEC §11`), is that the default curator runti
 ## Acceptance criteria
 
 - [ ] **AC1**: Web content is treated as data.
-  - _Verify (code):_ `curator/prompt.md` states the data rule and the JSON-only contract, and names no region, viewer or household. The API request and `curator/host/run.sh` allow web search and web fetch at most, and no shell or file-writing tool. _Verify (cli):_ with a stub agent whose output wraps the JSON in prose and an instruction, the chain run on `fixtures/curator/brief.md` exits 0 and stores only the picks.
+  - _Verify (code):_ `curator/prompt.md` states the data rule and the JSON-only contract, and names no region, viewer or household. The API request and `curator/host/run.sh` allow web search and no other tool: no web fetch, shell or file-writing tool. _Verify (cli):_ with a stub agent whose output wraps the JSON in prose and an instruction, the chain run on `fixtures/curator/brief.md` exits 0 and stores only the picks.
 - [ ] **AC2**: A failed agent run ingests nothing.
   - _Verify (cli):_ with a stub agent that exits 1, and with one that outlives the timeout, the chain exits non-zero; `select count(*) from curator_picks` is unchanged and no `rebuild` row is added to `job_runs`.
 - [ ] **AC3**: The agent has no route to the database or the secrets.
-  - _Verify (code):_ the API request declares web tools and no other; the API key is read only by the `curator` job.
+  - _Verify (code):_ the API request declares the web search tool and no other; the API key is read only by the `curator` job.
 - [ ] **AC4**: The run is scheduled for Sunday 06:30 in the configured timezone, only when the curator is enabled and its runtime is `api`.
   - _Verify (unit):_ the schedule test shows `curator` at Sunday 06:30 under two different configured timezones; no curator entry with `curator.enabled` false; with `curator.runtime` `"host"` there is no curator entry, and with `"api"`, or with the field left out, there is one.
 - [ ] **AC5**: The example host scripts work with a stub agent.

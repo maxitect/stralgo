@@ -88,7 +88,7 @@ function TitleEntry({
           <p>{entry.engagement}</p>
           {entry.lastWatched && <p>Last watched {date.format(entry.lastWatched)}</p>}
           <p>
-            {labelled ? 'Labelled' : 'Guess'}: {everyone ? 'Everyone' : names.join(', ')}
+            {entry.automatic ? 'Automatic' : labelled ? 'Labelled' : 'Guess'}: {everyone ? 'Everyone' : names.join(', ')}
             {entry.seen && ` · ${seenLabel}`}
           </p>
         </div>
@@ -133,26 +133,30 @@ function TitleEntry({
   );
 }
 
-export function LabelPage({ viewers, unlabelled, labelled, date }: Page & { date: Intl.DateTimeFormat }) {
+export function LabelPage({ viewers, queued, unlabelled, labelled, date }: Page & { date: Intl.DateTimeFormat }) {
+  const toAnswer = (list: Entry[]) => (
+    <ul>
+      {list.map((entry, index) => (
+        // After a tap this entry has moved, so the page returns to the one that takes its place
+        <TitleEntry id={entry.titleId} entry={entry} viewers={viewers} at={(list[index + 1] ?? list[index - 1])?.titleId} date={date} />
+      ))}
+    </ul>
+  );
   return (
     <>
       <style>{raw(style)}</style>
       <p class="remaining">
-        <span id="remaining">{unlabelled.length}</span> to label
+        <span id="remaining">{queued.length + unlabelled.length}</span> to label
       </p>
       <p>Tap who watched it. Tick the box only if they had already seen it somewhere else before that.</p>
-      <ul>
-        {unlabelled.map((entry, index) => (
-          // After a tap this entry has moved, so the page returns to the one that takes its place
-          <TitleEntry
-            id={entry.titleId}
-            entry={entry}
-            viewers={viewers}
-            at={(unlabelled[index + 1] ?? unlabelled[index - 1])?.titleId}
-            date={date}
-          />
-        ))}
-      </ul>
+      {queued.length > 0 && (
+        <>
+          <h2 id="queue">Queue ({queued.length})</h2>
+          {toAnswer(queued)}
+          {unlabelled.length > 0 && <h2>Not yet attributed ({unlabelled.length})</h2>}
+        </>
+      )}
+      {toAnswer(unlabelled)}
       <h2 id="labelled">Labelled ({labelled.length})</h2>
       <ul>
         {labelled.map((entry) => {

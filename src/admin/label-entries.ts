@@ -1,3 +1,4 @@
+import { readAudiences } from '../db/audiences.js';
 import { readVectors } from '../db/embeddings.js';
 import { activeViewers, readLabels, readLibrary } from '../db/labels.js';
 import { guessAudience } from '../engine/attribution.js';
@@ -36,8 +37,9 @@ function describe(item: Library['item'], { kind, value }: ReturnType<typeof enga
 }
 
 /**
- * The library split into titles to label, each with its guess, and titles labelled by hand. Strongest
- * engagement comes first: those teach the guess the most.
+ * The library split into the queue of the attribution engine's guesses, titles with no audience, each with the
+ * labelling pass's guess, and titles labelled by hand or automatically. Strongest engagement comes first: those
+ * teach the guess the most.
  */
 export async function labelEntries(today: Date) {
   const viewers = await activeViewers();
@@ -45,6 +47,7 @@ export async function labelEntries(today: Date) {
   const library = (await readLibrary()).filter(({ item }) => isImdbId(item.titleId));
   const ids = library.map(({ item }) => item.titleId);
   const labels = await readLabels(ids);
+  const audiences = await readAudiences(ids);
   const vectors = await readVectors(ids);
 
   const entries = library
@@ -75,16 +78,23 @@ export async function labelEntries(today: Date) {
   });
   return {
     viewers,
+    queued: entries.flatMap((entry) => {
+      const found = audiences.get(entry.titleId);
+      return found?.source === 'guess' ? [{ ...entry, audience: found.viewerIds, seen: false, automatic: false }] : [];
+    }),
     unlabelled: entries
-      .filter(({ titleId }) => !labels.has(titleId))
+      .filter(({ titleId }) => !audiences.has(titleId))
       .map((entry) => ({
         ...entry,
         audience: guessAudience(vectors.get(entry.titleId), neighbours, viewerIds),
         seen: false,
+        automatic: false,
       })),
     labelled: entries.flatMap((entry) => {
-      const label = labels.get(entry.titleId);
-      return label ? [{ ...entry, audience: label.viewerIds, seen: label.seenBy.length > 0 }] : [];
+      const found = audiences.get(entry.titleId);
+      if (!found || found.source === 'guess') return [];
+      const seen = (labels.get(entry.titleId)?.seenBy.length ?? 0) > 0;
+      return [{ ...entry, audience: found.viewerIds, seen, automatic: found.source === 'auto' }];
     }),
   };
 }

@@ -56,7 +56,7 @@ beforeEach(async () => {
 
 describe('admin index', () => {
   it('counts library, manual and queued titles', async () => {
-    expect(await index([alex, sam])).toEqual({ 'Library titles': 4, 'Labelled by hand': 1, 'Waiting in the queue': 2 });
+    expect(await index([alex, sam])).toEqual({ 'Library titles': 4, 'Labelled by hand': 1, 'Waiting in the queue': 1 });
   });
 
   it('shows the library count alone for one viewer', async () => {

@@ -116,12 +116,15 @@ describe('label page', () => {
   it('lists every library title with an IMDb id and no manual audience, strongest engagement first', async () => {
     const viewerIds = (await db.select().from(viewers)).map(({ id }) => id);
     await writeProposedAudience(watched, viewerIds, 'auto', 0.9);
+    await writeProposedAudience(added, viewerIds, 'guess');
     const response = await (await app([alex, sam])).get();
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
-    expect([...entries(html).unlabelled.keys()]).toEqual([watched, sampled, added]);
-    expect(html).toContain('<span id="remaining">3</span> to label');
+    // The queue first, then the titles with no audience. An automatic label needs no answer
+    expect([...entries(html).unlabelled.keys()]).toEqual([added, sampled]);
+    expect([...entries(html).labelled.keys()]).toEqual([watched]);
+    expect(html).toContain('<span id="remaining">2</span> to label');
     expect(html).not.toContain(notImdb);
   });
 
@@ -318,5 +321,51 @@ describe('labelling', () => {
     const response = await post([['title', watched], ['viewer', 'sam']], `/${'d'.repeat(64)}/admin/label`);
     expect(response.status).toBe(404);
     expect(await stored()).toEqual(nothing);
+  });
+});
+
+describe('the queue', () => {
+  const ids = async () => (await db.select().from(viewers).orderBy(viewers.position)).map(({ id }) => id);
+
+  it("lists a guess with its stored audience until one tap makes it manual", async () => {
+    const [, samId] = await ids();
+    await writeProposedAudience(added, [samId!], 'guess', 0.4);
+    const { post, get } = await app([alex, sam]);
+    const before = await (await get()).text();
+    expect(before).toContain('<h2 id="queue">Queue (1)</h2>');
+    expect(entries(before).unlabelled.get(added)).toContain('Guess: Sam');
+    expect(entries(before).unlabelled.get(added)).toContain('<button name="only" value="sam" class="on">');
+
+    expect((await post([['title', added], ['only', 'alex']])).status).toBe(303);
+    expect((await stored()).audiences).toEqual([`${added} manual`]);
+    const after = await (await get()).text();
+    expect(after).not.toContain('<h2 id="queue">');
+    expect(entries(after).unlabelled.has(added)).toBe(false);
+    expect(entries(after).labelled.get(added)).toContain('Labelled: Alex');
+  });
+
+  it('returns after a tap to the next queued title', async () => {
+    const viewerIds = await ids();
+    await writeProposedAudience(watched, viewerIds, 'guess');
+    await writeProposedAudience(added, viewerIds, 'guess');
+    const { unlabelled } = await page();
+    expect(unlabelled.get(watched)).toContain(`name="at" value="${added}"`);
+    expect(unlabelled.get(added)).toContain(`name="at" value="${watched}"`);
+  });
+
+  it('refuses the box alone on a queued title', async () => {
+    await writeProposedAudience(watched, await ids(), 'guess');
+    const { post } = await app([alex, sam]);
+    expect((await post([['title', watched], ['keep', 'yes'], ['seen', 'on']])).status).toBe(400);
+    expect((await stored()).audiences).toEqual([`${watched} guess`]);
+  });
+
+  it('lists an automatic label as labelled, where the box confirms it', async () => {
+    const [alexId] = await ids();
+    await writeProposedAudience(watched, [alexId!], 'auto', 0.9);
+    const { post } = await app([alex, sam]);
+    expect((await page()).labelled.get(watched)).toContain('Automatic: Alex');
+    expect((await post([['title', watched], ['keep', 'yes'], ['seen', 'on']])).status).toBe(303);
+    expect(await stored()).toEqual({ audiences: [`${watched} manual`], members: [`${watched} alex`], seen: [`${watched} alex`] });
   });
 });

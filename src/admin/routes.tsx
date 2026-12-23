@@ -3,6 +3,7 @@ import { jsxRenderer } from 'hono/jsx-renderer';
 import type { z } from 'zod';
 import { householdRows } from '../addon/rows.js';
 import type { configSchema } from '../config.js';
+import { readAudiences } from '../db/audiences.js';
 import { latestRunItems } from '../db/latest-run.js';
 import {
   dismissForUs,
@@ -12,7 +13,7 @@ import {
   undoForViewer,
   undoSeenElsewhere,
 } from '../db/dismissals.js';
-import { activeViewers, isLibraryTitle, readLabels, writeLabel } from '../db/labels.js';
+import { activeViewers, isLibraryTitle, writeLabel } from '../db/labels.js';
 import { addFavourite, isKnownPerson, removeFavourite } from '../db/people.js';
 import { countOpinions, deleteOpinion, isKnownTitle, writeOpinion } from '../db/opinions.js';
 import { libraryCounts } from '../db/library-counts.js';
@@ -172,8 +173,11 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
       const parsed = form.safeParse(await c.req.parseBody({ all: true }));
       if (!parsed.success || !(await isLibraryTitle(parsed.data.title))) return c.body(null, 400);
       const { title, slugs, keep, seen, at } = parsed.data;
+      const current = keep ? (await readAudiences([title])).get(title) : undefined;
       const viewerIds = keep
-        ? (await readLabels([title])).get(title)?.viewerIds
+        ? current?.source === 'guess'
+          ? undefined
+          : current?.viewerIds
         : (await activeViewers()).filter(({ slug }) => slugs.includes(slug)).map(({ id }) => id);
       if (!viewerIds) return c.body(null, 400);
       await writeLabel(title, viewerIds, seen ? viewerIds : []);

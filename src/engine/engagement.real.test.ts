@@ -1,13 +1,13 @@
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadLibraryRows } from '../test-library.js';
 import { engagement } from './engagement.js';
 
-// The capture is in the main checkout's `.private/`, which a worktree shares through git
-const gitDir = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' });
-const folder = join(dirname(gitDir.trim()), '.private', 'stremio');
+// The capture is in the main checkout's `.private/`, which a worktree shares through git. Outside git: this folder's
+const git = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' });
+const folder = join(git.status === 0 ? dirname(git.stdout.trim()) : '.', '.private', 'stremio');
 const capture = existsSync(folder)
   ? readdirSync(folder)
       .filter((name) => /^library-\d{4}-\d{2}-\d{2}\.json$/.test(name))

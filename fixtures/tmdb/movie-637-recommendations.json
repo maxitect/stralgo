@@ -1,0 +1,71 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "title": "The Zone of Interest",
+      "adult": false,
+      "backdrop_path": "/pnTSOKcYnvdpQNQElAtJM1rWOxH.jpg",
+      "genre_ids": [
+        18,
+        36,
+        10752
+      ],
+      "id": 467244,
+      "original_language": "en",
+      "original_title": "The Zone of Interest",
+      "popularity": 8.9514,
+      "poster_path": "/hUu9zyZmDd8VZegKi1iK1Vk0RYS.jpg",
+      "release_date": "2023-12-15",
+      "softcore": false,
+      "video": false,
+      "vote_average": 7.014,
+      "vote_count": 2913,
+      "media_type": "movie"
+    },
+    {
+      "title": "Jojo Rabbit",
+      "adult": false,
+      "backdrop_path": "/lTyikzfGgRX5ZqIfVeT26APYfRL.jpg",
+      "genre_ids": [
+        35,
+        10752,
+        18
+      ],
+      "id": 515001,
+      "original_language": "en",
+      "original_title": "Jojo Rabbit",
+      "popularity": 9.0094,
+      "poster_path": "/1mqL7VG4Ix8wmxwypmCA1HTHBky.jpg",
+      "release_date": "2019-10-18",
+      "softcore": false,
+      "video": false,
+      "vote_average": 7.963,
+      "vote_count": 10983,
+      "media_type": "movie"
+    },
+    {
+      "title": "The Devil's Arithmetic",
+      "adult": false,
+      "backdrop_path": "/3VHkoXEPDEyrvQaL9Oti8U5FlmD.jpg",
+      "genre_ids": [
+        10770,
+        18,
+        53,
+        14
+      ],
+      "id": 22509,
+      "original_language": "en",
+      "original_title": "The Devil's Arithmetic",
+      "popularity": 1.8282,
+      "poster_path": "/2QBXokkFDYOKLPAKk6FQO9gd6YS.jpg",
+      "release_date": "1999-03-28",
+      "softcore": false,
+      "video": false,
+      "vote_average": 6.83,
+      "vote_count": 114,
+      "media_type": "movie"
+    }
+  ],
+  "total_pages": 31,
+  "total_results": 617
+}

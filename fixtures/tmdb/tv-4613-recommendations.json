@@ -1,0 +1,74 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "name": "War and Remembrance",
+      "adult": false,
+      "backdrop_path": "/duaVBjt5TR2ClSZc0xG9gHWOMqQ.jpg",
+      "genre_ids": [
+        18,
+        10768
+      ],
+      "id": 32675,
+      "origin_country": [
+        "US"
+      ],
+      "original_language": "en",
+      "original_name": "War and Remembrance",
+      "popularity": 8.0215,
+      "poster_path": "/e3EkF2C1R4rOzckdPrZ3BarZJo4.jpg",
+      "first_air_date": "1988-11-13",
+      "softcore": false,
+      "vote_average": 7.842,
+      "vote_count": 38,
+      "media_type": "tv"
+    },
+    {
+      "name": "Masters of the Air",
+      "adult": false,
+      "backdrop_path": "/6snBXmgkscLEJQmxx46qEIlqYlB.jpg",
+      "genre_ids": [
+        18,
+        10768
+      ],
+      "id": 46518,
+      "origin_country": [
+        "US"
+      ],
+      "original_language": "en",
+      "original_name": "Masters of the Air",
+      "popularity": 12.2388,
+      "poster_path": "/rSAmgcoA74371rplbqM27yVsd3y.jpg",
+      "first_air_date": "2024-01-25",
+      "softcore": false,
+      "vote_average": 7.8,
+      "vote_count": 706,
+      "media_type": "tv"
+    },
+    {
+      "name": "The Pacific",
+      "adult": false,
+      "backdrop_path": "/nWfpVLgioDXQsAbfL6UJxYz6d3d.jpg",
+      "genre_ids": [
+        18,
+        10759,
+        10768
+      ],
+      "id": 16997,
+      "origin_country": [
+        "US"
+      ],
+      "original_language": "en",
+      "original_name": "The Pacific",
+      "popularity": 15.0409,
+      "poster_path": "/x9Y1IMFdY8Ma222KcQadFEau0EB.jpg",
+      "first_air_date": "2010-03-14",
+      "softcore": false,
+      "vote_average": 7.8,
+      "vote_count": 2651,
+      "media_type": "tv"
+    }
+  ],
+  "total_pages": 60,
+  "total_results": 1182
+}

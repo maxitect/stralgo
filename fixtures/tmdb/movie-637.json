@@ -1,0 +1,309 @@
+{
+  "adult": false,
+  "backdrop_path": "/6aNKD81RHR1DqUUa8kOZ1TBY1Lp.jpg",
+  "belongs_to_collection": null,
+  "budget": 20000000,
+  "genres": [
+    {
+      "id": 35,
+      "name": "Comedy"
+    },
+    {
+      "id": 18,
+      "name": "Drama"
+    }
+  ],
+  "homepage": "",
+  "id": 637,
+  "imdb_id": "tt0118799",
+  "origin_country": [
+    "IT"
+  ],
+  "original_language": "it",
+  "original_title": "La vita è bella",
+  "overview": "A touching story of an Italian book seller of Jewish ancestry who lives in his own little fairy tale. His creative and happy life would come to an abrupt halt when his entire family is deported to a concentration camp during World War II. While locked up he tries to convince his son that the whole thing is just a game.",
+  "popularity": 16.1288,
+  "poster_path": "/74hLDKjD5aGYOotO6esUVaeISa2.jpg",
+  "production_countries": [
+    {
+      "iso_3166_1": "IT",
+      "name": "Italy"
+    }
+  ],
+  "release_date": "1997-12-20",
+  "revenue": 230098753,
+  "runtime": 116,
+  "softcore": false,
+  "spoken_languages": [],
+  "status": "Released",
+  "tagline": "An unforgettable fable that proves love, family and imagination conquer all.",
+  "title": "Life Is Beautiful",
+  "video": false,
+  "vote_average": 8.434,
+  "vote_count": 14533,
+  "keywords": {
+    "keywords": [
+      {
+        "id": 3737,
+        "name": "dying and death"
+      },
+      {
+        "id": 817,
+        "name": "bookshop"
+      },
+      {
+        "id": 2038,
+        "name": "love of one's life"
+      },
+      {
+        "id": 2652,
+        "name": "nazi"
+      },
+      {
+        "id": 1430,
+        "name": "self sacrifice"
+      },
+      {
+        "id": 697,
+        "name": "loss of loved one"
+      },
+      {
+        "id": 131,
+        "name": "italy"
+      },
+      {
+        "id": 483,
+        "name": "riddle"
+      },
+      {
+        "id": 1583,
+        "name": "mass murder"
+      },
+      {
+        "id": 1631,
+        "name": "concentration camp"
+      },
+      {
+        "id": 1755,
+        "name": "fascism"
+      },
+      {
+        "id": 1739,
+        "name": "holocaust (shoah)"
+      },
+      {
+        "id": 1956,
+        "name": "world war ii"
+      },
+      {
+        "id": 2428,
+        "name": "deportation"
+      },
+      {
+        "id": 2433,
+        "name": "jew persecution"
+      },
+      {
+        "id": 3206,
+        "name": "story teller"
+      },
+      {
+        "id": 3197,
+        "name": "riding a bicycle"
+      },
+      {
+        "id": 3061,
+        "name": "national socialism"
+      },
+      {
+        "id": 10123,
+        "name": "dark comedy"
+      },
+      {
+        "id": 3196,
+        "name": "charade"
+      },
+      {
+        "id": 3207,
+        "name": "concentration camp prisoner"
+      },
+      {
+        "id": 9799,
+        "name": "romcom"
+      },
+      {
+        "id": 259094,
+        "name": "dark"
+      },
+      {
+        "id": 273967,
+        "name": "war"
+      },
+      {
+        "id": 279911,
+        "name": "nazi germany"
+      }
+    ]
+  },
+  "credits": {
+    "cast": [
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 4818,
+        "known_for_department": "Acting",
+        "name": "Roberto Benigni",
+        "original_name": "Roberto Benigni",
+        "popularity": 1.9769,
+        "profile_path": "/ba1Sg02XxCphu6E1dWDMAH1GzeE.jpg",
+        "cast_id": 8,
+        "character": "Guido",
+        "credit_id": "52fe4262c3a36847f801a125",
+        "order": 0
+      },
+      {
+        "adult": false,
+        "gender": 1,
+        "id": 9235,
+        "known_for_department": "Acting",
+        "name": "Nicoletta Braschi",
+        "original_name": "Nicoletta Braschi",
+        "popularity": 0.9853,
+        "profile_path": "/9IeE3Iz9HXZVTrvhjSCKlR4FLxB.jpg",
+        "cast_id": 7,
+        "character": "Dora",
+        "credit_id": "52fe4262c3a36847f801a121",
+        "order": 1
+      },
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 9236,
+        "known_for_department": "Acting",
+        "name": "Giorgio Cantarini",
+        "original_name": "Giorgio Cantarini",
+        "popularity": 1.0239,
+        "profile_path": "/1tKZHpVTYcw8EP3naVTZFlrOkhQ.jpg",
+        "cast_id": 9,
+        "character": "Giosué",
+        "credit_id": "52fe4262c3a36847f801a129",
+        "order": 2
+      },
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 9237,
+        "known_for_department": "Acting",
+        "name": "Giustino Durano",
+        "original_name": "Giustino Durano",
+        "popularity": 0.6146,
+        "profile_path": "/5VbG50qZNUnpx6UW7594RUlX7SZ.jpg",
+        "cast_id": 10,
+        "character": "Zio",
+        "credit_id": "52fe4262c3a36847f801a12d",
+        "order": 3
+      },
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 9239,
+        "known_for_department": "Acting",
+        "name": "Sergio Bini Bustric",
+        "original_name": "Sergio Bini Bustric",
+        "popularity": 0.3678,
+        "profile_path": "/crnlLn1SxP2LqbsXNr8CQrvaiNc.jpg",
+        "cast_id": 12,
+        "character": "Ferruccio",
+        "credit_id": "52fe4262c3a36847f801a135",
+        "order": 4
+      },
+      {
+        "adult": false,
+        "gender": 1,
+        "id": 954,
+        "known_for_department": "Acting",
+        "name": "Marisa Paredes",
+        "original_name": "Marisa Paredes",
+        "popularity": 0.6805,
+        "profile_path": "/71esuRUCyeSyib35mTFPkR24zH7.jpg",
+        "cast_id": 16,
+        "character": "Dora's Mother",
+        "credit_id": "52fe4262c3a36847f801a145",
+        "order": 5
+      }
+    ],
+    "crew": [
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 4818,
+        "known_for_department": "Acting",
+        "name": "Roberto Benigni",
+        "original_name": "Roberto Benigni",
+        "popularity": 1.9769,
+        "profile_path": "/ba1Sg02XxCphu6E1dWDMAH1GzeE.jpg",
+        "credit_id": "52fe4262c3a36847f801a0ff",
+        "department": "Directing",
+        "job": "Director"
+      }
+    ]
+  },
+  "release_dates": {
+    "results": [
+      {
+        "iso_3166_1": "FR",
+        "release_dates": [
+          {
+            "certification": "U",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "1998-10-21T00:00:00.000Z",
+            "type": 3
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "fr",
+            "note": "6ter",
+            "release_date": "2026-03-29T00:00:00.000Z",
+            "type": 6
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "GB",
+        "release_dates": [
+          {
+            "certification": "PG",
+            "descriptors": [],
+            "iso_639_1": "it",
+            "note": "",
+            "release_date": "1999-02-12T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "US",
+        "release_dates": [
+          {
+            "certification": "PG-13",
+            "descriptors": [],
+            "iso_639_1": "it",
+            "note": "",
+            "release_date": "1998-10-22T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      }
+    ]
+  },
+  "external_ids": {
+    "imdb_id": "tt0118799",
+    "wikidata_id": "Q19355",
+    "facebook_id": "LifeisBeautifulMovie",
+    "instagram_id": null,
+    "twitter_id": null
+  }
+}

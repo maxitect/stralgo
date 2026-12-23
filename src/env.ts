@@ -6,6 +6,8 @@ export const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   // Required only by jobs that sync
   STREMIO_AUTH_KEY: z.string().min(1).optional(),
+  // TMDB v3 API key. Required only by jobs that call TMDB
+  TMDB_API_KEY: z.string().min(1).optional(),
 });
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): z.infer<typeof envSchema> {

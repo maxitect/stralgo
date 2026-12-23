@@ -1,0 +1,64 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "title": "The Return of the Living Dead",
+      "adult": false,
+      "backdrop_path": "/1FrQyuhqvQm5G1SqTEgpZtrkitd.jpg",
+      "genre_ids": [
+        35,
+        27,
+        878
+      ],
+      "id": 10925,
+      "original_language": "en",
+      "original_title": "The Return of the Living Dead",
+      "popularity": 6.0695,
+      "poster_path": "/oNsV9BychAe4Sk6xFKp558Rlpyz.jpg",
+      "release_date": "1985-04-25",
+      "softcore": false,
+      "video": false,
+      "vote_average": 7.213,
+      "vote_count": 2426
+    },
+    {
+      "title": "Damage",
+      "adult": false,
+      "backdrop_path": "/jITuPW8zL9JmDnc7R24jpTtn2Qu.jpg",
+      "genre_ids": [
+        18,
+        10749
+      ],
+      "id": 11012,
+      "original_language": "en",
+      "original_title": "Damage",
+      "popularity": 3.9154,
+      "poster_path": "/alf3JOPP7EYP0iO24gwe5YfRnqo.jpg",
+      "release_date": "1992-12-02",
+      "softcore": false,
+      "video": false,
+      "vote_average": 6.609,
+      "vote_count": 741
+    },
+    {
+      "title": "Awakenings",
+      "adult": false,
+      "backdrop_path": "/tRKTlMoTsAhYpuq19V8Wk3RFY4O.jpg",
+      "genre_ids": [
+        18
+      ],
+      "id": 11005,
+      "original_language": "en",
+      "original_title": "Awakenings",
+      "popularity": 5.4732,
+      "poster_path": "/9gztZXuHLG6AJ0fgqGd7Q43cWRI.jpg",
+      "release_date": "1990-12-04",
+      "softcore": false,
+      "video": false,
+      "vote_average": 7.789,
+      "vote_count": 3061
+    }
+  ],
+  "total_pages": 1001,
+  "total_results": 20001
+}

@@ -1,0 +1,420 @@
+{
+  "adult": false,
+  "backdrop_path": "/rtVwkTqllcmyY4TVOycgVBHppWf.jpg",
+  "belongs_to_collection": null,
+  "budget": 2479000,
+  "genres": [
+    {
+      "id": 9648,
+      "name": "Mystery"
+    },
+    {
+      "id": 10749,
+      "name": "Romance"
+    },
+    {
+      "id": 53,
+      "name": "Thriller"
+    }
+  ],
+  "homepage": "",
+  "id": 426,
+  "imdb_id": "tt0052357",
+  "origin_country": [
+    "US"
+  ],
+  "original_language": "en",
+  "original_title": "Vertigo",
+  "overview": "A retired San Francisco detective suffering from acrophobia investigates the strange activities of an old friend's wife, all the while becoming dangerously obsessed with her.",
+  "popularity": 10.2904,
+  "poster_path": "/15uOEfqBNTVtDUT7hGBVCka0rZz.jpg",
+  "production_countries": [
+    {
+      "iso_3166_1": "US",
+      "name": "United States"
+    }
+  ],
+  "release_date": "1958-05-28",
+  "revenue": 7808900,
+  "runtime": 128,
+  "softcore": false,
+  "spoken_languages": [
+    {
+      "english_name": "English",
+      "iso_639_1": "en",
+      "name": "English"
+    }
+  ],
+  "status": "Released",
+  "tagline": "Alfred Hitchcock engulfs you in a whirlpool of terror and tension!",
+  "title": "Vertigo",
+  "video": false,
+  "vote_average": 8.131,
+  "vote_count": 6699,
+  "keywords": {
+    "keywords": [
+      {
+        "id": 4812,
+        "name": "plan"
+      },
+      {
+        "id": 2038,
+        "name": "love of one's life"
+      },
+      {
+        "id": 1335,
+        "name": "sense of guilt"
+      },
+      {
+        "id": 582,
+        "name": "san francisco, california"
+      },
+      {
+        "id": 1252,
+        "name": "suicide attempt"
+      },
+      {
+        "id": 1523,
+        "name": "obsession"
+      },
+      {
+        "id": 1338,
+        "name": "bachelor"
+      },
+      {
+        "id": 703,
+        "name": "detective"
+      },
+      {
+        "id": 2599,
+        "name": "necklace"
+      },
+      {
+        "id": 2567,
+        "name": "vertigo"
+      },
+      {
+        "id": 2598,
+        "name": "museum"
+      },
+      {
+        "id": 5918,
+        "name": "painting"
+      },
+      {
+        "id": 4617,
+        "name": "insurance fraud"
+      },
+      {
+        "id": 9807,
+        "name": "film noir"
+      },
+      {
+        "id": 12393,
+        "name": "golden gate bridge"
+      },
+      {
+        "id": 12565,
+        "name": "psychological thriller"
+      },
+      {
+        "id": 34268,
+        "name": "rescue from drowning"
+      },
+      {
+        "id": 201456,
+        "name": "paranoid"
+      },
+      {
+        "id": 207268,
+        "name": "neo-noir"
+      },
+      {
+        "id": 208251,
+        "name": "nervous"
+      },
+      {
+        "id": 214746,
+        "name": "fear of heights"
+      },
+      {
+        "id": 223521,
+        "name": "dark romance"
+      },
+      {
+        "id": 361716,
+        "name": "vistavision"
+      }
+    ]
+  },
+  "credits": {
+    "cast": [
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 854,
+        "known_for_department": "Acting",
+        "name": "James Stewart",
+        "original_name": "James Stewart",
+        "popularity": 2.7507,
+        "profile_path": "/3CU3yG3rCTlG3SwxI9iUOzfHtfX.jpg",
+        "cast_id": 10,
+        "character": "Det. John 'Scottie' Ferguson",
+        "credit_id": "52fe4242c3a36847f8010403",
+        "order": 0
+      },
+      {
+        "adult": false,
+        "gender": 1,
+        "id": 5729,
+        "known_for_department": "Acting",
+        "name": "Kim Novak",
+        "original_name": "Kim Novak",
+        "popularity": 1.4357,
+        "profile_path": "/wQYlkzNBJkvFAY3R0FQZfwLhTDx.jpg",
+        "cast_id": 11,
+        "character": "Madeleine Elster / Judy Barton",
+        "credit_id": "52fe4242c3a36847f8010407",
+        "order": 1
+      },
+      {
+        "adult": false,
+        "gender": 1,
+        "id": 5730,
+        "known_for_department": "Acting",
+        "name": "Barbara Bel Geddes",
+        "original_name": "Barbara Bel Geddes",
+        "popularity": 0.775,
+        "profile_path": "/99XLCtElLhFY7F7WwO6W4vigrN7.jpg",
+        "cast_id": 12,
+        "character": "Marjorie 'Midge' Wood",
+        "credit_id": "52fe4242c3a36847f801040b",
+        "order": 2
+      },
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 5731,
+        "known_for_department": "Acting",
+        "name": "Tom Helmore",
+        "original_name": "Tom Helmore",
+        "popularity": 0.7,
+        "profile_path": "/aEKwGuDjktdF13YBrEAQjC7Te2m.jpg",
+        "cast_id": 13,
+        "character": "Gavin Elster",
+        "credit_id": "52fe4242c3a36847f801040f",
+        "order": 3
+      },
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 5732,
+        "known_for_department": "Acting",
+        "name": "Henry Jones",
+        "original_name": "Henry Jones",
+        "popularity": 1.1008,
+        "profile_path": "/shJyQYEvp9P66ikDgzyGph7YguL.jpg",
+        "cast_id": 14,
+        "character": "Coroner",
+        "credit_id": "52fe4242c3a36847f8010413",
+        "order": 4
+      },
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 5737,
+        "known_for_department": "Acting",
+        "name": "Raymond Bailey",
+        "original_name": "Raymond Bailey",
+        "popularity": 0.8803,
+        "profile_path": "/wM6u14GHDOvWfT4XAP8PARA60qj.jpg",
+        "cast_id": 19,
+        "character": "Scottie's Doctor",
+        "credit_id": "52fe4242c3a36847f801042f",
+        "order": 5
+      }
+    ],
+    "crew": [
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 2636,
+        "known_for_department": "Directing",
+        "name": "Alfred Hitchcock",
+        "original_name": "Alfred Hitchcock",
+        "popularity": 3.0165,
+        "profile_path": "/osE39XteDT85B6sML8uTXFFv1sb.jpg",
+        "credit_id": "5e9250aa84448e00128f07bc",
+        "department": "Directing",
+        "job": "Director"
+      }
+    ]
+  },
+  "release_dates": {
+    "results": [
+      {
+        "iso_3166_1": "FR",
+        "release_dates": [
+          {
+            "certification": "TP",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "1959-01-30T00:00:00.000Z",
+            "type": 3
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "Re-release",
+            "release_date": "2004-05-19T00:00:00.000Z",
+            "type": 3
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2018-10-30T00:00:00.000Z",
+            "type": 4
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "DVD",
+            "release_date": "2000-04-18T00:00:00.000Z",
+            "type": 5
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "Blu-ray",
+            "release_date": "2013-09-03T00:00:00.000Z",
+            "type": 5
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "4K UHD",
+            "release_date": "2021-09-29T00:00:00.000Z",
+            "type": 5
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "VHS",
+            "release_date": "1991-07-02T00:00:00.000Z",
+            "type": 5
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "Salto",
+            "release_date": "2021-12-03T00:00:00.000Z",
+            "type": 4
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "GB",
+        "release_dates": [
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "1958-08-24T00:00:00.000Z",
+            "type": 3
+          },
+          {
+            "certification": "PG",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "Restored version",
+            "release_date": "1997-04-25T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "JP",
+        "release_dates": [
+          {
+            "certification": "G",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "1958-10-07T00:00:00.000Z",
+            "type": 3
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "Re-release",
+            "release_date": "1984-03-24T00:00:00.000Z",
+            "type": 3
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "Digitally re-mastered version",
+            "release_date": "2014-01-25T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "US",
+        "release_dates": [
+          {
+            "certification": "PG",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "1958-05-28T00:00:00.000Z",
+            "type": 3
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "San Francisco, California",
+            "release_date": "1958-05-09T00:00:00.000Z",
+            "type": 1
+          },
+          {
+            "certification": "PG",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "Re-release",
+            "release_date": "1983-10-28T00:00:00.000Z",
+            "type": 3
+          },
+          {
+            "certification": "PG",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "Restored version",
+            "release_date": "1996-10-04T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      }
+    ]
+  },
+  "external_ids": {
+    "imdb_id": "tt0052357",
+    "wikidata_id": "Q202548",
+    "facebook_id": null,
+    "instagram_id": null,
+    "twitter_id": null
+  }
+}

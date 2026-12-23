@@ -1,0 +1,292 @@
+{
+  "adult": false,
+  "backdrop_path": "/2yDV0xLyqW88dn5qE7YCRnoYmfy.jpg",
+  "created_by": [],
+  "episode_run_time": [],
+  "first_air_date": "2001-09-09",
+  "genres": [
+    {
+      "id": 18,
+      "name": "Drama"
+    },
+    {
+      "id": 10768,
+      "name": "War & Politics"
+    }
+  ],
+  "homepage": "https://www.hbo.com/content/band-of-brothers",
+  "id": 4613,
+  "in_production": false,
+  "languages": [
+    "de",
+    "fr",
+    "lt",
+    "nl",
+    "en"
+  ],
+  "last_air_date": "2001-11-04",
+  "last_episode_to_air": {
+    "id": 334396,
+    "name": "Points",
+    "overview": "As the Germans surrender, it appears that that the hard days for Easy Company are over as they are stationed in Austria. But they soon learn that those solders without enough service points will be sent to fight in Japan.",
+    "vote_average": 8.7,
+    "vote_count": 107,
+    "air_date": "2001-11-04",
+    "episode_number": 10,
+    "episode_type": "finale",
+    "production_code": "110",
+    "runtime": 63,
+    "season_number": 1,
+    "show_id": 4613,
+    "still_path": "/oH2IJv5XolBjNy1PhOVXM1RlLl7.jpg"
+  },
+  "name": "Band of Brothers",
+  "next_episode_to_air": null,
+  "networks": [
+    {
+      "id": 49,
+      "logo_path": "/tuomPhY2UtuPTqqFnKMVHvSb724.png",
+      "name": "HBO",
+      "origin_country": "US"
+    }
+  ],
+  "number_of_episodes": 10,
+  "number_of_seasons": 1,
+  "origin_country": [
+    "US"
+  ],
+  "original_language": "en",
+  "original_name": "Band of Brothers",
+  "overview": "Drawn from interviews with survivors of Easy Company, as well as their journals and letters, Band of Brothers chronicles the experiences of these men from paratrooper training in Georgia through the end of the war. As an elite rifle company parachuting into Normandy early on D-Day morning, participants in the Battle of the Bulge, and witness to the horrors of war, the men of Easy knew extraordinary bravery and extraordinary fear - and became the stuff of legend. Based on Stephen E. Ambrose's acclaimed book of the same name.",
+  "popularity": 28.2401,
+  "poster_path": "/pGzV187ogXzgJrvPRy2YPi29ofH.jpg",
+  "production_countries": [
+    {
+      "iso_3166_1": "US",
+      "name": "United States"
+    }
+  ],
+  "softcore": false,
+  "spoken_languages": [
+    {
+      "english_name": "German",
+      "iso_639_1": "de",
+      "name": "Deutsch"
+    },
+    {
+      "english_name": "French",
+      "iso_639_1": "fr",
+      "name": "français"
+    },
+    {
+      "english_name": "Lithuanian",
+      "iso_639_1": "lt",
+      "name": "Lietuvių"
+    },
+    {
+      "english_name": "Dutch; Flemish",
+      "iso_639_1": "nl",
+      "name": "Nederlands"
+    },
+    {
+      "english_name": "English",
+      "iso_639_1": "en",
+      "name": "English"
+    }
+  ],
+  "status": "Ended",
+  "tagline": "There was a time when the world asked ordinary men to do extraordinary things.",
+  "type": "Miniseries",
+  "vote_average": 8.6,
+  "vote_count": 4561,
+  "keywords": {
+    "results": [
+      {
+        "name": "based on novel or book",
+        "id": 818
+      },
+      {
+        "name": "world war ii",
+        "id": 1956
+      },
+      {
+        "name": "us army",
+        "id": 4595
+      },
+      {
+        "name": "paratroops",
+        "id": 7113
+      },
+      {
+        "name": "miniseries",
+        "id": 11162
+      },
+      {
+        "name": "historical",
+        "id": 15126
+      },
+      {
+        "name": "combat",
+        "id": 18543
+      },
+      {
+        "name": "historical drama",
+        "id": 192772
+      },
+      {
+        "name": "tank battle",
+        "id": 193042
+      },
+      {
+        "name": "war in europe",
+        "id": 194401
+      },
+      {
+        "name": "paratrooper",
+        "id": 194402
+      },
+      {
+        "name": "1940s",
+        "id": 207883
+      },
+      {
+        "name": "war",
+        "id": 273967
+      },
+      {
+        "name": "awestruck",
+        "id": 325775
+      }
+    ]
+  },
+  "aggregate_credits": {
+    "cast": [
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 52415,
+        "known_for_department": "Acting",
+        "name": "Michael Cudlitz",
+        "original_name": "Michael Cudlitz",
+        "popularity": 2.9965,
+        "profile_path": "/4noL85OQp8jg6bgP7K3Lf0CTChH.jpg",
+        "total_episode_count": 10,
+        "order": 0,
+        "roles": [
+          {
+            "credit_id": "5257765b760ee36aaa522617",
+            "character": "Denver (Bull) Randleman",
+            "episode_count": 10
+          }
+        ]
+      },
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 123532,
+        "known_for_department": "Acting",
+        "name": "Rick Gomez",
+        "original_name": "Rick Gomez",
+        "popularity": 1.404,
+        "profile_path": "/gmVYPHJgmRVIzhaVYMns4kgBVqm.jpg",
+        "total_episode_count": 10,
+        "order": 1,
+        "roles": [
+          {
+            "credit_id": "5257765b760ee36aaa522701",
+            "character": "George Luz",
+            "episode_count": 10
+          }
+        ]
+      },
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 35091,
+        "known_for_department": "Acting",
+        "name": "Scott Grimes",
+        "original_name": "Scott Grimes",
+        "popularity": 1.7961,
+        "profile_path": "/k5OCDhwZoFuNtN0o4EDkpBXQsFp.jpg",
+        "total_episode_count": 10,
+        "order": 2,
+        "roles": [
+          {
+            "credit_id": "5257765a760ee36aaa5225d7",
+            "character": "Donald G. Malarkey",
+            "episode_count": 10
+          }
+        ]
+      },
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 20186,
+        "known_for_department": "Acting",
+        "name": "Damian Lewis",
+        "original_name": "Damian Lewis",
+        "popularity": 3.1408,
+        "profile_path": "/puOXtVatFnAxoOmsFO8z7KTfyJW.jpg",
+        "total_episode_count": 10,
+        "order": 3,
+        "roles": [
+          {
+            "credit_id": "5257765a760ee36aaa522583",
+            "character": "Richard D. Winters",
+            "episode_count": 10
+          }
+        ]
+      },
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 17402,
+        "known_for_department": "Acting",
+        "name": "Ron Livingston",
+        "original_name": "Ron Livingston",
+        "popularity": 1.9846,
+        "profile_path": "/pr5CjWnkaf5WKTIYh8wtNufjmyb.jpg",
+        "total_episode_count": 10,
+        "order": 4,
+        "roles": [
+          {
+            "credit_id": "5257765a760ee36aaa522597",
+            "character": "Lewis Nixon",
+            "episode_count": 10
+          }
+        ]
+      },
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 65395,
+        "known_for_department": "Acting",
+        "name": "James Madio",
+        "original_name": "James Madio",
+        "popularity": 0.9591,
+        "profile_path": "/v17uyHhMLooVWKjMRS4NoGeTPyB.jpg",
+        "total_episode_count": 10,
+        "order": 5,
+        "roles": [
+          {
+            "credit_id": "5257765b760ee36aaa522695",
+            "character": "Frank J. Perconte",
+            "episode_count": 10
+          }
+        ]
+      }
+    ],
+    "crew": []
+  },
+  "external_ids": {
+    "imdb_id": "tt0185906",
+    "freebase_mid": "/m/015g28",
+    "freebase_id": "/en/band_of_brothers",
+    "tvdb_id": 74205,
+    "tvrage_id": 2708,
+    "wikidata_id": "Q208048",
+    "facebook_id": "bandofbrothers",
+    "instagram_id": null,
+    "twitter_id": null
+  }
+}

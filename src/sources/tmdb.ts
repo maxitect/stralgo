@@ -1,0 +1,133 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import { z } from 'zod';
+
+const API_URL = 'https://api.themoviedb.org/3';
+const TIMEOUT_MS = 30_000;
+const ATTEMPTS = 5;
+
+/** TMDB writes an unknown date as `""`, or leaves it out. */
+const date = z
+  .union([z.literal(''), z.iso.date()])
+  .nullish()
+  .transform((value) => value || null);
+
+const id = z.number().int().positive();
+const count = z.number().int().nonnegative();
+const named = z.object({ id, name: z.string() });
+
+export const findSchema = z.object({
+  movie_results: z.array(z.object({ id })),
+  tv_results: z.array(z.object({ id })),
+  tv_episode_results: z.array(z.object({ id, show_id: id })),
+});
+
+const detailsShape = {
+  id,
+  original_language: z.string(),
+  origin_country: z.array(z.string()),
+  overview: z.string().nullable(),
+  tagline: z.string().nullable(),
+  genres: z.array(named),
+  vote_average: z.number(),
+  vote_count: count,
+  external_ids: z.object({ imdb_id: z.string().nullable() }),
+};
+
+export const movieSchema = z.object({
+  ...detailsShape,
+  title: z.string(),
+  release_date: date,
+  runtime: count.nullable(),
+  keywords: z.object({ keywords: z.array(named) }),
+  credits: z.object({
+    cast: z.array(z.object({ id, name: z.string(), order: count })),
+    crew: z.array(z.object({ id, name: z.string(), job: z.string() })),
+  }),
+  release_dates: z.object({
+    results: z.array(
+      z.object({
+        iso_3166_1: z.string(),
+        // Release types: 1 premiere, 2 limited, 3 theatrical, 4 digital, 5 physical, 6 TV
+        release_dates: z.array(
+          z.object({ type: z.number().int().min(1).max(6), release_date: z.iso.datetime({ offset: true }) }),
+        ),
+      }),
+    ),
+  }),
+});
+
+export const seriesSchema = z.object({
+  ...detailsShape,
+  name: z.string(),
+  first_air_date: date,
+  episode_run_time: z.array(count),
+  number_of_seasons: count,
+  number_of_episodes: count,
+  networks: z.array(named),
+  created_by: z.array(named),
+  keywords: z.object({ results: z.array(named) }),
+  aggregate_credits: z.object({ cast: z.array(z.object({ id, name: z.string(), order: count })) }),
+});
+
+const page = <T extends z.ZodType>(result: T) =>
+  z.object({ page: count, total_pages: count, total_results: count, results: z.array(result) });
+
+export const moviePageSchema = page(z.object({ id, title: z.string(), release_date: date }));
+export const seriesPageSchema = page(z.object({ id, name: z.string(), first_air_date: date }));
+
+type Request = {
+  apiKey: string;
+  /** Such as `en-GB`. */
+  language: string;
+  /** Two-letter country code, for the endpoints that localise by region. */
+  region?: string;
+  /** Receives the unparsed body before it is validated, for captures. */
+  onPayload?: (payload: unknown) => void;
+};
+
+async function get<T extends z.ZodType>(
+  schema: T,
+  path: string,
+  { apiKey, language, region, onPayload }: Request,
+  query: Record<string, string> = {},
+): Promise<z.output<T>> {
+  const params = new URLSearchParams({ ...query, language, ...(region && { region }) });
+  // The key stays out of `params`, so no message below can carry it
+  const url = `${API_URL}${path}?${params}&api_key=${encodeURIComponent(apiKey)}`;
+  for (let attempt = 1; ; attempt++) {
+    const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (response.status === 429 && attempt < ATTEMPTS) {
+      await sleep(1000 * Number(response.headers.get('retry-after') || attempt));
+      continue;
+    }
+    if (!response.ok) {
+      throw new Error(`TMDB ${path} returned HTTP ${response.status}`);
+    }
+    const payload: unknown = await response.json();
+    onPayload?.(payload);
+    return schema.parse(payload);
+  }
+}
+
+export const findByImdbId = (imdbId: string, request: Request) =>
+  get(findSchema, `/find/${encodeURIComponent(imdbId)}`, request, { external_source: 'imdb_id' });
+
+export const fetchMovie = (tmdbId: number, request: Request) =>
+  get(movieSchema, `/movie/${tmdbId}`, request, {
+    append_to_response: 'keywords,credits,release_dates,external_ids',
+  });
+
+export const fetchSeries = (tmdbId: number, request: Request) =>
+  get(seriesSchema, `/tv/${tmdbId}`, request, { append_to_response: 'keywords,aggregate_credits,external_ids' });
+
+export const fetchMovieRecommendations = (tmdbId: number, request: Request) =>
+  get(moviePageSchema, `/movie/${tmdbId}/recommendations`, request);
+
+export const fetchSimilarMovies = (tmdbId: number, request: Request) =>
+  get(moviePageSchema, `/movie/${tmdbId}/similar`, request);
+
+export const fetchSeriesRecommendations = (tmdbId: number, request: Request) =>
+  get(seriesPageSchema, `/tv/${tmdbId}/recommendations`, request);
+
+export const fetchSimilarSeries = (tmdbId: number, request: Request) =>
+  get(seriesPageSchema, `/tv/${tmdbId}/similar`, request);

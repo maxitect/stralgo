@@ -1,0 +1,66 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "title": "The Garden of the Finzi-Continis",
+      "adult": false,
+      "backdrop_path": "/bMTBDpipkszdWcY9U9lRTVy4zh9.jpg",
+      "genre_ids": [
+        18,
+        36
+      ],
+      "id": 4789,
+      "original_language": "it",
+      "original_title": "Il giardino dei Finzi Contini",
+      "popularity": 1.1625,
+      "poster_path": "/qHDATOZMoiJjfy2bb1xEFFPzkuG.jpg",
+      "release_date": "1970-12-04",
+      "softcore": false,
+      "video": false,
+      "vote_average": 6.969,
+      "vote_count": 295
+    },
+    {
+      "title": "Charade",
+      "adult": false,
+      "backdrop_path": "/1Q1yTxHjadsLMf7yy9xABUH6zaT.jpg",
+      "genre_ids": [
+        35,
+        9648,
+        10749
+      ],
+      "id": 4808,
+      "original_language": "en",
+      "original_title": "Charade",
+      "popularity": 4.3534,
+      "poster_path": "/qqaPjC5FQidtKY65jbAKZPiOTaS.jpg",
+      "release_date": "1963-12-01",
+      "softcore": false,
+      "video": false,
+      "vote_average": 7.7,
+      "vote_count": 1658
+    },
+    {
+      "title": "Never So Few",
+      "adult": false,
+      "backdrop_path": "/lmlfBM23b1zgLmSJTswRGZwm1km.jpg",
+      "genre_ids": [
+        10752,
+        18,
+        12
+      ],
+      "id": 4820,
+      "original_language": "en",
+      "original_title": "Never So Few",
+      "popularity": 1.62,
+      "poster_path": "/5TzI4sDBPscxeq2SNcM8GZEL0Mh.jpg",
+      "release_date": "1959-12-07",
+      "softcore": false,
+      "video": false,
+      "vote_average": 5.5,
+      "vote_count": 74
+    }
+  ],
+  "total_pages": 1001,
+  "total_results": 20001
+}

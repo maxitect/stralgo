@@ -1,0 +1,70 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "title": "Night Train to Lisbon",
+      "adult": false,
+      "backdrop_path": "/rX0EqXVwtTUhVb8Va4WPMiUmHWg.jpg",
+      "genre_ids": [
+        9648,
+        10749,
+        53
+      ],
+      "id": 160139,
+      "original_language": "en",
+      "original_title": "Night Train to Lisbon",
+      "popularity": 1.8305,
+      "poster_path": "/eiRx3hjU2eTUQsTx8PNn6P0L2IY.jpg",
+      "release_date": "2013-03-07",
+      "softcore": false,
+      "video": false,
+      "vote_average": 6.52,
+      "vote_count": 449,
+      "media_type": "movie"
+    },
+    {
+      "title": "Woman on the Run",
+      "adult": false,
+      "backdrop_path": "/4vRFZeIcstzgRKLdhwxpbjD2ZHC.jpg",
+      "genre_ids": [
+        53,
+        80,
+        9648
+      ],
+      "id": 28663,
+      "original_language": "en",
+      "original_title": "Woman on the Run",
+      "popularity": 1.1264,
+      "poster_path": "/6wp0FpyQvYVphtUSvANiCarawop.jpg",
+      "release_date": "1950-11-10",
+      "softcore": false,
+      "video": false,
+      "vote_average": 6.792,
+      "vote_count": 125,
+      "media_type": "movie"
+    },
+    {
+      "title": "Rebecca",
+      "adult": false,
+      "backdrop_path": "/46p36NyMO6f25YtSqSYiwz4mKbW.jpg",
+      "genre_ids": [
+        9648,
+        10749,
+        53
+      ],
+      "id": 223,
+      "original_language": "en",
+      "original_title": "Rebecca",
+      "popularity": 5.5441,
+      "poster_path": "/1qz3qUOHnVy7dL7M7G8jSErxE4b.jpg",
+      "release_date": "1940-03-23",
+      "softcore": false,
+      "video": false,
+      "vote_average": 7.9,
+      "vote_count": 2124,
+      "media_type": "movie"
+    }
+  ],
+  "total_pages": 4,
+  "total_results": 62
+}

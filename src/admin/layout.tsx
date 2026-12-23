@@ -4,7 +4,7 @@ import type { PropsWithChildren } from 'hono/jsx';
 export const Footer = () => (
   <footer>
     <p>
-      <small>This product uses the TMDB API but is not endorsed or certified by TMDB.</small>
+      <small>This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</small>
       <br />
       <small>Information courtesy of IMDb (https://www.imdb.com). Used with permission.</small>
     </p>

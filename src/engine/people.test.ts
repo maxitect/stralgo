@@ -271,6 +271,36 @@ describe('the person a reason names', () => {
     expect(itemIn(found, low)).not.toHaveProperty('person');
   });
 
+  it('names no one for the first title past the line, though it ties with it and the re-rank lifts it', () => {
+    // One more level title than the row holds: the last by id is the one left over
+    const level = Array.from({ length: params.row_size + 1 }, (_, index) => id(index + 1));
+    const last = level.at(-1)!;
+    const alex = {
+      ...viewer(1, 'alex', [], [DIRECTOR]),
+      taste: new Map(level.map((titleId) => [titleId, { taste: 0.5, exemplars: [] }] as const)),
+      people: viewerPeople(
+        new Map([[DIRECTOR, 1]]),
+        level.map((titleId) => made(titleId, DIRECTOR)),
+      ),
+    };
+    const vectors = new Map(level.map((titleId) => [titleId, [1, 0]])).set(last, [0, 1]);
+    const found = rows([alex], { candidates: level.map(candidate), vectors });
+    expect(itemIn(found, level[0]!)!.person).toBeDefined();
+    expect(itemIn(found, last)).not.toHaveProperty('person');
+  });
+
+  it('names the person who lifts a title into the shared row by changing who is lowest', () => {
+    const tasted = (n: number, slug: string, outTaste: number, named: number[]) => ({
+      ...viewer(n, slug, [made(OUT, DIRECTOR)], named),
+      taste: new Map(tastes).set(OUT, { taste: outTaste, exemplars: [] }),
+    });
+    // Without the director Alex is the lowest, far below the line. With them Sam is
+    const both = (named: number[]) => [tasted(1, 'alex', 0.18, named), tasted(2, 'sam', 0.45, [])];
+    const inShared = (named: number[]) => rows(both(named))[0]!.items.find((item) => item.titleId === OUT);
+    expect(inShared([])).toBeUndefined();
+    expect(inShared([DIRECTOR])?.person).toEqual({ personId: DIRECTOR, role: 'director' });
+  });
+
   it('carries no person into the next row for a title the re-rank dropped', () => {
     // The eight below the cut are like nothing, so the re-rank leaves out the last of the alike ones
     const alike = pool.length - 9;

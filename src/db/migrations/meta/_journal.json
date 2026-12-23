@@ -8,6 +8,13 @@
       "when": 1798037296122,
       "tag": "0000_pgvector",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798043192512,
+      "tag": "0001_core_schema",
+      "breakpoints": true
     }
   ]
 }

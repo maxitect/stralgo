@@ -99,7 +99,7 @@ async function get<T extends z.ZodType>(
   for (let attempt = 1; ; attempt++) {
     const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (response.status === 429 && attempt < ATTEMPTS) {
-      await sleep(1000 * Number(response.headers.get('retry-after') || attempt));
+      await sleep(1000 * (Number(response.headers.get('retry-after')) || attempt));
       continue;
     }
     if (!response.ok) {

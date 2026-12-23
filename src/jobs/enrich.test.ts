@@ -482,7 +482,8 @@ describe('enrich: episodes', () => {
     await run(client);
     expect(await stored()).toEqual(before);
     const emptied = before.filter((row) => row.titleId === second).length;
-    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', episodesAdded: emptied, episodesUpdated: 0 });
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded' });
+    expect(await lastCounters()).toEqual({ episodes_added: emptied, episodes_updated: 0 });
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining(`${first} episodes failed`));
   });
 

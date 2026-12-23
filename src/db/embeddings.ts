@@ -1,12 +1,29 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import { getDb } from './index.js';
 import { currentModel, titleEmbeddings } from './schema/index.js';
 
+// The driver holds a result as text before it is parsed, about twice the size of the vectors it becomes
+const PAGE_SIZE = 1000;
+
 /** The current model's vectors by IMDb id: of the given titles, or of every title. One without a vector has no entry. */
 export async function readVectors(titleIds?: string[]): Promise<Map<string, number[]>> {
-  const rows = await getDb()
-    .select({ titleId: titleEmbeddings.titleId, embedding: titleEmbeddings.embedding })
-    .from(titleEmbeddings)
-    .where(and(eq(titleEmbeddings.modelId, currentModel.id), titleIds && inArray(titleEmbeddings.titleId, titleIds)));
-  return new Map(rows.map((row) => [row.titleId, row.embedding]));
+  const vectors = new Map<string, number[]>();
+  let after = '';
+  for (;;) {
+    const rows = await getDb()
+      .select({ titleId: titleEmbeddings.titleId, embedding: titleEmbeddings.embedding })
+      .from(titleEmbeddings)
+      .where(
+        and(
+          eq(titleEmbeddings.modelId, currentModel.id),
+          gt(titleEmbeddings.titleId, after),
+          titleIds && inArray(titleEmbeddings.titleId, titleIds),
+        ),
+      )
+      .orderBy(asc(titleEmbeddings.titleId))
+      .limit(PAGE_SIZE);
+    for (const { titleId, embedding } of rows) vectors.set(titleId, embedding);
+    if (rows.length < PAGE_SIZE) return vectors;
+    after = rows.at(-1)!.titleId;
+  }
 }

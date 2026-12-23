@@ -38,6 +38,15 @@ describe('readVectors', () => {
     expect([...(await readVectors(['tt2', 'tt3', 'tt9'])).keys()]).toEqual(['tt2']);
     expect(await readVectors([])).toEqual(new Map());
   });
+
+  it('reads more vectors than one page holds', async () => {
+    const ids = Array.from({ length: 2001 }, (_, index) => `tt${String(index).padStart(7, '0')}`);
+    await db.insert(titles).values(ids.map((imdbId) => ({ imdbId, name: imdbId, type: 'movie' as const })));
+    await db.insert(embeddingModels).values(currentModel);
+    await db.insert(titleEmbeddings).values(ids.map((id) => row(id, currentModel.id, 1)));
+    expect([...(await readVectors()).keys()]).toEqual(ids);
+    expect((await readVectors(ids.slice(500))).size).toBe(1501);
+  });
 });
 
 describe('title_embeddings', () => {

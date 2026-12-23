@@ -60,7 +60,9 @@ export const seriesSchema = z.object({
   ...detailsShape,
   name: z.string(),
   first_air_date: date,
+  // Usually empty: the last episode's runtime is the one to fall back on
   episode_run_time: z.array(count),
+  last_episode_to_air: z.object({ runtime: count.nullable() }).nullable(),
   number_of_seasons: count,
   number_of_episodes: count,
   networks: z.array(named),

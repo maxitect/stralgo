@@ -35,6 +35,13 @@ describe('recorded responses', () => {
     }
   });
 
+  test('keeps a runtime for a series with no episode run time', () => {
+    const series = matching(/^tv-\d+\.json$/).map((file) => seriesSchema.parse(read(file)));
+    const bare = series.filter((entry) => !entry.episode_run_time.length);
+    expect(bare.length).toBeGreaterThan(0);
+    expect(bare.every((entry) => entry.last_episode_to_air?.runtime)).toBe(true);
+  });
+
   test('reads an empty date as unknown', () => {
     const [file = ''] = matching(/^movie-\d+\.json$/);
     const recorded = movieSchema.loose().parse(read(file));

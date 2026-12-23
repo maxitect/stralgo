@@ -15,6 +15,7 @@ import {
   homeReleaseDate,
   personCreditsSchema,
   releaseDatesSchema,
+  resolveTitle,
   seasonSchema,
   seriesSchema,
   seriesPageSchema,
@@ -214,5 +215,42 @@ describe('seasons', () => {
   test('lists the seasons of a series', async () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ id: 1, seasons: [{ season_number: 0 }] })));
     expect(await fetchSeasonList(1, request)).toEqual({ seasons: [{ season_number: 0 }] });
+  });
+});
+
+describe('resolveTitle', () => {
+  const recorded = moviePageSchema.parse(read('discover-movie.json')).results.find((film) => film.release_date)!;
+  const year = Number(recorded.release_date!.slice(0, 4));
+  const page = (results: object[]) => ({ page: 1, total_pages: 1, total_results: results.length, results });
+  const film = (id: number, release_date: string, title = recorded.title) => ({ ...recorded, id, title, release_date });
+  const client = (results: object[], imdb: string | null = 'tt9900001') => ({
+    searchMovies: vi.fn(async () => moviePageSchema.parse(page(results))),
+    searchSeries: vi.fn(async () => seriesPageSchema.parse(page([]))),
+    fetchExternalIds: vi.fn(async (_: string, id: number) => externalIdsSchema.parse({ id, imdb_id: imdb })),
+  });
+  const request = { apiKey: 'synthetic-key', language: 'en-GB' };
+  const resolve = (used: ReturnType<typeof client>, title = recorded.title) =>
+    resolveTitle({ title, year, type: 'movie' }, request, used);
+
+  test('takes the same title of the nearest year, however it is written', async () => {
+    const results = [film(1, `${year + 1}-01-01`), film(2, `${year}-06-01`), film(3, `${year}-06-01`, 'Another')];
+    await expect(resolve(client(results), `  ${recorded.title.toUpperCase()}! `)).resolves.toMatchObject({
+      tmdbId: 2,
+      imdbId: 'tt9900001',
+    });
+  });
+
+  test('asks again with the year, then gives up', async () => {
+    const used = client([film(1, `${year + 2}-01-01`)]);
+    await expect(resolve(used)).resolves.toBeUndefined();
+    expect(used.searchMovies.mock.calls).toEqual([
+      [recorded.title, request, {}],
+      [recorded.title, request, { primary_release_year: String(year) }],
+    ]);
+  });
+
+  test('resolves nothing without an IMDb id, or without a letter to compare', async () => {
+    await expect(resolve(client([film(1, `${year}-01-01`)], null))).resolves.toBeUndefined();
+    await expect(resolve(client([film(1, `${year}-01-01`, '?!')]), '...')).resolves.toBeUndefined();
   });
 });

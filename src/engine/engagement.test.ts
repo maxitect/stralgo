@@ -211,6 +211,26 @@ describe('series boundaries', () => {
     expect(kind(earlier(2, 400))).toBe('completed');
   });
 
+  it('is rewatched when a finished series returns with a new season after a year', () => {
+    const aired = (season: number, days: number) =>
+      episodesOf('tt9900500', [6, 6], daysAgo(days).toISOString().slice(0, 10)).filter((e) => e.seasonNumber === season);
+    const episodes = [...aired(1, 800), ...aired(2, 60)];
+    const finished = seriesAt(episodes, 6, { lastWatched: daysAgo(700) });
+    expect(run(seriesAt(episodes, 7, { lastWatched: daysAgo(1) }), episodes, [finished]).kind).toBe('rewatched');
+  });
+
+  it('is not rewatched when it was only caught up part way through a season', () => {
+    const episodes = ten.map((e) => ({ ...e, airDate: e.episodeNumber <= 5 ? '2020-01-01' : '2025-10-01' }));
+    const caughtUp = seriesAt(episodes, 5, { lastWatched: new Date('2025-09-20T20:00:00Z') });
+    const resumed = seriesAt(episodes, 6, { lastWatched: daysAgo(1) });
+    expect(run(resumed, episodes, [caughtUp]).kind).toBe('in_progress');
+  });
+
+  it('is not rewatched on a change of mtime alone', () => {
+    const at = (days: number) => seriesAt(ten, 10, { lastWatched: null, mtime: daysAgo(days) });
+    expect(run(at(1), ten, [at(500)]).kind).toBe('completed');
+  });
+
   it('counts a series marked watched by hand as played', () => {
     const input = seriesAt(ten, 10, { timeWatched: 0, videoId: null });
     expect(run(input).kind).toBe('completed');

@@ -108,7 +108,6 @@ function progress(item: Item, episodes: readonly Episode[], date: Date) {
     last,
     aired: aired.length,
     watched,
-    caughtUp,
     finished: caughtUp || (finale > 0 && last?.episode === finale),
     seasons: Math.max(last?.season ?? 0, ...marked.map((video) => video.season)),
     played: hasPlayed(item) || marked.length > 0,
@@ -122,18 +121,20 @@ function driftedValue(depth: number) {
   return min + ((clamped - low) / (high - low)) * (max - min);
 }
 
-/** An earlier state that was finished, then played again more than a year later. */
+/** A state still finished when the series was played again, more than a year later. */
 function replayed(item: Item, snapshots: readonly Snapshot[], episodes: readonly Episode[]) {
+  const { lastWatched } = item;
+  if (!lastWatched) return false;
   return snapshots.some((snapshot) => {
-    const then = lastPlayed(snapshot);
-    if (daysBetween(then, lastPlayed(item)) <= params.series_rewatch_gap_days) return false;
-    const { played, finished } = progress(snapshot, episodes, then);
+    if (!snapshot.lastWatched) return false;
+    if (daysBetween(snapshot.lastWatched, lastWatched) <= params.series_rewatch_gap_days) return false;
+    const { played, finished } = progress(snapshot, episodes, lastWatched);
     return played && finished;
   });
 }
 
 function series(item: Item, snapshots: readonly Snapshot[], episodes: readonly Episode[], today: Date) {
-  const { last, aired, watched, caughtUp, finished, seasons, played } = progress(item, episodes, today);
+  const { last, aired, watched, finished, seasons, played } = progress(item, episodes, today);
   if (!played) return unplayed(item);
   if (replayed(item, snapshots, episodes)) {
     return { value: params.series_rewatched_engagement, kind: 'rewatched' as const };
@@ -143,7 +144,7 @@ function series(item: Item, snapshots: readonly Snapshot[], episodes: readonly E
       ? { value: params.committed_engagement, kind: 'committed' as const }
       : { value: params.completed_engagement, kind: 'completed' as const };
   }
-  const stale = daysBetween(lastPlayed(item), today) > params.series_stale_days && !caughtUp && watched < aired;
+  const stale = daysBetween(lastPlayed(item), today) > params.series_stale_days && watched < aired;
   if (!stale) return { value: params.series_in_progress_engagement, kind: 'in_progress' as const };
   const { dropped_early_season: season, dropped_early_episode: episode } = params;
   const early = last !== undefined && (last.season < season || (last.season === season && last.episode <= episode));

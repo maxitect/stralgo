@@ -1,12 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { z } from 'zod';
 import {
   fetchMovie,
+  fetchSeasonList,
+  fetchSeasons,
   findByImdbId,
   externalIdsSchema,
   findSchema,
   movieSchema,
   moviePageSchema,
+  seasonSchema,
   seriesSchema,
   seriesPageSchema,
 } from './tmdb.js';
@@ -23,6 +27,8 @@ const kinds = [
   ['film lists', /^movie-\d+-(recommendations|similar)\.json$/, moviePageSchema],
   ['external ids', /^(movie|tv)-\d+-external_ids\.json$/, externalIdsSchema],
   ['series lists', /^tv-\d+-(recommendations|similar)\.json$/, seriesPageSchema],
+  ['seasons', /^tv-\d+-season-\d+(-extra)?\.json$/, seasonSchema],
+  ['synthetic library seasons', /^library-seasons\.json$/, z.record(z.string(), z.array(seasonSchema))],
 ] as const;
 
 describe('recorded responses', () => {
@@ -95,5 +101,50 @@ describe('requests', () => {
     const error = await findByImdbId('tt0000001', request).catch((reason: unknown) => String(reason));
     expect(error).toContain('HTTP 401');
     expect(error).not.toContain('dummy-key');
+  });
+});
+
+describe('seasons', () => {
+  const request = { apiKey: 'dummy-key', language: 'en-US' };
+  afterEach(() => vi.unstubAllGlobals());
+  const recorded = read('tv-4613-season-1.json');
+
+  test('keeps the numbers and the air date of each episode', () => {
+    const { episodes } = seasonSchema.parse(recorded);
+    expect(episodes).toHaveLength(10);
+    expect(episodes[0]).toEqual({ season_number: 1, episode_number: 1, air_date: '2001-09-09' });
+  });
+
+  test('reads an episode with no air date as unknown', () => {
+    const { episodes } = seasonSchema.parse({ episodes: [{ season_number: 1, episode_number: 1, air_date: '' }] });
+    expect(episodes[0]?.air_date).toBeNull();
+  });
+
+  test('rejects a string episode number', () => {
+    const bad = { episodes: [{ season_number: 1, episode_number: '1', air_date: null }] };
+    expect(seasonSchema.safeParse(bad).success).toBe(false);
+  });
+
+  test('appends twenty seasons to each request', async () => {
+    const stub = vi.fn<typeof fetch>(async (url) => {
+      const keys = new URL(String(url)).searchParams.get('append_to_response')!.split(',');
+      return new Response(JSON.stringify(Object.fromEntries(keys.map((key) => [key, recorded]))));
+    });
+    vi.stubGlobal('fetch', stub);
+    const numbers = Array.from({ length: 21 }, (_, index) => index);
+
+    expect(await fetchSeasons(4613, numbers, request)).toHaveLength(21);
+    expect(stub).toHaveBeenCalledTimes(2);
+    expect(new URL(String(stub.mock.calls[1]?.[0])).searchParams.get('append_to_response')).toBe('season/20');
+  });
+
+  test('leaves out a season that TMDB lists but does not append', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ id: 1, 'season/1': recorded })));
+    expect(await fetchSeasons(1, [1, 2], request)).toEqual([seasonSchema.parse(recorded)]);
+  });
+
+  test('lists the seasons of a series', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ id: 1, seasons: [{ season_number: 0 }] })));
+    expect(await fetchSeasonList(1, request)).toEqual({ seasons: [{ season_number: 0 }] });
   });
 });

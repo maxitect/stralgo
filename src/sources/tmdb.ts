@@ -80,6 +80,15 @@ export const seriesPageSchema = page(z.object({ id, name: z.string(), first_air_
 
 export const externalIdsSchema = z.object({ id, imdb_id: z.string().nullish() });
 
+export const seasonListSchema = z.object({ seasons: z.array(z.object({ season_number: count })) });
+
+export const seasonSchema = z.object({
+  episodes: z.array(z.object({ season_number: count, episode_number: count, air_date: date })),
+});
+
+// TMDB refuses more appended requests than this in one call
+const APPEND_LIMIT = 20;
+
 type Request = {
   apiKey: string;
   /** Such as `en-US`. */
@@ -124,6 +133,21 @@ export const fetchMovie = (tmdbId: number, request: Request) =>
 
 export const fetchSeries = (tmdbId: number, request: Request) =>
   get(seriesSchema, `/tv/${tmdbId}`, request, { append_to_response: 'keywords,aggregate_credits,external_ids' });
+
+export const fetchSeasonList = (tmdbId: number, request: Request) =>
+  get(seasonListSchema, `/tv/${tmdbId}`, request);
+
+/** Several seasons to a request, appended to the series. TMDB omits a season it does not have. */
+export async function fetchSeasons(tmdbId: number, seasonNumbers: number[], request: Request) {
+  const seasons: z.output<typeof seasonSchema>[] = [];
+  for (let start = 0; start < seasonNumbers.length; start += APPEND_LIMIT) {
+    const keys = seasonNumbers.slice(start, start + APPEND_LIMIT).map((number) => `season/${number}`);
+    const schema = z.object(Object.fromEntries(keys.map((key) => [key, seasonSchema.optional()])));
+    const response = await get(schema, `/tv/${tmdbId}`, request, { append_to_response: keys.join(',') });
+    seasons.push(...Object.values(response).filter((season) => season !== undefined));
+  }
+  return seasons;
+}
 
 export const fetchExternalIds = (type: 'movie' | 'series', tmdbId: number, request: Request) =>
   get(externalIdsSchema, `/${type === 'movie' ? 'movie' : 'tv'}/${tmdbId}/external_ids`, request);

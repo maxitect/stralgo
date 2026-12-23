@@ -152,6 +152,8 @@ A title's type starts as Stremio's, when the sync creates the row, and enrichmen
 
 Enrichment retries weekly a title it cannot resolve on TMDB or whose TMDB id no longer exists there, and refreshes every 30 days a title released or first aired within the last year, or not out yet. One run takes at most 2,000 titles.
 
+For every series in the library, removed items included, enrichment also stores the episode list: season, episode and air date, which is empty while TMDB has none. Season 0 holds the specials. It refreshes on every run, adding new episodes and changed dates, and it never deletes an episode. A series whose request fails keeps its rows until the next run, and so does a season that TMDB lists but does not return. A response that does not parse fails the job after the other series are done.
+
 ### 4.2 Where titles come from
 
 The catalogue grows from six sources. Each title records every source that produced it.
@@ -540,7 +542,7 @@ Engagement, profiles and scores are computed, never stored, apart from the score
 | `curator` | Section 7.2. Scheduled here when `curator.runtime` is `api`; with `host` the scheduler leaves it out and the host starts the chain | Sunday 06:30 |
 | `backup` | `pg_dump` to the mounted backup directory, keeping 8 | Weekly |
 
-Each job writes a `job_runs` row with its start, end, outcome and counts. A job that fails leaves the previous data in place.
+Each job writes a `job_runs` row with its start, end, outcome and counts. `enrich` also counts the episodes added and updated. A job that fails leaves the previous data in place.
 
 `expand` takes the sources to run as arguments. `curator` is a chain of two jobs, `curator-brief` and `curator-ingest`, around the agent run. Two unscheduled jobs also exist: `migrate`, run on each deploy, and `dossier-draft`, run once. The `schedule` mode runs this table inside a container, so an instance needs no host cron or timers. A job that fails stops the jobs chained after it. On start-up the scheduler runs any job whose last scheduled time was missed. The times above are defaults; configuration can override them. The ticket that adds a scheduled job adds it to the schedule.
 

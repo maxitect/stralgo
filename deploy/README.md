@@ -99,6 +99,7 @@ If a job failed (a missing key, for example), fix the cause, restart with `up -d
 docker compose -f deploy/compose.yaml run --rm scheduler job sync
 docker compose -f deploy/compose.yaml run --rm scheduler job enrich
 docker compose -f deploy/compose.yaml run --rm scheduler job expand
+docker compose -f deploy/compose.yaml run --rm scheduler job ratings
 docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 docker compose -f deploy/compose.yaml run --rm scheduler job expand tmdb_discover tmdb_trending people
 ```
@@ -194,6 +195,7 @@ Times are in the `timezone` of `config.json`.
 | Time | Jobs |
 |---|---|
 | Daily 05:30 | `sync`, then `enrich`, then `expand tmdb_related` |
+| Daily 05:45 | `ratings` |
 | Daily 06:15 | `rebuild` |
 | Sunday 06:00 | `expand tmdb_discover tmdb_trending people` |
 | Sunday 07:00 | `backup` |

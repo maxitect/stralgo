@@ -10,6 +10,8 @@ import { errorMessage } from './error-message.js';
  */
 export const schedule: readonly { at: string; weekday?: 'SUN'; jobs: readonly string[] }[] = [
   { at: '05:30', jobs: ['sync', 'enrich', 'expand tmdb_related'] },
+  // A chain of its own: a bad download from IMDb stops no other job
+  { at: '05:45', jobs: ['ratings'] },
   { at: '06:15', jobs: ['rebuild'] },
   // After the first rows, so that its long first run does not hold them up
   { at: '06:00', weekday: 'SUN', jobs: ['expand tmdb_discover tmdb_trending people'] },

@@ -3,15 +3,15 @@ import { migrateDb } from '../db/migrate.js';
 import { backup } from './backup.js';
 import { enrich } from './enrich.js';
 import { expand, parseSources } from './expand.js';
+import { ratings } from './ratings.js';
 import { rebuild } from './rebuild.js';
-import { spikeImdb } from './spike-imdb.js';
 import { sync } from './sync.js';
 
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
   enrich,
+  ratings: () => ratings(),
   rebuild,
-  'spike-imdb': spikeImdb,
   sync,
 };
 

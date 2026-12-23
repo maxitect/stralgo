@@ -1,6 +1,6 @@
 import type { libraryItems, librarySnapshots, seriesEpisodes } from '../db/schema/index.js';
 import { params } from './params.js';
-import { decodeWatched } from './watched.js';
+import { decodeWatched, isAnchorMissing } from './watched.js';
 
 type Item = Pick<
   typeof libraryItems.$inferSelect,
@@ -58,17 +58,34 @@ function film(item: Item, today: Date) {
     : { value: params.film_sampled_engagement, kind: 'sampled' as const };
 }
 
-/** The episodes marked in the bitfield. An unreadable bitfield counts as none. */
-function watchedEpisodes(item: Item, episodes: readonly Episode[]) {
+// A series video id is `tt…:season:episode`
+function playedUpTo(item: Item) {
+  const [, season = 0, episode = 0] = item.videoId?.split(':').map(Number) ?? [];
+  return season > 0 ? { season, episode } : undefined;
+}
+
+/**
+ * The regular episodes marked as watched. An unreadable bitfield counts as none. The bitfield indexes
+ * Cinemeta's list, so when TMDB's lacks its anchor, every aired episode up to the last played one counts.
+ */
+function watchedEpisodes(item: Item, episodes: readonly Episode[], aired: readonly Episode[]) {
   if (!item.watched) return [];
-  const videos = episodes.map(({ seasonNumber, episodeNumber, airDate }) => ({
+  const toVideo = ({ seasonNumber, episodeNumber, airDate }: Episode) => ({
     id: `${item.titleId}:${seasonNumber}:${episodeNumber}`,
     season: seasonNumber,
     episode: episodeNumber,
     released: airDate,
-  }));
+  });
+  const videos = episodes.map(toVideo);
+  if (isAnchorMissing(item.watched, videos)) {
+    const last = playedUpTo(item);
+    if (!last) return [];
+    return aired
+      .map(toVideo)
+      .filter((v) => v.season < last.season || (v.season === last.season && v.episode <= last.episode));
+  }
   try {
-    return decodeWatched(item.watched, videos);
+    return decodeWatched(item.watched, videos).filter((video) => video.season > 0);
   } catch {
     return [];
   }
@@ -79,13 +96,11 @@ function progress(item: Item, episodes: readonly Episode[], date: Date) {
   const day = date.toISOString().slice(0, 10);
   const regular = episodes.filter((episode) => episode.seasonNumber > 0);
   const aired = regular.filter((episode) => episode.airDate !== null && episode.airDate <= day);
-  const marked = watchedEpisodes(item, episodes).filter((video) => video.season > 0);
+  const marked = watchedEpisodes(item, episodes, aired);
   const markedIds = new Set(marked.map((video) => `${video.season}:${video.episode}`));
   const watched = aired.filter((episode) => markedIds.has(`${episode.seasonNumber}:${episode.episodeNumber}`)).length;
 
-  // A series video id is `tt…:season:episode`
-  const [, season = 0, episode = 0] = item.videoId?.split(':').map(Number) ?? [];
-  const last = season > 0 ? { season, episode } : marked.at(-1);
+  const last = playedUpTo(item) ?? marked.at(-1);
   const finale = regular.reduce((max, e) => (e.seasonNumber === last?.season ? Math.max(max, e.episodeNumber) : max), 0);
 
   const caughtUp = aired.length > 0 && watched === aired.length;

@@ -1,5 +1,14 @@
 import { inflateSync } from 'node:zlib';
 
+// The video id contains colons, so split from the end
+const BITFIELD = /^(.+):(\d+):([A-Za-z0-9+/]+=*)$/;
+
+/** Whether a bitfield is anchored on a video the list lacks. An empty one has the anchor `undefined`. */
+export function isAnchorMissing(watched: string, videos: readonly { id: string }[]): boolean {
+  const anchorId = BITFIELD.exec(watched)?.[1];
+  return anchorId !== undefined && anchorId !== 'undefined' && !videos.some((video) => video.id === anchorId);
+}
+
 /**
  * Returns the watched episodes of `state.watched`, in bitfield order.
  *
@@ -12,8 +21,7 @@ export function decodeWatched<Video extends { id: string; season: number; episod
   watched: string,
   videos: readonly Video[],
 ): Video[] {
-  // The video id contains colons, so split from the end
-  const match = /^(.+):(\d+):([A-Za-z0-9+/]+=*)$/.exec(watched);
+  const match = BITFIELD.exec(watched);
   if (!match) {
     throw new Error('Unrecognised watched bitfield');
   }

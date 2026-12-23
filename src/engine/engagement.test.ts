@@ -216,6 +216,33 @@ describe('series boundaries', () => {
     expect(run(input).kind).toBe('completed');
   });
 
+  describe('with a bitfield anchored on an episode TMDB does not list', () => {
+    const anchored = (videoId: string | null, anchor = 'tt9900500:4:1') =>
+      seriesAt(ten, 1, { videoId, watched: `${anchor}:40:${deflateSync(Buffer.from([1])).toString('base64')}` });
+
+    it.each([
+      ['tt9900500:1:5', 'drifted', 0.1],
+      ['tt9900500:1:10', 'completed', 0.9],
+      // A last episode TMDB does not list either still bounds the count by its position
+      ['tt9900500:1:99', 'completed', 0.9],
+      ['tt9900500:2:1', 'completed', 0.9],
+      ['tt9900500:0:3', 'drifted', -0.3],
+      [null, 'drifted', -0.3],
+    ])('counts the aired episodes up to %s', (videoId, kind, value) => {
+      expect(run(anchored(videoId))).toEqual({ kind, value: expect.closeTo(value) });
+    });
+
+    it('counts no unaired episode', () => {
+      const later = episodesOf('tt9900500', [10, 2], '2027-03-01').filter((e) => e.seasonNumber === 2);
+      expect(run(anchored('tt9900500:2:2'), [...ten, ...later]).kind).toBe('completed');
+      expect(run(anchored('tt9900500:1:5'), [...ten, ...later])).toEqual({ kind: 'drifted', value: expect.closeTo(0.1) });
+    });
+
+    it('counts nothing from an empty bitfield', () => {
+      expect(run(anchored('tt9900500:1:5', 'undefined'))).toEqual({ kind: 'drifted', value: expect.closeTo(-0.3) });
+    });
+  });
+
   it('counts nothing watched from an unreadable bitfield', () => {
     expect(run(seriesAt(ten, 5, { watched: 'nonsense' })).kind).toBe('drifted');
   });

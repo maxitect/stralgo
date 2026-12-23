@@ -9,7 +9,7 @@ import { errorMessage } from './error-message.js';
  * A job is written with its arguments, and recorded in `job_runs` under that text.
  */
 export const schedule: readonly { at: string; weekday?: 'SUN'; jobs: readonly string[] }[] = [
-  { at: '05:30', jobs: ['sync', 'enrich', 'embed', 'expand tmdb_related', 'embed'] },
+  { at: '05:30', jobs: ['sync', 'enrich', 'expand tmdb_related', 'embed'] },
   // A chain of its own: a bad download from IMDb stops no other job
   { at: '05:45', jobs: ['ratings'] },
   { at: '06:15', jobs: ['rebuild'] },

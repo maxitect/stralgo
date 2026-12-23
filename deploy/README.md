@@ -195,10 +195,10 @@ Times are in the `timezone` of `config.json`.
 
 | Time | Jobs |
 |---|---|
-| Daily 05:30 | `sync`, then `enrich`, then `expand tmdb_related` |
+| Daily 05:30 | `sync`, then `enrich`, then `expand tmdb_related`, then `embed` |
 | Daily 05:45 | `ratings` |
 | Daily 06:15 | `rebuild` |
-| Sunday 06:00 | `expand tmdb_discover tmdb_trending people` |
+| Sunday 06:00 | `expand tmdb_discover tmdb_trending people`, then `embed` |
 | Sunday 07:00 | `backup` |
 
 A failed job stops the jobs after it and is logged; the scheduler carries on. When the scheduler starts, it runs whatever was missed while it was stopped. A failed job is not repeated until its next time.

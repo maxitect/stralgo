@@ -234,7 +234,7 @@ Country: … · Network: …
 - Vectors live in pgvector with an HNSW cosine index.
 - The model id is stored with each vector. Changing model means re-embedding everything; vectors from different models are never compared.
 - A title is re-embedded only when its document text changes. A SHA-256 of the text is stored with the vector.
-- `embed` sends 100 documents to a request and stores each batch as it arrives, so an interrupted run resumes without paying for them again. A batch that fails is logged, counted and left for a later run, and the job still succeeds. The job fails, keeping what it stored, in three cases: the provider rejects the key (at once), `OUTAGE_FAILED_BATCHES = 3` batches fail in a row (at once), or more than one title fails and they are over `MAX_FAILED_SHARE = 0.1` of those sent (at the end).
+- `embed` sends 100 documents to a request and stores each batch as it arrives, so an interrupted run resumes without paying for them again. One run at a time: a second one started meanwhile sends nothing. A batch that fails is logged, counted and left for a later run, and the job still succeeds. The job fails, keeping what it stored, in three cases: the provider rejects the key (at once), `OUTAGE_FAILED_BATCHES = 3` batches fail in a row (at once), or more than one title fails and they are over `MAX_FAILED_SHARE = 0.1` of those sent (at the end).
 
 ---
 
@@ -581,7 +581,7 @@ Two columns look like copies and are not:
 | `enrich` | TMDB details for titles missing them; episode data for library series | After `sync` |
 | `ratings` | IMDb dataset download and upsert of new and changed rows | Daily 05:45 |
 | `expand` | Catalogue growth from section 4.2 | `tmdb_related` daily after `enrich`, the rest Sunday 06:00 |
-| `embed` | Vectors for new or changed titles | After `enrich` and `expand` |
+| `embed` | Vectors for new or changed titles | After `enrich` and `expand`, last in the daily and the Sunday chain |
 | `attribute` | Audience for new library titles | After `embed` |
 | `rebuild` | A new recommendation run | Daily 06:15, and after a curator ingest |
 | `curator` | Section 7.2. Scheduled here when `curator.runtime` is `api`; with `host` the scheduler leaves it out and the host starts the chain | Sunday 06:30 |
@@ -593,7 +593,7 @@ Each job writes a `job_runs` row with its start, end, outcome and the rows it re
 
 `backup` leaves out the rows of `title_embeddings` and keeps its definition: vectors can be recreated from the catalogue for about $1, and they would make up more than 90% of the dump. After a restore, `embed` runs once, then `rebuild`.
 
-`expand` takes the sources to run as arguments, and `tmdb_related` when given none. Its `job_runs` name includes the sources, such as `expand tmdb_related`, so the daily and the weekly run are counted apart; the counts per source are in its log. `curator` is a chain of two jobs, `curator-brief` and `curator-ingest`, around the agent run. Two unscheduled jobs also exist: `migrate`, run on each deploy, and `dossier-draft`, run once. The `schedule` mode runs this table inside a container, so an instance needs no host cron or timers. A job that fails stops the jobs chained after it. Jobs that run after one another form a chain, and one chain runs at a time. On start-up the scheduler runs any chain whose last scheduled time was missed: one in which not every job has succeeded since then and none has failed, so a chain cut off by a restart runs again and a failed one waits for its next time. The times above are defaults; configuration can override them. `migrate` also runs when `serve` starts, and writes no `job_runs` row, because the table may not exist yet. The ticket that adds a scheduled job adds it to the schedule.
+`expand` takes the sources to run as arguments, and `tmdb_related` when given none. Its `job_runs` name includes the sources, such as `expand tmdb_related`, so the daily and the weekly run are counted apart; the counts per source are in its log. `curator` is a chain of two jobs, `curator-brief` and `curator-ingest`, around the agent run. Two unscheduled jobs also exist: `migrate`, run on each deploy, and `dossier-draft`, run once. The `schedule` mode runs this table inside a container, so an instance needs no host cron or timers. A job that fails stops the jobs chained after it. Jobs that run after one another form a chain, and one chain runs at a time. On start-up the scheduler runs any chain whose last scheduled time was missed: one in which not every job has succeeded since then, unless one has failed after those before it ran, so a chain cut off by a restart runs again and a failed one waits for its next time. The times above are defaults; configuration can override them. `migrate` also runs when `serve` starts, and writes no `job_runs` row, because the table may not exist yet. The ticket that adds a scheduled job adds it to the schedule.
 
 ### 10.5 Secrets and private data
 

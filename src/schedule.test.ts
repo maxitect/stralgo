@@ -27,7 +27,7 @@ const fakeJobs = (failing?: string) =>
     }),
   );
 
-const DAILY = ['sync', 'enrich', 'embed', 'expand tmdb_related', 'embed'];
+const DAILY = ['sync', 'enrich', 'expand tmdb_related', 'embed'];
 const WEEKLY = 'expand tmdb_discover tmdb_trending people';
 const SUNDAY = [WEEKLY, 'embed'];
 const [DAILY_CHAIN, RATINGS_CHAIN, REBUILD_CHAIN, WEEKLY_CHAIN, BACKUP_CHAIN] = schedule;
@@ -131,6 +131,12 @@ describe('a chain', () => {
     expect(ran).toEqual(['sync', 'rebuild']);
   });
 
+  it('grows the catalogue and rebuilds although no title can be embedded', async () => {
+    const run = chainQueue(fakeJobs('embed'));
+    await Promise.all([run(daily!), run(rebuild!), run(WEEKLY_CHAIN!)]);
+    expect(ran).toEqual([...DAILY, 'rebuild', ...SUNDAY]);
+  });
+
   it('of ratings fails alone: the daily chain and rebuild still run', async () => {
     const run = chainQueue(fakeJobs('ratings'));
     await Promise.all([run(daily!), run(RATINGS_CHAIN!), run(rebuild!)]);
@@ -205,6 +211,14 @@ describe('start-up', () => {
   it('runs the Sunday chain again, and no other, when it was cut off', async () => {
     await succeeded('2026-12-23');
     await db.update(jobRuns).set({ outcome: 'running', finishedAt: null }).where(eq(jobRuns.jobName, WEEKLY));
+    await start();
+    expect(ran).toEqual(SUNDAY);
+  });
+
+  it('runs the Sunday chain again when it was cut off and the daily one has failed in the job they share', async () => {
+    await succeeded('2026-12-23');
+    await db.update(jobRuns).set({ outcome: 'running', finishedAt: null }).where(eq(jobRuns.jobName, WEEKLY));
+    await record('embed', '2026-12-23T05:32:00Z', 'failed');
     await start();
     expect(ran).toEqual(SUNDAY);
   });

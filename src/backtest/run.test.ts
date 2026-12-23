@@ -13,7 +13,9 @@ function data(viewerCount = 2, filmCount = 20) {
     inputs: history,
     // f20 has no vector, c3 no rating
     vectors: new Map(all.filter((titleId) => titleId !== 'f20').map((titleId) => [titleId, Float32Array.of(1)])),
-    ratings: new Map(all.filter((titleId) => titleId !== 'c3').map((id) => [id, { averageRating: 7, voteCount: 10 }])),
+    ratings: new Map(
+      all.filter((titleId) => titleId !== 'c3').map((id) => [id, { averageRating: 7, voteCount: 5000 }]),
+    ),
     means: { movie: 7, series: 7 },
     // A visible title leads to two hidden ones, and a hidden one to a candidate
     links: [
@@ -22,7 +24,13 @@ function data(viewerCount = 2, filmCount = 20) {
       { seedTitleId: 'f01', titleId: 'f06' },
       { seedTitleId: 'f07', titleId: 'c1' },
     ],
-    titles: all.map((imdbId) => ({ imdbId, type: 'movie' as const, name: `Name of ${imdbId}` })),
+    titles: all.map((imdbId) => ({
+      imdbId,
+      type: 'movie' as const,
+      name: `Name of ${imdbId}`,
+      releaseDate: '2015-01-01' as string,
+      homeReleaseDate: null as string | null,
+    })),
   };
 }
 
@@ -35,7 +43,7 @@ describe('backtest', () => {
   it('prints one table for one viewer and two for two, under their slugs', () => {
     expect(tables(backtest(data(1), { date }))).toHaveLength(1);
     const [first, second] = tables(backtest(data(), { date }));
-    expect(first).toMatch(/^alex: hidden 15, pool 16, hidden outside the pool 1\n/);
+    expect(first).toMatch(/^alex: hidden 15, pool 16, hidden outside the pool 1, hidden removed by /);
     expect(second).toMatch(/^sam: /);
     expect(first).toMatch(/^engine +n\/a +n\/a$/m);
     // f06 and f10 are ranked; 13 unranked give a median rank of one past the pool
@@ -53,6 +61,45 @@ describe('backtest', () => {
     expect(input!.profile.exemplars.map((exemplar) => exemplar.titleId).sort()).toEqual(before);
     expect(input!.links.map((link) => link.seedTitleId)).toEqual(['f01', 'f02', 'f01']);
     expect([...input!.pool].filter((titleId) => before.includes(titleId))).toEqual([]);
+  });
+
+  /** f06 too few votes, f07 rated below the floor, f08 not out at the cutoff, f09 out only at home, c1 too few votes */
+  const withIneligible = (viewerCount = 2) => {
+    const made = data(viewerCount);
+    made.ratings.set('f06', { averageRating: 7, voteCount: 999 });
+    made.ratings.set('f07', { averageRating: 2, voteCount: 50_000 });
+    made.ratings.set('c1', { averageRating: 7, voteCount: 999 });
+    for (const title of made.titles) {
+      if (title.imdbId === 'f08' || title.imdbId === 'f09') title.releaseDate = '2025-12-01';
+    }
+    made.titles.find((title) => title.imdbId === 'f09')!.homeReleaseDate = '2026-01-01';
+    return made;
+  };
+
+  it.each([1, 2])('counts the hidden titles each rule removes, with %i viewers', (viewerCount) => {
+    for (const report of tables(backtest(withIneligible(viewerCount), { date }))) {
+      // f20 has a rating and a date, so no rule removes it, though it is outside the pool
+      expect(report.split('\n')[0]).toContain(
+        'hidden removed by library 0, dismissed 0, not_watchable 1, quality_floor 1, min_votes 1',
+      );
+    }
+  });
+
+  it('gives an engine ranker only the eligible candidates, and a baseline all of them', () => {
+    const pools: string[][] = [];
+    const rank = ({ pool }: RankerInput) => (pools.push([...pool]), [...pool]);
+    backtest(withIneligible(1), { date, rankers: [{ name: 'engine', engine: true, rank }, { name: 'baseline', rank }] });
+
+    const [engine, baseline] = pools;
+    expect(baseline).toEqual(expect.arrayContaining(['c1', 'f06', 'f07', 'f08', 'f09']));
+    expect(baseline!.filter((titleId) => !engine!.includes(titleId))).toEqual(['c1', 'f06', 'f07', 'f08']);
+  });
+
+  it('leaves the baseline rows as they are', () => {
+    const made = withIneligible(1);
+    const rows = (report: string) => report.split('\n').slice(2);
+    const unfiltered = rankers.map(({ name, rank }) => ({ name, rank }));
+    expect(rows(backtest(made, { date }))).toEqual(rows(backtest(made, { date, rankers: unfiltered })));
   });
 
   it('runs several rankers side by side', () => {

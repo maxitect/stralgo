@@ -1,0 +1,60 @@
+import type { externalWatches, imdbRatings, titles } from '../db/schema/index.js';
+import type { engagement } from './engagement.js';
+import { params } from './params.js';
+import { watchableDate, weightedRating } from './score.js';
+
+type Title = typeof titles.$inferSelect;
+type ViewerId = (typeof externalWatches.$inferSelect)['viewerId'];
+type Mark = Pick<typeof externalWatches.$inferSelect, 'titleId'>;
+
+export type Candidate = Pick<Title, 'imdbId' | 'type' | 'releaseDate' | 'homeReleaseDate'> & {
+  /** Absent for a title IMDb has not rated. */
+  rating?: Pick<typeof imdbRatings.$inferSelect, 'averageRating' | 'voteCount'>;
+};
+
+export type Context = {
+  /** The viewers the row serves. */
+  viewerIds: readonly ViewerId[];
+  /** The engagement kind of each library title. */
+  library: ReadonlyMap<string, ReturnType<typeof engagement>['kind']>;
+  /** A null viewer dismisses for the viewers together: it holds only for a row that serves several. */
+  dismissals: readonly (Mark & { viewerId: ViewerId | null })[];
+  seenElsewhere: readonly Mark[];
+  curatorPicks: ReadonlySet<string>;
+  /** The mean rating of each type, for the types that have rated titles. */
+  poolMeans: Partial<Record<Title['type'], number>>;
+};
+
+type Rule = (candidate: Candidate, context: Context, date: Date) => boolean;
+
+/** Each holds when it removes the candidate, in the order of SPEC §6.1. Curator picks skip the last two. */
+const rules = {
+  library: ({ imdbId }, { library }) => library.has(imdbId) && library.get(imdbId) !== 'watchlist',
+  dismissed: ({ imdbId }, { viewerIds, dismissals, seenElsewhere }) =>
+    seenElsewhere.some((mark) => mark.titleId === imdbId) ||
+    dismissals.some(
+      ({ titleId, viewerId }) =>
+        titleId === imdbId && (viewerId === null ? viewerIds.length > 1 : viewerIds.includes(viewerId)),
+    ),
+  not_watchable: (candidate, _, date) => {
+    const since = watchableDate(candidate);
+    return since === null || since > date.toISOString().slice(0, 10);
+  },
+  quality_floor: ({ imdbId, type, rating }, { curatorPicks, poolMeans }) =>
+    !curatorPicks.has(imdbId) &&
+    rating !== undefined &&
+    // A rated title puts its type among the means
+    weightedRating(rating.averageRating, rating.voteCount, poolMeans[type]!, type) < params.quality_floor,
+  min_votes: ({ imdbId, rating }, { curatorPicks }) =>
+    !curatorPicks.has(imdbId) && (rating?.voteCount ?? 0) < params.min_votes,
+} satisfies Record<string, Rule>;
+
+export type RuleName = keyof typeof rules;
+
+export const ruleNames = Object.keys(rules) as RuleName[];
+
+/** Whether the candidate may be recommended on the date, and if not, the first rule that removes it. */
+export function eligible(candidate: Candidate, context: Context, date: Date) {
+  const rule = ruleNames.find((name) => rules[name](candidate, context, date));
+  return { eligible: rule === undefined, rule };
+}

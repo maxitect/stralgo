@@ -2,7 +2,7 @@ import { withJobRun } from '../db/job-run.js';
 import { migrateDb } from '../db/migrate.js';
 import { backup } from './backup.js';
 import { embed } from './embed.js';
-import { enrich } from './enrich.js';
+import { enrich, parseEnrichArgs } from './enrich.js';
 import { expand, parseSources } from './expand.js';
 import { exportLabels, importLabels } from './labels.js';
 import { ratings } from './ratings.js';
@@ -12,7 +12,6 @@ import { sync } from './sync.js';
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
   embed: () => embed(),
-  enrich,
   ratings: () => ratings(),
   rebuild,
   sync,
@@ -24,6 +23,10 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   // Run by hand, not scheduled
   'labels:export': () => exportLabels(),
   'labels:import': importLabels,
+  enrich: async (args) => {
+    const recheck = parseEnrichArgs(args);
+    await withJobRun('enrich', () => enrich(undefined, undefined, recheck));
+  },
   // Recorded with its sources, so that the daily and the weekly run are told apart (SPEC §10.4)
   expand: async (args) => {
     const sources = parseSources(args);

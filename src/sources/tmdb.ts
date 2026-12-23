@@ -33,6 +33,30 @@ const detailsShape = {
   external_ids: z.object({ imdb_id: z.string().nullable() }),
 };
 
+export const releaseDatesSchema = z.object({
+  results: z.array(
+    z.object({
+      iso_3166_1: z.string(),
+      // Release types: 1 premiere, 2 limited, 3 theatrical, 4 digital, 5 physical, 6 TV
+      release_dates: z.array(
+        z.object({ type: z.number().int().min(1).max(6), release_date: z.iso.datetime({ offset: true }) }),
+      ),
+    }),
+  ),
+});
+
+const HOME_RELEASE_TYPES = [4, 5, 6];
+
+/** The earliest digital, physical or TV release in any of the regions, as `YYYY-MM-DD` (SPEC §6.1). */
+export function homeReleaseDate({ results }: z.output<typeof releaseDatesSchema>, regions: readonly string[]) {
+  const dates = results
+    .filter((result) => regions.includes(result.iso_3166_1))
+    .flatMap((result) => result.release_dates)
+    .filter((release) => HOME_RELEASE_TYPES.includes(release.type))
+    .map((release) => release.release_date.slice(0, 10));
+  return dates.sort()[0] ?? null;
+}
+
 export const movieSchema = z.object({
   ...detailsShape,
   title: z.string(),
@@ -43,17 +67,7 @@ export const movieSchema = z.object({
     cast: z.array(z.object({ id, name: z.string(), order: count })),
     crew: z.array(z.object({ id, name: z.string(), job: z.string() })),
   }),
-  release_dates: z.object({
-    results: z.array(
-      z.object({
-        iso_3166_1: z.string(),
-        // Release types: 1 premiere, 2 limited, 3 theatrical, 4 digital, 5 physical, 6 TV
-        release_dates: z.array(
-          z.object({ type: z.number().int().min(1).max(6), release_date: z.iso.datetime({ offset: true }) }),
-        ),
-      }),
-    ),
-  }),
+  release_dates: releaseDatesSchema,
 });
 
 export const seriesSchema = z.object({
@@ -141,6 +155,9 @@ export const fetchMovie = (tmdbId: number, request: Request) =>
   get(movieSchema, `/movie/${tmdbId}`, request, {
     append_to_response: 'keywords,credits,release_dates,external_ids',
   });
+
+export const fetchReleaseDates = (tmdbId: number, request: Request) =>
+  get(releaseDatesSchema, `/movie/${tmdbId}/release_dates`, request);
 
 export const fetchSeries = (tmdbId: number, request: Request) =>
   get(seriesSchema, `/tv/${tmdbId}`, request, { append_to_response: 'keywords,aggregate_credits,external_ids' });

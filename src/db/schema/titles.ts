@@ -44,6 +44,9 @@ export const titles = pgTable(
     popularity: doublePrecision('popularity'),
     // When `expand` fetched this title's related titles
     expandedAt: timestamp('expanded_at', { withTimezone: true }),
+    // SPEC §6.1: a film's earliest home release in the configured regions, and when TMDB was last asked for it
+    homeReleaseDate: date('home_release_date'),
+    homeReleaseCheckedAt: timestamp('home_release_checked_at', { withTimezone: true }),
   },
   // TMDB numbers films and series separately, so the id is only unique within a type
   (table) => [unique().on(table.type, table.tmdbId)],

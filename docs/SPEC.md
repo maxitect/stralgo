@@ -150,6 +150,8 @@ Spike S3 (23 Dec 2026) joined a real library to TMDB, and these gaps are normal:
 
 A title's type starts as Stremio's, when the sync creates the row, and enrichment sets it to the type TMDB lists. The sync does not overwrite the name or type of a title that has a TMDB id, enriched or not, and `library_items` keeps Stremio's own type. TMDB numbers films and series separately, so a TMDB id is unique only within a type. If two IMDb ids resolve to the same TMDB title, the first keeps it and the second stays unenriched.
 
+For films, enrichment also stores the home release date of 6.1, read from TMDB's release dates for the configured `releaseRegions`, and when TMDB was last asked. A film gets both as it is enriched, from the same request. Films released within the last `fresh_zero_days` that were never asked are asked once, and one still without a date and released within `film_home_window_days` is asked again at most weekly. A request is tried twice; a film that still fails is asked again on the next run, and 50 failures in a row or a rejected key fail the job. A response that does not parse is not one of the 50.
+
 Enrichment retries weekly a title it cannot resolve on TMDB or whose TMDB id no longer exists there, and refreshes every 30 days a title released or first aired within the last year, or not out yet. One run takes at most 2,000 titles.
 
 For every series in the library, removed items included, enrichment also stores the episode list: season, episode and air date, which is empty while TMDB has none. Season 0 holds the specials. It refreshes on every run, adding new episodes and changed dates, and it never deletes an episode. A series whose request fails keeps its rows until the next run, and so does a season that TMDB lists but does not return. So does a series whose response does not parse: it is logged, and the job still succeeds.
@@ -320,7 +322,7 @@ A candidate is removed before scoring if any of these hold:
 
 - It is in the library with any engagement kind other than `watchlist` (so a removed title that was never played is out too).
 - It was dismissed (section 8.3) for a viewer the row serves, or marked "seen elsewhere".
-- It is not yet watchable at home. A film needs a digital, physical or TV release date on or before today in one of the configured release regions (TMDB release types 4, 5 and 6), or a first release more than `film_home_window_days = 120` days ago. The first release is TMDB's `release_date`, the primary date, which does not change with the request's language or region. It is often later than the earliest entry under `release_dates` (premieres), and that earliest entry is not used. A series needs a first-air date on or before today.
+- It is not yet watchable at home. A film needs a digital, physical or TV release date on or before today in one of the configured release regions (TMDB release types 4, 5 and 6), or a first release more than `film_home_window_days = 120` days ago. The first release is TMDB's `release_date`, the primary date, which does not change with the request's language or region. It is often later than the earliest entry under `release_dates` (premieres), and that earliest entry is not used. The day a film became watchable at home, which freshness (6.3) counts from, is the earlier of its stored home release date and the day the window after its first release ends. The stored date depends on `releaseRegions`: after that setting changes, `pnpm job enrich --recheck-home-release` asks TMDB again about every film released within the last `fresh_zero_days`. A series needs a first-air date on or before today.
 - Its weighted rating (6.3) is below `quality_floor = 6.0`. Curator picks are exempt.
 - It has fewer than `min_votes = 1000` IMDb votes. Curator picks are exempt.
 - It is in cooldown (6.6).
@@ -346,7 +348,7 @@ Five is a starting value, not a finding. The backtest compares it with more neig
 ### 6.3 Other components
 
 - **Quality.** `wr = (n / (n + m)) × R + (m / (n + m)) × C`, where `R` is the IMDb rating, `n` its votes, `C` the pool mean and `m` the parameter `quality_m_film = 5000` for films and `quality_m_series = 2000` for series. `C` is per type too: the mean `R` of the rated titles of that type in the pool. `quality = clamp((wr − 5) / 4, 0, 1)`.
-- **Freshness.** `1.0` for a title that became watchable at home within 60 days, falling linearly to `0` at 3 years. Older titles are not penalised below zero; they simply earn nothing here.
+- **Freshness.** `1.0` for a title that became watchable at home (6.1) within `fresh_full_days = 60` days, falling linearly to `0` at `fresh_zero_days = 1095`. Older titles are not penalised below zero; they simply earn nothing here.
 - **Intent.** `1.0` if the title is on the watchlist, else `0`.
 - **Curator.** `1.0` if a curator pick from the last 4 weeks, else `0`.
 
@@ -494,6 +496,7 @@ The backtest is the engine's acceptance test and its tuning tool.
    - A title the viewer marked as seen before is never hidden and never ranked. Watched on or after that date, it keeps only its mark.
    - The pool is every title with a vector and an IMDb rating. A hidden title outside it counts as a miss, and a title a ranker leaves out has the pool size plus one for the median.
    - The TMDB baseline breaks ties by IMDb votes, not by TMDB popularity as in section 4.2: library titles have no popularity stored, so a hidden title would lose every tie.
+   - The engine ranks only the candidates that pass eligibility (6.1) on the cutoff date. The baselines rank the whole pool. Each viewer's header line counts the hidden titles each rule removes, a title counting for the first rule that does.
 3. Report **recall@100**: the share of hidden titles in the top 100. Also report the median rank.
 
 Three baselines are always reported beside the engine: IMDb popularity (votes), IMDb weighted rating, and TMDB recommendations of the visible history. The engine must beat the best baseline's recall@100 by at least 50% (relative) for each viewer. The absolute numbers are recorded in section 11 when first measured. Committed reports use `--anonymise`, which prints viewers as `viewer-1`, `viewer-2`.
@@ -574,9 +577,10 @@ Beyond foreign keys and checks, triggers guard two rules: `library_snapshots` re
 
 `imdb_ratings` has no foreign key to `titles`: it holds IMDb's whole dataset, so a title added later has its rating already.
 
-Two columns look like copies and are not:
+Some columns look like copies and are not:
 
 - `title_sources.first_seen_at` is when the title entered the catalogue from that source, a fact of its own that no other table holds. For `library` it matches the first snapshot only because `sync` writes both at once.
+- `titles.home_release_date` is an upstream fact, the earliest digital, physical or TV release in the configured regions. The release dates it comes from are not stored, so no other data holds it, and `home_release_checked_at` records when TMDB was asked. A change of `releaseRegions` is followed by a re-check (6.1).
 - `recommendation_items.row_id` is an identifier, the id of the row's catalog. It is built from the audience and the title type, matched whole and never parsed.
 
 ### 10.4 Jobs
@@ -584,7 +588,7 @@ Two columns look like copies and are not:
 | Job | Does | Schedule (configured timezone) |
 |---|---|---|
 | `sync` | Stremio library to `library_snapshots` | Daily 05:30 |
-| `enrich` | TMDB details for titles missing them; episode data for library series | After `sync` |
+| `enrich` | TMDB details for titles missing them; home release dates of recent films; episode data for library series | After `sync` |
 | `ratings` | IMDb dataset download and upsert of new and changed rows | Daily 05:45 |
 | `expand` | Catalogue growth from section 4.2 | `tmdb_related` daily after `enrich`, the rest Sunday 06:00 |
 | `embed` | Vectors for new or changed titles | After `enrich` and `expand`, last in the daily and the Sunday chain |

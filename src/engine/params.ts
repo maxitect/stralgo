@@ -2,9 +2,16 @@
 export const params = {
   // SPEC §6.8
   row_size: 40,
+  // SPEC §6.1
+  film_home_window_days: 120,
+  quality_floor: 6,
+  min_votes: 1000,
   // SPEC §6.3: the votes at which a title's own rating weighs as much as the pool mean
   quality_m_film: 5000,
   quality_m_series: 2000,
+  // SPEC §6.3: a title is fully fresh up to the first age, and not at all from the second
+  fresh_full_days: 60,
+  fresh_zero_days: 1095,
   // SPEC §4.5: the labelled neighbours that vote on the labelling pass's guess
   guess_neighbours: 5,
   // SPEC §4.2: until the engagement engine, a series counts as watched past this episode

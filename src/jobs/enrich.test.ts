@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { asc, desc, eq, getTableName, sql } from 'drizzle-orm';
+import type { PgInsertValue } from 'drizzle-orm/pg-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { loadConfig } from '../config.js';
@@ -22,8 +23,8 @@ import {
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { libraryItemSchema } from '../sources/stremio.js';
-import { findSchema, movieSchema, seasonSchema, seriesSchema } from '../sources/tmdb.js';
-import { enrich } from './enrich.js';
+import { findSchema, movieSchema, releaseDatesSchema, seasonSchema, seriesSchema } from '../sources/tmdb.js';
+import { enrich, OUTAGE_FAILURES, parseEnrichArgs } from './enrich.js';
 import { toEpisodeRows } from './episode-rows.js';
 import { isImdbId, toLibraryRow } from './library-row.js';
 
@@ -59,6 +60,7 @@ const fakeClient = () => ({
   ),
   fetchMovie: vi.fn(async (id: number) => movie(id)),
   fetchSeries: vi.fn(async (id: number) => series(id)),
+  fetchReleaseDates: vi.fn(async (id: number) => releaseDatesSchema.parse(load(`movie-${id}-release_dates`))),
 });
 
 const run = (client = fakeClient(), cap?: number) => withJobRun('enrich', () => enrich(client, cap));
@@ -515,5 +517,159 @@ describe('enrich: episodes', () => {
 
     await expect(run(client)).rejects.toThrow('HTTP 401');
     expect(client.fetchSeasonList).toHaveBeenCalledOnce();
+  });
+});
+
+describe('enrich: home release dates', () => {
+  const dateAgo = (days: number) => sql`current_date - ${days}::int`;
+  const daysAgo = (days: number) => sql`now() - make_interval(days => ${days})`;
+  const RECENT = 489999;
+
+  /** Enriched films, so that only the release date check has work. */
+  const film = (index: number, released: number, values: Partial<PgInsertValue<typeof titles>> = {}) =>
+    db.insert(titles).values({
+      imdbId: `tt99100${String(index).padStart(2, '0')}`,
+      tmdbId: RECENT + index,
+      name: 'Unnamed',
+      type: 'movie',
+      releaseDate: dateAgo(released),
+      enrichedAt: new Date(),
+      ...values,
+    });
+  const answering = () => {
+    const client = fakeClient();
+    client.fetchReleaseDates.mockImplementation(async () =>
+      releaseDatesSchema.parse(load(`movie-${RECENT}-release_dates`)),
+    );
+    return client;
+  };
+  const asked = (client: ReturnType<typeof fakeClient>) =>
+    client.fetchReleaseDates.mock.calls.map(([id]) => id - RECENT).sort((a, b) => a - b);
+  const stored = () =>
+    db
+      .select({ home: titles.homeReleaseDate, checked: titles.homeReleaseCheckedAt })
+      .from(titles)
+      .orderBy(titles.imdbId);
+
+  it('takes the date of a film it enriches from the details request, and none for a series', async () => {
+    await add(FILM, SERIES);
+    const client = fakeClient();
+    await run(client);
+
+    expect(await title(FILM)).toMatchObject({ homeReleaseDate: '1961-09-02' });
+    expect((await title(FILM)).homeReleaseCheckedAt).toBeInstanceOf(Date);
+    expect(await title(SERIES)).toMatchObject({ homeReleaseDate: null, homeReleaseCheckedAt: null });
+    expect(client.fetchReleaseDates).not.toHaveBeenCalled();
+  });
+
+  it('asks once about each film released in the last three years, and writes nothing the second time', async () => {
+    await film(0, 30);
+    await film(1, 1000);
+    await film(2, -60);
+    await film(3, 1200);
+    await film(4, 30, { type: 'series' });
+    await film(5, 30, { tmdbId: null });
+    const client = answering();
+    await run(client);
+
+    expect(asked(client)).toEqual([0, 1, 2]);
+    expect((await stored()).map((row) => row.home)).toEqual(['2018-12-24', '2018-12-24', '2018-12-24', null, null, null]);
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('3 checked, 0 failed'));
+
+    const before = await stored();
+    const again = answering();
+    await run(again);
+    expect(again.fetchReleaseDates).not.toHaveBeenCalled();
+    expect(await stored()).toEqual(before);
+  });
+
+  it('asks again weekly about a young film that still has no home date', async () => {
+    await film(0, 30, { homeReleaseCheckedAt: daysAgo(8) });
+    await film(1, 30, { homeReleaseCheckedAt: daysAgo(6) });
+    await film(2, 130, { homeReleaseCheckedAt: daysAgo(8) });
+    await film(3, 30, { homeReleaseCheckedAt: daysAgo(8), homeReleaseDate: '2020-01-01' });
+    const client = answering();
+    await run(client);
+
+    expect(asked(client)).toEqual([0]);
+  });
+
+  it('asks about every film in the window again with --recheck-home-release', async () => {
+    const checked = { homeReleaseCheckedAt: daysAgo(1), homeReleaseDate: '2020-01-01' };
+    await film(0, 30, checked);
+    await film(1, 1000, checked);
+    await film(2, 1200, checked);
+    const client = answering();
+    await withJobRun('enrich', () => enrich(client, undefined, parseEnrichArgs(['--recheck-home-release'])));
+
+    expect(asked(client)).toEqual([0, 1]);
+    expect((await stored()).map((row) => row.home)).toEqual(['2018-12-24', '2018-12-24', '2020-01-01']);
+  });
+
+  it('refuses an argument it does not know', () => {
+    expect(parseEnrichArgs([])).toBe(false);
+    expect(() => parseEnrichArgs(['--recheck'])).toThrow(z.ZodError);
+  });
+
+  it('counts a bad response, goes on and asks again on the next run', async () => {
+    await film(0, 30);
+    await film(1, 30);
+    const client = answering();
+    client.fetchReleaseDates.mockImplementation(async (id) => {
+      if (id === RECENT) return releaseDatesSchema.parse({ results: 'none' });
+      return releaseDatesSchema.parse(load(`movie-${RECENT}-release_dates`));
+    });
+    await run(client);
+
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded' });
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('1 checked, 1 failed'));
+    expect((await stored())[0]).toEqual({ home: null, checked: null });
+    const again = answering();
+    await run(again);
+    expect(asked(again)).toEqual([0]);
+  });
+
+  it('does not take many responses that do not parse for an outage', async () => {
+    for (let index = 0; index < OUTAGE_FAILURES + 1; index++) await film(index, 30);
+    const client = answering();
+    client.fetchReleaseDates.mockImplementation(async () => releaseDatesSchema.parse({ results: 'none' }));
+    await run(client);
+
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded' });
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining(`0 checked, ${OUTAGE_FAILURES + 1} failed`));
+    // Each is tried again after a second, eight at a time
+  }, 20_000);
+
+  it('tries a failed request once more', async () => {
+    await film(0, 30);
+    const client = answering();
+    client.fetchReleaseDates.mockRejectedValueOnce(new Error('TMDB /movie returned HTTP 500'));
+    await run(client);
+
+    expect(client.fetchReleaseDates).toHaveBeenCalledTimes(2);
+    expect((await stored())[0]!.home).toBe('2018-12-24');
+  });
+
+  it('keeps the stored date of a film TMDB no longer has', async () => {
+    await film(0, 1000, { homeReleaseDate: '2020-01-01' });
+    const client = answering();
+    client.fetchReleaseDates.mockRejectedValue(new Error('TMDB /movie returned HTTP 404'));
+    await run(client);
+
+    expect((await stored())[0]!.home).toBe('2020-01-01');
+    expect((await stored())[0]!.checked).toBeInstanceOf(Date);
+  });
+
+  it.each([
+    ['TMDB rejects the key', 'HTTP 401', 1],
+    ['every request fails', 'HTTP 400', OUTAGE_FAILURES],
+  ])('fails the job when %s', async (_, message, films) => {
+    for (let index = 0; index < films + 20; index++) await film(index, 30);
+    const client = answering();
+    client.fetchReleaseDates.mockRejectedValue(new Error(`TMDB /movie returned ${message}`));
+
+    await expect(run(client)).rejects.toThrow(message);
+    expect(client.fetchReleaseDates.mock.calls.length).toBeLessThan(films + 20);
+    expect((await stored()).every((row) => row.checked === null)).toBe(true);
   });
 });

@@ -22,7 +22,7 @@ const series = (id: number) => ({ id, name: `Series ${id}`, first_air_date: '202
 const imdbIds: Record<string, string | null> = { 'movie 501': NEW_FILM, 'series 501': NEW_SERIES, 'movie 600': null };
 
 const fakeClient = () => ({
-  fetchMovieRecommendations: vi.fn(async (_id?: number) => moviePageSchema.parse(page([film(501), film(600), film(102)]))),
+  fetchMovieRecommendations: vi.fn(async () => moviePageSchema.parse(page([film(501), film(600), film(102)]))),
   fetchSeriesRecommendations: vi.fn(async () => seriesPageSchema.parse(page([series(501)]))),
   fetchExternalIds: vi.fn(async (type: string, id: number) =>
     externalIdsSchema.parse({ id, imdb_id: imdbIds[`${type} ${id}`] }),
@@ -103,10 +103,10 @@ describe('expand', () => {
       ids.map((n) => ({ imdbId: `tt992000${n}`, name: 'Seed', type: 'movie' as const, tmdbId: 200 + n })),
     );
     await db.insert(libraryItems).values(ids.map((n) => item(`tt992000${n}`, 'movie', 1)));
-    const client = fakeClient();
-    client.fetchMovieRecommendations.mockImplementation(async (id?: number) =>
-      moviePageSchema.parse(page([film(id! + 1000)])),
-    );
+    const client = {
+      ...fakeClient(),
+      fetchMovieRecommendations: vi.fn(async (id: number) => moviePageSchema.parse(page([film(id + 1000)]))),
+    };
     // Held back and released together, so that the writes overlap as they do against TMDB
     const gate = sleep(600);
     client.fetchExternalIds.mockImplementation(async (_type, id) => {

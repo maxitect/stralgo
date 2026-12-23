@@ -94,18 +94,18 @@ Services such as Trakt recommend from explicit ratings and a scrobble history. A
 
 In home-board order:
 
-1. **For Us.** Highest shared score (section 6.5).
+1. **For Us**, films then series. Highest shared score (section 6.5).
 2. **This Week's Picks.** The curator's picks for the current week (section 7).
-3. **For {viewer}.** One row per configured viewer, in configuration order.
+3. **For {viewer}**, films then series. One pair of rows per configured viewer, in configuration order.
 4. **Because You Watched.** Neighbours of one recently finished, well-liked title, X, which rotates daily. The row's name is fixed, because clients cache the manifest; X appears in each title's reason.
 
-Each row is one mixed catalog holding films and series together; there are no per-type catalogs (section 11, D9).
+_For Us_ and each viewer's row are split by title type into a film row and a series row (section 11, D9). Each is its own catalog, of type `movie` or `series`. The two rows of a pair share one display name, because Stremio adds the type to the name it shows. _This Week's Picks_ and _Because You Watched_ are mixed: one catalog each, declared as `movie`, holding films and series.
 
 A title appears in at most one row per day. Rows are filled in the order above.
 
-Row ids are fixed and never shown: `for-us`, `picks`, `for-<slug>` and `because`.
+Row ids are fixed and never shown: `for-us-movie`, `for-us-series`, `picks`, `for-<slug>-movie`, `for-<slug>-series` and `because`.
 
-Rows that do not apply are absent from the manifest: _For Us_ needs two or more viewers, and _This Week's Picks_ needs a configured curator. A single-viewer household gets one viewer row, named _For You_. Row names can be overridden in configuration.
+Rows that do not apply are absent from the manifest: _For Us_ needs two or more viewers, and _This Week's Picks_ needs a configured curator. A single-viewer household gets one pair of viewer rows, named _For You_. Row names can be overridden in configuration.
 
 ---
 
@@ -169,7 +169,7 @@ The catalogue grows from six sources. Each title records every source that produ
 
 `title_related` holds every seed that led to a title; `title_sources` names the first. A title added from a TMDB list stores its name and popularity until `enrich` fills in the rest, and an entry with no IMDb id is skipped. A seed is marked expanded once its list is stored, and is not fetched again.
 
-Until the engine of section 6 replaces it (M1), `rebuild` runs a naive ranking, kept as a backtest baseline. A candidate is ranked by the number of watched titles that led to it, then by TMDB popularity, with library titles excluded. It writes `row_size` titles to the first row of section 2.3 that applies. Watched means flagged watched, or a series whose last episode is past season `rough_watched_season = 1`, episode `rough_watched_episode = 3`.
+Until the engine of section 6 replaces it (M1), `rebuild` runs a naive ranking, kept as a backtest baseline. A candidate is ranked by the number of watched titles that led to it, then by TMDB popularity, with library titles excluded. It writes the film row and the series row of the first pair of section 2.3 that applies, each with up to `row_size` titles of its type and its own ranks, both taken from one ranking. A type with no candidate leaves its row empty. Watched means flagged watched, or a series whose last episode is past season `rough_watched_season = 1`, episode `rough_watched_episode = 3`.
 
 Target pool: 20,000 to 50,000 titles.
 
@@ -343,7 +343,7 @@ Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_int
 score_us(c) = min over viewers v of score(v, c) + shared_bonus × mean over viewers v of score(v, c)
 ```
 
-with `shared_bonus = 0.15`. The minimum keeps a title one viewer would dislike out of the top row; the bonus breaks ties toward titles everyone likes a lot.
+with `shared_bonus = 0.15`. The minimum keeps a title one viewer would dislike out of the top rows; the bonus breaks ties toward titles everyone likes a lot.
 
 ### 6.6 Staying fresh
 
@@ -360,16 +360,16 @@ Watchlist titles are capped at `watchlist_cap = 2` per row. They are things the 
 
 ### 6.7 Diversity
 
-Each row is re-ranked by maximal marginal relevance over the embedding vectors, with `mmr_lambda = 0.7`. Two hard caps apply to the top 10 of a row: at most 3 titles from one taste cluster, and at least 3 of each type when the row is mixed.
+Each row is re-ranked by maximal marginal relevance over the embedding vectors, with `mmr_lambda = 0.7`. Two hard caps apply to the top 10 of a row: at most 3 titles from one taste cluster, and, in a mixed row (_This Week's Picks_ and _Because You Watched_), at least 3 of each type.
 
 ### 6.8 Row assembly
 
 1. Score every eligible candidate for every viewer.
-2. Fill _For Us_ by `score_us`.
+2. Fill the _For Us_ film row and then its series row, each by `score_us` over the candidates of its type.
 3. Fill _This Week's Picks_ from the current curator run, ordered by the score of the audience each pick was made for.
-4. Fill each viewer's row by viewer score, in configuration order, skipping titles already placed.
+4. Fill each viewer's film row and series row by viewer score over the candidates of its type, in configuration order, skipping titles already placed.
 5. Fill _Because You Watched_: X is the title with the highest engagement among those finished in the last `because_window_days = 60`, rotating so the same X is not used two days running. Candidates are X's nearest neighbours by cosine similarity that pass eligibility.
-6. Within each row, in this order: decay is already in the score and cooldown in eligibility; then MMR and the hard caps (6.7); then the exploration slots (6.6), redrawn if a draw would break a cap. Each row keeps `row_size = 40` titles.
+6. Within each row, in this order: decay is already in the score and cooldown in eligibility; then MMR and the hard caps (6.7); then the exploration slots (6.6), redrawn if a draw would break a cap. Each row, and so each half of a pair, keeps `row_size = 40` titles.
 
 ### 6.9 Reasons
 
@@ -431,11 +431,11 @@ GET /health                      no token; returns status, the latest run's age 
 - Responses carry `Cache-Control: max-age=900, stale-while-revalidate=3600, stale-if-error=86400` and `Access-Control-Allow-Origin: *` (the Stremio web client needs it).
 - Admin and `/health` responses carry `Cache-Control: no-store`. `/health` carries no title, viewer or error text.
 - When the database is down, or gives no answer within 10 seconds, the catalog, the admin pages and `/health` return 500 with an empty body and `Cache-Control: no-store`. A monitor reads any status but 200 as down. A 200 says the app and database answer, not that the jobs succeed: read `jobs` and `latestRunAgeSeconds` for that.
-- The catalog route reads the latest successful recommendation run. If none exists it returns an empty list, never an error.
+- The catalog route reads the latest successful recommendation run. If none exists it returns an empty list, never an error. It serves a row only under the type its catalog declares (2.3): an unknown id, or a known id under another type, returns an empty list.
 
 ### 8.2 Manifest and metas
 
-- `id` and `name` come from configuration, defaulting to `community.stralgo` and "Stralgo". `resources`: `["catalog"]`. `idPrefixes` is not set; the addon serves no meta or stream resource.
+- `id` and `name` come from configuration, defaulting to `community.stralgo` and "Stralgo". `resources`: `["catalog"]`. One catalog per row of 2.3, in that order, each of the row's type. `idPrefixes` is not set; the addon serves no meta or stream resource.
 - Each meta preview is `{ id: tt…, type, name, poster, description, releaseInfo, imdbRating }`. `poster` is the Metahub poster URL for the IMDb id. `description` is the reason from 6.9. Not every client shows it: the TV app shows it in place of the title's usual description while the title is highlighted, and the web client never shows it.
 
 ### 8.3 Admin pages
@@ -647,7 +647,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | D6 | The maintainer's production hostname. Recorded in `.private/infra/`, never here | Decided 23 Dec 2026 |
 | D7 | Curator runtime. The default reference runtime is the Claude API with web search, run inside the scheduler. Headless Claude Code on the host under its own unprivileged user stays an option for other households, and the choice can be revisited. Trial S5 (T007), one run each on the same brief with `claude-opus-5-6` and a limit of 15 searches: the API took 63 s and cost $1.10; headless took 54 s on a plan ($0.51 at API prices). Rated blind, the two gave picks of equal quality, so the choice was not made on quality | Decided 23 Dec 2026 |
 | D8 | Embedding model and provider: `gemini-embedding-2` (Google, hosted) at 768 dimensions, key `GEMINI_API_KEY`. About $1.50 to embed 50,000 titles at $0.20 per million tokens; a billed account is needed, because the free tier's 1,000 texts a day cannot fill the catalogue. Spike S4 (T006): leave-one-out over 91 watched titles in a pool of 2,000 gave recall@100 of 0.24, against 0.07 for `voyage-4` and 0.11 for `embeddinggemma-2` on CPU. A blind reading of 12 neighbour lists leaned to `voyage-4`, without separating the three. 1,536 and 3,072 dimensions did no better than 768. The CPU model did not fit safely in the memory sizes of section 10.6 | Decided 23 Dec 2026 |
-| D9 | One mixed catalog per row, or one per type | Decided 23 Dec 2026: one mixed catalog per row, because films and series share a row and both open correctly on the TV and web clients |
+| D9 | One mixed catalog per row, or one per type | Decided 23 Dec 2026, revised the same day: _For Us_ and each viewer's row are one catalog per type, because the first real row held forty series and no film, as a single ranking lets one type fill a row. _This Week's Picks_ and _Because You Watched_ stay mixed, because each has one theme and is short; both types open correctly from a mixed catalog on the TV and web clients |
 | D10 | Whether our rows can sit above Cinemeta's on the home board | Decided 23 Dec 2026: yes, because the home board follows addon order and the spike rows moved above Cinemeta's. A client that keeps its own saved row order puts new rows last until a sign-out and sign-in, which rows added later may need again |
 | D11 | Backtest baseline numbers and the engine's first result | Open: T024 |
 | D12 | Open source, configuration-driven, no hosted service. No personal data, names or server details in the repository | Decided 23 Dec 2026 |

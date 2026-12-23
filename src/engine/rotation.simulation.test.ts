@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { diversify, placeDraw } from './diversity.js';
 import { params } from './params.js';
-import { rotationState } from './rotation.js';
+import { explore, rotationState } from './rotation.js';
 import { assembleRows, type Row, type RowsInput } from './rows.js';
 
 const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString().slice(0, 10);
@@ -18,7 +19,7 @@ const taste = new Map(
 );
 
 const input = (slugs: string[], impressions: RowsInput['impressions'] = []): RowsInput => ({
-  viewers: slugs.map((slug, index) => ({ id: index + 1, slug, taste, clusters: [] })),
+  viewers: slugs.map((slug, index) => ({ id: index + 1, slug, taste, clusters: { movie: [], series: [] } })),
   titles: [],
   vectors: new Map(),
   candidates: Array.from({ length: POOL }, (_, i) => ({
@@ -99,5 +100,45 @@ describe('the rows of a date (SPEC §6.6)', () => {
   it('do not explore the same titles every day', () => {
     const seen = new Set(Array.from({ length: 30 }, (_, n) => explored(n)).flat());
     expect(seen.size).toBeGreaterThan(params.explore_slots);
+  });
+});
+
+describe('exploration of a diversified row (SPEC §6.7)', () => {
+  // A few taste directions, the first taking most of the best titles, so that the top of a row sits at the cap
+  const AXES = 4;
+  const axis = (n: number) => Array.from({ length: AXES }, (_, i) => (i === n ? 1 : 0));
+  const clusters = Array.from({ length: AXES }, (_, n) => ({ centroid: axis(n) }));
+  const axisOf = (i: number) => (i % 3 ? 0 : (i / 3) % AXES);
+  const ranking = Array.from({ length: POOL }, (_, i) => ({ titleId: id(i + 1), total: 1 - i / POOL }));
+  const vectors = new Map(ranking.map(({ titleId }, i) => [titleId, axis(axisOf(i))]));
+  const row = diversify(ranking, vectors, clusters, () => 'movie', params.row_size);
+
+  const days = Array.from({ length: 60 }, (_, n) => {
+    const draws: string[] = [];
+    const explored = explore(row, ranking, at(n), 'for-alex-movie', (current, draw, position, drawn) => {
+      draws.push(draw.titleId);
+      return placeDraw(current, draw, position, vectors, clusters, () => 'movie', drawn);
+    });
+    return { draws, ids: explored.map((item) => item.titleId) };
+  });
+
+  it('puts every draw in the top, those of the top ten included, within the cluster cap', () => {
+    for (const { draws, ids } of days) {
+      expect(draws).toHaveLength(params.explore_slots);
+      for (const draw of draws) expect(ids.indexOf(draw)).toBeLessThan(params.explore_top_n);
+      const sizes = clusters.map((_, n) =>
+        ids.slice(0, params.cap_top_n).filter((titleId) => vectors.get(titleId)![n] === 1).length,
+      );
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(params.cluster_cap);
+    }
+    expect(days.some(({ draws, ids }) => draws.some((draw) => ids.indexOf(draw) < params.cap_top_n))).toBe(true);
+  });
+
+  it('places no title twice and loses only those that fall off the end', () => {
+    for (const { ids } of days) {
+      expect(new Set(ids).size).toBe(params.row_size);
+      const kept = row.slice(0, params.row_size - params.explore_slots).map((item) => item.titleId);
+      expect(kept.filter((titleId) => !ids.includes(titleId))).toEqual([]);
+    }
   });
 });

@@ -60,42 +60,46 @@ export function decay(d: number): number {
 const hash = (text: string) =>
   [...text].reduce((value, char) => Math.imul(value ^ char.charCodeAt(0), 16_777_619), 2_166_136_261) >>> 0;
 
+/** `row` with `draw` put at the position, the title leaving any place it held. */
+type Place = <T extends { titleId: string }>(row: readonly T[], draw: T, position: number, keep: Set<string>) => T[];
+
+const insert: Place = (row, draw, position) => {
+  const placed = row.filter((item) => item.titleId !== draw.titleId);
+  placed.splice(position, 0, draw);
+  return placed;
+};
+
 /**
- * `row` with `explore_slots` positions of its top filled from the titles ranked `explore_rank_min` to
- * `explore_rank_max` in `ranking`, the best first. The date and the row id alone seed the choice: first of the
- * positions, then of a title for each. A title is inserted, so those below it move down. `fits` gets the row as it
- * would be with the draw in its place, and a draw it refuses is replaced by another.
+ * `row` with `explore_slots` titles ranked `explore_rank_min` to `explore_rank_max` in `ranking`, the best first,
+ * put into its top. The date and the row id alone seed the choice: first of the positions, then of a title for
+ * each. `place` puts a draw at its position, and `keep` holds the draws already there.
  */
 export function explore<T extends { titleId: string }>(
   row: readonly T[],
   ranking: readonly T[],
   date: Date,
   rowId: string,
-  fits: (resultingRow: readonly T[]) => boolean = () => true,
+  place: Place = insert,
 ): T[] {
   const random = seeded(hash(`${dayOf(date)}:${rowId}`));
   const at = (length: number) => Math.floor(random() * length);
   const top = new Set(row.slice(0, params.explore_top_n).map((item) => item.titleId));
   // SPEC §6.6
-  let band = ranking
+  const band = ranking
     .slice(params.explore_rank_min - 1, params.explore_rank_max)
     .filter((item) => !top.has(item.titleId));
   const slots = Math.min(params.explore_slots, band.length);
   const open = Array.from({ length: Math.min(params.explore_top_n, row.length + slots) }, (_, index) => index);
+  // In ascending order, so that a later draw does not move an earlier one
   const positions = Array.from({ length: slots }, () => open.splice(at(open.length), 1)[0]!).sort((a, b) => a - b);
-  let result = row.slice(0, params.row_size);
-  for (const position of positions) {
-    const left = [...band];
-    while (left.length) {
-      const [draw] = left.splice(at(left.length), 1);
-      const next = result.filter((item) => item.titleId !== draw!.titleId);
-      next.splice(position, 0, draw!);
-      next.splice(params.row_size);
-      if (!fits(next)) continue;
-      result = next;
-      band = band.filter((item) => item !== draw);
-      break;
-    }
-  }
-  return result;
+  const drawn = new Set<string>();
+  return positions.reduce(
+    (result, position) => {
+      const [draw] = band.splice(at(band.length), 1);
+      const placed = place(result, draw!, position, drawn).slice(0, params.row_size);
+      drawn.add(draw!.titleId);
+      return placed;
+    },
+    row.slice(0, params.row_size),
+  );
 }

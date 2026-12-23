@@ -1,6 +1,6 @@
 import type { impressions, titles, viewers } from '../db/schema/index.js';
 import { anchorAudience, anchorNeighbours, pickAnchor } from './because.js';
-import { applyCaps, diversify } from './diversity.js';
+import { applyCaps, diversify, placeDraw } from './diversity.js';
 import { type Candidate, type Context, eligible } from './eligibility.js';
 import { params } from './params.js';
 import type { buildProfile, ProfileInputs } from './profile.js';
@@ -179,15 +179,12 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
         .sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
       // What exploration ranks: no watchlist title past the cap is in it, so none is drawn past it
       const ranking = open(ranked, placed, input.library);
+      const clusters = serves.flatMap((viewer) => viewer.clusters[type]);
       // SPEC §6.7: a title the re-rank leaves out is not placed, and stays free for the later rows
-      const diverse = diversify(
-        ranking,
-        input.vectors,
-        serves.flatMap((viewer) => viewer.clusters[type]),
-        () => type,
-        params.row_size,
+      const diverse = diversify(ranking, input.vectors, clusters, () => type, params.row_size);
+      const items = explore(diverse, ranking, date, rowId, (row, draw, position, drawn) =>
+        placeDraw(row, draw, position, input.vectors, clusters, () => type, drawn),
       );
-      const items = explore(diverse, ranking, date, rowId);
       for (const { titleId } of items) placed.add(titleId);
       return { rowId, items };
     });

@@ -118,26 +118,18 @@ describe('explore', () => {
     expect(of(0, 'for-us-movie')).not.toEqual(of(0, 'for-us-series'));
   });
 
-  it('replaces a draw that does not fit with the next', () => {
-    const even = (result: readonly { rank: number }[]) => drawn([...result] as typeof ranking).every((i) => i.rank % 2 === 0);
-    const found = drawn(explore(row, ranking, at(0), 'for-us-movie', even));
-    expect(found).toHaveLength(params.explore_slots);
-    expect(found.every((item) => item.rank % 2 === 0)).toBe(true);
-    expect(explore(row, ranking, at(0), 'for-us-movie', () => false)).toEqual(row);
-  });
-
-  it('asks about the row with the draw in its final place, so that a cap on the top holds', () => {
-    const capped = (result: readonly { rank: number }[]) => result.slice(0, 10).every((item) => item.rank < 50);
-    for (let date = 0; date < 30; date++) {
-      const explored = explore(row, ranking, at(date), 'for-us-movie', capped);
-      expect(capped(explored)).toBe(true);
-    }
-    const seen: string[] = [];
-    const explored = explore(row, ranking, at(0), 'for-us-movie', (result) => {
-      seen.push(result.map((item) => item.titleId).join());
-      return true;
+  it('gives each draw its position, the earlier draws to be kept', () => {
+    const calls: { position: number; kept: string[] }[] = [];
+    const explored = explore(row, ranking, at(0), 'for-us-movie', (result, draw, position, keep) => {
+      calls.push({ position, kept: [...keep] });
+      const next = result.filter((item) => item.titleId !== draw.titleId);
+      next.splice(position, 0, draw);
+      return next;
     });
-    expect(seen.at(-1)).toBe(explored.map((item) => item.titleId).join());
+    expect(calls).toHaveLength(params.explore_slots);
+    expect(calls[0]!.position).toBeLessThan(calls[1]!.position);
+    expect(calls[0]!.kept).toEqual([]);
+    expect(calls[1]!.kept).toEqual([explored[calls[0]!.position]!.titleId]);
   });
 
   it('leaves a row whose ranking stops short of the band', () => {

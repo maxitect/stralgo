@@ -186,6 +186,66 @@ describe('tasteMatcher', () => {
     expect(tasteMatcher(made.profile, made.vectors)(at(0))).toEqual({ taste: 0, exemplars: [] });
   });
 
+  const cos = (degrees: number) => at(degrees)[0]!;
+
+  it('weighs the 3 nearest anti-exemplars, over the 90th percentile of the pairs', () => {
+    const liked: [string, number, number[]][] = [0, 10, 20].map((angle) => [`e${angle}`, 1, at(angle)]);
+    const made = viewerOf(liked, [
+      ['x60', 1, at(60)],
+      ['x80', 2, at(80)],
+      ['x100', 3, at(100)],
+      ['x120', 10, at(120)],
+    ]);
+    // 12 pairs, 40 to 120 degrees apart. The 11th lowest similarity is that of the pair 50 degrees apart
+    expect(dislikeThreshold(made.profile, made.vectors)).toBeCloseTo(cos(50), 6);
+
+    const like = (cos(70) + cos(60) + cos(50)) / 3;
+    const dislike = (1 * cos(10) + 2 * cos(10) + 3 * cos(30)) / 6;
+    const found = tasteMatcher(made.profile, made.vectors)(at(70));
+    expect(found.taste).toBeCloseTo(like - params.anti_weight * (dislike - cos(50)), 6);
+  });
+
+  it('counts nothing for a dislike exactly at the threshold', () => {
+    const liked: [string, number, number[]][] = Array.from({ length: 10 }, (_, i) => [`e${i}`, 1, at(2 * i)]);
+    const made = viewerOf(liked, [['x', 1, at(60)]]);
+    const plain = viewerOf(liked);
+    const match = tasteMatcher(made.profile, made.vectors);
+    const like = tasteMatcher(plain.profile, plain.vectors);
+    // 10 pairs, so the 9th lowest similarity: that of the second nearest exemplar, at 16 degrees
+    expect(dislikeThreshold(made.profile, made.vectors)).toBeCloseTo(cos(44), 6);
+    expect(match(at(16)).taste).toBe(like(at(16)).taste);
+    expect(match(at(18)).taste).toBeLessThan(like(at(18)).taste);
+  });
+
+  it('puts a heavier exemplar before a nearer one', () => {
+    const made = viewerOf([
+      ['near', 0.2, at(0)],
+      ['far', 2, at(40)],
+    ]);
+    const found = tasteMatcher(made.profile, made.vectors)(at(0));
+    expect(found.exemplars.map((exemplar) => exemplar.titleId)).toEqual(['far', 'near']);
+  });
+
+  it('is the same however long the vectors are', () => {
+    const scaled = (length: number, angle: number) => at(angle).map((value) => value * length);
+    const made = viewerOf(
+      [
+        ['a', 1, at(0)],
+        ['b', 1, at(20)],
+      ],
+      [['x', 1, at(60)]],
+    );
+    const long = viewerOf(
+      [
+        ['a', 1, scaled(3, 0)],
+        ['b', 1, scaled(0.5, 20)],
+      ],
+      [['x', 1, scaled(9, 60)]],
+    );
+    const expected = tasteMatcher(made.profile, made.vectors)(at(50)).taste;
+    expect(tasteMatcher(long.profile, long.vectors)(scaled(7, 50)).taste).toBeCloseTo(expected, 6);
+  });
+
   it('counts an anti-exemplar only above the threshold', () => {
     const liked: [string, number, number[]][] = [
       ['a', 1, at(0)],

@@ -1,0 +1,67 @@
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import { getDb } from './index.js';
+import { titleAudiences, titles, viewers } from './schema/index.js';
+
+type Source = (typeof titleAudiences.$inferSelect)['source'];
+
+const activeViewerIds = async () =>
+  (await getDb().select({ id: viewers.id }).from(viewers).where(eq(viewers.active, true)).orderBy(asc(viewers.position))).map(
+    ({ id }) => id,
+  );
+
+/**
+ * The audience of each given title, as active viewer ids in configuration order. An unlabelled title has no entry.
+ * With one active viewer every title is theirs, with no source (SPEC §4.5).
+ */
+export async function readAudiences(titleIds: string[]): Promise<Map<string, { viewerIds: number[]; source: Source | null }>> {
+  const active = await activeViewerIds();
+  if (active.length === 1) return new Map(titleIds.map((titleId) => [titleId, { viewerIds: active, source: null }]));
+
+  const rows = await getDb()
+    .select({ titleId: titleAudiences.titleId, viewerId: titleAudiences.viewerId, source: titleAudiences.source })
+    .from(titleAudiences)
+    .innerJoin(viewers, eq(viewers.id, titleAudiences.viewerId))
+    .where(and(eq(viewers.active, true), inArray(titleAudiences.titleId, titleIds)))
+    .orderBy(asc(viewers.position));
+  const audiences = new Map<string, { viewerIds: number[]; source: Source }>();
+  for (const { titleId, viewerId, source } of rows) {
+    const audience = audiences.get(titleId) ?? { viewerIds: [], source };
+    audience.viewerIds.push(viewerId);
+    audiences.set(titleId, audience);
+  }
+  return audiences;
+}
+
+async function replaceAudience(titleId: string, viewerIds: number[], source: Source, confidence: number | null) {
+  if (!viewerIds.length) throw new Error('An audience needs at least one viewer');
+  if ((await activeViewerIds()).length === 1) return;
+
+  await getDb().transaction(async (tx) => {
+    // Concurrent writes to one title take turns, so a manual audience cannot land between the check and the delete
+    await tx.select({ id: titles.imdbId }).from(titles).where(eq(titles.imdbId, titleId)).for('no key update');
+    if (source !== 'manual') {
+      const [manual] = await tx
+        .select({ titleId: titleAudiences.titleId })
+        .from(titleAudiences)
+        .where(and(eq(titleAudiences.titleId, titleId), eq(titleAudiences.source, 'manual')))
+        .limit(1);
+      if (manual) return;
+    }
+    await tx.delete(titleAudiences).where(eq(titleAudiences.titleId, titleId));
+    await tx
+      .insert(titleAudiences)
+      .values([...new Set(viewerIds)].map((viewerId) => ({ titleId, viewerId, source, confidence })));
+  });
+}
+
+/** Replaces the title's audience with the household's answer. */
+export const writeManualAudience = (titleId: string, viewerIds: number[]) =>
+  replaceAudience(titleId, viewerIds, 'manual', null);
+
+/** Replaces the title's audience with a guess or an automatic label. A manual audience is left as it is. */
+export const writeProposedAudience = (
+  titleId: string,
+  viewerIds: number[],
+  source: Exclude<Source, 'manual'>,
+  confidence: number | null = null,
+) => replaceAudience(titleId, viewerIds, source, confidence);

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Readable } from 'node:stream';
 import { asc, eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +12,7 @@ import {
   curatorRuns,
   currentModel,
   externalWatches,
+  genres,
   jobRuns,
   librarySnapshots,
   tasteDossiers,
@@ -390,6 +392,57 @@ describe('curatorIngest', () => {
     gate.resolve();
     await first;
 
+    expect((await runs()).map((stored) => stored.status)).toEqual(['succeeded']);
+  });
+
+  /** Runs `meanwhile` during the embedding call. */
+  const clientsWith = (meanwhile: () => Promise<void>) => {
+    const embed = fakeEmbed();
+    return {
+      ...clients(),
+      embed: vi.fn<typeof embedDocuments>(async (...args) => {
+        await meanwhile();
+        return embed(...args);
+      }),
+    };
+  };
+  const lockGenre = (tx: Pick<typeof db, 'insert'>, id: number) =>
+    tx.insert(genres).values({ id, name: 'Drama' }).onConflictDoUpdate({ target: genres.id, set: { name: 'Drama' } });
+
+  it('locks no genre while the embedding API answers', async () => {
+    const used = clientsWith(() =>
+      db.transaction(async (tx) => {
+        await tx.execute(sql`set local lock_timeout = '500ms'`);
+        for (const { id } of [...recordedFilm.genres, ...recordedSeries.genres]) await lockGenre(tx, id);
+      }),
+    );
+
+    await run(fixture('output-valid'), used);
+
+    expect(used.embed).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes again after a deadlock with another job, without paying again', async () => {
+    const seriesGenre = recordedSeries.genres.find(({ id }) => !recordedFilm.genres.some((genre) => genre.id === id))!.id;
+    const filmGenre = recordedFilm.genres.find(({ id }) => !recordedSeries.genres.some((genre) => genre.id === id))!.id;
+    let other: Promise<void> | undefined;
+    // The ingest writes its first film, then waits for the series' genre while this waits for the film's
+    const used = clientsWith(async () => {
+      const held = Promise.withResolvers<void>();
+      other = db.transaction(async (tx) => {
+        await lockGenre(tx, seriesGenre);
+        held.resolve();
+        await sleep(300);
+        await lockGenre(tx, filmGenre);
+      });
+      await held.promise;
+    });
+
+    await run(fixture('output-valid'), used);
+    // Whichever of the two Postgres stops, the ingest ends well
+    await Promise.allSettled([other]);
+
+    expect(used.embed).toHaveBeenCalledTimes(1);
     expect((await runs()).map((stored) => stored.status)).toEqual(['succeeded']);
   });
 

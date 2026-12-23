@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNull, sql, TransactionRollbackError } from 'd
 import type { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { picksSince, turnedDownAnswers } from '../db/curator.js';
-import { addDossierVersion } from '../db/dossiers.js';
+import { addDossierVersion, lockDossier } from '../db/dossiers.js';
 import { getDb } from '../db/index.js';
 import {
   curatorPicks,
@@ -254,6 +254,8 @@ async function reviseDossiers(
   const skipped: string[] = [];
   for (const { subject, body, note } of updates) {
     const viewerId = subject === 'us' ? null : viewerIds.get(subject)!;
+    // Before the read, so that a hand edit cannot land between it and the write
+    await lockDossier(tx, viewerId);
     const [current] = await tx
       .select()
       .from(tasteDossiers)
@@ -268,6 +270,16 @@ async function reviseDossiers(
     else await addDossierVersion({ viewerId, body, note, source: 'curator', curatorRunId: runId }, tx);
   }
   return skipped;
+}
+
+/** A job that adds titles takes the shared genres and people in another order. Postgres then stops one of the two. */
+async function retryDeadlock<T>(work: (tx: Transaction) => Promise<T>) {
+  try {
+    return await getDb().transaction(work);
+  } catch (error) {
+    if (!errorMessage(error).includes('deadlock detected')) throw error;
+    return getDb().transaction(work);
+  }
 }
 
 /**
@@ -311,17 +323,15 @@ async function store(
   };
 
   let pending: Awaited<ReturnType<typeof pendingDocuments>> = [];
-  await getDb()
-    .transaction(async (tx) => {
-      await write(tx);
-      pending = await pendingDocuments(tx, ids);
-      tx.rollback();
-    })
-    .catch((error: unknown) => {
-      if (!(error instanceof TransactionRollbackError)) throw error;
-    });
+  await retryDeadlock(async (tx) => {
+    await write(tx);
+    pending = await pendingDocuments(tx, ids);
+    tx.rollback();
+  }).catch((error: unknown) => {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  });
   const vectors = pending.length ? (await embed(pending.map(({ document }) => document), { apiKey })).vectors : [];
-  const skipped = await getDb().transaction(async (tx) => {
+  const skipped = await retryDeadlock(async (tx) => {
     const skipped = await write(tx);
     await saveVectors(tx, pending, vectors);
     return skipped;

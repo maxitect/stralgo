@@ -30,6 +30,11 @@ export function dossierSubjects(viewers: Pick<typeof viewersTable.$inferSelect, 
 export const readDossiers = () =>
   getDb().select().from(tasteDossiers).orderBy(asc(tasteDossiers.viewerId), desc(tasteDossiers.version));
 
+/** Makes writers to one subject take turns until the transaction ends. */
+export const lockDossier = (tx: Pick<ReturnType<typeof getDb>, 'execute'>, viewerId: Version['viewerId']) =>
+  // The shared dossier has no row to lock. Viewer ids start at 1, so 0 is its key
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext('taste_dossiers'), ${viewerId ?? 0})`);
+
 /**
  * Appends a version and returns its number. Writers to one subject take turns, so two at once get two numbers.
  * Nothing is written or returned for a draft of a subject that has a version, nor for a manual text that is already
@@ -49,8 +54,7 @@ export async function addDossierVersion(
     throw new Error(`A dossier holds 1 to ${params.dossier_max_chars} characters`);
   }
   return db.transaction(async (tx) => {
-    // The shared dossier has no row to lock. Viewer ids start at 1, so 0 is its key
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('taste_dossiers'), ${viewerId ?? 0})`);
+    await lockDossier(tx, viewerId);
     const [latest] = await tx
       .select({ version: tasteDossiers.version, body: tasteDossiers.body })
       .from(tasteDossiers)

@@ -68,13 +68,17 @@ async function libraryEntries(today: Date) {
   const library = (await readLibrary()).filter(({ item }) => isImdbId(item.titleId));
   const audiences = await readAudiences(library.map(({ item }) => item.titleId));
   return library
-    .map(({ item, snapshots, episodes }) => ({
-      titleId: item.titleId,
-      audience: audiences.get(item.titleId)?.viewerIds,
-      played: hasPlayed(item),
-      value: engagement(item, snapshots, episodes, today).value,
-      lastWatched: item.lastWatched?.getTime() ?? 0,
-    }))
+    .map(({ item, snapshots, episodes }) => {
+      const audience = audiences.get(item.titleId);
+      return {
+        titleId: item.titleId,
+        // A guess is not a label: it joins every profile too
+        audience: audience?.source === 'guess' ? undefined : audience?.viewerIds,
+        played: hasPlayed(item),
+        value: engagement(item, snapshots, episodes, today).value,
+        lastWatched: item.lastWatched?.getTime() ?? 0,
+      };
+    })
     .sort((a, b) => b.value - a.value || b.lastWatched - a.lastWatched || a.titleId.localeCompare(b.titleId));
 }
 

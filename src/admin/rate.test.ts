@@ -2,7 +2,7 @@ import { asc } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { configSchema } from '../config.js';
-import { writeManualAudience } from '../db/audiences.js';
+import { writeManualAudience, writeProposedAudience } from '../db/audiences.js';
 import {
   currentModel,
   embeddingModels,
@@ -135,6 +135,16 @@ describe('rate page', () => {
     expect(await ids(`sam/questions?list=library&held=${finished}`)).toEqual([`${listed} false`]);
     await post('sam', answer(listed, 'interested'));
     expect(await ids('sam/questions?list=library')).toEqual([`${finished} true`]);
+  });
+
+  it('asks every viewer about a title whose audience is only a guess', async () => {
+    const [first] = (await db.select().from(viewers).orderBy(asc(viewers.position))).map((viewer) => viewer.id);
+    await writeProposedAudience(finished, [first!], 'guess', 0.4);
+    await writeProposedAudience(listed, [first!], 'auto', 0.9);
+    const { get } = await app();
+    const ids = async (path: string) => (await questions(await get(path))).questions.map((card) => card.id);
+    expect(await ids('alex/questions?list=library')).toEqual([finished, listed]);
+    expect(await ids('sam/questions?list=library')).toEqual([finished]);
   });
 
   it('stores an answer once, changes it, and takes it back', async () => {

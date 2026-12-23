@@ -232,3 +232,55 @@ describe('taste clusters', () => {
     expect(buildProfile(alex, one([...titles].reverse()), today)).toEqual(first);
   });
 });
+
+describe('opinions', () => {
+  type Opinion = NonNullable<Title['opinions']>[number];
+  const said = (opinion: Opinion['opinion'], viewerId = alex.id, days = 0): Opinion => ({ viewerId, opinion, updatedAt: daysAgo(days) });
+  const profile = (inputs: ProfileInputs, viewer = alex) => buildProfile(viewer, inputs, today);
+  const answered = (opinion: Opinion['opinion'], days = 0) =>
+    profile(two([{ titleId: id(1), snapshots: [], episodes: [], seen: [], opinions: [said(opinion, alex.id, days)] }]));
+
+  it('gives each answer its value, at full weight and dated from the answer', () => {
+    expect(weights(answered('favourite').exemplars)).toEqual({ [id(1)]: params.opinion_favourite * params.opinion_favourite_weight });
+    expect(weights(answered('liked').exemplars)).toEqual({ [id(1)]: params.opinion_liked });
+    expect(weights(answered('interested').exemplars)).toEqual({ [id(1)]: params.opinion_interested });
+    expect(weights(answered('disliked').antiExemplars)).toEqual({ [id(1)]: -params.opinion_disliked });
+    expect(weights(answered('not_interested').antiExemplars)).toEqual({ [id(1)]: -params.opinion_not_interested });
+    expect(weights(answered('liked', params.positive_half_life_days).exemplars)).toEqual({ [id(1)]: params.opinion_liked / 2 });
+  });
+
+  it('never lets a favourite decay', () => {
+    expect(answered('favourite', 10 * params.positive_half_life_days).exemplars).toEqual(answered('favourite').exemplars);
+    expect(answered('favourite').exemplars[0]!.kind).toBe('favourite');
+  });
+
+  it('replaces the library value for that viewer alone', () => {
+    const inputs = two([title(1, watched, { opinions: [said('disliked')] })]);
+    expect(weights(profile(inputs).antiExemplars)).toEqual({ [id(1)]: -params.opinion_disliked });
+    expect(profile(inputs).exemplars).toEqual([]);
+    expect(profile(inputs, sam)).toEqual(profile(two([title(1, watched)]), sam));
+  });
+
+  it('replaces the seen mark, higher or lower, and a lower library value', () => {
+    const mark = { viewerId: alex.id, createdAt: daysAgo(0) };
+    expect(weights(profile(two([title(1, {}, { seen: [mark], opinions: [said('not_interested')] })])).antiExemplars)).toEqual({
+      [id(1)]: -params.opinion_not_interested,
+    });
+    expect(profile(two([title(1, abandoned, { opinions: [said('liked')] })])).antiExemplars).toEqual([]);
+  });
+
+  it('counts for a viewer outside the audience, and adds nothing to the others', () => {
+    const inputs = two([title(1, watched, { audience: { viewerIds: [sam.id], source: 'manual' }, opinions: [said('liked')] })]);
+    expect(weights(profile(inputs).exemplars)).toEqual({ [id(1)]: params.opinion_liked });
+    expect(profile(inputs, sam)).toEqual(
+      profile(two([title(1, watched, { audience: { viewerIds: [sam.id], source: 'manual' } })]), sam),
+    );
+  });
+
+  it('is unchanged by a skip, and by no answer at all', () => {
+    const titles = [title(1, watched), title(2, abandoned), title(3, {}, { audience: { viewerIds: [sam.id], source: 'manual' } })];
+    const without = profile(two(titles));
+    expect(profile(two(titles.map((one) => ({ ...one, opinions: [] }))))).toEqual(without);
+    expect(profile(two(titles.map((one) => ({ ...one, opinions: [said('skip')] }))))).toEqual(without);
+  });
+});

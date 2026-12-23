@@ -490,6 +490,9 @@ The backtest is the engine's acceptance test and its tuning tool.
 
 1. For each viewer, hide the 15 most recently finished, positively engaged titles, and rebuild the profile from everything earlier.
 2. Rank the full candidate pool, with the visible library excluded. "Earlier" means before the earliest `lastWatched` among the hidden titles; that date is passed to the engine as today.
+   - A title is finished if it was watched, rewatched, completed or committed by the episodes aired when it was last watched, so the split does not depend on the day it runs. "Last touched" is `lastWatched`, or `_mtime` without one.
+   - A title the viewer marked as seen before is never hidden and never ranked. Watched on or after that date, it keeps only its mark.
+   - The pool is every title with a vector and an IMDb rating. A hidden title outside it counts as a miss, and a title a ranker leaves out has the pool size plus one for the median.
 3. Report **recall@100**: the share of hidden titles in the top 100. Also report the median rank.
 
 Three baselines are always reported beside the engine: IMDb popularity (votes), IMDb weighted rating, and TMDB recommendations of the visible history. The engine must beat the best baseline's recall@100 by at least 50% (relative) for each viewer. The absolute numbers are recorded in section 11 when first measured. Committed reports use `--anonymise`, which prints viewers as `viewer-1`, `viewer-2`.

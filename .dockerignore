@@ -7,3 +7,4 @@
 !tsconfig.build.json
 !docker-entrypoint.sh
 !src
+!curator/prompt.md

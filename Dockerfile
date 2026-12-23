@@ -29,6 +29,8 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 # tsc copies no SQL: the runtime migrator reads these
 COPY src/db/migrations ./dist/db/migrations
+# The curator job reads its prompt
+COPY curator/prompt.md ./curator/
 # Nor the Rate page's script
 COPY src/admin/rate.client.js ./dist/admin/
 USER node

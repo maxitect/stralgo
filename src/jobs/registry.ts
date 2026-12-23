@@ -1,6 +1,7 @@
 import { withJobRun } from '../db/job-run.js';
 import { migrateDb } from '../db/migrate.js';
 import { backup } from './backup.js';
+import { curator } from './curator.js';
 import { curatorBrief, parseBriefArgs } from './curator-brief.js';
 import { curatorIngestFromStdin } from './curator-ingest.js';
 import { dossierDraft } from './dossier-draft.js';
@@ -13,8 +14,12 @@ import { ratings } from './ratings.js';
 import { rebuild } from './rebuild.js';
 import { sync } from './sync.js';
 
+// TODO(T035): wire to the curator-brief (T033) and curator-ingest (T034) jobs once they are merged
+const unwired = () => Promise.reject(new Error('The curator chain is not wired yet'));
+
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
+  curator: () => curator({ brief: unwired, ingest: unwired, rebuild: () => jobs.rebuild!([]) }),
   // Run once per environment, not scheduled
   'dossier-draft': () => dossierDraft(),
   'curator-ingest': curatorIngestFromStdin,

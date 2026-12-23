@@ -8,29 +8,35 @@ import { errorMessage } from './error-message.js';
  * SPEC §10.4. A chain runs its jobs in order at its time in the configured timezone, daily unless it names a weekday.
  * A job is written with its arguments, and recorded in `job_runs` under that text.
  */
-export const schedule: readonly { at: string; weekday?: 'SUN'; jobs: readonly string[] }[] = [
+export const schedule: readonly { at: string; weekday?: 'SUN'; once?: true; jobs: readonly string[] }[] = [
   { at: '05:30', jobs: ['sync', 'enrich', 'expand tmdb_related', 'embed'] },
   // A chain of its own: a bad download from IMDb stops no other job
   { at: '05:45', jobs: ['ratings'] },
   { at: '06:15', jobs: ['rebuild'] },
   // After the first rows, so that its long first run does not hold them up
   { at: '06:00', weekday: 'SUN', jobs: ['expand tmdb_discover tmdb_trending people', 'embed'] },
+  // Only with the curator enabled and its runtime `api`. `once`: a run costs money, so one that started is not repeated
+  { at: '06:30', weekday: 'SUN', once: true, jobs: ['curator'] },
   { at: '07:00', weekday: 'SUN', jobs: ['backup'] },
 ];
 
 type Chain = (typeof schedule)[number];
+type Curator = z.infer<typeof configSchema>['curator'];
 type Jobs = Record<string, (args: string[]) => Promise<void>>;
 
 const headOf = (chain: Chain) => chain.jobs[0]!.split(' ')[0]!;
 
 /** The table with the configuration's times. A time is keyed by the name of the job that starts the chain. */
-export function scheduleWith(times: Record<string, string>): Chain[] {
+export function scheduleWith(times: Record<string, string>, curator: Curator): Chain[] {
   const heads = schedule.map(headOf);
   const unknown = Object.keys(times).filter((name) => !heads.includes(name));
   if (unknown.length) {
     throw new Error(`Invalid configuration: schedule.${unknown[0]} starts no chain. Use one of: ${heads.join(', ')}`);
   }
-  return schedule.map((chain) => ({ ...chain, at: times[headOf(chain)] ?? chain.at }));
+  const scheduled = curator.enabled && curator.runtime === 'api';
+  return schedule
+    .filter((chain) => scheduled || headOf(chain) !== 'curator')
+    .map((chain) => ({ ...chain, at: times[headOf(chain)] ?? chain.at }));
 }
 
 function cron({ at, weekday }: Pick<Chain, 'at' | 'weekday'>, timezone: string, run?: () => void): Cron {
@@ -69,19 +75,19 @@ export function chainQueue(jobs: Jobs): (chain: Chain) => Promise<void> {
 
 /** Schedules every chain, and runs at once those whose last due time passed without a run. */
 export async function startScheduler(
-  { timezone, schedule: times }: Pick<z.infer<typeof configSchema>, 'timezone' | 'schedule'>,
+  { timezone, schedule: times, curator }: Pick<z.infer<typeof configSchema>, 'timezone' | 'schedule' | 'curator'>,
   jobs: Jobs,
   now = new Date(),
 ) {
   const run = chainQueue(jobs);
-  const chains = scheduleWith(times);
+  const chains = scheduleWith(times, curator);
   const crons = chains.map((chain) => cron(chain, timezone, () => void run(chain)));
   const caughtUp: Promise<void>[] = [];
   for (const [index, chain] of chains.entries()) {
     const label = chain.jobs.join(', ');
     const when = chain.weekday ? `${chain.weekday} ${chain.at}` : chain.at;
     console.log(`schedule: ${label} at ${when} ${timezone}, next run ${crons[index]!.nextRun()!.toISOString()}`);
-    if (await chainRanSince(chain.jobs, lastDue(chain, timezone, now))) continue;
+    if (await chainRanSince(chain.jobs, lastDue(chain, timezone, now), chain.once)) continue;
     console.log(`schedule: ${label} missed its last run, running now`);
     caughtUp.push(run(chain));
   }

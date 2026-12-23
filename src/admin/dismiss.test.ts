@@ -5,7 +5,7 @@ import { asc } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { configSchema } from '../config.js';
-import { writeManualAudience } from '../db/audiences.js';
+import { writeManualAudience, writeProposedAudience } from '../db/audiences.js';
 import { writeLabel } from '../db/labels.js';
 import { deleteOpinion, writeOpinion } from '../db/opinions.js';
 import {
@@ -113,6 +113,13 @@ describe('actions', () => {
     await writeManualAudience(played, [await idOf('sam')]);
     await page.post({ title: played, not: 'alex' });
     expect((await stored()).answers).toEqual([`${played} alex not_interested`, `${played} sam disliked`]);
+  });
+
+  it('takes a guessed audience for no label', async () => {
+    const page = await app();
+    await writeProposedAudience(played, [await idOf('sam')], 'guess');
+    await page.post({ title: played, not: 'alex' });
+    expect((await stored()).answers).toEqual([`${played} alex disliked`]);
   });
 
   it.each(['favourite', 'liked', 'disliked', 'not_interested'] as const)(

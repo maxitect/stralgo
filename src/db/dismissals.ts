@@ -39,8 +39,9 @@ export async function dismissForViewer(key: Key, at: Date) {
     const [stored] = await tx.select({ opinion: titleOpinions.opinion }).from(titleOpinions).where(answerKey(key)).for('update');
     if (stored && !replaceable(stored.opinion)) return;
     const [item] = await tx.select().from(libraryItems).where(eq(libraryItems.titleId, key.titleId));
-    const audience = (await readAudiences([key.titleId])).get(key.titleId)?.viewerIds;
-    const theirs = audience?.includes(key.viewerId) ?? true;
+    const audience = (await readAudiences([key.titleId])).get(key.titleId);
+    // SPEC §5.3: a guess is not a label
+    const theirs = !audience || audience.source === 'guess' || audience.viewerIds.includes(key.viewerId);
     const opinion = item && hasPlayed(item) && theirs ? 'disliked' : 'not_interested';
     const previous = await writeOpinion({ ...key, opinion, updatedAt: at }, tx);
     if (!previous) return;

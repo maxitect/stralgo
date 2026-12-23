@@ -1,8 +1,13 @@
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { asc } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { configSchema } from '../config.js';
-import { writeOpinion } from '../db/opinions.js';
+import { writeManualAudience } from '../db/audiences.js';
+import { writeLabel } from '../db/labels.js';
+import { deleteOpinion, writeOpinion } from '../db/opinions.js';
 import {
   dismissals,
   externalWatches,
@@ -18,6 +23,7 @@ import {
 import { useTestDb } from '../db/test-db.js';
 import { searchTitles } from '../db/title-search.js';
 import { ensureViewers } from '../db/viewers.js';
+import { importLabels } from '../jobs/labels.js';
 
 const db = useTestDb();
 
@@ -100,19 +106,108 @@ describe('actions', () => {
     expect(await db.select().from(opinionDismissals)).toEqual([]);
   });
 
-  it('answers a played library title as not liked', async () => {
-    await (await app()).post({ title: played, not: 'sam' });
+  it('answers a played library title as not liked, unless it is labelled for others', async () => {
+    const page = await app();
+    await page.post({ title: played, not: 'sam' });
     expect((await stored()).answers).toEqual([`${played} sam disliked`]);
+    await writeManualAudience(played, [await idOf('sam')]);
+    await page.post({ title: played, not: 'alex' });
+    expect((await stored()).answers).toEqual([`${played} alex not_interested`, `${played} sam disliked`]);
   });
 
-  it('puts back the answer of the Rate page, with its date, however often it was tapped', async () => {
+  it.each(['favourite', 'liked', 'disliked', 'not_interested'] as const)(
+    'keeps an answer of %s, and does not offer to write over it',
+    async (opinion) => {
+      const page = await app();
+      const before = { titleId: film, viewerId: await idOf('alex'), opinion, updatedAt: new Date(Date.UTC(2026, 0, 5)) };
+      await writeOpinion(before);
+      const html = await page.get('?q=first');
+      expect(html).not.toContain('Not for Alex');
+      expect(html).toContain('Not for Sam');
+      expect((await page.post({ title: film, not: 'alex' })).status).toBe(303);
+      expect(await db.select().from(titleOpinions)).toEqual([expect.objectContaining(before)]);
+      expect(await db.select().from(opinionDismissals)).toEqual([]);
+    },
+  );
+
+  it.each(['skip', 'interested'] as const)(
+    'puts back an earlier %s of the Rate page, with its date, however often it was tapped',
+    async (opinion) => {
+      const page = await app();
+      const before = { titleId: film, viewerId: await idOf('alex'), opinion, updatedAt: new Date(Date.UTC(2026, 0, 5)) };
+      await writeOpinion(before);
+      await page.post({ title: film, not: 'alex' });
+      await page.post({ title: film, not: 'alex' });
+      await page.post({ title: film, not: 'alex', at: await undoAt(await page.get(), 'Not for Alex') });
+      expect(await db.select().from(titleOpinions)).toEqual([expect.objectContaining(before)]);
+    },
+  );
+
+  it('does not put back an answer the Rate page has since taken back', async () => {
     const page = await app();
-    const before = { titleId: film, viewerId: await idOf('alex'), opinion: 'liked' as const, updatedAt: new Date(Date.UTC(2026, 0, 5)) };
-    await writeOpinion(before);
+    const key = { titleId: film, viewerId: await idOf('alex') };
+    await writeOpinion({ ...key, opinion: 'interested', updatedAt: new Date(Date.UTC(2026, 0, 5)) });
     await page.post({ title: film, not: 'alex' });
-    await page.post({ title: film, not: 'alex' });
-    await page.post({ title: film, not: 'alex', at: await undoAt(await page.get(), 'Not for Alex') });
-    expect(await db.select().from(titleOpinions)).toEqual([expect.objectContaining(before)]);
+    const at = await undoAt(await page.get(), 'Not for Alex');
+    // Tapped on a phone before the dismissal, so the dismissal's answer stays
+    await deleteOpinion(key, new Date(Date.UTC(2026, 0, 6)));
+    expect((await stored()).answers).toEqual([`${film} alex not_interested`]);
+    await page.post({ title: film, not: 'alex', at });
+    expect((await stored()).answers).toEqual([]);
+  });
+
+  it.each([
+    ['Not for Alex', { not: 'alex' }],
+    ['Seen elsewhere', { everyone: 'yes' }],
+  ] as [string, Record<string, string>][])('takes back only the action its button named: %s', async (what, fields) => {
+    const page = await app();
+    const undo = 'not' in fields ? fields : { seen: 'yes' };
+    await page.post({ title: film, ...fields });
+    const old = await undoAt(await page.get(), what);
+    await page.post({ title: film, ...undo, at: old });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await page.post({ title: film, ...fields });
+    const before = await stored();
+    await page.post({ title: film, ...undo, at: old });
+    expect(await stored()).toEqual(before);
+    // The latest action can still be taken back
+    expect(await page.get()).toContain(`${what}: `);
+  });
+
+  it.each([
+    ['unlabelled, then labelled', false],
+    ["labelled, then saved again", true],
+  ])('keeps a mark made here when the title is %s on the Label page', async (_, labelled) => {
+    const page = await app();
+    const [alexId, samId] = [await idOf('alex'), await idOf('sam')];
+    if (labelled) await writeLabel(played, [alexId], []);
+    await page.post({ title: played, only: 'sam' });
+    await writeLabel(played, [alexId], []);
+    expect((await stored()).seen).toEqual([`${played} sam`]);
+    await writeLabel(played, [alexId, samId], [samId]);
+    // The Label page has said it too, so it is that page's mark now
+    expect(await page.get()).toContain('None.');
+  });
+
+  it('keeps a mark made here through an identical import of the labels', async () => {
+    const page = await app();
+    await writeLabel(played, [await idOf('alex')], []);
+    await page.post({ title: played, only: 'sam' });
+    const file = join(await mkdtemp(join(tmpdir(), 'labels-')), 'labels.csv');
+    await writeFile(file, `imdb_id,viewer,seen_before\n${played},alex,false\n`);
+    await importLabels([file]);
+    expect((await stored()).seen).toEqual([`${played} sam`]);
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('0 written'));
+  });
+
+  it('lists and takes back only the marks made here', async () => {
+    const page = await app();
+    const at = new Date(Date.UTC(2026, 0, 5));
+    await db.insert(externalWatches).values({ titleId: film, viewerId: await idOf('alex'), createdAt: at });
+    expect(await page.get()).toContain('None.');
+    await db.insert(externalWatches).values({ titleId: film, viewerId: await idOf('sam'), createdAt: at, fromDismiss: true });
+    await page.post({ title: film, seen: 'yes', at: String(at.getTime()) });
+    expect((await stored()).seen).toEqual([`${film} alex`]);
   });
 
   it('leaves an answer given since on the Rate page', async () => {
@@ -155,6 +250,7 @@ describe('actions', () => {
       { title: film, not: 'alex', us: 'yes' },
       { title: 'tt0000000', us: 'yes' },
       { title: film, us: 'yes', at: 'soon' },
+      { title: film, us: 'yes', at: '8640000000000001' },
     ];
     for (const fields of refused) expect((await page.post(fields)).status, JSON.stringify(fields)).toBe(400);
     expect(await stored()).toEqual({ answers: [], forUs: [], seen: [] });
@@ -186,6 +282,40 @@ describe('page', () => {
     expect((await lone.post({ title: film, everyone: 'yes' })).status).toBe(303);
   });
 
+  it('still takes back a "not for us" once one viewer is left, and names no viewer who is gone', async () => {
+    const two = await app();
+    await two.post({ title: film, us: 'yes' });
+    await two.post({ title: film, not: 'sam' });
+    await two.post({ title: played, only: 'sam' });
+    const lone = await app([alex]);
+    const html = await lone.get();
+    expect(html).not.toContain('Sam');
+    expect((await lone.post({ title: film, us: 'yes', at: await undoAt(html, 'Not for us') })).status).toBe(303);
+    expect((await stored()).forUs).toEqual([]);
+  });
+
+  it('takes a search with a NUL or too long, cut', async () => {
+    const page = await app();
+    expect(await page.get('?q=fir%00st')).toContain('First Film');
+    expect(await page.get(`?q=${'first'.padEnd(101, ' ')}x`)).toContain('First Film');
+    expect(await page.get(`?q=${'z'.repeat(200)}`)).toContain(`value="${'z'.repeat(100)}"`);
+    const response = await page.post({ title: film, us: 'yes', q: 'fir\0st' });
+    expect(response.headers.get('location')).toBe(`dismiss?q=first#t-${film}`);
+  });
+
+  it('says nothing of a skip, and says when more titles match than it shows', async () => {
+    const page = await app();
+    await writeOpinion({ titleId: film, viewerId: await idOf('alex'), opinion: 'skip', updatedAt: new Date() });
+    const html = await page.get('?q=first');
+    expect(html).not.toContain('skipped');
+    expect(html).toContain('Not for Alex');
+    expect(html).not.toContain('More titles match');
+    await db
+      .insert(titles)
+      .values(Array.from({ length: 31 }, (_, i) => ({ imdbId: `tt99200${String(i).padStart(2, '0')}`, name: `Quill ${i}`, type: 'movie' as const })));
+    expect(await page.get('?q=quill')).toContain('More titles match');
+  });
+
   it('shows the rows of the latest run, and comes back to the search after an action', async () => {
     const page = await app();
     const [run] = await db.insert(recommendationRuns).values({ engine: 'naive', outcome: 'succeeded' }).returning();
@@ -211,21 +341,23 @@ describe('search', () => {
   };
 
   it('ignores case, accents, apostrophes and punctuation', async () => {
-    await add(['Amélie', "Ocean’s Twelve", 'Spider-Man', 'Ørsted']);
-    expect(await found('AMELIE')).toEqual(['Amélie']);
-    expect(await found('amé')).toEqual(['Amélie']);
-    expect(await found("oceans")).toEqual(['Ocean’s Twelve']);
-    expect(await found('spider man')).toEqual(['Spider-Man']);
-    expect(await found('orsted')).toEqual(['Ørsted']);
+    await add(['Vélimar', 'Quill’s Lantern', 'Moth-Keeper', 'Ørnvik', 'Straße Æbel Œvre']);
+    expect(await found('VELIMAR')).toEqual(['Vélimar']);
+    expect(await found('véli')).toEqual(['Vélimar']);
+    expect(await found('quills')).toEqual(['Quill’s Lantern']);
+    expect(await found('quill`s')).toEqual(['Quill’s Lantern']);
+    expect(await found('moth keeper')).toEqual(['Moth-Keeper']);
+    expect(await found('ornvik')).toEqual(['Ørnvik']);
+    expect(await found('strasse aebel oevre')).toEqual(['Straße Æbel Œvre']);
   });
 
   it('puts a short name first: itself, then the start, then a word, then the most votes', async () => {
-    await add(['Pup', 'Upgrade', 'Grown Up', 'Up', 'Upgrade']);
+    await add(['Azu', 'Zulmar', 'Tall Zu', 'Zu', 'Zulmar']);
     await db.insert(imdbRatings).values([
       { imdbId: 'tt9910000', averageRating: 7, voteCount: 900 },
       { imdbId: 'tt9910004', averageRating: 7, voteCount: 50 },
     ]);
-    expect(await searchTitles('up', 10)).toEqual(['tt9910003', 'tt9910004', 'tt9910001', 'tt9910002', 'tt9910000']);
+    expect(await searchTitles('zu', 10)).toEqual(['tt9910003', 'tt9910004', 'tt9910001', 'tt9910002', 'tt9910000']);
   });
 
   it('finds nothing for a query of punctuation alone', async () => {

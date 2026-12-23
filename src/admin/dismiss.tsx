@@ -6,8 +6,14 @@ import type { dismissEntries } from './dismiss-entries.js';
 type Page = Awaited<ReturnType<typeof dismissEntries>>;
 type Entry = Page['sections'][number]['entries'][number];
 
-/** The search text, cut to what a title needs. */
-export const searchSchema = z.string().trim().max(100).catch('');
+// The longest a date can be
+const MAX_TIME = 8.64e15;
+
+/** The search text, cut to what a title needs. The database takes no NUL. */
+export const searchSchema = z
+  .string()
+  .transform((text) => text.replaceAll('\0', '').trim().slice(0, 100))
+  .catch('');
 
 /**
  * The Dismiss page's forms. One of `not`, `us` or the seen fields names the action; with `at`, the time of an
@@ -26,7 +32,7 @@ export function dismissSchema(slugs: string[]) {
       everyone: yes,
       viewer: z.union([slug.transform((one) => [one]), z.array(slug)]).default([]),
       seen: yes,
-      at: z.coerce.number().int().positive().optional(),
+      at: z.coerce.number().int().positive().max(MAX_TIME).optional(),
     })
     .transform(({ title, q, not, us, only, everyone, viewer, seen, at }) => ({
       title,
@@ -38,7 +44,7 @@ export function dismissSchema(slugs: string[]) {
       seenBy: everyone ? slugs : only ? [only] : [...new Set(viewer)],
     }))
     .refine((form) => [form.not !== undefined, form.us, form.seen].filter(Boolean).length === 1, { error: 'One action at a time' })
-    .refine((form) => !form.us || slugs.length > 1, { error: 'One viewer has nobody to share a row with' })
+    .refine((form) => !form.us || form.at !== undefined || slugs.length > 1, { error: 'One viewer has nobody to share a row with' })
     .refine((form) => !form.seen || form.at !== undefined || form.seenBy.length > 0, { error: 'Nobody saw it' });
 }
 
@@ -86,7 +92,7 @@ function TitleEntry({ entry, viewers, query }: { entry: Entry; viewers: Page['vi
   const seen = viewers.filter((viewer) => entry.seenBy.includes(viewer.id));
   const said = [
     ...entry.answers.flatMap(({ viewerId, opinion }) => (nameOf(viewerId) ? [`${nameOf(viewerId)}: ${ANSWERS[opinion]}`] : [])),
-    ...(entry.forUs ? ['Not for us'] : []),
+    ...(entry.forUs && viewers.length > 1 ? ['Not for us'] : []),
     ...(seen.length ? [`Seen elsewhere: ${seen.map((viewer) => viewer.name).join(', ')}`] : []),
   ];
   const marked = (on: boolean) => (on ? 'on' : undefined);
@@ -106,7 +112,7 @@ function TitleEntry({ entry, viewers, query }: { entry: Entry; viewers: Page['vi
       <form method="post" action="dismiss" autocomplete="off">
         <Hidden title={entry.titleId} query={query} />
         <div class="buttons">
-          {viewers.map((viewer) => (
+          {entry.notFor.map((viewer) => (
             <button name="not" value={viewer.slug}>
               Not for {viewer.name}
             </button>
@@ -155,7 +161,6 @@ function TitleEntry({ entry, viewers, query }: { entry: Entry; viewers: Page['vi
 }
 
 export function DismissPage({ viewers, query, more, sections, recent, date }: Page & { date: Intl.DateTimeFormat }) {
-  const names = (ids: number[]) => viewers.filter((viewer) => ids.includes(viewer.id)).map((viewer) => viewer.name);
   return (
     <>
       <style>{raw(style)}</style>
@@ -194,15 +199,13 @@ export function DismissPage({ viewers, query, more, sections, recent, date }: Pa
       {!recent.length && <p>None.</p>}
       <ul>
         {recent.map((action) => {
-          const viewer = viewers.find(({ id }) => id === action.viewerIds[0]);
-          // An answer of a viewer no longer configured cannot be named
-          if (action.action === 'not' && !viewer) return null;
+          const [viewer] = action.by;
           const what =
             action.action === 'us'
               ? 'Not for us'
               : action.action === 'not'
                 ? `Not for ${viewer!.name}`
-                : `Seen elsewhere: ${names(action.viewerIds).join(', ')}`;
+                : `Seen elsewhere: ${action.by.map(({ name }) => name).join(', ')}`;
           return (
             <li>
               <p>

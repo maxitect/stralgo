@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import { householdRows } from '../addon/rows.js';
 import type { configSchema } from '../config.js';
-import { readDismissState, recentActions } from '../db/dismissals.js';
+import { readDismissState, recentActions, replaceable } from '../db/dismissals.js';
 import { activeViewers } from '../db/labels.js';
 import { latestRun } from '../db/latest-run.js';
 import { readTitleCards } from '../db/opinions.js';
@@ -18,7 +18,8 @@ export async function dismissEntries(config: z.infer<typeof configSchema>, query
     ? []
     : await Promise.all(
         householdRows(config).map(async (row) => ({
-          heading: `${row.name}: ${row.type === 'series' ? 'series' : 'films'}`,
+          // A row of one type has it in its id; a mixed row is headed by its name alone
+          heading: row.id.endsWith(`-${row.type}`) ? `${row.name}: ${row.type === 'series' ? 'series' : 'films'}` : row.name,
           titleIds: (await latestRun(row.id)).map(({ titleId }) => titleId),
         })),
       );
@@ -27,13 +28,17 @@ export async function dismissEntries(config: z.infer<typeof configSchema>, query
   const recent = await recentActions(RECENT);
   const cards = await readTitleCards([...shown, ...recent.map(({ titleId }) => titleId)]);
   const state = await readDismissState(shown);
-  const entry = (titleId: string) => ({
-    titleId,
-    ...cards.get(titleId)!,
-    answers: state.answers.filter((answer) => answer.titleId === titleId),
-    forUs: state.forUs.has(titleId),
-    seenBy: state.seen.filter((mark) => mark.titleId === titleId).map(({ viewerId }) => viewerId),
-  });
+  const entry = (titleId: string) => {
+    const answers = state.answers.filter((answer) => answer.titleId === titleId);
+    return {
+      titleId,
+      ...cards.get(titleId)!,
+      answers,
+      notFor: viewers.filter(({ id }) => answers.every(({ viewerId, opinion }) => viewerId !== id || replaceable(opinion))),
+      forUs: state.forUs.has(titleId),
+      seenBy: state.seen.filter((mark) => mark.titleId === titleId).map(({ viewerId }) => viewerId),
+    };
+  };
   return {
     viewers,
     query,
@@ -41,6 +46,10 @@ export async function dismissEntries(config: z.infer<typeof configSchema>, query
     sections: sections
       .filter(({ titleIds }) => titleIds.length)
       .map(({ heading, titleIds }) => ({ heading, entries: titleIds.map(entry) })),
-    recent: recent.map((action) => ({ ...action, ...cards.get(action.titleId)! })),
+    // An action of viewers who are no longer configured cannot be named
+    recent: recent.flatMap((action) => {
+      const by = viewers.filter(({ id }) => action.viewerIds.includes(id));
+      return action.action === 'us' || by.length ? [{ ...action, ...cards.get(action.titleId)!, by }] : [];
+    }),
   };
 }

@@ -134,18 +134,18 @@ async function save(batch: Pending[], vectors: number[][], db: Db = getDb()) {
     });
 }
 
-/**
- * Vectors for these titles alone, at most one batch, written through `db` so that they commit or roll back with the
- * titles themselves. A batch that fails throws.
- */
-export async function embedTitlesById(db: Db, ids: string[], apiKey: string, client: typeof embedDocuments) {
+/** The documents of these titles that have no vector yet, or one made from another document. */
+export async function pendingDocuments(db: Db, ids: string[]): Promise<Pending[]> {
   const hashes = await storedHashes(ids, db);
-  const pending = (await readDocuments(ids, db))
+  return (await readDocuments(ids, db))
     .map(({ titleId, document }) => ({ titleId, document, documentHash: hashOf(document), stored: hashes.has(titleId) }))
     .filter(({ titleId, documentHash }) => hashes.get(titleId) !== documentHash);
+}
+
+/** Stores vectors fetched for `pending` through `db`, so that they commit or roll back with their titles. */
+export async function saveVectors(db: Db, pending: Pending[], vectors: number[][]) {
   if (!pending.length) return;
   await db.insert(embeddingModels).values(currentModel).onConflictDoNothing();
-  const { vectors } = await client(pending.map(({ document }) => document), { apiKey });
   await save(pending, vectors, db);
 }
 

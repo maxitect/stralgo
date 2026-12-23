@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { asc, eq } from 'drizzle-orm';
+import { Readable } from 'node:stream';
+import { asc, eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withJobRun } from '../db/job-run.js';
 import { latestPicks, picksSince } from '../db/curator.js';
@@ -30,7 +31,7 @@ import {
   seriesPageSchema,
   seriesSchema,
 } from '../sources/tmdb.js';
-import { curatorIngest } from './curator-ingest.js';
+import { curatorIngest, MAX_INPUT_CHARS, readInput } from './curator-ingest.js';
 
 const db = useTestDb();
 
@@ -141,6 +142,13 @@ async function picked(title: string, at: Date, status: 'succeeded' | 'failed' = 
   });
 }
 
+const draftDossiers = async () => {
+  for (const { id } of [...(await db.select().from(viewers)), { id: null }]) {
+    await addDossierVersion({ viewerId: id, body: 'A draft.', note: 'Drafted.', source: 'draft' });
+  }
+};
+const versions = () => db.select().from(tasteDossiers).orderBy(asc(tasteDossiers.id));
+
 beforeEach(async () => {
   vi.stubEnv('TMDB_API_KEY', 'synthetic-key');
   vi.stubEnv('GEMINI_API_KEY', 'synthetic-key');
@@ -169,13 +177,6 @@ describe('curatorIngest', () => {
     const ids = new Map((await db.select().from(viewers)).map((viewer) => [viewer.slug, viewer.id]));
     expect(picks.slice(0, 3).map((pick) => pick.viewerId)).toEqual([null, ids.get('alex'), ids.get('sam')]);
   });
-
-  const draftDossiers = async () => {
-    for (const { id } of [...(await db.select().from(viewers)), { id: null }]) {
-      await addDossierVersion({ viewerId: id, body: 'A draft.', note: 'Drafted.', source: 'draft' });
-    }
-  };
-  const versions = () => db.select().from(tasteDossiers).orderBy(asc(tasteDossiers.id));
 
   it('saves a dossier revision as a new version of its subject, tied to the run', async () => {
     await draftDossiers();
@@ -327,6 +328,140 @@ describe('curatorIngest', () => {
 
     await expect(run(fixture('output-valid'), used)).rejects.toThrow('HTTP 401');
     expect(used.tmdb.searchMovies).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['disliked', 'alex', 'dismissed'],
+    ['not_interested', 'alex', 'dismissed'],
+    ['disliked', 'sam', 'valid'],
+    ['disliked', 'us', 'dismissed'],
+  ] as const)('treats a title Alex answered as %s, picked for %s, as %s', async (opinion, audience, outcome) => {
+    const title = picksOf('output-valid')[0]!.title;
+    await holdTitle(title);
+    const [alex] = await db.select().from(viewers).where(eq(viewers.slug, 'alex'));
+    await db.insert(titleOpinions).values({ titleId: imdbId(title), viewerId: alex!.id, opinion });
+
+    await run(output((picks) => (picks[0]!.audience = audience)));
+
+    expect((await outcomes())[0]).toBe(outcome);
+  });
+
+  it('leaves a dossier edited by hand since the last successful run, and revises it after the next', async () => {
+    const edit = (version: number, createdAt: Date) =>
+      db.insert(tasteDossiers).values({ viewerId: null, version, body: 'By hand.', note: 'Fixed.', source: 'manual', createdAt });
+    // No run yet: the household's text has not been read
+    await edit(1, weeksAgo(40));
+    await run(fixture('output-valid'), clients(), weeksAgo(26));
+    expect(await versions()).toHaveLength(1);
+
+    await run(output((picks) => picks.reverse()), clients(), weeksAgo(13));
+    expect((await versions()).map((version) => version.source)).toEqual(['manual', 'curator']);
+
+    await edit(3, weeksAgo(1));
+    await run(fixture('output-valid'));
+    expect((await versions()).map((version) => version.source)).toEqual(['manual', 'curator', 'manual']);
+  });
+
+  it('writes no version for a revision that changes nothing', async () => {
+    const [{ body } = { body: '' }] = (JSON.parse(fixture('output-valid')) as { dossier_updates: { body: string }[] })
+      .dossier_updates;
+    await addDossierVersion({ viewerId: null, body, note: 'Drafted.', source: 'draft' });
+
+    await run(fixture('output-valid'));
+
+    expect(await versions()).toHaveLength(1);
+  });
+
+  it('refuses a second ingest while one is running', async () => {
+    const gate = Promise.withResolvers<void>();
+    const reached = Promise.withResolvers<void>();
+    const slow = clients();
+    const embed = fakeEmbed();
+    slow.embed = vi.fn<typeof embedDocuments>(async (...args) => {
+      reached.resolve();
+      await gate.promise;
+      return embed(...args);
+    });
+    const first = run(fixture('output-valid'), slow);
+    await reached.promise;
+
+    await expect(run(fixture('output-valid'))).rejects.toThrow('Another curator-ingest is running');
+    gate.resolve();
+    await first;
+
+    expect((await runs()).map((stored) => stored.status)).toEqual(['succeeded']);
+  });
+
+  it('leaves only a failed run when storing the vectors fails after the embedding call', async () => {
+    const used = clients();
+    used.embed.mockImplementation(async (documents) => ({ vectors: documents.map(() => [1]), tokens: 1 }));
+
+    await expect(run(fixture('output-valid'), used)).rejects.toThrow();
+
+    expect(used.embed).toHaveBeenCalledTimes(1);
+    expect(await catalogueRows()).toEqual({ titles: 0, sources: 0, genres: 0, embeddings: 0 });
+    expect((await runs()).map((stored) => stored.status)).toEqual(['failed']);
+    expect(await outcomes()).toHaveLength(12);
+  });
+
+  it('pays for no vector when a pick cannot be written, and records the run alone', async () => {
+    await db.execute(sql`create function pg_temp_refuse() returns trigger language plpgsql as
+      $$ begin raise exception 'refused'; end $$`);
+    await db.execute(sql`create trigger refuse before insert on curator_picks for each row execute function pg_temp_refuse()`);
+    const used = clients();
+    try {
+      await expect(run(fixture('output-valid'), used)).rejects.toThrow();
+    } finally {
+      await db.execute(sql`drop function pg_temp_refuse() cascade`);
+    }
+
+    expect(used.embed).not.toHaveBeenCalled();
+    expect((await runs()).map((stored) => stored.status)).toEqual(['failed']);
+    expect(await db.select().from(curatorPicks)).toEqual([]);
+  });
+
+  it('names the picks whose requests failed, so that an outage does not read as bad picks', async () => {
+    const used = clients();
+    used.tmdb.searchMovies.mockRejectedValue(new Error('TMDB /search/movie returned HTTP 404'));
+
+    await expect(run(fixture('output-valid'), used)).rejects.toThrow(
+      '4 valid picks, fewer than curator_min_picks (8); TMDB requests failed for picks 1, 2, 4, 5, 7, 8, 10, 11',
+    );
+  });
+
+  it('reads the input only up to its limit, and records a longer one as a failed run', async () => {
+    const chunk = 'a'.repeat(MAX_INPUT_CHARS / 4);
+    let sent = 0;
+    const stream = Readable.from(
+      (function* () {
+        for (let i = 0; i < 100; i++) {
+          sent += 1;
+          yield chunk;
+        }
+      })(),
+      { highWaterMark: 1 },
+    );
+    const input = await readInput(stream);
+    expect(sent).toBeLessThan(10);
+
+    await expect(run(input)).rejects.toThrow('The input is over');
+    expect((await lastRun()).raw).toHaveLength(MAX_INPUT_CHARS);
+  });
+
+  it('refuses a blank dossier body or note, and an end before the start', async () => {
+    const check = { cause: expect.objectContaining({ code: '23514' }) };
+    const version = { viewerId: null, version: 1, source: 'manual' as const };
+    await expect(db.insert(tasteDossiers).values({ ...version, body: ' \n ', note: 'Fixed.' })).rejects.toMatchObject(check);
+    const [run] = await db.insert(curatorRuns).values({ startedAt: NOW, finishedAt: NOW, status: 'succeeded', raw: '' }).returning();
+    await expect(
+      db.insert(tasteDossiers).values({ ...version, source: 'curator', curatorRunId: run!.id, body: 'Text.', note: ' ' }),
+    ).rejects.toMatchObject(check);
+    await expect(
+      db.insert(curatorRuns).values({ startedAt: NOW, finishedAt: weeksAgo(1), status: 'succeeded', raw: '' }),
+    ).rejects.toMatchObject(check);
+    await expect(
+      db.insert(curatorRuns).values({ startedAt: NOW, finishedAt: NOW, status: 'failed', failureReason: '', raw: '' }),
+    ).rejects.toMatchObject(check);
   });
 
   it.each([curatorRuns, curatorPicks, curatorPickSources])('keeps %o append-only', async (table) => {

@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, inArray, lt, lte, notExists, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
-import { currentModel, genres, imdbRatings, libraryItems, titleEmbeddings, titleGenres, titleOpinions, titles } from './schema/index.js';
+import { currentModel, genres, imdbRatings, libraryItems, opinionDismissals, titleEmbeddings, titleGenres, titleOpinions, titles } from './schema/index.js';
 
 type Opinion = typeof titleOpinions.$inferInsert;
 type Db = Pick<ReturnType<typeof getDb>, 'insert'>;
@@ -44,11 +44,24 @@ export async function loadOpinion(row: Required<Opinion>, db: Db = getDb()): Pro
   return written.length > 0;
 }
 
-/** Takes an answer back, unless a later one has replaced it. */
+/**
+ * Takes an answer back, unless a later one has replaced it. One that "Not for {viewer}" wrote over is taken back
+ * too, so that undoing that does not bring it back.
+ */
 export async function deleteOpinion(answer: Pick<Opinion, 'titleId' | 'viewerId'>, at: Date) {
-  await getDb()
-    .delete(titleOpinions)
-    .where(and(key(answer), lte(titleOpinions.updatedAt, at)));
+  await getDb().transaction(async (tx) => {
+    await tx.delete(titleOpinions).where(and(key(answer), lte(titleOpinions.updatedAt, at)));
+    await tx
+      .update(opinionDismissals)
+      .set({ previousOpinion: null, previousUpdatedAt: null })
+      .where(
+        and(
+          eq(opinionDismissals.titleId, answer.titleId),
+          eq(opinionDismissals.viewerId, answer.viewerId),
+          lte(opinionDismissals.previousUpdatedAt, at),
+        ),
+      );
+  });
 }
 
 export async function countOpinions(viewerId: number): Promise<number> {

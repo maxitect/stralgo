@@ -6,7 +6,11 @@ import { latestRun, latestRunItems } from '../db/latest-run.js';
 import {
   currentModel,
   embeddingModels,
+  favouritePeople,
   imdbRatings,
+  impressions,
+  people,
+  titlePeople,
   jobRunCounts,
   jobRuns,
   librarySnapshots,
@@ -65,7 +69,7 @@ async function watch(titleId: string, plays: { timesWatched: number; flaggedWatc
     stremioType: 'movie',
     removed: false,
     temp: false,
-    mtime: new Date(Date.UTC(2026, 0, 1)),
+    mtime: new Date(Date.UTC(2026, 5, 1)),
     timeWatched: 0,
     timeOffset: 0,
     duration: 0,
@@ -107,6 +111,50 @@ describe('rebuild', () => {
     }
     expect(rows.get('for-alex-movie')![0]!.reason).toBe(`Because you liked Name ${SEED}`);
     expect(await db.select().from(recommendationRuns)).toMatchObject([{ engine: 'hybrid', outcome: 'succeeded' }]);
+  });
+
+  it('writes Because You Watched last, named after the title watched', async () => {
+    await rebuild(options);
+    const because = (await rowsOf()).get('because')!;
+    expect(because.length).toBeGreaterThan(0);
+    expect(new Set(because.map((item) => item.reason))).toEqual(new Set([`Because you watched Name ${SEED}`]));
+    expect(because.map((item) => item.taste)).toEqual(because.map((item) => item.score));
+  });
+
+  it('names a favourite in the reason of a title that owes them its place', async () => {
+    // The least similar film, so it is in no row without its person
+    const [worst] = pool;
+    await db.update(imdbRatings).set({ averageRating: 7 }).where(sql`${imdbRatings.imdbId} = ${worst!.imdbId}`);
+    await db.insert(people).values({ id: 1, name: 'Robin' });
+    await db.insert(titlePeople).values({ titleId: worst!.imdbId, personId: 1, role: 'director' });
+    const household = await db.select().from(viewers);
+    await db.insert(favouritePeople).values(household.map(({ id }) => ({ viewerId: id, personId: 1 })));
+    const weight = params.w_people;
+    // Heavy enough that the person alone lifts the title into a row
+    Object.assign(params, { w_people: 1 });
+    try {
+      await rebuild(options);
+    } finally {
+      Object.assign(params, { w_people: weight });
+    }
+    const item = (await latestRunItems())!.items.find((found) => found.titleId === worst!.imdbId)!;
+    expect(item.reason).toBe('Directed by Robin');
+    expect(item.people).toBeGreaterThan(0);
+  });
+
+  it('leaves a title out while it cools after being shown', async () => {
+    await rebuild(options);
+    const [shown] = await latestRun('for-us-movie');
+    await db.insert(impressions).values(
+      Array.from({ length: params.cooldown_after_days }, (_, day) => ({
+        titleId: shown!.titleId,
+        rowId: 'for-us-movie',
+        position: 1,
+        shownOn: `2026-06-${String(day + 1).padStart(2, '0')}`,
+      })),
+    );
+    await rebuild(options);
+    expect((await latestRunItems())!.items.map((item) => item.titleId)).not.toContain(shown!.titleId);
   });
 
   it('writes no shared row for one viewer', async () => {
@@ -215,7 +263,8 @@ describe('rebuild', () => {
     }
     await rebuild(options);
     const items = (await latestRunItems())!.items;
-    expect(items.filter((item) => item.reason.includes(other.imdbId))).toEqual([]);
+    // Because You Watched says "watched", so it may name a title that was
+    expect(items.filter((item) => item.rowId !== 'because' && item.reason.includes(other.imdbId))).toEqual([]);
     expect(items.some((item) => item.reason === `Because you liked Name ${SEED}`)).toBe(true);
   });
 });

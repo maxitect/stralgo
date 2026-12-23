@@ -31,6 +31,7 @@ const item = (rowId: string, rank: number, titleId: string) => ({
   freshness: 0.05,
   intent: 0,
   curator: 0,
+  people: 0.02,
   decay: -0.01,
 });
 
@@ -64,7 +65,7 @@ describe('admin rows page', () => {
       'For Sam: films',
       'Because You Watched',
     ]);
-    for (const component of ['taste', 'quality', 'freshness', 'intent', 'curator', 'decay']) {
+    for (const component of ['taste', 'quality', 'freshness', 'intent', 'curator', 'people', 'decay']) {
       expect(html).toContain(`<dt>${component}</dt>`);
     }
     expect(html).toContain('<strong>Film 2</strong> · score 0.500');

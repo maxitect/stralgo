@@ -347,6 +347,19 @@ describe('reason', () => {
     expect(reason('for-alex-movie', item([1], 0.1), names)).toBe('On your watchlist');
   });
 
+  it.each([
+    ['cast', 'With Robin'],
+    ['director', 'Directed by Robin'],
+    ['creator', 'Created by Robin'],
+  ] as const)('names the person the row owes the title to, as %s', (role, expected) => {
+    const led = { ...item([1]), person: { personId: 7, role } };
+    expect(reason('for-alex-movie', led, names, new Map([[7, 'Robin']]))).toBe(expected);
+    expect(reason('for-alex-movie', led, names)).toBe('Because you liked Title 1');
+    expect(reason('for-alex-movie', { ...led, breakdown: item([], 0.1).breakdown }, names, new Map([[7, 'Robin']]))).toBe(
+      'On your watchlist',
+    );
+  });
+
   it('names the one title of Because You Watched', () => {
     expect(reason('because', item([2], 0.1), names)).toBe('Because you watched Title 2');
   });

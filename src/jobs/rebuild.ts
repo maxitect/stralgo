@@ -3,11 +3,14 @@ import { loadConfig } from '../config.js';
 import { localDate } from '../day.js';
 import { readPackedVectors } from '../db/embeddings.js';
 import { getDb } from '../db/index.js';
+import { readCredits, readNames } from '../db/people.js';
 import { loadRowsInputs } from '../db/rows-inputs.js';
 import { recommendationItems, recommendationRuns } from '../db/schema/index.js';
+import { typeClusters } from '../engine/diversity.js';
 import { eligible } from '../engine/eligibility.js';
 import { engagement } from '../engine/engagement.js';
-import { buildProfile } from '../engine/profile.js';
+import { peopleAffinity, viewerPeople } from '../engine/people.js';
+import { answer, buildProfile } from '../engine/profile.js';
 import { assembleRows, reason } from '../engine/rows.js';
 import { viewerTaste } from '../engine/score.js';
 
@@ -17,7 +20,7 @@ export async function rebuild({
   timezone = loadConfig().timezone,
 } = {}) {
   const today = localDate(timezone, now);
-  const { inputs, opinions, catalogue, poolMeans } = await loadRowsInputs();
+  const { inputs, catalogue, poolMeans, favourites, impressions } = await loadRowsInputs();
   if (!inputs.viewers.length) throw new Error('No active viewer: nothing to rank for');
 
   const context = {
@@ -28,17 +31,24 @@ export async function rebuild({
     ),
     dismissals: [],
     seenElsewhere: inputs.titles.filter((title) => title.seen.length),
+    opinions: inputs.titles.flatMap(({ titleId, opinions }) => (opinions ?? []).map((one) => ({ ...one, titleId }))),
     curatorPicks: new Set<string>(),
     poolMeans,
   };
+  // Cooldown is left to the assembly: a cooling title keeps its place among the taste percentiles
   const eligibleFor = (viewerIds: number[]) =>
-    catalogue.filter((title) => eligible(title, { ...context, viewerIds }, today).eligible);
+    catalogue.filter((title) => eligible(title, { ...context, viewerIds, cooling: new Set() }, today).eligible);
   // Only what some row could hold: the whole catalogue's vectors would not fit in the container with room to spare
   const candidates = eligibleFor([]);
   const vectors = new Map<string, ArrayLike<number>>(
     await readPackedVectors(candidates.map((candidate) => candidate.imdbId)),
   );
   for (const { titleId, vector } of inputs.titles) if (vector) vectors.set(titleId, vector);
+
+  const types = new Map(catalogue.map((title) => [title.imdbId, title.type]));
+  const credits = await readCredits([
+    ...new Set([...candidates.map((candidate) => candidate.imdbId), ...inputs.titles.map((title) => title.titleId)]),
+  ]);
 
   const household = inputs.viewers.map((viewer) => {
     const profile = buildProfile(viewer, inputs, today);
@@ -50,7 +60,7 @@ export async function rebuild({
     );
     // A reason says "you liked", so it names only what the viewer watched or said they liked (SPEC §6.9)
     const interested = new Set(
-      opinions.flatMap((o) => (o.viewerId === viewer.id && o.opinion === 'interested' ? [o.titleId] : [])),
+      inputs.titles.flatMap((title) => (answer(title, viewer.id)?.opinion === 'interested' ? [title.titleId] : [])),
     );
     const nameable = new Set(
       profile.exemplars.flatMap(({ titleId, kind }) => (kind === 'watchlist' || interested.has(titleId) ? [] : [titleId])),
@@ -58,6 +68,15 @@ export async function rebuild({
     return {
       id: viewer.id,
       slug: viewer.slug,
+      clusters: typeClusters(profile.exemplars, (titleId) => types.get(titleId), vectors),
+      people: viewerPeople(
+        peopleAffinity(
+          profile,
+          credits,
+          favourites.filter((favourite) => favourite.viewerId === viewer.id),
+        ),
+        credits,
+      ),
       taste: new Map(
         [...taste].map(([titleId, match]) => [
           titleId,
@@ -66,15 +85,19 @@ export async function rebuild({
       ),
     };
   });
-  const rows = assembleRows({ ...context, viewers: household, candidates }, today);
+  const rows = assembleRows(
+    { ...context, viewers: household, candidates, titles: inputs.titles, vectors, impressions },
+    today,
+  );
 
   const names = new Map(catalogue.map((title) => [title.imdbId, title.name]));
+  const personNames = await readNames(rows.flatMap(({ items }) => items.flatMap(({ person }) => person?.personId ?? [])));
   const placed = rows.flatMap(({ rowId, items }) =>
     items.map((item, index) => ({
       rowId,
       rank: index + 1,
       titleId: item.titleId,
-      reason: reason(rowId, item, names),
+      reason: reason(rowId, item, names, personNames),
       score: item.total,
       ...item.breakdown,
     })),

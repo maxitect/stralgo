@@ -5,7 +5,7 @@ import type { latestRunItems } from '../db/latest-run.js';
 type Run = Awaited<ReturnType<typeof latestRunItems>>;
 type Item = NonNullable<Run>['items'][number];
 
-const COMPONENTS = ['taste', 'quality', 'freshness', 'intent', 'curator', 'decay'] as const satisfies readonly (keyof Item)[];
+const COMPONENTS = ['taste', 'quality', 'freshness', 'intent', 'curator', 'people', 'decay'] as const satisfies readonly (keyof Item)[];
 const TYPE_NAMES = { movie: 'films', series: 'series' };
 
 const style = `

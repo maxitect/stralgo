@@ -1,11 +1,8 @@
+import { dayIn } from '../day.js';
 import { getWriteDb } from '../db/index.js';
 import { impressions } from '../db/schema/index.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
-
-/** The calendar day of the instant in the time zone, as `YYYY-MM-DD`. */
-const dayIn = (timeZone: string, instant: Date) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(instant);
 
 /**
  * Logs the first titles of a served row, once per title, row and day (SPEC §6.6). The one write on a request path:

@@ -5,6 +5,7 @@ import type { configSchema } from '../config.js';
 import { activeViewers, isLibraryTitle, readLabels, writeLabel } from '../db/labels.js';
 import { countOpinions, deleteOpinion, isKnownTitle, writeOpinion } from '../db/opinions.js';
 import { libraryCounts } from '../db/library-counts.js';
+import { dossierRoutes } from './dossier.js';
 import { labelEntries } from './label-entries.js';
 import { LabelPage, labelSchema } from './label.js';
 import { Layout } from './layout.js';
@@ -90,7 +91,8 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
         await writeOpinion({ ...key, opinion, updatedAt });
       }
       return c.json({ answered: await countOpinions(viewer.id) });
-    });
+    })
+    .route('/', dossierRoutes(config));
   // One viewer has nothing to label (SPEC §4.5): the routes do not exist
   if (!labelled) return admin;
 

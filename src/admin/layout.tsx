@@ -19,6 +19,8 @@ export const Layout = ({ title, labelled, children }: PropsWithChildren<{ title:
             <a href="label">Label</a>
           </>
         )}
+        {' · '}
+        <a href="dossier">Dossier</a>
       </nav>
       <main>{children}</main>
     </body>

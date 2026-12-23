@@ -1,0 +1,157 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../addon/app.js';
+import { configSchema } from '../config.js';
+import { addDossierVersion, readDossiers } from '../db/dossiers.js';
+import { viewers } from '../db/schema/index.js';
+import { useTestDb } from '../db/test-db.js';
+import { ensureViewers } from '../db/viewers.js';
+import { params } from '../engine/params.js';
+
+const db = useTestDb();
+
+const token = 'b'.repeat(64);
+const alex = { slug: 'alex', name: 'Alex' };
+const sam = { slug: 'sam', name: 'Sam' };
+
+/** Configures the viewers and gives each subject a draft. */
+async function household(configured: (typeof alex)[]) {
+  const config = configSchema.parse({ viewers: configured, region: 'GB' });
+  await ensureViewers(config);
+  const ids: (number | null)[] = (await db.select().from(viewers)).map(({ id }) => id);
+  for (const viewerId of configured.length > 1 ? [...ids, null] : ids) {
+    await addDossierVersion({ viewerId, body: `Draft for ${viewerId ?? 'all'}`, note: 'Drafted', source: 'draft' });
+  }
+  const app = createApp({ token, config });
+  const url = `/${token}/admin/dossier`;
+  return {
+    get: async (query = '') => {
+      const response = await app.request(url + query);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      const html = await response.text();
+      expect(html).not.toContain(token);
+      return html;
+    },
+    post: (fields: Record<string, string>) =>
+      app.request(url, { method: 'POST', body: new URLSearchParams({ viewer: 'alex', base: '1', note: '', ...fields }) }),
+    app,
+  };
+}
+
+const sections = (html: string) => [...html.matchAll(/<section id="([^"]+)"/g)].map(([, name]) => name);
+const stored = async () => (await readDossiers()).map(({ version, body, source }) => ({ version, body, source }));
+
+beforeEach(() => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+});
+
+describe('GET /admin/dossier', () => {
+  it('has one section for each viewer and one for the household', async () => {
+    const page = await household([alex, sam]);
+    const html = await page.get();
+
+    expect(sections(html)).toEqual(['viewer-alex', 'viewer-sam', 'shared']);
+    expect(html).toContain('<h2>Alex and Sam</h2>');
+    expect(html).toContain('Version 1 · draft');
+    expect(html).toContain('<a href="dossier">Dossier</a>');
+  });
+
+  it('has one section for one viewer', async () => {
+    expect(sections(await (await household([alex])).get())).toEqual(['viewer-alex']);
+  });
+
+  it('says which subject has no draft', async () => {
+    const config = configSchema.parse({ viewers: [alex], region: 'GB' });
+    await ensureViewers(config);
+    const response = await createApp({ token, config }).request(`/${token}/admin/dossier`);
+
+    expect(await response.text()).toContain('No draft yet');
+  });
+
+  it('is not there for a wrong token', async () => {
+    const { app } = await household([alex]);
+    const response = await app.request(`/${'c'.repeat(64)}/admin/dossier`);
+
+    expect(response.status).toBe(404);
+  });
+});
+
+describe('POST /admin/dossier', () => {
+  it('appends a manual version and shows it escaped', async () => {
+    const page = await household([alex]);
+    const response = await page.post({ body: 'No <script>alert(1)</script>\r\nMore', note: '  Hard\nnoes ' });
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('dossier#viewer-alex');
+    expect(await stored()).toMatchObject([
+      { version: 2, source: 'manual', body: 'No <script>alert(1)</script>\nMore' },
+      { version: 1, source: 'draft' },
+    ]);
+    const html = await page.get();
+    expect(html).toContain('No &lt;script&gt;alert(1)&lt;/script&gt;');
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('· Hard noes');
+  });
+
+  it('escapes a note', async () => {
+    const page = await household([alex]);
+    await page.post({ body: 'Changed', note: '"><script>' });
+
+    expect(await page.get()).not.toContain('<script>');
+  });
+
+  it('saves the shared dossier', async () => {
+    const page = await household([alex, sam]);
+    const response = await page.post({ viewer: '', body: 'Together' });
+
+    expect(response.headers.get('location')).toBe('dossier#shared');
+    expect((await readDossiers()).filter(({ viewerId }) => viewerId === null).map(({ version }) => version)).toEqual([2, 1]);
+  });
+
+  it('keeps both of two edits made from one version, and says so to the later', async () => {
+    const page = await household([alex]);
+    const responses = await Promise.all([page.post({ body: 'First' }), page.post({ body: 'Second' })]);
+
+    expect(responses.map(({ status }) => status)).toEqual([303, 303]);
+    expect((await stored()).map(({ body }) => body).slice(0, 2).sort()).toEqual(['First', 'Second']);
+    const locations = responses.map((response) => response.headers.get('location'));
+    expect(locations).toContain('dossier?viewer=alex&missed=2#viewer-alex');
+    expect(await page.get('?viewer=alex&missed=2')).toContain('Someone else saved version 2');
+  });
+
+  it('writes nothing for an unchanged body, so that it cannot undo a later save', async () => {
+    const page = await household([alex]);
+    const [draft] = await stored();
+    await page.post({ body: 'Corrected' });
+    const response = await page.post({ body: draft!.body });
+
+    expect(response.status).toBe(303);
+    expect((await stored()).map(({ version }) => version)).toEqual([2, 1]);
+  });
+
+  it.each([
+    ['empty', ' \r\n '],
+    ['over the cap', 'x'.repeat(params.dossier_max_chars + 1)],
+  ])('refuses a body that is %s and keeps the text on the page', async (_, body) => {
+    const page = await household([alex]);
+    const response = await page.post({ body });
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('Not saved');
+    expect(await stored()).toHaveLength(1);
+  });
+
+  it.each([
+    ['an unknown viewer', { viewer: 'kim' }],
+    ['a shared dossier with one viewer', { viewer: '' }],
+    ['a version that does not exist', { base: '7' }],
+    ['a note over the cap', { note: 'x'.repeat(params.dossier_note_max_chars + 1) }],
+  ])('refuses %s', async (_, fields) => {
+    const page = await household([alex]);
+    const response = await page.post({ body: 'Changed', ...fields });
+
+    expect(response.status).toBe(400);
+    expect(await stored()).toHaveLength(1);
+  });
+});

@@ -28,7 +28,7 @@ const viewer = (n: number, slug: string, tastes: Record<string, number> = {}): R
   id: n,
   slug,
   taste: new Map(Object.entries(tastes).map(([titleId, taste]) => [titleId, { taste, exemplars: [] }])),
-  clusters: [],
+  clusters: { movie: [], series: [] },
 });
 
 const input = (over: Partial<RowsInput>): RowsInput => ({
@@ -210,8 +210,8 @@ describe('assembleRows', () => {
     const rows = assembleRows(
       input({
         viewers: [
-          { id: 1, slug: 'alex', taste: taste(0.9, 11, 12, 13), clusters: [] },
-          { id: 2, slug: 'sam', taste: taste(0.1, 21, 11), clusters: [] },
+          { id: 1, slug: 'alex', taste: taste(0.9, 11, 12, 13), clusters: { movie: [], series: [] } },
+          { id: 2, slug: 'sam', taste: taste(0.1, 21, 11), clusters: { movie: [], series: [] } },
         ],
         candidates: [title(1)],
       }),
@@ -229,10 +229,10 @@ const axis = (n: number) => Array.from({ length: 64 }, (_, index) => (index === 
 
 const range = (from: number, length: number) => Array.from({ length }, (_, index) => from + index);
 
-const withClusters = (given: RowViewer, ...axes: number[]): RowViewer => ({
-  ...given,
-  clusters: axes.map((n) => ({ centroid: axis(n) })),
-});
+const withClusters = (given: RowViewer, ...axes: number[]): RowViewer => {
+  const clusters = axes.map((n) => ({ centroid: axis(n) }));
+  return { ...given, clusters: { movie: clusters, series: clusters } };
+};
 
 /** The vectors of `numbers`, which take the four axes in blocks of `block`, best block first. */
 const blocks = (numbers: number[], block: number) =>

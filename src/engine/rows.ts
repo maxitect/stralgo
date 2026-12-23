@@ -16,7 +16,8 @@ export const splitRowId = (id: string, type: Type) => `${id}-${type}`;
 
 export type RowViewer = Pick<Viewer, 'id' | 'slug'> & {
   taste: ViewerTaste;
-  clusters: readonly Pick<ReturnType<typeof buildProfile>['clusters'][number], 'centroid'>[];
+  /** By title type, from `typeClusters`: each split row is capped by those of its own. */
+  clusters: Record<Type, readonly Pick<ReturnType<typeof buildProfile>['clusters'][number], 'centroid'>[]>;
 };
 
 export type RowsInput = Omit<Context, 'viewerIds'> & {
@@ -115,7 +116,7 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
       const items = diversify(
         open(ranked, placed, input.library),
         input.vectors,
-        serves.flatMap((viewer) => viewer.clusters),
+        serves.flatMap((viewer) => viewer.clusters[type]),
         () => type,
         params.row_size,
       );

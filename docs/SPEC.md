@@ -406,7 +406,7 @@ Two hard caps apply to the top `cap_top_n = 10` of a row: at most `cluster_cap =
 
 The _Because You Watched_ row is the exception: it keeps similarity order, with no MMR and no cluster cap, and takes only the type floor, each type staying in similarity order.
 
-A candidate belongs to the taste cluster with the nearest centroid among those of the viewers the row serves. _For Us_ has no cluster set of its own: its cap uses the union of every viewer's clusters. A cap that the candidates cannot meet never shortens a row: the positions left are filled in MMR order. Where the two caps conflict, the type floor wins.
+A candidate belongs to the taste cluster with the nearest centroid among those of the viewers the row serves. A split row holds one type, and the clusters of 5.3 mostly tell the types apart, so it is capped by clusters of each viewer's exemplars of its type alone, built as in 5.3; a mixed row uses those of 5.3. _For Us_ has no cluster set of its own: its cap uses the union of every viewer's clusters. A cap that the candidates cannot meet never shortens a row: the positions left are filled in MMR order. Where the two caps conflict, the type floor wins. An explored title (6.6) put into the top `cap_top_n` takes the place of the last title of its own cluster when that is at the cap, or else of the fullest cluster, and the replaced title moves just below the top.
 
 ### 6.8 Row assembly
 

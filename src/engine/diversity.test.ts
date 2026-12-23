@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCaps, holdsCaps, mmr } from './diversity.js';
+import { applyCaps, mmr, placeDraw, typeClusters } from './diversity.js';
 import { params } from './params.js';
 
 const id = (i: number) => `t${String(i).padStart(3, '0')}`;
@@ -78,21 +78,24 @@ describe('mmr', () => {
     expect(mmr(candidates, vectors, params.mmr_lambda, candidates.length)).toHaveLength(candidates.length);
   });
 
-  it('treats a title with no vector as similar to nothing', () => {
+  it('gives a title with no vector no gain over the most alike of those left', () => {
     const candidates = [
       { titleId: 'first', total: 0.9 },
       { titleId: 'copy', total: 0.89 },
-      { titleId: 'unembedded', total: 0.7 },
+      { titleId: 'unembedded', total: 0.8 },
+      { titleId: 'other', total: 0.7 },
     ];
     const vectors = new Map([
       ['first', [1, 0]],
       ['copy', [1, 0]],
+      ['other', [0, 1]],
     ]);
-    expect(mmr(candidates, vectors, params.mmr_lambda, 2).map((c) => c.titleId)).toEqual(['first', 'unembedded']);
+    const picked = mmr(candidates, vectors, params.mmr_lambda, 4).map((c) => c.titleId);
+    expect(picked).toEqual(['first', 'other', 'copy', 'unembedded']);
   });
 });
 
-const axis = (i: number) => [0, 1, 2, 3].map((j) => (i === j ? 1 : 0));
+const axis = (i: number): number[] => [0, 1, 2, 3].map((j) => (i === j ? 1 : 0));
 const clusters = [0, 1, 2].map((i) => ({ centroid: axis(i) }));
 
 const titles = (count: number, cluster: number, type: 'movie' | 'series' = 'movie', from = 0) =>
@@ -182,18 +185,80 @@ describe('the type floor alone', () => {
   });
 });
 
-describe('holdsCaps', () => {
-  const row = [...titles(10, 0), ...titles(5, 1), ...titles(5, 2)];
+describe('placeDraw', () => {
+  const place = (row: ReturnType<typeof titles>, draw: ReturnType<typeof titles>[number], at: number, keep?: Set<string>) =>
+    placeDraw(
+      row,
+      draw,
+      at,
+      new Map([...row, draw].map((title) => [title.titleId, title.vector])),
+      clusters,
+      (title) => title.type,
+      keep,
+    );
+  // Capped: four of cluster 0 (one past the cap), three of 1 and three of 2, then the rest
+  const row = applyCaps([...titles(10, 0), ...titles(5, 1), ...titles(5, 2)], clusters);
+  const counts = (placed: ReturnType<typeof titles>) => [0, 1, 2].map((n) => inCluster(placed, n));
 
-  it('accepts a capped row, one that could not meet every cap included', () => {
-    expect(holdsCaps(row, clusters)).toBe(false);
-    expect(holdsCaps(applyCaps(row, clusters), clusters)).toBe(true);
-    expect(holdsCaps(titles(20, 0), clusters)).toBe(true);
+  it('takes the place of the last title of its own cluster when that is at the cap', () => {
+    const draw = titles(1, 1, 'movie', 99)[0]!;
+    const own = head(row).findLast((title) => title.vector[1] === 1)!;
+    const placed = place(row, draw, 0);
+    expect(placed[row.indexOf(own)]).toBe(draw);
+    expect(placed[params.cap_top_n]).toBe(own);
+    expect(counts(placed)).toEqual(counts(row));
+    expect(placed).toHaveLength(row.length + 1);
   });
 
-  it('refuses a row with a title moved into the top past the cap', () => {
-    const capped = applyCaps(row, clusters);
-    const drawn = capped[params.cap_top_n]!;
-    expect(holdsCaps([drawn, ...capped.filter((title) => title !== drawn)], clusters)).toBe(false);
+  it('takes the place of the last title of the fullest cluster when its own is under the cap', () => {
+    const under = applyCaps([...titles(5, 0), ...titles(3, 1), ...titles(2, 2), ...titles(5, 0, 'movie', 5)], clusters);
+    const draw = titles(1, 2, 'movie', 99)[0]!;
+    const fullest = head(under).findLast((title) => title.vector[0] === 1)!;
+    const placed = place(under, draw, 3);
+    expect(placed[under.indexOf(fullest)]).toBe(draw);
+    expect(placed[params.cap_top_n]).toBe(fullest);
+    expect(counts(placed)).toEqual([counts(under)[0]! - 1, 3, 3]);
+  });
+
+  it('inserts below the top without a check', () => {
+    const draw = titles(1, 0, 'movie', 99)[0]!;
+    const placed = place(row, draw, params.cap_top_n + 2);
+    expect(placed).toEqual(row.toSpliced(params.cap_top_n + 2, 0, draw));
+  });
+
+  it('takes the last title of the fullest cluster for a draw with no cluster, and replaces no kept title', () => {
+    const draw = { ...titles(1, 3, 'movie', 99)[0]!, vector: undefined as unknown as number[] };
+    const last = head(row).findLast((title) => title.vector[0] === 1)!;
+    expect(place(row, draw, 0)[params.cap_top_n]).toBe(last);
+    expect(place(row, draw, 0, new Set([last.titleId]))[params.cap_top_n]).not.toBe(last);
+  });
+
+  it('keeps the type floor of a mixed row', () => {
+    const mixed = applyCaps([...titles(12, 0), ...titles(3, 1, 'series'), ...titles(5, 2)], clusters);
+    const film = titles(1, 1, 'movie', 99)[0]!;
+    const series = titles(1, 0, 'series', 99)[0]!;
+    for (const draw of [film, series]) {
+      const placed = place(mixed, draw, 0);
+      expect(head(placed)).toContain(draw);
+      expect(ofType(placed, 'series')).toBeGreaterThanOrEqual(params.type_floor);
+      expect(ofType(placed, 'movie')).toBeGreaterThanOrEqual(params.type_floor);
+    }
+  });
+});
+
+describe('typeClusters', () => {
+  it('clusters each type by itself, passing over a title with no vector', () => {
+    const exemplars = ['f1', 'f2', 's1', 'unembedded'].map((titleId) => ({ titleId }));
+    const found = typeClusters(
+      exemplars,
+      (titleId) => (titleId.startsWith('s') ? 'series' : 'movie'),
+      new Map([
+        ['f1', Float32Array.of(1, 0)],
+        ['f2', Float32Array.of(1, 0)],
+        ['s1', Float32Array.of(0, 1)],
+      ]),
+    );
+    expect(found.movie.map((cluster) => cluster.titleIds)).toEqual([['f1', 'f2']]);
+    expect(found.series.map((cluster) => cluster.titleIds)).toEqual([['s1']]);
   });
 });

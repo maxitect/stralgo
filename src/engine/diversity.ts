@@ -1,17 +1,21 @@
 import type { titles } from '../db/schema/index.js';
-import { nearest, unit } from './clusters.js';
+import { clusterTaste, nearest, unit } from './clusters.js';
 import { params } from './params.js';
 
 type Vector = ArrayLike<number>;
 type Scored = { titleId: string; total: number };
-type Capped = { titleId: string; type: (typeof titles.$inferSelect)['type']; vector?: Vector };
+type Type = (typeof titles.$inferSelect)['type'];
+type Capped = { titleId: string; type: Type; vector?: Vector };
 type Cluster = { centroid: readonly number[] };
+
+// The order in which a mixed row meets the type floor, the same however many titles of each it holds
+const FLOOR_ORDER: readonly Type[] = ['series', 'movie'];
 
 const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, value, i) => sum + value * b[i]!, 0);
 
 /**
  * Maximal marginal relevance (SPEC §6.7): `size` titles from `candidates`, which come best first. A title with no
- * vector is similar to nothing.
+ * vector counts as like the selected titles as the most alike of those left, so that it gains nothing by it.
  */
 export function mmr<T extends Scored>(
   candidates: readonly T[],
@@ -25,8 +29,11 @@ export function mmr<T extends Scored>(
   });
   const selected: T[] = [];
   while (selected.length < size && left.length) {
-    const value = ({ candidate, similarity }: (typeof left)[number]) =>
-      lambda * candidate.total - (1 - lambda) * (similarity === -Infinity ? 0 : similarity);
+    const highest = left.reduce((max, { similarity }) => Math.max(max, similarity), -Infinity);
+    const value = ({ candidate, vector, similarity }: (typeof left)[number]) => {
+      const alike = vector ? similarity : highest;
+      return lambda * candidate.total - (1 - lambda) * (alike === -Infinity ? 0 : alike);
+    };
     let best = 0;
     for (let i = 1; i < left.length; i++) if (value(left[i]!) > value(left[best]!)) best = i;
     const [picked] = left.splice(best, 1);
@@ -40,18 +47,19 @@ export function mmr<T extends Scored>(
   return selected;
 }
 
+const clusterFinder = (clusters: readonly Cluster[]) => {
+  const centroids = clusters.map(({ centroid }) => centroid);
+  return (vector: Vector | undefined) =>
+    vector && centroids.length ? nearest(unit(Array.from(vector)), centroids) : undefined;
+};
+
 /**
  * `row` with its first `cap_top_n` positions brought within the caps of SPEC §6.7, as far as its titles allow.
  * The head and the rest each keep the order they came in.
  */
 export function applyCaps<T extends Capped>(row: readonly T[], clusters: readonly Cluster[]): T[] {
-  const centroids = clusters.map(({ centroid }) => centroid);
-  const clusterOf = new Map(
-    row.map((item) => [
-      item,
-      item.vector && centroids.length ? nearest(unit(Array.from(item.vector)), centroids) : undefined,
-    ]),
-  );
+  const find = clusterFinder(clusters);
+  const clusterOf = new Map(row.map((item) => [item, find(item.vector)]));
   const head = new Set<T>();
   const counts = new Map<number, number>();
   const underCap = (item: T) => (counts.get(clusterOf.get(item)!) ?? 0) < params.cluster_cap;
@@ -67,9 +75,8 @@ export function applyCaps<T extends Capped>(row: readonly T[], clusters: readonl
     }
   };
 
-  const ofType = (type: T['type']) => row.filter((item) => item.type === type).length;
-  const types = [...new Set(row.map((item) => item.type))].sort((a, b) => ofType(a) - ofType(b));
-  // The type floor is met first, the scarcer type before the other, so that it takes its clusters' places
+  const types = FLOOR_ORDER.filter((type) => row.some((item) => item.type === type));
+  // The type floor is met first, so that it takes its clusters' places
   if (types.length > 1) {
     for (const type of types) {
       const held = () => [...head].filter((item) => item.type === type).length;
@@ -82,9 +89,63 @@ export function applyCaps<T extends Capped>(row: readonly T[], clusters: readonl
   return [...row.filter((item) => head.has(item)), ...row.filter((item) => !head.has(item))];
 }
 
-/** Whether the top of `row` is as far within the caps as its titles allow (SPEC §6.7). */
-export function holdsCaps(row: readonly Capped[], clusters: readonly Cluster[]): boolean {
-  return applyCaps(row, clusters).every((item, index) => item === row[index]);
+/**
+ * `row` with an explored `draw` put at index `place` (SPEC §6.7). Below the top `cap_top_n` it is inserted there.
+ * Within it, it takes the place of the last title of its own cluster if that is at the cap, or else of the fullest
+ * cluster, and the title it replaces goes just below the top. No title in `keep` is replaced, and a mixed row keeps
+ * its type floor.
+ */
+export function placeDraw<T extends { titleId: string }>(
+  row: readonly T[],
+  draw: T,
+  place: number,
+  vectors: ReadonlyMap<string, Vector>,
+  clusters: readonly Cluster[],
+  typeOf: (item: T) => Type,
+  keep: ReadonlySet<string> = new Set(),
+): T[] {
+  const placed = row.filter((item) => item.titleId !== draw.titleId);
+  if (place >= params.cap_top_n || placed.length < params.cap_top_n) {
+    placed.splice(place, 0, draw);
+    return placed;
+  }
+  const find = clusterFinder(clusters);
+  const head = placed.slice(0, params.cap_top_n).map((item) => ({ item, cluster: find(vectors.get(item.titleId)) }));
+  const size = (cluster: number | undefined) =>
+    cluster === undefined ? 0 : head.filter((entry) => entry.cluster === cluster).length;
+  const own = find(vectors.get(draw.titleId));
+  const mixed = new Set(placed.map(typeOf)).size > 1;
+  const spare = head.filter(({ item }) => {
+    const type = typeOf(item);
+    const floored = mixed && type !== typeOf(draw);
+    return !keep.has(item.titleId) && (!floored || head.filter((e) => typeOf(e.item) === type).length > params.type_floor);
+  });
+  const ofOwn = size(own) >= params.cluster_cap ? spare.filter((entry) => entry.cluster === own) : [];
+  const fullest = Math.max(...spare.map((entry) => size(entry.cluster)));
+  const victim = (ofOwn.length ? ofOwn : spare.filter((entry) => size(entry.cluster) === fullest)).at(-1);
+  if (!victim) {
+    placed.splice(params.cap_top_n, 0, draw);
+    return placed;
+  }
+  placed.splice(placed.indexOf(victim.item), 1, draw);
+  placed.splice(params.cap_top_n, 0, victim.item);
+  return placed;
+}
+
+/** The taste clusters of one viewer's exemplars of each title type, which cap the split rows (SPEC §6.7). */
+export function typeClusters(
+  exemplars: readonly { titleId: string }[],
+  typeOf: (titleId: string) => Type | undefined,
+  vectors: ReadonlyMap<string, Vector>,
+) {
+  const of = (type: Type) =>
+    clusterTaste(
+      exemplars.flatMap(({ titleId }) => {
+        const vector = vectors.get(titleId);
+        return vector && typeOf(titleId) === type ? [{ titleId, vector: Array.from(vector) }] : [];
+      }),
+    );
+  return { movie: of('movie'), series: of('series') };
 }
 
 /**

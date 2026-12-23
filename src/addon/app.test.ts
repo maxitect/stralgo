@@ -14,7 +14,8 @@ const alex = { slug: 'alex', name: 'Alex' };
 const sam = { slug: 'sam', name: 'Sam' };
 const appFor = (viewers: object[]) => createApp({ token, config: configSchema.parse({ viewers, region: 'GB' }) });
 const app = appFor([alex, sam]);
-const catalog = `/${token}/catalog/movie/for-us.json`;
+const catalog = `/${token}/catalog/movie/for-us-movie.json`;
+const seriesCatalog = `/${token}/catalog/series/for-us-series.json`;
 const metas = async (path: string, from = app) => {
   const response = await from.request(path);
   expect(response.status).toBe(200);
@@ -30,15 +31,18 @@ beforeEach(() => {
   errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
-async function seedRun(rowId = 'for-us') {
+async function seedRun(pairId = 'for-us') {
   await db.insert(titles).values([
     { imdbId: 'tt9900001', name: 'First Film', type: 'movie', releaseDate: '1999-03-31' },
-    { imdbId: 'tt9900002', name: 'Second Series', type: 'series' },
+    { imdbId: 'tt9900002', name: 'Second Film', type: 'movie' },
+    { imdbId: 'tt9900003', name: 'Only Series', type: 'series' },
   ]);
   const [run] = await db.insert(recommendationRuns).values({ engine: 'naive', outcome: 'succeeded' }).returning();
+  const rowId = `${pairId}-movie`;
   await db.insert(recommendationItems).values([
     { runId: run!.id, rowId, rank: 2, titleId: 'tt9900001', reason: 'Reason two' },
     { runId: run!.id, rowId, rank: 1, titleId: 'tt9900002', reason: 'Reason one' },
+    { runId: run!.id, rowId: `${pairId}-series`, rank: 1, titleId: 'tt9900003', reason: 'Reason three' },
   ]);
 }
 
@@ -71,41 +75,47 @@ describe('catalog', () => {
     expect(await metas(catalog)).toEqual([]);
   });
 
-  it('serves the latest run in rank order', async () => {
+  it('serves each row of the latest run under its type, in rank order', async () => {
     await seedRun();
+    const poster = (id: string) => `https://images.metahub.space/poster/medium/${id}/img`;
     expect(await metas(catalog)).toEqual([
-      {
-        id: 'tt9900002',
-        type: 'series',
-        name: 'Second Series',
-        poster: 'https://images.metahub.space/poster/medium/tt9900002/img',
-        description: 'Reason one',
-      },
+      { id: 'tt9900002', type: 'movie', name: 'Second Film', poster: poster('tt9900002'), description: 'Reason one' },
       {
         id: 'tt9900001',
         type: 'movie',
         name: 'First Film',
-        poster: 'https://images.metahub.space/poster/medium/tt9900001/img',
+        poster: poster('tt9900001'),
         description: 'Reason two',
         releaseInfo: '1999',
       },
+    ]);
+    expect(await metas(seriesCatalog)).toEqual([
+      { id: 'tt9900003', type: 'series', name: 'Only Series', poster: poster('tt9900003'), description: 'Reason three' },
     ]);
   });
 
   it('skips the given number of items', async () => {
     await seedRun();
-    const rest = await metas(`/${token}/catalog/movie/for-us/skip=1.json`);
+    const rest = await metas(`/${token}/catalog/movie/for-us-movie/skip=1.json`);
     expect(rest.map((meta) => meta.id)).toEqual(['tt9900001']);
-    expect(await metas(`/${token}/catalog/movie/for-us/skip=100.json`)).toEqual([]);
+    expect(await metas(`/${token}/catalog/movie/for-us-movie/skip=100.json`)).toEqual([]);
+    expect(await metas(`/${token}/catalog/series/for-us-series/skip=1.json`)).toEqual([]);
   });
 
-  it("serves the lone viewer's row", async () => {
+  it("serves the lone viewer's rows", async () => {
     await seedRun('for-alex');
-    expect(await metas(`/${token}/catalog/movie/for-alex.json`, appFor([alex]))).toHaveLength(2);
+    expect(await metas(`/${token}/catalog/movie/for-alex-movie.json`, appFor([alex]))).toHaveLength(2);
+    expect(await metas(`/${token}/catalog/series/for-alex-series.json`, appFor([alex]))).toHaveLength(1);
   });
 
-  it.each(['movie/unknown', 'series/for-us', 'movie/for-alex'])('is empty for %s', async (row) => {
-    await seedRun(row.endsWith('for-alex') ? 'for-alex' : 'for-us');
+  it.each([
+    'movie/unknown',
+    'series/for-us-movie',
+    'movie/for-us-series',
+    'movie/for-us',
+    'movie/for-alex-movie',
+  ])('is empty for %s', async (row) => {
+    await seedRun(row.includes('for-alex') ? 'for-alex' : 'for-us');
     expect(await metas(`/${token}/catalog/${row}.json`)).toEqual([]);
   });
 
@@ -167,7 +177,7 @@ describe('unresponsive database', () => {
 describe('logs', () => {
   it('writes <token> for the token and drops the query', async () => {
     await app.request(`${catalog}?key=${token}`);
-    expect(logged()).toContain('GET /<token>/catalog/movie/for-us.json 200');
+    expect(logged()).toContain('GET /<token>/catalog/movie/for-us-movie.json 200');
     expect(logged()).not.toContain(token);
   });
 

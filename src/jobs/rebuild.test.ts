@@ -35,55 +35,88 @@ beforeEach(async () => {
   await db.insert(titleRelated).values(candidates.map((titleId) => ({ seedTitleId: SEED, titleId })));
 });
 
+const series = Array.from({ length: 45 }, (_, index) => `tt99300${String(index).padStart(2, '0')}`);
+
+/** Series that are all more popular than any film, so a mixed ranking would hold no film. */
+async function addSeries() {
+  await db
+    .insert(titles)
+    .values(series.map((imdbId, index) => ({ imdbId, name: imdbId, type: 'series', popularity: 100 + index }) as const));
+  await db.insert(titleRelated).values(series.map((titleId) => ({ seedTitleId: SEED, titleId })));
+}
+
 const ranks = (items: Awaited<ReturnType<typeof latestRun>>) => items.map((item) => item.rank);
 const oneToForty = Array.from({ length: 40 }, (_, index) => index + 1);
 
 describe('rebuild', () => {
-  it('writes the top 40 to the shared row for two viewers', async () => {
+  it('writes the top 40 to the shared film row for two viewers', async () => {
     await rebuild();
-    const items = await latestRun('for-us');
+    const items = await latestRun('for-us-movie');
     expect(ranks(items)).toEqual(oneToForty);
     expect(items[0]).toMatchObject({ titleId: candidates[44], reason: `Because you watched ${SEED}`, score: null });
-    expect(await latestRun('for-alex')).toEqual([]);
+    expect(await latestRun('for-alex-movie')).toEqual([]);
     expect(await db.select().from(recommendationRuns)).toMatchObject([{ engine: 'naive', outcome: 'succeeded' }]);
   });
 
-  it("writes them to the viewer's row for one viewer", async () => {
+  it("writes them to the viewer's rows for one viewer", async () => {
     await ensureViewers({ viewers: [alex] });
+    await addSeries();
     await rebuild();
-    expect(ranks(await latestRun('for-alex'))).toEqual(oneToForty);
-    expect(await latestRun('for-us')).toEqual([]);
+    expect(ranks(await latestRun('for-alex-movie'))).toEqual(oneToForty);
+    expect(ranks(await latestRun('for-alex-series'))).toEqual(oneToForty);
+    expect(await latestRun('for-us-movie')).toEqual([]);
+    expect(await latestRun('for-us-series')).toEqual([]);
+  });
+
+  it('ranks each type on its own when series outrank every film', async () => {
+    await addSeries();
+    await rebuild();
+    const best = (ids: string[]) => ids.toReversed().slice(0, 40);
+    for (const [rowId, ids] of [['for-us-movie', candidates], ['for-us-series', series]] as const) {
+      const items = await latestRun(rowId);
+      expect(ranks(items)).toEqual(oneToForty);
+      expect(items.map((item) => item.titleId)).toEqual(best(ids));
+    }
+  });
+
+  it('leaves the film row empty when no film is a candidate', async () => {
+    await db.delete(titleRelated);
+    await addSeries();
+    await rebuild();
+    expect(await latestRun('for-us-movie')).toEqual([]);
+    expect(ranks(await latestRun('for-us-series'))).toEqual(oneToForty);
+    expect(await db.select().from(recommendationRuns)).toMatchObject([{ outcome: 'succeeded' }]);
   });
 
   it('reads the newest run', async () => {
     await rebuild();
     await rebuild(() => [{ titleId: candidates[0]!, reason: 'Newer' }]);
-    expect(await latestRun('for-us')).toMatchObject([{ rank: 1, reason: 'Newer' }]);
+    expect(await latestRun('for-us-movie')).toMatchObject([{ rank: 1, reason: 'Newer' }]);
   });
 
   it('keeps the previous run when the ranking throws', async () => {
     await rebuild();
-    const before = await latestRun('for-us');
+    const before = await latestRun('for-us-movie');
     await expect(
       rebuild(() => {
         throw new Error('ranking failed');
       }),
     ).rejects.toThrow('ranking failed');
-    expect(await latestRun('for-us')).toEqual(before);
+    expect(await latestRun('for-us-movie')).toEqual(before);
     expect(await db.select().from(recommendationRuns)).toHaveLength(1);
   });
 
   it('keeps the previous run when the write fails half way', async () => {
     await rebuild();
-    const before = await latestRun('for-us');
-    // The second item names a title that does not exist
+    const before = await latestRun('for-us-movie');
+    // The second item repeats a title, which one run cannot hold
     await expect(
       rebuild(() => [
         { titleId: candidates[0]!, reason: 'First' },
-        { titleId: 'tt0000000', reason: 'Second' },
+        { titleId: candidates[0]!, reason: 'Second' },
       ]),
     ).rejects.toThrow();
-    expect(await latestRun('for-us')).toEqual(before);
+    expect(await latestRun('for-us-movie')).toEqual(before);
     expect(await db.select().from(recommendationRuns)).toHaveLength(1);
   });
 });

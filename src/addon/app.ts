@@ -9,7 +9,6 @@ import { health } from './health.js';
 import { buildManifest } from './manifest.js';
 import { requestLog } from './request-log.js';
 import { householdRows } from './rows.js';
-import { CATALOG_TYPE } from './schemas.js';
 import { matchesToken, rawSegments } from './token.js';
 
 // SPEC §8.1. Set per route, so that admin routes can set their own
@@ -27,9 +26,9 @@ const emptyNotFound = (c: Context) => c.body(null, 404, { 'Content-Length': '0' 
 /** Routes under the secret segment. */
 function addonRoutes(config: z.infer<typeof configSchema>) {
   const manifest = buildManifest(config);
-  const rowIds = new Set(householdRows(config).map((row) => row.id));
+  const rowTypes = new Map<string, string>(householdRows(config).map((row) => [row.id, row.type]));
   const metas = async (type: string, id: string, skip: number) =>
-    type === CATALOG_TYPE && rowIds.has(id) ? catalogMetas(id, skip) : [];
+    rowTypes.get(id) === type ? catalogMetas(id, skip) : [];
 
   return new Hono()
     .get('/manifest.json', stremioHeaders, (c) => c.json(manifest))

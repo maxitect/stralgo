@@ -18,7 +18,8 @@ const completeEnd = /\n-- PostgreSQL database dump complete\n--\n\n(\\unrestrict
 /** A plain-format pg_dump of the database. The connection goes in the environment, never on the command line. */
 export function pgDump(databaseUrl: string): ChildProcessByStdio<null, Readable, Readable> {
   const url = new URL(databaseUrl);
-  return spawn('pg_dump', [], {
+  // SPEC §10.4: vectors are recreated from the catalogue. Their table's definition stays in the dump
+  return spawn('pg_dump', ['--exclude-table-data=public.title_embeddings'], {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
       ...process.env,

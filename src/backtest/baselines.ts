@@ -16,12 +16,15 @@ export type RankerInput = {
   /** The catalogue's vectors by IMDb id, the candidates' among them */
   vectors: ReadonlyMap<string, Float32Array>;
   links: (typeof titleRelated.$inferSelect)[];
-  titles: Pick<typeof titles.$inferSelect, 'imdbId' | 'type' | 'name'>[];
+  titles: Pick<typeof titles.$inferSelect, 'imdbId' | 'type' | 'name' | 'releaseDate' | 'homeReleaseDate'>[];
   today: Date;
 };
 
-/** Orders candidates of the pool, best first. It may leave some out. A ranker not built yet has no `rank`. */
-export type Ranker = { name: string; rank?: (input: RankerInput) => string[] };
+/**
+ * Orders candidates of the pool, best first. It may leave some out. A ranker not built yet has no `rank`. An engine
+ * ranker sees only the candidates that pass eligibility on the cutoff date; a baseline sees them all.
+ */
+export type Ranker = { name: string; engine?: boolean; rank?: (input: RankerInput) => string[] };
 
 // The sort is stable, so ties stay in the pool's order
 const highestFirst = (pool: ReadonlySet<string>, score: (titleId: string) => number) =>

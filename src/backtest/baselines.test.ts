@@ -3,7 +3,13 @@ import { buildProfile } from '../engine/profile.js';
 import { imdbVotes, imdbWeightedRating, tmdbRecommendations } from './baselines.js';
 import { day, inputs } from './test-history.js';
 
-const title = (imdbId: string, type: 'movie' | 'series' = 'movie') => ({ imdbId, type, name: imdbId });
+const title = (imdbId: string, type: 'movie' | 'series' = 'movie') => ({
+  imdbId,
+  type,
+  name: imdbId,
+  releaseDate: null,
+  homeReleaseDate: null,
+});
 const titles = [title('a'), title('b'), title('c'), title('d'), title('e', 'series'), title('f', 'series')];
 const rating = (averageRating: number, voteCount: number) => ({ averageRating, voteCount });
 // c and d tie on votes; e and f hold the same rating, on few and on many votes

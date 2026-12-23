@@ -496,6 +496,7 @@ The backtest is the engine's acceptance test and its tuning tool.
    - A title the viewer marked as seen before is never hidden and never ranked. Watched on or after that date, it keeps only its mark.
    - The pool is every title with a vector and an IMDb rating. A hidden title outside it counts as a miss, and a title a ranker leaves out has the pool size plus one for the median.
    - The TMDB baseline breaks ties by IMDb votes, not by TMDB popularity as in section 4.2: library titles have no popularity stored, so a hidden title would lose every tie.
+   - The engine ranks only the candidates that pass eligibility (6.1) on the cutoff date. The baselines rank the whole pool. Each viewer's header line counts the hidden titles each rule removes, a title counting for the first rule that does.
 3. Report **recall@100**: the share of hidden titles in the top 100. Also report the median rank.
 
 Three baselines are always reported beside the engine: IMDb popularity (votes), IMDb weighted rating, and TMDB recommendations of the visible history. The engine must beat the best baseline's recall@100 by at least 50% (relative) for each viewer. The absolute numbers are recorded in section 11 when first measured. Committed reports use `--anonymise`, which prints viewers as `viewer-1`, `viewer-2`.

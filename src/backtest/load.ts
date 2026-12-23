@@ -22,7 +22,15 @@ async function packedVectors(titleIds: string[]): Promise<Data['vectors']> {
 /** Everything the backtest reads from the database. */
 export async function loadBacktestData(): Promise<Data> {
   const db = getDb();
-  const catalogue = await db.select({ imdbId: titles.imdbId, type: titles.type, name: titles.name }).from(titles);
+  const catalogue = await db
+    .select({
+      imdbId: titles.imdbId,
+      type: titles.type,
+      name: titles.name,
+      releaseDate: titles.releaseDate,
+      homeReleaseDate: titles.homeReleaseDate,
+    })
+    .from(titles);
   // IMDb's table holds its whole dataset, so only the catalogue's rows are read
   const ratings = await db
     .select({ titleId: imdbRatings.imdbId, averageRating: imdbRatings.averageRating, voteCount: imdbRatings.voteCount })

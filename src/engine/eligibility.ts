@@ -51,10 +51,10 @@ const rules = {
 
 export type RuleName = keyof typeof rules;
 
-const names = Object.keys(rules) as RuleName[];
+export const ruleNames = Object.keys(rules) as RuleName[];
 
 /** Whether the candidate may be recommended on the date, and if not, the first rule that removes it. */
 export function eligible(candidate: Candidate, context: Context, date: Date) {
-  const rule = names.find((name) => rules[name](candidate, context, date));
+  const rule = ruleNames.find((name) => rules[name](candidate, context, date));
   return { eligible: rule === undefined, rule };
 }

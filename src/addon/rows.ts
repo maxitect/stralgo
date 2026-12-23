@@ -1,9 +1,7 @@
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
 import { titleType } from '../db/schema/index.js';
-
-/** A split row's id for one title type (SPEC §2.3). */
-export const splitRowId = (id: string, type: (typeof titleType.enumValues)[number]) => `${id}-${type}`;
+import { splitRowId } from '../engine/rows.js';
 
 // Films first. Both share one name, because Stremio adds the type to the name it shows
 const split = (id: string, name: string, applies: boolean) =>

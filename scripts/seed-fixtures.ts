@@ -1,4 +1,4 @@
-// Loads the synthetic Stremio library into `titles` and `library_snapshots`, with synthetic related titles for
+// Loads the synthetic Stremio library into `titles` and `library_snapshots`, with synthetic related titles, rated, for
 // `rebuild` to rank and episodes for its series, and gives every title a synthetic vector. Running it again changes nothing.
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
@@ -6,6 +6,7 @@ import { closeDb, getDb } from '../src/db/index.js';
 import {
   currentModel,
   embeddingModels,
+  imdbRatings,
   libraryItems,
   librarySnapshots,
   seriesEpisodes,
@@ -33,11 +34,20 @@ const episodes = Object.entries(
   z.record(z.string(), z.array(seasonSchema)).parse(JSON.parse(readFileSync(seasonsFile, 'utf8'))),
 ).flatMap(([titleId, seasons]) => toEpisodeRows(titleId, seasons));
 const seeds = rows.filter((row) => isWatched({ ...row, videoId: row.videoId ?? null }));
-const related = Array.from({ length: 45 }, (_, index) => ({
+// Enough of each type to leave the viewers' rows something once the shared rows have taken theirs
+const SUGGESTIONS = 300;
+const related = Array.from({ length: SUGGESTIONS }, (_, index) => ({
   imdbId: `tt99100${String(index + 1).padStart(2, '0')}`,
   name: `Synthetic Suggestion ${index + 1}`,
   type: index % 2 ? ('series' as const) : ('movie' as const),
-  popularity: 45 - index,
+  popularity: SUGGESTIONS - index,
+  releaseDate: `${2020 + (index % 6)}-01-01`,
+}));
+// Above the vote and quality floors, so that `rebuild` can place every one
+const ratings = related.map(({ imdbId }, index) => ({
+  imdbId,
+  averageRating: 7 + (index % 20) / 10,
+  voteCount: 5000 + 100 * index,
 }));
 // Each related title gets one to three seeds, so both the count and the popularity order show
 const links = related.flatMap(({ imdbId }, index) =>
@@ -74,6 +84,7 @@ await getDb().transaction(async (tx) => {
   const unstored = rows.filter((row) => !stored.has(row.titleId));
   if (unstored.length) await tx.insert(librarySnapshots).values(unstored);
   await tx.insert(titles).values(related).onConflictDoNothing();
+  await tx.insert(imdbRatings).values(ratings).onConflictDoNothing();
   await tx
     .insert(titleSources)
     .values(links.map((link) => ({ titleId: link.titleId, source: 'tmdb_related' as const })))

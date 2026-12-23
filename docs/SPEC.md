@@ -441,7 +441,7 @@ Every placed title carries one short reason, shown in the meta preview `descript
 
 - a curator pick uses the curator's sentence;
 - a watchlist title says "On your watchlist";
-- a title that would not be in its row without its `people` part (its score less that part is below that of the best eligible title the row had no room for, before diversity re-ranks) names its strongest person: "With _{name}_" for cast, "Directed by _{name}_" or "Created by _{name}_" otherwise. In a shared row the person is that of the viewer with the largest `people` part, ties in configuration order. The curator and watchlist reasons come first;
+- a title that would not be in its row without its `people` part (its score reaches that of the best eligible title the row had no room for before the diversity re-rank, and its score less that part does not) names its strongest person. A title the re-rank brings up from below that line names no one, and nor does one in _Because You Watched_. The reason reads "With _{name}_" for cast, "Directed by _{name}_" or "Created by _{name}_" otherwise. In a shared row the person is that of the viewer with the largest `people` part, ties in configuration order. The curator and watchlist reasons come first;
 - a title in _Because You Watched_ says "Because you watched _{X}_";
 - otherwise "Because you liked _{A}_, _{B}_ and _{C}_": the exemplars with the largest share of `like`, at most `reason_exemplars = 3`. In the shared rows the viewers' exemplars are taken in turn, in configuration order, without repeats, so that every viewer is represented.
 

@@ -199,6 +199,7 @@ describe('the person a reason names', () => {
     id: n,
     slug,
     taste: new Map(tastes),
+    clusters: [],
     people: viewerPeople(
       peopleAffinity(
         profile([]),
@@ -214,8 +215,11 @@ describe('the person a reason names', () => {
         viewers,
         candidates: pool.map(candidate),
         library: new Map(),
+        titles: [],
+        vectors: new Map(),
         dismissals: [],
         seenElsewhere: [],
+        opinions: [],
         curatorPicks: new Set(),
         poolMeans: { movie: 6.3 },
         ...over,
@@ -249,6 +253,40 @@ describe('the person a reason names', () => {
     const alex = [viewer(1, 'alex', [made(OUT, DIRECTOR)], [DIRECTOR])];
     expect(itemIn(rows(alex, { curatorPicks: new Set([OUT]) }), OUT)).not.toHaveProperty('person');
     expect(itemIn(rows(alex, { library: new Map([[OUT, 'watchlist' as const]]) }), OUT)).not.toHaveProperty('person');
+  });
+
+  // Fifth billing adds six places' worth of score
+  const fifth = (titleId: string) => filled(titleId, LEAD);
+
+  it('names no one for a title the re-rank brings up from below the cut', () => {
+    const low = id(99);
+    // Every other title is alike, so the re-rank lifts the one that is not
+    const vectors = new Map(pool.map((titleId) => [titleId, [1, 0]])).set(low, [0, 1]);
+    const found = rows([viewer(1, 'alex', fifth(low), [LEAD])], {
+      candidates: [...pool, low].map(candidate),
+      vectors,
+    });
+    expect(itemIn(found, low)!.breakdown.people).toBeGreaterThan(0);
+    expect(itemIn(found, low)).not.toHaveProperty('person');
+  });
+
+  it('carries no person into the next row for a title the re-rank dropped', () => {
+    // The eight below the cut are like nothing, so the re-rank leaves out the last of the alike ones
+    const alike = pool.length - 9;
+    const vectors = new Map(
+      pool.map((titleId, index) => {
+        const axis = index >= alike && titleId !== OUT ? index - alike + 1 : 0;
+        return [titleId, Array.from({ length: 9 }, (_, at) => (at === axis ? 1 : 0))] as const;
+      }),
+    );
+    const named = () => viewer(1, 'alex', fifth(OUT), [LEAD]);
+    expect(itemIn(rows([named()]), OUT)?.person).toEqual({ personId: LEAD, role: 'cast' });
+
+    const both = [named(), { ...named(), id: 2, slug: 'sam' }];
+    const found = rows(both, { vectors });
+    const rowOf = found.find((row) => row.items.some((item) => item.titleId === OUT))!;
+    expect(rowOf.rowId).toBe('for-alex-movie');
+    expect(itemIn(found, OUT)).not.toHaveProperty('person');
   });
 
   it('takes the person of the viewer with the largest people part in a shared row', () => {

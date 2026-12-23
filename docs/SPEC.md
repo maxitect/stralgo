@@ -375,13 +375,15 @@ score(v, c) = w_taste × taste + w_quality × quality + w_fresh × freshness
 
 Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_intent = 0.10`, `w_curator = 0.05`. `decay` is defined in 6.6.
 
+The score breakdown holds what each term adds, so its entries sum to the score and `decay` is zero or below.
+
 ### 6.5 Shared score
 
 ```
 score_us(c) = min over viewers v of score(v, c) + shared_bonus × mean over viewers v of score(v, c)
 ```
 
-with `shared_bonus = 0.15`. The minimum keeps a title one viewer would dislike out of the top rows; the bonus breaks ties toward titles everyone likes a lot.
+with `shared_bonus = 0.15`. The minimum keeps a title one viewer would dislike out of the top rows; the bonus breaks ties toward titles everyone likes a lot. A shared title's breakdown is that of the lowest viewer plus `shared_bonus` times the mean, component by component.
 
 ### 6.6 Staying fresh
 
@@ -689,7 +691,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 }
 ```
 
-- Only `viewers` and `region` are required. An unknown field is an error. A viewer slug holds lowercase letters, digits and hyphens. The defaults are:
+- Only `viewers` and `region` are required. An unknown field is an error. A viewer slug holds lowercase letters, digits and hyphens, and is not `us`, which the shared rows' ids use. The defaults are:
 
 | Field | Default |
 |---|---|

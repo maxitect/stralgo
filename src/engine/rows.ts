@@ -169,11 +169,11 @@ function because(input: RowsInput & Pick<Context, 'cooling'>, placed: ReadonlySe
   return { rowId, items };
 }
 
-/** The item's one reason (SPEC §6.9). `names` holds the name of every title an exemplar can name. */
+/** The item's one reason (SPEC §6.9). An exemplar that `names` does not hold is left out. */
 export function reason(rowId: string, { breakdown, exemplars }: RowItem, names: ReadonlyMap<string, string>): string {
-  const liked = exemplars.slice(0, params.reason_exemplars).map(({ titleId }) => names.get(titleId)!);
+  const liked = exemplars.flatMap(({ titleId }) => names.get(titleId) ?? []).slice(0, params.reason_exemplars);
   // The row is about one title, so its reason names it even for a watchlist title
-  if (rowId === 'because') return `Because you watched ${liked[0]}`;
+  if (rowId === 'because' && liked.length) return `Because you watched ${liked[0]}`;
   if (breakdown.intent > 0) return 'On your watchlist';
   if (!liked.length) return 'Highly rated on IMDb';
   const last = liked.pop()!;

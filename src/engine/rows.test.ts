@@ -322,6 +322,12 @@ describe('reason', () => {
     expect(reason('for-alex-movie', item(liked), names)).toBe(expected);
   });
 
+  it('leaves out a title it has no name for', () => {
+    expect(reason('for-alex-movie', item([8, 2]), names)).toBe('Because you liked Title 2');
+    expect(reason('for-alex-movie', item([8]), names)).toBe('Highly rated on IMDb');
+    expect(reason('because', item([8]), names)).toBe('Highly rated on IMDb');
+  });
+
   it('names a title of each viewer in a shared row', () => {
     const rows = assembleRows(
       input({

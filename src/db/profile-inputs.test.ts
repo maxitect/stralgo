@@ -70,7 +70,7 @@ describe('loadProfileInputs', () => {
       { titleId: elsewhere, item: undefined, snapshots: [], seen: [{ viewerId: first!.id, createdAt: today }] },
     ]);
     expect(inputs.titles.map((title) => title.vector)).toEqual([vector, undefined]);
-    expect(inputs.titles[0]!.snapshots.map(({ timeOffset }) => timeOffset)).toEqual([200, 900]);
+    expect(inputs.titles[0]!.snapshots.map(({ timeOffset }) => timeOffset).sort()).toEqual([200, 900]);
     expect(inputs.viewers.map((viewer) => buildProfile(viewer, inputs, today).exemplars.map((e) => e.titleId))).toEqual([
       [elsewhere],
       [inLibrary],

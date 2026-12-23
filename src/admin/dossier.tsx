@@ -6,7 +6,11 @@ import { addDossierVersion, dossierSubjects, readDossiers } from '../db/dossiers
 import { activeViewers } from '../db/labels.js';
 import { params } from '../engine/params.js';
 
-const oneLine = z.string().transform((text) => text.replace(/\s+/g, ' ').trim());
+const note = z
+  .string()
+  .default('')
+  .transform((text) => text.replace(/\s+/g, ' ').trim())
+  .pipe(z.string().max(params.dossier_note_max_chars));
 
 const editSchema = z.object({
   // Empty for the shared dossier
@@ -15,7 +19,7 @@ const editSchema = z.object({
   base: z.coerce.number().int().positive(),
   // A textarea sends CRLF, and counts it as one character
   body: z.string().transform((text) => text.replace(/\r\n?/g, '\n').trim()),
-  note: oneLine.pipe(z.string().max(params.dossier_note_max_chars)),
+  note,
 });
 
 const style = `

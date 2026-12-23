@@ -94,6 +94,15 @@ describe('POST /admin/dossier', () => {
     expect(html).toContain('· Hard noes');
   });
 
+  it('takes an edit with no note', async () => {
+    const page = await household([alex]);
+    const body = new URLSearchParams({ viewer: 'alex', base: '1', body: 'Changed' });
+    const response = await page.app.request(`/${token}/admin/dossier`, { method: 'POST', body });
+
+    expect(response.status).toBe(303);
+    expect((await readDossiers())[0]).toMatchObject({ version: 2, note: '' });
+  });
+
   it('escapes a note', async () => {
     const page = await household([alex]);
     await page.post({ body: 'Changed', note: '"><script>' });

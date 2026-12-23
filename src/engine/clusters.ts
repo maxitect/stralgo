@@ -16,7 +16,7 @@ function seeded(seed: number) {
 const squaredDistance = (a: readonly number[], b: readonly number[]) =>
   a.reduce((sum, value, i) => sum + (value - b[i]!) ** 2, 0);
 
-const unit = (vector: readonly number[]) => {
+export const unit = (vector: readonly number[]) => {
   const length = Math.hypot(...vector) || 1;
   return vector.map((value) => value / length);
 };
@@ -24,7 +24,7 @@ const unit = (vector: readonly number[]) => {
 const mean = (vectors: readonly (readonly number[])[]) =>
   vectors[0]!.map((_, i) => vectors.reduce((sum, vector) => sum + vector[i]!, 0) / vectors.length);
 
-const nearest = (vector: readonly number[], centroids: readonly (readonly number[])[]) =>
+export const nearest = (vector: readonly number[], centroids: readonly (readonly number[])[]) =>
   centroids.reduce(
     (best, centroid, i) => (squaredDistance(vector, centroid) < squaredDistance(vector, centroids[best]!) ? i : best),
     0,

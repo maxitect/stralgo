@@ -12,6 +12,12 @@ export const params = {
   shared_bonus: 0.15,
   // SPEC §6.6
   watchlist_cap: 2,
+  // SPEC §6.7
+  mmr_lambda: 0.7,
+  mmr_window: 200,
+  cap_top_n: 10,
+  cluster_cap: 3,
+  type_floor: 3,
   // SPEC §6.1
   film_home_window_days: 120,
   quality_floor: 6,

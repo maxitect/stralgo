@@ -48,7 +48,7 @@ cd stralgo
 cp config.example.json config.json
 ```
 
-Edit it: one entry in `viewers` for each person who watches, your two-letter `region`, and your IANA `timezone`. Everything except `viewers` and `region` is optional, and an unknown field stops the start with a message naming it. `docs/SPEC.md` section 10.8 lists every field and its default.
+Edit it: one entry in `viewers` for each person who watches, your two-letter `region`, and your IANA `timezone`. Everything except `viewers` and `region` is optional, and an unknown field stops the start with a message naming it. `docs/SPEC.md` section 10.8 lists every field and its default. The example has the AI curator on (`curator.enabled`). It is not finished, so the setting does nothing yet; set it to `false` if you do not want the curator once it is.
 
 The containers read the file as an unprivileged user, so it must stay readable by everyone (mode 644). It holds no secret.
 
@@ -181,7 +181,7 @@ docker compose -f deploy/compose.yaml run --rm --no-deps --user root -v "$PWD/ex
 docker compose -f deploy/compose.yaml run --rm --no-deps --user root -v "$PWD/exports:/app/.private/labels" scheduler job opinions:export
 ```
 
-The files are personal data: git ignores `exports/`, but delete them when you are done. To load one into another instance, copy it into `exports/` there and name it:
+With one viewer there are no labels, and the first export says so. The files are personal data: git ignores `exports/`, but delete them when you are done. On Linux they belong to root, so reading, copying or deleting them needs `sudo`. To load one into another instance, copy it into `exports/` there and name it:
 
 ```sh
 docker compose -f deploy/compose.yaml run --rm --no-deps --user root -v "$PWD/exports:/app/.private/labels" scheduler job labels:import .private/labels/<file>.csv

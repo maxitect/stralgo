@@ -73,7 +73,8 @@ The skill gives each ticket a worktree and a port (`5000 + <numeric id>`). It st
 | Item | Value |
 |---|---|
 | Database | Each ticket creates its own: `stralgo_<id>`, e.g. `stralgo_t019`, with `createdb` against the shared container. Never use another ticket's database. Drop it when the ticket is done |
-| `DATABASE_URL` | `postgres://stralgo:stralgo@localhost:5432/stralgo_<id>`, set in the worktree's `.env` |
+| `DATABASE_URL` | `postgres://stralgo:stralgo@localhost:<port>/stralgo_<id>`, set in the worktree's `.env`. `<port>` is `POSTGRES_PORT` in the main checkout's `.env` |
+| Test database | `stralgo_<id>_test`. The test harness creates, migrates and empties it, and never writes to `stralgo_<id>`. Drop it with the ticket's database |
 | `ADDON_TOKEN` | Any 64 hex characters, generated per worktree. Never the production token |
 | `config.json` | A copy of `config.example.json` (viewers Alex and Sam). Tickets that need the single-viewer case use a second file with Alex alone, through `CONFIG_PATH` |
 

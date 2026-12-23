@@ -1,3 +1,4 @@
+import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { recencyWeight } from './engagement.js';
 import { params } from './params.js';
@@ -320,6 +321,27 @@ describe('opinions', () => {
       expect(held(played({ ...watched, lastWatched: daysAgo(80) }))).toEqual(stands);
       expect(held(played({}))).toEqual(stands);
       expect(held(played({ removed: true }))).toEqual(stands);
+    });
+
+    it('counts episodes only marked as watched, also once removed, but not an empty bitfield', () => {
+      const series = droppedEarly(1);
+      const bits = (byte: number) => `${id(1)}:1:10:10:${deflateSync(Buffer.from([byte, 0])).toString('base64')}`;
+      const marked = (byte: number, removed: boolean) =>
+        played({ stremioType: 'series', watched: bits(byte), removed }, { episodes: series.episodes });
+      for (const removed of [false, true]) {
+        expect(profile(two([marked(0b111, removed)])).exemplars).toEqual([
+          { titleId: id(1), kind: 'in_progress', weight: params.series_in_progress_engagement * recencyWeight(1, 20) },
+        ]);
+        expect(held(marked(0, removed))).toEqual(stands);
+      }
+    });
+
+    it('leaves a mark to replace a lower library value', () => {
+      const seen = [{ viewerId: alex.id, createdAt: daysAgo(10) }];
+      const marked = { titleId: id(1), kind: 'seen_elsewhere', weight: params.seen_elsewhere_engagement * recencyWeight(1, 10) };
+      expect(profile(two([played(abandoned, { seen })])).exemplars).toEqual([marked]);
+      expect(profile(two([played(watched, { seen })])).exemplars.map((one) => one.kind)).toEqual(['watched']);
+      expect(held(played({}, { seen }))).toEqual(stands);
     });
 
     it('counts the play for a viewer in a confirmed audience only', () => {

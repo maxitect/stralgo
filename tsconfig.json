@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "scripts", "drizzle.config.ts", "vitest.config.ts"]
+  "include": ["src", "scripts", "curator", "drizzle.config.ts", "vitest.config.ts"]
 }

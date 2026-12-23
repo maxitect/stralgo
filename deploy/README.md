@@ -4,7 +4,7 @@ One Docker Compose project: `app` (the addon), `scheduler` (the daily jobs) and 
 
 ## Requirements
 
-- A machine that stays on, with `git`, Docker Engine 25 or later and the Compose plugin 2.24 or later. About 5 GB of free disk and 2 GB of free memory.
+- A machine that stays on, with `git`, `curl`, `openssl`, Docker Engine 25 or later and the Compose plugin 2.24 or later. About 5 GB of free disk and 2 GB of free memory.
 - A hostname with HTTPS in front of the machine, because Stremio clients require it.
 - A TMDB API key: create a free account at themoviedb.org, then Settings > API. Take the API key, not the read access token.
 - The auth key of your Stremio account. Sign in at web.stremio.com, open the browser console and run `JSON.parse(localStorage.getItem('profile')).auth.key`. It gives full access to the account: keep it as you would a password.

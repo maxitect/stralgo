@@ -114,6 +114,9 @@ function progress(item: Item, episodes: readonly Episode[], date: Date) {
   };
 }
 
+/** Whether anything in the item was played by the date, an episode only marked as watched included. */
+export const wasPlayed = (item: Item, episodes: readonly Episode[], date: Date) => progress(item, episodes, date).played;
+
 function driftedValue(depth: number) {
   const { drifted_min_depth: low, drifted_max_depth: high } = params;
   const { drifted_min_engagement: min, drifted_max_engagement: max } = params;

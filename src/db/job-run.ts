@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import { errorMessage } from '../error-message.js';
 import { getDb } from './index.js';
 import { jobRuns } from './schema/index.js';
@@ -28,4 +28,16 @@ export async function withJobRun(name: string, fn: () => Promise<Partial<JobCoun
     throw error;
   }
   await finish({ ...counts, outcome: 'succeeded' });
+}
+
+/**
+ * Whether a chain of jobs needs no run for the time `since`: every job has succeeded from then on, or one has failed.
+ * A row left `running` by a killed process does not count.
+ */
+export async function chainRanSince(jobNames: readonly string[], since: Date): Promise<boolean> {
+  const runs = await getDb()
+    .select({ jobName: jobRuns.jobName, outcome: jobRuns.outcome })
+    .from(jobRuns)
+    .where(and(inArray(jobRuns.jobName, [...jobNames]), gte(jobRuns.startedAt, since), ne(jobRuns.outcome, 'running')));
+  return runs.some((run) => run.outcome === 'failed') || jobNames.every((name) => runs.some((run) => run.jobName === name));
 }

@@ -1,10 +1,11 @@
 import { eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadConfig } from '../config.js';
+import { dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { getDb } from '../db/index.js';
 import { latestSucceededRun } from '../db/latest-run.js';
 import { loadProfileInputs } from '../db/profile-inputs.js';
-import { recommendationItems, titles } from '../db/schema/index.js';
+import { recommendationItems, type tasteDossiers, titles } from '../db/schema/index.js';
 import { engagement, hasPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
@@ -19,7 +20,7 @@ export type BriefInput = {
   /** Every title any list below names. */
   titles: readonly Title[];
   /** The current dossier of each subject. The shared one has no viewer. */
-  dossiers: readonly { viewerId: number | null; body: string }[];
+  dossiers: readonly Pick<typeof tasteDossiers.$inferSelect, 'viewerId' | 'body'>[];
   /** The items of the latest successful recommendation run. */
   run: readonly Pick<typeof recommendationItems.$inferSelect, 'rowId' | 'rank' | 'titleId'>[];
   picks: readonly Dated[];
@@ -57,14 +58,12 @@ export function composeBrief(input: BriefInput, today: Date) {
     `Audiences: ${[...viewers.map(({ slug }) => slug), ...(shared ? ['us'] : [])].join(', ')}`,
   ].join('\n');
 
-  const dossier = (viewerId: number | null) => input.dossiers.find((one) => one.viewerId === viewerId)?.body.trim();
-  const dossiers = viewers.map(({ id, slug }) => {
-    const body = dossier(id);
-    if (!body) throw new Error(`No taste dossier for ${slug}`);
-    return { subject: slug, body };
+  // A viewer must have a dossier, the household need not
+  const dossiers = dossierSubjects([...viewers]).flatMap(({ viewerId, slug }) => {
+    const body = input.dossiers.find((one) => one.viewerId === viewerId)?.body.trim();
+    if (!body && viewerId !== null) throw new Error(`No taste dossier for ${slug}`);
+    return body ? [{ subject: viewerId === null ? 'us' : slug, body }] : [];
   });
-  const sharedBody = shared ? dossier(null) : undefined;
-  if (sharedBody) dossiers.push({ subject: 'us', body: sharedBody });
 
   const audienceOf = ({ audience }: ProfileInputs['titles'][number]) => {
     if (!shared) return viewers[0]!.slug;
@@ -154,8 +153,9 @@ async function loadBriefInput(): Promise<BriefInput> {
   const run = latest
     ? await db.select().from(recommendationItems).where(eq(recommendationItems.runId, latest.id))
     : [];
-  // T032 supplies the dossiers, T034 the picks and T037 the dismissals
-  const dossiers: BriefInput['dossiers'] = [];
+  // Newest first within a subject
+  const versions = Map.groupBy(await readDossiers(), ({ viewerId }) => viewerId);
+  // T034 supplies the picks and T037 the dismissals
   const picks: Dated[] = [];
   const dismissals: Dated[] = [];
 
@@ -167,7 +167,7 @@ async function loadBriefInput(): Promise<BriefInput> {
       .select({ imdbId: titles.imdbId, name: titles.name, type: titles.type, releaseDate: titles.releaseDate })
       .from(titles)
       .where(inArray(titles.imdbId, titleIds)),
-    dossiers,
+    dossiers: [...versions.values()].map((all) => all[0]!),
     run,
     picks,
     dismissals,

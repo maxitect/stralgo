@@ -196,6 +196,7 @@ Each library title has an **audience**: a non-empty set of viewers. With two vie
 - **Bootstrap.** A one-off labelling pass covers the existing library. The system pre-fills a guess for each title; the household corrects it on an admin page.
 - **Ongoing.** When the sync finds a new title, the attribution engine (section 5.4) assigns an audience with a confidence. At or above `attribution_confidence = 0.75` the label is applied automatically. Below it, the title joins a queue on the admin page and is answered with one tap. Until answered, it counts for every viewer at half weight.
 - A manual label always overrides an automatic one, and is never overwritten by the engine.
+- A title whose whole audience is deactivated counts as unlabelled. If the label was manual, only a new manual one replaces it, and it returns if its viewer does.
 - Labels can be exported and imported (`labels:export`, `labels:import`), so a household can back them up, and a developer can run the backtest locally against production labels.
 
 ### 4.6 Embeddings
@@ -419,7 +420,7 @@ GET /health                      no token; returns status, the latest run's age 
 - `token` is 32 random bytes, hex-encoded, from the environment. A wrong or missing token returns 404 with an empty body.
 - Responses carry `Cache-Control: max-age=900, stale-while-revalidate=3600, stale-if-error=86400` and `Access-Control-Allow-Origin: *` (the Stremio web client needs it).
 - Admin and `/health` responses carry `Cache-Control: no-store`. `/health` carries no title, viewer or error text.
-- When the database is down, or gives no answer within 10 seconds, the catalog and `/health` return 500 with an empty body and `Cache-Control: no-store`. A monitor reads any status but 200 as down. A 200 says the app and database answer, not that the jobs succeed: read `jobs` and `latestRunAgeSeconds` for that.
+- When the database is down, or gives no answer within 10 seconds, the catalog, the admin pages and `/health` return 500 with an empty body and `Cache-Control: no-store`. A monitor reads any status but 200 as down. A 200 says the app and database answer, not that the jobs succeed: read `jobs` and `latestRunAgeSeconds` for that.
 - The catalog route reads the latest successful recommendation run. If none exists it returns an empty list, never an error.
 
 ### 8.2 Manifest and metas

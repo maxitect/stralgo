@@ -51,7 +51,7 @@ T025 and T026 produced the components. This ticket combines them into the viewer
 - [ ] **AC2**: The shared score keeps its bound for two viewers and for three.
   - _Verify (unit):_ property test over two, three and four viewer scores: `scoreUs` never exceeds the lowest viewer's score plus the bonus term, and reordering the viewers leaves it unchanged. With two viewers, a fixture title scored 0.9 and 0.1 ranks below one scored 0.5 and 0.5. With three, a title scored 0.9, 0.9 and 0.1 ranks below one scored 0.5 for each.
 - [ ] **AC3**: Rows fill in board order and no title appears twice.
-  - _Verify (unit):_ `src/engine/rows.test.ts`, with Alex and Sam: a title that tops `score_us` and Alex's score appears in _For Us_ only, both in the row of its type, and the viewer rows come out in configuration order, films before series; property test over generated pools: the rows are disjoint, each has at most `row_size` titles, and each is in non-increasing score order.
+  - _Verify (unit):_ `src/engine/rows.test.ts`, with Alex and Sam: a title that tops `score_us` and Alex's score appears in the _For Us_ row of its type and nowhere else, and the viewer rows come out in configuration order, films before series; property test over generated pools: the rows are disjoint, each has at most `row_size` titles, and each is in non-increasing score order.
 - [ ] **AC4**: With one viewer there are no shared rows.
   - _Verify (unit):_ `assembleRows` with Alex alone returns a film row and a series row, keyed by Alex's slug, each ordered by viewer score; no shared row exists in the output (`SPEC §9.1`). The same properties as AC3 hold.
 - [ ] **AC5**: No ineligible title is ever placed.

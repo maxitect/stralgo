@@ -360,14 +360,16 @@ async function post(url: string, headers: Record<string, string>, body: unknown)
       signal: AbortSignal.timeout(120_000),
     });
     if (response.ok) return response.json();
-    if ((response.status === 429 || response.status >= 500) && attempt < HOSTED_ATTEMPTS) {
+    let message = await response.text();
+    // A daily cap does not clear by waiting a few seconds
+    const retry = (response.status === 429 && !message.includes('PerDay')) || response.status >= 500;
+    if (retry && attempt < HOSTED_ATTEMPTS) {
       await sleep(1000 * (Number(response.headers.get('retry-after')) || 25));
       continue;
     }
     // A provider may quote the key back
-    let message = await response.text();
     for (const value of Object.values(headers)) message = message.replaceAll(value.replace('Bearer ', ''), '<key>');
-    throw new Error(`${new URL(url).host} returned HTTP ${response.status}: ${message.slice(0, 300)}`);
+    throw new Error(`${new URL(url).host} returned HTTP ${response.status}: ${message.slice(0, 900)}`);
   }
 }
 

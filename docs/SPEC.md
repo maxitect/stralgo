@@ -317,7 +317,9 @@ taste(v, c)   = like(v, c) − anti_weight × max(0, dislike(v, c) − dislike_t
 
 with `anti_weight = 0.5` and `dislike_threshold` set at the 90th percentile of exemplar-to-anti-exemplar similarity, so that an anti-exemplar only counts when the candidate is unusually close to it.
 
-The nearest exemplar is kept with the score. It supplies the reason: "Because you watched _{title}_".
+The 5 nearest exemplars are kept with the score, in order of their share of `like`. They supply the reason (6.9).
+
+Five is a starting value, not a finding. The backtest compares it with more neighbours and with every exemplar (T025), and the best on hidden titles stands. A mean over a whole history risks landing between a viewer's tastes, on titles that match none of them.
 
 `taste` is rescaled to `[0, 1]` across the candidate pool by percentile rank, per viewer, so that viewers' scores are comparable.
 
@@ -377,7 +379,8 @@ Every placed title carries one short reason, shown in the meta preview `descript
 
 - a curator pick uses the curator's sentence;
 - a watchlist title says "On your watchlist";
-- otherwise "Because you watched _{nearest exemplar}_".
+- a title in _Because You Watched_ says "Because you watched _{X}_";
+- otherwise "Because you liked _{A}_, _{B}_ and _{C}_": the exemplars with the largest share of `like`, at most `reason_exemplars = 3`. In the shared rows the viewers' exemplars are taken in turn, in configuration order, without repeats, so that every viewer is represented.
 
 ---
 

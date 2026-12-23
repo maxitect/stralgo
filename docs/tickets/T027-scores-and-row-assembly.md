@@ -24,7 +24,7 @@ T025 and T026 produced the components. This ticket combines them into the viewer
 **In**
 
 - `src/engine/score.ts`: `score(viewer, candidate)` per `SPEC §6.4`, returning the total and a breakdown with one entry per component (`taste`, `quality`, `freshness`, `intent`, `curator`, `decay`). `scoreUs` per `SPEC §6.5`: the minimum over all viewers plus `shared_bonus` times the mean, for any number of viewers from two up.
-- `src/engine/rows.ts`: `assembleRows(input, date)` covering steps 1, 2 and 4 of `SPEC §6.8`. _For Us_ and every viewer give a film row and a series row, each filled from the candidates of its type. Each row is an ordered list of at most 40 titles, each with its breakdown and its nearest exemplar. The viewer pairs follow configuration order, films before series. With one viewer there are no shared rows and step 2 is skipped (`SPEC §4.5`).
+- `src/engine/rows.ts`: `assembleRows(input, date)` covering steps 1, 2 and 4 of `SPEC §6.8`. _For Us_ and every viewer give a film row and a series row, each filled from the candidates of its type. Each row is an ordered list of at most 40 titles, each with its breakdown and the exemplars behind its score (T025). The viewer pairs follow configuration order, films before series. With one viewer there are no shared rows and step 2 is skipped (`SPEC §4.5`).
 - The one-row-per-title rule of `SPEC §2.3`: rows fill in board order and skip titles already placed.
 - `watchlist_cap` from `SPEC §6.6`, applied as each row is filled.
 - `src/engine/params.ts`: `w_taste`, `w_quality`, `w_fresh`, `w_intent`, `w_curator`, `shared_bonus`, `watchlist_cap`, and a new `row_size = 40` (list it in `SPEC §6.8`).

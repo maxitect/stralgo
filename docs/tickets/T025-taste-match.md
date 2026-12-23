@@ -26,7 +26,8 @@ Taste carries more than half of the viewer score (`SPEC §6.4`). This ticket bui
 - `src/engine/score.ts`: `like`, `dislike` and `taste` per `SPEC §6.2`, taking a viewer profile (T022) and a candidate vector. Neighbour weights are the exemplar weights from the profile.
 - `dislikeThreshold(profile)`: the percentile of exemplar-to-anti-exemplar similarity named in `SPEC §6.2`.
 - `rescaleTaste`: percentile rank across the pool, per viewer, to `[0, 1]`.
-- The nearest exemplar returned with each score, for the reason in `SPEC §6.9`.
+- The exemplars behind each score (the `like_neighbours` nearest), returned in order of their share of `like`, for the reason in `SPEC §6.9`.
+- A comparison in the backtest of how much of the history feeds one score: `like_neighbours` at 5, 10 and 20, and every exemplar. Keep the value with the best recall@100, by the rule of T031's Notes (it helps at least one viewer and hurts none); on a tie keep 5. Write the figures and the choice in `SPEC §6.2`.
 - `src/engine/params.ts`: `anti_weight`, plus three new tunables for values the spec gives as numbers: `like_neighbours = 5`, `dislike_neighbours = 3`, `dislike_threshold_percentile = 0.9`. List them in `SPEC §6.2`.
 - The engine ranker registered in `src/backtest/run.ts`: ranks the pool by rescaled taste.
 - `SPEC §11` row D11: the engine's first result, beside the baselines from T024.
@@ -44,10 +45,12 @@ Taste carries more than half of the viewer score (`SPEC §6.4`). This ticket bui
 - Every function takes one viewer's profile. Rescaling is per viewer, so one viewer's values never depend on another viewer's profile or on how many viewers are configured.
 - The backtest needs the real-data database described in T024 Notes. The committed report uses `pnpm backtest --anonymise`.
 
+- Films and series inform each other: neighbours are never filtered by type. The embedded text holds the type (`SPEC §4.6`), which may pull neighbours towards the same type. Report, per viewer, the share of the top 100 whose nearest exemplar is of the other type.
+
 ## Acceptance criteria
 
-- [ ] **AC1**: A candidate close to a viewer's exemplars outscores a distant one, and the nearest exemplar is returned.
-  - _Verify (unit):_ `src/engine/score.test.ts`, fixture with two exemplar groups: the near candidate's `taste` exceeds the far candidate's, and its nearest exemplar is the expected fixture title.
+- [ ] **AC1**: A candidate close to a viewer's exemplars outscores a distant one, and the exemplars behind the score are returned in order.
+  - _Verify (unit):_ `src/engine/score.test.ts`, fixture with two exemplar groups: the near candidate's `taste` exceeds the far candidate's, and its first exemplar is the expected fixture title. A film candidate next to a series exemplar has that series among its exemplars.
 - [ ] **AC2**: An anti-exemplar counts only above the threshold.
   - _Verify (unit):_ a candidate whose `dislike` is at or below the threshold has `taste` equal to `like`; one above it is lower by `anti_weight` times the excess.
 - [ ] **AC3**: The taste properties hold for generated input.
@@ -58,5 +61,7 @@ Taste carries more than half of the viewer score (`SPEC §6.4`). This ticket bui
   - _Verify (code):_ `grep -rn "new Date(\|Date.now\|Math.random" src/engine --include=*.ts --exclude=*.test.ts` returns nothing; `pnpm lint` passes the engine import rule.
 - [ ] **AC6**: The backtest report is included and the engine row is filled for every viewer.
   - _Verify (backtest):_ `pnpm backtest` shows a recall@100 and median rank on the `engine` row for each configured viewer, and D11 records them. This is the first engine figure, so there is no earlier one to compare. If it is below the best baseline for any viewer, the report says so under Deviations and the orchestrator escalates before T027 starts.
-- [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
+- [ ] **AC7**: The number of neighbours is chosen on evidence.
+  - _Verify (backtest):_ the report shows recall@100 and median rank per `viewer-<n>` for 5, 10, 20 and every exemplar, and the share of the top 100 whose nearest exemplar is of the other type. `params.ts` and `SPEC §6.2` hold the chosen value.
+- [ ] **AC8**: Gates and the PLAN §5.3 definition of done pass.
   - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

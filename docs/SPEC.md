@@ -211,7 +211,7 @@ Each library title has an **audience**: a non-empty set of viewers. With two vie
 
 - **One viewer.** Every title's audience is that viewer. Nothing below applies: there is no labelling, no attribution and no shared row.
 - **Bootstrap.** A one-off labelling pass covers the existing library. The system pre-fills a guess for each title; the household corrects it on an admin page. The guess is the most common manual audience among the `guess_neighbours = 5` labelled titles most similar to it by cosine similarity of their vectors. A tie goes to the larger audience, then to configuration order. With no manual label, or no vector for the title, the guess is every viewer. It is worked out when the page loads and is never stored.
-- **Ongoing.** When the sync finds a new title, the attribution engine (section 5.4) assigns an audience with a confidence. At or above `attribution_confidence = 0.75` the label is applied automatically. Below it, the title joins a queue on the admin page and is answered with one tap. Until answered, it counts for every viewer at half weight.
+- **Ongoing.** When the sync finds a new title, the attribution engine (section 5.4) assigns an audience with a confidence. At or above `attribution_confidence = 0.75` the label is applied automatically. Below it, the title joins a queue on the admin page and is answered with one tap. Until answered, it counts for every viewer at half weight (`unconfirmed_audience_weight = 0.5`).
 - A manual label always overrides an automatic one, and is never overwritten by the engine.
 - A title whose whole audience is deactivated counts as unlabelled. If the label was manual, only a new manual one replaces it, and it returns if its viewer does.
 - Labels can be exported and imported (`labels:export`, `labels:import <file>`), so a household can back them up, and a developer can run the backtest locally against production labels. The file is a CSV of `imdb_id,viewer,seen_before`, one line per title per viewer of each manual audience, written under `.private/labels/`. An import replaces the audience and the watches outside Stremio of each title it names, writes nothing if any line is invalid, and skips, with a count, a title the database does not hold.
@@ -282,7 +282,7 @@ Season 0 (specials) counts towards neither `depth`, the aired episodes nor the s
 
 Series parameters: `series_stale_days = 21`, `committed_seasons = 3`, `dropped_early_season = 1`, `dropped_early_episode = 3`, `dropped_early_min_aired = 6`. Values: `series_rewatched_engagement`, `committed_engagement`, `completed_engagement`, `series_in_progress_engagement`, `dropped_early_engagement`, `drifted_min_engagement`, `drifted_max_engagement`.
 
-**Seen before.** Stremio knows only what was played in Stremio, so a partial rewatch of an old favourite looks like a drop. A viewer's mark that they saw a title elsewhere (section 8.3) gives it the kind `seen_elsewhere` with value `seen_elsewhere_engagement = 0.9` for that viewer, dated from the mark. It replaces any lower library value, negative ones included; a higher one stands.
+**Seen before.** Stremio knows only what was played in Stremio, so a partial rewatch of an old favourite looks like a drop. A viewer's mark that they saw a title elsewhere (section 8.3) gives it the kind `seen_elsewhere` with value `seen_elsewhere_engagement = 0.9` for that viewer, dated from the mark. It replaces any lower library value, negative ones included; a higher one stands, with its own kind and date, and so does an equal one. A marked title that was never in the library has the value too. A mark dated after `today`, as in the backtest, has age 0.
 
 ### 5.2 Recency weight
 
@@ -296,7 +296,9 @@ For viewer `v`, the profile is three sets built from titles whose audience inclu
 - **Anti-exemplars**: titles with negative engagement, with weight `|engagement| × recency`.
 - **Taste clusters**: k-means over exemplar vectors, with `k` from 3 to 8 chosen by silhouette score. Clusters are used for diversity; they are not used for scoring.
 
-A title joins the profile of every viewer in its audience.
+A title joins the profile of every viewer in its audience, at full weight. A title whose audience is still a guess, or that has none, joins every viewer's profile at `unconfirmed_audience_weight = 0.5` of its weight. A title a viewer marked as seen before is in that viewer's profile at full weight: the mark is their own answer. With one viewer, every title is theirs at full weight. A title with engagement 0 is in neither set.
+
+The clusters are over the unit vectors of the exemplars that have one, unweighted, and each carries its centroid and its titles. `k` runs from `cluster_k_min = 3` to `cluster_k_max = 8`, and below the number of vectors. Each `k` keeps the lowest-inertia of `cluster_restarts = 10` k-means++ runs of at most `cluster_max_iterations = 100` steps, from a generator seeded with `cluster_seed = 1`, so that equal inputs give equal clusters. Three vectors or fewer, or too few distinct ones, form one cluster.
 
 ### 5.4 Attribution engine
 

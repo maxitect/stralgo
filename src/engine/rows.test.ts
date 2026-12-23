@@ -87,6 +87,16 @@ function expectWellFormed(rows: Row[]) {
   }
 }
 
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+
+function expectAccountedFor(rows: Row[]) {
+  for (const { items } of rows) {
+    for (const { total, breakdown } of items) {
+      expect(Math.abs(sum(Object.values(breakdown)) - total)).toBeLessThan(1e-10);
+    }
+  }
+}
+
 function expectEligible(given: RowsInput, rows: Row[]) {
   const candidates = new Map(given.candidates.map((candidate) => [candidate.imdbId, candidate]));
   for (const { rowId, items } of rows) {
@@ -109,6 +119,7 @@ describe.each([[['alex']], [['alex', 'sam']], [['alex', 'sam', 'kim']]])('the ro
     expect(rows.map((row) => row.rowId)).toEqual(rowIds(...keys));
     expect(rows[0]!.items).toHaveLength(params.row_size);
     expectWellFormed(rows);
+    expectAccountedFor(rows);
     for (const { rowId, items } of rows) {
       const type = rowId.endsWith('-movie') ? 'movie' : 'series';
       const types = items.map((item) => given.candidates.find((c) => c.imdbId === item.titleId)!.type);
@@ -151,6 +162,16 @@ describe('assembleRows', () => {
     expect(rows.map((row) => row.rowId)).toEqual(['for-alex-movie', 'for-alex-series']);
     expect(ids(rows, 'for-alex-movie')).toEqual([id(2), id(1)]);
     expect(ids(rows, 'for-alex-series')).toEqual([id(3)]);
+  });
+
+  it.each([
+    ['one viewer dismisses leaves the shared row and theirs, not the others', 1, ['for-sam-movie']],
+    ['the viewers dismiss together leaves the shared row alone', null, ['for-alex-movie']],
+  ])('a title %s', (_, viewerId, expected) => {
+    // Without the dismissal it tops the shared row
+    const given = input({ candidates: [title(1)], dismissals: [{ titleId: id(1), viewerId }] });
+    const placed = assembleRows(given, today).filter((row) => row.items.length);
+    expect(placed.map((row) => row.rowId)).toEqual(expected);
   });
 
   it('breaks a tie by IMDb id', () => {

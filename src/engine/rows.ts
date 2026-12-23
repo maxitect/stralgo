@@ -24,6 +24,7 @@ export type RowItem = {
   titleId: Candidate['imdbId'];
   total: number;
   breakdown: Breakdown;
+  /** May be empty. In a shared row its order, not `share`, is the contract: the viewers' exemplars taken in turn. */
   exemplars: readonly Exemplar[];
 };
 

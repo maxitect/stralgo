@@ -24,6 +24,7 @@ The last step of the walking skeleton: the production addon installed on the Str
 **In**
 
 - Installing the production addon URL on the account with the Stremio MCP, and ordering it per decision D10.
+- A sign-out and sign-in on each client that was signed in during the install. Addon order alone does not move a row for a client that keeps its own saved row order: it adds new rows at the end.
 - A check on each device that the row is present.
 - The end-to-end loop of `SPEC §9.4` check 1, observed across one real day.
 - An "Installing the addon" section in `deploy/README.md`, written for any household: how to build the addon URL, how to install it, how to reinstall it after a token rotation, and the note that addon changes reach every device signed in to the account.
@@ -45,7 +46,7 @@ The last step of the walking skeleton: the production addon installed on the Str
 ## Human steps
 
 1. Approve the install and the new position.
-2. Confirm the row is visible on the TV, the phone and the desktop app, and say roughly where it sits.
+2. Sign out and back in on each client, then confirm the row is visible on the TV, the phone and the desktop app, and say roughly where it sits.
 3. Watch something from the row, or anything else, as normal. The next morning, confirm it has gone from the row.
 
 ## Acceptance criteria

@@ -1,0 +1,170 @@
+# Running stralgo
+
+One Docker Compose project: `app` (the addon), `scheduler` (the daily jobs) and `db` (PostgreSQL with pgvector). One instance serves one household.
+
+## Requirements
+
+- A machine that stays on, with `git`, Docker Engine 25 or later and the Compose plugin 2.24 or later. About 5 GB of free disk and 2 GB of free memory.
+- A hostname with HTTPS in front of the machine, because Stremio clients require it.
+- A TMDB API key: create a free account at themoviedb.org, then Settings > API. Take the API key, not the read access token.
+- The auth key of your Stremio account. Sign in at web.stremio.com, open the browser console and run `JSON.parse(localStorage.getItem('profile')).auth.key`. It gives full access to the account: keep it as you would a password.
+
+Run every command below from the repository root. If Docker needs root on your machine, prefix the `docker` commands with `sudo`.
+
+## Get the code
+
+```sh
+git clone https://github.com/maxitect/stralgo.git
+cd stralgo
+```
+
+## config.json
+
+```sh
+cp config.example.json config.json
+```
+
+Edit it: one entry in `viewers` for each person who watches, your two-letter `region`, and your IANA `timezone`. Everything except `viewers` and `region` is optional, and an unknown field stops the start with a message naming it. `docs/SPEC.md` section 10.8 lists every field and its default.
+
+The containers read the file as an unprivileged user, so it must stay readable by everyone (mode 644). It holds no secret.
+
+## .env
+
+```sh
+cp .env.example deploy/.env
+chmod 600 deploy/.env
+openssl rand -hex 32
+openssl rand -hex 24
+```
+
+Edit `deploy/.env`:
+
+| Name | Value |
+|---|---|
+| `ADDON_TOKEN` | The output of `openssl rand -hex 32`. It is the only thing that protects your instance |
+| `POSTGRES_PASSWORD` | The output of `openssl rand -hex 24`. Set it before the first start: the database keeps the password it was created with |
+| `STREMIO_AUTH_KEY` | Uncomment, and paste the auth key |
+| `TMDB_API_KEY` | Uncomment, and paste the TMDB key |
+
+`DATABASE_URL`, `PORT`, `CONFIG_PATH` and `POSTGRES_PORT` are for development: the compose file sets what the containers need.
+
+## First run
+
+```sh
+docker compose -f deploy/compose.yaml up -d
+curl -i http://127.0.0.1:8080/health
+```
+
+The first start builds the image and creates the database tables. `/health` answers `200`. The addon's manifest is at `/<token>/manifest.json`, where `<token>` is your `ADDON_TOKEN`:
+
+```sh
+curl -i http://127.0.0.1:8080/<token>/manifest.json
+```
+
+The scheduler runs every job that has never run as soon as it starts, so the first recommendations appear on their own. It takes a few minutes. Follow it with:
+
+```sh
+docker compose -f deploy/compose.yaml logs -f scheduler
+```
+
+If a job failed (a missing key, for example), fix the cause, restart with `up -d`, and run the jobs by hand in this order:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm scheduler job sync
+docker compose -f deploy/compose.yaml run --rm scheduler job enrich
+docker compose -f deploy/compose.yaml run --rm scheduler job expand
+docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
+```
+
+## HTTPS
+
+`app` listens on `127.0.0.1:8080` only. Put a reverse proxy or a tunnel in front of it. Do not put a login page in front of the addon: Stremio sends no credentials, so the token in the path is the protection.
+
+Whatever you use, keep its access log from recording request paths, or protect that log like the token itself.
+
+### Cloudflare Tunnel
+
+In the Cloudflare dashboard, create a tunnel (Zero Trust > Networks > Tunnels) and install `cloudflared` on the machine as the dashboard shows. Add a public hostname, `stralgo.example.com`, with the service `http://localhost:8080`.
+
+If `cloudflared` runs in a container, `localhost` is that container. Join `app` to its network with the override file (below) and use `http://app:8080`.
+
+### Caddy
+
+With Caddy installed on the machine, a DNS record for `stralgo.example.com` pointing at it and ports 80 and 443 open, this is the whole `Caddyfile`:
+
+```
+stralgo.example.com {
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+Then add `https://stralgo.example.com/<token>/manifest.json` in Stremio, under Addons.
+
+## Settings for your machine
+
+Anything that only your machine needs goes in `deploy/local/compose.override.yaml`, which git ignores: an existing Docker network, labels for your proxy, other memory limits, or removing the published port when your proxy reaches `app` over a Docker network. For example:
+
+```yaml
+services:
+  app:
+    # No published port: the proxy reaches the container over its network
+    ports: !reset []
+    networks: [proxy]
+  scheduler:
+    mem_limit: 1g
+
+networks:
+  proxy:
+    external: true
+```
+
+The networks listed here are added to the ones `app` already has. Once the file exists, name both files in every command:
+
+```sh
+docker compose -f deploy/compose.yaml -f deploy/local/compose.override.yaml up -d
+```
+
+`deploy/update.sh` adds it by itself.
+
+## Schedule
+
+Times are in the `timezone` of `config.json`.
+
+| Time, daily | Jobs |
+|---|---|
+| 05:30 | `sync`, then `enrich`, then `expand` |
+| 06:15 | `rebuild` |
+
+A failed job stops the jobs after it and is logged; the scheduler carries on. When the scheduler starts, it runs whatever was missed while it was stopped. A failed job is not repeated until its next time.
+
+To move a time, set it in `config.json` under the job that starts the chain, as `HH:MM`, then restart the scheduler:
+
+```json
+"schedule": { "sync": "03:00", "rebuild": "04:00" }
+```
+
+```sh
+docker compose -f deploy/compose.yaml restart scheduler
+```
+
+No cron job or timer is needed on the machine.
+
+## Updating
+
+```sh
+./deploy/update.sh
+```
+
+It pulls the code, builds the image, migrates the database, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If Docker needs root, keep `git` running as yourself:
+
+```sh
+DOCKER='sudo docker' ./deploy/update.sh
+```
+
+## Monitoring
+
+Point an HTTP monitor at `https://stralgo.example.com/health` with a timeout above 10 seconds. `200` means the app and the database answer. It does not report failed jobs in its status: each job's last outcome is in the `jobs` list of the body.
+
+## When the instance is down
+
+Its rows are missing from Stremio, and everything else in Stremio works. All state is in the database, in the `postgres-data` volume. `docker compose -f deploy/compose.yaml down` keeps it; adding `-v` deletes it.

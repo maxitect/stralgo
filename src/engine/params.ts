@@ -55,6 +55,13 @@ export const params = {
   fresh_zero_days: 1095,
   // SPEC §4.5: the labelled neighbours that vote on the labelling pass's guess
   guess_neighbours: 5,
+  // SPEC §5.4
+  attribution_neighbours: 5,
+  attribution_margin: 0.05,
+  attribution_confidence: 0.75,
+  attribution_level_midpoint: 0.8,
+  attribution_level_slope: 40,
+  attribution_gap_slope: 5,
   // SPEC §4.2: until the engagement engine, a series counts as watched past this episode
   rough_watched_season: 1,
   rough_watched_episode: 3,

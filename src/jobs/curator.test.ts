@@ -65,6 +65,15 @@ describe('the chain', () => {
     expect(run.ran).toEqual(['brief']);
   });
 
+  it.each(['TMDB_API_KEY', 'GEMINI_API_KEY'])('does not pay without %s, which the ingest needs', async (name) => {
+    for (const key of ['ANTHROPIC_API_KEY', 'TMDB_API_KEY', 'GEMINI_API_KEY']) vi.stubEnv(key, 'synthetic-key');
+    vi.stubEnv(name, undefined);
+    vi.stubEnv('ADDON_TOKEN', '0'.repeat(64));
+    const run = steps();
+    await expect(curator(run)).rejects.toThrow(`${name} not set`);
+    expect(run.ran).toEqual([]);
+  });
+
   it('refuses to start without a key, before any brief', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', undefined);
     vi.stubEnv('ADDON_TOKEN', '0'.repeat(64));

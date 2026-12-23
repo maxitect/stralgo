@@ -7,6 +7,7 @@ import { errorMessage } from '../error-message.js';
 import { extractJson } from '../sources/agent-output.js';
 import { claudeAgent, type CuratorAgent } from '../sources/anthropic.js';
 import { loadBrief } from './curator-brief.js';
+import { curatorIngest } from './curator-ingest.js';
 
 export type CuratorSteps = {
   brief: () => Promise<string>;
@@ -24,6 +25,20 @@ export async function briefStep(): Promise<string> {
     return { rowsRead };
   });
   return brief;
+}
+
+/** The ingest, recorded as a `curator-ingest` run. It throws when the run fails. */
+export async function ingestStep(json: string, clients?: Parameters<typeof curatorIngest>[1]): Promise<void> {
+  await withJobRun('curator-ingest', () => curatorIngest(json, clients));
+}
+
+/** The paid agent. The ingest's keys are checked first: without them the reply would be paid for and then lost. */
+function apiAgent(): CuratorAgent {
+  const env = loadEnv();
+  const agent = claudeAgent({ apiKey: env.ANTHROPIC_API_KEY });
+  const missing = (['TMDB_API_KEY', 'GEMINI_API_KEY'] as const).filter((name) => !env[name]);
+  if (missing.length) throw new Error(`${missing.join(' and ')} not set: the curator needs it to ingest the picks`);
+  return agent;
 }
 
 async function withTimeout(agent: CuratorAgent, brief: string, ms: number): Promise<string> {
@@ -84,7 +99,7 @@ async function withLock(run: (assertHeld: () => Promise<void>) => Promise<void>)
 /** Brief, agent, ingest, rebuild (SPEC §7.2). A failure at any step ends the run. */
 export async function curator(
   steps: CuratorSteps,
-  agent: CuratorAgent = claudeAgent({ apiKey: loadEnv().ANTHROPIC_API_KEY }),
+  agent: CuratorAgent = apiAgent(),
   timeoutMs = params.curator_timeout_minutes * 60_000,
 ): Promise<void> {
   await withLock(async (assertHeld) => {

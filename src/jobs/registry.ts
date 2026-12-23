@@ -1,7 +1,7 @@
 import { withJobRun } from '../db/job-run.js';
 import { migrateDb } from '../db/migrate.js';
 import { backup } from './backup.js';
-import { assertCuratorApi, briefStep, curator } from './curator.js';
+import { assertCuratorApi, briefStep, curator, ingestStep } from './curator.js';
 import { curatorBrief, parseBriefArgs } from './curator-brief.js';
 import { curatorIngestFromStdin } from './curator-ingest.js';
 import { dossierDraft } from './dossier-draft.js';
@@ -13,9 +13,6 @@ import { exportOpinions, importOpinions } from './opinions.js';
 import { ratings } from './ratings.js';
 import { rebuild } from './rebuild.js';
 import { sync } from './sync.js';
-
-// TODO(T035): wire the ingest to the curator-ingest job (T034) once it is merged
-const unwired = () => Promise.reject(new Error('The curator chain is not wired yet'));
 
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
@@ -43,7 +40,7 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   // Refused before `job_runs`: a run that never started must not count as the week's
   curator: async () => {
     assertCuratorApi();
-    await withJobRun('curator', () => curator({ brief: briefStep, ingest: unwired, rebuild: () => jobs.rebuild!([]) }));
+    await withJobRun('curator', () => curator({ brief: briefStep, ingest: ingestStep, rebuild: () => jobs.rebuild!([]) }));
   },
   enrich: async (args) => {
     const recheck = parseEnrichArgs(args);

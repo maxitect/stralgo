@@ -15,7 +15,7 @@ Read the brief before searching, and search for what fits these viewers, not for
 ## Rules for a pick
 
 - It is watchable at home on the date in the brief, in the region named in the brief: on a streaming service, or for sale or rent digitally. A film that is only in cinemas does not qualify. Check this by searching; do not rely on memory.
-- It is a real title. Give its exact title, at most 300 characters, and its first release year.
+- It is a real title. Give its exact title, on one line of at most 300 characters, and its first release year.
 - No list in the brief names it: not watched or dropped, not one of a viewer's strongest titles (which include the watchlist), not already in a row, not picked or dismissed lately.
 - `audience` is one of the audience values in the brief. Use the shared value `us`, where the brief offers it, only for a pick every viewer would enjoy. Give each audience some picks.
 - `reason` is one line: one sentence of at most 140 characters, in the language of the brief, written to the viewer ("You …"). Say what connects the title to their taste, and why it is worth watching now. No spoilers.

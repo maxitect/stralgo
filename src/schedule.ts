@@ -11,8 +11,9 @@ import { errorMessage } from './error-message.js';
 export const schedule: readonly { at: string; weekday?: 'SUN'; jobs: readonly string[] }[] = [
   { at: '05:30', jobs: ['sync', 'enrich', 'expand tmdb_related'] },
   { at: '06:15', jobs: ['rebuild'] },
-  // Last, so that its long first run does not hold up the first rows
+  // After the first rows, so that its long first run does not hold them up
   { at: '06:00', weekday: 'SUN', jobs: ['expand tmdb_discover tmdb_trending people'] },
+  { at: '07:00', weekday: 'SUN', jobs: ['backup'] },
 ];
 
 type Chain = (typeof schedule)[number];

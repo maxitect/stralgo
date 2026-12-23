@@ -654,7 +654,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | `schedule` | empty |
 
 - `curator.runtime` is `api` (the scheduler runs the curator through the Claude API) or `host` (an agent on the host runs it, and the host starts the chain). It has no effect while `curator.enabled` is false.
-- The optional `schedule` object overrides the job times of section 10.4. Its keys are the names of the jobs that start a chain (`sync`, `rebuild`, `expand`), and each value is a time of day as `HH:MM` in `timezone`; the `expand` chain stays on Sunday. A key that starts no chain stops the scheduler with a message naming it.
+- The optional `schedule` object overrides the job times of section 10.4. Its keys are the names of the jobs that start a chain (`sync`, `rebuild`, `expand`, `backup`), and each value is a time of day as `HH:MM` in `timezone`; the `expand` and `backup` chains stay on Sunday. A key that starts no chain stops the scheduler with a message naming it.
 - The file's path comes from the `CONFIG_PATH` environment variable, defaulting to `./config.json`.
 - Configuration holds nothing secret and nothing about taste. Secrets are in the environment; taste is in the database.
 - Scoring parameters are not configuration. They live in `src/engine/params.ts`, are tuned against the backtest, and ship as code.

@@ -200,7 +200,7 @@ Times are in the `timezone` of `config.json`.
 
 A failed job stops the jobs after it and is logged; the scheduler carries on. When the scheduler starts, it runs whatever was missed while it was stopped. A failed job is not repeated until its next time.
 
-To move a time, set it in `config.json` under the name of the job that starts the chain, as `HH:MM`, then restart the scheduler. `expand` moves the Sunday run, which stays on Sunday:
+To move a time, set it in `config.json` under the name of the job that starts the chain, as `HH:MM`, then restart the scheduler. `expand` and `backup` move the Sunday runs, which stay on Sunday:
 
 ```json
 "schedule": { "sync": "03:00", "rebuild": "04:00", "expand": "04:30" }

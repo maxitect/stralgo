@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCaps, fitsCaps, mmr } from './diversity.js';
+import { applyCaps, holdsCaps, mmr } from './diversity.js';
 import { params } from './params.js';
 
 const id = (i: number) => `t${String(i).padStart(3, '0')}`;
@@ -182,17 +182,18 @@ describe('the type floor alone', () => {
   });
 });
 
-describe('fitsCaps', () => {
-  const draw = titles(1, 0, 'movie', 99)[0]!;
+describe('holdsCaps', () => {
+  const row = [...titles(10, 0), ...titles(5, 1), ...titles(5, 2)];
 
-  it('refuses a title whose cluster is at the cap in the places it would join', () => {
-    expect(fitsCaps([...titles(2, 0), ...titles(7, 1)], draw, clusters)).toBe(true);
-    expect(fitsCaps([...titles(3, 0), ...titles(7, 1)], draw, clusters)).toBe(false);
-    expect(fitsCaps([...titles(9, 1), ...titles(3, 0)], draw, clusters)).toBe(true);
+  it('accepts a capped row, one that could not meet every cap included', () => {
+    expect(holdsCaps(row, clusters)).toBe(false);
+    expect(holdsCaps(applyCaps(row, clusters), clusters)).toBe(true);
+    expect(holdsCaps(titles(20, 0), clusters)).toBe(true);
   });
 
-  it('takes any title when there is no cluster to count', () => {
-    expect(fitsCaps(titles(9, 0), draw, [])).toBe(true);
-    expect(fitsCaps(titles(9, 0), {}, clusters)).toBe(true);
+  it('refuses a row with a title moved into the top past the cap', () => {
+    const capped = applyCaps(row, clusters);
+    const drawn = capped[params.cap_top_n]!;
+    expect(holdsCaps([drawn, ...capped.filter((title) => title !== drawn)], clusters)).toBe(false);
   });
 });

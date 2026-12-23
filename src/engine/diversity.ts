@@ -40,36 +40,21 @@ export function mmr<T extends Scored>(
   return selected;
 }
 
-const clusterOf = ({ vector }: Pick<Capped, 'vector'>, clusters: readonly Cluster[]) =>
-  vector && clusters.length
-    ? nearest(
-        unit(Array.from(vector)),
-        clusters.map(({ centroid }) => centroid),
-      )
-    : undefined;
-
-/** Whether `draw` can join the top of `row` without taking its taste cluster past the cap (SPEC §6.7). */
-export function fitsCaps(
-  row: readonly Pick<Capped, 'vector'>[],
-  draw: Pick<Capped, 'vector'>,
-  clusters: readonly Cluster[],
-): boolean {
-  const cluster = clusterOf(draw, clusters);
-  if (cluster === undefined) return true;
-  // The draw takes one of the capped places itself
-  const others = row.slice(0, params.cap_top_n - 1).filter((item) => clusterOf(item, clusters) === cluster);
-  return others.length < params.cluster_cap;
-}
-
 /**
  * `row` with its first `cap_top_n` positions brought within the caps of SPEC §6.7, as far as its titles allow.
  * The head and the rest each keep the order they came in.
  */
 export function applyCaps<T extends Capped>(row: readonly T[], clusters: readonly Cluster[]): T[] {
-  const clusterByItem = new Map(row.map((item) => [item, clusterOf(item, clusters)]));
+  const centroids = clusters.map(({ centroid }) => centroid);
+  const clusterOf = new Map(
+    row.map((item) => [
+      item,
+      item.vector && centroids.length ? nearest(unit(Array.from(item.vector)), centroids) : undefined,
+    ]),
+  );
   const head = new Set<T>();
   const counts = new Map<number, number>();
-  const underCap = (item: T) => (counts.get(clusterByItem.get(item)!) ?? 0) < params.cluster_cap;
+  const underCap = (item: T) => (counts.get(clusterOf.get(item)!) ?? 0) < params.cluster_cap;
   const fill = (limit: number, wanted: (item: T) => boolean) => {
     let room = Math.min(limit, params.cap_top_n - head.size);
     for (const item of row) {
@@ -77,7 +62,7 @@ export function applyCaps<T extends Capped>(row: readonly T[], clusters: readonl
       if (head.has(item) || !wanted(item)) continue;
       head.add(item);
       room--;
-      const cluster = clusterByItem.get(item);
+      const cluster = clusterOf.get(item);
       if (cluster !== undefined) counts.set(cluster, (counts.get(cluster) ?? 0) + 1);
     }
   };
@@ -95,6 +80,11 @@ export function applyCaps<T extends Capped>(row: readonly T[], clusters: readonl
   fill(params.cap_top_n, underCap);
   fill(params.cap_top_n, () => true);
   return [...row.filter((item) => head.has(item)), ...row.filter((item) => !head.has(item))];
+}
+
+/** Whether the top of `row` is as far within the caps as its titles allow (SPEC §6.7). */
+export function holdsCaps(row: readonly Capped[], clusters: readonly Cluster[]): boolean {
+  return applyCaps(row, clusters).every((item, index) => item === row[index]);
 }
 
 /**

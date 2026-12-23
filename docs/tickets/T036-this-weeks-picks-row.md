@@ -27,7 +27,7 @@ Stored picks (T034) reach the home board here: as the _This Week's Picks_ row of
 - Engine: the curator component (`SPEC §6.3`) and the two curator exemptions in eligibility (`SPEC §6.1`) work on real picks. T026 and T027 built against an empty pick list; any part missing there lands here.
 - Row assembly step 3 (`SPEC §6.8`): the row is filled from the current run, ordered by the score of each pick's audience (`score_us` for `us`, the viewer score for a viewer slug), after the median rule from T034 has removed off-taste picks. With one viewer every pick is that viewer's.
 - A placed pick carries the curator's sentence as its reason in any row (`SPEC §6.9`).
-- The manifest gains the catalog (or the two catalogs, per D9) for the row, in the position `SPEC §2.3` gives it: after _For Us_ when that row exists, first otherwise. Its name comes from configuration (`SPEC §10.8`).
+- The manifest gains one mixed catalog for the row (D9), in the position `SPEC §2.3` gives it: after the _For Us_ rows when they exist, first otherwise. Its name comes from configuration (`SPEC §10.8`).
 - `curator.enabled` false: no picks catalog in the manifest, no picks row in a run, an empty pick list for the engine. Every other row is built as before.
 - The admin Rows page shows the row with the curator component in each breakdown, and lists picks removed by the median rule.
 
@@ -55,11 +55,11 @@ Stored picks (T034) reach the home board here: as the _This Week's Picks_ row of
 ## Acceptance criteria
 
 - [ ] **AC1**: The engine orders, exempts and filters picks as specified, for two viewers and for one.
-  - _Verify (unit):_ `src/engine/rows.test.ts`, with Alex and Sam: picks are ordered by their audience's score; a title already in _For Us_ is not repeated; a pick below `quality_floor` and `min_votes` is eligible while the same title without a pick is not; a pick 5 weeks old scores a curator component of 0; a pick below the pool median is absent from the row and still a candidate. With Alex alone: the row is ordered by Alex's score and comes first.
+  - _Verify (unit):_ `src/engine/rows.test.ts`, with Alex and Sam: picks are ordered by their audience's score; a title already in a _For Us_ row is not repeated; a pick below `quality_floor` and `min_votes` is eligible while the same title without a pick is not; a pick 5 weeks old scores a curator component of 0; a pick below the pool median is absent from the row and still a candidate. With Alex alone: the row is ordered by Alex's score and comes first.
 - [ ] **AC2**: A failed run leaves last week's row in place.
   - _Verify (cli):_ ingest `fixtures/curator/output-valid.json`, run `pnpm job rebuild`, ingest `fixtures/curator/output-seven-valid.json`, run `pnpm job rebuild` again. _Verify (db):_ the picks row of the two latest recommendation runs holds the same titles.
 - [ ] **AC3**: The catalog serves the row with reasons.
-  - _Verify (api):_ `curl http://localhost:5036/<token>/manifest.json` lists the picks catalog directly after the shared row, under its configured name; its catalog route returns metas whose `description` equals each pick's reason.
+  - _Verify (api):_ `curl http://localhost:5036/<token>/manifest.json` lists the picks catalog directly after the two shared rows, under its configured name; its catalog route returns metas whose `description` equals each pick's reason.
 - [ ] **AC4**: With the curator disabled the row is absent and nothing else changes.
   - _Verify (api):_ with `curator.enabled` false and the same database, the manifest has no picks catalog and lists every other row as before. _Verify (cli):_ `pnpm job rebuild` exits 0 and writes no picks row. _Verify (unit):_ the other rows equal those built with the curator enabled and no picks stored, and the schedule holds no curator entry.
 - [ ] **AC5**: Ranking quality has not regressed.

@@ -548,7 +548,7 @@ Server-rendered HTML, usable on a phone, behind the same token.
   - _Not for {viewer}_, one per viewer: records an answer for that viewer, so the title leaves every row that serves them and becomes an anti-exemplar in their profile (5.1). It is _didn't like_ for a played library title whose audience includes the viewer or that nobody has labelled, and _don't want to_ otherwise. It never replaces an answer that already removes the title (6.1).
   - _Not for us_ (two or more viewers): the title leaves _For Us_, _Because You Watched_ and picks made for `us`, and stays eligible for each viewer's own row. No profile changes.
   - _Seen elsewhere_: records a watch outside Stremio for the chosen audience, one `external_watches` row per viewer. The title leaves every row and becomes an exemplar, as a watched library title does.
-- **Stats**: the live measure (9.3) over the last four weeks and week by week, then conversions for the last 12 weeks by served row. Both are computed from `impressions` and `library_snapshots` as the page loads. A row's figure for a week is the titles it showed that week (by the impression's day) and those of them opened. An opened title is credited once, to the row, and so the week, of its last impression before its first play, so a recent week's figure can still rise.
+- **Stats**: the live measure (9.3) over the last four weeks and week by week, then conversions for the last 12 weeks by served row. Both are computed from `impressions` and `library_snapshots` as the page loads. A row's figure for a week is the titles it showed that week (by the impression's day) and those of them opened. An opened title is credited once, to the row, and so the week, of its last impression before its first play, so a recent week's figure can still rise. A row's impression of a title is logged once a day (6.6), so among impressions of one day the credit follows the first time each row showed the title.
 - **Dossier**: at `/admin/dossier`, each current taste dossier with a form to correct it, then its versions with source, date and note. A save appends a `manual` version; a text that is unchanged, or already the current one, appends nothing. When another version was saved while the form was open, both are kept, the later is current and the page says so.
 
 ---
@@ -588,8 +588,8 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.
 
-- A title is **newly started** in the week of its first play. A title is played when any playback time or counter of the library item is above zero (1.3); the episode bitfield is not read here.
-- The **first play** is timed by `state.lastWatched` (failing that, `_mtime`) in the first library snapshot that shows a play, never by when the snapshot was taken.
+- A title is **newly started** in the week of its first play. A title is played when any playback time or counter of the library item is above zero (1.3); a series also when its episode bitfield is anchored on a regular episode. The bitfield is not decoded here, so one that section 5.1 cannot read, or one anchored on a special while regular episodes are also marked, is missed.
+- The **first play** is timed by `state.lastWatched` (failing that, `_mtime`) in the first library snapshot that shows a play, never by when the snapshot was taken. It is the end of that watch, not its start, so a title shown while it was being watched for the first time counts as shown before it, and conversions can be slightly overstated.
 - An impression is **before** the first play when the time it was logged is earlier than that time. Both are instants, so a title shown and played on one day counts in the order it happened.
 - Weeks start on Monday in the configured timezone (10.8). The last four weeks include the current one.
 - A title already played when the library was first read is dated by its last watch then, so the weeks before the instance was in use overstate the titles started.
@@ -757,6 +757,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | `curator.runtime` | `api` |
 | `schedule` | empty |
 
+- `timezone` must be a name PostgreSQL lists in `pg_timezone_names`: some old aliases, such as `US/Pacific`, pass the start-up check and make the Stats page fail.
 - `curator.runtime` is `api` (the scheduler runs the curator through the Claude API) or `host` (an agent on the host runs it, and the host starts the chain). It has no effect while `curator.enabled` is false.
 - The optional `schedule` object overrides the job times of section 10.4. Its keys are the names of the jobs that start a chain (`sync`, `ratings`, `rebuild`, `expand`, `curator`, `backup`), and each value is a time of day as `HH:MM` in `timezone`; the `expand`, `curator` and `backup` chains stay on Sunday. A key that starts no chain stops the scheduler with a message naming it.
 - `language` must be a well-formed language tag, such as `en-GB` and not `en_GB`. `timezone` must be an IANA zone that Node knows and, for `serve` and the scheduler, one that PostgreSQL lists in `pg_timezone_names` (letter case aside): each checks it when it first connects, and stops with a message naming the field and the value. A job run by hand does not.

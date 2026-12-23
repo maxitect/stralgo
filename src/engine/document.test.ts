@@ -79,4 +79,34 @@ describe('buildDocument', () => {
     };
     expect(buildDocument(empty)).toBe('The Glass Lighthouse (2019) · movie');
   });
+
+  it('does not depend on the order of the lists, except the billed cast', () => {
+    const jumbled = {
+      ...series,
+      genres: ['Mystery', 'Crime'],
+      keywords: ['port', 'detective'],
+      cast: ['Rae Ansel', 'Dev Ansel'],
+      creators: ['Jo Vale', 'Ines Torr'],
+      countries: ['SE', 'NO'],
+      networks: ['Southline', 'Northline'],
+    };
+    expect(buildDocument(jumbled).split('\n')).toEqual([
+      'Harbour Nine (2021) · series',
+      'Genres: Crime, Mystery',
+      'Keywords: detective, port',
+      'Overview: Nobody leaves the docks. A port inspector counts one crate too many.',
+      'Cast: Rae Ansel, Dev Ansel · Created by: Ines Torr, Jo Vale',
+      'Country: NO, SE · Network: Northline, Southline',
+    ]);
+    expect(buildDocument({ ...film, directors: ['Cleo Marsh', 'Abe Finn'] })).toContain('Directed by: Abe Finn, Cleo Marsh');
+  });
+
+  it('collapses whitespace in names and leaves out blank ones', () => {
+    const spaced = { ...film, name: ' The Glass\nLighthouse ', keywords: ['small  town', ' '] };
+    expect(buildDocument(spaced).split('\n').slice(0, 3)).toEqual([
+      'The Glass Lighthouse (2019) · movie',
+      'Genres: Drama, Mystery',
+      'Keywords: small town',
+    ]);
+  });
 });

@@ -1,11 +1,9 @@
-export type DocumentTitle = {
-  type: 'movie' | 'series';
-  name: string;
+import type { titles } from '../db/schema/index.js';
+
+export type DocumentTitle = Pick<typeof titles.$inferSelect, 'type' | 'name' | 'tagline' | 'overview'> & {
   year: number | null;
   genres: string[];
   keywords: string[];
-  tagline: string | null;
-  overview: string | null;
   cast: string[];
   directors: string[];
   creators: string[];
@@ -16,22 +14,26 @@ export type DocumentTitle = {
 const oneLine = (text: string | null) => text?.replace(/\s+/g, ' ').trim() ?? '';
 const field = (label: string, value: string) => value && `${label}: ${value}`;
 const row = (...parts: string[]) => parts.filter(Boolean).join(' · ');
+const clean = (values: string[]) => values.map(oneLine).filter(Boolean);
+const list = (values: string[]) => clean(values).join(', ');
+// Only the cast has a stored order. By code unit, so that the text is the same on every host
+const sorted = (values: string[]) => clean(values).toSorted().join(', ');
 
-/** The text a title is embedded from. A missing field drops its label, and an empty line is left out. */
+/** The text a title is embedded from (SPEC §4.6). A missing field drops its label, and an empty line is left out. */
 export function buildDocument(title: DocumentTitle): string {
-  const list = (values: string[]) => values.join(', ');
+  const name = oneLine(title.name);
   return [
-    row(title.year === null ? title.name : `${title.name} (${title.year})`, title.type),
-    field('Genres', list(title.genres)),
-    field('Keywords', list(title.keywords)),
+    row(title.year === null ? name : `${name} (${title.year})`, title.type),
+    field('Genres', sorted(title.genres)),
+    field('Keywords', sorted(title.keywords)),
     field('Overview', [oneLine(title.tagline), oneLine(title.overview)].filter(Boolean).join(' ')),
     row(
       field('Cast', list(title.cast)),
       title.type === 'movie'
-        ? field('Directed by', list(title.directors))
-        : field('Created by', list(title.creators)),
+        ? field('Directed by', sorted(title.directors))
+        : field('Created by', sorted(title.creators)),
     ),
-    row(field('Country', list(title.countries)), field('Network', list(title.networks))),
+    row(field('Country', sorted(title.countries)), field('Network', sorted(title.networks))),
   ]
     .filter(Boolean)
     .join('\n');

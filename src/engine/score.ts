@@ -1,4 +1,5 @@
-import type { imdbRatings, titles } from '../db/schema/index.js';
+import type { imdbRatings, recommendationItems, titles } from '../db/schema/index.js';
+import type { Candidate, Context } from './eligibility.js';
 import type { engagement } from './engagement.js';
 import { params } from './params.js';
 import type { buildProfile } from './profile.js';
@@ -139,4 +140,46 @@ export function rescaleTaste(taste: ReadonlyMap<string, number>): Map<string, nu
     if (!ranks.has(value)) ranks.set(value, ordered.length > 1 ? index / (ordered.length - 1) : 1);
   });
   return new Map([...taste].map(([titleId, value]) => [titleId, ranks.get(value)!]));
+}
+
+type Item = typeof recommendationItems.$inferSelect;
+
+/** What each component adds to a score. The entries sum to the total, so `decay` is zero or below. */
+export type Breakdown = {
+  [K in 'taste' | 'quality' | 'freshness' | 'intent' | 'curator' | 'decay']: NonNullable<Item[K]>;
+};
+
+export type Exemplar = Pick<ReturnType<typeof buildProfile>['exemplars'][number], 'titleId'> & { share: number };
+
+/** One viewer's taste for each candidate that has a vector, rescaled over the pool to [0, 1]. */
+export type ViewerTaste = ReadonlyMap<string, { taste: number; exemplars: readonly Exemplar[] }>;
+
+/** The viewer score. `curator` and `decay` are the components before their weights and sign. */
+export function score(
+  viewer: { taste: ViewerTaste },
+  candidate: Candidate,
+  { library, poolMeans }: Pick<Context, 'library' | 'poolMeans'>,
+  date: Date,
+  { curator = 0, decay = 0 }: Partial<Pick<Breakdown, 'curator' | 'decay'>> = {},
+): { total: number; breakdown: Breakdown } {
+  const { imdbId, type, rating } = candidate;
+  // SPEC §6.4
+  const breakdown = {
+    taste: params.w_taste * (viewer.taste.get(imdbId)?.taste ?? 0),
+    // A rated title puts its type among the means, and an unrated one has no use for them
+    quality: params.w_quality * quality(rating, poolMeans[type]!, type),
+    freshness: params.w_fresh * freshness(candidate, date),
+    intent: params.w_intent * intent(imdbId, library),
+    curator: params.w_curator * curator,
+    decay: 0 - decay,
+  };
+  return { total: Object.values(breakdown).reduce((sum, value) => sum + value, 0), breakdown };
+}
+
+/** The shared score, from each viewer's total. Their order does not matter. */
+export function scoreUs(totals: readonly number[]): number {
+  // Summed in one order, so that rounding cannot tell viewers apart
+  const sorted = totals.toSorted((a, b) => a - b);
+  // SPEC §6.5
+  return sorted[0]! + (params.shared_bonus * sorted.reduce((sum, total) => sum + total, 0)) / sorted.length;
 }

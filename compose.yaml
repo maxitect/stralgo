@@ -3,18 +3,18 @@ name: stralgo
 
 services:
   db:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:pg19
     environment:
       POSTGRES_USER: stralgo
       POSTGRES_PASSWORD: stralgo
     ports:
       - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
     volumes:
-      - db-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
     healthcheck:
       test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'stralgo']
       interval: 2s
       retries: 30
 
 volumes:
-  db-data:
+  postgres-data:

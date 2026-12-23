@@ -24,7 +24,7 @@ skills: []
 **In**
 
 - `.github/workflows/ci.yml`: on pull requests and pushes to `main`, run `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm build`.
-- A Postgres service container using the `pgvector/pgvector:pg17` image, with `pnpm db:migrate` run before the tests.
+- A Postgres service container using the `pgvector/pgvector:pg19` image, with `pnpm db:migrate` run before the tests.
 - `runs-on: ubuntu-latest`.
 - pnpm store caching.
 

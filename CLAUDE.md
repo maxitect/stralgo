@@ -16,7 +16,7 @@ stralgo is an open-source, self-hosted recommendation engine for a household's S
 
 - **Runtime:** Node.js LTS, TypeScript (strict), pnpm
 - **HTTP:** Hono, with `hono/jsx` for the admin pages
-- **Database:** PostgreSQL 17 with pgvector. Docker locally and in production. Drizzle ORM with drizzle-kit
+- **Database:** PostgreSQL 19 with pgvector. Docker locally and in production. Drizzle ORM with drizzle-kit
 - **Validation:** Zod 4
 - **Testing:** Vitest
 - **Hosting:** a Docker Compose project (`app`, `scheduler`, `db`) behind any HTTPS reverse proxy or tunnel
@@ -34,7 +34,7 @@ pnpm test             # Vitest
 pnpm job <name>       # Run one job once (sync, enrich, ratings, expand, embed, attribute, rebuild, …)
 pnpm backtest         # Engine against the baselines (SPEC §9.2)
 
-docker compose up -d  # Local Postgres 17 with pgvector
+docker compose up -d  # Local Postgres 19 with pgvector
 pnpm db:generate      # drizzle-kit generate (schema → migration)
 pnpm db:migrate       # Apply migrations
 ```

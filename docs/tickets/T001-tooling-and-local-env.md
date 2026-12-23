@@ -34,7 +34,7 @@ The repository holds only documents. This ticket makes it a TypeScript project t
   - `job <name>`: looks the name up in a registry, runs it, and exits non-zero on failure or an unknown name.
   - `schedule`: a stub. It loads the job table from `src/schedule.ts`, which is empty, logs the configured timezone and the number of entries, and stays running until stopped.
 - `src/db/index.ts`: the Drizzle client; `drizzle.config.ts`; an empty first migration that runs `CREATE EXTENSION IF NOT EXISTS vector`.
-- `compose.yaml` for local development: `pgvector/pgvector:pg17`, user and password `stralgo`, port 5432.
+- `compose.yaml` for local development: `pgvector/pgvector:pg19`, user and password `stralgo`, port 5432.
 - `Dockerfile`: multi-stage, non-root user, default command `serve`, port 8080.
 - The existing root `.gitignore` extended with whatever the tooling produces (coverage output, build caches). Its current entries stay: `node_modules`, `dist`, `.env`, `.private/`, `.verification/`, `config.json`, `deploy/local/`.
 

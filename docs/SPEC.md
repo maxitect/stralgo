@@ -450,7 +450,7 @@ Exact versions are pinned in `package.json` and the `Dockerfile`. Pinned in T001
 
 - **Runtime:** Node.js (current LTS), TypeScript (strict), pnpm.
 - **HTTP:** Hono, with `hono/jsx` for the admin pages. The addon protocol is implemented directly; `stremio-addon-sdk` is not a dependency.
-- **Database:** PostgreSQL 17 with pgvector (`pgvector/pgvector:pg17` image). Drizzle ORM and drizzle-kit.
+- **Database:** PostgreSQL 19 with pgvector (`pgvector/pgvector:pg19` image). Drizzle ORM and drizzle-kit.
 - **Validation:** Zod 4. Every upstream response (Stremio, TMDB, embedding API, curator output) is parsed by a schema at the boundary.
 - **Tests:** Vitest.
 - **Container:** one image with three modes: `serve` (HTTP), `job <name>` (run once and exit) and `schedule` (run the jobs of section 10.4 at their times).
@@ -525,7 +525,7 @@ Each job writes a `job_runs` row with its start, end, outcome and counts. A job 
 
 One compose project, the same for every household:
 
-- **Containers:** `app` (mode `serve`), `scheduler` (mode `schedule`, same image) and `db` (`pgvector/pgvector:pg17`, a named volume, reachable only on the project's internal network).
+- **Containers:** `app` (mode `serve`), `scheduler` (mode `schedule`, same image) and `db` (`pgvector/pgvector:pg19`, a named volume, reachable only on the project's internal network).
 - **Ingress:** Stremio clients require HTTPS. `app` listens on `127.0.0.1:8080` by default; the household puts a reverse proxy or a tunnel in front. `deploy/README.md` shows a Cloudflare Tunnel and a Caddy example.
 - **Access:** an identity-aware proxy cannot sit in front of the addon routes, because Stremio clients send no credentials. The path token is the only protection. A leak exposes recommendations and the admin pages; it exposes no streams and not the Stremio account. Rotating the token means reinstalling the addon.
 - **Overrides:** host-specific settings (networks, labels, memory limits, removing the published port) go in `deploy/local/compose.override.yaml`, which is git-ignored.

@@ -26,7 +26,7 @@ Until now everything has run on a laptop. This ticket builds the deployment ever
 - `deploy/compose.yaml` per `SPEC §10.6`, with three services and no host-specific setting:
   - `app`: built from the repository, mode `serve`, `restart: unless-stopped`, published on `127.0.0.1:8080`;
   - `scheduler`: the same image, mode `schedule`, `restart: unless-stopped`, no published port;
-  - `db`: `pgvector/pgvector:pg17`, a named volume, a healthcheck, attached only to the project's internal network, no published port.
+  - `db`: `pgvector/pgvector:pg19`, a named volume, a healthcheck, attached only to the project's internal network, no published port.
   - `config.json` is mounted read-only into `app` and `scheduler`. Secrets come from the `.env` beside the compose file. Memory limits default to the sizes in `SPEC §10.6`.
 - The schedule, in `src/schedule.ts` (the table T001 left empty), run in the configured timezone:
   - 05:30: `sync`, then `enrich`, then `expand` with the `tmdb_related` source, as one chain. A failed job stops its chain and is logged; the scheduler keeps running.

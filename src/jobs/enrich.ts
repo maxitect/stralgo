@@ -32,7 +32,7 @@ type Entity = typeof people.$inferSelect;
 type Person = Entity & Pick<typeof titlePeople.$inferSelect, 'role' | 'billingOrder'>;
 type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 
-function throttle(intervalMs: number) {
+export function throttle(intervalMs: number) {
   let next = 0;
   return async () => {
     const at = Math.max(Date.now(), next);
@@ -192,7 +192,7 @@ const markFailed = (imdbId: string) =>
     .set({ enrichFailedAt: sql`now()` })
     .where(eq(titles.imdbId, imdbId));
 
-const isHttpStatus = (error: unknown, status: number) => errorMessage(error).endsWith(`HTTP ${status}`);
+export const isHttpStatus = (error: unknown, status: number) => errorMessage(error).endsWith(`HTTP ${status}`);
 
 async function enrichTitle(title: Title, client: typeof tmdb, request: Request): Promise<'enriched' | 'unresolved' | 'failed'> {
   const resolved = await resolve(title, client, request);

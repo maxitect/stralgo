@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   fetchMovie,
   findByImdbId,
+  externalIdsSchema,
   findSchema,
   movieSchema,
   moviePageSchema,
@@ -20,6 +21,7 @@ const kinds = [
   ['film details', /^movie-\d+\.json$/, movieSchema],
   ['series details', /^tv-\d+\.json$/, seriesSchema],
   ['film lists', /^movie-\d+-(recommendations|similar)\.json$/, moviePageSchema],
+  ['external ids', /^(movie|tv)-\d+-external_ids\.json$/, externalIdsSchema],
   ['series lists', /^tv-\d+-(recommendations|similar)\.json$/, seriesPageSchema],
 ] as const;
 

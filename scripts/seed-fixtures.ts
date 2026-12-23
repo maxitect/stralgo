@@ -1,8 +1,10 @@
-// Loads the synthetic Stremio library into `titles` and `library_items`. Running it again changes nothing.
+// Loads the synthetic Stremio library into `titles` and `library_items`, with synthetic related titles for
+// `rebuild` to rank. Running it again changes nothing.
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { closeDb, getDb } from '../src/db/index.js';
-import { libraryItems, titles, titleType } from '../src/db/schema/index.js';
+import { libraryItems, titleRelated, titles, titleSources, titleType } from '../src/db/schema/index.js';
+import { isWatched } from '../src/engine/naive.js';
 import { isImdbId, toLibraryRow } from '../src/jobs/library-row.js';
 import { libraryItemSchema } from '../src/sources/stremio.js';
 
@@ -12,12 +14,34 @@ const items = z
   .parse(JSON.parse(readFileSync(fixture, 'utf8')))
   .filter((item) => isImdbId(item._id));
 
+const rows = items.map(toLibraryRow);
+const seeds = rows.filter((row) => isWatched({ ...row, videoId: row.videoId ?? null }));
+const related = Array.from({ length: 45 }, (_, index) => ({
+  imdbId: `tt99100${String(index + 1).padStart(2, '0')}`,
+  name: `Synthetic Suggestion ${index + 1}`,
+  type: index % 2 ? ('series' as const) : ('movie' as const),
+  popularity: 45 - index,
+}));
+// Each related title gets one to three seeds, so both the count and the popularity order show
+const links = related.flatMap(({ imdbId }, index) =>
+  Array.from({ length: (index % 3) + 1 }, (_, seed) => ({
+    seedTitleId: seeds[(index + seed) % seeds.length]!.titleId,
+    titleId: imdbId,
+  })),
+);
+
 await getDb().transaction(async (tx) => {
   await tx
     .insert(titles)
     .values(items.map((item) => ({ imdbId: item._id, name: item.name, type: z.enum(titleType.enumValues).parse(item.type) })))
     .onConflictDoNothing();
-  await tx.insert(libraryItems).values(items.map(toLibraryRow)).onConflictDoNothing();
+  await tx.insert(libraryItems).values(rows).onConflictDoNothing();
+  await tx.insert(titles).values(related).onConflictDoNothing();
+  await tx
+    .insert(titleSources)
+    .values(links.map((link) => ({ titleId: link.titleId, source: 'tmdb_related' as const, seedTitleId: link.seedTitleId })))
+    .onConflictDoNothing();
+  await tx.insert(titleRelated).values(links).onConflictDoNothing();
 });
 await closeDb();
-console.log(`Seeded ${items.length} library items`);
+console.log(`Seeded ${items.length} library items and ${related.length} related titles`);

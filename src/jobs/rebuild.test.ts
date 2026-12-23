@@ -1,0 +1,89 @@
+import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { latestRun } from '../db/latest-run.js';
+import { libraryItems, recommendationRuns, titleRelated, titles } from '../db/schema/index.js';
+import { useTestDb } from '../db/test-db.js';
+import { ensureViewers } from '../db/viewers.js';
+import { rebuild } from './rebuild.js';
+
+const db = useTestDb();
+
+const alex = { slug: 'alex', name: 'Alex' };
+const sam = { slug: 'sam', name: 'Sam' };
+const SEED = 'tt9900001';
+const candidates = Array.from({ length: 45 }, (_, index) => `tt99200${String(index).padStart(2, '0')}`);
+
+beforeEach(async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  await ensureViewers({ viewers: [alex, sam] });
+  await db
+    .insert(titles)
+    .values([SEED, ...candidates].map((imdbId, popularity) => ({ imdbId, name: imdbId, type: 'movie', popularity } as const)));
+  await db.insert(libraryItems).values({
+    titleId: SEED,
+    name: 'Seed',
+    stremioType: 'movie',
+    removed: false,
+    temp: false,
+    mtime: new Date(Date.UTC(2026, 0, 1)),
+    timeWatched: 0,
+    timeOffset: 0,
+    duration: 0,
+    overallTimeWatched: 0,
+    timesWatched: 1,
+    flaggedWatched: 1,
+  });
+  await db.insert(titleRelated).values(candidates.map((titleId) => ({ seedTitleId: SEED, titleId })));
+});
+
+const ranks = (items: Awaited<ReturnType<typeof latestRun>>) => items.map((item) => item.rank);
+const oneToForty = Array.from({ length: 40 }, (_, index) => index + 1);
+
+describe('rebuild', () => {
+  it('writes the top 40 to the shared row for two viewers', async () => {
+    await rebuild();
+    const items = await latestRun('for-us');
+    expect(ranks(items)).toEqual(oneToForty);
+    expect(items[0]).toMatchObject({ titleId: candidates[44], reason: `Because you watched ${SEED}`, score: null });
+    expect(await latestRun('for-alex')).toEqual([]);
+    expect(await db.select().from(recommendationRuns)).toMatchObject([{ engine: 'naive', outcome: 'succeeded' }]);
+  });
+
+  it("writes them to the viewer's row for one viewer", async () => {
+    await ensureViewers({ viewers: [alex] });
+    await rebuild();
+    expect(ranks(await latestRun('for-alex'))).toEqual(oneToForty);
+    expect(await latestRun('for-us')).toEqual([]);
+  });
+
+  it('reads the newest run', async () => {
+    await rebuild();
+    await rebuild(() => [{ titleId: candidates[0]!, reason: 'Newer' }]);
+    expect(await latestRun('for-us')).toMatchObject([{ rank: 1, reason: 'Newer' }]);
+  });
+
+  it('keeps the previous run when the ranking throws', async () => {
+    await rebuild();
+    const before = await latestRun('for-us');
+    await expect(
+      rebuild(() => {
+        throw new Error('ranking failed');
+      }),
+    ).rejects.toThrow('ranking failed');
+    expect(await latestRun('for-us')).toEqual(before);
+    expect(await db.select().from(recommendationRuns)).toHaveLength(1);
+  });
+
+  it('keeps the previous run when the write fails half way', async () => {
+    await rebuild();
+    const before = await latestRun('for-us');
+    // The second item names a title that does not exist
+    await expect(
+      rebuild(() => [
+        { titleId: candidates[0]!, reason: 'First' },
+        { titleId: 'tt0000000', reason: 'Second' },
+      ]),
+    ).rejects.toThrow();
+    expect(await latestRun('for-us')).toEqual(before);
+    expect(await db.select().from(recommendationRuns)).toHaveLength(1);
+  });
+});

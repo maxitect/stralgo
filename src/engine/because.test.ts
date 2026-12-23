@@ -348,7 +348,8 @@ describe('the Because You Watched row', () => {
     ]);
     expect(rowId).toBe('because');
     expect(found).toHaveLength(params.row_size);
-    expect(found[0]).toBe(id(197));
+    // An earlier row can explore a close title, so the first is the closest that none holds
+    expect(found[0]).toBe(films.map((n) => id(200 - n)).find((titleId) => titleId !== id(0) && !earlier.has(titleId)));
     for (const n of liked) expect(earlier).toContain(id(n));
     expect(found).not.toContain(id(900));
     expect(found.filter((titleId) => earlier.has(titleId))).toEqual([]);

@@ -28,6 +28,7 @@ export const recommendationItems = pgTable(
     freshness: doublePrecision('freshness'),
     intent: doublePrecision('intent'),
     curator: doublePrecision('curator'),
+    people: doublePrecision('people'),
     decay: doublePrecision('decay'),
   },
   (table) => [

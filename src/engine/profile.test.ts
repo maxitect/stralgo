@@ -121,6 +121,13 @@ describe('seen before', () => {
     ]);
   });
 
+  it('keeps an equal library value, with its own kind and date', () => {
+    const inputs = one([title(1, watched, { seen: mark(daysAgo(5)) })]);
+    expect(buildProfile(alex, inputs, today).exemplars).toEqual([
+      { titleId: id(1), kind: 'watched', weight: params.film_watched_engagement * recencyWeight(1, 100) },
+    ]);
+  });
+
   it('gives a mark dated after today a recency weight of 1', () => {
     const inputs = two([droppedEarly(1, { seen: mark(daysAgo(-30)) })]);
     expect(weights(buildProfile(alex, inputs, today).exemplars)).toEqual({

@@ -9,5 +9,5 @@ export default defineConfig({
   schema: './src/db/schema/*.ts',
   out: './src/db/migrations',
   // generate needs no database, so DATABASE_URL is only checked when present
-  dbCredentials: { url: envSchema.shape.DATABASE_URL.optional().parse(process.env.DATABASE_URL) ?? '' },
+  dbCredentials: { url: envSchema.pick({ DATABASE_URL: true }).partial().parse(process.env).DATABASE_URL ?? '' },
 });

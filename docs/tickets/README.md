@@ -41,6 +41,7 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T021](./T021-labelling-pass.md) | Labelling pass: guesses, Label page, the user labels the library | T017, T019, T020 | | ✔ |
 | [T022](./T022-viewer-profiles.md) | Viewer profiles: exemplars, anti-exemplars, taste clusters | T018, T021 | | |
 | [T023](./T023-attribution-engine-and-queue.md) | Attribution engine, `attribute` job and the one-tap queue | T022 | | |
+| [T043](./T043-rows-per-type.md) | Separate film and series rows | T011, T012, T014 | | |
 
 ## M3: Engine
 

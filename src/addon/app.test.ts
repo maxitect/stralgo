@@ -9,6 +9,7 @@ import { metaPreviewSchema } from './schemas.js';
 const db = useTestDb();
 
 const token = 'b'.repeat(64);
+const encodedToken = '%62'.repeat(64);
 const alex = { slug: 'alex', name: 'Alex' };
 const sam = { slug: 'sam', name: 'Sam' };
 const appFor = (viewers: object[]) => createApp({ token, config: configSchema.parse({ viewers, region: 'GB' }) });
@@ -48,6 +49,9 @@ describe('token guard', () => {
     `/${'c'.repeat(64)}/manifest.json`,
     `/${token.slice(1)}/manifest.json`,
     `/${token}x/manifest.json`,
+    `/${token.toUpperCase()}/manifest.json`,
+    `/%62${token.slice(1)}/manifest.json`,
+    `/${encodedToken}/manifest.json`,
     `//${token}/manifest.json`,
     `/x/${token}/manifest.json`,
     `/${token}`,
@@ -146,6 +150,11 @@ describe('logs', () => {
     await app.request(`${catalog}?key=${token}`);
     expect(logged()).toContain('GET /<token>/catalog/movie/for-us.json 200');
     expect(logged()).not.toContain(token);
+  });
+
+  it.each([token, token.toUpperCase(), encodedToken])('drops a path that repeats the token as %s', async (copy) => {
+    await app.request(`/${token}/catalog/movie/${copy}.json`);
+    expect(logged()).toMatch(/^GET \/<token>\/<omitted> 200 \d+ms$/);
   });
 
   it('keeps the token out of a failed request', async () => {

@@ -8,7 +8,7 @@ import { buildManifest } from './manifest.js';
 import { requestLog } from './request-log.js';
 import { householdRows } from './rows.js';
 import { CATALOG_TYPE } from './schemas.js';
-import { matchesToken } from './token.js';
+import { matchesToken, rawSegments } from './token.js';
 
 // SPEC §8.1. Set per route, so that admin routes can set their own
 const stremioHeaders: MiddlewareHandler = async (c, next) => {
@@ -48,7 +48,7 @@ export function createApp({ token, config }: { token: string; config: z.infer<ty
       })
       // Everything registered from here on needs the token as its first path segment
       .use(async (c, next) => {
-        if (!matchesToken(c.req.path.split('/')[1] ?? '', token)) return c.body(null, 404);
+        if (!matchesToken(rawSegments(c.req.url)[0] ?? '', token)) return c.body(null, 404);
         await next();
       })
       .route('/:token', addonRoutes(config))

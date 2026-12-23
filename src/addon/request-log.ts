@@ -1,12 +1,15 @@
 import type { MiddlewareHandler } from 'hono';
-import { matchesToken } from './token.js';
+import { matchesToken, rawSegments } from './token.js';
 
 /** A path fit to log. A rejected one is dropped whole: a mistyped or misplaced token would still give it away. */
-function loggedPath(path: string, token: string): string {
-  if (path === '/health') return path;
-  const [, first = '', ...rest] = path.split('/');
+function loggedPath(url: string, token: string): string {
+  const [first = '', ...rest] = rawSegments(url);
+  if (first === 'health' && !rest.length) return '/health';
   if (!matchesToken(first, token)) return '<rejected>';
-  return ['', '<token>', ...rest].join('/').replaceAll(token, '<token>');
+  const tail = ['', ...rest].join('/');
+  // The token repeated further along, in any spelling. No route the addon lists has a percent sign in it
+  const repeatsToken = tail.includes('%') || tail.toLowerCase().includes(token.toLowerCase());
+  return `/<token>${repeatsToken ? '/<omitted>' : tail}`;
 }
 
 export const requestLog =
@@ -14,6 +17,5 @@ export const requestLog =
   async (c, next) => {
     const start = Date.now();
     await next();
-    // The raw pathname, without the query string
-    console.log(`${c.req.method} ${loggedPath(new URL(c.req.url).pathname, token)} ${c.res.status} ${Date.now() - start}ms`);
+    console.log(`${c.req.method} ${loggedPath(c.req.url, token)} ${c.res.status} ${Date.now() - start}ms`);
   };

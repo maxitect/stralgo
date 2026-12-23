@@ -1,6 +1,7 @@
 import { withJobRun } from '../db/job-run.js';
 import { migrateDb } from '../db/migrate.js';
 import { backup } from './backup.js';
+import { curatorBrief, parseBriefArgs } from './curator-brief.js';
 import { dossierDraft } from './dossier-draft.js';
 import { embed } from './embed.js';
 import { enrich, parseEnrichArgs } from './enrich.js';
@@ -29,6 +30,10 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   'labels:import': importLabels,
   'opinions:export': () => exportOpinions(),
   'opinions:import': importOpinions,
+  'curator-brief': async (args) => {
+    const date = parseBriefArgs(args);
+    await withJobRun('curator-brief', () => curatorBrief(date));
+  },
   enrich: async (args) => {
     const recheck = parseEnrichArgs(args);
     await withJobRun('enrich', () => enrich(undefined, undefined, recheck));

@@ -82,4 +82,9 @@ export const params = {
   dossier_draft_group_titles: 3,
   dossier_draft_recurring_min: 2,
   dossier_draft_recurring_count: 5,
+  // SPEC §7.2 step 1, the curator brief
+  curator_brief_days: 30,
+  curator_brief_exemplars: 20,
+  curator_brief_weeks: 12,
+  curator_brief_max_chars: 6600,
 } as const;

@@ -479,7 +479,7 @@ After four weeks in use: at least one in three titles newly started in Stremio h
 
 ### 10.1 Stack
 
-Exact versions are pinned in `package.json` and the `Dockerfile`. Pinned in T001: Node.js 26.15.1 (LTS), pnpm 12.9.1, TypeScript 6.0.3 (typescript-eslint does not support 7 yet), Hono 5.0.5 with `@hono/node-server` 2.1.13, Drizzle ORM 0.45.4 with drizzle-kit 0.31.11 and `pg` 8.23.1, Zod 4.6.7, Vitest 5.1.2, ESLint 10.17.0.
+Exact versions are pinned in `package.json` and the `Dockerfile`. Pinned in T001: Node.js 26.15.1 (LTS), pnpm 12.9.1, TypeScript 6.0.3 (typescript-eslint does not support 7 yet), Hono 5.0.5 with `@hono/node-server` 2.1.13, Drizzle ORM 0.45.4 with drizzle-kit 0.31.11 and `pg` 8.23.1, Zod 4.6.7, Vitest 5.1.2, ESLint 10.17.0. Added in T013: croner 11.2.0, for the schedule.
 
 - **Runtime:** Node.js (current LTS), TypeScript (strict), pnpm.
 - **HTTP:** Hono, with `hono/jsx` for the admin pages. The addon protocol is implemented directly; `stremio-addon-sdk` is not a dependency.
@@ -545,7 +545,7 @@ Engagement, profiles and scores are computed, never stored, apart from the score
 
 Each job writes a `job_runs` row with its start, end, outcome and counts. `enrich` also counts the episodes added and updated. A job that fails leaves the previous data in place.
 
-`expand` takes the sources to run as arguments. `curator` is a chain of two jobs, `curator-brief` and `curator-ingest`, around the agent run. Two unscheduled jobs also exist: `migrate`, run on each deploy, and `dossier-draft`, run once. The `schedule` mode runs this table inside a container, so an instance needs no host cron or timers. A job that fails stops the jobs chained after it. On start-up the scheduler runs any job whose last scheduled time was missed. The times above are defaults; configuration can override them. The ticket that adds a scheduled job adds it to the schedule.
+`expand` takes the sources to run as arguments. `curator` is a chain of two jobs, `curator-brief` and `curator-ingest`, around the agent run. Two unscheduled jobs also exist: `migrate`, run on each deploy, and `dossier-draft`, run once. The `schedule` mode runs this table inside a container, so an instance needs no host cron or timers. A job that fails stops the jobs chained after it. Jobs that run after one another form a chain, and one chain runs at a time. On start-up the scheduler runs any chain whose last scheduled time was missed: one in which not every job has succeeded since then and none has failed, so a chain cut off by a restart runs again and a failed one waits for its next time. The times above are defaults; configuration can override them. `migrate` also runs when `serve` starts, and writes no `job_runs` row, because the table may not exist yet. The ticket that adds a scheduled job adds it to the schedule.
 
 ### 10.5 Secrets and private data
 
@@ -567,6 +567,7 @@ One compose project, the same for every household:
 - **Backups:** a weekly `pg_dump` job keeps 8 files in a mounted directory. The database is the only state.
 - **Monitoring:** `/health` for an HTTP monitor. Each scheduled job can ping a push-style monitor URL on success (Uptime Kuma, Healthchecks and similar).
 - **Updates:** `deploy/update.sh` pulls, builds, migrates, restarts and checks `/health`.
+- **First start:** `app` applies pending migrations before it listens, and `scheduler` waits for it to be healthy, so `docker compose up -d` is the only step.
 - **Failure mode:** if the instance is unreachable, its rows are missing from Stremio and everything else in Stremio works.
 
 Nothing about the maintainer's own server appears in this repository. It is described in the server docs (`.private/infra/`, git-ignored), and its settings are in `deploy/local/`.
@@ -610,7 +611,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | `schedule` | empty |
 
 - `curator.runtime` is `api` (the scheduler runs the curator through the Claude API) or `host` (an agent on the host runs it, and the host starts the chain). It has no effect while `curator.enabled` is false.
-- The optional `schedule` object maps a job name to a time and overrides the job times of section 10.4. The time format is defined with the scheduler (T013).
+- The optional `schedule` object overrides the job times of section 10.4. Its keys are the jobs that start a chain (`sync`, `rebuild`), and each value is a daily time as `HH:MM` in `timezone`. A key that starts no chain stops the scheduler with a message naming it.
 - The file's path comes from the `CONFIG_PATH` environment variable, defaulting to `./config.json`.
 - Configuration holds nothing secret and nothing about taste. Secrets are in the environment; taste is in the database.
 - Scoring parameters are not configuration. They live in `src/engine/params.ts`, are tuned against the backtest, and ship as code.

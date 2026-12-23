@@ -124,6 +124,7 @@ export function PeoplePage({ query, viewers, found, favourites, learned }: Page)
               ))}
           </ul>
           <h3>Learned from the history</h3>
+          <p>These widen the catalogue. Add someone as a favourite to lift their titles.</p>
           {!people.length && <p>No one yet: it takes two liked titles.</p>}
           <ul>
             {people.map((person) => (

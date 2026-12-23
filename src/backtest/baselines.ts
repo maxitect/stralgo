@@ -16,7 +16,7 @@ export type RankerInput = {
   /** The catalogue's vectors by IMDb id, the candidates' among them */
   vectors: ReadonlyMap<string, Float32Array>;
   links: (typeof titleRelated.$inferSelect)[];
-  titles: Pick<typeof titles.$inferSelect, 'imdbId' | 'type' | 'name' | 'popularity'>[];
+  titles: Pick<typeof titles.$inferSelect, 'imdbId' | 'type' | 'name'>[];
   today: Date;
 };
 
@@ -42,7 +42,9 @@ export function imdbWeightedRating({ pool, ratings, means, titles }: RankerInput
   return highestFirst(pool, (titleId) => scores.get(titleId)!);
 }
 
-export function tmdbRecommendations({ visible, links, titles }: RankerInput): string[] {
+export function tmdbRecommendations({ visible, links, titles, ratings }: RankerInput): string[] {
+  // Library titles, the hidden ones among them, have no TMDB popularity and would lose every tie (SPEC §9.2)
+  const known = titles.map((title) => ({ ...title, popularity: ratings.get(title.imdbId)?.voteCount ?? null }));
   const library = visible.titles.flatMap(({ item }) => item ?? []);
-  return rankNaive({ watched: library.filter(isWatched), library, links, titles }).map(({ titleId }) => titleId);
+  return rankNaive({ watched: library.filter(isWatched), library, links, titles: known }).map(({ titleId }) => titleId);
 }

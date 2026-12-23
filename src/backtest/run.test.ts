@@ -22,7 +22,7 @@ function data(viewerCount = 2, filmCount = 20) {
       { seedTitleId: 'f01', titleId: 'f06' },
       { seedTitleId: 'f07', titleId: 'c1' },
     ],
-    titles: all.map((imdbId) => ({ imdbId, type: 'movie' as const, name: `Name of ${imdbId}`, popularity: 1 })),
+    titles: all.map((imdbId) => ({ imdbId, type: 'movie' as const, name: `Name of ${imdbId}` })),
   };
 }
 

@@ -37,7 +37,7 @@ const FULL_CATALOGUE = 50_000;
 // Small enough for a free tier limited to 10,000 tokens a minute
 const BATCH_TOKENS = 3000;
 const BATCH_DOCUMENTS = 100;
-const LOCAL_BATCH_DOCUMENTS = 8;
+const LOCAL_BATCH_DOCUMENTS = 4;
 const HOSTED_ATTEMPTS = 40;
 
 const { values: args } = parseArgs({
@@ -437,7 +437,9 @@ const models: Model[] = [
       // Text only: without these the vision and audio encoders are loaded too
       const config = await AutoConfig.from_pretrained(repo);
       Object.assign(config, { vision_config: null, audio_config: null });
-      const model = await AutoModel.from_pretrained(repo, { config, dtype: 'q8' });
+      // Fixed threads and no memory arena: the job must fit the limits of SPEC §10.6
+      const session_options = { intraOpNumThreads: 4, enableCpuMemArena: false, enableMemPattern: false };
+      const model = await AutoModel.from_pretrained(repo, { config, dtype: 'q8', session_options });
       const tokenizer = await AutoTokenizer.from_pretrained(repo);
       return async (texts) => {
         const inputs = tokenizer(texts, { padding: true, truncation: true });

@@ -1,0 +1,70 @@
+import { readFileSync } from 'node:fs';
+import { z } from 'zod';
+
+const isIanaZone = (zone: string): boolean => {
+  if (/^[+-]/.test(zone)) return false;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const name = z.string().min(1);
+const region = z.string().regex(/^[A-Z]{2}$/, { error: 'must be a two-letter country code' });
+
+const viewer = z.strictObject({
+  slug: z.string().regex(/^[a-z0-9-]+$/, { error: 'must be lowercase letters, digits or hyphens' }),
+  name,
+});
+
+export const configSchema = z
+  .strictObject({
+    viewers: z
+      .array(viewer)
+      .min(1)
+      .superRefine((viewers, ctx) => {
+        viewers.forEach(({ slug }, index) => {
+          if (viewers.findIndex((other) => other.slug === slug) !== index) {
+            ctx.addIssue({ code: 'custom', path: [index, 'slug'], message: `duplicate slug "${slug}"` });
+          }
+        });
+      }),
+    region,
+    releaseRegions: z.array(region).min(1).optional(),
+    language: name.default('en-US'),
+    timezone: z.string().refine(isIanaZone, { error: 'must be an IANA time zone' }).default('UTC'),
+    addon: z
+      .strictObject({
+        id: name.default('community.stralgo'),
+        name: name.default('Stralgo'),
+      })
+      .prefault({}),
+    rows: z
+      .strictObject({
+        shared: name.default('For Us'),
+        viewer: name.default('For {name}'),
+        single: name.default('For You'),
+        picks: name.default("This Week's Picks"),
+        because: name.default('Because You Watched'),
+      })
+      .prefault({}),
+    curator: z.strictObject({ enabled: z.boolean().default(false) }).prefault({}),
+    schedule: z.record(name, name).default({}),
+  })
+  .transform((config) => ({ ...config, releaseRegions: config.releaseRegions ?? [config.region] }));
+
+export function loadConfig(path = process.env.CONFIG_PATH || './config.json'): z.infer<typeof configSchema> {
+  let json: unknown;
+  try {
+    json = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    throw new Error(`Cannot read configuration file ${path}: ${error instanceof Error ? error.message : error}`, { cause: error });
+  }
+  const result = configSchema.safeParse(json);
+  if (!result.success) {
+    throw new Error(`Invalid configuration in ${path}:\n${z.prettifyError(result.error)}`);
+  }
+  return result.data;
+}

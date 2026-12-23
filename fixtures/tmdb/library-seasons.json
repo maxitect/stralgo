@@ -1,0 +1,284 @@
+{
+  "tt9900014": [
+    { "season_number": 0, "episodes": [
+      {"season_number": 0, "episode_number": 1, "air_date": "2022-12-19"},
+      {"season_number": 0, "episode_number": 2, "air_date": "2022-12-26"}
+    ] },
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2022-01-03"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2022-01-10"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2022-01-17"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2022-01-24"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2022-01-31"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2022-02-07"},
+      {"season_number": 1, "episode_number": 7, "air_date": "2022-02-14"},
+      {"season_number": 1, "episode_number": 8, "air_date": "2022-02-21"}
+    ] },
+    { "season_number": 2, "episodes": [
+      {"season_number": 2, "episode_number": 1, "air_date": "2023-01-03"},
+      {"season_number": 2, "episode_number": 2, "air_date": "2023-01-10"},
+      {"season_number": 2, "episode_number": 3, "air_date": "2023-01-17"},
+      {"season_number": 2, "episode_number": 4, "air_date": "2023-01-24"},
+      {"season_number": 2, "episode_number": 5, "air_date": "2023-01-31"},
+      {"season_number": 2, "episode_number": 6, "air_date": "2023-02-07"},
+      {"season_number": 2, "episode_number": 7, "air_date": "2023-02-14"},
+      {"season_number": 2, "episode_number": 8, "air_date": "2023-02-21"}
+    ] },
+    { "season_number": 3, "episodes": [
+      {"season_number": 3, "episode_number": 1, "air_date": "2024-01-03"},
+      {"season_number": 3, "episode_number": 2, "air_date": "2024-01-10"},
+      {"season_number": 3, "episode_number": 3, "air_date": "2024-01-17"},
+      {"season_number": 3, "episode_number": 4, "air_date": "2024-01-24"},
+      {"season_number": 3, "episode_number": 5, "air_date": "2024-01-31"},
+      {"season_number": 3, "episode_number": 6, "air_date": "2024-02-07"},
+      {"season_number": 3, "episode_number": 7, "air_date": "2024-02-14"},
+      {"season_number": 3, "episode_number": 8, "air_date": "2024-02-21"}
+    ] },
+    { "season_number": 4, "episodes": [
+      {"season_number": 4, "episode_number": 1, "air_date": "2025-01-03"},
+      {"season_number": 4, "episode_number": 2, "air_date": "2025-01-10"},
+      {"season_number": 4, "episode_number": 3, "air_date": "2025-01-17"},
+      {"season_number": 4, "episode_number": 4, "air_date": "2025-01-24"},
+      {"season_number": 4, "episode_number": 5, "air_date": "2025-01-31"},
+      {"season_number": 4, "episode_number": 6, "air_date": "2025-02-07"},
+      {"season_number": 4, "episode_number": 7, "air_date": "2025-02-14"},
+      {"season_number": 4, "episode_number": 8, "air_date": "2025-02-21"}
+    ] }
+  ],
+  "tt9900015": [
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2022-01-03"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2022-01-10"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2022-01-17"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2022-01-24"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2022-01-31"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2022-02-07"},
+      {"season_number": 1, "episode_number": 7, "air_date": "2022-02-14"},
+      {"season_number": 1, "episode_number": 8, "air_date": "2022-02-21"},
+      {"season_number": 1, "episode_number": 9, "air_date": "2022-02-28"},
+      {"season_number": 1, "episode_number": 10, "air_date": "2022-03-07"}
+    ] },
+    { "season_number": 2, "episodes": [
+      {"season_number": 2, "episode_number": 1, "air_date": "2023-01-03"},
+      {"season_number": 2, "episode_number": 2, "air_date": "2023-01-10"},
+      {"season_number": 2, "episode_number": 3, "air_date": "2023-01-17"},
+      {"season_number": 2, "episode_number": 4, "air_date": "2023-01-24"},
+      {"season_number": 2, "episode_number": 5, "air_date": "2023-01-31"},
+      {"season_number": 2, "episode_number": 6, "air_date": "2023-02-07"},
+      {"season_number": 2, "episode_number": 7, "air_date": "2023-02-14"},
+      {"season_number": 2, "episode_number": 8, "air_date": "2023-02-21"},
+      {"season_number": 2, "episode_number": 9, "air_date": "2023-02-28"},
+      {"season_number": 2, "episode_number": 10, "air_date": "2023-03-07"}
+    ] },
+    { "season_number": 3, "episodes": [
+      {"season_number": 3, "episode_number": 1, "air_date": "2024-01-03"},
+      {"season_number": 3, "episode_number": 2, "air_date": "2024-01-10"},
+      {"season_number": 3, "episode_number": 3, "air_date": "2024-01-17"},
+      {"season_number": 3, "episode_number": 4, "air_date": "2024-01-24"},
+      {"season_number": 3, "episode_number": 5, "air_date": "2024-01-31"},
+      {"season_number": 3, "episode_number": 6, "air_date": "2024-02-07"},
+      {"season_number": 3, "episode_number": 7, "air_date": "2024-02-14"},
+      {"season_number": 3, "episode_number": 8, "air_date": "2024-02-21"},
+      {"season_number": 3, "episode_number": 9, "air_date": "2024-02-28"},
+      {"season_number": 3, "episode_number": 10, "air_date": "2024-03-06"}
+    ] }
+  ],
+  "tt9900016": [
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2022-01-03"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2022-01-10"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2022-01-17"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2022-01-24"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2022-01-31"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2022-02-07"}
+    ] }
+  ],
+  "tt9900017": [
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2022-01-03"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2022-01-10"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2022-01-17"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2022-01-24"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2022-01-31"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2022-02-07"},
+      {"season_number": 1, "episode_number": 7, "air_date": "2022-02-14"},
+      {"season_number": 1, "episode_number": 8, "air_date": "2022-02-21"},
+      {"season_number": 1, "episode_number": 9, "air_date": "2022-02-28"},
+      {"season_number": 1, "episode_number": 10, "air_date": "2022-03-07"}
+    ] },
+    { "season_number": 2, "episodes": [
+      {"season_number": 2, "episode_number": 1, "air_date": "2023-01-03"},
+      {"season_number": 2, "episode_number": 2, "air_date": "2023-01-10"},
+      {"season_number": 2, "episode_number": 3, "air_date": "2023-01-17"},
+      {"season_number": 2, "episode_number": 4, "air_date": "2023-01-24"},
+      {"season_number": 2, "episode_number": 5, "air_date": "2023-01-31"},
+      {"season_number": 2, "episode_number": 6, "air_date": "2023-02-07"},
+      {"season_number": 2, "episode_number": 7, "air_date": "2023-02-14"},
+      {"season_number": 2, "episode_number": 8, "air_date": "2023-02-21"}
+    ] }
+  ],
+  "tt9900018": [
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2022-01-03"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2022-01-10"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2022-01-17"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2022-01-24"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2022-01-31"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2022-02-07"},
+      {"season_number": 1, "episode_number": 7, "air_date": "2022-02-14"},
+      {"season_number": 1, "episode_number": 8, "air_date": "2022-02-21"},
+      {"season_number": 1, "episode_number": 9, "air_date": "2022-02-28"},
+      {"season_number": 1, "episode_number": 10, "air_date": "2022-03-07"}
+    ] }
+  ],
+  "tt9900019": [
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2022-01-03"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2022-01-10"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2022-01-17"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2022-01-24"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2022-01-31"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2022-02-07"},
+      {"season_number": 1, "episode_number": 7, "air_date": "2022-02-14"},
+      {"season_number": 1, "episode_number": 8, "air_date": "2022-02-21"}
+    ] }
+  ],
+  "tt9900020": [
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2022-01-03"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2022-01-10"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2022-01-17"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2022-01-24"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2022-01-31"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2022-02-07"},
+      {"season_number": 1, "episode_number": 7, "air_date": "2022-02-14"},
+      {"season_number": 1, "episode_number": 8, "air_date": "2022-02-21"}
+    ] }
+  ],
+  "tt9900021": [
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2022-01-03"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2022-01-10"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2022-01-17"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2022-01-24"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2022-01-31"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2022-02-07"},
+      {"season_number": 1, "episode_number": 7, "air_date": "2022-02-14"},
+      {"season_number": 1, "episode_number": 8, "air_date": "2022-02-21"}
+    ] }
+  ],
+  "tt9900022": [
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2022-01-03"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2022-01-10"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2022-01-17"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2022-01-24"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2022-01-31"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2022-02-07"}
+    ] }
+  ],
+  "tt9900023": [
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2022-01-03"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2022-01-10"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2022-01-17"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2022-01-24"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2022-01-31"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2022-02-07"},
+      {"season_number": 1, "episode_number": 7, "air_date": "2022-02-14"},
+      {"season_number": 1, "episode_number": 8, "air_date": "2022-02-21"},
+      {"season_number": 1, "episode_number": 9, "air_date": "2022-02-28"},
+      {"season_number": 1, "episode_number": 10, "air_date": "2022-03-07"}
+    ] },
+    { "season_number": 2, "episodes": [
+      {"season_number": 2, "episode_number": 1, "air_date": "2023-01-03"},
+      {"season_number": 2, "episode_number": 2, "air_date": "2023-01-10"},
+      {"season_number": 2, "episode_number": 3, "air_date": "2023-01-17"},
+      {"season_number": 2, "episode_number": 4, "air_date": "2023-01-24"},
+      {"season_number": 2, "episode_number": 5, "air_date": "2023-01-31"},
+      {"season_number": 2, "episode_number": 6, "air_date": "2023-02-07"},
+      {"season_number": 2, "episode_number": 7, "air_date": "2023-02-14"},
+      {"season_number": 2, "episode_number": 8, "air_date": "2023-02-21"},
+      {"season_number": 2, "episode_number": 9, "air_date": "2023-02-28"},
+      {"season_number": 2, "episode_number": 10, "air_date": "2023-03-07"}
+    ] }
+  ],
+  "tt9900024": [
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2022-01-03"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2022-01-10"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2022-01-17"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2022-01-24"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2022-01-31"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2022-02-07"},
+      {"season_number": 1, "episode_number": 7, "air_date": "2022-02-14"},
+      {"season_number": 1, "episode_number": 8, "air_date": "2022-02-21"}
+    ] },
+    { "season_number": 2, "episodes": [
+      {"season_number": 2, "episode_number": 1, "air_date": "2023-01-03"},
+      {"season_number": 2, "episode_number": 2, "air_date": "2023-01-10"},
+      {"season_number": 2, "episode_number": 3, "air_date": "2023-01-17"},
+      {"season_number": 2, "episode_number": 4, "air_date": "2023-01-24"},
+      {"season_number": 2, "episode_number": 5, "air_date": "2023-01-31"},
+      {"season_number": 2, "episode_number": 6, "air_date": "2023-02-07"},
+      {"season_number": 2, "episode_number": 7, "air_date": "2023-02-14"},
+      {"season_number": 2, "episode_number": 8, "air_date": null}
+    ] }
+  ],
+  "tt9900025": [
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2024-11-02"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2024-11-09"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2024-11-16"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2024-11-23"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2024-11-30"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2024-12-07"},
+      {"season_number": 1, "episode_number": 7, "air_date": "2024-12-14"},
+      {"season_number": 1, "episode_number": 8, "air_date": "2024-12-21"}
+    ] },
+    { "season_number": 2, "episodes": [
+      {"season_number": 2, "episode_number": 1, "air_date": "2025-11-02"},
+      {"season_number": 2, "episode_number": 2, "air_date": "2025-11-09"},
+      {"season_number": 2, "episode_number": 3, "air_date": "2025-11-16"},
+      {"season_number": 2, "episode_number": 4, "air_date": "2025-11-23"},
+      {"season_number": 2, "episode_number": 5, "air_date": "2025-11-30"},
+      {"season_number": 2, "episode_number": 6, "air_date": "2025-12-07"},
+      {"season_number": 2, "episode_number": 7, "air_date": "2025-12-14"},
+      {"season_number": 2, "episode_number": 8, "air_date": "2025-12-21"}
+    ] },
+    { "season_number": 3, "episodes": [
+      {"season_number": 3, "episode_number": 1, "air_date": "2026-11-09"},
+      {"season_number": 3, "episode_number": 2, "air_date": "2026-11-16"},
+      {"season_number": 3, "episode_number": 3, "air_date": "2026-11-23"},
+      {"season_number": 3, "episode_number": 4, "air_date": "2026-11-30"},
+      {"season_number": 3, "episode_number": 5, "air_date": "2026-12-07"},
+      {"season_number": 3, "episode_number": 6, "air_date": "2026-12-14"},
+      {"season_number": 3, "episode_number": 7, "air_date": "2026-12-21"},
+      {"season_number": 3, "episode_number": 8, "air_date": "2026-12-28"},
+      {"season_number": 3, "episode_number": 9, "air_date": "2027-01-04"},
+      {"season_number": 3, "episode_number": 10, "air_date": "2027-01-11"}
+    ] }
+  ],
+  "tt9900026": [
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2022-01-03"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2022-01-10"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2022-01-17"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2022-01-24"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2022-01-31"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2022-02-07"}
+    ] }
+  ],
+  "tt9900027": [
+    { "season_number": 1, "episodes": [
+      {"season_number": 1, "episode_number": 1, "air_date": "2022-01-03"},
+      {"season_number": 1, "episode_number": 2, "air_date": "2022-01-10"},
+      {"season_number": 1, "episode_number": 3, "air_date": "2022-01-17"},
+      {"season_number": 1, "episode_number": 4, "air_date": "2022-01-24"},
+      {"season_number": 1, "episode_number": 5, "air_date": "2022-01-31"},
+      {"season_number": 1, "episode_number": 6, "air_date": "2022-02-07"},
+      {"season_number": 1, "episode_number": 7, "air_date": "2022-02-14"},
+      {"season_number": 1, "episode_number": 8, "air_date": "2022-02-21"}
+    ] }
+  ]
+}

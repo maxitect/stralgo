@@ -1,0 +1,110 @@
+{
+  "id": 81788,
+  "_id": "5820ccba92514120710008b8",
+  "air_date": "2016-11-06",
+  "episodes": [
+    {
+      "air_date": "2016-11-06",
+      "episode_number": 1,
+      "episode_type": "standard",
+      "id": 1237830,
+      "name": "Islands",
+      "overview": "Islands are wildlife sanctuaries, but surviving in isolation comes with extreme challenges.",
+      "production_code": "",
+      "runtime": 50,
+      "season_number": 1,
+      "show_id": 68595,
+      "still_path": "/fvrhxAd2wE698VMoAR9MfsbBJda.jpg",
+      "vote_average": 8.7,
+      "vote_count": 51
+    },
+    {
+      "air_date": "2016-11-13",
+      "episode_number": 2,
+      "episode_type": "standard",
+      "id": 1239447,
+      "name": "Mountains",
+      "overview": "The high peaks of the world are spectacular places where only the toughest survive.",
+      "production_code": "",
+      "runtime": 50,
+      "season_number": 1,
+      "show_id": 68595,
+      "still_path": "/z1VetJpna9PCjSYO1qC8kwbANUl.jpg",
+      "vote_average": 8.5,
+      "vote_count": 42
+    },
+    {
+      "air_date": "2016-11-20",
+      "episode_number": 3,
+      "episode_type": "standard",
+      "id": 1239448,
+      "name": "Jungles",
+      "overview": "The Jungle is home to more animal species than anywhere else on Earth.",
+      "production_code": "",
+      "runtime": 50,
+      "season_number": 1,
+      "show_id": 68595,
+      "still_path": "/3PoeHd0mFx0IFUm4OppODPzfoxh.jpg",
+      "vote_average": 8.359,
+      "vote_count": 39
+    },
+    {
+      "air_date": "2016-11-27",
+      "episode_number": 4,
+      "episode_type": "standard",
+      "id": 1239449,
+      "name": "Deserts",
+      "overview": "Deserts are lands of such brutal extremes they have shaped remarkable survival stories.",
+      "production_code": "",
+      "runtime": 50,
+      "season_number": 1,
+      "show_id": 68595,
+      "still_path": "/5hytPmGKekErtB9RBzmaQ5ddBck.jpg",
+      "vote_average": 8.237,
+      "vote_count": 38
+    },
+    {
+      "air_date": "2016-12-04",
+      "episode_number": 5,
+      "episode_type": "standard",
+      "id": 1239450,
+      "name": "Grasslands",
+      "overview": "From vast herds to epic predator and prey battles, Grasslands are home to huge spectacles.",
+      "production_code": "",
+      "runtime": 50,
+      "season_number": 1,
+      "show_id": 68595,
+      "still_path": "/v1mPkZhEcJnEavuxCpk2LnbdP46.jpg",
+      "vote_average": 8.0,
+      "vote_count": 32
+    },
+    {
+      "air_date": "2016-12-11",
+      "episode_number": 6,
+      "episode_type": "finale",
+      "id": 1244489,
+      "name": "Cities",
+      "overview": "Explore the world's cities and meet the wild animals that have found ways to survive here.",
+      "production_code": "",
+      "runtime": 50,
+      "season_number": 1,
+      "show_id": 68595,
+      "still_path": "/bRSMnw90kTJrozic94wug2VklvJ.jpg",
+      "vote_average": 8.529,
+      "vote_count": 34
+    }
+  ],
+  "name": "Miniseries",
+  "networks": [
+    {
+      "id": 6852,
+      "logo_path": "/ynQq9VuQGFHxBO0gWEVM6DAuQDr.png",
+      "name": "BBC Earth",
+      "origin_country": "GB"
+    }
+  ],
+  "overview": "",
+  "poster_path": "/tUKomxy50suT4MyxjYfOJDkZUq3.jpg",
+  "season_number": 1,
+  "vote_average": 8.4
+}

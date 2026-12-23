@@ -20,8 +20,8 @@ export const StatsPage = ({ weeks, byRow, measure, trailing, rows, date }: Props
     <>
       <h1>Stats</h1>
       <p>
-        <strong>Shown in a row before the first play, last four weeks: {share(trailing)}.</strong>{' '}
-        {reachesTarget(trailing) ? 'Target of one in three reached.' : 'Target of one in three not reached.'}
+        <strong>Shown in a row before the first play, last four weeks: {share(trailing)}.</strong>
+        {trailing.started > 0 && ` Target of one in three ${reachesTarget(trailing) ? 'reached' : 'not reached'}.`}
       </p>
       <h2>Newly started titles that a row had shown</h2>
       <div style="overflow-x:auto">

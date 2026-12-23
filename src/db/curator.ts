@@ -1,0 +1,29 @@
+import { and, asc, desc, eq, getTableColumns, gte } from 'drizzle-orm';
+import { getDb } from './index.js';
+import { curatorPicks, curatorRuns } from './schema/index.js';
+
+/** The valid picks of the latest successful run, in the order the curator gave them. */
+export async function latestPicks(): Promise<(typeof curatorPicks.$inferSelect)[]> {
+  const db = getDb();
+  const [run] = await db
+    .select({ id: curatorRuns.id })
+    .from(curatorRuns)
+    .where(eq(curatorRuns.status, 'succeeded'))
+    .orderBy(desc(curatorRuns.startedAt), desc(curatorRuns.id))
+    .limit(1);
+  if (!run) return [];
+  return db
+    .select()
+    .from(curatorPicks)
+    .where(and(eq(curatorPicks.runId, run.id), eq(curatorPicks.outcome, 'valid')))
+    .orderBy(asc(curatorPicks.position));
+}
+
+/** The valid picks of the successful runs started from `since` on, oldest first. A failed run's picks never count. */
+export const picksSince = (since: Date) =>
+  getDb()
+    .select({ ...getTableColumns(curatorPicks), pickedAt: curatorRuns.startedAt })
+    .from(curatorPicks)
+    .innerJoin(curatorRuns, eq(curatorRuns.id, curatorPicks.runId))
+    .where(and(eq(curatorRuns.status, 'succeeded'), eq(curatorPicks.outcome, 'valid'), gte(curatorRuns.startedAt, since)))
+    .orderBy(asc(curatorRuns.startedAt), asc(curatorRuns.id), asc(curatorPicks.position));

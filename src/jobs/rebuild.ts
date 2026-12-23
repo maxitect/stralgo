@@ -9,20 +9,12 @@ import { eligible } from '../engine/eligibility.js';
 import { engagement } from '../engine/engagement.js';
 import { buildProfile } from '../engine/profile.js';
 import { assembleRows, reason } from '../engine/rows.js';
-import type { ViewerTaste } from '../engine/score.js';
-
-/** One viewer's taste for every candidate, rescaled over them (SPEC §6.2). */
-export type TasteOf = (
-  profile: ReturnType<typeof buildProfile>,
-  vectors: ReadonlyMap<string, ArrayLike<number>>,
-  candidateIds: readonly string[],
-) => ViewerTaste;
+import { viewerTaste } from '../engine/score.js';
 
 /** Writes a new recommendation run holding the rows of the day in the configured time zone (SPEC §2.3). */
 export async function rebuild({
   now = new Date(),
   timezone = loadConfig().timezone,
-  tasteOf = (() => new Map()) as TasteOf,
 } = {}) {
   const today = localDate(timezone, now);
   const { inputs, catalogue, poolMeans } = await loadRowsInputs();
@@ -39,16 +31,24 @@ export async function rebuild({
     curatorPicks: new Set<string>(),
     poolMeans,
   };
+  const eligibleFor = (viewerIds: number[]) =>
+    catalogue.filter((title) => eligible(title, { ...context, viewerIds }, today).eligible);
   // Only what some row could hold: the whole catalogue's vectors would not fit in the container with room to spare
-  const candidates = catalogue.filter((title) => eligible(title, { ...context, viewerIds: [] }, today).eligible);
-  const candidateIds = candidates.map((candidate) => candidate.imdbId);
-  const vectors = new Map<string, ArrayLike<number>>(await readPackedVectors(candidateIds));
+  const candidates = eligibleFor([]);
+  const vectors = new Map<string, ArrayLike<number>>(
+    await readPackedVectors(candidates.map((candidate) => candidate.imdbId)),
+  );
   for (const { titleId, vector } of inputs.titles) if (vector) vectors.set(titleId, vector);
 
   const household = inputs.viewers.map((viewer) => ({
     id: viewer.id,
     slug: viewer.slug,
-    taste: tasteOf(buildProfile(viewer, inputs, today), vectors, candidateIds),
+    // Taste is a percentile among the titles the viewer's own rows may hold, as the backtest ranks it (SPEC §6.2)
+    taste: viewerTaste(
+      buildProfile(viewer, inputs, today),
+      vectors,
+      eligibleFor([viewer.id]).map((candidate) => candidate.imdbId),
+    ),
   }));
   const rows = assembleRows({ ...context, viewers: household, candidates }, today);
 

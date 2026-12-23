@@ -13,7 +13,14 @@ import {
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
-import { rebuild, type TasteOf } from './rebuild.js';
+import { params } from '../engine/params.js';
+import { viewerTaste } from '../engine/score.js';
+import { rebuild } from './rebuild.js';
+
+vi.mock('../engine/score.js', async (actual) => {
+  const score = await actual<typeof import('../engine/score.js')>();
+  return { ...score, viewerTaste: vi.fn(score.viewerTaste) };
+});
 
 const db = useTestDb();
 
@@ -24,11 +31,27 @@ const range = (from: number, type: 'movie' | 'series') =>
   Array.from({ length: 130 }, (_, index) => ({ imdbId: `tt99${from}${String(index).padStart(4, '0')}`, type }));
 const pool = [...range(2, 'movie'), ...range(3, 'series')];
 
-/** Every candidate has a taste, the higher its id the better, and the seed as its exemplar. */
-const tasteOf: TasteOf = (_, __, ids) =>
-  new Map(ids.map((id, index) => [id, { taste: index / ids.length, exemplars: [{ titleId: SEED, share: 0.5 }] }]));
+const options = { timezone: 'UTC', now: new Date('2026-06-15T12:00:00Z') };
 
-const options = { timezone: 'UTC', now: new Date('2026-06-15T12:00:00Z'), tasteOf };
+/** A vector at the given angle to the seed's: the smaller, the more similar. */
+const vectorAt = (angle: number) =>
+  Array.from({ length: currentModel.dimension }, (_, index) => [Math.cos(angle), Math.sin(angle)][index] ?? 0);
+
+/** The higher a candidate's place in the pool, the closer to the seed, and the seed itself closest. */
+const angle = (imdbId: string) => (imdbId === SEED ? 0 : 1 - pool.findIndex((title) => title.imdbId === imdbId) / 300);
+
+async function add(all: { imdbId: string; type: 'movie' | 'series' }[], rating = 8, at = angle) {
+  await db.insert(titles).values(all.map((title) => ({ ...title, name: `Name ${title.imdbId}`, releaseDate: '2015-01-01' })));
+  await db.insert(imdbRatings).values(all.map(({ imdbId }) => ({ imdbId, averageRating: rating, voteCount: 50_000 })));
+  await db.insert(titleEmbeddings).values(
+    all.map(({ imdbId }) => ({
+      titleId: imdbId,
+      modelId: currentModel.id,
+      documentHash: imdbId,
+      embedding: vectorAt(at(imdbId)),
+    })),
+  );
+}
 
 async function watch(titleId: string) {
   await db.insert(librarySnapshots).values({
@@ -48,16 +71,11 @@ async function watch(titleId: string) {
 }
 
 beforeEach(async () => {
+  vi.mocked(viewerTaste).mockClear();
   vi.spyOn(console, 'log').mockImplementation(() => {});
   await ensureViewers({ viewers: [alex, sam] });
   await db.insert(embeddingModels).values(currentModel).onConflictDoNothing();
-  const all = [{ imdbId: SEED, type: 'movie' as const }, ...pool];
-  await db.insert(titles).values(all.map((title) => ({ ...title, name: `Name ${title.imdbId}`, releaseDate: '2015-01-01' })));
-  await db.insert(imdbRatings).values(all.map(({ imdbId }) => ({ imdbId, averageRating: 8, voteCount: 50_000 })));
-  const embedding = Array.from({ length: currentModel.dimension }, (_, index) => (index ? 0 : 1));
-  await db
-    .insert(titleEmbeddings)
-    .values(all.map(({ imdbId }) => ({ titleId: imdbId, modelId: currentModel.id, documentHash: imdbId, embedding })));
+  await add([{ imdbId: SEED, type: 'movie' }, ...pool]);
   await watch(SEED);
 });
 
@@ -109,13 +127,29 @@ describe('rebuild', () => {
     expect(await db.select().from(jobRunCounts)).toEqual([]);
   });
 
+  it('takes each taste percentile among the eligible titles alone, as the backtest does', async () => {
+    // Closer to the seed than any candidate, and removed by the quality floor
+    const poor = range(4, 'movie');
+    await add(poor, 3, () => 0.01);
+    await rebuild(options);
+    const items = (await latestRunItems())!.items;
+    const best = items.find((item) => item.titleId === pool.at(-1)!.imdbId)!;
+    // The best title is in the shared row, whose entries carry the bonus (SPEC §6.5)
+    expect(best.taste).toBeCloseTo(params.w_taste * (1 + params.shared_bonus), 10);
+    for (const call of vi.mocked(viewerTaste).mock.calls) {
+      const ids = [...call[2]];
+      expect(ids).toHaveLength(pool.length);
+      expect(ids).not.toContain(SEED);
+    }
+  });
+
   it('keeps the previous run when the engine throws', async () => {
     await rebuild(options);
     const before = await latestRun('for-us-movie');
-    const failing: TasteOf = () => {
+    vi.mocked(viewerTaste).mockImplementationOnce(() => {
       throw new Error('ranking failed');
-    };
-    await expect(rebuild({ ...options, tasteOf: failing })).rejects.toThrow('ranking failed');
+    });
+    await expect(rebuild(options)).rejects.toThrow('ranking failed');
     expect(await latestRun('for-us-movie')).toEqual(before);
     expect(await db.select().from(recommendationRuns)).toHaveLength(1);
   });

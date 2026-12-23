@@ -146,6 +146,16 @@ describe('seen before', () => {
   });
 });
 
+describe('seen elsewhere on the Dismiss page', () => {
+  it('makes an exemplar for each viewer of its audience, library title or not', () => {
+    const seen = [alex, sam].map(({ id: viewerId }) => ({ viewerId, createdAt: daysAgo(10) }));
+    const inputs = two([{ titleId: id(1), snapshots: [], episodes: [], seen }]);
+    for (const viewer of [alex, sam]) {
+      expect(buildProfile(viewer, inputs, today).exemplars).toMatchObject([{ titleId: id(1), kind: 'seen_elsewhere' }]);
+    }
+  });
+});
+
 describe('audiences', () => {
   const full = params.film_watched_engagement * recencyWeight(1, 100);
   const half = full * params.unconfirmed_audience_weight;

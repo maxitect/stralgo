@@ -85,8 +85,12 @@ const contents = async () => ({
 });
 
 const links = async (imdbId: string) => ({
-  genres: (await db.select().from(titleGenres).where(eq(titleGenres.titleId, imdbId))).map((row) => row.genreId),
-  keywords: (await db.select().from(titleKeywords).where(eq(titleKeywords.titleId, imdbId))).map((row) => row.keywordId),
+  genres: (
+    await db.select().from(titleGenres).where(eq(titleGenres.titleId, imdbId)).orderBy(titleGenres.genreId)
+  ).map((row) => row.genreId),
+  keywords: (
+    await db.select().from(titleKeywords).where(eq(titleKeywords.titleId, imdbId)).orderBy(titleKeywords.keywordId)
+  ).map((row) => row.keywordId),
   cast: await db
     .select({ name: people.name, billingOrder: titlePeople.billingOrder })
     .from(titlePeople)
@@ -97,11 +101,14 @@ const links = async (imdbId: string) => ({
     .select({ name: people.name, role: titlePeople.role })
     .from(titlePeople)
     .innerJoin(people, eq(people.id, titlePeople.personId))
-    .where(sql`${titlePeople.titleId} = ${imdbId} and ${titlePeople.role} <> 'cast'`),
-  networks: (await db.select().from(titleNetworks).where(eq(titleNetworks.titleId, imdbId))).map((row) => row.networkId),
-  countries: (await db.select().from(titleCountries).where(eq(titleCountries.titleId, imdbId))).map(
-    (row) => row.countryCode,
-  ),
+    .where(sql`${titlePeople.titleId} = ${imdbId} and ${titlePeople.role} <> 'cast'`)
+    .orderBy(people.id, titlePeople.role),
+  networks: (
+    await db.select().from(titleNetworks).where(eq(titleNetworks.titleId, imdbId)).orderBy(titleNetworks.networkId)
+  ).map((row) => row.networkId),
+  countries: (
+    await db.select().from(titleCountries).where(eq(titleCountries.titleId, imdbId)).orderBy(titleCountries.countryCode)
+  ).map((row) => row.countryCode),
 });
 
 const sorted = (values: number[]) => [...values].sort((a, b) => a - b);
@@ -162,7 +169,9 @@ describe('enrich', () => {
     const stored = await links(SERIES);
     expect(stored.networks).toEqual([49]);
     expect(stored.cast).toHaveLength(5);
-    const creators = series(68595).created_by.map(({ name }) => ({ name, role: 'creator' }));
+    const creators = series(68595)
+      .created_by.toSorted((a, b) => a.id - b.id)
+      .map(({ name }) => ({ name, role: 'creator' }));
     expect((await links('tt5491994')).crew).toEqual(creators);
   });
 

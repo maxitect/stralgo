@@ -8,6 +8,8 @@ export const envSchema = z.object({
   STREMIO_AUTH_KEY: z.string().min(1).optional(),
   // TMDB v3 API key. Required only by jobs that call TMDB
   TMDB_API_KEY: z.string().min(1).optional(),
+  // Where the backup job writes: the compose file mounts a directory there
+  BACKUP_DIR: z.string().min(1).default('/backups'),
 });
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): z.infer<typeof envSchema> {

@@ -6,6 +6,8 @@ export function createDb(url: string) {
   const db = drizzle(url);
   // Without a listener, losing an idle connection ends the process
   db.$client.on('error', (error) => console.error(`Database connection lost: ${errorMessage(error)}`));
+  // The same for a connection lost while a transaction holds it between two queries: the next query reports it
+  db.$client.on('connect', (client) => client.on('error', () => {}));
   return db;
 }
 

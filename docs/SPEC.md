@@ -529,7 +529,7 @@ src/
   db/                    Drizzle client, schema, migrations
   sources/               stremio.ts, tmdb.ts, imdb.ts, embeddings.ts (clients + schemas)
   engine/                pure: document, engagement, watched, profile, attribution, eligibility, score, diversity, rotation, rows, naive, params
-  jobs/                  sync, enrich, ratings, expand, embed, rebuild, curator-brief, curator-ingest
+  jobs/                  sync, enrich, ratings, expand, embed, rebuild, curator-brief, curator-ingest, backup
   addon/                 manifest, catalog routes
   admin/                 pages
   backtest/              harness and baselines
@@ -582,9 +582,11 @@ Two columns look like copies and are not:
 | `attribute` | Audience for new library titles | After `embed` |
 | `rebuild` | A new recommendation run | Daily 06:15, and after a curator ingest |
 | `curator` | Section 7.2. Scheduled here when `curator.runtime` is `api`; with `host` the scheduler leaves it out and the host starts the chain | Sunday 06:30 |
-| `backup` | `pg_dump` to the mounted backup directory, keeping 8 | Weekly |
+| `backup` | `pg_dump` to the mounted backup directory, keeping 8 | Sunday 07:00 |
 
 Each job writes a `job_runs` row with its start, end, outcome and the rows it read, wrote and skipped. A count only one job has goes in `job_run_counts`: `enrich` counts the episodes added and updated. A job that fails leaves the previous data in place.
+
+`backup` leaves out the rows of `title_embeddings` and keeps its definition: vectors can be recreated from the catalogue for about $1, and they would make up more than 90% of the dump. After a restore, `embed` runs once, then `rebuild`.
 
 `expand` takes the sources to run as arguments, and `tmdb_related` when given none. Its `job_runs` name includes the sources, such as `expand tmdb_related`, so the daily and the weekly run are counted apart; the counts per source are in its log. `curator` is a chain of two jobs, `curator-brief` and `curator-ingest`, around the agent run. Two unscheduled jobs also exist: `migrate`, run on each deploy, and `dossier-draft`, run once. The `schedule` mode runs this table inside a container, so an instance needs no host cron or timers. A job that fails stops the jobs chained after it. Jobs that run after one another form a chain, and one chain runs at a time. On start-up the scheduler runs any chain whose last scheduled time was missed: one in which not every job has succeeded since then and none has failed, so a chain cut off by a restart runs again and a failed one waits for its next time. The times above are defaults; configuration can override them. `migrate` also runs when `serve` starts, and writes no `job_runs` row, because the table may not exist yet. The ticket that adds a scheduled job adds it to the schedule.
 
@@ -605,7 +607,7 @@ One compose project, the same for every household:
 - **Access:** an identity-aware proxy cannot sit in front of the addon routes, because Stremio clients send no credentials. The path token is the only protection. A leak exposes recommendations and the admin pages; it exposes no streams and not the Stremio account. Rotating the token means reinstalling the addon.
 - **Overrides:** host-specific settings (networks, labels, memory limits, removing the published port) go in `deploy/local/compose.override.yaml`, which is git-ignored.
 - **Memory:** the engine is sized to run with `app` and `scheduler` at 768 MB each and `db` at 1 GB. The committed compose file sets these as limits; an override can change them.
-- **Backups:** a weekly `pg_dump` job keeps 8 files in a mounted directory. The database is the only state.
+- **Backups:** the weekly `backup` job writes a gzipped `pg_dump` (the client in the image has the server's major version) to the mounted `deploy/backups/` directory, mode 600, without the vectors (section 10.4), checks that the dump is complete and only then keeps the 8 newest. A one-shot `backup-init` service hands the directory to the image's unprivileged user. `BACKUP_DIR` names the directory inside the container, `/backups` by default. The database is the only state.
 - **Monitoring:** `/health` for an HTTP monitor. Each scheduled job can ping a push-style monitor URL on success (Uptime Kuma, Healthchecks and similar).
 - **Updates:** `deploy/update.sh` pulls, builds, migrates, restarts and checks `/health`.
 - **First start:** `app` applies pending migrations before it listens, and `scheduler` waits for it to be healthy, so `docker compose up -d` is the only step.
@@ -652,7 +654,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | `schedule` | empty |
 
 - `curator.runtime` is `api` (the scheduler runs the curator through the Claude API) or `host` (an agent on the host runs it, and the host starts the chain). It has no effect while `curator.enabled` is false.
-- The optional `schedule` object overrides the job times of section 10.4. Its keys are the names of the jobs that start a chain (`sync`, `rebuild`, `expand`), and each value is a time of day as `HH:MM` in `timezone`; the `expand` chain stays on Sunday. A key that starts no chain stops the scheduler with a message naming it.
+- The optional `schedule` object overrides the job times of section 10.4. Its keys are the names of the jobs that start a chain (`sync`, `rebuild`, `expand`, `backup`), and each value is a time of day as `HH:MM` in `timezone`; the `expand` and `backup` chains stay on Sunday. A key that starts no chain stops the scheduler with a message naming it.
 - The file's path comes from the `CONFIG_PATH` environment variable, defaulting to `./config.json`.
 - Configuration holds nothing secret and nothing about taste. Secrets are in the environment; taste is in the database.
 - Scoring parameters are not configuration. They live in `src/engine/params.ts`, are tuned against the backtest, and ship as code.
@@ -684,4 +686,4 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | D12 | Open source, configuration-driven, no hosted service. No personal data, names or server details in the repository | Decided 23 Dec 2026 |
 | D13 | Jobs are scheduled inside a container (`schedule` mode), not by host timers | Decided 23 Dec 2026 |
 | D14 | The project's licence | Open: maintainer to choose (T042) |
-| D15 | Lifetime of the Stremio auth key. Fallback when it stops working: the sync fails and records it in `job_runs`, the addon keeps serving the last run, and the user puts a new key in `.env`. No account password is stored | Fallback decided 23 Dec 2026. S1 (T003): a key copied into `.env` shortly before the run worked, which shows only that a fresh key works; the lifetime is unmeasured |
+| D15 | Lifetime of the Stremio auth key. Fallback when it stops working: the sync fails and records it in `job_runs`, the addon keeps serving the last run, and the user puts a new key in `.env`. No account password is stored | Fallback decided 23 Dec 2026. A key ends with the sign-in session it came from: on 23 Dec 2026 a key copied from a signed-in session died after a sign-out (`Session does not exist`), so a household takes its key from a session of its own (`deploy/README.md`) |

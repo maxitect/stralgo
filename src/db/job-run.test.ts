@@ -24,7 +24,7 @@ describe('withJobRun', () => {
   it('records each counter a job returns, zero included', async () => {
     await withJobRun('enrich', async () => ({ counters: { episodes_added: 3, episodes_updated: 0 } }));
     const [run] = await runs();
-    expect(await db.select().from(jobRunCounts)).toEqual([
+    expect(await db.select().from(jobRunCounts).orderBy(jobRunCounts.counter)).toEqual([
       { jobRunId: run!.id, counter: 'episodes_added', value: 3 },
       { jobRunId: run!.id, counter: 'episodes_updated', value: 0 },
     ]);

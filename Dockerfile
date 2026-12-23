@@ -13,6 +13,15 @@ FROM base AS prod-deps
 RUN pnpm install --frozen-lockfile --prod
 
 FROM node:26.15.1-slim
+# pg_dump and psql for the backup job and a restore, from the PostgreSQL project's repository: the major
+# version matches the server's (compose.yaml). apt checks the signature, and the slim image has no CA store
+ADD --chmod=644 https://www.postgresql.org/media/keys/ACCC4CF8.asc /usr/share/keyrings/pgdg.asc
+RUN . /etc/os-release \
+  && echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] http://apt.postgresql.org/pub/repos/apt $VERSION_CODENAME-pgdg main" \
+    > /etc/apt/sources.list.d/pgdg.list \
+  && apt-get update \
+  && apt-get install --yes --no-install-recommends postgresql-client-19 \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production PORT=8080
 COPY package.json docker-entrypoint.sh ./

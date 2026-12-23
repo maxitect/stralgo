@@ -23,7 +23,7 @@ const lastRun = async () => (await db.select().from(jobRuns).orderBy(desc(jobRun
 const snapshots = () => db.select().from(librarySnapshots).orderBy(asc(librarySnapshots.id));
 const contents = async () => ({
   titles: await db.select().from(titles).orderBy(asc(titles.imdbId)),
-  sources: await db.select().from(titleSources).orderBy(asc(titleSources.titleId)),
+  sources: await db.select().from(titleSources).orderBy(asc(titleSources.titleId), asc(titleSources.source)),
   items: await db.select().from(libraryItems).orderBy(asc(libraryItems.titleId)),
   snapshots: await snapshots(),
 });

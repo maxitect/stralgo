@@ -99,8 +99,8 @@ const item = (titleId: string, stremioType: string, flaggedWatched: number) => (
 
 const contents = async () => ({
   titles: await db.select().from(titles).orderBy(asc(titles.imdbId)),
-  sources: await db.select().from(titleSources).orderBy(asc(titleSources.titleId)),
-  related: await db.select().from(titleRelated).orderBy(asc(titleRelated.titleId)),
+  sources: await db.select().from(titleSources).orderBy(asc(titleSources.titleId), asc(titleSources.source)),
+  related: await db.select().from(titleRelated).orderBy(asc(titleRelated.titleId), asc(titleRelated.seedTitleId)),
 });
 
 beforeEach(async () => {

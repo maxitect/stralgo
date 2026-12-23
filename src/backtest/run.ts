@@ -1,36 +1,36 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { viewers } from '../db/schema/index.js';
+import { buildProfile, type ProfileInputs } from '../engine/profile.js';
 import { tmdbRecommendations, type Ranker, type RankerInput } from './baselines.js';
 import { medianRank, recallAtK } from './metrics.js';
-import { HIDDEN_COUNT, splitHistory, type History } from './split.js';
+import { HIDDEN_COUNT, splitHistory } from './split.js';
 
 const RECALL_K = 100;
 
 export const rankers: Ranker[] = [{ name: 'engine' }, { name: 'tmdb_recommendations', rank: tmdbRecommendations }];
 
 type Data = {
-  /** The configured viewers, in configuration order */
-  viewers: Pick<typeof viewers.$inferSelect, 'id' | 'slug'>[];
-  history: History;
+  inputs: ProfileInputs;
   /** Every title with a vector and an IMDb rating */
   rankable: readonly string[];
   links: RankerInput['links'];
   titles: RankerInput['titles'];
 };
 
-function backtestViewer(data: Data, viewer: Data['viewers'][number], label: string, list: Ranker[]) {
-  const { finished, split } = splitHistory(data.history, viewer, data.viewers.length);
+function backtestViewer(data: Data, viewer: ProfileInputs['viewers'][number], label: string, list: Ranker[]) {
+  const { finished, split } = splitHistory(data.inputs, viewer);
   if (!split) throw new Error(`${label} has ${finished} finished titles: the backtest needs ${HIDDEN_COUNT}`);
-  const { hidden, cutoff, visible, marked } = split;
+  const { hidden, cutoff, visible } = split;
 
-  const visibleIds = new Set(visible.items.map((item) => item.titleId));
-  const seen = new Set([...visibleIds, ...marked]);
-  const pool = new Set(data.rankable.filter((titleId) => !seen.has(titleId)));
+  // Everything still visible is known to the viewer: in the library, or marked as seen
+  const known = new Set(visible.titles.map((title) => title.titleId));
+  const inLibrary = new Set(visible.titles.flatMap(({ item }) => item?.titleId ?? []));
+  const pool = new Set(data.rankable.filter((titleId) => !known.has(titleId)));
   const input: RankerInput = {
     visible,
+    profile: buildProfile(viewer, visible, cutoff),
     pool,
-    links: data.links.filter((link) => visibleIds.has(link.seedTitleId)),
+    links: data.links.filter((link) => inLibrary.has(link.seedTitleId)),
     titles: data.titles,
     today: cutoff,
   };
@@ -90,7 +90,7 @@ export function backtest(
     rankers: list = rankers,
   }: { anonymise?: boolean; detailDir?: string; date: Date; rankers?: Ranker[] },
 ): string {
-  const reports = data.viewers.map((viewer, index) =>
+  const reports = data.inputs.viewers.map((viewer, index) =>
     backtestViewer(data, viewer, anonymise ? `viewer-${index + 1}` : viewer.slug, list),
   );
   if (detailDir) {

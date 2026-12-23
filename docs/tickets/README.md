@@ -49,8 +49,9 @@ This index is a map, and holds no status: the skill works status out from branch
 | ID | Title | Depends on | Mig | Human |
 |---|---|---|---|---|
 | [T024](./T024-backtest-and-baselines.md) | Backtest harness and the three baselines | T015, T022 | | |
-| [T046](./T046-viewer-opinions.md) | Opinions: each viewer rates titles on a page of their own | T021, T022, T024, T026 | ✔ | ✔ |
-| [T025](./T025-taste-match.md) | Taste match | T024, T046 | | |
+| [T046](./T046-viewer-opinions.md) | Opinions: each viewer rates titles on a page of their own | T021, T022 | ✔ | ✔ |
+| [T047](./T047-opinions-in-the-engine.md) | Opinions in the engine: profiles, eligibility and the backtest | T024, T026, T046 | | |
+| [T025](./T025-taste-match.md) | Taste match | T024, T047 | | |
 | [T026](./T026-eligibility-and-components.md) | Eligibility, quality, freshness and intent | T024 | ✔ | |
 | [T027](./T027-scores-and-row-assembly.md) | Viewer score, shared score and row assembly | T025, T026 | | |
 | [T028](./T028-diversity.md) | Diversity: MMR and the hard caps | T027 | | |

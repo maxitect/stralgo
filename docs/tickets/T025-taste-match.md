@@ -4,7 +4,7 @@ title: Taste match
 type: feat
 milestone: M3
 epic: E6
-depends_on: [T024, T046]
+depends_on: [T024, T047]
 serial: []
 migrations: false
 own_db: false

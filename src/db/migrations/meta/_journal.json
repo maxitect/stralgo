@@ -120,6 +120,20 @@
       "when": 1798068945669,
       "tag": "0016_curator_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798071530402,
+      "tag": "0017_impressions",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798071530692,
+      "tag": "0018_impressions_append_only",
+      "breakpoints": true
     }
   ]
 }

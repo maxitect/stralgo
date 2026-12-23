@@ -55,7 +55,13 @@ export const configSchema = z
         because: name.default('Because You Watched'),
       })
       .prefault({}),
-    curator: z.strictObject({ enabled: z.boolean().default(false) }).prefault({}),
+    curator: z
+      .strictObject({
+        enabled: z.boolean().default(false),
+        // `api`: the scheduler runs the curator through the Claude API. `host`: an agent on the host does (SPEC §10.8)
+        runtime: z.enum(['api', 'host']).default('api'),
+      })
+      .prefault({}),
     schedule: z.record(name, time).default({}),
   })
   .transform((config) => ({ ...config, releaseRegions: config.releaseRegions ?? [config.region] }));

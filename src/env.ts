@@ -10,6 +10,8 @@ export const envSchema = z.object({
   TMDB_API_KEY: z.string().min(1).optional(),
   // Gemini API key. Required only by the job that embeds. A malformed header value would be quoted in fetch's error
   GEMINI_API_KEY: z.string().regex(/^[\x21-\x7e]+$/, { error: 'must be one line with no spaces' }).optional(),
+  // Claude API key. Required only by the curator job, with curator.runtime "api"
+  ANTHROPIC_API_KEY: z.string().regex(/^[\x21-\x7e]+$/, { error: 'must be one line with no spaces' }).optional(),
   // Where the backup job writes: the compose file mounts a directory there
   BACKUP_DIR: z.string().min(1).default('/backups'),
 });

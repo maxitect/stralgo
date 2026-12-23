@@ -1,0 +1,21 @@
+{
+  "today": "2026-12-23T12:00:00.000Z",
+  "films": {
+    "rewatched": "tt9900001",
+    "watched": "tt9900003",
+    "in_progress": "tt9900006",
+    "abandoned": "tt9900007",
+    "sampled": "tt9900009",
+    "watchlist": "tt9900011",
+    "unfinished": "tt9900010"
+  },
+  "series": {
+    "committed": { "id": "tt9900014", "seasons": [8, 8, 8, 8] },
+    "completed": { "id": "tt9900016", "seasons": [6] },
+    "in_progress": { "id": "tt9900018", "seasons": [10] },
+    "dropped_early": { "id": "tt9900020", "seasons": [10] },
+    "drifted": { "id": "tt9900022", "seasons": [8] },
+    "watchlist": { "id": "tt9900026", "seasons": [6] },
+    "rewatched": { "id": "tt9900014", "seasons": [8, 8, 8, 8], "earlierLastWatched": "2025-06-14T20:00:00.000Z" }
+  }
+}

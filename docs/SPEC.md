@@ -575,7 +575,7 @@ The backtest is the engine's acceptance test and its tuning tool.
 2. Rank the full candidate pool, with the visible library excluded. "Earlier" means before the earliest `lastWatched` among the hidden titles; that date is passed to the engine as today.
    - A title is finished if it was watched, rewatched, completed or committed by the episodes aired when it was last watched, so the split does not depend on the day it runs. "Last touched" is `lastWatched`, or `_mtime` without one.
    - A title whose audience is only a guess (4.5) is never hidden.
-  - A title the viewer marked as seen before is never hidden and never ranked. Watched on or after that date, it keeps only its mark.
+   - A title the viewer marked as seen before is never hidden and never ranked. Watched on or after that date, it keeps only its mark.
    - The pool is every title with a vector and an IMDb rating. A hidden title outside it counts as a miss, and a title a ranker leaves out has the pool size plus one for the median.
    - The TMDB baseline breaks ties by IMDb votes, not by TMDB popularity as in section 4.2: library titles have no popularity stored, so a hidden title would lose every tie.
    - The engine ranks only the candidates that pass eligibility (6.1) on the cutoff date. The baselines rank the whole pool. Each viewer's header line counts the hidden titles each rule removes, a title counting for the first rule that does.

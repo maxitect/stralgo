@@ -79,6 +79,8 @@ const readJson = <T extends z.ZodType>(schema: T, file: string): z.output<T> =>
 function secret(name: 'TMDB_API_KEY' | 'VOYAGE_API_KEY' | 'GEMINI_API_KEY'): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is not set. Add it to ${join(root, '.env')}`);
+  // fetch quotes a malformed header value in its error, and here that is the key
+  if (!/^[\x21-\x7e]+$/.test(value)) throw new Error(`${name} contains a space, a line break or a non-ASCII character`);
   return value;
 }
 

@@ -299,11 +299,14 @@ describe('viewerTaste', () => {
   });
 
   // A watchlist title, or one a viewer is interested in, is an exemplar and a candidate at once
-  it('leaves a candidate out of its own exemplars and anti-exemplars, so the next nearest take its place', () => {
+  it.each([
+    ['a watchlist title', 'watchlist' as const],
+    ['an interested one', 'opinion' as const],
+  ])('leaves %s out of its own exemplars and anti-exemplars, so the next nearest take its place', (_, kind) => {
     const liked: [string, number, number[]][] = [0, 10, 20, 30, 40, 50].map((degrees) => [`l${degrees}`, 1, at(degrees)]);
     const made = viewerOf(liked, [['x', 1, at(90)], ['l0', 1, at(0)]]);
     const exemplars = made.profile.exemplars.map((entry) =>
-      entry.titleId === 'l0' ? { ...entry, kind: 'watchlist' as const } : entry,
+      entry.titleId === 'l0' ? { ...entry, kind } : entry,
     );
     const own = { ...made, profile: { ...made.profile, exemplars } };
     const found = viewerTaste(own.profile, own.vectors, ['l0']).get('l0')!;

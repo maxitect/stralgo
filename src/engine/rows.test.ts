@@ -36,6 +36,7 @@ const input = (over: Partial<RowsInput>): RowsInput => ({
   library: new Map(),
   dismissals: [],
   seenElsewhere: [],
+  opinions: [],
   curatorPicks: new Set(),
   poolMeans: { movie: 6.3, series: 7 },
   ...over,
@@ -70,6 +71,11 @@ function generated(seed: number, slugs: string[]): RowsInput {
     library: new Map(some(0.2).map((titleId) => [titleId, pick(['watchlist', 'watched', 'abandoned'] as const)])),
     dismissals: some(0.2).map((titleId) => ({ titleId, viewerId: pick([null, ...household.map((v) => v.id)]) })),
     seenElsewhere: some(0.05).map((titleId) => ({ titleId })),
+    opinions: some(0.1).map((titleId) => ({
+      titleId,
+      viewerId: pick(household.map((v) => v.id)),
+      opinion: pick(['liked', 'not_interested', 'interested', 'skip'] as const),
+    })),
   });
 }
 

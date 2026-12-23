@@ -45,7 +45,8 @@ describe('backtest', () => {
     const [first, second] = tables(backtest(data(), { date }));
     expect(first).toMatch(/^alex: hidden 15, pool 16, hidden outside the pool 1, hidden removed by /);
     expect(second).toMatch(/^sam: /);
-    expect(first).toMatch(/^engine +n\/a +n\/a$/m);
+    // Every vector is the same, so the engine's ties stay in id order: f06 to f10 are in its first 100
+    expect(first).toMatch(/^engine +14\/15 0\.933 /m);
     // f06 and f10 are ranked; 13 unranked give a median rank of one past the pool
     expect(first).toMatch(/^tmdb_recommendations +2\/15 0\.133 +17$/m);
   });
@@ -98,8 +99,9 @@ describe('backtest', () => {
   it('leaves the baseline rows as they are', () => {
     const made = withIneligible(1);
     const rows = (report: string) => report.split('\n').slice(2);
-    const unfiltered = rankers.map(({ name, rank }) => ({ name, rank }));
-    expect(rows(backtest(made, { date }))).toEqual(rows(backtest(made, { date, rankers: unfiltered })));
+    const baselines = rankers.filter((ranker) => !ranker.engine);
+    const alone = rows(backtest(made, { date, rankers: baselines }));
+    expect(rows(backtest(made, { date })).filter((row) => !row.startsWith('engine'))).toEqual(alone);
   });
 
   it('runs several rankers side by side', () => {
@@ -130,8 +132,8 @@ describe('backtest', () => {
     const written = readFileSync(join(detailDir, '2026-01-25.md'), 'utf8');
     expect(written).toContain('## alex');
     expect(written).toContain('## sam');
-    expect(written).toContain('| Name of f10 | n/a | 7 | 7 | 1 |');
-    expect(written).toContain('| Name of f20 | n/a | unranked | unranked | unranked |');
+    expect(written).toContain('| Name of f10 | 7 | 7 | 7 | 7 | 7 | 7 | 1 |');
+    expect(written).toContain('| Name of f20 | unranked | unranked | unranked | unranked | unranked | unranked | unranked |');
   });
 
   it('refuses a viewer with fewer than 15 finished titles, naming them and the count', () => {

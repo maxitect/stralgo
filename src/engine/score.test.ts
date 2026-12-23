@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { params } from './params.js';
-import { freshness, intent, quality, watchableDate, weightedRating } from './score.js';
+import { buildProfile, type ProfileInputs } from './profile.js';
+import {
+  dislikeThreshold,
+  freshness,
+  intent,
+  quality,
+  rescaleTaste,
+  tasteMatcher,
+  watchableDate,
+  weightedRating,
+} from './score.js';
 
 const types = ['movie', 'series'] as const;
 
@@ -112,5 +122,270 @@ describe('intent', () => {
       ['tt0000002', 'watched' as const],
     ]);
     expect(['tt0000001', 'tt0000002', 'tt0000003'].map((id) => intent(id, library))).toEqual([1, 0, 0]);
+  });
+});
+
+type Profile = Parameters<typeof tasteMatcher>[0];
+
+/** A profile and the vectors behind it, from `[titleId, weight, vector]` rows. */
+function viewerOf(liked: [string, number, number[]][], disliked: [string, number, number[]][] = []) {
+  const entries = (rows: typeof liked) => rows.map(([titleId, weight]) => ({ titleId, weight, kind: 'watched' as const }));
+  const profile: Profile = { exemplars: entries(liked), antiExemplars: entries(disliked) };
+  return { profile, vectors: new Map([...liked, ...disliked].map(([titleId, , vector]) => [titleId, vector])) };
+}
+
+const at = (degrees: number) => [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+
+describe('tasteMatcher', () => {
+  // Two groups of exemplars, a right angle apart. The series is the odd one out in a group of films
+  const { profile, vectors } = viewerOf([
+    ['film-1', 1, at(0)],
+    ['film-2', 1, at(4)],
+    ['series-1', 1, at(8)],
+    ['film-3', 1, at(12)],
+    ['film-4', 1, at(16)],
+    ['other-1', 0.2, at(90)],
+    ['other-2', 0.2, at(94)],
+  ]);
+
+  it('scores a near candidate over a far one, with the exemplars behind it in order of share', () => {
+    const match = tasteMatcher(profile, vectors);
+    const [near, far] = [match(at(9)), match(at(180))];
+
+    expect(near.taste).toBeGreaterThan(far.taste);
+    expect(near.exemplars).toHaveLength(params.like_neighbours);
+    expect(near.exemplars[0]!.titleId).toBe('series-1');
+    expect(near.exemplars.map((exemplar) => exemplar.share)).toEqual(
+      near.exemplars.map((exemplar) => exemplar.share).sort((a, b) => b - a),
+    );
+    expect(near.exemplars.reduce((sum, exemplar) => sum + exemplar.share, 0)).toBeCloseTo(near.taste);
+  });
+
+  it('weighs the neighbours by their exemplar weights', () => {
+    const made = viewerOf([
+      ['a', 3, at(0)],
+      ['b', 1, at(90)],
+    ]);
+    expect(tasteMatcher(made.profile, made.vectors)(at(0)).taste).toBeCloseTo(0.75);
+  });
+
+  it('takes as many neighbours as asked, up to every exemplar', () => {
+    expect(tasteMatcher(profile, vectors, 2)(at(9)).exemplars).toHaveLength(2);
+    expect(tasteMatcher(profile, vectors, Infinity)(at(9)).exemplars).toHaveLength(7);
+  });
+
+  it('leaves out an exemplar with no vector', () => {
+    const fewer = new Map(vectors);
+    fewer.delete('series-1');
+    const found = tasteMatcher(profile, fewer)(at(9)).exemplars.map((exemplar) => exemplar.titleId);
+    expect(found).not.toContain('series-1');
+  });
+
+  it('is 0, with no exemplar behind it, for a profile with none', () => {
+    const made = viewerOf([], [['a', 1, at(0)]]);
+    expect(tasteMatcher(made.profile, made.vectors)(at(0))).toEqual({ taste: 0, exemplars: [] });
+  });
+
+  const cos = (degrees: number) => at(degrees)[0]!;
+
+  it('weighs the 3 nearest anti-exemplars, over the 90th percentile of the pairs', () => {
+    const liked: [string, number, number[]][] = [0, 10, 20].map((angle) => [`e${angle}`, 1, at(angle)]);
+    const made = viewerOf(liked, [
+      ['x60', 1, at(60)],
+      ['x80', 2, at(80)],
+      ['x100', 3, at(100)],
+      ['x120', 10, at(120)],
+    ]);
+    // 12 pairs, 40 to 120 degrees apart. The 11th lowest similarity is that of the pair 50 degrees apart
+    expect(dislikeThreshold(made.profile, made.vectors)).toBeCloseTo(cos(50), 6);
+
+    const like = (cos(70) + cos(60) + cos(50)) / 3;
+    const dislike = (1 * cos(10) + 2 * cos(10) + 3 * cos(30)) / 6;
+    const found = tasteMatcher(made.profile, made.vectors)(at(70));
+    expect(found.taste).toBeCloseTo(like - params.anti_weight * (dislike - cos(50)), 6);
+  });
+
+  it('counts nothing for a dislike exactly at the threshold', () => {
+    const liked: [string, number, number[]][] = Array.from({ length: 10 }, (_, i) => [`e${i}`, 1, at(2 * i)]);
+    const made = viewerOf(liked, [['x', 1, at(60)]]);
+    const plain = viewerOf(liked);
+    const match = tasteMatcher(made.profile, made.vectors);
+    const like = tasteMatcher(plain.profile, plain.vectors);
+    // 10 pairs, so the 9th lowest similarity: that of the second nearest exemplar, at 16 degrees
+    expect(dislikeThreshold(made.profile, made.vectors)).toBeCloseTo(cos(44), 6);
+    expect(match(at(16)).taste).toBe(like(at(16)).taste);
+    expect(match(at(18)).taste).toBeLessThan(like(at(18)).taste);
+  });
+
+  it('puts a heavier exemplar before a nearer one', () => {
+    const made = viewerOf([
+      ['near', 0.2, at(0)],
+      ['far', 2, at(40)],
+    ]);
+    const found = tasteMatcher(made.profile, made.vectors)(at(0));
+    expect(found.exemplars.map((exemplar) => exemplar.titleId)).toEqual(['far', 'near']);
+  });
+
+  it('is the same however long the vectors are', () => {
+    const scaled = (length: number, angle: number) => at(angle).map((value) => value * length);
+    const made = viewerOf(
+      [
+        ['a', 1, at(0)],
+        ['b', 1, at(20)],
+      ],
+      [['x', 1, at(60)]],
+    );
+    const long = viewerOf(
+      [
+        ['a', 1, scaled(3, 0)],
+        ['b', 1, scaled(0.5, 20)],
+      ],
+      [['x', 1, scaled(9, 60)]],
+    );
+    const expected = tasteMatcher(made.profile, made.vectors)(at(50)).taste;
+    expect(tasteMatcher(long.profile, long.vectors)(scaled(7, 50)).taste).toBeCloseTo(expected, 6);
+  });
+
+  it('counts an anti-exemplar only above the threshold', () => {
+    const liked: [string, number, number[]][] = [
+      ['a', 1, at(0)],
+      ['b', 1, at(20)],
+    ];
+    const made = viewerOf(liked, [['x', 1, at(60)]]);
+    const plain = viewerOf(liked);
+    const threshold = dislikeThreshold(made.profile, made.vectors);
+    // The nearer of the two pairs, b and x, 40 degrees apart
+    expect(threshold).toBeCloseTo(Math.cos((40 * Math.PI) / 180));
+
+    const match = tasteMatcher(made.profile, made.vectors);
+    const like = tasteMatcher(plain.profile, plain.vectors);
+    expect(match(at(10)).taste).toBeCloseTo(like(at(10)).taste, 10);
+    const dislike = Math.cos((10 * Math.PI) / 180);
+    expect(match(at(50)).taste).toBeCloseTo(like(at(50)).taste - params.anti_weight * (dislike - threshold));
+  });
+});
+
+describe('rescaleTaste', () => {
+  it('ranks by percentile, with equal values sharing one', () => {
+    const raw = new Map([
+      ['a', 0.2],
+      ['b', 0.9],
+      ['c', 0.2],
+      ['d', 0.5],
+      ['e', -1],
+    ]);
+    expect(Object.fromEntries(rescaleTaste(raw))).toEqual({ a: 0.25, b: 1, c: 0.25, d: 0.75, e: 0 });
+    expect(rescaleTaste(new Map([['a', 0.3]])).get('a')).toBe(1);
+    expect(rescaleTaste(new Map()).size).toBe(0);
+  });
+});
+
+describe.each([1, 2])('taste properties with %i viewers', (viewerCount) => {
+  const today = new Date('2026-06-15T00:00:00Z');
+  const people = [
+    { id: 1, slug: 'alex', name: 'Alex' },
+    { id: 2, slug: 'sam', name: 'Sam' },
+  ];
+
+  /** Twelve liked and eight disliked films of each viewer, the same for Alex however many viewers there are. */
+  function history(count: number) {
+    const vectors = new Map<string, number[]>();
+    const viewers = people.slice(0, count);
+    const titles = viewers.flatMap((viewer) => {
+      const numbers = random(viewer.id * 100);
+      return Array.from({ length: 20 }, (_, i) => {
+        const titleId = `${viewer.slug}-${i}`;
+        const vector = Array.from({ length: 6 }, () => numbers.next().value - 0.3);
+        vectors.set(titleId, vector);
+        const liked = i < 12;
+        return {
+          titleId,
+          item: {
+            titleId,
+            stremioType: 'movie' as const,
+            removed: false,
+            ctime: new Date('2025-01-01'),
+            mtime: new Date('2026-01-01'),
+            lastWatched: new Date('2026-01-01'),
+            timeWatched: liked ? 1000 : 200,
+            timeOffset: liked ? 0 : 200,
+            duration: 1000,
+            overallTimeWatched: 0,
+            timesWatched: liked ? 1 : 0,
+            flaggedWatched: liked ? 1 : 0,
+            videoId: null,
+            watched: null,
+          },
+          snapshots: [],
+          episodes: [],
+          audience: { viewerIds: [viewer.id], source: 'manual' as const },
+          seen: [],
+          vector,
+        };
+      });
+    });
+    const inputs: ProfileInputs = { viewers, titles };
+    return { vectors, profiles: viewers.map((viewer) => buildProfile(viewer, inputs, today)) };
+  }
+
+  const numbers = random(7);
+  const candidates = new Map(
+    Array.from({ length: 200 }, (_, i) => [`c${i}`, Array.from({ length: 6 }, () => numbers.next().value - 0.3)]),
+  );
+  const { vectors, profiles } = history(viewerCount);
+  const raw = (profile: Profile) => {
+    const match = tasteMatcher(profile, vectors);
+    return new Map([...candidates].map(([titleId, vector]) => [titleId, match(vector).taste]));
+  };
+
+  it('has a history that disliked titles can lower', () => {
+    for (const profile of profiles) {
+      expect(profile.exemplars).toHaveLength(12);
+      expect(profile.antiExemplars).toHaveLength(8);
+      const like = raw({ ...profile, antiExemplars: [] });
+      expect([...raw(profile)].some(([titleId, taste]) => taste < like.get(titleId)!)).toBe(true);
+    }
+  });
+
+  it('never gives a taste above like, which is the taste of a profile with no anti-exemplar', () => {
+    for (const profile of profiles) {
+      const like = tasteMatcher({ ...profile, antiExemplars: [] }, vectors);
+      const match = tasteMatcher(profile, vectors);
+      for (const vector of candidates.values()) {
+        const found = match(vector);
+        const behind = found.exemplars.reduce((sum, exemplar) => sum + exemplar.share, 0);
+        expect(found.taste).toBeLessThanOrEqual(behind + 1e-9);
+        expect(behind).toBeCloseTo(like(vector).taste, 10);
+      }
+    }
+  });
+
+  it('never raises taste with a first anti-exemplar', () => {
+    for (const profile of profiles) {
+      const before = raw({ ...profile, antiExemplars: [] });
+      for (const anti of profile.antiExemplars) {
+        for (const [titleId, taste] of raw({ ...profile, antiExemplars: [anti] })) {
+          expect(taste).toBeLessThanOrEqual(before.get(titleId)! + 1e-9);
+        }
+      }
+    }
+  });
+
+  it('rescales into [0, 1], never lowering a higher raw taste, the same way every time', () => {
+    for (const profile of profiles) {
+      const values = raw(profile);
+      const scaled = rescaleTaste(values);
+      const ordered = [...values].sort((a, b) => a[1] - b[1]).map(([titleId]) => scaled.get(titleId)!);
+      expect(ordered).toEqual([...ordered].sort((a, b) => a - b));
+      expect([ordered[0], ordered.at(-1)]).toEqual([0, 1]);
+      expect(rescaleTaste(raw(profile))).toEqual(scaled);
+    }
+  });
+
+  it('gives Alex the values they have when they are the only viewer', () => {
+    const alone = history(1);
+    const match = tasteMatcher(alone.profiles[0]!, alone.vectors);
+    const expected = new Map([...candidates].map(([titleId, vector]) => [titleId, match(vector).taste]));
+    expect(rescaleTaste(raw(profiles[0]!))).toEqual(rescaleTaste(expected));
   });
 });

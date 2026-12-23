@@ -6,6 +6,11 @@ export const params = {
   film_home_window_days: 120,
   quality_floor: 6,
   min_votes: 1000,
+  // SPEC §6.2, taste match
+  like_neighbours: 5,
+  dislike_neighbours: 3,
+  dislike_threshold_percentile: 0.9,
+  anti_weight: 0.5,
   // SPEC §6.3: the votes at which a title's own rating weighs as much as the pool mean
   quality_m_film: 5000,
   quality_m_series: 2000,

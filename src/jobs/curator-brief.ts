@@ -1,6 +1,7 @@
 import { eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadConfig } from '../config.js';
+import { dayIn, localDate } from '../day.js';
 import { dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { getDb } from '../db/index.js';
 import { latestSucceededRun } from '../db/latest-run.js';
@@ -15,7 +16,7 @@ type Title = Pick<typeof titles.$inferSelect, 'imdbId' | 'name' | 'type' | 'rele
 type Dated = { titleId: Title['imdbId']; date: Date };
 
 export type BriefInput = {
-  config: Pick<ReturnType<typeof loadConfig>, 'region' | 'language'>;
+  config: Pick<ReturnType<typeof loadConfig>, 'region' | 'language' | 'timezone'>;
   profiles: ProfileInputs;
   /** Every title any list below names. */
   titles: readonly Title[];
@@ -32,23 +33,32 @@ const DAY_MS = 86_400_000;
 // The kinds that come from a viewer's own answer (SPEC §5.1) do not read as words
 const kindLabels: Partial<Record<string, string>> = { favourite: 'all-time favourite', opinion: 'their own answer' };
 
-// Whole UTC days, so that the hour of a play does not move it across a window
+// Whole days, so that the hour of a play does not move it across a window. Both dates carry their day in UTC
 const daysAgo = (date: Date, today: Date) => Math.floor(today.getTime() / DAY_MS) - Math.floor(date.getTime() / DAY_MS);
 const within = (date: Date, today: Date, days: number) => daysAgo(date, today) >= 0 && daysAgo(date, today) <= days;
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
+// Names and dossiers come from outside: neither may start a line or a section of the brief
+const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
+const withoutHeadings = (text: string) => text.replace(/^(\s*)#/gm, '$1\\#');
+
 const section = (heading: string, lines: readonly string[]) => [`## ${heading}`, '', ...(lines.length ? lines : ['None.'])].join('\n');
 
-/** The brief with the number of titles or dossiers in each section (SPEC §7.2 step 1). */
+/**
+ * The brief with the number of titles or dossiers in each section (SPEC §7.2 step 1). `today` is the calendar day in
+ * the configured timezone, at midnight UTC.
+ */
 export function composeBrief(input: BriefInput, today: Date) {
   const { config, profiles, run } = input;
   const { viewers } = profiles;
   const shared = viewers.length > 1;
+  const local = (instant: Date) => localDate(config.timezone, instant);
   const known = new Map(input.titles.map((title) => [title.imdbId, title]));
   const line = (titleId: string) => {
     const title = known.get(titleId);
-    if (!title) throw new Error(`The brief has no details for title ${titleId}`);
-    return `- ${title.name} (${title.releaseDate?.slice(0, 4) ?? 'year unknown'}, ${title.type}, ${titleId})`;
+    // The message reaches the log and `job_runs`, so it names no title
+    if (!title) throw new Error('The brief names a title it has no details for');
+    return `- ${oneLine(title.name)} (${title.releaseDate?.slice(0, 4) ?? 'year unknown'}, ${title.type}, ${titleId})`;
   };
   const words = (kind: string) => kindLabels[kind] ?? kind.replaceAll('_', ' ');
 
@@ -65,7 +75,7 @@ export function composeBrief(input: BriefInput, today: Date) {
   const dossiers = dossierSubjects([...viewers]).flatMap(({ viewerId, slug }) => {
     const body = input.dossiers.find((one) => one.viewerId === viewerId)?.body.trim();
     if (!body && viewerId !== null) throw new Error(`No taste dossier for ${slug}`);
-    return body ? [{ subject: viewerId === null ? 'us' : slug, body }] : [];
+    return body ? [{ subject: viewerId === null ? 'us' : slug, body: withoutHeadings(body) }] : [];
   });
 
   const audienceOf = ({ audience }: ProfileInputs['titles'][number]) => {
@@ -82,7 +92,7 @@ export function composeBrief(input: BriefInput, today: Date) {
       // A removed item never played reads as in progress, and is neither a watch nor a drop
       if (kind === 'watchlist' || (item.removed && !hasPlayed(item) && !item.watched)) return [];
       const played = item.lastWatched ?? item.mtime;
-      if (!within(played, today, params.curator_brief_days)) return [];
+      if (!within(local(played), today, params.curator_brief_days)) return [];
       return [{ titleId: title.titleId, played, text: `${line(title.titleId)}: ${words(kind)}, ${audienceOf(title)}` }];
     })
     .sort((a, b) => b.played.getTime() - a.played.getTime() || a.titleId.localeCompare(b.titleId));
@@ -99,10 +109,11 @@ export function composeBrief(input: BriefInput, today: Date) {
     .map(([rowId, items]) => ({ rowId, items: [...items].sort((a, b) => a.rank - b.rank) }));
   const rowsSection = (depth: number) => {
     const cut = rows.some(({ items }) => items.length > depth);
-    const lines = rows.flatMap(({ rowId, items }) =>
-      depth ? [`### ${rowId}`, ...items.slice(0, depth).map(({ titleId }) => line(titleId))] : [],
-    );
-    if (cut) lines.unshift(depth ? `The first ${depth} of each row.` : 'Left out to keep the brief short.');
+    const lines = rows.flatMap(({ rowId, items }) => [
+      `### ${rowId}`,
+      ...items.slice(0, depth).map(({ titleId }) => line(titleId)),
+    ]);
+    if (cut) lines.unshift(`The first ${depth} of each row.`);
     return section('Titles already in the rows', lines);
   };
 
@@ -110,6 +121,7 @@ export function composeBrief(input: BriefInput, today: Date) {
     ...input.picks.map((pick) => ({ ...pick, verb: 'picked' })),
     ...input.dismissals.map((dismissal) => ({ ...dismissal, verb: 'dismissed' })),
   ]
+    .map((one) => ({ ...one, date: local(one.date) }))
     .filter(({ date }) => within(date, today, params.curator_brief_weeks * 7))
     .sort((a, b) => b.date.getTime() - a.date.getTime() || a.titleId.localeCompare(b.titleId) || a.verb.localeCompare(b.verb))
     .map(({ titleId, date, verb }) => `${line(titleId)}: ${verb} ${isoDay(date)}`);
@@ -124,8 +136,9 @@ export function composeBrief(input: BriefInput, today: Date) {
       section(`Picked or dismissed in the last ${params.curator_brief_weeks} weeks`, recent),
     ].join('\n\n')}\n`;
 
-  let depth = Math.max(0, ...rows.map(({ items }) => items.length));
-  while (depth > 0 && assemble(depth).length > params.curator_brief_max_chars) depth -= 1;
+  // Every row keeps its first title, however long the rest is
+  let depth = Math.max(1, ...rows.map(({ items }) => items.length));
+  while (depth > 1 && assemble(depth).length > params.curator_brief_max_chars) depth -= 1;
 
   return {
     markdown: assemble(depth),
@@ -178,9 +191,11 @@ async function loadBriefInput(): Promise<BriefInput> {
 }
 
 /** Prints the brief, and nothing else, on standard output. The counts are logged to standard error (SPEC §10.5). */
-export async function curatorBrief(date = isoDay(new Date())) {
-  const { markdown, counts } = composeBrief(await loadBriefInput(), new Date(`${date}T23:59:59.999Z`));
+export async function curatorBrief(date?: string) {
+  const input = await loadBriefInput();
+  const { markdown, counts } = composeBrief(input, new Date(date ?? dayIn(input.config.timezone, new Date())));
   process.stdout.write(markdown);
-  console.error(`curator-brief: ${Object.entries(counts).map(([name, count]) => `${count} ${name}`).join(', ')}`);
+  const listed = Object.entries(counts).map(([name, count]) => `${count} ${name}`);
+  console.error(`curator-brief: ${listed.join(', ')}; ${markdown.length} characters, limit ${params.curator_brief_max_chars}`);
   return { rowsRead: Object.values(counts).reduce((total, count) => total + count, 0) };
 }

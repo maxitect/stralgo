@@ -563,11 +563,11 @@ Beyond foreign keys and checks, triggers guard two rules: `library_snapshots` re
 
 **Denormalised copies**, each with its reason and its guard:
 
-- `job_runs.outcome` follows from `finished_at` and `error`. It names the state that `/health`, the scheduler and the admin pages read. A `CHECK` ties the three: a running job has neither, a succeeded one only an end, and a failed one both, the error being empty when the failure has no text.
+- `job_runs.outcome` follows from `finished_at` and `error`. It names the state that `/health` and the scheduler read. A `CHECK` ties the three: a running job has neither, a succeeded one only an end, and a failed one both, the error being empty when the failure has no text.
 
 Two columns look like copies and are not:
 
-- `title_sources.first_seen_at` is when the title entered the catalogue from that source. A `library` title's first snapshot has its own time, so neither replaces the other.
+- `title_sources.first_seen_at` is when the title entered the catalogue from that source, a fact of its own that no other table holds. For `library` it matches the first snapshot only because `sync` writes both at once.
 - `recommendation_items.row_id` is an identifier, the id of the row's catalog. It is built from the audience and the title type, matched whole and never parsed.
 
 ### 10.4 Jobs

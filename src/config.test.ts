@@ -1,0 +1,49 @@
+import { describe, expect, test } from 'vitest';
+import { configSchema, loadConfig } from './config.js';
+
+const alex = { slug: 'alex', name: 'Alex' };
+const minimal = { viewers: [alex], region: 'GB' };
+const failedPaths = (input: unknown) => configSchema.safeParse(input).error?.issues.map((issue) => issue.path.join('.'));
+
+describe('configSchema', () => {
+  test('parses config.example.json', () => {
+    const config = loadConfig('config.example.json');
+    expect(config.viewers.map((viewer) => viewer.slug)).toEqual(['alex', 'sam']);
+  });
+
+  test('fills every default from viewers and region alone', () => {
+    expect(configSchema.parse(minimal)).toEqual({
+      viewers: [alex],
+      region: 'GB',
+      releaseRegions: ['GB'],
+      language: 'en-US',
+      timezone: 'UTC',
+      addon: { id: 'community.stralgo', name: 'Stralgo' },
+      rows: {
+        shared: 'For Us',
+        viewer: 'For {name}',
+        single: 'For You',
+        picks: "This Week's Picks",
+        because: 'Because You Watched',
+      },
+      curator: { enabled: false },
+      schedule: {},
+    });
+  });
+
+  test('rejects an empty viewer list', () => {
+    expect(failedPaths({ ...minimal, viewers: [] })).toEqual(['viewers']);
+  });
+
+  test('rejects a duplicate slug', () => {
+    expect(failedPaths({ ...minimal, viewers: [alex, alex] })).toEqual(['viewers.1.slug']);
+  });
+
+  test.each(['Europe/Atlantis', '+01:00', ''])('rejects the timezone "%s"', (timezone) => {
+    expect(failedPaths({ ...minimal, timezone })).toEqual(['timezone']);
+  });
+
+  test('names a missing region', () => {
+    expect(failedPaths({ viewers: [alex] })).toEqual(['region']);
+  });
+});

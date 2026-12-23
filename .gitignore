@@ -29,3 +29,6 @@ coverage/
 .claude/settings.local.json
 .claude/worktrees/
 .playwright-mcp/
+
+# Drizzle migrations are source, despite *.sql above
+!src/db/migrations/*.sql

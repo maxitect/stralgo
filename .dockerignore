@@ -1,0 +1,9 @@
+# Allow-list, so no secret, capture or household file can reach the image
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!tsconfig.build.json
+!docker-entrypoint.sh
+!src

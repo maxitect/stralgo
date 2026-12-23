@@ -6,20 +6,18 @@ import type { labelEntries } from './label-entries.js';
 type Page = Awaited<ReturnType<typeof labelEntries>>;
 type Entry = Page['unlabelled'][number];
 
-const titleId = z.string().regex(/^tt\d+$/);
-
 /** The Label page's form. A viewer's button or Everyone overrides the ticked boxes. */
 export function labelSchema(slugs: string[]) {
   const slug = z.enum(slugs);
   return z
     .object({
-      title: titleId,
+      title: z.string().regex(/^tt\d+$/),
       viewer: z.union([slug.transform((one) => [one]), z.array(slug)]).default([]),
       only: slug.optional(),
       everyone: z.literal('yes').optional(),
       seen: z.literal('on').optional(),
-      // Where in the list to return to
-      at: titleId.optional(),
+      // The entry to return to
+      at: z.string().regex(/^(labelled-)?tt\d+$/).optional(),
     })
     .transform(({ viewer, only, everyone, seen, ...form }) => ({
       ...form,
@@ -33,6 +31,9 @@ const style = `
   body { font: 16px/1.4 system-ui, sans-serif; margin: 0 auto; max-width: 40rem; padding: 0 12px; }
   .remaining { position: sticky; top: 0; background: Canvas; padding: 8px 0; margin: 0; font-weight: 600; }
   ul { list-style: none; padding: 0; }
+  /* For a moment after the page loads, so that a double tap does not also answer the entry that has moved up */
+  form { animation: settle 600ms; }
+  @keyframes settle { from, to { pointer-events: none; } }
   li { border-top: 1px solid #8886; padding: 12px 0; scroll-margin-top: 3rem; }
   .title { display: flex; gap: 12px; }
   .title img { flex: none; object-fit: cover; background: #8883; }
@@ -49,19 +50,21 @@ const style = `
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((id) => b.includes(id));
 
 function TitleEntry({
+  id,
   entry,
   viewers,
   at,
-  hint,
+  labelled = false,
   date,
 }: {
+  id: string;
   entry: Entry;
   viewers: Page['viewers'];
   at: string | undefined;
-  hint: string;
+  labelled?: boolean;
   date: Intl.DateTimeFormat;
 }) {
-  const { titleId: id, audience } = entry;
+  const { titleId, audience } = entry;
   const everyone = audience.length === viewers.length;
   const combination = !everyone && audience.length > 1;
   const marked = (on: boolean) => (on ? 'on' : undefined);
@@ -69,7 +72,7 @@ function TitleEntry({
   return (
     <li id={id}>
       <div class="title">
-        <img src={posterUrl(id)} alt="" width="72" height="108" loading="lazy" referrerpolicy="no-referrer" />
+        <img src={posterUrl(titleId)} alt="" width="72" height="108" loading="lazy" referrerpolicy="no-referrer" />
         <div>
           <p>
             <strong>{entry.name}</strong>
@@ -81,13 +84,14 @@ function TitleEntry({
           <p>{entry.engagement}</p>
           {entry.lastWatched && <p>Last watched {date.format(entry.lastWatched)}</p>}
           <p>
-            {hint}: {everyone ? 'Everyone' : names.join(', ')}
+            {labelled ? 'Labelled' : 'Guess'}: {everyone ? 'Everyone' : names.join(', ')}
             {entry.seen && ' · Seen before'}
           </p>
         </div>
       </div>
-      <form method="post" action="label">
-        <input type="hidden" name="title" value={id} />
+      {/* Without autocomplete="off", Back ticks the boxes again by position, on another title */}
+      <form method="post" action="label" autocomplete="off">
+        <input type="hidden" name="title" value={titleId} />
         {at && <input type="hidden" name="at" value={at} />}
         <label class="seen">
           <input type="checkbox" name="seen" checked={entry.seen} /> Seen before
@@ -129,19 +133,21 @@ export function LabelPage({ viewers, unlabelled, labelled, date }: Page & { date
         {unlabelled.map((entry, index) => (
           // After a tap this entry has moved, so the page returns to the one that takes its place
           <TitleEntry
+            id={entry.titleId}
             entry={entry}
             viewers={viewers}
             at={(unlabelled[index + 1] ?? unlabelled[index - 1])?.titleId}
-            hint="Guess"
             date={date}
           />
         ))}
       </ul>
       <h2 id="labelled">Labelled ({labelled.length})</h2>
       <ul>
-        {labelled.map((entry) => (
-          <TitleEntry entry={entry} viewers={viewers} at={entry.titleId} hint="Labelled" date={date} />
-        ))}
+        {labelled.map((entry) => {
+          // Not the bare title id: when another phone has labelled the next title, the page must not jump down here
+          const id = `labelled-${entry.titleId}`;
+          return <TitleEntry id={id} entry={entry} viewers={viewers} at={id} labelled date={date} />;
+        })}
       </ul>
     </>
   );

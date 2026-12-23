@@ -63,7 +63,7 @@ async function app(configured: (typeof alex)[]) {
 function entries(html: string) {
   const [unlabelled = '', labelled = ''] = html.split('<h2 id="labelled">');
   const parse = (part: string) =>
-    new Map([...part.matchAll(/<li id="(tt\d+)">(.*?)<\/li>/gs)].map(([, id, body]) => [id!, body!]));
+    new Map([...part.matchAll(/<li id="(?:labelled-)?(tt\d+)">(.*?)<\/li>/gs)].map(([, id, body]) => [id!, body!]));
   return { unlabelled: parse(unlabelled), labelled: parse(labelled) };
 }
 
@@ -166,6 +166,24 @@ describe('label page', () => {
     expect(unlabelled.get(watched)).toContain(`name="at" value="${sampled}"`);
     // The last entry returns to the one before it
     expect(unlabelled.get(added)).toContain(`name="at" value="${sampled}"`);
+  });
+
+  it('returns to a labelled entry in its own list, never to one still to label', async () => {
+    const { post, get } = await app([alex, sam]);
+    await post([['title', watched], ['only', 'sam']]);
+    const html = await (await get()).text();
+    expect(html).toContain(`<li id="labelled-${watched}">`);
+    expect(html).not.toContain(`<li id="${watched}">`);
+    expect(entries(html).labelled.get(watched)).toContain(`name="at" value="labelled-${watched}"`);
+    const response = await post([['title', watched], ['only', 'alex'], ['at', `labelled-${watched}`]]);
+    expect(response.headers.get('location')).toBe(`label#labelled-${watched}`);
+  });
+
+  it('escapes a title', async () => {
+    await db.update(titles).set({ name: '<script>alert("x")</script>' });
+    const html = await (await (await app([alex, sam])).get()).text();
+    expect(html).not.toContain('<script');
+    expect(html).toContain('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
   });
 
   it('words a removed title that was never played', async () => {

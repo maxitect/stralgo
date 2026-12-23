@@ -1,21 +1,25 @@
 import { withJobRun } from '../db/job-run.js';
 import { migrateDb } from '../db/migrate.js';
 import { enrich } from './enrich.js';
-import { expand } from './expand.js';
+import { expand, parseSources } from './expand.js';
 import { rebuild } from './rebuild.js';
 import { spikeImdb } from './spike-imdb.js';
 import { sync } from './sync.js';
 
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   enrich,
-  expand,
   rebuild,
   'spike-imdb': spikeImdb,
   sync,
 };
 
-export const jobs: Record<string, () => Promise<void>> = {
+export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   // Not recorded: `job_runs` does not exist before the first migration
   migrate: () => migrateDb(),
+  // Recorded with its sources, so that the daily and the weekly run are told apart (SPEC §10.4)
+  expand: async (args) => {
+    const sources = parseSources(args);
+    await withJobRun(['expand', ...sources].join(' '), () => expand(sources));
+  },
   ...Object.fromEntries(Object.entries(registered).map(([name, job]) => [name, () => withJobRun(name, job)])),
 };

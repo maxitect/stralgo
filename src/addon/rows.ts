@@ -7,10 +7,12 @@ import { splitRowId } from '../engine/rows.js';
 const split = (id: string, name: string) => titleType.enumValues.map((type) => ({ id: splitRowId(id, type), type, name }));
 
 /** The rows this household sees, in home-board order (SPEC §2.3). */
-export function householdRows({ viewers, rows }: Pick<z.infer<typeof configSchema>, 'viewers' | 'rows'>) {
+export function householdRows({ viewers, rows, curator }: Pick<z.infer<typeof configSchema>, 'viewers' | 'rows' | 'curator'>) {
   const single = viewers.length === 1;
   return [
     ...(single ? [] : split('for-us', rows.shared)),
+    // Mixed, like `because`
+    ...(curator.enabled ? [{ id: 'picks', type: 'movie' as const, name: rows.picks }] : []),
     ...viewers.flatMap(({ slug, name }) =>
       split(`for-${slug}`, (single ? rows.single : rows.viewer).replaceAll('{name}', () => name)),
     ),

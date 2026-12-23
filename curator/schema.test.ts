@@ -57,6 +57,15 @@ describe('curatorOutputSchema', () => {
     expect(accepts(withPick({ year: 3_000_000_000 }))).toBe(false);
   });
 
+  it('holds a dossier update to the caps of its body and note, one per subject', () => {
+    const update = { subject: 'us', body: 'A dossier.\nOn two lines.', note: 'Changed.' };
+    const revised = (...updates: object[]) => ({ picks: valid.picks, dossier_updates: updates });
+    expect(accepts(revised(update, { ...update, subject: 'alex' }))).toBe(true);
+    expect(accepts(revised({ ...update, body: 'a'.repeat(8001) }))).toBe(false);
+    expect(accepts(revised({ ...update, note: 'a'.repeat(201) }))).toBe(false);
+    expect(accepts(revised(update, update))).toBe(false);
+  });
+
   it('rejects an unknown key, at the top and in a pick', () => {
     expect(accepts({ ...valid, extra: true })).toBe(false);
     expect(accepts(withPick({ ...{ imdbId: 'tt9900001' } } as object))).toBe(false);

@@ -3,6 +3,7 @@ import { asc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withJobRun } from '../db/job-run.js';
 import { latestPicks, picksSince } from '../db/curator.js';
+import { addDossierVersion } from '../db/dossiers.js';
 import {
   curatorPicks,
   curatorPickSources,
@@ -11,6 +12,7 @@ import {
   externalWatches,
   jobRuns,
   librarySnapshots,
+  tasteDossiers,
   titleEmbeddings,
   titleGenres,
   titleOpinions,
@@ -166,6 +168,37 @@ describe('curatorIngest', () => {
     expect(await db.select().from(curatorPickSources)).toHaveLength(12);
     const ids = new Map((await db.select().from(viewers)).map((viewer) => [viewer.slug, viewer.id]));
     expect(picks.slice(0, 3).map((pick) => pick.viewerId)).toEqual([null, ids.get('alex'), ids.get('sam')]);
+  });
+
+  const draftDossiers = async () => {
+    for (const { id } of [...(await db.select().from(viewers)), { id: null }]) {
+      await addDossierVersion({ viewerId: id, body: 'A draft.', note: 'Drafted.', source: 'draft' });
+    }
+  };
+  const versions = () => db.select().from(tasteDossiers).orderBy(asc(tasteDossiers.id));
+
+  it('saves a dossier revision as a new version of its subject, tied to the run', async () => {
+    await draftDossiers();
+
+    await run(fixture('output-valid'));
+
+    expect(await versions()).toHaveLength(4);
+    expect((await versions()).at(-1)).toMatchObject({
+      viewerId: null,
+      version: 2,
+      source: 'curator',
+      note: 'Added slow mysteries.',
+      curatorRunId: (await lastRun()).id,
+    });
+  });
+
+  it('writes no revision for a failed run, or for a subject with no dossier', async () => {
+    await run(fixture('output-valid'), clients(), weeksAgo(13));
+    expect(await versions()).toEqual([]);
+
+    await draftDossiers();
+    await expect(run(fixture('output-seven-valid'))).rejects.toThrow('fewer than curator_min_picks');
+    expect(await versions()).toHaveLength(3);
   });
 
   it('rejects an unresolvable, a watched and a recently picked title, and takes one picked 13 weeks ago', async () => {

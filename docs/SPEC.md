@@ -443,8 +443,8 @@ Weekly, Sunday 06:30 in the configured timezone. The curator is optional: an ins
 3. **Output.** JSON matching a Zod schema:
    - `picks`: 12 to 18 entries of `{ title, year, type, audience: "us" | <viewer slug>, reason, sources: url[] }`. `reason` is one sentence of at most 140 characters, written to the viewer.
    - `dossier_updates`: an optional revised dossier for any existing dossier (a viewer's, or the shared one), with a one-line note on what changed.
-4. **Validation.** Each pick is resolved to an IMDb id through TMDB. A pick is rejected if it cannot be resolved, is already engaged with, was dismissed, or repeats a pick from the last 12 weeks. Unwatchable picks are kept and surface when they pass eligibility.
-5. **Ingest.** Valid picks are added to the catalogue with source `curator`, enriched, embedded and stored against the run. If fewer than `curator_min_picks = 8` are valid, the run is marked failed and last week's picks stay.
+4. **Validation.** Each pick is resolved to an IMDb id through TMDB: the same title or original title, of the given type, first released within a year of the given one. A pick is rejected for the first of these that holds: it cannot be resolved; it names a title an earlier pick of the run names; the household is engaged with it, that is, it is in the library with a kind other than `watchlist`, marked seen elsewhere, or answered as seen on the Rate page; it was dismissed; or it repeats a valid pick of a successful run in the last `picked_window_weeks = 12`. Unwatchable picks are kept and surface when they pass eligibility.
+5. **Ingest.** Valid picks are added to the catalogue with source `curator`, enriched, embedded and stored against the run. If fewer than `curator_min_picks = 8` are valid, the run is marked failed and last week's picks stay. The titles, their sources and vectors, the successful run and the dossier revisions are written in one transaction, so a failure part way, such as the embedding API's, leaves a failed run and nothing else. A failed run keeps its picks and their outcomes, and the job exits non-zero. A revision for a subject that has no dossier yet is left out.
 
 ### 7.3 Guardrails
 
@@ -589,7 +589,7 @@ src/
   addon/                 manifest, catalog routes
   admin/                 pages
   backtest/              harness and baselines
-curator/                 prompt, output schema, runner script
+curator/                 prompt, output schema, runner script (the schema's code is in src/sources/, which the build holds)
 deploy/                  compose.yaml, update script, example reverse-proxy notes
 deploy/local/            a household's own overrides (git-ignored)
 config.example.json      example configuration (committed); config.json is git-ignored
@@ -615,7 +615,7 @@ Relational tables in third normal form, under the rules of `.claude/rules/databa
 
 Engagement, profiles and scores are computed, never stored, apart from the score breakdown written with each `recommendation_items` row for the admin Rows page.
 
-Beyond foreign keys and checks, triggers guard these rules: `library_snapshots` and `taste_dossiers` reject `UPDATE` and `DELETE`, and an audience without a viewer is rejected at commit.
+Beyond foreign keys and checks, triggers guard these rules: `library_snapshots`, `taste_dossiers`, `curator_runs`, `curator_picks` and `curator_pick_sources` reject `UPDATE` and `DELETE`, and an audience without a viewer is rejected at commit. A curator run is therefore inserted once, when it has ended, and its counts are not stored: they are those of its picks.
 
 **Denormalised copies**, each with its reason and its guard:
 

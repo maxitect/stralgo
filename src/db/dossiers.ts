@@ -15,6 +15,8 @@ import {
 } from './schema/index.js';
 
 type Version = typeof tasteDossiers.$inferSelect;
+/** The pool, or a transaction to join. */
+type Db = Pick<ReturnType<typeof getDb>, 'transaction'>;
 
 /** Who has a dossier: each active viewer, and with two or more the household, whose id is null (SPEC §7.4). */
 export function dossierSubjects(viewers: Pick<typeof viewersTable.$inferSelect, 'id' | 'slug' | 'name'>[]) {
@@ -34,12 +36,19 @@ export const readDossiers = () =>
  * the latest, such as a second tap on Save.
  */
 export async function addDossierVersion(
-  { viewerId, body, note, source }: Pick<Version, 'viewerId' | 'body' | 'note' | 'source'>,
+  {
+    viewerId,
+    body,
+    note,
+    source,
+    curatorRunId,
+  }: Pick<Version, 'viewerId' | 'body' | 'note' | 'source'> & Partial<Pick<Version, 'curatorRunId'>>,
+  db: Db = getDb(),
 ): Promise<number | undefined> {
   if (!body || body.length > params.dossier_max_chars) {
     throw new Error(`A dossier holds 1 to ${params.dossier_max_chars} characters`);
   }
-  return getDb().transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     // The shared dossier has no row to lock. Viewer ids start at 1, so 0 is its key
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('taste_dossiers'), ${viewerId ?? 0})`);
     const [latest] = await tx
@@ -50,7 +59,7 @@ export async function addDossierVersion(
       .limit(1);
     if (latest && (source === 'draft' || (source === 'manual' && latest.body === body))) return undefined;
     const version = (latest?.version ?? 0) + 1;
-    await tx.insert(tasteDossiers).values({ viewerId, version, body, note, source });
+    await tx.insert(tasteDossiers).values({ viewerId, version, body, note, source, curatorRunId });
     return version;
   });
 }

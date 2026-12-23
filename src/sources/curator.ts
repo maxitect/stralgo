@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { configSchema } from '../config.js';
+import { params } from '../engine/params.js';
 
 // Text the database can hold, on one line: no control characters or line breaks
 const line = z.string().min(1).regex(/^[^\p{Cc}\u2028\u2029]*$/u, { error: 'must be one line' });
@@ -24,8 +25,19 @@ export function curatorOutputSchema(
       )
       .min(12)
       .max(18),
+    // One new version for a subject at most, within the caps of SPEC §7.4
     dossier_updates: z
-      .array(z.strictObject({ subject: audience, body: z.string().min(1), note: line }))
+      .array(
+        z.strictObject({
+          subject: audience,
+          // Line breaks are part of a dossier; NUL is what the database cannot hold
+          body: z.string().min(1).max(params.dossier_max_chars).regex(/^[^\0]*$/),
+          note: line.max(params.dossier_note_max_chars),
+        }),
+      )
+      .refine((updates) => new Set(updates.map((update) => update.subject)).size === updates.length, {
+        error: 'one update per subject',
+      })
       .optional(),
   });
 }

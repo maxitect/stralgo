@@ -1,8 +1,9 @@
 import { text } from 'node:stream/consumers';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { picksSince } from '../db/curator.js';
+import { addDossierVersion } from '../db/dossiers.js';
 import { getDb } from '../db/index.js';
 import {
   curatorPicks,
@@ -11,6 +12,7 @@ import {
   externalWatches,
   libraryItems,
   seriesEpisodes,
+  tasteDossiers,
   titleOpinions,
   titles,
   titleSources,
@@ -212,14 +214,34 @@ async function record(tx: Transaction, run: Run, checked: Checked[]) {
   return runId;
 }
 
+/** Saves each revision as a new version of a dossier the household already has (SPEC §7.4). */
+async function reviseDossiers(tx: Transaction, updates: NonNullable<Output['dossier_updates']>, runId: number) {
+  const viewerIds = new Map((await tx.select().from(viewers)).map(({ slug, id }) => [slug, id]));
+  for (const { subject, body, note } of updates) {
+    const viewerId = subject === 'us' ? null : viewerIds.get(subject)!;
+    const [existing] = await tx
+      .select({ id: tasteDossiers.id })
+      .from(tasteDossiers)
+      .where(viewerId === null ? isNull(tasteDossiers.viewerId) : eq(tasteDossiers.viewerId, viewerId))
+      .limit(1);
+    if (!existing) {
+      console.warn('curator-ingest: an update names a subject with no dossier, and is left out');
+      continue;
+    }
+    await addDossierVersion({ viewerId, body, note, source: 'curator', curatorRunId: runId }, tx);
+  }
+}
+
 /**
- * Adds the valid titles to the catalogue with their details, source and vector, and records the run. One transaction,
+ * Adds the valid titles to the catalogue with their details, source and vector, records the run and saves the dossier
+ * revisions. One transaction,
  * so that a failure part way, such as the embedding API's, leaves none of it (SPEC §7.2 step 5).
  */
 async function store(
   run: Run,
   checked: Checked[],
   details: Awaited<ReturnType<typeof fetchMissing>>,
+  updates: Output['dossier_updates'],
   embed: typeof embedDocuments,
 ) {
   const valid = checked.filter((pick) => pick.outcome === 'valid');
@@ -240,7 +262,8 @@ async function store(
       .values(ids.map((titleId) => ({ titleId, source: 'curator' as const })))
       .onConflictDoNothing();
     await embedTitlesById(tx, ids, apiKey, embed);
-    await record(tx, run, checked);
+    const runId = await record(tx, run, checked);
+    await reviseDossiers(tx, updates ?? [], runId);
   });
 }
 
@@ -277,7 +300,7 @@ export async function curatorIngest(
     requireEnoughPicks(checked);
     const details = await fetchMissing(checked, api, request, releaseRegions);
     requireEnoughPicks(checked);
-    await store({ ...run, status: 'succeeded' }, checked, details, clients.embed);
+    await store({ ...run, status: 'succeeded' }, checked, details, output.dossier_updates, clients.embed);
   } catch (error) {
     const failed = { ...run, status: 'failed' as const, failureReason: errorMessage(error) };
     await getDb()

@@ -1,12 +1,14 @@
 // Loads the synthetic Stremio library into `titles` and `library_items`, with synthetic related titles for
-// `rebuild` to rank. Running it again changes nothing.
+// `rebuild` to rank and episodes for its series. Running it again changes nothing.
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { closeDb, getDb } from '../src/db/index.js';
-import { libraryItems, titleRelated, titles, titleSources, titleType } from '../src/db/schema/index.js';
+import { libraryItems, seriesEpisodes, titleRelated, titles, titleSources, titleType } from '../src/db/schema/index.js';
 import { isWatched } from '../src/engine/naive.js';
+import { toEpisodeRows } from '../src/jobs/episode-rows.js';
 import { isImdbId, toLibraryRow } from '../src/jobs/library-row.js';
 import { libraryItemSchema } from '../src/sources/stremio.js';
+import { seasonSchema } from '../src/sources/tmdb.js';
 
 const fixture = new URL('../fixtures/stremio/library.json', import.meta.url);
 const items = z
@@ -15,6 +17,10 @@ const items = z
   .filter((item) => isImdbId(item._id));
 
 const rows = items.map(toLibraryRow);
+const seasonsFile = new URL('../fixtures/tmdb/library-seasons.json', import.meta.url);
+const episodes = Object.entries(
+  z.record(z.string(), z.array(seasonSchema)).parse(JSON.parse(readFileSync(seasonsFile, 'utf8'))),
+).flatMap(([titleId, seasons]) => toEpisodeRows(titleId, seasons));
 const seeds = rows.filter((row) => isWatched({ ...row, videoId: row.videoId ?? null }));
 const related = Array.from({ length: 45 }, (_, index) => ({
   imdbId: `tt99100${String(index + 1).padStart(2, '0')}`,
@@ -42,6 +48,7 @@ await getDb().transaction(async (tx) => {
     .values(links.map((link) => ({ titleId: link.titleId, source: 'tmdb_related' as const, seedTitleId: link.seedTitleId })))
     .onConflictDoNothing();
   await tx.insert(titleRelated).values(links).onConflictDoNothing();
+  await tx.insert(seriesEpisodes).values(episodes).onConflictDoNothing();
 });
 await closeDb();
-console.log(`Seeded ${items.length} library items and ${related.length} related titles`);
+console.log(`Seeded ${items.length} library items, ${related.length} related titles and ${episodes.length} episodes`);

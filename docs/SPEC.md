@@ -165,6 +165,10 @@ The catalogue grows from six sources. Each title records every source that produ
 | `people` | Other work by the directors and creators of the best-engaged titles | Weekly |
 | `curator` | Curator picks | Weekly |
 
+`title_related` holds every seed that led to a title; `title_sources` names the first. A title added from a TMDB list stores its name and popularity until `enrich` fills in the rest, and an entry with no IMDb id is skipped. A seed is marked expanded once its list is stored, and is not fetched again.
+
+Until the engine of section 6 replaces it (M1), `rebuild` runs a naive ranking, kept as a backtest baseline. A candidate is ranked by the number of watched titles that led to it, then by TMDB popularity, with library titles excluded. It writes `row_size` titles to the first row of section 2.3 that applies. Watched means flagged watched, or a series whose last episode is past season `rough_watched_season = 1`, episode `rough_watched_episode = 3`.
+
 Target pool: 20,000 to 50,000 titles.
 
 ### 4.3 Ratings
@@ -351,7 +355,7 @@ Each row is re-ranked by maximal marginal relevance over the embedding vectors, 
 3. Fill _This Week's Picks_ from the current curator run, ordered by the score of the audience each pick was made for.
 4. Fill each viewer's row by viewer score, in configuration order, skipping titles already placed.
 5. Fill _Because You Watched_: X is the title with the highest engagement among those finished in the last `because_window_days = 60`, rotating so the same X is not used two days running. Candidates are X's nearest neighbours by cosine similarity that pass eligibility.
-6. Within each row, in this order: decay is already in the score and cooldown in eligibility; then MMR and the hard caps (6.7); then the exploration slots (6.6), redrawn if a draw would break a cap. Each row keeps 40 titles.
+6. Within each row, in this order: decay is already in the score and cooldown in eligibility; then MMR and the hard caps (6.7); then the exploration slots (6.6), redrawn if a draw would break a cap. Each row keeps `row_size = 40` titles.
 
 ### 6.9 Reasons
 
@@ -510,7 +514,7 @@ Normalised relational tables. No `jsonb` columns, with one exception: `raw` colu
 
 | Group | Tables |
 |---|---|
-| Titles | `titles`, `genres`, `title_genres`, `keywords`, `title_keywords`, `people`, `title_people`, `title_countries`, `networks`, `title_networks`, `title_sources`, `imdb_ratings`, `series_episodes` |
+| Titles | `titles`, `title_related`, `genres`, `title_genres`, `keywords`, `title_keywords`, `people`, `title_people`, `title_countries`, `networks`, `title_networks`, `title_sources`, `imdb_ratings`, `series_episodes` |
 | Embeddings | `embedding_models`, `title_embeddings` |
 | Library | `library_items`, `library_snapshots` |
 | Viewers | `viewers`, `title_audiences`, `external_watches` |

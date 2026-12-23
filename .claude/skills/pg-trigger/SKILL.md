@@ -26,6 +26,7 @@ pnpm db:generate --custom --name=<concern>
 - One concern per migration, after the migration that creates its tables.
 - Separate statements with `--> statement-breakpoint`.
 - A move that must read what the generated migration drops takes three files: a custom one that checks and stashes into `TEMPORARY ... ON COMMIT DROP` tables, the generated one, then a custom one that reloads. The migrator applies all pending files in one transaction, so the three succeed or fail together. See `0006` to `0008`.
+- Such a move starts with one `LOCK TABLE ... IN ACCESS EXCLUSIVE MODE` over every table it changes, in the order the jobs take them. A weaker lock that is raised later deadlocks with a job of the previous version.
 - Generating a table and dropping another at once makes drizzle-kit ask whether it is a rename, which needs a terminal.
 
 ## 2. Function
@@ -68,7 +69,7 @@ DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION public.trg_<table>_<rule>();
 ```
 
-Ask which writes could break the rule. "At least one child" also needs a trigger on `DELETE` and `UPDATE` of the child, which must allow for the parent being deleted in the same transaction.
+Ask which writes could break the rule. "At least one child" also needs a trigger on `UPDATE` of the parent's key, and one on `DELETE` and `UPDATE` of the child, which must allow for the parent being deleted in the same transaction.
 
 **Append-only.** See `library_snapshots` in the first migrations.
 

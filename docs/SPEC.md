@@ -184,7 +184,7 @@ What `expand` reads, and how deep:
 
 Requests start at least `REQUEST_INTERVAL_MS = 25` apart, shared with `enrich`.
 
-`title_related` holds every seed whose recommendations list a title. Similar titles, matched by TMDB on genre and keyword only, and the other sources are not linked, so they do not move the ranking below. `title_sources` names the first seed, for `people` the best-engaged title that names the person.
+`title_related` holds every seed whose recommendations list a title. Similar titles, matched by TMDB on genre and keyword only, and the other sources are not linked, so they do not move the ranking below.
 
 Until the engine of section 6 replaces it (M1), `rebuild` runs a naive ranking, kept as a backtest baseline. A candidate is ranked by the number of watched titles that led to it, then by TMDB popularity, with library titles excluded. It writes the film row and the series row of the first pair of section 2.3 that applies, each with up to `row_size` titles of its type and its own ranks, both taken from one ranking. A type with no candidate leaves its row empty. Watched means flagged watched, or a series whose last episode is past season `rough_watched_season = 1`, episode `rough_watched_episode = 3`.
 
@@ -561,11 +561,14 @@ Engagement, profiles and scores are computed, never stored, apart from the score
 
 Beyond foreign keys and checks, triggers guard two rules: `library_snapshots` rejects `UPDATE` and `DELETE`, and an audience without a viewer is rejected at commit.
 
-**Denormalised copies.** None is guarded, because none is intended. These columns predate the rules and do not yet meet them:
+**Denormalised copies**, each with its reason and its guard:
 
-- `title_sources`: `seed_title_id` repeats a pair of `title_related` with no foreign key to it, and `first_seen_at` of the `library` source can be derived from the snapshots.
-- `recommendation_items.row_id` encodes the row's audience and title type in one text value.
-- `job_runs.outcome` follows from `finished_at` and `error`.
+- `job_runs.outcome` follows from `finished_at` and `error`. It names the state that `/health`, the scheduler and the admin pages read. A `CHECK` ties the three: a running job has neither, a succeeded one only an end, and a failed one both, the error being empty when the failure has no text.
+
+Two columns look like copies and are not:
+
+- `title_sources.first_seen_at` is when the title entered the catalogue from that source. A `library` title's first snapshot has its own time, so neither replaces the other.
+- `recommendation_items.row_id` is an identifier, the id of the row's catalog. It is built from the audience and the title type, matched whole and never parsed.
 
 ### 10.4 Jobs
 

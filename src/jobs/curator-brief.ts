@@ -118,12 +118,18 @@ export function composeBrief(input: BriefInput, today: Date) {
     return section('Titles already in the rows', lines);
   };
 
+  const inWindow = ({ date }: Dated) => within(local(date), today, params.curator_brief_weeks * 7);
+  // An evening on the Rate page can turn down hundreds of titles. Picks are few, and all of them stay
+  const dismissals = input.dismissals
+    .filter(inWindow)
+    .sort((a, b) => b.date.getTime() - a.date.getTime() || a.titleId.localeCompare(b.titleId));
+  const listed = dismissals.slice(0, params.curator_brief_dismissed);
+  const unlisted = dismissals.length - listed.length;
   const recent = [
-    ...input.picks.map((pick) => ({ ...pick, verb: 'picked' })),
-    ...input.dismissals.map((dismissal) => ({ ...dismissal, verb: 'dismissed' })),
+    ...input.picks.filter(inWindow).map((pick) => ({ ...pick, verb: 'picked' })),
+    ...listed.map((dismissal) => ({ ...dismissal, verb: 'dismissed' })),
   ]
     .map((one) => ({ ...one, date: local(one.date) }))
-    .filter(({ date }) => within(date, today, params.curator_brief_weeks * 7))
     .sort((a, b) => b.date.getTime() - a.date.getTime() || a.titleId.localeCompare(b.titleId) || a.verb.localeCompare(b.verb))
     .map(({ titleId, date, verb }) => `${line(titleId)}: ${verb} ${isoDay(date)}`);
 
@@ -134,7 +140,12 @@ export function composeBrief(input: BriefInput, today: Date) {
       section(`Watched and dropped in the last ${params.curator_brief_days} days`, watches.map(({ text }) => text)),
       ...exemplars.map(({ slug, lines }) => section(`Top ${params.curator_brief_exemplars} exemplars: ${slug}`, lines)),
       rowsSection(depth),
-      section(`Picked or dismissed in the last ${params.curator_brief_weeks} weeks`, recent),
+      section(`Picked or dismissed in the last ${params.curator_brief_weeks} weeks`, [
+        ...(unlisted
+          ? [`The ${listed.length} latest dismissals. ${unlisted} more are not listed, and a pick of one may be refused.`]
+          : []),
+        ...recent,
+      ]),
     ].join('\n\n')}\n`;
 
   // Every row keeps its first title, however long the rest is

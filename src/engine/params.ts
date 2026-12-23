@@ -108,6 +108,7 @@ export const params = {
   curator_brief_exemplars: 20,
   curator_brief_weeks: 12,
   curator_brief_max_chars: 12000,
+  curator_brief_dismissed: 60,
   // SPEC §7.2: a curator run with fewer valid picks fails
   curator_min_picks: 8,
 } as const;

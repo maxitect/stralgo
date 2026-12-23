@@ -10,6 +10,7 @@ import {
   score,
   scoreUs,
   tasteMatcher,
+  viewerTaste,
   watchableDate,
   weightedRating,
 } from './score.js';
@@ -279,6 +280,27 @@ describe('rescaleTaste', () => {
     expect(Object.fromEntries(rescaleTaste(raw))).toEqual({ a: 0.25, b: 1, c: 0.25, d: 0.75, e: 0 });
     expect(rescaleTaste(new Map([['a', 0.3]])).get('a')).toBe(1);
     expect(rescaleTaste(new Map()).size).toBe(0);
+  });
+});
+
+describe('viewerTaste', () => {
+  const made = viewerOf([['liked', 1, at(0)]]);
+  const vectors = new Map([...made.vectors, ['near', at(10)], ['middle', at(90)], ['far', at(170)]]);
+
+  it('rescales the raw taste over the candidates, keeps the exemplars and leaves out a title with no vector', () => {
+    const found = viewerTaste(made.profile, vectors, ['far', 'near', 'unembedded', 'middle']);
+
+    expect([...found].map(([titleId, { taste }]) => [titleId, taste])).toEqual([
+      ['far', 0],
+      ['near', 1],
+      ['middle', 0.5],
+    ]);
+    expect(found.get('near')!.exemplars.map((exemplar) => exemplar.titleId)).toEqual(['liked']);
+  });
+
+  it('is 0 everywhere for a viewer with no exemplar', () => {
+    const found = viewerTaste(viewerOf([]).profile, vectors, ['near', 'far']);
+    expect([...found.values()].map(({ taste }) => taste)).toEqual([0, 0]);
   });
 });
 

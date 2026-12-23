@@ -142,6 +142,27 @@ export function rescaleTaste(taste: ReadonlyMap<string, number>): Map<string, nu
   return new Map([...taste].map(([titleId, value]) => [titleId, ranks.get(value)!]));
 }
 
+/**
+ * One viewer's taste for each candidate that has a vector, rescaled over those candidates. The scores take this,
+ * never the raw taste of `tasteMatcher`.
+ */
+export function viewerTaste(
+  profile: Profile,
+  vectors: Vectors,
+  candidateIds: Iterable<string>,
+  likeNeighbours?: number,
+): ViewerTaste {
+  const match = tasteMatcher(profile, vectors, likeNeighbours);
+  const matches = new Map(
+    [...candidateIds].flatMap((titleId) => {
+      const vector = vectors.get(titleId);
+      return vector ? [[titleId, match(vector)] as const] : [];
+    }),
+  );
+  const rescaled = rescaleTaste(new Map([...matches].map(([titleId, { taste }]) => [titleId, taste])));
+  return new Map([...matches].map(([titleId, { exemplars }]) => [titleId, { taste: rescaled.get(titleId)!, exemplars }]));
+}
+
 type Item = typeof recommendationItems.$inferSelect;
 
 /** What each component adds to a score. The entries sum to the total, so `decay` is zero or below. */
@@ -149,7 +170,7 @@ export type Breakdown = {
   [K in 'taste' | 'quality' | 'freshness' | 'intent' | 'curator' | 'decay']: NonNullable<Item[K]>;
 };
 
-export type Exemplar = Pick<ReturnType<typeof buildProfile>['exemplars'][number], 'titleId'> & { share: number };
+export type Exemplar = ReturnType<ReturnType<typeof tasteMatcher>>['exemplars'][number];
 
 /** One viewer's taste for each candidate that has a vector, rescaled over the pool to [0, 1]. */
 export type ViewerTaste = ReadonlyMap<string, { taste: number; exemplars: readonly Exemplar[] }>;

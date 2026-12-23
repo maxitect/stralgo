@@ -53,6 +53,8 @@ pnpm job rebuild
 pnpm dev
 ```
 
+On Linux, `npm install --global` and `docker` may need `sudo` in front.
+
 If port 5432 is taken on your machine, set `POSTGRES_PORT` in `.env` to a free one and change the port in `DATABASE_URL` to match, before `docker compose up`. `PORT` moves the addon off 8080.
 
 With `pnpm dev` running, in a second terminal:
@@ -91,12 +93,12 @@ There is no telemetry. The running instance talks to these services:
 | Service | What it receives | Why |
 |---|---|---|
 | Stremio API (`api.strem.io`) | Your auth key | To read the library. Nothing is written to the account |
-| TMDB (`api.themoviedb.org`) | Your TMDB key and the ids of titles, those in your library included, with your language and region | Title details and candidates. TMDB can infer what is in the library |
+| TMDB (`api.themoviedb.org`) | Your TMDB key and the ids of titles and people, the titles in your library included, with your language and region | Title details and candidates. TMDB can infer what is in the library |
 | IMDb datasets (`datasets.imdbws.com`) | Nothing but the download request | Ratings |
-| Gemini API (`generativelanguage.googleapis.com`) | Your Gemini key and a text of public catalogue facts per title: name, year, genres, overview, cast. Nothing about viewers or history | Embeddings |
+| Gemini API (`generativelanguage.googleapis.com`) | Your Gemini key and a text of public catalogue facts per title, such as its name, year, genres, overview and cast. Nothing about viewers or history | Embeddings |
 | Metahub (`images.metahub.space`) | Title ids, from the Stremio client or your browser | Posters |
 
-The weekly curator, once built, will also send a brief with each viewer's taste and recent watches to the Claude API ([SPEC §7.2](docs/SPEC.md#72-run)). It is off unless you turn it on.
+The weekly curator, once built, will also send a brief with each viewer's taste and recent watches to the Claude API ([SPEC §7.2](docs/SPEC.md#72-run)). It is optional: `config.example.json` has it on, and `"curator": { "enabled": false }` in your `config.json` turns it off.
 
 Your history stays in your database and its backups. The addon token in the address is the only thing that protects the rows and the admin pages; `/health` is open and names no title or viewer.
 
@@ -106,7 +108,7 @@ Your history stays in your database and its backups. The addon token in the addr
 - Reading the library uses Stremio's API, which is not an official public API. It can change or stop working without notice.
 - It recommends; it serves no streams, metadata pages or subtitles.
 - Stremio's clients cache the manifest, so a change of rows means reinstalling the addon.
-- IMDb's datasets are for personal, non-commercial use only, which rules out running stralgo as a paid or hosted service.
+- IMDb's datasets are for personal, non-commercial use only, and TMDB's API terms allow no commercial use without a written agreement. That rules out running stralgo as a paid or hosted service.
 
 ## Development
 
@@ -122,11 +124,11 @@ pnpm backtest    # needs a real, labelled library
 
 ## Data, attribution and licence
 
-This product uses the TMDB API but is not endorsed or certified by TMDB.
+This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
 
 Information courtesy of IMDb (https://www.imdb.com). Used with permission.
 
-Ratings come from [IMDb's non-commercial datasets](https://developer.imdb.com/non-commercial-datasets/), which are licensed for personal and non-commercial use. Each instance downloads them for itself. This repository redistributes no dataset, and its test samples are synthetic.
+Ratings come from [IMDb's non-commercial datasets](https://data.imdb.com/non-commercial-datasets/), which are licensed for personal and non-commercial use. Each instance downloads them for itself. This repository redistributes no dataset, and its test samples are synthetic.
 
 stralgo is not affiliated with, endorsed by or sponsored by Stremio, TMDB or IMDb.
 

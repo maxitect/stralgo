@@ -142,6 +142,12 @@ Jobs write a complete **recommendation run** to the database. The addon only rea
 
 One row per film or series, keyed by IMDb id, with the TMDB id alongside. Each title carries: type, name, original language, origin countries, release or first-air date, runtime, overview, tagline, genres, TMDB keywords, top-billed cast (5), directors or creators, and for series the networks and the season and episode counts.
 
+Spike S3 (23 Dec 2026) joined a real library to TMDB, and these gaps are normal:
+
+- A series usually has no `episode_run_time` (73 of 79). Its runtime is then the runtime of `last_episode_to_air`, which only one of those 73 lacked.
+- The tagline, the creators and the keywords can each be empty. Every film had keywords, and 77 of 79 series.
+- Stremio and TMDB can disagree on the type: TMDB listed one library series only as a film. A lookup by IMDb id reads both result lists.
+
 ### 4.2 Where titles come from
 
 The catalogue grows from six sources. Each title records every source that produced it.
@@ -160,6 +166,8 @@ Target pool: 20,000 to 50,000 titles.
 ### 4.3 Ratings
 
 IMDb's datasets (`title.ratings.tsv.gz`, refreshed daily; personal and non-commercial use only, see section 10.9) supply `averageRating` and `numVotes` per `tt` id. IMDb rating is the only quality signal the engine uses. TMDB vote averages are stored and not scored.
+
+The file held 1.75 million rows (8.8 MB gzipped, 30.5 MB unpacked) on 23 Dec 2026, and is read as a stream: under the scheduler's memory limit of section 10.6 it took about 1 s and peaked at about 110 MiB. IMDb's terms require the line "Information courtesy of IMDb (https://www.imdb.com). Used with permission." wherever the data is credited, and forbid republishing the data, so the committed test sample is synthetic.
 
 ### 4.4 Library state and history
 
@@ -270,7 +278,7 @@ A candidate is removed before scoring if any of these hold:
 
 - It is in the library with any engagement kind other than `watchlist`.
 - It was dismissed (section 8.3) for a viewer the row serves, or marked "seen elsewhere".
-- It is not yet watchable at home. A film needs a digital or physical release date on or before today in one of the configured release regions (TMDB release types 4, 5 and 6), or a first release more than `film_home_window_days = 120` days ago. A series needs a first-air date on or before today.
+- It is not yet watchable at home. A film needs a digital, physical or TV release date on or before today in one of the configured release regions (TMDB release types 4, 5 and 6), or a first release more than `film_home_window_days = 120` days ago. The first release is TMDB's `release_date`, the primary date, which does not change with the request's language or region. It is often later than the earliest entry under `release_dates` (premieres), and that earliest entry is not used. A series needs a first-air date on or before today.
 - Its weighted rating (6.3) is below `quality_floor = 6.0`. Curator picks are exempt.
 - It has fewer than `min_votes = 1000` IMDb votes. Curator picks are exempt.
 - It is in cooldown (6.6).

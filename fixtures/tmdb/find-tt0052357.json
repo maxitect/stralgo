@@ -1,0 +1,30 @@
+{
+  "movie_results": [
+    {
+      "adult": false,
+      "backdrop_path": "/rtVwkTqllcmyY4TVOycgVBHppWf.jpg",
+      "genre_ids": [
+        9648,
+        10749,
+        53
+      ],
+      "id": 426,
+      "title": "Vertigo",
+      "original_language": "en",
+      "original_title": "Vertigo",
+      "overview": "A retired San Francisco detective suffering from acrophobia investigates the strange activities of an old friend's wife, all the while becoming dangerously obsessed with her.",
+      "popularity": 10.2904,
+      "poster_path": "/15uOEfqBNTVtDUT7hGBVCka0rZz.jpg",
+      "release_date": "1958-05-28",
+      "softcore": false,
+      "video": false,
+      "vote_average": 8.131,
+      "vote_count": 6700,
+      "media_type": "movie"
+    }
+  ],
+  "person_results": [],
+  "tv_results": [],
+  "tv_episode_results": [],
+  "tv_season_results": []
+}

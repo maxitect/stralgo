@@ -1,0 +1,67 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "name": "Ice Age: Apocalypse",
+      "adult": false,
+      "backdrop_path": "/4IroOTEkqFjJLV3sKMgrOrRFkRV.jpg",
+      "genre_ids": [
+        99
+      ],
+      "id": 283766,
+      "origin_country": [
+        "GB"
+      ],
+      "original_language": "en",
+      "original_name": "Ice Age: Apocalypse",
+      "popularity": 0.6381,
+      "poster_path": "/o6DT02wYVlJEpi9TqdIVo1aKkR8.jpg",
+      "first_air_date": "2025-02-09",
+      "softcore": false,
+      "vote_average": 1,
+      "vote_count": 1
+    },
+    {
+      "name": "Expedition: Search for the Nile",
+      "adult": false,
+      "backdrop_path": "/vNAXJWc7hQmUyMEEMOsZtA0RK5t.jpg",
+      "genre_ids": [
+        99
+      ],
+      "id": 283769,
+      "origin_country": [
+        "GB"
+      ],
+      "original_language": "en",
+      "original_name": "Expedition: Search for the Nile",
+      "popularity": 0.6001,
+      "poster_path": "/7mDwgjIQpH4KOm4vbWaVdb4chXc.jpg",
+      "first_air_date": "2025-02-09",
+      "softcore": false,
+      "vote_average": 5.5,
+      "vote_count": 2
+    },
+    {
+      "name": "The Green Planet",
+      "adult": false,
+      "backdrop_path": "/yEpS6lVOdUMUO7U3tSLZ8wiGhKT.jpg",
+      "genre_ids": [
+        99
+      ],
+      "id": 96323,
+      "origin_country": [
+        "GB"
+      ],
+      "original_language": "en",
+      "original_name": "The Green Planet",
+      "popularity": 3.0627,
+      "poster_path": "/vmdPMlNQIWf7R7sjYTVmnNgcucf.jpg",
+      "first_air_date": "2022-01-09",
+      "softcore": false,
+      "vote_average": 8.772,
+      "vote_count": 79
+    }
+  ],
+  "total_pages": 1001,
+  "total_results": 20001
+}

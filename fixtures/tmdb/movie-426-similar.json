@@ -1,0 +1,68 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "title": "Cross-Country Romance",
+      "adult": false,
+      "backdrop_path": "/8ItDzh7qhS3GpWxDy6oaQDx8Krj.jpg",
+      "genre_ids": [
+        35,
+        10749
+      ],
+      "id": 282476,
+      "original_language": "en",
+      "original_title": "Cross-Country Romance",
+      "popularity": 0.6848,
+      "poster_path": "/dnXeNa490jMeW1uSGRXE5CxtzQ0.jpg",
+      "release_date": "1940-07-12",
+      "softcore": false,
+      "video": false,
+      "vote_average": 6.667,
+      "vote_count": 6
+    },
+    {
+      "title": "Detective Conan: The Scarlet Bullet",
+      "adult": false,
+      "backdrop_path": "/f5o7KiOdcM9mqbobPbLDFcVqjcy.jpg",
+      "genre_ids": [
+        16,
+        28,
+        80,
+        9648,
+        10749,
+        53
+      ],
+      "id": 662638,
+      "original_language": "ja",
+      "original_title": "名探偵コナン 緋色の弾丸",
+      "popularity": 3.9653,
+      "poster_path": "/wowJzvF1KqEFSZoArkgngRy1r4L.jpg",
+      "release_date": "2021-04-16",
+      "softcore": false,
+      "video": false,
+      "vote_average": 6.496,
+      "vote_count": 116
+    },
+    {
+      "title": "Croupier",
+      "adult": false,
+      "backdrop_path": "/maKFO957CHUHZ9K34Hqtg1oMojH.jpg",
+      "genre_ids": [
+        18,
+        53
+      ],
+      "id": 12706,
+      "original_language": "en",
+      "original_title": "Croupier",
+      "popularity": 1.7964,
+      "poster_path": "/z6cgGTBzuRerFh2LUtMkdKH2K5H.jpg",
+      "release_date": "1998-06-25",
+      "softcore": false,
+      "video": false,
+      "vote_average": 6.7,
+      "vote_count": 351
+    }
+  ],
+  "total_pages": 1001,
+  "total_results": 20001
+}

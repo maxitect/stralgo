@@ -1,0 +1,71 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "name": "Our Planet",
+      "adult": false,
+      "backdrop_path": "/p8EUX6MPSNLxVwqO3fCYTi896Ro.jpg",
+      "genre_ids": [
+        99,
+        10751
+      ],
+      "id": 83880,
+      "origin_country": [
+        "GB"
+      ],
+      "original_language": "en",
+      "original_name": "Our Planet",
+      "popularity": 12.0911,
+      "poster_path": "/wRSnArnQBmeUYb5GWDU595bGsBr.jpg",
+      "first_air_date": "2019-04-05",
+      "softcore": false,
+      "vote_average": 8.549,
+      "vote_count": 508,
+      "media_type": "tv"
+    },
+    {
+      "name": "Planet Earth",
+      "adult": false,
+      "backdrop_path": "/rsQDFOcMvmX93MNot0bwLaRi9hK.jpg",
+      "genre_ids": [
+        99
+      ],
+      "id": 1044,
+      "origin_country": [
+        "GB"
+      ],
+      "original_language": "en",
+      "original_name": "Planet Earth",
+      "popularity": 20.9086,
+      "poster_path": "/bNcNxUtZ520d5de5s78onoiSiwQ.jpg",
+      "first_air_date": "2006-03-05",
+      "softcore": false,
+      "vote_average": 8.654,
+      "vote_count": 1354,
+      "media_type": "tv"
+    },
+    {
+      "name": "Natural World",
+      "adult": false,
+      "backdrop_path": "/jqfueFlkLu6YsIDpwu4QqBPPutW.jpg",
+      "genre_ids": [
+        99
+      ],
+      "id": 21145,
+      "origin_country": [
+        "GB"
+      ],
+      "original_language": "en",
+      "original_name": "Natural World",
+      "popularity": 34.0536,
+      "poster_path": "/lM2O6k77POzauRNR6iAcOFZKwqY.jpg",
+      "first_air_date": "1983-10-30",
+      "softcore": false,
+      "vote_average": 7.4,
+      "vote_count": 32,
+      "media_type": "tv"
+    }
+  ],
+  "total_pages": 13,
+  "total_results": 251
+}

@@ -1,6 +1,4 @@
-import type { libraryItems } from '../db/schema/index.js';
-
-type LibraryRow = typeof libraryItems.$inferInsert;
+import type { LibraryRow } from './library-row.js';
 
 const tracked = [
   'name',

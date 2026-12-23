@@ -78,7 +78,17 @@ const shows = (results: z.infer<typeof seriesPageSchema>['results']): Candidate[
 async function selectSeeds() {
   const firstRun = sql`(select min(${jobRuns.startedAt}) from ${jobRuns} where ${jobRuns.jobName} like 'expand %tmdb_related%')`;
   const rows = await getDb()
-    .select({ item: libraryItems, imdbId: titles.imdbId, tmdbId: titles.tmdbId, type: titles.type })
+    .select({
+      // Drizzle cannot nest a whole view in a selection, so the fields `isWatched` reads are named
+      item: {
+        flaggedWatched: libraryItems.flaggedWatched,
+        stremioType: libraryItems.stremioType,
+        videoId: libraryItems.videoId,
+      },
+      imdbId: titles.imdbId,
+      tmdbId: titles.tmdbId,
+      type: titles.type,
+    })
     .from(libraryItems)
     .innerJoin(titles, eq(titles.imdbId, libraryItems.titleId))
     .where(and(or(isNull(titles.expandedAt), lt(titles.expandedAt, firstRun)), isNotNull(titles.tmdbId)))
@@ -242,7 +252,7 @@ export async function expand(wanted: Source[] = parseSources([]), client: typeof
           const { imdbId, outcome } = await ensure(candidate);
           if (tally.get(key) === 'failed') tally.set(key, outcome);
           if (!imdbId || imdbId === seedTitleId) return;
-          await getDb().insert(titleSources).values({ titleId: imdbId, source, seedTitleId }).onConflictDoNothing();
+          await getDb().insert(titleSources).values({ titleId: imdbId, source }).onConflictDoNothing();
           held.push(imdbId);
         });
       }),

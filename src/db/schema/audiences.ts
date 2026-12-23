@@ -1,22 +1,33 @@
-import { doublePrecision, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { check, doublePrecision, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 import { titles } from './titles.js';
 import { viewers } from './viewers.js';
 
 export const audienceSource = pgEnum('audience_source', ['guess', 'auto', 'manual']);
 
-// SPEC §4.5: a title's audience is the set of its rows, and all of them carry the same source
+// SPEC §4.5. A trigger rejects, at commit, an audience with no viewer
 export const titleAudiences = pgTable(
   'title_audiences',
   {
     titleId: text('title_id')
-      .notNull()
+      .primaryKey()
       .references(() => titles.imdbId),
-    viewerId: integer('viewer_id')
-      .notNull()
-      .references(() => viewers.id),
     source: audienceSource('source').notNull(),
     confidence: doublePrecision('confidence'),
     decidedAt: timestamp('decided_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check('title_audiences_confidence_check', sql`${table.confidence} between 0 and 1`)],
+);
+
+export const titleAudienceViewers = pgTable(
+  'title_audience_viewers',
+  {
+    titleId: text('title_id')
+      .notNull()
+      .references(() => titleAudiences.titleId, { onDelete: 'cascade' }),
+    viewerId: integer('viewer_id')
+      .notNull()
+      .references(() => viewers.id),
   },
   (table) => [primaryKey({ columns: [table.titleId, table.viewerId] })],
 );

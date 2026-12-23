@@ -66,10 +66,11 @@ Never use `any`. Use the `/zod4` skill for Zod syntax.
 
 ## Database
 
-- Normalised tables. No `jsonb` or array columns, except a `raw` column holding an upstream payload for debugging, which no code reads.
-- Derived values (engagement, profiles, scores) are computed, not stored. The one exception is the score breakdown on `recommendation_items`.
+The rules for every schema change are in `.claude/rules/database.md`.
+
+- 3NF is the default. A denormalised copy is allowed only where it is practical and the database keeps it right; `docs/SPEC.md` §10.3 lists each one.
+- Never edit a merged migration.
 - Vectors: one `title_embeddings` row per title per model. Never compare vectors from different models.
-- Migrations are never edited after merge.
 
 ## Generic by construction
 

@@ -59,7 +59,7 @@ The engine exists as pure functions and a backtest figure. This ticket puts it o
 ## Acceptance criteria
 
 - [ ] **AC1**: `rebuild` writes a complete run from the engine, and a watched title leaves every row (`SPEC §9.4` check 1).
-  - _Verify (db):_ after `pnpm job rebuild` on the fixture database, with Alex and Sam configured, the latest run has seven rows (the two shared rows, two per viewer, and _Because You Watched_) of at most 40 items, no title in two rows, and no item with a null breakdown or reason. Mark one placed fixture title as watched in `library_items`, rerun, and `select count(*)` for that title in the new run returns 0.
+  - _Verify (db):_ after `pnpm job rebuild` on the fixture database, with Alex and Sam configured, the latest run has seven rows (the two shared rows, two per viewer, and _Because You Watched_) of at most 40 items, no title in two rows, and no item with a null breakdown or reason. Append a `library_snapshots` row that marks one placed fixture title as watched, rerun, and `select count(*)` for that title in the new run returns 0.
 - [ ] **AC2**: With one viewer configured, `rebuild` on the fixture database produces the _For You_ rows and _Because You Watched_ and no shared row.
   - _Verify (cli):_ with the single-viewer `config.json` on a fresh fixture database, `pnpm job rebuild` exits 0. _Verify (db):_ the latest run holds exactly three rows. _Verify (api):_ `curl -s http://localhost:5031/<token>/manifest.json` lists two rows named "For You" (`movie` then `series`) and one "Because You Watched"; with the two-viewer configuration it lists "For Us" twice, "For Alex" twice, "For Sam" twice and "Because You Watched" in that order; with `rows.shared` overridden in the configuration the manifest shows the override.
 - [ ] **AC3**: The reason reaches the catalog and the Rows page.
@@ -67,7 +67,7 @@ The engine exists as pure functions and a backtest figure. This ticket puts it o
 - [ ] **AC4**: The backtest criterion of `SPEC §9.2` is met for every viewer.
   - _Verify (backtest):_ `pnpm backtest --anonymise`: engine recall@100 is at least 1.5 times the best baseline's for each configured viewer, and is not below the figure in the report of the previous merged ticket. D11 holds the final numbers, and every changed parameter has the same value in `params.ts` and `SPEC.md`.
 - [ ] **AC5**: `SPEC §9.4` checks 2 and 3 pass locally.
-  - _Verify (cli):_ insert a `library_items` row for an embedded fixture title with no audience, run `pnpm job attribute`, and the title has a `title_audiences` row or a queue entry. _Verify (unit):_ `src/engine/rows.simulation.test.ts` passes: a title shown ten days and never opened disappears and returns no sooner than 45 days later.
+  - _Verify (cli):_ insert a `library_snapshots` row for an embedded fixture title with no audience, run `pnpm job attribute`, and the title has a `title_audiences` row or a queue entry. _Verify (unit):_ `src/engine/rows.simulation.test.ts` passes: a title shown ten days and never opened disappears and returns no sooner than 45 days later.
 - [ ] **AC6**: Production serves the engine's rows.
   - _Verify (host):_ after the approved deploy through `deploy/update.sh`, the `rebuild` run exits 0 inside the 768 MB cap and `job_runs` shows it successful. _Verify (api):_ `curl -s https://<host>/<token>/catalog/<type>/<id>.json` for each new catalog returns at least 20 metas with a non-empty `description`.
 - [ ] **AC7**: The user reads the Rows page on three consecutive days and reports no row that looks stuck.

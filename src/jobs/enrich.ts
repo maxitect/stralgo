@@ -80,8 +80,6 @@ export async function fetchDetails(type: Title['type'], tmdbId: number, client: 
         name: movie.title,
         releaseDate: movie.release_date,
         runtime: movie.runtime || null,
-        seasonCount: null,
-        episodeCount: null,
       },
       keywords: movie.keywords.keywords,
       people: [...topBilled(movie.credits.cast), ...directors],
@@ -98,8 +96,6 @@ export async function fetchDetails(type: Title['type'], tmdbId: number, client: 
       name: series.name,
       releaseDate: series.first_air_date,
       runtime: series.episode_run_time[0] || series.last_episode_to_air?.runtime || null,
-      seasonCount: series.number_of_seasons,
-      episodeCount: series.number_of_episodes,
     },
     keywords: series.keywords.results,
     people: [...topBilled(series.aggregate_credits.cast), ...creators],
@@ -332,5 +328,10 @@ export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES)
       `${counts.unresolved} unresolved, ${counts.failed} failed`,
   );
   const episodes = await refreshEpisodes(limited, { apiKey, language, region });
-  return { rowsRead: pending.length, rowsWritten: counts.enriched, rowsSkipped: counts.unresolved, ...episodes };
+  return {
+    rowsRead: pending.length,
+    rowsWritten: counts.enriched,
+    rowsSkipped: counts.unresolved,
+    counters: { episodes_added: episodes.episodesAdded, episodes_updated: episodes.episodesUpdated },
+  };
 }

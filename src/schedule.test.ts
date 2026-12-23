@@ -33,7 +33,13 @@ const [DAILY_CHAIN, REBUILD_CHAIN, WEEKLY_CHAIN] = schedule;
 const at = (time: string) => ({ at: time });
 
 const record = (jobName: string, startedAt: string, outcome: 'running' | 'succeeded' | 'failed' = 'succeeded') =>
-  db.insert(jobRuns).values({ jobName, startedAt: new Date(startedAt), outcome });
+  db.insert(jobRuns).values({
+    jobName,
+    startedAt: new Date(startedAt),
+    finishedAt: outcome === 'running' ? null : new Date(startedAt),
+    outcome,
+    error: outcome === 'failed' ? 'upstream unavailable' : null,
+  });
 
 async function start(now = NOW) {
   const scheduler = await startScheduler(london, fakeJobs(), now);
@@ -175,7 +181,7 @@ describe('start-up', () => {
 
   it('runs the Sunday chain again, and no other, when it was cut off', async () => {
     await succeeded('2026-12-23');
-    await db.update(jobRuns).set({ outcome: 'running' }).where(eq(jobRuns.jobName, WEEKLY));
+    await db.update(jobRuns).set({ outcome: 'running', finishedAt: null }).where(eq(jobRuns.jobName, WEEKLY));
     await start();
     expect(ran).toEqual([WEEKLY]);
   });

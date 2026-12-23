@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { asc, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withJobRun } from '../db/job-run.js';
-import { jobRuns, libraryItems, people, titlePeople, titleRelated, titles, titleSources } from '../db/schema/index.js';
+import { jobRuns, librarySnapshots, people, titlePeople, titleRelated, titles, titleSources } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import {
   type discoverMovies,
@@ -113,7 +113,7 @@ beforeEach(async () => {
     { imdbId: SERIES, name: 'Seed Series', type: 'series', tmdbId: 101 },
     { imdbId: UNWATCHED, name: 'Unwatched Film', type: 'movie', tmdbId: 102 },
   ]);
-  await db.insert(libraryItems).values([item(FILM, 'movie', 1), item(SERIES, 'series', 1), item(UNWATCHED, 'movie', 0)]);
+  await db.insert(librarySnapshots).values([item(FILM, 'movie', 1), item(SERIES, 'series', 1), item(UNWATCHED, 'movie', 0)]);
   await db.insert(people).values({ id: DIRECTOR, name: 'A Director' });
   await db.insert(titlePeople).values({ titleId: FILM, personId: DIRECTOR, role: 'director' });
 });
@@ -136,7 +136,7 @@ describe('expand tmdb_related', () => {
     });
     expect(stored.find((title) => title.imdbId === NEW_SERIES)).toMatchObject({ tmdbId: 501, type: 'series' });
     expect(stored.some((title) => title.tmdbId === 600)).toBe(false);
-    expect(sources.filter((row) => row.seedTitleId === SERIES)).toMatchObject([{ titleId: NEW_SERIES }]);
+    expect(links.filter((row) => row.seedTitleId === SERIES)).toMatchObject([{ titleId: NEW_SERIES }]);
     expect(sources).toHaveLength(4);
     // Similar titles get a source row and no link: the naive ranking counts links
     expect(links.map((row) => row.titleId)).toEqual([UNWATCHED, NEW_FILM, NEW_SERIES]);
@@ -245,7 +245,6 @@ describe('expand with all sources', () => {
       expected([...trendingFilms.results, film(501)], trendingShows.results),
     );
     expect(idsOf('people', sources)).toEqual(expected(directed, []));
-    expect(sources.filter((row) => row.source === 'people').every((row) => row.seedTitleId === FILM)).toBe(true);
     expect(stored.filter((title) => title.imdbId === NEW_FILM)).toHaveLength(1);
     expect(sources.filter((row) => row.titleId === NEW_FILM).map((row) => row.source).sort()).toEqual([
       'tmdb_related',

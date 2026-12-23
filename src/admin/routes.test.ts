@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { configSchema } from '../config.js';
 import { writeManualAudience, writeProposedAudience } from '../db/audiences.js';
-import { libraryItems, titles, viewers } from '../db/schema/index.js';
+import { librarySnapshots, titles, viewers } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 
@@ -30,7 +30,7 @@ beforeEach(async () => {
   await ensureViewers({ viewers: [alex, sam] });
   const ids = ['tt9900001', 'tt9900002', 'tt9900003', 'tt9900004'];
   await db.insert(titles).values(ids.map((imdbId) => ({ imdbId, name: imdbId, type: 'movie' as const })));
-  await db.insert(libraryItems).values(
+  await db.insert(librarySnapshots).values(
     ids.map((titleId) => ({
       titleId,
       name: titleId,

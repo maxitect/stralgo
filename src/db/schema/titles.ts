@@ -24,8 +24,6 @@ export const titles = pgTable(
     runtime: integer('runtime'),
     overview: text('overview'),
     tagline: text('tagline'),
-    seasonCount: integer('season_count'),
-    episodeCount: integer('episode_count'),
     // SPEC §4.3: stored, not scored
     tmdbVoteAverage: doublePrecision('tmdb_vote_average'),
     enrichedAt: timestamp('enriched_at', { withTimezone: true }),
@@ -47,12 +45,11 @@ export const titleSources = pgTable(
       .references(() => titles.imdbId),
     source: titleSource('source').notNull(),
     firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
-    seedTitleId: text('seed_title_id').references(() => titles.imdbId),
   },
   (table) => [primaryKey({ columns: [table.titleId, table.source] })],
 );
 
-// SPEC §4.2: every seed that led to a title. `title_sources` keeps only the first
+// SPEC §4.2: every seed whose recommendations list a title
 export const titleRelated = pgTable(
   'title_related',
   {

@@ -8,7 +8,8 @@ import {
   genres,
   jobRuns,
   keywords,
-  libraryItems,
+  jobRunCounts,
+  librarySnapshots,
   networks,
   people,
   seriesEpisodes,
@@ -68,6 +69,11 @@ const add = (...ids: string[]) =>
   );
 const title = async (imdbId: string) => (await db.select().from(titles).where(eq(titles.imdbId, imdbId)))[0]!;
 const lastRun = async () => (await db.select().from(jobRuns).orderBy(desc(jobRuns.id)).limit(1))[0];
+const lastCounters = async () => {
+  const { id } = (await lastRun())!;
+  const counts = await db.select().from(jobRunCounts).where(eq(jobRunCounts.jobRunId, id));
+  return Object.fromEntries(counts.map(({ counter, value }) => [counter, value]));
+};
 const enrichedCount = () => db.$count(titles, sql`${titles.enrichedAt} is not null`);
 
 const tables = [genres, keywords, people, networks, titleGenres, titleKeywords, titlePeople, titleNetworks, titleCountries];
@@ -127,8 +133,6 @@ describe('enrich', () => {
       runtime: 102,
       overview: source.overview,
       tagline: source.tagline,
-      seasonCount: null,
-      episodeCount: null,
       tmdbVoteAverage: source.vote_average,
       enrichFailedAt: null,
     });
@@ -145,7 +149,7 @@ describe('enrich', () => {
     expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 1, rowsWritten: 1, rowsSkipped: 0 });
   });
 
-  it('writes a series: last episode runtime, counts, creators and networks', async () => {
+  it('writes a series: last episode runtime, creators and networks', async () => {
     await add(SERIES, 'tt5491994');
     await run();
 
@@ -154,8 +158,6 @@ describe('enrich', () => {
       type: 'series',
       releaseDate: '2001-09-09',
       runtime: 63,
-      seasonCount: 1,
-      episodeCount: 10,
     });
     const stored = await links(SERIES);
     expect(stored.networks).toEqual([49]);
@@ -389,7 +391,7 @@ describe('enrich: episodes', () => {
         enrichedAt: new Date(),
       })),
     );
-    await db.insert(libraryItems).values(items.map(toLibraryRow));
+    await db.insert(librarySnapshots).values(items.map(toLibraryRow));
     await db.insert(titles).values({ imdbId: ABSENT, name: 'Unnamed', type: 'series', tmdbId: 4613, enrichedAt: new Date() });
   };
   const stored = () =>
@@ -412,7 +414,8 @@ describe('enrich: episodes', () => {
     expect(await stored()).toEqual(expected);
     expect(client.fetchSeasonList.mock.calls.map(([id]) => id)).toEqual(librarySeries.map(fakeTmdbId));
     expect(client.fetchSeasons.mock.calls.map(([id]) => id)).not.toContain(4613);
-    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', episodesAdded: expected.length, episodesUpdated: 0 });
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded' });
+    expect(await lastCounters()).toEqual({ episodes_added: expected.length, episodes_updated: 0 });
   });
 
   it('writes nothing the second time', async () => {
@@ -424,7 +427,8 @@ describe('enrich: episodes', () => {
 
     expect(before).toHaveLength(expected.length);
     expect((await rowVersions()).rows).toEqual(before);
-    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', episodesAdded: 0, episodesUpdated: 0 });
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded' });
+    expect(await lastCounters()).toEqual({ episodes_added: 0, episodes_updated: 0 });
   });
 
   it('fills in an air date that TMDB has added, and counts it as updated', async () => {
@@ -435,7 +439,7 @@ describe('enrich: episodes', () => {
     await run();
 
     expect(await stored()).toEqual(expected);
-    expect(await lastRun()).toMatchObject({ episodesAdded: 0, episodesUpdated: changed });
+    expect(await lastCounters()).toEqual({ episodes_added: 0, episodes_updated: changed });
   });
 
   const recorded = (name: string) => [seasonSchema.parse(load(name))];
@@ -450,7 +454,7 @@ describe('enrich: episodes', () => {
 
   it('adds exactly one row for a new episode', async () => {
     await seed();
-    await db.insert(libraryItems).values({ ...toLibraryRow(items[0]!), titleId: ABSENT });
+    await db.insert(librarySnapshots).values({ ...toLibraryRow(items[0]!), titleId: ABSENT });
     await run(clientWithRecorded('tv-4613-season-1'));
     const before = await stored();
     await run(clientWithRecorded('tv-4613-season-1-extra'));
@@ -458,7 +462,8 @@ describe('enrich: episodes', () => {
 
     expect(after).toHaveLength(before.length + 1);
     expect(after).toEqual(expect.arrayContaining(before));
-    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', episodesAdded: 1, episodesUpdated: 0 });
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded' });
+    expect(await lastCounters()).toEqual({ episodes_added: 1, episodes_updated: 0 });
   });
 
   it('keeps the rows and succeeds on an unreadable season, refreshing the other series', async () => {
@@ -477,7 +482,8 @@ describe('enrich: episodes', () => {
     await run(client);
     expect(await stored()).toEqual(before);
     const emptied = before.filter((row) => row.titleId === second).length;
-    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', episodesAdded: emptied, episodesUpdated: 0 });
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded' });
+    expect(await lastCounters()).toEqual({ episodes_added: emptied, episodes_updated: 0 });
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining(`${first} episodes failed`));
   });
 

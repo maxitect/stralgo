@@ -286,7 +286,7 @@ describe('the Because You Watched row', () => {
     id: viewerId,
     slug,
     taste: new Map(films.map((n) => [id(n), { taste: over[n] ?? (200 - n) / 200, exemplars: [] }])),
-    clusters: [],
+    clusters: { movie: [], series: [] },
   });
   const candidate = (n: number) => ({
     imdbId: id(n),
@@ -437,7 +437,7 @@ describe('the Because You Watched row', () => {
     const tastes = new Map(five.map((n) => [id(n), { taste: 1, exemplars: [] }]));
     const rows = assembleRows(
       input([alex, sam], {
-        viewers: [alex, sam].map(({ id: viewerId, slug }) => ({ id: viewerId, slug, taste: tastes, clusters: [] })),
+        viewers: [alex, sam].map(({ id: viewerId, slug }) => ({ id: viewerId, slug, taste: tastes, clusters: { movie: [], series: [] } })),
         candidates: [...five, 6, 7, 8].map(candidate),
         titles: [title(900, ago(params.because_window_days + 1), { vector: at(0) })],
         library: new Map(five.map((n) => [id(n), 'watchlist' as const])),

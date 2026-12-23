@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { getDb } from './index.js';
-import { titleAudiences, titles, viewers } from './schema/index.js';
+import { titleAudiences, titleAudienceViewers, titles, viewers } from './schema/index.js';
 
 type Source = (typeof titleAudiences.$inferSelect)['source'];
 
@@ -18,9 +18,10 @@ export async function readAudiences(titleIds: string[]): Promise<Map<string, { v
   if (active.length === 1) return new Map(titleIds.map((titleId) => [titleId, { viewerIds: active, source: null }]));
 
   const rows = await getDb()
-    .select({ titleId: titleAudiences.titleId, viewerId: titleAudiences.viewerId, source: titleAudiences.source })
+    .select({ titleId: titleAudiences.titleId, viewerId: titleAudienceViewers.viewerId, source: titleAudiences.source })
     .from(titleAudiences)
-    .innerJoin(viewers, eq(viewers.id, titleAudiences.viewerId))
+    .innerJoin(titleAudienceViewers, eq(titleAudienceViewers.titleId, titleAudiences.titleId))
+    .innerJoin(viewers, eq(viewers.id, titleAudienceViewers.viewerId))
     .where(and(eq(viewers.active, true), inArray(titleAudiences.titleId, titleIds)))
     .orderBy(asc(viewers.position));
   const audiences = new Map<string, { viewerIds: number[]; source: Source }>();
@@ -45,14 +46,12 @@ async function replaceAudience(titleId: string, viewerIds: number[], source: Sou
       const [manual] = await tx
         .select({ titleId: titleAudiences.titleId })
         .from(titleAudiences)
-        .where(and(eq(titleAudiences.titleId, titleId), eq(titleAudiences.source, 'manual')))
-        .limit(1);
+        .where(and(eq(titleAudiences.titleId, titleId), eq(titleAudiences.source, 'manual')));
       if (manual) return;
     }
     await tx.delete(titleAudiences).where(eq(titleAudiences.titleId, titleId));
-    await tx
-      .insert(titleAudiences)
-      .values([...new Set(viewerIds)].map((viewerId) => ({ titleId, viewerId, source, confidence })));
+    await tx.insert(titleAudiences).values({ titleId, source, confidence });
+    await tx.insert(titleAudienceViewers).values([...new Set(viewerIds)].map((viewerId) => ({ titleId, viewerId })));
   });
 }
 

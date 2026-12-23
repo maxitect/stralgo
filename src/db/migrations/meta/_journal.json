@@ -43,6 +43,13 @@
       "when": 1798051467275,
       "tag": "0005_modern_exiles",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798056152382,
+      "tag": "0006_strict_3nf",
+      "breakpoints": true
     }
   ]
 }

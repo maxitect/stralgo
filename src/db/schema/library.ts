@@ -1,34 +1,9 @@
-import { bigint, boolean, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { desc, getTableColumns } from 'drizzle-orm';
+import { bigint, boolean, index, integer, pgTable, pgView, text, timestamp } from 'drizzle-orm/pg-core';
 import { titles } from './titles.js';
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
 const milliseconds = (name: string) => bigint(name, { mode: 'number' }).notNull();
-
-/** The Stremio item fields of SPEC §1.3, shared by the current state and its history. */
-const itemColumns = () => ({
-  name: text('name').notNull(),
-  stremioType: text('stremio_type').notNull(),
-  removed: boolean('removed').notNull(),
-  temp: boolean('temp').notNull(),
-  ctime: time('ctime'),
-  mtime: time('mtime').notNull(),
-  lastWatched: time('last_watched'),
-  timeWatched: milliseconds('time_watched'),
-  timeOffset: milliseconds('time_offset'),
-  duration: milliseconds('duration'),
-  overallTimeWatched: milliseconds('overall_time_watched'),
-  timesWatched: integer('times_watched').notNull(),
-  flaggedWatched: integer('flagged_watched').notNull(),
-  videoId: text('video_id'),
-  watched: text('watched'),
-});
-
-export const libraryItems = pgTable('library_items', {
-  titleId: text('title_id')
-    .primaryKey()
-    .references(() => titles.imdbId),
-  ...itemColumns(),
-});
 
 // Append-only: a trigger rejects UPDATE and DELETE
 export const librarySnapshots = pgTable(
@@ -38,8 +13,34 @@ export const librarySnapshots = pgTable(
     titleId: text('title_id')
       .notNull()
       .references(() => titles.imdbId),
-    ...itemColumns(),
+    // The Stremio item fields of SPEC §1.3
+    name: text('name').notNull(),
+    stremioType: text('stremio_type').notNull(),
+    removed: boolean('removed').notNull(),
+    temp: boolean('temp').notNull(),
+    ctime: time('ctime'),
+    mtime: time('mtime').notNull(),
+    lastWatched: time('last_watched'),
+    timeWatched: milliseconds('time_watched'),
+    timeOffset: milliseconds('time_offset'),
+    duration: milliseconds('duration'),
+    overallTimeWatched: milliseconds('overall_time_watched'),
+    timesWatched: integer('times_watched').notNull(),
+    flaggedWatched: integer('flagged_watched').notNull(),
+    videoId: text('video_id'),
+    watched: text('watched'),
     capturedAt: time('captured_at').notNull().defaultNow(),
   },
-  (table) => [index().on(table.titleId, table.capturedAt)],
+  (table) => [index().on(table.titleId, table.capturedAt.desc(), table.id.desc())],
+);
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- the view holds every column but these two
+const { id, capturedAt, ...itemColumns } = getTableColumns(librarySnapshots);
+
+/** The current state of each item: its latest snapshot, by time and then by insertion (SPEC §4.4). */
+export const libraryItems = pgView('library_items').as((qb) =>
+  qb
+    .selectDistinctOn([librarySnapshots.titleId], itemColumns)
+    .from(librarySnapshots)
+    .orderBy(librarySnapshots.titleId, desc(librarySnapshots.capturedAt), desc(librarySnapshots.id)),
 );

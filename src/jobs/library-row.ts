@@ -1,9 +1,11 @@
 import type { z } from 'zod';
-import type { libraryItems } from '../db/schema/index.js';
+import type { librarySnapshots } from '../db/schema/index.js';
 import type { libraryItemSchema } from '../sources/stremio.js';
 
 /** Other ids (`yt_id:…`, `local:…`) join to nothing in TMDB or IMDb (SPEC §1.3). */
 export const isImdbId = (id: string): boolean => /^tt\d+$/.test(id);
+
+export type LibraryRow = Omit<typeof librarySnapshots.$inferInsert, 'capturedAt'>;
 
 const date = (value: string | null) => (value === null ? null : new Date(value));
 
@@ -16,7 +18,7 @@ export function toLibraryRow({
   _ctime,
   _mtime,
   state,
-}: z.infer<typeof libraryItemSchema>): typeof libraryItems.$inferInsert {
+}: z.infer<typeof libraryItemSchema>): LibraryRow {
   return {
     titleId: _id,
     name,

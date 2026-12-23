@@ -24,8 +24,6 @@ export const titles = pgTable(
     runtime: integer('runtime'),
     overview: text('overview'),
     tagline: text('tagline'),
-    seasonCount: integer('season_count'),
-    episodeCount: integer('episode_count'),
     // SPEC §4.3: stored, not scored
     tmdbVoteAverage: doublePrecision('tmdb_vote_average'),
     enrichedAt: timestamp('enriched_at', { withTimezone: true }),

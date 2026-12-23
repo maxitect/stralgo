@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { isImdbId, toLibraryRow } from './jobs/library-row.js';
 import { libraryItemSchema } from './sources/stremio.js';
 
-/** A Stremio library file as `library_items` rows, non-IMDb ids left out. For tests. */
+/** A Stremio library file as `library_snapshots` rows, non-IMDb ids left out. For tests. */
 export const loadLibraryRows = (path: string) =>
   z
     .array(libraryItemSchema)

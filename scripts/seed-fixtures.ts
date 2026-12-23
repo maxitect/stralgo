@@ -1,9 +1,9 @@
-// Loads the synthetic Stremio library into `titles` and `library_items`, with synthetic related titles for
+// Loads the synthetic Stremio library into `titles` and `library_snapshots`, with synthetic related titles for
 // `rebuild` to rank and episodes for its series. Running it again changes nothing.
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { closeDb, getDb } from '../src/db/index.js';
-import { libraryItems, seriesEpisodes, titleRelated, titles, titleSources, titleType } from '../src/db/schema/index.js';
+import { libraryItems, librarySnapshots, seriesEpisodes, titleRelated, titles, titleSources, titleType } from '../src/db/schema/index.js';
 import { isWatched } from '../src/engine/naive.js';
 import { toEpisodeRows } from '../src/jobs/episode-rows.js';
 import { isImdbId, toLibraryRow } from '../src/jobs/library-row.js';
@@ -41,7 +41,10 @@ await getDb().transaction(async (tx) => {
     .insert(titles)
     .values(items.map((item) => ({ imdbId: item._id, name: item.name, type: z.enum(titleType.enumValues).parse(item.type) })))
     .onConflictDoNothing();
-  await tx.insert(libraryItems).values(rows).onConflictDoNothing();
+  // Snapshots are history, so only a title with none gets one
+  const stored = new Set((await tx.select().from(libraryItems)).map((item) => item.titleId));
+  const unstored = rows.filter((row) => !stored.has(row.titleId));
+  if (unstored.length) await tx.insert(librarySnapshots).values(unstored);
   await tx.insert(titles).values(related).onConflictDoNothing();
   await tx
     .insert(titleSources)

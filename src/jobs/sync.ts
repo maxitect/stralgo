@@ -51,7 +51,6 @@ export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
         });
       await tx.insert(titleSources).values({ titleId: row.titleId, source: 'library' }).onConflictDoNothing();
       await tx.insert(librarySnapshots).values(row);
-      await tx.insert(libraryItems).values(row).onConflictDoUpdate({ target: libraryItems.titleId, set: row });
       written += 1;
       if (!previous) added += 1;
     }

@@ -1,19 +1,18 @@
 import { and, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import { errorMessage } from '../error-message.js';
 import { getDb } from './index.js';
-import { jobRuns } from './schema/index.js';
+import { jobRunCounter, jobRunCounts, jobRuns } from './schema/index.js';
 
-type JobCounts = Pick<
-  typeof jobRuns.$inferSelect,
-  'rowsRead' | 'rowsWritten' | 'rowsSkipped' | 'episodesAdded' | 'episodesUpdated'
->;
+type JobCounts = Pick<typeof jobRuns.$inferSelect, 'rowsRead' | 'rowsWritten' | 'rowsSkipped'> & {
+  counters: Partial<Record<(typeof jobRunCounts.$inferSelect)['counter'], number>>;
+};
 
-/** Runs a job and records it in `job_runs`. A count the job does not return stays 0. */
+/** Runs a job and records it in `job_runs`. A row count the job does not return stays 0, and a counter has no row. */
 export async function withJobRun(name: string, fn: () => Promise<Partial<JobCounts> | void>): Promise<void> {
   const db = getDb();
   const [run] = await db.insert(jobRuns).values({ jobName: name }).returning({ id: jobRuns.id });
-  const finish = (values: Partial<typeof jobRuns.$inferInsert>) =>
-    db
+  const finish = (values: Partial<typeof jobRuns.$inferInsert>, on: Pick<typeof db, 'update'> = db) =>
+    on
       .update(jobRuns)
       .set({ ...values, finishedAt: sql`now()` })
       .where(eq(jobRuns.id, run!.id));
@@ -27,7 +26,15 @@ export async function withJobRun(name: string, fn: () => Promise<Partial<JobCoun
     );
     throw error;
   }
-  await finish({ ...counts, outcome: 'succeeded' });
+  const { counters = {}, ...rowCounts } = counts ?? {};
+  const counted = jobRunCounter.enumValues.flatMap((counter) => {
+    const value = counters[counter];
+    return value === undefined ? [] : [{ jobRunId: run!.id, counter, value }];
+  });
+  await db.transaction(async (tx) => {
+    if (counted.length) await tx.insert(jobRunCounts).values(counted);
+    await finish({ ...rowCounts, outcome: 'succeeded' }, tx);
+  });
 }
 
 /**

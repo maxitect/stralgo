@@ -446,7 +446,7 @@ After four weeks in use: at least one in three titles newly started in Stremio h
 
 ### 10.1 Stack
 
-Exact versions are pinned in T001 from current documentation.
+Exact versions are pinned in `package.json` and the `Dockerfile`. Pinned in T001: Node.js 26.15.1 (LTS), pnpm 12.9.1, TypeScript 6.0.3 (typescript-eslint does not support 7 yet), Hono 5.0.5 with `@hono/node-server` 2.1.13, Drizzle ORM 0.45.4 with drizzle-kit 0.31.11 and `pg` 8.23.1, Zod 4.6.7, Vitest 5.1.2, ESLint 10.17.0.
 
 - **Runtime:** Node.js (current LTS), TypeScript (strict), pnpm.
 - **HTTP:** Hono, with `hono/jsx` for the admin pages. The addon protocol is implemented directly; `stremio-addon-sdk` is not a dependency.
@@ -539,7 +539,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 
 ### 10.7 Local development
 
-`docker compose up -d` starts Postgres with pgvector locally. `pnpm dev` serves the addon on `localhost`. Jobs run with `pnpm job <name>`. Tests that need a database use the local one; nothing in the test suite calls Stremio, TMDB or an embedding API.
+`docker compose up -d` starts Postgres with pgvector locally. `pnpm dev` serves the addon on `localhost`. Jobs run with `pnpm job <name>`. The database's host port is 5432; `POSTGRES_PORT` changes it. Tests that need a database use the local one; nothing in the test suite calls Stremio, TMDB or an embedding API.
 
 ### 10.8 Configuration
 
@@ -561,7 +561,20 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 }
 ```
 
-- Only `viewers` and `region` are required. Defaults: `releaseRegions` is the region alone, `timezone` is UTC, the curator is off, and the addon and row names are as shown. An optional `schedule` object overrides the job times of section 10.4.
+- Only `viewers` and `region` are required. An unknown field is an error. A viewer slug holds lowercase letters, digits and hyphens. The defaults are:
+
+| Field | Default |
+|---|---|
+| `releaseRegions` | the `region` alone |
+| `language` | `en-US` |
+| `timezone` | `UTC` |
+| `addon.id`, `addon.name` | `community.stralgo`, `Stralgo` |
+| `rows.shared`, `rows.viewer`, `rows.single` | `For Us`, `For {name}`, `For You` |
+| `rows.picks`, `rows.because` | `This Week's Picks`, `Because You Watched` |
+| `curator.enabled` | `false` |
+| `schedule` | empty |
+
+- The optional `schedule` object maps a job name to a time and overrides the job times of section 10.4. The time format is defined with the scheduler (T013).
 - The file's path comes from the `CONFIG_PATH` environment variable, defaulting to `./config.json`.
 - Configuration holds nothing secret and nothing about taste. Secrets are in the environment; taste is in the database.
 - Scoring parameters are not configuration. They live in `src/engine/params.ts`, are tuned against the backtest, and ship as code.

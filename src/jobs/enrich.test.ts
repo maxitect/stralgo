@@ -629,6 +629,17 @@ describe('enrich: home release dates', () => {
     expect(asked(again)).toEqual([0]);
   });
 
+  it('does not take many responses that do not parse for an outage', async () => {
+    for (let index = 0; index < OUTAGE_FAILURES + 1; index++) await film(index, 30);
+    const client = answering();
+    client.fetchReleaseDates.mockImplementation(async () => releaseDatesSchema.parse({ results: 'none' }));
+    await run(client);
+
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded' });
+    expect(console.log).toHaveBeenCalledWith(expect.stringContaining(`0 checked, ${OUTAGE_FAILURES + 1} failed`));
+    // Each is tried again after a second, eight at a time
+  }, 20_000);
+
   it('tries a failed request once more', async () => {
     await film(0, 30);
     const client = answering();

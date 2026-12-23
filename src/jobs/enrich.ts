@@ -335,7 +335,8 @@ async function checkHomeReleases(client: typeof tmdb, request: Request, releaseR
         failedInARow = 0;
         counts.checked += 1;
       } catch (error) {
-        failedInARow += 1;
+        // A response that does not parse is an answer, so it is no sign of an outage
+        failedInARow = error instanceof z.ZodError ? 0 : failedInARow + 1;
         // Nothing more can succeed with a rejected key or during an outage, so the job fails
         if (isHttpStatus(error, 401) || failedInARow >= OUTAGE_FAILURES) fatal ??= error;
         counts.failed += 1;

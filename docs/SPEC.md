@@ -286,7 +286,7 @@ Series parameters: `series_stale_days = 21`, `committed_seasons = 3`, `dropped_e
 
 **Seen before.** Stremio knows only what was played in Stremio, so a partial rewatch of an old favourite looks like a drop. A viewer's mark that they saw a title elsewhere (section 8.3) gives it the kind `seen_elsewhere` with value `seen_elsewhere_engagement = 0.9` for that viewer, dated from the mark. It replaces any lower library value, negative ones included; a higher one stands, with its own kind and date, and so does an equal one. A marked title that was never in the library has the value too. A mark dated after `today`, as in the backtest, has age 0.
 
-**Answers.** A viewer's answer about a title (section 8.3) is their own word. For that viewer it replaces the library value and the "seen before" mark, whether higher or lower, and is dated from the answer. It touches no other viewer's profile, and a skip changes nothing. Values: `opinion_favourite = 1.0` (all-time favourite), `opinion_liked = 1.0`, `opinion_disliked = -0.8`, `opinion_interested = 0.4`, `opinion_not_interested = -0.4`.
+**Answers.** A viewer's answer about a title (section 8.3) is their own word. For that viewer it replaces the library value and the "seen before" mark, whether higher or lower, and is dated from the answer; one dated after `today`, as in the backtest, has age 0. It touches no other viewer's profile, and a skip changes nothing. Values: `opinion_favourite = 1.0` (all-time favourite), `opinion_liked = 1.0`, `opinion_disliked = -0.8`, `opinion_interested = 0.4`, `opinion_not_interested = -0.4`.
 
 ### 5.2 Recency weight
 
@@ -492,7 +492,7 @@ Server-rendered HTML, usable on a phone, behind the same token.
   - `opinions:export` and `opinions:import <file>` carry the answers between databases: a CSV of `imdb_id,viewer,opinion,created_at,updated_at` under `.private/labels/`. An import writes nothing if any line is invalid, replaces only an older answer (so one undone since the export comes back), refuses a time in the future, and skips, with a count, a title the database does not hold.
 - **Rows**: today's rows with each title's score breakdown and reason, for debugging.
 - **Dismiss**: three actions on a title. The token identifies nobody, so the viewer is chosen on the page.
-  - _Not for {viewer}_, one per viewer: records an answer for that viewer, so the title leaves every row that serves them and becomes an anti-exemplar in their profile (5.1).
+  - _Not for {viewer}_, one per viewer: records an answer for that viewer, so the title leaves every row that serves them and becomes an anti-exemplar in their profile (5.1). It is _didn't like_ for a played library title whose audience includes the viewer or that nobody has labelled, and _don't want to_ otherwise. It never replaces an answer that already removes the title (6.1).
   - _Not for us_ (two or more viewers): the title leaves _For Us_, _Because You Watched_ and picks made for `us`, and stays eligible for each viewer's own row. No profile changes.
   - _Seen elsewhere_: records a watch outside Stremio for the chosen audience, one `external_watches` row per viewer. The title leaves every row and becomes an exemplar, as a watched library title does.
 - **Stats**: weekly conversions (titles opened after being shown), by row.
@@ -521,7 +521,7 @@ The backtest is the engine's acceptance test and its tuning tool.
    - The engine ranks only the candidates that pass eligibility (6.1) on the cutoff date. The baselines rank the whole pool. Each viewer's header line counts the hidden titles each rule removes, a title counting for the first rule that does.
 3. Report **recall@100**: the share of hidden titles in the top 100. Also report the median rank.
 
-A hidden title's answers (8.3) are hidden with it, for every viewer. A title the viewer answered, other than skip, is known to them and never ranked, as a marked title is.
+A hidden title's answers (8.3) are hidden with it, for every viewer. A finished title the viewer answered _didn't like_ or _don't want to_ is not positively engaged, so it is never hidden. A visible title the viewer answered, other than skip, is known to them and never ranked, as a marked title is; touched on or after the cutoff, it keeps only its answers.
 
 A second measure per viewer, **opinion order**, asks whether a ranker orders the answers it has not seen. A fixed quarter of the viewer's answers, those where the first four bytes of the SHA-256 of the title id make a multiple of 4, is held out, and their titles leave the history whole. The profile is built from the rest, as of the day of the run, and each ranker orders the pool, with no eligibility filter. The measure is the share of pairs (one favourite, liked or interested; one disliked or not wanted) in the right order: 0.5 is chance. A title a ranker leaves out comes after every ranked one, and a pair of two such counts half. Pairs of one favourite and one merely liked title are reported apart. A held out title outside the pool makes no pair. Fewer than 10 pairs print `n/a`.
 

@@ -1,5 +1,4 @@
 import { asc, eq } from 'drizzle-orm';
-import { splitRowId } from '../addon/rows.js';
 import { getDb } from '../db/index.js';
 import {
   libraryItems,
@@ -12,6 +11,7 @@ import {
 } from '../db/schema/index.js';
 import { isWatched, rankNaive } from '../engine/naive.js';
 import { params } from '../engine/params.js';
+import { splitRowId } from '../engine/rows.js';
 
 /** Writes a new recommendation run holding the household's first pair of rows (SPEC §2.3). */
 export async function rebuild(rank: typeof rankNaive = rankNaive) {

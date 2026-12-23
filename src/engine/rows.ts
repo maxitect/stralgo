@@ -1,0 +1,119 @@
+import type { titles, viewers } from '../db/schema/index.js';
+import { type Candidate, type Context, eligible } from './eligibility.js';
+import { params } from './params.js';
+import { type Breakdown, type Exemplar, score, scoreUs, type ViewerTaste } from './score.js';
+
+type Type = (typeof titles.$inferSelect)['type'];
+type Viewer = typeof viewers.$inferSelect;
+
+// Films first (SPEC §2.3)
+const TYPES = ['movie', 'series'] as const satisfies readonly Type[];
+
+/** A split row's id for one title type (SPEC §2.3). */
+export const splitRowId = (id: string, type: Type) => `${id}-${type}`;
+
+export type RowViewer = Pick<Viewer, 'id' | 'slug'> & { taste: ViewerTaste };
+
+export type RowsInput = Omit<Context, 'viewerIds'> & {
+  /** The active viewers, in configuration order. */
+  viewers: readonly RowViewer[];
+  candidates: readonly Candidate[];
+};
+
+export type RowItem = {
+  titleId: Candidate['imdbId'];
+  total: number;
+  breakdown: Breakdown;
+  /** May be empty. In a shared row its order, not `share`, is the contract: the viewers' exemplars taken in turn. */
+  exemplars: readonly Exemplar[];
+};
+
+export type Row = { rowId: string; items: RowItem[] };
+
+/** Each viewer's exemplars in turn, without repeats, so that every viewer is represented (SPEC §6.9). */
+function inTurn(lists: readonly (readonly Exemplar[])[]): Exemplar[] {
+  const found = new Map<string, Exemplar>();
+  for (let index = 0; index < Math.max(0, ...lists.map((list) => list.length)); index++) {
+    for (const list of lists) {
+      const exemplar = list[index];
+      if (exemplar && !found.has(exemplar.titleId)) found.set(exemplar.titleId, exemplar);
+    }
+  }
+  return [...found.values()];
+}
+
+/** The shared item: the lowest viewer's score and the bonus on the mean, component by component (SPEC §6.5). */
+function shared(items: readonly RowItem[]): RowItem {
+  const lowest = items.reduce((min, item) => (item.total < min.total ? item : min));
+  const breakdown = { ...lowest.breakdown };
+  for (const key of Object.keys(breakdown) as (keyof Breakdown)[]) {
+    breakdown[key] += (params.shared_bonus * items.reduce((sum, item) => sum + item.breakdown[key], 0)) / items.length;
+  }
+  return {
+    titleId: lowest.titleId,
+    total: scoreUs(items.map((item) => item.total)),
+    breakdown,
+    exemplars: inTurn(items.map((item) => item.exemplars)),
+  };
+}
+
+/** The best titles not yet placed, watchlist titles no more than their cap (SPEC §6.6). */
+function fill(ranked: readonly RowItem[], placed: ReadonlySet<string>, library: Context['library']): RowItem[] {
+  const items: RowItem[] = [];
+  let watchlist = 0;
+  for (const item of ranked) {
+    if (items.length === params.row_size) break;
+    if (placed.has(item.titleId)) continue;
+    if (library.get(item.titleId) === 'watchlist') {
+      if (watchlist === params.watchlist_cap) continue;
+      watchlist++;
+    }
+    items.push(item);
+  }
+  return items;
+}
+
+/** The rows of the date in home-board order, a title in one of them at most (SPEC §2.3 and §6.8). */
+export function assembleRows(input: RowsInput, date: Date): Row[] {
+  const { viewers: household, candidates } = input;
+  const scored = new Map(
+    household.map((viewer) => [
+      viewer.id,
+      new Map(
+        candidates.map((candidate) => {
+          const { total, breakdown } = score(viewer, candidate, input, date);
+          const titleId = candidate.imdbId;
+          const exemplars = viewer.taste.get(titleId)?.exemplars ?? [];
+          return [titleId, { titleId, total, breakdown, exemplars }] as const;
+        }),
+      ),
+    ]),
+  );
+  const of = (viewer: RowViewer, titleId: string) => scored.get(viewer.id)!.get(titleId)!;
+
+  const audiences = [
+    // SPEC §4.5: with one viewer nothing is shared
+    ...(household.length > 1
+      ? [{ id: 'for-us', serves: household, item: (titleId: string) => shared(household.map((v) => of(v, titleId))) }]
+      : []),
+    ...household.map((viewer) => ({
+      id: `for-${viewer.slug}`,
+      serves: [viewer],
+      item: (titleId: string) => of(viewer, titleId),
+    })),
+  ];
+
+  const placed = new Set<string>();
+  return audiences.flatMap(({ id, serves, item }) => {
+    const context = { ...input, viewerIds: serves.map((viewer) => viewer.id) };
+    return TYPES.map((type) => {
+      const ranked = candidates
+        .filter((candidate) => candidate.type === type && eligible(candidate, context, date).eligible)
+        .map((candidate) => item(candidate.imdbId))
+        .sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
+      const items = fill(ranked, placed, input.library);
+      for (const { titleId } of items) placed.add(titleId);
+      return { rowId: splitRowId(id, type), items };
+    });
+  });
+}

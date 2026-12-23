@@ -7,7 +7,10 @@ import {
   intent,
   quality,
   rescaleTaste,
+  score,
+  scoreUs,
   tasteMatcher,
+  viewerTaste,
   watchableDate,
   weightedRating,
 } from './score.js';
@@ -280,6 +283,63 @@ describe('rescaleTaste', () => {
   });
 });
 
+describe('viewerTaste', () => {
+  const made = viewerOf([['liked', 1, at(0)]]);
+  const vectors = new Map([...made.vectors, ['near', at(10)], ['middle', at(90)], ['far', at(170)]]);
+
+  it('rescales the raw taste over the candidates, keeps the exemplars and leaves out a title with no vector', () => {
+    const found = viewerTaste(made.profile, vectors, ['far', 'near', 'unembedded', 'middle']);
+
+    expect([...found].map(([titleId, { taste }]) => [titleId, taste])).toEqual([
+      ['far', 0],
+      ['near', 1],
+      ['middle', 0.5],
+    ]);
+    expect(found.get('near')!.exemplars.map((exemplar) => exemplar.titleId)).toEqual(['liked']);
+  });
+
+  // A watchlist title, or one a viewer is interested in, is an exemplar and a candidate at once
+  it.each([
+    ['a watchlist title', 'watchlist' as const],
+    ['an interested one', 'opinion' as const],
+  ])('leaves %s out of its own exemplars and anti-exemplars, so the next nearest take its place', (_, kind) => {
+    const liked: [string, number, number[]][] = [0, 10, 20, 30, 40, 50].map((degrees) => [`l${degrees}`, 1, at(degrees)]);
+    const made = viewerOf(liked, [['x', 1, at(90)], ['l0', 1, at(0)]]);
+    const exemplars = made.profile.exemplars.map((entry) =>
+      entry.titleId === 'l0' ? { ...entry, kind } : entry,
+    );
+    const own = { ...made, profile: { ...made.profile, exemplars } };
+    const found = viewerTaste(own.profile, own.vectors, ['l0']).get('l0')!;
+
+    expect(found.exemplars.map((exemplar) => exemplar.titleId)).toEqual(['l10', 'l20', 'l30', 'l40', 'l50']);
+    const match = tasteMatcher(own.profile, own.vectors);
+    const others = viewerOf(liked.slice(1), [['x', 1, at(90)]]);
+    const expected = tasteMatcher(others.profile, others.vectors)(at(0));
+    expect(match(at(0), 'l0')).toEqual(expected);
+    expect(match(at(0)).exemplars[0]!.titleId).toBe('l0');
+  });
+
+  it('does not count a candidate against itself as its own anti-exemplar', () => {
+    // The one pair, 60 degrees apart, sets the threshold well under the candidate's similarity to itself
+    const made = viewerOf([['a', 1, at(60)]], [['own', 1, at(0)]]);
+    const match = tasteMatcher(made.profile, made.vectors);
+    const like = Math.cos((60 * Math.PI) / 180);
+
+    expect(match(at(0), 'own').taste).toBeCloseTo(like);
+    expect(match(at(0)).taste).toBeCloseTo(like - params.anti_weight * (1 - like));
+  });
+
+  it('gives a candidate that is the only exemplar no taste and no reason', () => {
+    const only = viewerOf([['a', 1, at(0)]], [['a', 1, at(0)]]);
+    expect(tasteMatcher(only.profile, only.vectors)(at(0), 'a')).toEqual({ taste: 0, exemplars: [] });
+  });
+
+  it('is 0 everywhere for a viewer with no exemplar', () => {
+    const found = viewerTaste(viewerOf([]).profile, vectors, ['near', 'far']);
+    expect([...found.values()].map(({ taste }) => taste)).toEqual([0, 0]);
+  });
+});
+
 describe.each([1, 2])('taste properties with %i viewers', (viewerCount) => {
   const today = new Date('2026-06-15T00:00:00Z');
   const people = [
@@ -387,5 +447,55 @@ describe.each([1, 2])('taste properties with %i viewers', (viewerCount) => {
     const match = tasteMatcher(alone.profiles[0]!, alone.vectors);
     const expected = new Map([...candidates].map(([titleId, vector]) => [titleId, match(vector).taste]));
     expect(rescaleTaste(raw(profiles[0]!))).toEqual(rescaleTaste(expected));
+  });
+});
+
+describe('score', () => {
+  const titleId = 'tt0000001';
+  const candidate = {
+    imdbId: titleId,
+    type: 'series' as const,
+    releaseDate: daysAgo(10),
+    homeReleaseDate: null,
+    // Very many votes, so the weighted rating is the rating itself
+    rating: { averageRating: 8, voteCount: 1e12 },
+  };
+  const viewer = { taste: new Map([[titleId, { taste: 0.8, exemplars: [] }]]) };
+  const context = { library: new Map([[titleId, 'watchlist' as const]]), poolMeans: { series: 7 } };
+
+  it('is the weighted sum of the components, and the breakdown accounts for all of it', () => {
+    const { total, breakdown } = score(viewer, candidate, context, today, { curator: 1, decay: 0.1 });
+    // 0.55 × 0.8 + 0.20 × 0.75 + 0.10 × 1 + 0.10 × 1 + 0.05 × 1 − 0.1
+    expect(total).toBeCloseTo(0.74, 9);
+    expect(breakdown.taste).toBeCloseTo(0.44, 10);
+    expect(breakdown.quality).toBeCloseTo(0.15, 9);
+    expect(breakdown).toMatchObject({ freshness: 0.1, intent: 0.1, curator: 0.05, decay: -0.1 });
+    expect(Object.values(breakdown).reduce((sum, value) => sum + value, 0)).toBeCloseTo(total, 10);
+  });
+
+  it('takes no curator pick and no decay unless given, and no taste for a title without one', () => {
+    const { breakdown } = score({ taste: new Map() }, candidate, context, today);
+    expect(breakdown).toMatchObject({ taste: 0, curator: 0, decay: 0 });
+  });
+});
+
+describe('scoreUs', () => {
+  const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+  it.each([2, 3, 4])('stays within the bonus of the lowest of %i viewers, in any order', (count) => {
+    const numbers = random(count);
+    for (let i = 0; i < 10_000; i++) {
+      // Down to the lowest score a viewer can have, with full decay
+      const totals = Array.from({ length: count }, () => numbers.next().value * 1.25 - 0.25);
+      const us = scoreUs(totals);
+      expect(us).toBeLessThanOrEqual(Math.min(...totals) + params.shared_bonus * mean(totals) + 1e-12);
+      expect(scoreUs(totals.toReversed())).toBe(us);
+      expect(scoreUs([...totals.slice(1), totals[0]!])).toBe(us);
+    }
+  });
+
+  it('ranks a title both like above one that one of them dislikes', () => {
+    expect(scoreUs([0.9, 0.1])).toBeLessThan(scoreUs([0.5, 0.5]));
+    expect(scoreUs([0.9, 0.9, 0.1])).toBeLessThan(scoreUs([0.5, 0.5, 0.5]));
   });
 });

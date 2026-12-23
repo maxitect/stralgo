@@ -2,6 +2,16 @@
 export const params = {
   // SPEC §6.8
   row_size: 40,
+  // SPEC §6.4
+  w_taste: 0.55,
+  w_quality: 0.2,
+  w_fresh: 0.1,
+  w_intent: 0.1,
+  w_curator: 0.05,
+  // SPEC §6.5
+  shared_bonus: 0.15,
+  // SPEC §6.6
+  watchlist_cap: 2,
   // SPEC §6.1
   film_home_window_days: 120,
   quality_floor: 6,

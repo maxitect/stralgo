@@ -39,6 +39,12 @@ describe('configSchema', () => {
     expect(failedPaths({ ...minimal, viewers: [alex, alex] })).toEqual(['viewers.1.slug']);
   });
 
+  test('rejects the slug "us", which names the shared rows', () => {
+    const input = { ...minimal, viewers: [{ slug: 'us', name: 'Alex' }] };
+    expect(failedPaths(input)).toEqual(['viewers.0.slug']);
+    expect(configSchema.safeParse(input).error?.issues[0]?.message).toBe('"us" is reserved for the shared rows');
+  });
+
   test.each(['Europe/Atlantis', '+01:00', ''])('rejects the timezone "%s"', (timezone) => {
     expect(failedPaths({ ...minimal, timezone })).toEqual(['timezone']);
   });

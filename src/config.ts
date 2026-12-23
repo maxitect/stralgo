@@ -16,7 +16,11 @@ const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'must be a t
 const region = z.string().regex(/^[A-Z]{2}$/, { error: 'must be a two-letter country code' });
 
 const viewer = z.strictObject({
-  slug: z.string().regex(/^[a-z0-9-]+$/, { error: 'must be lowercase letters, digits or hyphens' }),
+  slug: z
+    .string()
+    .regex(/^[a-z0-9-]+$/, { error: 'must be lowercase letters, digits or hyphens' })
+    // Its rows would take the ids of the shared ones
+    .refine((slug) => slug !== 'us', { error: '"us" is reserved for the shared rows' }),
   name,
 });
 

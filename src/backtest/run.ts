@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { type Context, eligible, ruleNames } from '../engine/eligibility.js';
 import { engagement } from '../engine/engagement.js';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
-import { rescaleTaste, tasteMatcher } from '../engine/score.js';
+import { score, viewerTaste } from '../engine/score.js';
 import {
   imdbVotes,
   imdbWeightedRating,
@@ -17,21 +17,27 @@ import { HIDDEN_COUNT, splitHistory } from './split.js';
 
 const RECALL_K = 100;
 
-// The engine so far: taste alone
-const byTaste =
+// SPEC §6.4, with no curator pick and no decay
+const byScore =
   (likeNeighbours?: number) =>
-  ({ profile, vectors, pool }: RankerInput) => {
-    const match = tasteMatcher(profile, vectors, likeNeighbours);
-    const scores = rescaleTaste(new Map([...pool].map((titleId) => [titleId, match(vectors.get(titleId)!).taste])));
-    return [...pool].sort((a, b) => scores.get(b)! - scores.get(a)!);
+  ({ profile, vectors, pool, ratings, means, titles, library, today }: RankerInput) => {
+    const viewer = { taste: viewerTaste(profile, vectors, pool, likeNeighbours) };
+    const known = new Map(titles.map((title) => [title.imdbId, title]));
+    const totals = new Map(
+      [...pool].map((titleId) => {
+        const candidate = { ...known.get(titleId)!, rating: ratings.get(titleId) };
+        return [titleId, score(viewer, candidate, { library, poolMeans: means }, today).total];
+      }),
+    );
+    return [...pool].sort((a, b) => totals.get(b)! - totals.get(a)!);
   };
 
 export const rankers: Ranker[] = [
-  { name: 'engine', engine: true, rank: byTaste() },
+  { name: 'engine', engine: true, rank: byScore() },
   // The same with more of the history behind each score (SPEC §6.2)
-  { name: 'engine_like_10', engine: true, rank: byTaste(10) },
-  { name: 'engine_like_20', engine: true, rank: byTaste(20) },
-  { name: 'engine_like_all', engine: true, rank: byTaste(Infinity) },
+  { name: 'engine_like_10', engine: true, rank: byScore(10) },
+  { name: 'engine_like_20', engine: true, rank: byScore(20) },
+  { name: 'engine_like_all', engine: true, rank: byScore(Infinity) },
   { name: 'imdb_votes', rank: imdbVotes },
   { name: 'imdb_weighted_rating', rank: imdbWeightedRating },
   { name: 'tmdb_recommendations', rank: tmdbRecommendations },
@@ -73,6 +79,7 @@ function rankerInput(data: Data, viewer: Viewer, visible: ProfileInputs, today: 
   // In id order, so that a ranker's ties do not depend on the order rows were read in
   const pool = new Set([...data.vectors.keys()].filter((titleId) => data.ratings.has(titleId) && !known.has(titleId)).sort());
   return {
+    library: eligibilityContext(data, viewer.id, visible, today).library,
     visible,
     profile: buildProfile(viewer, visible, today),
     pool,

@@ -1,4 +1,5 @@
-import type { imdbRatings, titles } from '../db/schema/index.js';
+import type { imdbRatings, recommendationItems, titles } from '../db/schema/index.js';
+import type { Candidate, Context } from './eligibility.js';
 import type { engagement } from './engagement.js';
 import { params } from './params.js';
 import type { buildProfile } from './profile.js';
@@ -109,20 +110,22 @@ export function dislikeThreshold(profile: Profile, vectors: Vectors): number {
 
 /**
  * One viewer's taste, as a function of a candidate's vector. It returns the raw `taste` and the nearest exemplars
- * behind it, largest share first; the shares sum to `like`. `likeNeighbours` is `Infinity` for every exemplar.
+ * behind it, largest share first; the shares sum to `like`. `likeNeighbours` is `Infinity` for every exemplar. A
+ * candidate named by `titleId` is not its own neighbour.
  */
 export function tasteMatcher(profile: Profile, vectors: Vectors, likeNeighbours: number = params.like_neighbours) {
   const exemplars = embedded(profile.exemplars, vectors);
   const antiExemplars = embedded(profile.antiExemplars, vectors);
   const threshold = percentile(exemplars, antiExemplars);
 
-  return (vector: ArrayLike<number>) => {
+  return (vector: ArrayLike<number>, titleId?: string) => {
     if (!exemplars.length) return { taste: 0, exemplars: [] };
     const candidate = unit(vector);
-    const like = nearest(exemplars, candidate, likeNeighbours);
-    const dislike = nearest(antiExemplars, candidate, params.dislike_neighbours);
+    const others = (entries: Embedded) => entries.filter((entry) => entry.titleId !== titleId);
+    const like = nearest(others(exemplars), candidate, likeNeighbours);
+    const dislike = nearest(others(antiExemplars), candidate, params.dislike_neighbours);
     // SPEC §6.2
-    const excess = antiExemplars.length ? Math.max(0, dislike.mean - threshold) : 0;
+    const excess = dislike.shares.length ? Math.max(0, dislike.mean - threshold) : 0;
     return {
       taste: like.mean - params.anti_weight * excess,
       exemplars: like.shares.sort((a, b) => b.share - a.share),
@@ -139,4 +142,67 @@ export function rescaleTaste(taste: ReadonlyMap<string, number>): Map<string, nu
     if (!ranks.has(value)) ranks.set(value, ordered.length > 1 ? index / (ordered.length - 1) : 1);
   });
   return new Map([...taste].map(([titleId, value]) => [titleId, ranks.get(value)!]));
+}
+
+/**
+ * One viewer's taste for each candidate that has a vector, rescaled over those candidates. The scores take this,
+ * never the raw taste of `tasteMatcher`.
+ */
+export function viewerTaste(
+  profile: Profile,
+  vectors: Vectors,
+  candidateIds: Iterable<string>,
+  likeNeighbours?: number,
+): ViewerTaste {
+  const match = tasteMatcher(profile, vectors, likeNeighbours);
+  const matches = new Map(
+    [...candidateIds].flatMap((titleId) => {
+      const vector = vectors.get(titleId);
+      return vector ? [[titleId, match(vector, titleId)] as const] : [];
+    }),
+  );
+  const rescaled = rescaleTaste(new Map([...matches].map(([titleId, { taste }]) => [titleId, taste])));
+  return new Map([...matches].map(([titleId, { exemplars }]) => [titleId, { taste: rescaled.get(titleId)!, exemplars }]));
+}
+
+type Item = typeof recommendationItems.$inferSelect;
+
+/** What each component adds to a score. The entries sum to the total, so `decay` is zero or below. */
+export type Breakdown = {
+  [K in 'taste' | 'quality' | 'freshness' | 'intent' | 'curator' | 'decay']: NonNullable<Item[K]>;
+};
+
+export type Exemplar = ReturnType<ReturnType<typeof tasteMatcher>>['exemplars'][number];
+
+/** One viewer's taste for each candidate that has a vector, rescaled over the pool to [0, 1]. */
+export type ViewerTaste = ReadonlyMap<string, { taste: number; exemplars: readonly Exemplar[] }>;
+
+/** The viewer score. `curator` and `decay` are the components before their weights and sign. */
+export function score(
+  viewer: { taste: ViewerTaste },
+  candidate: Candidate,
+  { library, poolMeans }: Pick<Context, 'library' | 'poolMeans'>,
+  date: Date,
+  { curator = 0, decay = 0 }: Partial<Pick<Breakdown, 'curator' | 'decay'>> = {},
+): { total: number; breakdown: Breakdown } {
+  const { imdbId, type, rating } = candidate;
+  // SPEC §6.4
+  const breakdown = {
+    taste: params.w_taste * (viewer.taste.get(imdbId)?.taste ?? 0),
+    // A rated title puts its type among the means, and an unrated one has no use for them
+    quality: params.w_quality * quality(rating, poolMeans[type]!, type),
+    freshness: params.w_fresh * freshness(candidate, date),
+    intent: params.w_intent * intent(imdbId, library),
+    curator: params.w_curator * curator,
+    decay: 0 - decay,
+  };
+  return { total: Object.values(breakdown).reduce((sum, value) => sum + value, 0), breakdown };
+}
+
+/** The shared score, from each viewer's total. Their order does not matter. */
+export function scoreUs(totals: readonly number[]): number {
+  // Summed in one order, so that rounding cannot tell viewers apart
+  const sorted = totals.toSorted((a, b) => a - b);
+  // SPEC §6.5
+  return sorted[0]! + (params.shared_bonus * sorted.reduce((sum, total) => sum + total, 0)) / sorted.length;
 }

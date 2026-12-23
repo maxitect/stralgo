@@ -344,7 +344,7 @@ taste(v, c)   = like(v, c) − anti_weight × max(0, dislike(v, c) − dislike_t
 
 with `anti_weight = 0.5` and `dislike_threshold` set at the 90th percentile of exemplar-to-anti-exemplar similarity, so that an anti-exemplar counts only when the candidate is closer to it than most exemplars are to anti-exemplars. The parameters are `like_neighbours = 5`, `dislike_neighbours = 3` and `dislike_threshold_percentile = 0.9`. The percentile is taken over every exemplar and anti-exemplar pair of the viewer, by nearest rank. It is not rare where it matters: on 23 Dec 2026 the term lowered 3.3% of `viewer-1`'s eligible titles, but 72 of the 100 that `like` alone ranked highest (29 of 100 for `viewer-2`). Exemplars and anti-exemplars with no vector do not count. A profile with no exemplar gives `taste = 0`, and one with no anti-exemplar `taste = like`.
 
-The 5 nearest exemplars are kept with the score, in order of their share of `like`. They supply the reason (6.9). A candidate is never its own exemplar or anti-exemplar: a watchlist title, or one a viewer is interested in, is both, and the next nearest take its place.
+The 5 nearest exemplars are kept with the score, in order of their share of `like`. They supply the reason (6.9). A candidate is never its own exemplar or anti-exemplar: a watchlist title, or one a viewer is interested in, is a candidate and an exemplar at once, and the next nearest take its place.
 
 The backtest compares `like_neighbours` with more neighbours and with every exemplar, and the best on hidden titles stands. A mean over a whole history risks landing between a viewer's tastes, on titles that match none of them. Measured 23 Dec 2026 (recall@100 of 15, median rank), for `viewer-1` and `viewer-2`:
 
@@ -355,7 +355,7 @@ The backtest compares `like_neighbours` with more neighbours and with every exem
 | 20 | 1, 499 | 1, 1400 |
 | every exemplar | 1, 791 | 0, 2075 |
 
-No value finds more hidden titles than 5 for either viewer, so 5 stays.
+No value finds more hidden titles than 5 for either viewer, so 5 stays. That table is taste alone. With the viewer score (6.4), 10 finds one more hidden title than 5 for each viewer (5 and 3 against 4 and 2), and T031 decides.
 
 `taste` is rescaled to `[0, 1]` across the candidate pool by percentile rank, per viewer, so that viewers' scores are comparable.
 
@@ -531,6 +531,8 @@ The backtest is the engine's acceptance test and its tuning tool.
    - The TMDB baseline breaks ties by IMDb votes, not by TMDB popularity as in section 4.2: library titles have no popularity stored, so a hidden title would lose every tie.
    - The engine ranks only the candidates that pass eligibility (6.1) on the cutoff date. The baselines rank the whole pool. Each viewer's header line counts the hidden titles each rule removes, a title counting for the first rule that does.
 3. Report **recall@100**: the share of hidden titles in the top 100. Also report the median rank.
+
+Ratings and votes are those of the day of the run, not of the cutoff.
 
 A hidden title's answers (8.3) are hidden with it, for every viewer. A finished title the viewer answered _didn't like_ or _don't want to_ is not positively engaged, so it is never hidden. A visible title the viewer answered, other than skip, is known to them and never ranked, as a marked title is; touched on or after the cutoff, it keeps only its answers.
 

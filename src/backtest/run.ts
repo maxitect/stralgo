@@ -20,15 +20,7 @@ export const rankers: Ranker[] = [
   { name: 'tmdb_recommendations', rank: tmdbRecommendations },
 ];
 
-export type Data = {
-  inputs: ProfileInputs;
-  /** Of every embedded title, by IMDb id */
-  vectors: RankerInput['vectors'];
-  ratings: RankerInput['ratings'];
-  means: RankerInput['means'];
-  links: RankerInput['links'];
-  titles: RankerInput['titles'];
-};
+export type Data = Pick<RankerInput, 'vectors' | 'ratings' | 'means' | 'links' | 'titles'> & { inputs: ProfileInputs };
 
 function backtestViewer(data: Data, viewer: ProfileInputs['viewers'][number], label: string, list: Ranker[]) {
   const { finished, split } = splitHistory(data.inputs, viewer);

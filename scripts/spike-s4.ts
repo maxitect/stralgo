@@ -364,7 +364,10 @@ async function post(url: string, headers: Record<string, string>, body: unknown)
       await sleep(1000 * (Number(response.headers.get('retry-after')) || 25));
       continue;
     }
-    throw new Error(`${new URL(url).host} returned HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`);
+    // A provider may quote the key back
+    let message = await response.text();
+    for (const value of Object.values(headers)) message = message.replaceAll(value.replace('Bearer ', ''), '<key>');
+    throw new Error(`${new URL(url).host} returned HTTP ${response.status}: ${message.slice(0, 300)}`);
   }
 }
 

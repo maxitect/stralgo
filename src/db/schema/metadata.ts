@@ -1,4 +1,4 @@
-import { integer, pgEnum, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { date, integer, pgEnum, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { titles } from './titles.js';
 
 export const titleRole = pgEnum('title_role', ['cast', 'director', 'creator']);
@@ -74,4 +74,16 @@ export const titleCountries = pgTable(
     countryCode: text('country_code').notNull(),
   },
   (table) => [primaryKey({ columns: [table.titleId, table.countryCode] })],
+);
+
+export const seriesEpisodes = pgTable(
+  'series_episodes',
+  {
+    titleId: titleId(),
+    // Season 0 holds the specials
+    seasonNumber: integer('season_number').notNull(),
+    episodeNumber: integer('episode_number').notNull(),
+    airDate: date('air_date'),
+  },
+  (table) => [primaryKey({ columns: [table.titleId, table.seasonNumber, table.episodeNumber] })],
 );

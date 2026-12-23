@@ -3,7 +3,10 @@ import { errorMessage } from '../error-message.js';
 import { getDb } from './index.js';
 import { jobRuns } from './schema/index.js';
 
-type JobCounts = Pick<typeof jobRuns.$inferSelect, 'rowsRead' | 'rowsWritten' | 'rowsSkipped'>;
+type JobCounts = Pick<
+  typeof jobRuns.$inferSelect,
+  'rowsRead' | 'rowsWritten' | 'rowsSkipped' | 'episodesAdded' | 'episodesUpdated'
+>;
 
 /** Runs a job and records it in `job_runs`. A count the job does not return stays 0. */
 export async function withJobRun(name: string, fn: () => Promise<Partial<JobCounts> | void>): Promise<void> {

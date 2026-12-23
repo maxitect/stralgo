@@ -12,4 +12,6 @@ export const jobRuns = pgTable('job_runs', {
   rowsRead: integer('rows_read').notNull().default(0),
   rowsWritten: integer('rows_written').notNull().default(0),
   rowsSkipped: integer('rows_skipped').notNull().default(0),
+  episodesAdded: integer('episodes_added').notNull().default(0),
+  episodesUpdated: integer('episodes_updated').notNull().default(0),
 });

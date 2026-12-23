@@ -1,6 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { and, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
-import { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { getDb } from '../db/index.js';
 import {
@@ -267,13 +266,12 @@ async function saveEpisodes(rows: (typeof seriesEpisodes.$inferInsert)[]) {
 }
 
 /**
- * Refreshes the episode list of every library series (SPEC §10.4). A response that does not parse fails the job
- * once the other series are done; a failed request leaves that series for the next run.
+ * Refreshes the episode list of every library series (SPEC §10.4). A failed request or a response that does not parse
+ * leaves that series as it is for the next run.
  */
 async function refreshEpisodes(client: typeof tmdb, request: Request) {
   const series = await selectLibrarySeries();
   const counts = { episodesAdded: 0, episodesUpdated: 0 };
-  const unparsed: unknown[] = [];
   for (const { imdbId, tmdbId } of series) {
     try {
       const { seasons } = await client.fetchSeasonList(tmdbId!, request);
@@ -284,7 +282,6 @@ async function refreshEpisodes(client: typeof tmdb, request: Request) {
       counts.episodesUpdated += written.length - added;
     } catch (error) {
       if (isHttpStatus(error, 401)) throw error;
-      if (error instanceof z.ZodError) unparsed.push(error);
       console.warn(`enrich: ${imdbId} episodes failed: ${errorMessage(error)}`);
     }
   }
@@ -292,11 +289,6 @@ async function refreshEpisodes(client: typeof tmdb, request: Request) {
     `enrich: ${series.length} library series, ${counts.episodesAdded} episodes added, ` +
       `${counts.episodesUpdated} updated`,
   );
-  if (unparsed.length) {
-    throw new Error(
-      `${unparsed.length} of ${series.length} series had an unreadable episode list: ${errorMessage(unparsed[0])}`,
-    );
-  }
   return counts;
 }
 

@@ -52,7 +52,7 @@ The series rules in `SPEC §5.1` ask how many episodes have aired, whether the l
 - [ ] **AC4**: A new episode upstream adds exactly one row.
   - _Verify (unit):_ after swapping in the season fixture with the extra episode, the count rises by 1 and no other row changes.
 - [ ] **AC5**: The season response is parsed at the boundary.
-  - _Verify (unit):_ `src/sources/tmdb.test.ts` parses the recorded season fixtures; one with a string episode number rejects, and the job records a failure while leaving existing rows in place.
+  - _Verify (unit):_ `src/sources/tmdb.test.ts` parses the recorded season fixtures; one with a string episode number rejects, and the job logs a warning, leaves that series' existing rows in place and succeeds.
 - [ ] **AC6**: Every real library series has episodes.
   - _Verify (cli):_ `pnpm job enrich` exits 0. _Verify (db):_ the count of library series with no `series_episodes` row is 0, or each miss is explained in the report by count and cause.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.

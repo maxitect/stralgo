@@ -1,10 +1,13 @@
 ---
 id: T039
 title: "Job monitoring: push-monitor pings per scheduled job"
+type: feat
 milestone: M5
 epic: E9
 depends_on: [T013]
+serial: [host, schedule, deploy-docs]
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §10.4", "SPEC §10.5", "SPEC §10.6"]
 skills: []
@@ -64,4 +67,4 @@ A scheduled job that fails inside a container is silent, and a silent `sync` fai
 - [ ] **AC6**: No push URL and no vendor is committed.
   - _Verify (code):_ `git grep -n -E "MONITOR_URL_[A-Z]+=https?://"` matches only placeholder values in `.env.example`. `git grep -n -i -E "kuma|healthchecks" -- src/ deploy/compose.yaml` returns nothing; the two names appear only as examples in `deploy/README.md`. `.private/infra/` names the maintainer's monitors and holds no push URL.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

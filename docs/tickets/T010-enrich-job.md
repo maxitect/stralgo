@@ -1,10 +1,13 @@
 ---
 id: T010
 title: "`enrich` job: TMDB details, genres, keywords and people"
+type: feat
 milestone: M1
 epic: E3
 depends_on: [T009]
+serial: []
 migrations: true
+own_db: false
 requires_human: false
 spec: ["SPEC §4.1", "SPEC §10.3", "SPEC §10.4", "SPEC §10.8"]
 skills: []
@@ -53,4 +56,4 @@ A title arrives from the sync as an id, a type and a name. Enrichment adds every
 - [ ] **AC5**: The per-run cap holds.
   - _Verify (unit):_ with the cap set to 3 and 10 titles pending, one run enriches 3 and the next enriches 3 more.
 - [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

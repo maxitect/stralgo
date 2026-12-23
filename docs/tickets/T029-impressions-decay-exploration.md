@@ -1,10 +1,13 @@
 ---
 id: T029
 title: Impressions, decay, cooldown and exploration
+type: feat
 milestone: M3
 epic: E6
 depends_on: [T027]
+serial: [params]
 migrations: true
+own_db: false
 requires_human: false
 spec: ["SPEC §2.1", "SPEC §6.6", "SPEC §6.1", "SPEC §8.1", "SPEC §9.1", "SPEC §9.4", "SPEC §10.2", "SPEC §10.3", "SPEC §10.8"]
 skills: []
@@ -47,7 +50,7 @@ Goal 3 of the product is rows that change (`SPEC §2.1`). A catalog request carr
 ## Acceptance criteria
 
 - [ ] **AC1**: A served row is logged once per title per day, to depth 20, and only for the first page.
-  - _Verify (db):_ `\d impressions` shows the unique key. _Verify (unit):_ with the test configuration's timezone set to `Pacific/Auckland` and the clock at 23:30 UTC, `shown_on` is the next calendar day; with `UTC` it is the same day. _Verify (api):_ with the fixture run loaded, `select count(*) from impressions` before; `curl -i http://localhost:4029/<token>/catalog/<type>/<id>.json` returns 200 and the count rises by 20; the same request again adds 0; the `skip=100` form adds 0; a wrong token returns 404 and adds 0.
+  - _Verify (db):_ `\d impressions` shows the unique key. _Verify (unit):_ with the test configuration's timezone set to `Pacific/Auckland` and the clock at 23:30 UTC, `shown_on` is the next calendar day; with `UTC` it is the same day. _Verify (api):_ with the fixture run loaded, `select count(*) from impressions` before; `curl -i http://localhost:5029/<token>/catalog/<type>/<id>.json` returns 200 and the count rises by 20; the same request again adds 0; the `skip=100` form adds 0; a wrong token returns 404 and adds 0.
 - [ ] **AC2**: A failed insert does not break the catalog, and impressions are never rewritten.
   - _Verify (unit):_ `src/addon/catalog.test.ts`: with the insert stubbed to throw, the route still returns 200 and the metas. _Verify (code):_ `grep -rn "update(impressions\|delete(impressions" src` returns nothing.
 - [ ] **AC3**: Decay and the cooldown rule behave as specified.
@@ -59,4 +62,4 @@ Goal 3 of the product is rows that change (`SPEC §2.1`). A catalog request carr
 - [ ] **AC6**: The backtest report is included and recall@100 is unchanged.
   - _Verify (backtest):_ `pnpm backtest`: the engine row for each viewer equals the row in the report of the previous merged ticket (T027, T028 or T030). Any difference means decay or cooldown reached the path with no impressions, and is a failure.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

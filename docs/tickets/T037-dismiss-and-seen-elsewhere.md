@@ -1,10 +1,13 @@
 ---
 id: T037
 title: 'Dismiss and "seen elsewhere"'
+type: feat
 milestone: M5
 epic: E8
 depends_on: [T031, T034]
+serial: [params]
 migrations: true
+own_db: false
 requires_human: false
 spec: ["SPEC §8.3", "SPEC §6.1", "SPEC §5.1", "SPEC §5.2", "SPEC §5.3", "SPEC §10.3", "SPEC §10.8", "SPEC §9.1"]
 skills: []
@@ -45,7 +48,7 @@ Every signal so far is implicit, and implicit signals misread: a film finished a
 ## Acceptance criteria
 
 - [ ] **AC1**: Each action writes its row and undo removes it.
-  - _Verify (api):_ with Alex and Sam configured, three `POST`s to `http://localhost:4037/<token>/admin/dismiss` (not for Alex, not for us, seen elsewhere by both) return a redirect. _Verify (db):_ `dismissals` holds two rows and `external_watches` two; after one undo, `dismissals` holds one.
+  - _Verify (api):_ with Alex and Sam configured, three `POST`s to `http://localhost:5037/<token>/admin/dismiss` (not for Alex, not for us, seen elsewhere by both) return a redirect. _Verify (db):_ `dismissals` holds two rows and `external_watches` two; after one undo, `dismissals` holds one.
 - [ ] **AC2**: The page follows configuration.
   - _Verify (api):_ with Alex and Sam, the page offers "Not for Alex", "Not for Sam", "Not for us" and a picker with both viewers. With Alex alone it offers "Not for Alex" and "Seen elsewhere", no "Not for us" and no picker; a `POST` for "not for us" or for viewer `sam` is rejected and writes nothing.
 - [ ] **AC3**: Eligibility follows each action, and each rule has a test that fails without it.
@@ -59,4 +62,4 @@ Every signal so far is implicit, and implicit signals misread: a film finished a
 - [ ] **AC7**: The spec matches the behaviour.
   - _Verify (code):_ `SPEC §5.1` lists `seen_elsewhere` and both parameters with the values in `src/engine/params.ts`; `§5.3` and `§6.1` describe the profile and eligibility effects above.
 - [ ] **AC8**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

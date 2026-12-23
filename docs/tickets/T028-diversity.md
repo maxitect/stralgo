@@ -1,10 +1,13 @@
 ---
 id: T028
 title: "Diversity: MMR and the hard caps"
+type: feat
 milestone: M3
 epic: E6
 depends_on: [T027]
+serial: [params]
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §6.7", "SPEC §5.3", "SPEC §6.8", "SPEC §9.1"]
 skills: []
@@ -55,4 +58,4 @@ A row ordered by score alone fills with near-duplicates of the strongest exempla
 - [ ] **AC6**: The backtest report is included and recall@100 fell by no more than the allowed bound.
   - _Verify (backtest):_ `pnpm backtest`: engine recall@100 for each viewer is no more than 1/15 below the figure in the T027 report. The report shows both tables and, per viewer, the mean pairwise cosine similarity of the top 10 before and after, which must be lower after. A larger fall is fixed by raising `mmr_lambda` in `params.ts` and `SPEC §6.7`, or the ticket is `BLOCKED`.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

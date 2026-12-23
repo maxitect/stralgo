@@ -1,10 +1,13 @@
 ---
 id: T026
 title: Eligibility, quality, freshness and intent
+type: feat
 milestone: M3
 epic: E6
 depends_on: [T024]
+serial: [params]
 migrations: true
+own_db: false
 requires_human: false
 spec: ["SPEC §6.1", "SPEC §6.3", "SPEC §9.1", "SPEC §10.2", "SPEC §10.3", "SPEC §10.4", "SPEC §10.8"]
 skills: ["zod4"]
@@ -59,4 +62,4 @@ Eligibility decides what may be recommended at all, and three of the five score 
 - [ ] **AC6**: The backtest report is included, with the hidden titles removed per rule.
   - _Verify (backtest):_ `pnpm backtest` prints the per-rule counts for every viewer. If T025 has merged, engine recall@100 is not below the figure in the T025 report for any viewer, except by the number of hidden titles the floor or vote rule removed; the report states that number. If T025 has not merged, the engine row is `n/a` and the counts alone are reported.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

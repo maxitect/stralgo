@@ -1,10 +1,13 @@
 ---
 id: T003
 title: "Spike S1: Stremio library from a server"
+type: chore
 milestone: M0
 epic: E2
 depends_on: [T001]
+serial: []
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §1.2", "SPEC §1.3", "SPEC §4.4", "SPEC §10.5", "SPEC §11"]
 skills: ["zod4"]
@@ -58,4 +61,4 @@ Everything rests on reading the library, including removed items, with a stored 
 - [ ] **AC5**: The decision is recorded.
   - _Verify (code):_ `SPEC §1.3` lists the confirmed fields, and `SPEC §11` has a row for the auth key's lifetime with the evidence.
 - [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

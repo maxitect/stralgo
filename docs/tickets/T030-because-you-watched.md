@@ -1,10 +1,13 @@
 ---
 id: T030
 title: Because You Watched X
+type: feat
 milestone: M3
 epic: E6
 depends_on: [T027]
+serial: [params]
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §2.3", "SPEC §6.8", "SPEC §6.1", "SPEC §6.9", "SPEC §9.1"]
 skills: []
@@ -55,4 +58,4 @@ The last row of `SPEC §2.3` answers a different question from the others: what 
 - [ ] **AC6**: The backtest report is included and recall@100 is unchanged.
   - _Verify (backtest):_ `pnpm backtest`: the engine row for each viewer equals the row in the report of the previous merged ticket (T027, T028 or T029).
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

@@ -1,10 +1,13 @@
 ---
 id: T027
 title: Viewer score, shared score and row assembly
+type: feat
 milestone: M3
 epic: E6
 depends_on: [T025, T026]
+serial: [params]
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §6.4", "SPEC §6.5", "SPEC §6.8", "SPEC §2.3", "SPEC §4.5", "SPEC §6.6", "SPEC §9.1"]
 skills: []
@@ -58,4 +61,4 @@ T025 and T026 produced the components. This ticket combines them into the viewer
 - [ ] **AC7**: The backtest report is included and recall@100 did not fall.
   - _Verify (backtest):_ `pnpm backtest`: engine recall@100 for each viewer is at or above the figure in the later of the T025 and T026 reports. Any weight changed to achieve this is listed with its old and new value.
 - [ ] **AC8**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

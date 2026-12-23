@@ -1,10 +1,13 @@
 ---
 id: T025
 title: Taste match
+type: feat
 milestone: M3
 epic: E6
 depends_on: [T024]
+serial: [params]
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §6.2", "SPEC §5.3", "SPEC §9.1", "SPEC §9.2"]
 skills: []
@@ -56,4 +59,4 @@ Taste carries more than half of the viewer score (`SPEC §6.4`). This ticket bui
 - [ ] **AC6**: The backtest report is included and the engine row is filled for every viewer.
   - _Verify (backtest):_ `pnpm backtest` shows a recall@100 and median rank on the `engine` row for each configured viewer, and D11 records them. This is the first engine figure, so there is no earlier one to compare. If it is below the best baseline for any viewer, the report says so under Deviations and the orchestrator escalates before T027 starts.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

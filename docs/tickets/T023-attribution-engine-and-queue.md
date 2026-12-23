@@ -1,10 +1,13 @@
 ---
 id: T023
 title: Attribution engine, `attribute` job and the one-tap queue
+type: feat
 milestone: M2
 epic: E5
 depends_on: [T022]
+serial: [params, schedule]
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §2.1", "SPEC §4.5", "SPEC §5.4", "SPEC §8.3", "SPEC §9.4", "SPEC §10.4"]
 skills: []
@@ -52,10 +55,10 @@ The bootstrap labels cover today's library. Every title watched from now on need
 - [ ] **AC4**: The job labels, queues and respects manual labels; with one viewer it does nothing.
   - _Verify (unit):_ `src/jobs/attribute.test.ts` on the seeded fixtures: a clear title gets source `auto`, an unclear one `guess`, a title with no vector gets no row, and an existing `manual` title is unchanged. With the single-viewer configuration the job succeeds, reports zero for every count and leaves `title_audiences` empty. _Verify (cli):_ `pnpm job attribute` run twice leaves `title_audiences` counts equal before the second run and after it.
 - [ ] **AC5**: A queued title is answered with one tap.
-  - _Verify (api):_ `curl -s http://localhost:4023/<token>/admin/label` lists the `guess` title from AC4 in the queue; one `POST` with an audience turns its rows to `manual`, and the next `GET` no longer lists it.
+  - _Verify (api):_ `curl -s http://localhost:5023/<token>/admin/label` lists the `guess` title from AC4 in the queue; one `POST` with an audience turns its rows to `manual`, and the next `GET` no longer lists it.
 - [ ] **AC6**: Leave-one-out meets the PLAN M2 exit criterion.
   - _Verify (cli):_ `pnpm tsx scripts/attribution-loo.ts` prints, at `attribution_confidence`, an accuracy of at least 90% and a coverage of at least 50% of the manually labelled titles.
 - [ ] **AC7**: A new library title is labelled or queued within one run (`SPEC §9.4`, check 2).
   - _Verify (db):_ after inserting a synthetic library title with a vector and running `pnpm job attribute`, `title_audiences` holds at least one row for it with source `auto` or `guess`, and the latest `job_runs` row for `attribute` reports success. _Verify (code):_ the schedule definition T013 created lists `attribute` after `embed`.
 - [ ] **AC8**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

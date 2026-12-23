@@ -1,10 +1,13 @@
 ---
 id: T018
 title: Episode data for library series
+type: feat
 milestone: M2
 epic: E4
 depends_on: [T010]
+serial: []
 migrations: true
+own_db: false
 requires_human: false
 spec: ["SPEC §5.1", "SPEC §10.3", "SPEC §10.4"]
 skills: ["zod4"]
@@ -53,4 +56,4 @@ The series rules in `SPEC §5.1` ask how many episodes have aired, whether the l
 - [ ] **AC6**: Every real library series has episodes.
   - _Verify (cli):_ `pnpm job enrich` exits 0. _Verify (db):_ the count of library series with no `series_episodes` row is 0, or each miss is explained in the report by count and cause.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

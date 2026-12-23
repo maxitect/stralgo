@@ -1,10 +1,13 @@
 ---
 id: T021
 title: "Labelling pass: guesses, Label page, the user labels the library"
+type: feat
 milestone: M2
 epic: E5
 depends_on: [T017, T019, T020]
+serial: [params, host]
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §4.5", "SPEC §8.1", "SPEC §8.2", "SPEC §8.3", "SPEC §10.5", "SPEC §10.6", "SPEC §10.8"]
 skills: ["zod4"]
@@ -52,7 +55,7 @@ Each viewer's profile is only as good as the audience labels under it (`PLAN §7
 ## Acceptance criteria
 
 - [ ] **AC1**: The page lists every unlabelled library title with a guess.
-  - _Verify (api):_ `curl -s http://localhost:4021/<token>/admin/label` on the seeded fixtures contains one entry per library title with no manual audience, and the counter equals `select count(*)` of those titles. _Verify (db):_ the two numbers match.
+  - _Verify (api):_ `curl -s http://localhost:5021/<token>/admin/label` on the seeded fixtures contains one entry per library title with no manual audience, and the counter equals `select count(*)` of those titles. _Verify (db):_ the two numbers match.
 - [ ] **AC2**: The controls follow the configuration.
   - _Verify (api):_ with Alex and Sam configured, each entry has the buttons Alex, Sam and Everyone. With a third viewer added to the test configuration, each entry gains that viewer's button and the checkbox form. With Alex alone, `GET` and `POST` on `/admin/label` return `404`. _Verify (code):_ `grep -rni -E "alex|sam\b" src --include=*.ts --include=*.tsx --exclude=*.test.*` returns nothing.
 - [ ] **AC3**: One tap stores a manual audience; a bad request stores nothing.
@@ -64,4 +67,4 @@ Each viewer's profile is only as good as the audience labels under it (`PLAN §7
 - [ ] **AC6**: Every library title has an audience in production.
   - _Verify (host):_ a count on the production database of library titles with a `tt` id and no manual `title_audiences` row returns 0. _Verify (human):_ the user confirms the counter read 0 and reports no title they could not label.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

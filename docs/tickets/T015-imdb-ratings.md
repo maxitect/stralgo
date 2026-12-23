@@ -1,10 +1,13 @@
 ---
 id: T015
 title: "`ratings` job: IMDb dataset and weighted rating"
+type: feat
 milestone: M2
 epic: E4
 depends_on: [T010]
+serial: [params, schedule]
 migrations: true
+own_db: false
 requires_human: false
 spec: ["SPEC §4.3", "SPEC §6.3", "SPEC §10.3", "SPEC §10.4", "SPEC §10.6"]
 skills: ["zod4"]
@@ -58,4 +61,4 @@ IMDb rating is the only quality signal the engine uses (`SPEC §4.3`). This tick
 - [ ] **AC7**: The job is on the schedule and nothing is scheduled on the host.
   - _Verify (code):_ the schedule definition T013 created lists `ratings` daily at the `SPEC §10.4` time, and `git ls-files deploy | grep -i -E "\.(service|timer)$"` returns nothing.
 - [ ] **AC8**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

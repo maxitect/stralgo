@@ -1,10 +1,13 @@
 ---
 id: T038
 title: Conversion tracking and the Stats page
+type: feat
 milestone: M5
 epic: E8
 depends_on: [T029]
+serial: []
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §6.6", "SPEC §8.3", "SPEC §9.3", "SPEC §4.4", "SPEC §2.3", "SPEC §10.8"]
 skills: []
@@ -49,8 +52,8 @@ Impressions have been logged since T029, and nothing reads them back as a result
 - [ ] **AC3**: Weeks follow the configured timezone.
   - _Verify (unit):_ a first play at 23:30 UTC on a Sunday in July falls in the week starting the next day when the timezone is `Europe/London`, and in the week ending that Sunday when it is `UTC`. _Verify (code):_ `grep -n "Europe/" src/admin/stats.ts` returns nothing.
 - [ ] **AC4**: The page renders the figures behind the token, for the rows the instance serves.
-  - _Verify (api):_ with Alex and Sam configured, `curl -i http://localhost:4038/<token>/admin/stats` returns `200` with the headline measure and one table line per row of `SPEC §2.3`. With Alex alone it shows _For You_ and no _For Us_ line. A wrong token returns `404` with an empty body.
+  - _Verify (api):_ with Alex and Sam configured, `curl -i http://localhost:5038/<token>/admin/stats` returns `200` with the headline measure and one table line per row of `SPEC §2.3`. With Alex alone it shows _For You_ and no _For Us_ line. A wrong token returns `404` with an empty body.
 - [ ] **AC5**: The page reads only.
   - _Verify (code):_ `grep -n "engine\|sources" src/admin/stats.ts` returns nothing. _Verify (db):_ row counts of `impressions`, `library_snapshots` and `job_runs` are equal before and after ten page loads.
 - [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

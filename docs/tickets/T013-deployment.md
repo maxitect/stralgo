@@ -1,10 +1,13 @@
 ---
 id: T013
 title: "Deployment: compose project, scheduler, update script, production host"
+type: build
 milestone: M1
 epic: E3
 depends_on: [T012]
+serial: [host, schedule, deploy-docs]
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §10.1", "SPEC §10.4", "SPEC §10.5", "SPEC §10.6", "SPEC §10.8"]
 skills: []
@@ -84,4 +87,4 @@ Until now everything has run on a laptop. This ticket builds the deployment ever
 - [ ] **AC9**: The host is documented privately, and no secret is in git.
   - _Verify (code):_ `.private/infra/` has the section for this instance; `git status --short` shows nothing under `.private/` or `deploy/local/`; `git grep -n -E "[0-9a-f]{64}"` returns nothing.
 - [ ] **AC10**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

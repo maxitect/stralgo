@@ -1,10 +1,13 @@
 ---
 id: T019
 title: Engagement engine and recency weight
+type: feat
 milestone: M2
 epic: E5
 depends_on: [T008, T018]
+serial: [params]
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §1.4", "SPEC §5.1", "SPEC §5.2", "SPEC §9.1", "SPEC §10.5"]
 skills: []
@@ -55,4 +58,4 @@ Stremio stores no ratings, so every signal is read from how a title was watched.
 - [ ] **AC6**: The engine stays pure and no number is inlined.
   - _Verify (code):_ `grep -rnE "new Date\(\)|Date\.now" src/engine` returns nothing; `pnpm lint` passes the engine import rule; every threshold and value used in `engagement.ts` is read from `params.ts` and listed in `SPEC §5.1` or `§5.2`.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

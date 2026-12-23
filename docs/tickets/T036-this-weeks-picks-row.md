@@ -1,10 +1,13 @@
 ---
 id: T036
 title: "This Week's Picks row and curator picks in scoring"
+type: feat
 milestone: M4
 epic: E7
 depends_on: [T031, T034]
+serial: [host]
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §2.3", "SPEC §6.1", "SPEC §6.3", "SPEC §6.8", "SPEC §6.9", "SPEC §7.2", "SPEC §7.3", "SPEC §9.4", "SPEC §10.8"]
 skills: []
@@ -56,7 +59,7 @@ Stored picks (T034) reach the home board here: as the _This Week's Picks_ row of
 - [ ] **AC2**: A failed run leaves last week's row in place.
   - _Verify (cli):_ ingest `fixtures/curator/output-valid.json`, run `pnpm job rebuild`, ingest `fixtures/curator/output-seven-valid.json`, run `pnpm job rebuild` again. _Verify (db):_ the picks row of the two latest recommendation runs holds the same titles.
 - [ ] **AC3**: The catalog serves the row with reasons.
-  - _Verify (api):_ `curl http://localhost:4036/<token>/manifest.json` lists the picks catalog directly after the shared row, under its configured name; its catalog route returns metas whose `description` equals each pick's reason.
+  - _Verify (api):_ `curl http://localhost:5036/<token>/manifest.json` lists the picks catalog directly after the shared row, under its configured name; its catalog route returns metas whose `description` equals each pick's reason.
 - [ ] **AC4**: With the curator disabled the row is absent and nothing else changes.
   - _Verify (api):_ with `curator.enabled` false and the same database, the manifest has no picks catalog and lists every other row as before. _Verify (cli):_ `pnpm job rebuild` exits 0 and writes no picks row. _Verify (unit):_ the other rows equal those built with the curator enabled and no picks stored, and the schedule holds no curator entry.
 - [ ] **AC5**: Ranking quality has not regressed.
@@ -66,4 +69,4 @@ Stored picks (T034) reach the home board here: as the _This Week's Picks_ row of
 - [ ] **AC7**: `SPEC §9.4` check 4 passes and the picks are wanted.
   - _Verify (stremio):_ `stremio_browse_catalog` on the picks catalog returns the current run's titles, each with a reason; the evidence gives the number of metas and the number with a description. _Verify (human):_ the user confirms the row and a reason on the TV, and rates at least half of one run's picks "would watch"; the report quotes the three counts.
 - [ ] **AC8**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

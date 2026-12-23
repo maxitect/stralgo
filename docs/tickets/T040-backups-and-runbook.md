@@ -1,10 +1,13 @@
 ---
 id: T040
 title: Backups, restore drill and the runbook
+type: feat
 milestone: M5
 epic: E9
 depends_on: [T013]
+serial: [host, schedule, deploy-docs]
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §10.4", "SPEC §10.5", "SPEC §10.6", "SPEC §8.1"]
 skills: []
@@ -64,4 +67,4 @@ The database is an instance's only state (`SPEC §10.6`). Its labels, snapshots 
 - [ ] **AC5**: No dump and no secret is tracked.
   - _Verify (code):_ `git status --short` shows no `.sql` or `.sql.gz` file; `git grep -n -E "[0-9a-f]{64}" -- deploy/` returns nothing.
 - [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

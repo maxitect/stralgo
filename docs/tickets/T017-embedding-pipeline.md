@@ -1,10 +1,13 @@
 ---
 id: T017
 title: "`embed` job: documents, provider client, vectors, HNSW index"
+type: feat
 milestone: M2
 epic: E4
 depends_on: [T006, T015, T016]
+serial: [schedule]
 migrations: true
+own_db: false
 requires_human: false
 spec: ["SPEC §4.6", "SPEC §10.3", "SPEC §10.4", "SPEC §11"]
 skills: ["zod4"]
@@ -55,4 +58,4 @@ Taste match, attribution, profiles and diversity all compare title vectors. Spik
 - [ ] **AC7**: The job is on the schedule.
   - _Verify (code):_ the schedule definition T013 created lists `embed` after `enrich` and after each `expand` entry.
 - [ ] **AC8**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

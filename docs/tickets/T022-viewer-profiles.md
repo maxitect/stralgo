@@ -1,10 +1,13 @@
 ---
 id: T022
 title: "Viewer profiles: exemplars, anti-exemplars, taste clusters"
+type: feat
 milestone: M2
 epic: E5
 depends_on: [T018, T021]
+serial: [params]
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §4.5", "SPEC §5.2", "SPEC §5.3", "SPEC §10.3"]
 skills: []
@@ -57,4 +60,4 @@ With labels (T021), engagement (T019), episodes (T018) and vectors (T017) in pla
 - [ ] **AC7**: The engine stays pure and names no viewer.
   - _Verify (code):_ `pnpm lint` passes the engine import rule; `grep -rnE "new Date\(\)|Date\.now|Math\.random" src/engine` returns nothing; `grep -rni -E "alex|sam\b" src/engine --exclude=*.test.ts` returns nothing.
 - [ ] **AC8**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

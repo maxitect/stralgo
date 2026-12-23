@@ -1,10 +1,13 @@
 ---
 id: T016
 title: "`expand` job: catalogue growth from TMDB and people"
+type: feat
 milestone: M2
 epic: E4
 depends_on: [T010]
+serial: [schedule]
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §4.1", "SPEC §4.2", "SPEC §10.3", "SPEC §10.4", "SPEC §10.8"]
 skills: ["zod4"]
@@ -61,4 +64,4 @@ After M1 the catalogue holds the library and whatever the naive ranking pulled i
 - [ ] **AC7**: The chosen depths and cut-offs are in the SPEC, and the job is on the schedule.
   - _Verify (code):_ `SPEC §4.2` lists every named constant the job defines, with its value. The schedule definition T013 created lists the daily and the Sunday `expand` entries with their arguments.
 - [ ] **AC8**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

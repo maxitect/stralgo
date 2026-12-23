@@ -1,10 +1,13 @@
 ---
 id: T042
 title: "Open-source readiness: README, licence, attributions, history scan"
+type: docs
 milestone: M5
 epic: E9
 depends_on: [T040, T041]
+serial: [deploy-docs]
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §2.1", "SPEC §10.5", "SPEC §10.6", "SPEC §10.8", "SPEC §10.9", "SPEC §11"]
 skills: []
@@ -37,7 +40,7 @@ The repository has been generic by rule since the first commit (`PLAN §2`, prin
 ## Notes
 
 - The words to scan for are private themselves. They live in `.private/scan-terms.txt`, one per line; the scan script reads that file and prints file and line, never the matched term's list.
-- Ticket reports under `docs/tickets/reports/` are committed. They are the likeliest place for a leak; scan them first.
+- Ticket reports live outside the repository (INSTRUCTIONS §4), so they are not in the history. Pull request titles, descriptions and comments are public and are not covered by a history scan: check them with `gh pr list --state all` and the same term list.
 - The clean-machine test uses fixtures, so it needs no Stremio key. Say in the README which steps need real keys.
 
 ## Human steps
@@ -62,4 +65,4 @@ The repository has been generic by rule since the first commit (`PLAN §2`, prin
 - [ ] **AC6**: The maintainer has read the README cold.
   - _Verify (human):_ the user's comments are quoted and each is resolved or listed as a follow-up.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

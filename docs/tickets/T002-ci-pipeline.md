@@ -1,10 +1,13 @@
 ---
 id: T002
 title: GitHub Actions CI pipeline
+type: ci
 milestone: M0
 epic: E1
 depends_on: [T001]
+serial: []
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §10.1"]
 skills: []
@@ -44,4 +47,4 @@ skills: []
 - [ ] **AC3**: The workflow uses no secrets and a hosted runner.
   - _Verify (code):_ `grep -n "secrets\." .github/workflows/ci.yml` returns nothing; `grep -n "runs-on" .github/workflows/ci.yml` shows only `ubuntu-latest`.
 - [ ] **AC4**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

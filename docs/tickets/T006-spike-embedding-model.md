@@ -1,10 +1,13 @@
 ---
 id: T006
 title: "Spike S4: embedding model choice"
+type: chore
 milestone: M0
 epic: E2
 depends_on: [T005]
+serial: []
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §4.6", "SPEC §6.2", "SPEC §10.6", "SPEC §11"]
 skills: ["zod4"]
@@ -62,4 +65,4 @@ Taste match, attribution, diversity and _Because You Watched X_ all rest on one 
 - [ ] **AC4**: The decision is recorded with its cost.
   - _Verify (code):_ `SPEC §11` D8 reads "Decided" and names the model, dimension and estimated cost for 50,000 titles; `SPEC §4.6` names the same model.
 - [ ] **AC5**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

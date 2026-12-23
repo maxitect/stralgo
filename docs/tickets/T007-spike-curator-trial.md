@@ -1,10 +1,13 @@
 ---
 id: T007
 title: "Spike S5: curator trial run"
+type: chore
 milestone: M0
 epic: E2
 depends_on: [T003]
+serial: []
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §7.1", "SPEC §7.2", "SPEC §7.3", "SPEC §7.4", "SPEC §10.6", "SPEC §10.8", "SPEC §11"]
 skills: ["zod4"]
@@ -62,4 +65,4 @@ The curator is worth building only if an agent with web search produces picks th
 - [ ] **AC5**: D7 is decided with evidence.
   - _Verify (code):_ `SPEC §11` D7 reads "Decided" and gives the time and cost of the chosen runtime; the report holds the comparison table with both columns filled.
 - [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

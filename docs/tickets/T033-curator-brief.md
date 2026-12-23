@@ -1,10 +1,13 @@
 ---
 id: T033
 title: Curator brief generator
+type: feat
 milestone: M4
 epic: E7
 depends_on: [T032]
+serial: [params]
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §7.2", "SPEC §7.4", "SPEC §5.1", "SPEC §5.3", "SPEC §10.4", "SPEC §10.8"]
 skills: []
@@ -59,4 +62,4 @@ Step 1 of the weekly run (`SPEC §7.2`) is a brief: everything the agent needs t
 - [ ] **AC6**: A missing dossier fails the job; the valid path still works.
   - _Verify (cli):_ on a migrated database with no `taste_dossiers` rows, the job exits non-zero, names `alex`, and writes a failed `job_runs` row. After `pnpm job dossier-draft` it exits 0.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

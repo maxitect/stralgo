@@ -1,10 +1,13 @@
 ---
 id: T004
 title: "Spike S2: a row on every device from the production host"
+type: chore
 milestone: M0
 epic: E2
 depends_on: [T001]
+serial: [host]
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §1.6", "SPEC §2.3", "SPEC §8.1", "SPEC §8.2", "SPEC §10.6", "SPEC §11"]
 skills: []
@@ -62,4 +65,4 @@ The product is rows on the home board. Before building anything behind them, thi
 - [ ] **AC5**: The spike is cleaned up.
   - _Verify (stremio):_ `stremio_list_addons` no longer lists the spike addon. _Verify (host):_ `docker ps` shows no spike container, or the report states T013 is reusing it.
 - [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

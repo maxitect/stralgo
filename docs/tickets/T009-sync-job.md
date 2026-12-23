@@ -1,10 +1,13 @@
 ---
 id: T009
 title: "`sync` job: Stremio library and append-only snapshots"
+type: feat
 milestone: M1
 epic: E3
 depends_on: [T008]
+serial: []
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §4.4", "SPEC §10.4", "SPEC §10.5"]
 skills: []
@@ -56,4 +59,4 @@ The sync is how the knowledge base learns what was watched. It runs daily, and i
 - [ ] **AC6**: The key never reaches the logs.
   - _Verify (cli):_ `pnpm job sync 2>&1 | grep -c "$STREMIO_AUTH_KEY"` prints `0`.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

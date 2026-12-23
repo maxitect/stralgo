@@ -1,10 +1,13 @@
 ---
 id: T031
 title: "`rebuild` on the real engine, reasons, and tuning to the exit criterion"
+type: feat
 milestone: M3
 epic: E6
 depends_on: [T023, T028, T029, T030]
+serial: [params, host, schedule]
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §2.3", "SPEC §6.8", "SPEC §6.9", "SPEC §8.2", "SPEC §8.3", "SPEC §9.2", "SPEC §9.4", "SPEC §10.4", "SPEC §10.6", "SPEC §10.8", "SPEC §11"]
 skills: []
@@ -58,9 +61,9 @@ The engine exists as pure functions and a backtest figure. This ticket puts it o
 - [ ] **AC1**: `rebuild` writes a complete run from the engine, and a watched title leaves every row (`SPEC §9.4` check 1).
   - _Verify (db):_ after `pnpm job rebuild` on the fixture database, with Alex and Sam configured, the latest run has four rows (the shared row, one per viewer, and _Because You Watched_) of at most 40 items, no title in two rows, and no item with a null breakdown or reason. Mark one placed fixture title as watched in `library_items`, rerun, and `select count(*)` for that title in the new run returns 0.
 - [ ] **AC2**: With one viewer configured, `rebuild` on the fixture database produces _For You_ and _Because You Watched_ and no shared row.
-  - _Verify (cli):_ with the single-viewer `config.json` on a fresh fixture database, `pnpm job rebuild` exits 0. _Verify (db):_ the latest run holds exactly two rows. _Verify (api):_ `curl -s http://localhost:4031/<token>/manifest.json` lists two rows named "For You" and "Because You Watched"; with the two-viewer configuration it lists "For Us", "For Alex", "For Sam" and "Because You Watched" in that order; with `rows.shared` overridden in the configuration the manifest shows the override.
+  - _Verify (cli):_ with the single-viewer `config.json` on a fresh fixture database, `pnpm job rebuild` exits 0. _Verify (db):_ the latest run holds exactly two rows. _Verify (api):_ `curl -s http://localhost:5031/<token>/manifest.json` lists two rows named "For You" and "Because You Watched"; with the two-viewer configuration it lists "For Us", "For Alex", "For Sam" and "Because You Watched" in that order; with `rows.shared` overridden in the configuration the manifest shows the override.
 - [ ] **AC3**: The reason reaches the catalog and the Rows page.
-  - _Verify (api):_ `curl -i http://localhost:4031/<token>/catalog/<type>/<id>.json` returns metas whose `description` equals the stored reason, one of them starting "Because you watched". `curl -i http://localhost:4031/<token>/admin/rows` returns 200 with each breakdown component named and one section per row of the run; a wrong token returns 404. _Verify (code):_ `grep -rnE "For Us|For You|Europe/" src --include=*.ts --include=*.tsx --exclude=*.test.*` returns no match outside `src/config.ts`.
+  - _Verify (api):_ `curl -i http://localhost:5031/<token>/catalog/<type>/<id>.json` returns metas whose `description` equals the stored reason, one of them starting "Because you watched". `curl -i http://localhost:5031/<token>/admin/rows` returns 200 with each breakdown component named and one section per row of the run; a wrong token returns 404. _Verify (code):_ `grep -rnE "For Us|For You|Europe/" src --include=*.ts --include=*.tsx --exclude=*.test.*` returns no match outside `src/config.ts`.
 - [ ] **AC4**: The backtest criterion of `SPEC §9.2` is met for every viewer.
   - _Verify (backtest):_ `pnpm backtest --anonymise`: engine recall@100 is at least 1.5 times the best baseline's for each configured viewer, and is not below the figure in the report of the previous merged ticket. D11 holds the final numbers, and every changed parameter has the same value in `params.ts` and `SPEC.md`.
 - [ ] **AC5**: `SPEC §9.4` checks 2 and 3 pass locally.
@@ -70,4 +73,4 @@ The engine exists as pure functions and a backtest figure. This ticket puts it o
 - [ ] **AC7**: The user reads the Rows page on three consecutive days and reports no row that looks stuck.
   - _Verify (human):_ the user's three daily answers, quoted with any title or name removed. _Verify (host):_ for each row, the top 20 of each daily run differs from the previous day's run in at least one title or position.
 - [ ] **AC8**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

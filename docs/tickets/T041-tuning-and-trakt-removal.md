@@ -1,10 +1,13 @@
 ---
 id: T041
 title: Tuning on four weeks of use, and removing Trakt
+type: chore
 milestone: M5
 epic: E8
 depends_on: [T036, T037, T038]
+serial: [params, host]
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §9.2", "SPEC §9.3", "SPEC §9.4", "SPEC §6.4", "SPEC §6.6", "SPEC §1.5", "SPEC §10.5"]
 skills: []
@@ -64,4 +67,4 @@ Every parameter so far was tuned against the backtest alone. Four weeks of real 
 - [ ] **AC6**: On the maintainer's account, the Trakt addons are gone and ours remains.
   - _Verify (stremio):_ `stremio_list_addons` lists no addon whose name contains "Trakt" and still lists the configured addon id (`community.stralgo` by default); the evidence shows names and ids only, and no `transportUrl`. _Verify (human):_ the user confirms step 5.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

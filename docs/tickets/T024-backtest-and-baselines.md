@@ -1,10 +1,13 @@
 ---
 id: T024
 title: Backtest harness and the three baselines
+type: feat
 milestone: M3
 epic: E6
 depends_on: [T015, T022]
+serial: []
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §9.2", "SPEC §5.3", "SPEC §4.3", "SPEC §10.5", "SPEC §10.8", "SPEC §11"]
 skills: []
@@ -43,7 +46,7 @@ PLAN principle 2 says a number decides every scoring change. This ticket produce
 - With 15 hidden titles, recall@100 moves in steps of 1/15. Report it as a fraction (`4/15`) beside the decimal.
 - If a viewer has fewer than 15 qualifying titles, exit non-zero and name the viewer and the count.
 - The viewers are read from `src/config.ts`. The runner loops over them and works with one viewer or several; with one, every library title is that viewer's and the split needs no labels.
-- Unit tests use the synthetic fixtures. The report in `docs/tickets/reports/T024.md` is public: it holds numbers per `viewer-<n>` only, with no title, slug or real name (`SPEC §10.5`).
+- Unit tests use the synthetic fixtures. The report and the pull request are read by others (INSTRUCTIONS §4): it holds numbers per `viewer-<n>` only, with no title, slug or real name (`SPEC §10.5`).
 
 ## Acceptance criteria
 
@@ -60,4 +63,4 @@ PLAN principle 2 says a number decides every scoring change. This ticket produce
 - [ ] **AC6**: D11 holds the baseline numbers.
   - _Verify (code):_ `SPEC §11` row D11 lists recall@100 and median rank for each baseline and each `viewer-<n>`, the pool size and the date, matching the report table.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

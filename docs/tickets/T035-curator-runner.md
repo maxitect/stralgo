@@ -1,10 +1,13 @@
 ---
 id: T035
 title: "Curator reference runner: prompt, runtime, schedule"
+type: feat
 milestone: M4
 epic: E7
 depends_on: [T007, T034]
+serial: [host, schedule, deploy-docs]
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §7.2", "SPEC §7.3", "SPEC §10.4", "SPEC §10.5", "SPEC §10.6", "SPEC §10.8", "SPEC §11"]
 skills: []
@@ -75,4 +78,4 @@ The repository ships one reference curator runtime: the one decision D7 chose in
 - [ ] **AC6**: The runner is documented where it belongs.
   - _Verify (code):_ `deploy/README.md` has the "Enabling the curator" section and, for (b), the steps to wire another agent between `curator-brief` and `curator-ingest`. `git grep -n -i -E "hostname|/home/" -- curator/ deploy/README.md` shows no host-specific value. For (b), `.private/infra/` records the user, the timer, where the sign-in lives (never its value) and the manual-run command.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

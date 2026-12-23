@@ -1,10 +1,13 @@
 ---
 id: T008
 title: "Core schema: viewers, titles, sources, library, snapshots, job runs"
+type: feat
 milestone: M1
 epic: E3
 depends_on: [T003, T005]
+serial: []
 migrations: true
+own_db: false
 requires_human: false
 spec: ["SPEC §1.3", "SPEC §4.1", "SPEC §4.2", "SPEC §4.4", "SPEC §4.5", "SPEC §10.3", "SPEC §10.8"]
 skills: []
@@ -61,4 +64,4 @@ The first tables. They are shaped by what S1 and S3 found in the real data, and 
 - [ ] **AC6**: No `jsonb` or array columns, apart from columns named `raw`.
   - _Verify (db):_ `select table_name, column_name from information_schema.columns where table_schema = 'public' and (data_type in ('jsonb', 'json', 'ARRAY')) and column_name <> 'raw'` returns no rows.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

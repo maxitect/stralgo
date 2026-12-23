@@ -1,10 +1,13 @@
 ---
 id: T011
 title: Recommendation runs and the naive ranking
+type: feat
 milestone: M1
 epic: E3
 depends_on: [T010]
+serial: []
 migrations: true
+own_db: false
 requires_human: false
 spec: ["SPEC §2.3", "SPEC §3", "SPEC §4.2", "SPEC §6.4", "SPEC §10.3", "SPEC §10.4"]
 skills: []
@@ -52,4 +55,4 @@ The walking skeleton needs something to serve. This ticket builds the permanent 
 - [ ] **AC5**: Against the real library, the row has at least 20 titles and none are in the library.
   - _Verify (db):_ after `pnpm job expand && pnpm job rebuild`: the item count for the latest run is at least 20, and a join of those items to `library_items` returns no rows.
 - [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

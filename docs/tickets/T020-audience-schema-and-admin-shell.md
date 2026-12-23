@@ -1,10 +1,13 @@
 ---
 id: T020
 title: Audience schema and the admin shell
+type: feat
 milestone: M2
 epic: E5
 depends_on: [T012]
+serial: []
 migrations: true
+own_db: false
 requires_human: false
 spec: ["SPEC §1.2", "SPEC §4.5", "SPEC §8.1", "SPEC §8.3", "SPEC §10.3", "SPEC §10.5", "SPEC §10.8"]
 skills: []
@@ -49,10 +52,10 @@ A Stremio account has no profiles, so nothing records who watched what (`SPEC §
 - [ ] **AC3**: The audience reads correctly for one viewer and for two.
   - _Verify (unit):_ with Alex and Sam configured, a title with rows for the two of them reads as that set, and a title with no rows reads as unlabelled. With Alex alone configured, every title reads as Alex and `title_audiences` stays empty.
 - [ ] **AC4**: The admin index answers behind the token.
-  - _Verify (api):_ `curl -i http://localhost:4020/<token>/admin/` returns `200`, `Content-Type: text/html` and the three counts for the seeded fixtures. Started with the single-viewer configuration, the same request returns `200` with the library count and no label or queue count.
+  - _Verify (api):_ `curl -i http://localhost:5020/<token>/admin/` returns `200`, `Content-Type: text/html` and the three counts for the seeded fixtures. Started with the single-viewer configuration, the same request returns `200` with the library count and no label or queue count.
 - [ ] **AC5**: A wrong token gives nothing away.
-  - _Verify (api):_ `curl -i http://localhost:4020/<64 wrong hex chars>/admin/` returns `404` with `Content-Length: 0`; the valid path still returns `200`.
+  - _Verify (api):_ `curl -i http://localhost:5020/<64 wrong hex chars>/admin/` returns `404` with `Content-Length: 0`; the valid path still returns `200`.
 - [ ] **AC6**: Admin pages are uncached and usable on a phone.
-  - _Verify (api):_ the AC4 response carries `Cache-Control: no-store` and its body contains a `viewport` meta tag; `curl -i http://localhost:4020/<token>/manifest.json` still carries the `SPEC §8.1` cache header.
+  - _Verify (api):_ the AC4 response carries `Cache-Control: no-store` and its body contains a `viewport` meta tag; `curl -i http://localhost:5020/<token>/manifest.json` still carries the `SPEC §8.1` cache header.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

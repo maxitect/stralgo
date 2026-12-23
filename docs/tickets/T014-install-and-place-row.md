@@ -1,10 +1,13 @@
 ---
 id: T014
 title: Install the addon on the account and place the row
+type: chore
 milestone: M1
 epic: E3
 depends_on: [T013]
+serial: [host, deploy-docs]
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §2.3", "SPEC §8.2", "SPEC §9.4", "SPEC §10.8", "SPEC §11"]
 skills: []
@@ -60,4 +63,4 @@ The last step of the walking skeleton: the production addon installed on the Str
 - [ ] **AC6**: The guide covers installation, and the token is written nowhere it should not be.
   - _Verify (code):_ `deploy/README.md` has the "Installing the addon" section with `<host>` and `<token>` placeholders; `git grep -n -E "[0-9a-f]{64}"` returns nothing; the report shows `<token>` in every URL.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

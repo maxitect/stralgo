@@ -1,10 +1,13 @@
 ---
 id: T005
 title: "Spike S3: TMDB and IMDb ingestion"
+type: chore
 milestone: M0
 epic: E2
 depends_on: [T003]
+serial: []
 migrations: false
+own_db: false
 requires_human: true
 spec: ["SPEC §4.1", "SPEC §4.2", "SPEC §4.3", "SPEC §6.1", "SPEC §10.6", "SPEC §10.8", "SPEC §10.9"]
 skills: ["zod4"]
@@ -61,4 +64,4 @@ Stremio speaks IMDb ids, TMDB holds the metadata, and IMDb's datasets hold the r
 - [ ] **AC5**: The spec matches the data.
   - _Verify (code):_ the report's "Decisions recorded" lists each `SPEC` section edited, or states none needed editing.
 - [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

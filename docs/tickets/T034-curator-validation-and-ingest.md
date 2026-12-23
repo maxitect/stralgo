@@ -1,10 +1,13 @@
 ---
 id: T034
 title: Curator output schema, validation and ingest
+type: feat
 milestone: M4
 epic: E7
 depends_on: [T033, T017]
+serial: [params]
 migrations: true
+own_db: false
 requires_human: false
 spec: ["SPEC §7.2", "SPEC §7.3", "SPEC §7.4", "SPEC §4.2", "SPEC §10.3", "SPEC §10.8"]
 skills: ["zod4"]
@@ -59,4 +62,4 @@ The agent's JSON is untrusted input. This ticket defines its schema, checks ever
 - [ ] **AC6**: The median rule keeps only picks scoring above the pool median for their audience.
   - _Verify (unit):_ the engine test drops a pick at the median and one below it, keeps one above it, and a property test shows the output is always a subset of the input.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

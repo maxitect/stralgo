@@ -1,10 +1,13 @@
 ---
 id: T032
 title: "Taste dossiers: schema, first drafts, Dossier page"
+type: feat
 milestone: M4
 epic: E7
 depends_on: [T022]
+serial: [host]
 migrations: true
+own_db: false
 requires_human: true
 spec: ["SPEC §7.4", "SPEC §8.3", "SPEC §10.3", "SPEC §10.8", "SPEC §5.3"]
 skills: []
@@ -58,8 +61,8 @@ The curator reads a prose dossier for each configured viewer and, in a household
 - [ ] **AC3**: A draft reflects its viewer's profile.
   - _Verify (unit):_ `src/jobs/dossier-draft.test.ts`: the fixture viewer's draft names the heaviest exemplar and one early drop, the shared draft names only titles whose audience is every viewer, a three-viewer fixture yields four subjects, and every draft is within the length cap.
 - [ ] **AC4**: The page shows, saves and escapes.
-  - _Verify (api):_ `curl -i http://localhost:4032/<token>/admin/dossier` returns `200` with one section per subject and its history: three with the example configuration, one with a single viewer. A `POST` with a body containing `<script>` adds a version, and the next `GET` shows it escaped. A wrong token returns `404`.
+  - _Verify (api):_ `curl -i http://localhost:5032/<token>/admin/dossier` returns `200` with one section per subject and its history: three with the example configuration, one with a single viewer. A `POST` with a body containing `<script>` adds a version, and the next `GET` shows it escaped. A wrong token returns `404`.
 - [ ] **AC5**: The drafts on the production instance have been corrected.
   - _Verify (host):_ `select subject, max(version), bool_or(source = 'manual') from taste_dossiers group by 1` returns one row per configured subject; the report gives the row count and the number of subjects with a `manual` version, with no slug and no text. _Verify (human):_ for any subject with no `manual` version, the user states that the draft needs no change.
 - [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

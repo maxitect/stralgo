@@ -1,10 +1,13 @@
 ---
 id: T001
 title: Tooling, scripts, env validation, local Postgres and Dockerfile
+type: build
 milestone: M0
 epic: E1
 depends_on: []
+serial: [schedule]
 migrations: false
+own_db: false
 requires_human: false
 spec: ["SPEC §10.1", "SPEC §10.2", "SPEC §10.4", "SPEC §10.7", "SPEC §10.8"]
 skills: ["zod4"]
@@ -49,7 +52,7 @@ The repository holds only documents. This ticket makes it a TypeScript project t
 ## Acceptance criteria
 
 - [ ] **AC1**: The health route answers in `serve` mode.
-  - _Verify (api):_ `pnpm dev` then `curl -i http://localhost:4001/health` returns `200` and `{"status":"ok"}`.
+  - _Verify (api):_ `pnpm dev` then `curl -i http://localhost:5001/health` returns `200` and `{"status":"ok"}`.
 - [ ] **AC2**: An unknown job fails; the mode exists.
   - _Verify (cli):_ `pnpm job nope` exits non-zero and names the unknown job.
 - [ ] **AC3**: A missing or malformed variable stops start-up with a readable message.
@@ -66,4 +69,4 @@ The repository holds only documents. This ticket makes it a TypeScript project t
 - [ ] **AC8**: Private files stay ignored.
   - _Verify (code):_ `git check-ignore .env config.json .private/x .verification/x deploy/local/x` prints all five paths; `git ls-files config.example.json .env.example` prints both.
 - [ ] **AC9**: Gates and the PLAN §5.3 definition of done pass.
-  - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

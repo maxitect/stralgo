@@ -1,6 +1,7 @@
 #!/bin/sh
 # Looks for the private terms of .private/scan-terms.txt (one per line, # for comments) and prints
-# where each match is, never the term. Matches are whole words, in any case.
+# where each match is, never the term. Matches are whole words, in any case; `_` counts as a letter. List a word with
+# an accent both ways if it is also written without. A term broken over two lines is not found.
 #
 #   scan-private-terms.sh            every ref of the repository: file versions, paths, commits, tags
 #   scan-private-terms.sh --prs      titles, descriptions, comments and reviews of the pull requests (needs gh)
@@ -27,8 +28,13 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 trap 'exit 2' INT TERM
 
+# Each of these would make a term miss in silence
+iconv -f UTF-8 -t UTF-8 "$list" >/dev/null 2>&1 || fail "$list is not UTF-8 text"
+[ "$(locale charmap)" = UTF-8 ] || fail 'the locale is not UTF-8: try LC_ALL=C.UTF-8'
+bom=$(printf '\357\273\277')
+
 # An empty pattern would match every line
-tr -d '\r' <"$list" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' >"$work/terms"
+tr -d '\r' <"$list" | sed -e "1s/^$bom//" -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' >"$work/terms"
 [ -s "$work/terms" ] || fail "$list holds no term"
 : >"$work/found"
 
@@ -38,12 +44,19 @@ matches() {
 
 # Reads text on stdin and records `<label>:<line>` for each matching line
 search() {
-  matches -n | cut -d: -f1 | while read -r line; do echo "$1:$line" >>"$work/found"; done
+  cat >"$work/input"
+  {
+    matches -n <"$work/input" || true
+    # macOS's grep passes over a line that is not valid UTF-8, so such a file is also read as plain bytes
+    iconv -f UTF-8 -t UTF-8 "$work/input" >/dev/null 2>&1 || LC_ALL=C matches -n <"$work/input"
+  } | LC_ALL=C cut -d: -f1 | sort -un | while read -r line; do echo "$1:$line" >>"$work/found"; done
 }
 
 history() {
+  [ "$(git rev-parse --is-shallow-repository)" = false ] || fail 'a shallow clone holds only part of the history'
   # Every object once, with one of the paths it has had
   git rev-list --objects --all >"$work/objects" || fail 'cannot list the history'
+  [ -s "$work/objects" ] || fail 'the repository has no commit'
   cut -d' ' -f1 "$work/objects" | git cat-file --batch-check='%(objectname) %(objecttype)' >"$work/types"
   paste -d' ' "$work/types" "$work/objects" >"$work/typed"
   while read -r sha type _ path; do
@@ -59,6 +72,8 @@ history() {
       commit | tag) git cat-file "$type" "$sha" | search "$type $sha" ;;
       tree)
         if [ -n "$path" ] && printf '%s\n' "$path" | matches -q; then echo "path of tree $sha" >>"$work/found"; fi
+        # The list above gives a file one path: a rename leaves the other name here alone
+        git -c core.quotePath=false ls-tree --name-only "$sha" | search "name in tree $sha, line of git ls-tree"
         ;;
     esac
   done <"$work/typed"

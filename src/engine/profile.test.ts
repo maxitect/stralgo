@@ -255,10 +255,12 @@ describe('opinions', () => {
   });
 
   it('replaces the library value for that viewer alone', () => {
-    const inputs = two([title(1, watched, { opinions: [said('disliked')] })]);
+    const audience = { viewerIds: [alex.id, sam.id], source: 'manual' as const };
+    const inputs = two([title(1, watched, { audience, opinions: [said('disliked')] })]);
     expect(weights(profile(inputs).antiExemplars)).toEqual({ [id(1)]: -params.opinion_disliked });
     expect(profile(inputs).exemplars).toEqual([]);
-    expect(profile(inputs, sam)).toEqual(profile(two([title(1, watched)]), sam));
+    expect(Object.keys(weights(profile(inputs, sam).exemplars))).toEqual([id(1)]);
+    expect(profile(inputs, sam)).toEqual(profile(two([title(1, watched, { audience })]), sam));
   });
 
   it('replaces the seen mark, higher or lower, and a lower library value', () => {

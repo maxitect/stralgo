@@ -1,8 +1,10 @@
 import { getDb } from '../db/index.js';
+import { withJobRun } from '../db/job-run.js';
 import { params } from '../engine/params.js';
 import { loadEnv } from '../env.js';
 import { extractJson } from '../sources/agent-output.js';
 import { claudeAgent, type CuratorAgent } from '../sources/anthropic.js';
+import { loadBrief } from './curator-brief.js';
 
 export type CuratorSteps = {
   brief: () => Promise<string>;
@@ -10,6 +12,17 @@ export type CuratorSteps = {
   ingest: (json: string) => Promise<unknown>;
   rebuild: () => Promise<unknown>;
 };
+
+/** The brief, recorded as a `curator-brief` run. It stays in memory: the scheduler's standard output is its log. */
+export async function briefStep(): Promise<string> {
+  let brief = '';
+  await withJobRun('curator-brief', async () => {
+    const { markdown, rowsRead } = await loadBrief();
+    brief = markdown;
+    return { rowsRead };
+  });
+  return brief;
+}
 
 async function withTimeout(agent: CuratorAgent, brief: string, ms: number): Promise<string> {
   const controller = new AbortController();

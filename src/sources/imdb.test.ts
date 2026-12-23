@@ -19,8 +19,8 @@ describe('readRatings', () => {
   test('reads every row of the sample', async () => {
     const rows = await read(sample);
     expect(rows).toHaveLength(199);
-    const [tconst, averageRating, numVotes] = sample.split('\n')[1]?.split('\t') ?? [];
-    expect(rows[0]).toEqual({ tconst, averageRating: Number(averageRating), numVotes: Number(numVotes) });
+    expect(rows[0]).toEqual({ tconst: 'tt0000000', averageRating: 10, numVotes: 5 });
+    expect(rows[1]).toEqual({ tconst: 'tt99000002', averageRating: 2.6, numVotes: 3_200_457 });
   });
 
   test('reads a last row with no newline', async () => {

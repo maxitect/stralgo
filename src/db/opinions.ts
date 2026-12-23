@@ -8,16 +8,26 @@ type Db = Pick<ReturnType<typeof getDb>, 'insert'>;
 const key = ({ titleId, viewerId }: Pick<Opinion, 'titleId' | 'viewerId'>) =>
   and(eq(titleOpinions.titleId, titleId), eq(titleOpinions.viewerId, viewerId));
 
-/** Stores a viewer's answer. An older one than is stored is left out: it was queued, or comes from an export. */
-export async function writeOpinion(answer: Required<Omit<Opinion, 'createdAt'>>, db: Db = getDb()) {
-  await db
+type Previous = { opinion: Opinion['opinion'] | null; updatedAt: Date | null };
+
+/**
+ * Stores a viewer's answer. An older one than is stored is left out: it was queued, or comes from an export.
+ * Returns what a stored answer wrote over, both fields null when there was none.
+ */
+export async function writeOpinion(answer: Required<Omit<Opinion, 'createdAt'>>, db: Db = getDb()): Promise<Previous | undefined> {
+  const [previous] = await db
     .insert(titleOpinions)
     .values({ ...answer, createdAt: answer.updatedAt })
     .onConflictDoUpdate({
       target: [titleOpinions.titleId, titleOpinions.viewerId],
       set: { opinion: sql`excluded.opinion`, updatedAt: sql`excluded.updated_at` },
       setWhere: lte(titleOpinions.updatedAt, sql`excluded.updated_at`),
+    })
+    .returning({
+      opinion: sql`old.opinion`.mapWith(titleOpinions.opinion),
+      updatedAt: sql`old.updated_at`.mapWith(titleOpinions.updatedAt),
     });
+  return previous;
 }
 
 /** Loads an exported row. It replaces only an older one, and keeps its own times. Returns whether it was written. */

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { configSchema } from '../config.js';
-import { recommendationItems, recommendationRuns, titles } from '../db/schema/index.js';
+import { recommendationItems, recommendationOffTastePicks, recommendationRuns, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 
@@ -75,6 +75,34 @@ describe('admin rows page', () => {
     expect(because).toContain('similarity 0.500');
     expect(because).not.toContain('<dt>');
     expect(html).not.toContain('Old reason');
+  });
+
+  it('lists the picks the latest run left out as off taste, beside the picks row under its own name', async () => {
+    const [old, run] = await db
+      .insert(recommendationRuns)
+      .values([{ engine: 'hybrid', outcome: 'succeeded' }, { engine: 'hybrid', outcome: 'succeeded' }])
+      .returning();
+    await db.insert(recommendationItems).values({ ...item('picks', 1, 'tt9900001'), curator: 0.05, runId: run!.id });
+    await db.insert(recommendationOffTastePicks).values([
+      { runId: old!.id, titleId: 'tt9900003' },
+      { runId: run!.id, titleId: 'tt9900002' },
+    ]);
+    const withPicks = createApp({ token, config: { ...config, curator: { enabled: true } } });
+    const html = await (await withPicks.request(`/${token}/admin/rows`)).text();
+    expect(html).toContain('<h2>This Week&#39;s Picks</h2>');
+    expect(html).toContain('<dd>0.050</dd>');
+    const leftOut = html.slice(html.indexOf('left out as off taste'));
+    expect(leftOut).toContain('<li>Film 2</li>');
+    expect(leftOut).not.toContain('Film 3');
+  });
+
+  it('keeps one record of a pick left out of a run, for a run and a title that exist', async () => {
+    const [run] = await db.insert(recommendationRuns).values({ engine: 'hybrid' }).returning();
+    const left = { runId: run!.id, titleId: 'tt9900001' };
+    await db.insert(recommendationOffTastePicks).values(left);
+    for (const bad of [left, { ...left, runId: run!.id + 1 }, { ...left, titleId: 'tt9900009' }]) {
+      await expect(db.insert(recommendationOffTastePicks).values(bad)).rejects.toThrow();
+    }
   });
 
   it('answers 404 with a wrong token', async () => {

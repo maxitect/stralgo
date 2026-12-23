@@ -256,7 +256,7 @@ The scheduler runs it on Sunday at 06:30. It needs:
 - A Claude API key with credit, from platform.claude.com, as `ANTHROPIC_API_KEY` in `deploy/.env`. Web search must be enabled for the organisation.
 - An organisation that meets the model's 30-day data retention. An organisation on zero data retention cannot use it unless Anthropic has authorised it.
 
-A run is billed to that key. To limit what it can cost, one run is capped in searches, output tokens, continuations and time (`curator_*` in `src/engine/params.ts`). Apply the change, and run it once by hand if you do not want to wait for Sunday:
+A run is billed to that key. One run is capped at 15 searches, 32,000 output tokens a request, 6 requests (one and 5 continuations) and 20 minutes (`curator_*` in `src/engine/params.ts`), so at most 192,000 output tokens, plus what a model fallback or a retried request adds. **Input tokens and money have no limit of their own.** The money ceiling is the one you set: give the key a workspace of its own with a spend limit in the Claude Console. Apply the change, and run it once by hand if you do not want to wait for Sunday:
 
 ```sh
 docker compose -f deploy/compose.yaml up -d
@@ -271,10 +271,10 @@ The scheduler leaves the curator out, and the host starts the chain with [`curat
 
 1. Set `"runtime": "host"` under `curator` in `config.json`, and restart the scheduler: `docker compose -f deploy/compose.yaml restart scheduler`.
 2. Create an unprivileged user for the agent, named `curator` or set as `AGENT_USER`: no sudo, not in the Docker group, no access to the database, no Stremio key, and no read access to `deploy/.env`.
-3. As that user, install Claude Code and Node.js 24 or later, and sign in with its own Claude account (`claude setup-token`). Give it read access to `curator/` and `src/sources/agent-output.ts`, or to copies of them named by `RUN_SH`, `CURATOR_PROMPT` and `CURATOR_EXTRACT`.
+3. As that user, install Claude Code and Node.js 24.2 or later (an older one prints nothing from the extraction step), and sign in with its own Claude account: `claude auth login`. Give it read access to `curator/` and `src/sources/agent-output.ts`, or to copies of them named by `RUN_SH`, `CURATOR_PROMPT` and `CURATOR_EXTRACT`.
 4. From a user that may run Docker and may run `run.sh` as the agent's user with `sudo`, start `curator/host/weekly.sh` from the host's own timer, weekly. It needs `flock`, and the running stack. Where Docker needs root, set `DOCKER='sudo docker'`.
 
-The two scripts take the commands and paths they call as variables, named at the top of each.
+The two scripts take the commands and paths they call as variables, named at the top of each. `sudo` resets the environment, so a variable set for `weekly.sh` does not reach `run.sh`: pass it inside `AS_AGENT`, such as `AS_AGENT='sudo -n -H -u curator env CLAUDE_BIN=<path to claude>'`. Never pass a token or a key that way, because the process list shows it.
 
 ### Another agent
 

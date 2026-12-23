@@ -31,7 +31,7 @@ export const librarySnapshots = pgTable(
     watched: text('watched'),
     capturedAt: time('captured_at').notNull().defaultNow(),
   },
-  (table) => [index().on(table.titleId, table.capturedAt.desc(), table.id.desc())],
+  (table) => [index().on(table.titleId, table.capturedAt.desc().nullsFirst(), table.id.desc().nullsFirst())],
 );
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the view holds every column but these two

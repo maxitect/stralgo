@@ -47,8 +47,22 @@
     {
       "idx": 6,
       "version": "7",
-      "when": 1798056152382,
-      "tag": "0006_strict_3nf",
+      "when": 1798056198356,
+      "tag": "0006_strict_3nf_check",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798056199631,
+      "tag": "0007_strict_3nf",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798056199900,
+      "tag": "0008_strict_3nf_reload",
       "breakpoints": true
     }
   ]

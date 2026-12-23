@@ -1,5 +1,5 @@
 {
-  "id": "fac7c6d0-dad2-45c0-b310-532dcd00cb61",
+  "id": "1a47b01b-99a4-440d-b454-902fe2a7a48b",
   "prevId": "e1f95f1c-34e9-408d-a268-96c305339861",
   "version": "7",
   "dialect": "postgresql",
@@ -33,93 +33,33 @@
         "external_watches_title_id_titles_imdb_id_fk": {
           "name": "external_watches_title_id_titles_imdb_id_fk",
           "tableFrom": "external_watches",
-          "tableTo": "titles",
           "columnsFrom": [
             "title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "external_watches_viewer_id_viewers_id_fk": {
           "name": "external_watches_viewer_id_viewers_id_fk",
           "tableFrom": "external_watches",
-          "tableTo": "viewers",
           "columnsFrom": [
             "viewer_id"
           ],
+          "tableTo": "viewers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
         "external_watches_title_id_viewer_id_pk": {
           "name": "external_watches_title_id_viewer_id_pk",
-          "columns": [
-            "title_id",
-            "viewer_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.title_audience_viewers": {
-      "name": "title_audience_viewers",
-      "schema": "",
-      "columns": {
-        "title_id": {
-          "name": "title_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "viewer_id": {
-          "name": "viewer_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "title_audience_viewers_title_id_title_audiences_title_id_fk": {
-          "name": "title_audience_viewers_title_id_title_audiences_title_id_fk",
-          "tableFrom": "title_audience_viewers",
-          "tableTo": "title_audiences",
-          "columnsFrom": [
-            "title_id"
-          ],
-          "columnsTo": [
-            "title_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "title_audience_viewers_viewer_id_viewers_id_fk": {
-          "name": "title_audience_viewers_viewer_id_viewers_id_fk",
-          "tableFrom": "title_audience_viewers",
-          "tableTo": "viewers",
-          "columnsFrom": [
-            "viewer_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "title_audience_viewers_title_id_viewer_id_pk": {
-          "name": "title_audience_viewers_title_id_viewer_id_pk",
           "columns": [
             "title_id",
             "viewer_id"
@@ -138,7 +78,13 @@
         "title_id": {
           "name": "title_id",
           "type": "text",
-          "primaryKey": true,
+          "primaryKey": false,
+          "notNull": true
+        },
+        "viewer_id": {
+          "name": "viewer_id",
+          "type": "integer",
+          "primaryKey": false,
           "notNull": true
         },
         "source": {
@@ -167,85 +113,42 @@
         "title_audiences_title_id_titles_imdb_id_fk": {
           "name": "title_audiences_title_id_titles_imdb_id_fk",
           "tableFrom": "title_audiences",
-          "tableTo": "titles",
           "columnsFrom": [
             "title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "title_audiences_confidence_check": {
-          "name": "title_audiences_confidence_check",
-          "value": "\"title_audiences\".\"confidence\" between 0 and 1"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.job_run_counts": {
-      "name": "job_run_counts",
-      "schema": "",
-      "columns": {
-        "job_run_id": {
-          "name": "job_run_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
-        "counter": {
-          "name": "counter",
-          "type": "job_run_counter",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "value": {
-          "name": "value",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "job_run_counts_job_run_id_job_runs_id_fk": {
-          "name": "job_run_counts_job_run_id_job_runs_id_fk",
-          "tableFrom": "job_run_counts",
-          "tableTo": "job_runs",
+        "title_audiences_viewer_id_viewers_id_fk": {
+          "name": "title_audiences_viewer_id_viewers_id_fk",
+          "tableFrom": "title_audiences",
           "columnsFrom": [
-            "job_run_id"
+            "viewer_id"
           ],
+          "tableTo": "viewers",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
-        "job_run_counts_job_run_id_counter_pk": {
-          "name": "job_run_counts_job_run_id_counter_pk",
+        "title_audiences_title_id_viewer_id_pk": {
+          "name": "title_audiences_title_id_viewer_id_pk",
           "columns": [
-            "job_run_id",
-            "counter"
+            "title_id",
+            "viewer_id"
           ]
         }
       },
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "job_run_counts_value_check": {
-          "name": "job_run_counts_value_check",
-          "value": "\"job_run_counts\".\"value\" >= 0"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.job_runs": {
@@ -258,15 +161,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "job_runs_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "job_name": {
@@ -322,10 +225,147 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "episodes_added": {
+          "name": "episodes_added",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "episodes_updated": {
+          "name": "episodes_updated",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {},
       "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.library_items": {
+      "name": "library_items",
+      "schema": "",
+      "columns": {
+        "title_id": {
+          "name": "title_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stremio_type": {
+          "name": "stremio_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "removed": {
+          "name": "removed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "temp": {
+          "name": "temp",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ctime": {
+          "name": "ctime",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mtime": {
+          "name": "mtime",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_watched": {
+          "name": "last_watched",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "time_watched": {
+          "name": "time_watched",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "time_offset": {
+          "name": "time_offset",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "duration": {
+          "name": "duration",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "overall_time_watched": {
+          "name": "overall_time_watched",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "times_watched": {
+          "name": "times_watched",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "flagged_watched": {
+          "name": "flagged_watched",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "video_id": {
+          "name": "video_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "watched": {
+          "name": "watched",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "library_items_title_id_titles_imdb_id_fk": {
+          "name": "library_items_title_id_titles_imdb_id_fk",
+          "tableFrom": "library_items",
+          "columnsFrom": [
+            "title_id"
+          ],
+          "tableTo": "titles",
+          "columnsTo": [
+            "imdb_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -342,15 +382,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "library_snapshots_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "title_id": {
@@ -458,8 +498,8 @@
         }
       },
       "indexes": {
-        "library_snapshots_title_id_captured_at_id_index": {
-          "name": "library_snapshots_title_id_captured_at_id_index",
+        "library_snapshots_title_id_captured_at_index": {
+          "name": "library_snapshots_title_id_captured_at_index",
           "columns": [
             {
               "expression": "title_id",
@@ -470,35 +510,29 @@
             {
               "expression": "captured_at",
               "isExpression": false,
-              "asc": false,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": false,
+              "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": false,
-          "concurrently": false,
+          "with": {},
           "method": "btree",
-          "with": {}
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "library_snapshots_title_id_titles_imdb_id_fk": {
           "name": "library_snapshots_title_id_titles_imdb_id_fk",
           "tableFrom": "library_snapshots",
-          "tableTo": "titles",
           "columnsFrom": [
             "title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -641,15 +675,15 @@
         "series_episodes_title_id_titles_imdb_id_fk": {
           "name": "series_episodes_title_id_titles_imdb_id_fk",
           "tableFrom": "series_episodes",
-          "tableTo": "titles",
           "columnsFrom": [
             "title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -689,15 +723,15 @@
         "title_countries_title_id_titles_imdb_id_fk": {
           "name": "title_countries_title_id_titles_imdb_id_fk",
           "tableFrom": "title_countries",
-          "tableTo": "titles",
           "columnsFrom": [
             "title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -736,28 +770,28 @@
         "title_genres_title_id_titles_imdb_id_fk": {
           "name": "title_genres_title_id_titles_imdb_id_fk",
           "tableFrom": "title_genres",
-          "tableTo": "titles",
           "columnsFrom": [
             "title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "title_genres_genre_id_genres_id_fk": {
           "name": "title_genres_genre_id_genres_id_fk",
           "tableFrom": "title_genres",
-          "tableTo": "genres",
           "columnsFrom": [
             "genre_id"
           ],
+          "tableTo": "genres",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -796,28 +830,28 @@
         "title_keywords_title_id_titles_imdb_id_fk": {
           "name": "title_keywords_title_id_titles_imdb_id_fk",
           "tableFrom": "title_keywords",
-          "tableTo": "titles",
           "columnsFrom": [
             "title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "title_keywords_keyword_id_keywords_id_fk": {
           "name": "title_keywords_keyword_id_keywords_id_fk",
           "tableFrom": "title_keywords",
-          "tableTo": "keywords",
           "columnsFrom": [
             "keyword_id"
           ],
+          "tableTo": "keywords",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -856,28 +890,28 @@
         "title_networks_title_id_titles_imdb_id_fk": {
           "name": "title_networks_title_id_titles_imdb_id_fk",
           "tableFrom": "title_networks",
-          "tableTo": "titles",
           "columnsFrom": [
             "title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "title_networks_network_id_networks_id_fk": {
           "name": "title_networks_network_id_networks_id_fk",
           "tableFrom": "title_networks",
-          "tableTo": "networks",
           "columnsFrom": [
             "network_id"
           ],
+          "tableTo": "networks",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -929,28 +963,28 @@
         "title_people_title_id_titles_imdb_id_fk": {
           "name": "title_people_title_id_titles_imdb_id_fk",
           "tableFrom": "title_people",
-          "tableTo": "titles",
           "columnsFrom": [
             "title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "title_people_person_id_people_id_fk": {
           "name": "title_people_person_id_people_id_fk",
           "tableFrom": "title_people",
-          "tableTo": "people",
           "columnsFrom": [
             "person_id"
           ],
+          "tableTo": "people",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1050,28 +1084,28 @@
         "recommendation_items_run_id_recommendation_runs_id_fk": {
           "name": "recommendation_items_run_id_recommendation_runs_id_fk",
           "tableFrom": "recommendation_items",
-          "tableTo": "recommendation_runs",
           "columnsFrom": [
             "run_id"
           ],
+          "tableTo": "recommendation_runs",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "recommendation_items_title_id_titles_imdb_id_fk": {
           "name": "recommendation_items_title_id_titles_imdb_id_fk",
           "tableFrom": "recommendation_items",
-          "tableTo": "titles",
           "columnsFrom": [
             "title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1087,11 +1121,11 @@
       "uniqueConstraints": {
         "recommendation_items_run_id_title_id_unique": {
           "name": "recommendation_items_run_id_title_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "run_id",
             "title_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1108,15 +1142,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "recommendation_runs_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "created_at": {
@@ -1171,28 +1205,28 @@
         "title_related_seed_title_id_titles_imdb_id_fk": {
           "name": "title_related_seed_title_id_titles_imdb_id_fk",
           "tableFrom": "title_related",
-          "tableTo": "titles",
           "columnsFrom": [
             "seed_title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "title_related_title_id_titles_imdb_id_fk": {
           "name": "title_related_title_id_titles_imdb_id_fk",
           "tableFrom": "title_related",
-          "tableTo": "titles",
           "columnsFrom": [
             "title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1245,28 +1279,28 @@
         "title_sources_title_id_titles_imdb_id_fk": {
           "name": "title_sources_title_id_titles_imdb_id_fk",
           "tableFrom": "title_sources",
-          "tableTo": "titles",
           "columnsFrom": [
             "title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "title_sources_seed_title_id_titles_imdb_id_fk": {
           "name": "title_sources_seed_title_id_titles_imdb_id_fk",
           "tableFrom": "title_sources",
-          "tableTo": "titles",
           "columnsFrom": [
             "seed_title_id"
           ],
+          "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1342,6 +1376,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "season_count": {
+          "name": "season_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "episode_count": {
+          "name": "episode_count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "tmdb_vote_average": {
           "name": "tmdb_vote_average",
           "type": "double precision",
@@ -1379,11 +1425,11 @@
       "uniqueConstraints": {
         "titles_type_tmdb_id_unique": {
           "name": "titles_type_tmdb_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "type",
             "tmdb_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1400,15 +1446,15 @@
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "type": "always",
             "name": "viewers_id_seq",
-            "schema": "public",
             "increment": "1",
-            "startWith": "1",
             "minValue": "1",
             "maxValue": "2147483647",
+            "startWith": "1",
             "cache": "1",
-            "cycle": false
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
           }
         },
         "slug": {
@@ -1443,10 +1489,10 @@
       "uniqueConstraints": {
         "viewers_slug_unique": {
           "name": "viewers_slug_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "slug"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
       },
       "policies": {},
@@ -1471,14 +1517,6 @@
         "running",
         "succeeded",
         "failed"
-      ]
-    },
-    "public.job_run_counter": {
-      "name": "job_run_counter",
-      "schema": "public",
-      "values": [
-        "episodes_added",
-        "episodes_updated"
       ]
     },
     "public.title_role": {
@@ -1512,116 +1550,10 @@
     }
   },
   "schemas": {},
+  "views": {},
   "sequences": {},
   "roles": {},
   "policies": {},
-  "views": {
-    "public.library_items": {
-      "columns": {
-        "title_id": {
-          "name": "title_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "stremio_type": {
-          "name": "stremio_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "removed": {
-          "name": "removed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "temp": {
-          "name": "temp",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ctime": {
-          "name": "ctime",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "mtime": {
-          "name": "mtime",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_watched": {
-          "name": "last_watched",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "time_watched": {
-          "name": "time_watched",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "time_offset": {
-          "name": "time_offset",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "duration": {
-          "name": "duration",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "overall_time_watched": {
-          "name": "overall_time_watched",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "times_watched": {
-          "name": "times_watched",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "flagged_watched": {
-          "name": "flagged_watched",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "video_id": {
-          "name": "video_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "watched": {
-          "name": "watched",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "definition": "select distinct on (\"library_snapshots\".\"title_id\") \"title_id\", \"name\", \"stremio_type\", \"removed\", \"temp\", \"ctime\", \"mtime\", \"last_watched\", \"time_watched\", \"time_offset\", \"duration\", \"overall_time_watched\", \"times_watched\", \"flagged_watched\", \"video_id\", \"watched\" from \"library_snapshots\" order by \"library_snapshots\".\"title_id\", \"library_snapshots\".\"captured_at\" desc, \"library_snapshots\".\"id\" desc",
-      "name": "library_items",
-      "schema": "public",
-      "isExisting": false,
-      "materialized": false
-    }
-  },
   "_meta": {
     "columns": {},
     "schemas": {},

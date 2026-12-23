@@ -23,7 +23,7 @@ ALTER TABLE "title_audiences" ADD PRIMARY KEY ("title_id");--> statement-breakpo
 ALTER TABLE "title_audience_viewers" ADD CONSTRAINT "title_audience_viewers_title_id_title_audiences_title_id_fk" FOREIGN KEY ("title_id") REFERENCES "public"."title_audiences"("title_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "title_audience_viewers" ADD CONSTRAINT "title_audience_viewers_viewer_id_viewers_id_fk" FOREIGN KEY ("viewer_id") REFERENCES "public"."viewers"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "job_run_counts" ADD CONSTRAINT "job_run_counts_job_run_id_job_runs_id_fk" FOREIGN KEY ("job_run_id") REFERENCES "public"."job_runs"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "library_snapshots_title_id_captured_at_id_index" ON "library_snapshots" USING btree ("title_id","captured_at" DESC NULLS LAST,"id" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "library_snapshots_title_id_captured_at_id_index" ON "library_snapshots" USING btree ("title_id","captured_at" DESC NULLS FIRST,"id" DESC NULLS FIRST);--> statement-breakpoint
 ALTER TABLE "title_audiences" DROP COLUMN "viewer_id";--> statement-breakpoint
 ALTER TABLE "job_runs" DROP COLUMN "episodes_added";--> statement-breakpoint
 ALTER TABLE "job_runs" DROP COLUMN "episodes_updated";--> statement-breakpoint

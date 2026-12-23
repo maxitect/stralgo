@@ -18,6 +18,8 @@ ENV NODE_ENV=production PORT=8080
 COPY package.json docker-entrypoint.sh ./
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+# tsc copies no SQL: the runtime migrator reads these
+COPY src/db/migrations ./dist/db/migrations
 USER node
 EXPOSE 8080
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

@@ -1,0 +1,38 @@
+#!/bin/sh
+# Updates the instance: pull, build, migrate, restart, check /health.
+# Where Docker needs root, keep git as yourself: DOCKER='sudo docker' ./deploy/update.sh
+set -eu
+
+cd "$(dirname "$0")/.."
+
+compose() {
+  if [ -f deploy/local/compose.override.yaml ]; then
+    ${DOCKER:-docker} compose -f deploy/compose.yaml -f deploy/local/compose.override.yaml "$@"
+  else
+    ${DOCKER:-docker} compose -f deploy/compose.yaml "$@"
+  fi
+}
+
+# Run inside `app`, so that it works with no published port. The timeout is above the 10 seconds
+# after which /health answers 500 for a silent database
+check='fetch("http://127.0.0.1:8080/health", { signal: AbortSignal.timeout(15000) })
+  .then(async (r) => process.exit(r.status === 200 && (await r.json()).status === "ok" ? 0 : 1))
+  .catch(() => process.exit(1))'
+
+git pull --ff-only
+compose build
+compose run --rm app job migrate
+# `app` alone first: a plain `up` waits for it to be healthy, which would outlast the 60 seconds below
+compose up -d app
+
+deadline=$(($(date +%s) + 60))
+until compose exec -T app node -e "$check"; do
+  if [ "$(date +%s)" -ge "$deadline" ]; then
+    echo 'update: /health is not ok after 60 seconds' >&2
+    compose logs --tail 20 app >&2
+    exit 1
+  fi
+  sleep 2
+done
+compose up -d
+echo 'update: /health is ok'

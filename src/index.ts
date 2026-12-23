@@ -2,11 +2,12 @@ import { serve } from '@hono/node-server';
 import { createApp } from './addon/app.js';
 import { loadConfig } from './config.js';
 import { closeDb } from './db/index.js';
+import { migrateDb } from './db/migrate.js';
 import { ensureViewers } from './db/viewers.js';
 import { loadEnv } from './env.js';
 import { errorMessage } from './error-message.js';
 import { jobs } from './jobs/registry.js';
-import { schedule } from './schedule.js';
+import { startScheduler } from './schedule.js';
 
 const usage = 'Usage: serve | job <name> | schedule';
 
@@ -18,7 +19,10 @@ function onStop(stop: () => void): void {
 async function main([mode, jobName]: string[]): Promise<void> {
   const env = loadEnv();
   const config = loadConfig();
-  await ensureViewers(config);
+  // `serve` migrates, so that the stack needs no other first step (SPEC §10.6)
+  if (mode === 'serve') await migrateDb();
+  // Not before `job migrate`: the table may not exist yet
+  if (!(mode === 'job' && jobName === 'migrate')) await ensureViewers(config);
 
   switch (mode) {
     case 'serve': {
@@ -35,11 +39,11 @@ async function main([mode, jobName]: string[]): Promise<void> {
       return;
     }
     case 'schedule': {
-      console.log(`Scheduler: timezone ${config.timezone}, ${schedule.length} entries`);
-      const keepAlive = setInterval(() => {}, 60_000);
+      const { stop } = await startScheduler(config, jobs);
+      // A job cut off here leaves its `job_runs` row `running`, and the next start runs its chain again
       onStop(() => {
-        clearInterval(keepAlive);
-        void closeDb();
+        stop();
+        process.exit(0);
       });
       return;
     }
@@ -50,6 +54,6 @@ async function main([mode, jobName]: string[]): Promise<void> {
 
 main(process.argv.slice(2)).catch((error: unknown) => {
   console.error(errorMessage(error));
-  process.exitCode = 1;
-  void closeDb();
+  // The scheduler's timers would keep a failed process alive, and Docker would not restart it
+  void closeDb().finally(() => process.exit(1));
 });

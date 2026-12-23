@@ -12,6 +12,7 @@ const isIanaZone = (zone: string): boolean => {
 };
 
 const name = z.string().min(1);
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'must be a time as HH:MM' });
 const region = z.string().regex(/^[A-Z]{2}$/, { error: 'must be a two-letter country code' });
 
 const viewer = z.strictObject({
@@ -51,7 +52,7 @@ export const configSchema = z
       })
       .prefault({}),
     curator: z.strictObject({ enabled: z.boolean().default(false) }).prefault({}),
-    schedule: z.record(name, name).default({}),
+    schedule: z.record(name, time).default({}),
   })
   .transform((config) => ({ ...config, releaseRegions: config.releaseRegions ?? [config.region] }));
 

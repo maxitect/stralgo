@@ -160,3 +160,100 @@ describe('exploration of a diversified row (SPEC §6.7)', () => {
     }
   });
 });
+
+// What assembleRows joins: the cooling titles to Because You Watched, and the clusters and draws to each placing
+describe('the joins of assembleRows', () => {
+  it('keeps a cooling title out of Because You Watched', () => {
+    const anchor = id(9000);
+    const finished = new Date(Date.UTC(2025, 11, 31));
+    const given = (impressions: RowsInput['impressions']): RowsInput => ({
+      ...input(['alex'], impressions),
+      titles: [
+        {
+          titleId: anchor,
+          item: {
+            titleId: anchor,
+            stremioType: 'movie',
+            removed: false,
+            ctime: finished,
+            mtime: finished,
+            lastWatched: finished,
+            timeWatched: 1000,
+            timeOffset: 0,
+            duration: 1000,
+            overallTimeWatched: 0,
+            timesWatched: 1,
+            flaggedWatched: 1,
+            videoId: null,
+            watched: null,
+          },
+          snapshots: [],
+          episodes: [],
+          seen: [],
+          vector: [1, 0],
+        },
+      ],
+      library: new Map([[anchor, 'watched']]),
+      // The higher a title ranks, the closer it is to the anchor
+      vectors: new Map([
+        [anchor, [1, 0]],
+        ...Array.from({ length: POOL }, (_, i) => [id(i + 1), [1, i / POOL]] as const),
+      ]),
+    });
+    const impressions: { titleId: string; shownOn: string }[] = [];
+    const cooled = new Set<string>();
+    // As long as the anchor stays in its window
+    for (let n = 0; n < params.because_window_days - 1; n++) {
+      const rows = assembleRows(given([...impressions]), at(n));
+      const because = rows.at(-1)!;
+      expect(because.rowId).toBe('because');
+      expect(because.items).not.toHaveLength(0);
+      for (const titleId of new Set(impressions.map((one) => one.titleId))) {
+        const shown = impressions.filter((one) => one.titleId === titleId).map((one) => one.shownOn);
+        if (rotationState([...new Set(shown)], at(n)).coolingUntil !== undefined) cooled.add(titleId);
+      }
+      const cooling = because.items.filter(({ titleId }) => {
+        const shown = impressions.filter((one) => one.titleId === titleId).map((one) => one.shownOn);
+        return rotationState([...new Set(shown)], at(n)).coolingUntil !== undefined;
+      });
+      expect(cooling).toEqual([]);
+      for (const row of rows) for (const { titleId } of top(row)) impressions.push({ titleId, shownOn: day(n) });
+    }
+    expect(cooled.size).toBeGreaterThan(0);
+  });
+
+  it('holds the cluster cap and keeps both draws of a row', () => {
+    const axis = (n: number) => Array.from({ length: 4 }, (_, i) => (i === n ? 1 : 0));
+    const clusters = Array.from({ length: 4 }, (_, n) => ({ centroid: axis(n) }));
+    // The first cluster takes most of the best titles, so that the top of the row sits at the cap
+    const vectors = new Map(Array.from({ length: POOL }, (_, i) => [id(i + 1), axis(i % 3 ? 0 : (i / 3) % 4)]));
+    const base = input(['alex']);
+    const given = {
+      ...base,
+      vectors,
+      viewers: base.viewers.map((viewer) => ({ ...viewer, clusters: { movie: clusters, series: [] } })),
+    };
+    const ranking = [...vectors.keys()].map((titleId) => ({ titleId }));
+    /** How many of the date's places are in the top of the hard caps: the date and the row id alone choose them. */
+    const capped = (n: number) => {
+      const places: number[] = [];
+      explore(ranking.slice(0, params.row_size), ranking, at(n), 'for-alex-movie', (row, _, position) => {
+        places.push(position);
+        return [...row];
+      });
+      return places.filter((place) => place < params.cap_top_n).length;
+    };
+    for (let n = 0; n < 200; n++) {
+      const ids = assembleRows(given, at(n))[0]!.items.map((item) => item.titleId);
+      const ranks = ids.slice(0, params.explore_top_n).map((titleId) => Number(titleId.slice(2)));
+      const draws = (found: number[]) => found.filter((rank) => rank >= params.explore_rank_min);
+      expect(draws(ranks)).toHaveLength(params.explore_slots);
+      // A draw put in the top stays there: the second does not take its place
+      expect(draws(ranks.slice(0, params.cap_top_n))).toHaveLength(capped(n));
+      const sizes = clusters.map(
+        (_, cluster) => ids.slice(0, params.cap_top_n).filter((titleId) => vectors.get(titleId)![cluster] === 1).length,
+      );
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(params.cluster_cap);
+    }
+  });
+});

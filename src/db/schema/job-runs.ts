@@ -34,6 +34,10 @@ export const jobRunCounter = pgEnum('job_run_counter', [
   'episodes_updated',
   'ratings_inserted',
   'ratings_updated',
+  'titles_embedded',
+  'titles_reembedded',
+  'titles_unchanged',
+  'titles_failed',
 ]);
 
 // Counts that only some jobs have. Those every job has are columns of `job_runs`

@@ -233,7 +233,8 @@ Country: … · Network: …
 - In the template, `{type}` is `movie` or `series`, the cast is the top five, countries are their codes, films are "Directed by" and series "Created by". The cast is in billing order and every other list is sorted by name, so that the text changes only when the data does. A missing field drops its label, and an empty line is left out.
 - Vectors live in pgvector with an HNSW cosine index.
 - The model id is stored with each vector. Changing model means re-embedding everything; vectors from different models are never compared.
-- A title is re-embedded only when its document text changes.
+- A title is re-embedded only when its document text changes. A SHA-256 of the text is stored with the vector.
+- `embed` sends 100 documents to a request and stores each batch as it arrives, so an interrupted run resumes without paying for them again. One run at a time: a second one started meanwhile sends nothing. A batch that fails is logged, counted and left for a later run, and the job still succeeds. The job fails, keeping what it stored, in three cases: the provider rejects the key (at once), `OUTAGE_FAILED_BATCHES = 3` batches fail in a row (at once), or more than one title fails and they are over `MAX_FAILED_SHARE = 0.1` of those sent (at the end).
 
 ---
 
@@ -580,19 +581,19 @@ Two columns look like copies and are not:
 | `enrich` | TMDB details for titles missing them; episode data for library series | After `sync` |
 | `ratings` | IMDb dataset download and upsert of new and changed rows | Daily 05:45 |
 | `expand` | Catalogue growth from section 4.2 | `tmdb_related` daily after `enrich`, the rest Sunday 06:00 |
-| `embed` | Vectors for new or changed titles | After `enrich` and `expand` |
+| `embed` | Vectors for new or changed titles | After `enrich` and `expand`, last in the daily and the Sunday chain |
 | `attribute` | Audience for new library titles | After `embed` |
 | `rebuild` | A new recommendation run | Daily 06:15, and after a curator ingest |
 | `curator` | Section 7.2. Scheduled here when `curator.runtime` is `api`; with `host` the scheduler leaves it out and the host starts the chain | Sunday 06:30 |
 | `backup` | `pg_dump` to the mounted backup directory, keeping 8 | Sunday 07:00 |
 
-Each job writes a `job_runs` row with its start, end, outcome and the rows it read, wrote and skipped. A count only one job has goes in `job_run_counts`: `enrich` counts the episodes added and updated, `ratings` the ratings inserted and updated (its skipped rows are the unchanged ones). A job that fails leaves the previous data in place.
+Each job writes a `job_runs` row with its start, end, outcome and the rows it read, wrote and skipped. A count only one job has goes in `job_run_counts`: `enrich` counts the episodes added and updated, `ratings` the ratings inserted and updated (its skipped rows are the unchanged ones), and `embed` the titles embedded, re-embedded, unchanged and failed. A job that fails leaves the previous data in place.
 
 `ratings` downloads the file to a temporary one first, so the download's timeout does not count the database's time, then loads and merges it in one transaction. It is a chain of its own, so a bad download stops no other job. A row that left IMDb's file keeps its last rating.
 
 `backup` leaves out the rows of `title_embeddings` and keeps its definition: vectors can be recreated from the catalogue for about $1, and they would make up more than 90% of the dump. After a restore, `embed` runs once, then `rebuild`.
 
-`expand` takes the sources to run as arguments, and `tmdb_related` when given none. Its `job_runs` name includes the sources, such as `expand tmdb_related`, so the daily and the weekly run are counted apart; the counts per source are in its log. `curator` is a chain of two jobs, `curator-brief` and `curator-ingest`, around the agent run. Two unscheduled jobs also exist: `migrate`, run on each deploy, and `dossier-draft`, run once. The `schedule` mode runs this table inside a container, so an instance needs no host cron or timers. A job that fails stops the jobs chained after it. Jobs that run after one another form a chain, and one chain runs at a time. On start-up the scheduler runs any chain whose last scheduled time was missed: one in which not every job has succeeded since then and none has failed, so a chain cut off by a restart runs again and a failed one waits for its next time. The times above are defaults; configuration can override them. `migrate` also runs when `serve` starts, and writes no `job_runs` row, because the table may not exist yet. The ticket that adds a scheduled job adds it to the schedule.
+`expand` takes the sources to run as arguments, and `tmdb_related` when given none. Its `job_runs` name includes the sources, such as `expand tmdb_related`, so the daily and the weekly run are counted apart; the counts per source are in its log. `curator` is a chain of two jobs, `curator-brief` and `curator-ingest`, around the agent run. Two unscheduled jobs also exist: `migrate`, run on each deploy, and `dossier-draft`, run once. The `schedule` mode runs this table inside a container, so an instance needs no host cron or timers. A job that fails stops the jobs chained after it. Jobs that run after one another form a chain, and one chain runs at a time. On start-up the scheduler runs any chain whose last scheduled time was missed: one in which not every job has succeeded since then, unless one has failed after those before it ran, so a chain cut off by a restart runs again and a failed one waits for its next time. The times above are defaults; configuration can override them. `migrate` also runs when `serve` starts, and writes no `job_runs` row, because the table may not exist yet. The ticket that adds a scheduled job adds it to the schedule.
 
 ### 10.5 Secrets and private data
 
@@ -667,6 +668,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 
 - IMDb's datasets are licensed for personal, non-commercial use. An instance downloads them itself; the project never redistributes them. This rules out running stralgo as a paid or hosted service.
 - TMDB requires attribution: the README and the admin footer carry the TMDB notice, and state that the project is not endorsed by TMDB.
+- The embedding documents of section 4.6 hold public catalogue metadata only: nothing about the history or the viewers. On a billed account Google does not use them for training and logs them for a limited period; free quota may be used and reviewed, except for users in the EEA, the UK and Switzerland (https://aistudio.google.com/docs/terms).
 - The project is not affiliated with Stremio.
 - The project's own licence is decision D14.
 

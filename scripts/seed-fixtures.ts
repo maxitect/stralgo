@@ -1,9 +1,20 @@
 // Loads the synthetic Stremio library into `titles` and `library_snapshots`, with synthetic related titles for
-// `rebuild` to rank and episodes for its series. Running it again changes nothing.
+// `rebuild` to rank and episodes for its series, and gives every title a synthetic vector. Running it again changes nothing.
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { closeDb, getDb } from '../src/db/index.js';
-import { libraryItems, librarySnapshots, seriesEpisodes, titleRelated, titles, titleSources, titleType } from '../src/db/schema/index.js';
+import {
+  currentModel,
+  embeddingModels,
+  libraryItems,
+  librarySnapshots,
+  seriesEpisodes,
+  titleEmbeddings,
+  titleRelated,
+  titles,
+  titleSources,
+  titleType,
+} from '../src/db/schema/index.js';
 import { isWatched } from '../src/engine/naive.js';
 import { toEpisodeRows } from '../src/jobs/episode-rows.js';
 import { isImdbId, toLibraryRow } from '../src/jobs/library-row.js';
@@ -36,6 +47,23 @@ const links = related.flatMap(({ imdbId }, index) =>
   })),
 );
 
+// Four groups, in turn down the list: the vectors of a group are close, and two groups are near orthogonal
+const GROUPS = 4;
+const vector = (index: number) => {
+  const values = Array.from({ length: currentModel.dimension }, (_, i) =>
+    i % GROUPS === index % GROUPS ? 1 + 0.5 * Math.sin((index + 1) * (i + 1)) : 0,
+  );
+  const length = Math.hypot(...values);
+  return values.map((value) => value / length);
+};
+const embeddings = [...items.map((item) => item._id), ...related.map((title) => title.imdbId)].map((titleId, index) => ({
+  titleId,
+  modelId: currentModel.id,
+  embedding: vector(index),
+  // No document hashes to this, so a real `embed` run replaces the vector
+  documentHash: 'synthetic',
+}));
+
 await getDb().transaction(async (tx) => {
   await tx
     .insert(titles)
@@ -52,6 +80,8 @@ await getDb().transaction(async (tx) => {
     .onConflictDoNothing();
   await tx.insert(titleRelated).values(links).onConflictDoNothing();
   await tx.insert(seriesEpisodes).values(episodes).onConflictDoNothing();
+  await tx.insert(embeddingModels).values(currentModel).onConflictDoNothing();
+  await tx.insert(titleEmbeddings).values(embeddings).onConflictDoNothing();
 });
 await closeDb();
-console.log(`Seeded ${items.length} library items, ${related.length} related titles and ${episodes.length} episodes`);
+console.log(`Seeded ${items.length} library items, ${related.length} related titles, ${episodes.length} episodes and ${embeddings.length} vectors`);

@@ -38,13 +38,19 @@ export async function withJobRun(name: string, fn: () => Promise<Partial<JobCoun
 }
 
 /**
- * Whether a chain of jobs needs no run for the time `since`: every job has succeeded from then on, or one has failed.
- * A row left `running` by a killed process does not count.
+ * Whether a chain of jobs needs no run for the time `since`: every job has succeeded from then on, or one has failed
+ * after those before it ran. A failure alone says nothing, because another chain may hold the same job. A row left
+ * `running` by a killed process does not count.
  */
 export async function chainRanSince(jobNames: readonly string[], since: Date): Promise<boolean> {
   const runs = await getDb()
     .select({ jobName: jobRuns.jobName, outcome: jobRuns.outcome })
     .from(jobRuns)
     .where(and(inArray(jobRuns.jobName, [...jobNames]), gte(jobRuns.startedAt, since), ne(jobRuns.outcome, 'running')));
-  return runs.some((run) => run.outcome === 'failed') || jobNames.every((name) => runs.some((run) => run.jobName === name));
+  for (const name of jobNames) {
+    const outcomes = runs.filter((run) => run.jobName === name).map((run) => run.outcome);
+    if (!outcomes.length) return false;
+    if (outcomes.includes('failed')) return true;
+  }
+  return true;
 }

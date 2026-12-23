@@ -71,6 +71,7 @@ Run the block once, before the first start: the database keeps the password it w
 |---|---|
 | `STREMIO_AUTH_KEY` | Uncomment, and paste the auth key ([from a session of its own](#getting-a-stremio-auth-key)) |
 | `TMDB_API_KEY` | Uncomment, and paste the TMDB key |
+| `GEMINI_API_KEY` | Uncomment, and paste a Gemini API key from a billed account ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)) |
 
 `DATABASE_URL`, `PORT`, `CONFIG_PATH` and `POSTGRES_PORT` are for development: the compose file sets what the containers need.
 
@@ -194,10 +195,10 @@ Times are in the `timezone` of `config.json`.
 
 | Time | Jobs |
 |---|---|
-| Daily 05:30 | `sync`, then `enrich`, then `expand tmdb_related` |
+| Daily 05:30 | `sync`, then `enrich`, then `expand tmdb_related`, then `embed` |
 | Daily 05:45 | `ratings` |
 | Daily 06:15 | `rebuild` |
-| Sunday 06:00 | `expand tmdb_discover tmdb_trending people` |
+| Sunday 06:00 | `expand tmdb_discover tmdb_trending people`, then `embed` |
 | Sunday 07:00 | `backup` |
 
 A failed job stops the jobs after it and is logged; the scheduler carries on. When the scheduler starts, it runs whatever was missed while it was stopped. A failed job is not repeated until its next time.

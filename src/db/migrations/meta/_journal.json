@@ -78,6 +78,13 @@
       "when": 1798061078933,
       "tag": "0010_friendly_cardiac",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798061691037,
+      "tag": "0011_volatile_kate_bishop",
+      "breakpoints": true
     }
   ]
 }

@@ -37,8 +37,9 @@ function addonRoutes(config: z.infer<typeof configSchema>) {
       const { type, file } = c.req.param();
       const rowId = file.slice(0, -'.json'.length);
       const served = await metas(type, rowId, 0);
-      // Not awaited: the catalog must not wait for the one write on a request path
-      void recordImpressions(rowId, served.map((meta) => meta.id), config.timezone);
+      // Not awaited: the catalog must not wait for the one write on a request path.
+      // A request that has timed out is finalised already, and served nothing
+      if (!c.finalized) void recordImpressions(rowId, served.map((meta) => meta.id), config.timezone);
       return c.json({ metas: served });
     })
     .get('/catalog/:type/:id/:extra{skip=\\d+\\.json}', stremioHeaders, async (c) => {

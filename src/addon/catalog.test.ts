@@ -1,6 +1,7 @@
 import { asc } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema } from '../config.js';
+import { getWriteDb } from '../db/index.js';
 import { impressions, recommendationItems, recommendationRuns, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { params } from '../engine/params.js';
@@ -53,10 +54,16 @@ const logged = () =>
     .from(impressions)
     .orderBy(asc(impressions.shownOn), asc(impressions.position));
 
+const writesDone = () =>
+  vi.waitFor(() => {
+    const { totalCount, idleCount, waitingCount } = getWriteDb().$client;
+    expect(totalCount - idleCount + waitingCount).toBe(0);
+  });
+
 /** Requests, then waits for the write that the response does not wait for. */
 async function get(path: string, from = app) {
   const response = await from.request(path);
-  await vi.waitFor(() => expect(db.$client.totalCount - db.$client.idleCount + db.$client.waitingCount).toBe(0));
+  await writesDone();
   return response;
 }
 
@@ -126,7 +133,7 @@ describe('impressions', () => {
   ])('serves the catalog when the insert %s', async (_, failure) => {
     await seedRun();
     vi.stubEnv('ADDON_TOKEN', token);
-    vi.spyOn(db, 'insert').mockImplementation(failure as never);
+    vi.spyOn(getWriteDb(), 'insert').mockImplementation(failure as never);
     const response = await app.request(`${row}.json`);
     expect(response.status).toBe(200);
     expect(((await response.json()) as { metas: unknown[] }).metas).toHaveLength(size);
@@ -135,7 +142,50 @@ describe('impressions', () => {
 
   it('does not hold the response for a write that never ends', async () => {
     await seedRun();
-    vi.spyOn(db, 'insert').mockImplementation(writing(() => new Promise(() => {})) as never);
+    vi.spyOn(getWriteDb(), 'insert').mockImplementation(writing(() => new Promise(() => {})) as never);
     expect((await app.request(`${row}.json`)).status).toBe(200);
+  });
+
+  it('keeps serving while the table is locked, however many writes back up', { timeout: 30_000 }, async () => {
+    await seedRun();
+    const holder = await db.$client.connect();
+    try {
+      await holder.query('begin');
+      await holder.query('lock table impressions in access exclusive mode');
+      // More requests than the pool that serves the reads has connections
+      for (let request = 0; request < 12; request++) {
+        expect((await app.request(`${row}.json`)).status).toBe(200);
+      }
+      expect((await app.request('/health')).status).toBe(200);
+      await vi.waitFor(
+        () => expect(errorLog).toHaveBeenCalledWith(expect.stringContaining('statement timeout')),
+        { timeout: 8_000 },
+      );
+    } finally {
+      await holder.query('rollback');
+      holder.release();
+    }
+    await writesDone();
+  });
+
+  it('logs nothing for a request that timed out', async () => {
+    await seedRun();
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => (answer = resolve));
+    const query = db.$client.query.bind(db.$client) as (...args: unknown[]) => Promise<unknown>;
+    const spy = vi.spyOn(db.$client, 'query').mockImplementation((...args: unknown[]) => slow.then(() => query(...args)));
+    const write = vi.spyOn(getWriteDb(), 'insert');
+    const reads = vi.spyOn(db, 'select');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const pending = app.request(`${row}.json`);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await pending).status).toBe(500);
+    vi.useRealTimers();
+    // The handler runs on after the response: let it read the row and finish
+    answer();
+    await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(3));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(write).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 });

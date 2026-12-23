@@ -224,6 +224,8 @@ A film between 50% and 80% and stale is `unfinished` with value 0.
 
 A series whose `lastWatched` is more than a year old and whose `kind` is `completed` or `committed` and that has since been played again counts as `rewatched`.
 
+**Seen before.** Stremio knows only what was played in Stremio, so a partial rewatch of an old favourite looks like a drop. A viewer's mark that they saw a title elsewhere (section 8.3) gives it the kind `seen_elsewhere` with value `seen_elsewhere_engagement = 0.9` for that viewer, dated from the mark. It replaces any lower library value, negative ones included; a higher one stands.
+
 ### 5.2 Recency weight
 
 Each positive engagement is weighted by `0.5 ^ (age_days / positive_half_life_days)` with `positive_half_life_days = 540`. Negative engagements do not decay for the first year, then use the same half-life. Taste drifts; a dislike is more stable than a liking.
@@ -399,7 +401,7 @@ GET /health                      no token; returns status and last job times onl
 
 Server-rendered HTML, usable on a phone, behind the same token.
 
-- **Label**: the bootstrap labelling pass and the one-tap attribution queue (4.5). One button per viewer and one for everyone; with three or more viewers, a checkbox form covers the other combinations.
+- **Label**: the bootstrap labelling pass and the one-tap attribution queue (4.5). A "Seen before" checkbox on each title in the labelling pass records a watch outside Stremio, as _Seen elsewhere_ does below. Labelled titles stay listed with their audience and engagement kind, so the household can review and correct them. One button per viewer and one for everyone; with three or more viewers, a checkbox form covers the other combinations.
 - **Rows**: today's rows with each title's score breakdown and reason, for debugging.
 - **Dismiss**: three actions on a title. The token identifies nobody, so the viewer is chosen on the page.
   - _Not for {viewer}_, one per viewer: the title leaves every row that serves that viewer, and becomes an anti-exemplar in that viewer's profile.

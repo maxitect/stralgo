@@ -150,6 +150,13 @@ describe('applyCaps', () => {
     expect(inCluster(capped, 0)).toBe(params.cluster_cap + 1);
   });
 
+  it('lets scarce films take the places of the cluster they share', () => {
+    const row = [...titles(5, 0, 'series'), ...titles(5, 1, 'series'), ...titles(5, 2, 'series'), ...titles(3, 0)];
+    const capped = applyCaps(row, clusters);
+    expect(ofType(capped, 'movie')).toBe(params.type_floor);
+    expect(inCluster(capped, 0)).toBe(params.cluster_cap + 1);
+  });
+
   it('takes every series when there are fewer than the floor', () => {
     const row = [...titles(12, 0), ...titles(2, 1, 'series')];
     const capped = applyCaps(row, clusters);
@@ -233,9 +240,15 @@ describe('placeDraw', () => {
     expect(place(row, draw, 0, new Set([last.titleId]))[params.cap_top_n]).not.toBe(last);
   });
 
+  it('puts a draw just below the top when its cluster is at the cap with no title to spare', () => {
+    const mixed = applyCaps([...titles(3, 1, 'series'), ...titles(4, 0), ...titles(3, 2), ...titles(3, 0, 'movie', 4)], clusters);
+    const draw = titles(1, 1, 'movie', 99)[0]!;
+    expect(place(mixed, draw, 0)).toEqual(mixed.toSpliced(params.cap_top_n, 0, draw));
+  });
+
   it('keeps the type floor of a mixed row', () => {
     const mixed = applyCaps([...titles(12, 0), ...titles(3, 1, 'series'), ...titles(5, 2)], clusters);
-    const film = titles(1, 1, 'movie', 99)[0]!;
+    const film = titles(1, 2, 'movie', 99)[0]!;
     const series = titles(1, 0, 'series', 99)[0]!;
     for (const draw of [film, series]) {
       const placed = place(mixed, draw, 0);

@@ -8,9 +8,6 @@ type Type = (typeof titles.$inferSelect)['type'];
 type Capped = { titleId: string; type: Type; vector?: Vector };
 type Cluster = { centroid: readonly number[] };
 
-// The order in which a mixed row meets the type floor, the same however many titles of each it holds
-const FLOOR_ORDER: readonly Type[] = ['series', 'movie'];
-
 const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, value, i) => sum + value * b[i]!, 0);
 
 /**
@@ -75,8 +72,9 @@ export function applyCaps<T extends Capped>(row: readonly T[], clusters: readonl
     }
   };
 
-  const types = FLOOR_ORDER.filter((type) => row.some((item) => item.type === type));
-  // The type floor is met first, so that it takes its clusters' places
+  const ofType = (type: Type) => row.filter((item) => item.type === type).length;
+  const types = [...new Set(row.map((item) => item.type))].sort((a, b) => ofType(a) - ofType(b));
+  // The type floor is met first, the scarcer type before the other, so that it takes its clusters' places
   if (types.length > 1) {
     for (const type of types) {
       const held = () => [...head].filter((item) => item.type === type).length;
@@ -93,7 +91,7 @@ export function applyCaps<T extends Capped>(row: readonly T[], clusters: readonl
  * `row` with an explored `draw` put at index `place` (SPEC §6.7). Below the top `cap_top_n` it is inserted there.
  * Within it, it takes the place of the last title of its own cluster if that is at the cap, or else of the fullest
  * cluster, and the title it replaces goes just below the top. No title in `keep` is replaced, and a mixed row keeps
- * its type floor.
+ * its type floor. With no title to replace, the draw itself goes just below the top.
  */
 export function placeDraw<T extends { titleId: string }>(
   row: readonly T[],
@@ -120,9 +118,11 @@ export function placeDraw<T extends { titleId: string }>(
     const floored = mixed && type !== typeOf(draw);
     return !keep.has(item.titleId) && (!floored || head.filter((e) => typeOf(e.item) === type).length > params.type_floor);
   });
-  const ofOwn = size(own) >= params.cluster_cap ? spare.filter((entry) => entry.cluster === own) : [];
   const fullest = Math.max(...spare.map((entry) => size(entry.cluster)));
-  const victim = (ofOwn.length ? ofOwn : spare.filter((entry) => size(entry.cluster) === fullest)).at(-1);
+  // At the cap only a title of its own cluster makes room for it
+  const victim = spare
+    .filter((entry) => (size(own) >= params.cluster_cap ? entry.cluster === own : size(entry.cluster) === fullest))
+    .at(-1);
   if (!victim) {
     placed.splice(params.cap_top_n, 0, draw);
     return placed;

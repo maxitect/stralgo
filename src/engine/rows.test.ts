@@ -1,0 +1,196 @@
+import { describe, expect, it } from 'vitest';
+import { type Candidate, eligible } from './eligibility.js';
+import { params } from './params.js';
+import { assembleRows, type Row, type RowsInput, type RowViewer } from './rows.js';
+
+const today = new Date('2026-06-15T12:00:00Z');
+const id = (n: number) => `tt${String(n).padStart(7, '0')}`;
+
+/** A repeatable stream of numbers in [0, 1). */
+function random(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state * 48_271) % 2_147_483_647;
+    return state / 2_147_483_647;
+  };
+}
+
+const title = (n: number, over: Partial<Candidate> = {}): Candidate => ({
+  imdbId: id(n),
+  type: 'movie',
+  releaseDate: '2015-01-01',
+  homeReleaseDate: null,
+  rating: { averageRating: 8, voteCount: 50_000 },
+  ...over,
+});
+
+const viewer = (n: number, slug: string, tastes: Record<string, number> = {}): RowViewer => ({
+  id: n,
+  slug,
+  taste: new Map(Object.entries(tastes).map(([titleId, taste]) => [titleId, { taste, exemplars: [] }])),
+});
+
+const input = (over: Partial<RowsInput>): RowsInput => ({
+  viewers: [viewer(1, 'alex'), viewer(2, 'sam')],
+  candidates: [],
+  library: new Map(),
+  dismissals: [],
+  seenElsewhere: [],
+  curatorPicks: new Set(),
+  poolMeans: { movie: 6.3, series: 7 },
+  ...over,
+});
+
+const ids = (rows: Row[], rowId: string) => rows.find((row) => row.rowId === rowId)!.items.map((item) => item.titleId);
+
+const PAIR = ['movie', 'series'];
+const rowIds = (...keys: string[]) => keys.flatMap((key) => PAIR.map((type) => `for-${key}-${type}`));
+
+/** A pool with more of each type than the rows hold, and random states on some of its titles. */
+function generated(seed: number, slugs: string[]): RowsInput {
+  const next = random(seed);
+  const pick = <T>(values: readonly T[]) => values[Math.floor(next() * values.length)]!;
+  const candidates = Array.from({ length: 600 }, (_, index) =>
+    title(index + 1, {
+      type: next() < 0.5 ? 'movie' : 'series',
+      releaseDate: pick(['2015-01-01', '2026-05-01', '2027-01-01', null]),
+      rating: pick([undefined, { averageRating: 3, voteCount: 50_000 }, { averageRating: 8, voteCount: 50_000 }]),
+    }),
+  ).map((candidate, index) =>
+    // Enough that pass to fill the rows
+    index % 3 ? candidate : { ...candidate, releaseDate: '2015-01-01', rating: { averageRating: 8, voteCount: 50_000 } },
+  );
+  const some = (share: number) => candidates.filter(() => next() < share).map((candidate) => candidate.imdbId);
+  const household = slugs.map((slug, index) =>
+    viewer(index + 1, slug, Object.fromEntries(candidates.map(({ imdbId }) => [imdbId, next()]))),
+  );
+  return input({
+    viewers: household,
+    candidates,
+    library: new Map(some(0.2).map((titleId) => [titleId, pick(['watchlist', 'watched', 'abandoned'] as const)])),
+    dismissals: some(0.2).map((titleId) => ({ titleId, viewerId: pick([null, ...household.map((v) => v.id)]) })),
+    seenElsewhere: some(0.05).map((titleId) => ({ titleId })),
+  });
+}
+
+/** The viewers each row serves, by its id. */
+const serves = ({ viewers }: RowsInput, rowId: string) =>
+  viewers.filter((v) => rowId.startsWith('for-us-') || rowId.startsWith(`for-${v.slug}-`)).map((v) => v.id);
+
+function expectWellFormed(rows: Row[]) {
+  const placed = rows.flatMap((row) => row.items.map((item) => item.titleId));
+  expect(new Set(placed).size).toBe(placed.length);
+  for (const { items } of rows) {
+    expect(items.length).toBeLessThanOrEqual(params.row_size);
+    const totals = items.map((item) => item.total);
+    expect(totals).toEqual(totals.toSorted((a, b) => b - a));
+  }
+}
+
+function expectEligible(given: RowsInput, rows: Row[]) {
+  const candidates = new Map(given.candidates.map((candidate) => [candidate.imdbId, candidate]));
+  for (const { rowId, items } of rows) {
+    const viewerIds = serves(given, rowId);
+    for (const { titleId } of items) {
+      expect(eligible(candidates.get(titleId)!, { ...given, viewerIds }, today)).toEqual({ eligible: true });
+      const dismissed = given.dismissals.filter((mark) => mark.titleId === titleId).map((mark) => mark.viewerId);
+      for (const viewerId of viewerIds) expect(dismissed).not.toContain(viewerId);
+    }
+  }
+}
+
+describe.each([[['alex']], [['alex', 'sam']], [['alex', 'sam', 'kim']]])('the rows of %j', (slugs) => {
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+  const keys = slugs.length > 1 ? ['us', ...slugs] : slugs;
+
+  it.each(seeds)('are disjoint, bounded, in score order and in board order (seed %i)', (seed) => {
+    const given = generated(seed, slugs);
+    const rows = assembleRows(given, today);
+    expect(rows.map((row) => row.rowId)).toEqual(rowIds(...keys));
+    expect(rows[0]!.items).toHaveLength(params.row_size);
+    expectWellFormed(rows);
+    for (const { rowId, items } of rows) {
+      const type = rowId.endsWith('-movie') ? 'movie' : 'series';
+      const types = items.map((item) => given.candidates.find((c) => c.imdbId === item.titleId)!.type);
+      expect(types.every((found) => found === type)).toBe(true);
+    }
+    expect(assembleRows({ ...given, candidates: given.candidates.toReversed() }, today)).toEqual(rows);
+  });
+
+  it.each(seeds)('place no ineligible title (seed %i)', (seed) => {
+    const given = generated(seed, slugs);
+    expectEligible(given, assembleRows(given, today));
+  });
+});
+
+describe('assembleRows', () => {
+  it('places the best title of both in the shared row alone', () => {
+    const rows = assembleRows(
+      input({
+        candidates: [title(1), title(2), title(3), title(4, { type: 'series' })],
+        viewers: [
+          viewer(1, 'alex', { [id(1)]: 1, [id(2)]: 0.5, [id(4)]: 1 }),
+          viewer(2, 'sam', { [id(1)]: 1, [id(3)]: 0.5, [id(4)]: 1 }),
+        ],
+      }),
+      today,
+    );
+    expect(ids(rows, 'for-us-movie')[0]).toBe(id(1));
+    expect(ids(rows, 'for-us-series')).toEqual([id(4)]);
+    expect(rows.flatMap((row) => row.items).filter((item) => item.titleId === id(1))).toHaveLength(1);
+  });
+
+  it('gives a lone viewer two rows of their own and no shared one', () => {
+    const rows = assembleRows(
+      input({
+        viewers: [viewer(1, 'alex', { [id(1)]: 0.2, [id(2)]: 0.9, [id(3)]: 0.4 })],
+        candidates: [title(1), title(2), title(3, { type: 'series' })],
+      }),
+      today,
+    );
+    expect(rows.map((row) => row.rowId)).toEqual(['for-alex-movie', 'for-alex-series']);
+    expect(ids(rows, 'for-alex-movie')).toEqual([id(2), id(1)]);
+    expect(ids(rows, 'for-alex-series')).toEqual([id(3)]);
+  });
+
+  it('breaks a tie by IMDb id', () => {
+    const rows = assembleRows(input({ candidates: [title(3), title(1), title(2)] }), today);
+    expect(ids(rows, 'for-us-movie')).toEqual([id(1), id(2), id(3)]);
+  });
+
+  it('keeps a watchlist title past the cap out of the rest of its row', () => {
+    const watchlist = [1, 2, 3, 4, 5];
+    const tastes = Object.fromEntries(watchlist.map((n) => [id(n), 1]));
+    const rows = assembleRows(
+      input({
+        viewers: [viewer(1, 'alex', tastes), viewer(2, 'sam', tastes)],
+        candidates: [...watchlist, 6, 7, 8].map((n) => title(n)),
+        library: new Map(watchlist.map((n) => [id(n), 'watchlist' as const])),
+      }),
+      today,
+    );
+    expect(ids(rows, 'for-us-movie')).toEqual([1, 2, 6, 7, 8].map(id));
+    // The rest stay free for the later rows, under the same cap
+    expect(ids(rows, 'for-alex-movie')).toEqual([id(3), id(4)]);
+    expect(ids(rows, 'for-sam-movie')).toEqual([id(5)]);
+  });
+
+  it('builds a shared item from the lowest viewer and the mean, and takes their exemplars in turn', () => {
+    const taste = (value: number, ...exemplars: number[]) =>
+      new Map([[id(1), { taste: value, exemplars: exemplars.map((n) => ({ titleId: id(n), share: 0.1 })) }]]);
+    const rows = assembleRows(
+      input({
+        viewers: [
+          { id: 1, slug: 'alex', taste: taste(0.9, 11, 12, 13) },
+          { id: 2, slug: 'sam', taste: taste(0.1, 21, 11) },
+        ],
+        candidates: [title(1)],
+      }),
+      today,
+    );
+    const item = rows[0]!.items[0]!;
+    expect(item.breakdown.taste).toBeCloseTo(params.w_taste * (0.1 + params.shared_bonus * 0.5), 10);
+    expect(Object.values(item.breakdown).reduce((sum, value) => sum + value, 0)).toBeCloseTo(item.total, 10);
+    expect(item.exemplars.map((exemplar) => exemplar.titleId)).toEqual([11, 21, 12, 13].map(id));
+  });
+});

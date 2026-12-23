@@ -7,6 +7,8 @@ import {
   intent,
   quality,
   rescaleTaste,
+  score,
+  scoreUs,
   tasteMatcher,
   watchableDate,
   weightedRating,
@@ -387,5 +389,55 @@ describe.each([1, 2])('taste properties with %i viewers', (viewerCount) => {
     const match = tasteMatcher(alone.profiles[0]!, alone.vectors);
     const expected = new Map([...candidates].map(([titleId, vector]) => [titleId, match(vector).taste]));
     expect(rescaleTaste(raw(profiles[0]!))).toEqual(rescaleTaste(expected));
+  });
+});
+
+describe('score', () => {
+  const titleId = 'tt0000001';
+  const candidate = {
+    imdbId: titleId,
+    type: 'series' as const,
+    releaseDate: daysAgo(10),
+    homeReleaseDate: null,
+    // Very many votes, so the weighted rating is the rating itself
+    rating: { averageRating: 8, voteCount: 1e12 },
+  };
+  const viewer = { taste: new Map([[titleId, { taste: 0.8, exemplars: [] }]]) };
+  const context = { library: new Map([[titleId, 'watchlist' as const]]), poolMeans: { series: 7 } };
+
+  it('is the weighted sum of the components, and the breakdown accounts for all of it', () => {
+    const { total, breakdown } = score(viewer, candidate, context, today, { curator: 1, decay: 0.1 });
+    // 0.55 × 0.8 + 0.20 × 0.75 + 0.10 × 1 + 0.10 × 1 + 0.05 × 1 − 0.1
+    expect(total).toBeCloseTo(0.74, 9);
+    expect(breakdown.taste).toBeCloseTo(0.44, 10);
+    expect(breakdown.quality).toBeCloseTo(0.15, 9);
+    expect(breakdown).toMatchObject({ freshness: 0.1, intent: 0.1, curator: 0.05, decay: -0.1 });
+    expect(Object.values(breakdown).reduce((sum, value) => sum + value, 0)).toBeCloseTo(total, 10);
+  });
+
+  it('takes no curator pick and no decay unless given, and no taste for a title without one', () => {
+    const { breakdown } = score({ taste: new Map() }, candidate, context, today);
+    expect(breakdown).toMatchObject({ taste: 0, curator: 0, decay: 0 });
+  });
+});
+
+describe('scoreUs', () => {
+  const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+
+  it.each([2, 3, 4])('stays within the bonus of the lowest of %i viewers, in any order', (count) => {
+    const numbers = random(count);
+    for (let i = 0; i < 10_000; i++) {
+      // Down to the lowest score a viewer can have, with full decay
+      const totals = Array.from({ length: count }, () => numbers.next().value * 1.25 - 0.25);
+      const us = scoreUs(totals);
+      expect(us).toBeLessThanOrEqual(Math.min(...totals) + params.shared_bonus * mean(totals) + 1e-12);
+      expect(scoreUs(totals.toReversed())).toBe(us);
+      expect(scoreUs([...totals.slice(1), totals[0]!])).toBe(us);
+    }
+  });
+
+  it('ranks a title both like above one that one of them dislikes', () => {
+    expect(scoreUs([0.9, 0.1])).toBeLessThan(scoreUs([0.5, 0.5]));
+    expect(scoreUs([0.9, 0.9, 0.1])).toBeLessThan(scoreUs([0.5, 0.5, 0.5]));
   });
 });

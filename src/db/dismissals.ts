@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { hasPlayed } from '../engine/engagement.js';
+import { readAudiences } from './audiences.js';
 import { getDb } from './index.js';
 import { writeOpinion } from './opinions.js';
 import { dismissals, externalWatches, libraryItems, opinionDismissals, titleOpinions, titles } from './schema/index.js';
@@ -22,21 +23,25 @@ const standing = and(
 const lockTitle = (tx: Tx, titleId: string) =>
   tx.select({ id: titles.imdbId }).from(titles).where(eq(titles.imdbId, titleId)).for('no key update');
 
+type Answer = (typeof titleOpinions.$inferSelect)['opinion'];
+
+/** Whether "Not for {viewer}" may write over the answer: any other one keeps the title out already and says more. */
+export const replaceable = (answer: Answer) => answer === 'skip' || answer === 'interested';
+
 /**
- * "Not for {viewer}" (SPEC §8.3): answers _didn't like_ for a library title that was played, _don't want to_
- * otherwise, and keeps what that wrote over. A second tap changes nothing.
+ * "Not for {viewer}" (SPEC §8.3): answers _didn't like_ for a played library title of theirs or of nobody's,
+ * _don't want to_ otherwise, and keeps what that wrote over.
  */
 export async function dismissForViewer(key: Key, at: Date) {
   await getDb().transaction(async (tx) => {
     await lockTitle(tx, key.titleId);
-    const [done] = await tx
-      .select({ titleId: titleOpinions.titleId })
-      .from(opinionDismissals)
-      .innerJoin(titleOpinions, standing)
-      .where(recordKey(key));
-    if (done) return;
+    // Locked, so that the Rate page cannot change it before it is written over
+    const [stored] = await tx.select({ opinion: titleOpinions.opinion }).from(titleOpinions).where(answerKey(key)).for('update');
+    if (stored && !replaceable(stored.opinion)) return;
     const [item] = await tx.select().from(libraryItems).where(eq(libraryItems.titleId, key.titleId));
-    const opinion = item && hasPlayed(item) ? 'disliked' : 'not_interested';
+    const audience = (await readAudiences([key.titleId])).get(key.titleId)?.viewerIds;
+    const theirs = audience?.includes(key.viewerId) ?? true;
+    const opinion = item && hasPlayed(item) && theirs ? 'disliked' : 'not_interested';
     const previous = await writeOpinion({ ...key, opinion, updatedAt: at }, tx);
     if (!previous) return;
     const record = { createdAt: at, previousOpinion: previous.opinion, previousUpdatedAt: previous.updatedAt };

@@ -43,10 +43,10 @@ export async function readAudiences(
 async function replaceAudience(titleId: string, viewerIds: number[], source: Source, confidence: number | null, db: Db = getDb()) {
   if (!viewerIds.length) throw new Error('An audience needs at least one viewer');
   const active = await activeViewerIds(db);
-  if (active.length === 1) return;
+  if (active.length === 1) return false;
   if (!viewerIds.every((id) => active.includes(id))) throw new Error('An audience holds active viewers only');
 
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     // Concurrent writes to one title take turns, so a manual audience cannot land between the check and the delete
     await tx.select({ id: titles.imdbId }).from(titles).where(eq(titles.imdbId, titleId)).for('no key update');
     if (source !== 'manual') {
@@ -54,11 +54,12 @@ async function replaceAudience(titleId: string, viewerIds: number[], source: Sou
         .select({ titleId: titleAudiences.titleId })
         .from(titleAudiences)
         .where(and(eq(titleAudiences.titleId, titleId), eq(titleAudiences.source, 'manual')));
-      if (manual) return;
+      if (manual) return false;
     }
     await tx.delete(titleAudiences).where(eq(titleAudiences.titleId, titleId));
     await tx.insert(titleAudiences).values({ titleId, source, confidence });
     await tx.insert(titleAudienceViewers).values([...new Set(viewerIds)].map((viewerId) => ({ titleId, viewerId })));
+    return true;
   });
 }
 
@@ -66,7 +67,7 @@ async function replaceAudience(titleId: string, viewerIds: number[], source: Sou
 export const writeManualAudience = (titleId: string, viewerIds: number[], db?: Db) =>
   replaceAudience(titleId, viewerIds, 'manual', null, db);
 
-/** Replaces the title's audience with a guess or an automatic label. A manual audience is left as it is. */
+/** Replaces the title's audience with a guess or an automatic label. A manual audience is left as it is, and returns false. */
 export const writeProposedAudience = (
   titleId: string,
   viewerIds: number[],

@@ -1,5 +1,6 @@
 import { withJobRun } from '../db/job-run.js';
 import { migrateDb } from '../db/migrate.js';
+import { attribute } from './attribute.js';
 import { backup } from './backup.js';
 import { assertCuratorApi, briefStep, curator, ingestStep } from './curator.js';
 import { curatorBrief, parseBriefArgs } from './curator-brief.js';
@@ -15,6 +16,7 @@ import { rebuild } from './rebuild.js';
 import { sync } from './sync.js';
 
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
+  attribute: () => attribute(),
   backup: () => backup(),
   // Run once per environment, not scheduled
   'dossier-draft': () => dossierDraft(),

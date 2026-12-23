@@ -28,7 +28,7 @@ const fakeJobs = (failing?: string) =>
     }),
   );
 
-const DAILY = ['sync', 'enrich', 'expand tmdb_related', 'embed'];
+const DAILY = ['sync', 'enrich', 'expand tmdb_related', 'embed', 'attribute'];
 const WEEKLY = 'expand tmdb_discover tmdb_trending people';
 const SUNDAY = [WEEKLY, 'embed'];
 const [DAILY_CHAIN, RATINGS_CHAIN, REBUILD_CHAIN, WEEKLY_CHAIN, CURATOR_CHAIN, BACKUP_CHAIN] = schedule;
@@ -136,7 +136,8 @@ describe('a chain', () => {
   it('grows the catalogue and rebuilds although no title can be embedded', async () => {
     const run = chainQueue(fakeJobs('embed'));
     await Promise.all([run(daily!), run(rebuild!), run(WEEKLY_CHAIN!)]);
-    expect(ran).toEqual([...DAILY, 'rebuild', ...SUNDAY]);
+    // `attribute` follows `embed`, so it waits for the next run
+    expect(ran).toEqual([...DAILY.slice(0, -1), 'rebuild', ...SUNDAY]);
   });
 
   it('of ratings fails alone: the daily chain and rebuild still run', async () => {

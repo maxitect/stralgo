@@ -1,6 +1,7 @@
 import { withJobRun } from '../db/job-run.js';
 import { migrateDb } from '../db/migrate.js';
 import { backup } from './backup.js';
+import { embed } from './embed.js';
 import { enrich } from './enrich.js';
 import { expand, parseSources } from './expand.js';
 import { ratings } from './ratings.js';
@@ -9,6 +10,7 @@ import { sync } from './sync.js';
 
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
+  embed: () => embed(),
   enrich,
   ratings: () => ratings(),
   rebuild,

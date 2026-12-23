@@ -1,6 +1,6 @@
 import type { externalWatches, titleAudiences, titleOpinions, viewers } from '../db/schema/index.js';
 import { clusterTaste } from './clusters.js';
-import { engagement, engagementAgeDays, recencyWeight } from './engagement.js';
+import { engagement, engagementAgeDays, hasPlayed, recencyWeight } from './engagement.js';
 import { params } from './params.js';
 
 type ViewerId = (typeof viewers.$inferSelect)['id'];
@@ -45,12 +45,27 @@ function audienceShare(title: ProfileTitle, viewerId: ViewerId, viewerCount: num
   return audience.viewerIds.includes(viewerId) ? 1 : 0;
 }
 
+// SPEC §5.1: interest in an unseen title gives way to what a later play shows
+function outplayed(title: ProfileTitle, viewerId: ViewerId, viewerCount: number, today: Date) {
+  const { item, snapshots, episodes, audience } = title;
+  const own = answer(title, viewerId);
+  if (!item || (own?.opinion !== 'interested' && own?.opinion !== 'not_interested')) return false;
+  // The play has to be theirs
+  const watched = audience?.source !== 'guess' && audience?.viewerIds.includes(viewerId);
+  if (viewerCount > 1 && !watched) return false;
+  // An item never played is `watchlist`, or `in_progress` once removed
+  const { kind } = engagement(item, snapshots, episodes, today);
+  const played = hasPlayed(item) || (kind !== 'watchlist' && kind !== 'in_progress');
+  return played && (item.lastWatched ?? item.mtime) > own.updatedAt;
+}
+
 // SPEC §5.1 and §5.2
-function signal(title: ProfileTitle, viewerId: ViewerId, today: Date) {
+function signal(title: ProfileTitle, viewerId: ViewerId, viewerCount: number, today: Date) {
   const { item, snapshots, episodes, seen } = title;
   // Their own word replaces the library value and the mark, higher or lower
   const own = answer(title, viewerId);
-  if (own) {
+  const replaced = outplayed(title, viewerId, viewerCount, today);
+  if (own && !replaced) {
     return {
       value: params[`opinion_${own.opinion}`],
       kind: own.opinion === 'favourite' ? ('favourite' as const) : ('opinion' as const),
@@ -58,7 +73,7 @@ function signal(title: ProfileTitle, viewerId: ViewerId, today: Date) {
     };
   }
   const library = item && engagement(item, snapshots, episodes, today);
-  const mark = seen.find((watch) => watch.viewerId === viewerId);
+  const mark = replaced ? undefined : seen.find((watch) => watch.viewerId === viewerId);
   if (mark && (!library || library.value < params.seen_elsewhere_engagement)) {
     return {
       value: params.seen_elsewhere_engagement,
@@ -74,7 +89,7 @@ export function buildProfile(viewer: Pick<typeof viewers.$inferSelect, 'id'>, in
   const entries = inputs.titles.flatMap((title) => {
     const share = audienceShare(title, viewer.id, inputs.viewers.length);
     if (!share) return [];
-    const found = signal(title, viewer.id, today);
+    const found = signal(title, viewer.id, inputs.viewers.length, today);
     if (!found || found.value === 0) return [];
     const { value, kind, ageDays } = found;
     const weight =

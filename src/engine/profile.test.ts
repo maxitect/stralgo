@@ -285,4 +285,56 @@ describe('opinions', () => {
     expect(profile(two(titles.map((one) => ({ ...one, opinions: [] }))))).toEqual(without);
     expect(profile(two(titles.map((one) => ({ ...one, opinions: [said('skip')] }))))).toEqual(without);
   });
+
+  describe.each(['interested', 'not_interested'] as const)('%s and a later play', (opinion) => {
+    const answerValue = params[`opinion_${opinion}`];
+    const played = (changes: Partial<Item>, rest: Partial<Title> = {}) =>
+      title(1, { lastWatched: daysAgo(20), ...changes }, { opinions: [said(opinion, alex.id, 50)], ...rest });
+    const stands = { [id(1)]: Math.abs(answerValue) * recencyWeight(answerValue, 50) };
+    const held = (entry: Title) => {
+      const { exemplars, antiExemplars } = profile(two([entry]));
+      return weights(answerValue > 0 ? exemplars : antiExemplars);
+    };
+
+    it('takes the value, kind and date of a finished play', () => {
+      expect(profile(two([played(watched)])).exemplars).toEqual([
+        { titleId: id(1), kind: 'watched', weight: params.film_watched_engagement * recencyWeight(1, 20) },
+      ]);
+      expect(profile(two([played(watched)])).antiExemplars).toEqual([]);
+    });
+
+    it('turns an abandoned play into an anti-exemplar', () => {
+      const { exemplars, antiExemplars } = profile(two([played(abandoned)]));
+      expect(exemplars).toEqual([]);
+      expect(antiExemplars).toEqual([
+        { titleId: id(1), kind: 'abandoned', weight: -params.film_abandoned_engagement * recencyWeight(-1, 20) },
+      ]);
+    });
+
+    it('takes a play dated after today over an answer before it', () => {
+      const entry = played({ ...watched, lastWatched: daysAgo(-1) }, { opinions: [said(opinion, alex.id, -0.5)] });
+      expect(profile(two([entry])).exemplars.map((one) => one.kind)).toEqual(['watched']);
+    });
+
+    it('stands against a play before it, and against an item only opened', () => {
+      expect(held(played({ ...watched, lastWatched: daysAgo(80) }))).toEqual(stands);
+      expect(held(played({}))).toEqual(stands);
+      expect(held(played({ removed: true }))).toEqual(stands);
+    });
+
+    it('counts the play for a viewer in a confirmed audience only', () => {
+      const samOnly = { viewerIds: [sam.id], source: 'manual' as const };
+      expect(held(played(watched, { audience: samOnly }))).toEqual(stands);
+      expect(held(played(watched, { audience: undefined }))).toEqual(stands);
+      expect(held(played(watched, { audience: { ...both, source: 'guess' } }))).toEqual(stands);
+      expect(profile(one([played(watched, { audience: undefined })])).exemplars.map((one) => one.kind)).toEqual(['watched']);
+    });
+  });
+
+  it.each(['favourite', 'liked', 'disliked'] as const)('keeps %s over a later play', (opinion) => {
+    const inputs = two([title(1, { ...abandoned, lastWatched: daysAgo(20) }, { opinions: [said(opinion, alex.id, 50)] })]);
+    const { exemplars, antiExemplars } = profile(inputs);
+    expect([...exemplars, ...antiExemplars].map((one) => one.kind)).toEqual([opinion === 'favourite' ? 'favourite' : 'opinion']);
+    expect(antiExemplars).toHaveLength(opinion === 'disliked' ? 1 : 0);
+  });
 });

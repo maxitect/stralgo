@@ -18,7 +18,7 @@ With a Stremio email and password, paste this whole block into a terminal. The p
 ```sh
 (
   printf 'Stremio email: '; IFS= read -r email
-  printf 'Stremio password (hidden): '; trap 'stty echo' EXIT; stty -echo
+  printf 'Stremio password (hidden): '; trap 'stty echo' EXIT; trap 'exit 1' INT; stty -echo
   IFS= read -r password; stty echo; echo
   json() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
   reply=$(printf '{"type":"Login","email":"%s","password":"%s"}' "$(json "$email")" "$(json "$password")" |
@@ -250,8 +250,10 @@ See [Updating](#updating).
 
 ```sh
 docker compose -f deploy/compose.yaml restart
-curl -i http://127.0.0.1:8080/health
+curl -i --retry 10 --retry-all-errors http://127.0.0.1:8080/health
 ```
+
+The first tries can fail while `app` starts. The last answer must be `200`.
 
 `restart` does not read `deploy/.env` or a changed compose file again. After editing either, run `docker compose -f deploy/compose.yaml up -d`. If you removed the published port, check `https://<host>/health` instead.
 
@@ -276,16 +278,22 @@ Do this when `sync` fails: `/health` lists it as `failed`, and its log says `Ses
 3. Apply it, and run the jobs that were missed:
 
 ```sh
-docker compose -f deploy/compose.yaml up -d
-docker compose -f deploy/compose.yaml run --rm scheduler job sync
-docker compose -f deploy/compose.yaml run --rm scheduler job enrich
-docker compose -f deploy/compose.yaml run --rm scheduler job expand
+docker compose -f deploy/compose.yaml up -d &&
+docker compose -f deploy/compose.yaml run --rm scheduler job sync &&
+docker compose -f deploy/compose.yaml run --rm scheduler job enrich &&
+docker compose -f deploy/compose.yaml run --rm scheduler job expand &&
 docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 ```
 
 ### Restore a weekly dump
 
-This replaces the database with a dump. It works on the running instance and on a new machine. On a new machine, first set up `config.json` and `deploy/.env`, copy the dump into `deploy/backups/`, and run `docker compose -f deploy/compose.yaml build` and `docker compose -f deploy/compose.yaml up -d db`.
+This replaces the database with a dump. It works on the running instance and on a new machine. On a new machine, first [get the code](#get-the-code) and set up `config.json` and `deploy/.env`. Then put the dump in place and start the database alone:
+
+```sh
+mkdir -p deploy/backups && cp <path to the dump> deploy/backups/
+docker compose -f deploy/compose.yaml build
+docker compose -f deploy/compose.yaml up -d --wait db
+```
 
 1. Pick a dump, and put its name in `DUMP`:
 
@@ -294,13 +302,14 @@ docker compose -f deploy/compose.yaml run --rm --no-deps --user root scheduler l
 DUMP=stralgo-<date>.sql.gz
 ```
 
-2. Check the file, and load it into a new database beside the live one. Stop here if either command fails: the live database is untouched.
+2. Check the file, and load it into a new database beside the live one. The last command prints the number of titles loaded. Stop here if any command shows an error or that number is 0: the live database is untouched.
 
 ```sh
-docker compose -f deploy/compose.yaml run --rm --no-deps -T --user root scheduler gunzip -t /backups/$DUMP &&
-docker compose -f deploy/compose.yaml exec -T db createdb -U stralgo stralgo_restore &&
-docker compose -f deploy/compose.yaml run --rm --no-deps -T --user root scheduler gunzip -c /backups/$DUMP |
+docker compose -f deploy/compose.yaml run --rm --no-deps -T --user root scheduler gunzip -t /backups/$DUMP </dev/null &&
+docker compose -f deploy/compose.yaml exec -T db createdb -U stralgo stralgo_restore </dev/null &&
+docker compose -f deploy/compose.yaml run --rm --no-deps -T --user root scheduler gunzip -c /backups/$DUMP </dev/null |
   docker compose -f deploy/compose.yaml exec -T db psql -U stralgo -d stralgo_restore -v ON_ERROR_STOP=1 --single-transaction -q >/dev/null
+docker compose -f deploy/compose.yaml exec -T db psql -U stralgo -d stralgo_restore -Atc 'select count(*) from titles'
 ```
 
 To try again after a failure, first remove what was loaded with `docker compose -f deploy/compose.yaml exec -T db dropdb -U stralgo --if-exists stralgo_restore`.
@@ -310,7 +319,7 @@ To try again after a failure, first remove what was loaded with `docker compose 
 ```sh
 docker compose -f deploy/compose.yaml stop app scheduler
 docker compose -f deploy/compose.yaml exec -T db psql -U stralgo -d postgres -v ON_ERROR_STOP=1 \
-  -c 'alter database stralgo rename to stralgo_before_restore' -c 'alter database stralgo_restore rename to stralgo'
+  -c 'alter database stralgo rename to stralgo_before_restore' -c 'alter database stralgo_restore rename to stralgo' </dev/null
 docker compose -f deploy/compose.yaml up -d
 curl -i http://127.0.0.1:8080/health
 ```
@@ -318,7 +327,7 @@ curl -i http://127.0.0.1:8080/health
 4. A dump holds no title vectors, because they can be recreated from the catalogue. Run the `embed` job once, then `rebuild`. `Unknown job: embed` means your version stores no vectors: carry on with `rebuild`.
 
 ```sh
-docker compose -f deploy/compose.yaml run --rm scheduler job embed
+docker compose -f deploy/compose.yaml run --rm scheduler job embed </dev/null
 docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 ```
 

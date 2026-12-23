@@ -28,7 +28,7 @@ A scheduled job that fails inside a container is silent, and a silent `sync` fai
 - Chained jobs ping their own URL, so a broken link names itself.
 - The variables are parsed in `src/env.ts` as optional URLs, with commented placeholder entries in `.env.example`.
 - A failed or slow ping is logged without the URL and never fails the job. The request has a short timeout.
-- If T035 built the host variant of the curator, its example script pings the `curator` URL after the ingest succeeds.
+- With `curator.runtime` set to `host`, the example script of T035 pings the `curator` URL after the ingest succeeds.
 - `SPEC §10.5` lists the variable pattern. `deploy/README.md` gets a "Monitoring" section: the `/health` endpoint, what a push monitor is, the variables, and a suggested heartbeat per job (one day for the daily jobs, seven days for `curator`, each with some grace).
 
 **Out**

@@ -133,3 +133,9 @@ export const fetchSeriesRecommendations = (tmdbId: number, request: Request) =>
 
 export const fetchSimilarSeries = (tmdbId: number, request: Request) =>
   get(seriesPageSchema, `/tv/${tmdbId}/similar`, request);
+
+export const searchMovies = (query: string, request: Request) =>
+  get(moviePageSchema, '/search/movie', request, { query });
+
+export const searchSeries = (query: string, request: Request) =>
+  get(seriesPageSchema, '/search/tv', request, { query });

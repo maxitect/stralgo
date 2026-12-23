@@ -22,7 +22,8 @@ check='fetch("http://127.0.0.1:8080/health", { signal: AbortSignal.timeout(15000
 git pull --ff-only
 compose build
 compose run --rm app job migrate
-compose up -d
+# `app` alone first: a plain `up` waits for it to be healthy, which would outlast the 60 seconds below
+compose up -d app
 
 deadline=$(($(date +%s) + 60))
 until compose exec -T app node -e "$check"; do
@@ -33,4 +34,5 @@ until compose exec -T app node -e "$check"; do
   fi
   sleep 2
 done
+compose up -d
 echo 'update: /health is ok'

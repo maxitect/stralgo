@@ -38,7 +38,7 @@ export function answer({ opinions }: ProfileTitle, viewerId: ViewerId) {
 }
 
 // SPEC §5.3. A mark is the viewer's own answer, so it needs no label
-function audienceShare(title: ProfileTitle, viewerId: ViewerId, viewerCount: number) {
+export function audienceShare(title: ProfileTitle, viewerId: ViewerId, viewerCount: number) {
   const { audience, seen } = title;
   if (viewerCount === 1 || answer(title, viewerId) || seen.some((mark) => mark.viewerId === viewerId)) return 1;
   if (!audience || audience.source === 'guess') return params.unconfirmed_audience_weight;

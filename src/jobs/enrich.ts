@@ -40,7 +40,7 @@ export function throttle(intervalMs: number) {
   return async () => {
     const at = Math.max(Date.now(), next);
     next = at + intervalMs;
-    await sleep(at - Date.now());
+    await sleep(Math.max(0, at - Date.now()));
   };
 }
 

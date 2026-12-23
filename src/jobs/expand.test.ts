@@ -124,6 +124,23 @@ describe('expand', () => {
     await expect(expand(fakeClient())).resolves.toMatchObject({ rowsRead: 1, rowsWritten: 1 });
   });
 
+  it('writes nothing for a seed that fails part way, and stores all its links on the next run', async () => {
+    const recommend = vi.fn(async () => moviePageSchema.parse(page([film(501), film(502)])));
+    const lookUp = (failing: boolean) =>
+      vi.fn(async (type: string, id: number) => {
+        if (failing && type === 'movie' && id === 502) throw new Error('TMDB /movie/502/external_ids returned HTTP 500');
+        return externalIdsSchema.parse({ id, imdb_id: id === 502 ? 'tt9910503' : imdbIds[`${type} ${id}`] });
+      });
+    const seedLinks = async () => (await contents()).related.filter((row) => row.seedTitleId === FILM);
+
+    await expand({ ...fakeClient(), fetchMovieRecommendations: recommend, fetchExternalIds: lookUp(true) });
+    expect(await seedLinks()).toEqual([]);
+    expect((await contents()).titles.find((title) => title.imdbId === FILM)?.expandedAt).toBeNull();
+
+    await expand({ ...fakeClient(), fetchMovieRecommendations: recommend, fetchExternalIds: lookUp(false) });
+    expect((await seedLinks()).map((row) => row.titleId)).toEqual([NEW_FILM, 'tt9910503']);
+  });
+
   it('fails when TMDB rejects the key', async () => {
     const client = fakeClient();
     client.fetchMovieRecommendations.mockRejectedValue(new Error('TMDB /movie/101 returned HTTP 401'));

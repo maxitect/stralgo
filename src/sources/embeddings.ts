@@ -45,6 +45,19 @@ async function refusal(response: Response): Promise<Error & { retry: boolean }> 
   });
 }
 
+function parseResponse(payload: unknown, expected: number) {
+  const parsed = embeddingsSchema.safeParse(payload);
+  if (!parsed.success) {
+    const [issue] = parsed.error.issues;
+    throw new Error(`Gemini returned an unexpected response at ${issue!.path.join('.')}: ${issue!.message}`);
+  }
+  const { embeddings, usageMetadata } = parsed.data;
+  if (embeddings.length !== expected) {
+    throw new Error(`Gemini returned ${embeddings.length} vectors for ${expected} documents`);
+  }
+  return { vectors: embeddings.map(({ values }) => values), tokens: usageMetadata?.promptTokenCount ?? 0 };
+}
+
 /** One vector per document, in order, and the tokens billed for them. */
 export async function embedDocuments(documents: string[], { apiKey }: { apiKey: string }) {
   const requests = documents.map((document) => ({
@@ -52,29 +65,26 @@ export async function embedDocuments(documents: string[], { apiKey }: { apiKey: 
     content: { parts: [{ text: PREFIX + document }] },
     embedContentConfig: { outputDimensionality: currentModel.dimension },
   }));
+  const body = JSON.stringify({ requests });
   for (let attempt = 1; ; attempt++) {
-    const response = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({ requests }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      const error = await refusal(response);
-      if (!error.retry || attempt === ATTEMPTS) throw error;
-      const seconds = Number(response.headers.get('retry-after')) || Math.min(MAX_DELAY_SECONDS, 5 * 2 ** attempt);
-      await sleep(1000 * seconds);
-      continue;
+    let response: Response | undefined;
+    let failure: Error & { retry: boolean };
+    try {
+      response = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+        body,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (response.ok) return parseResponse(await response.json(), documents.length);
+      failure = await refusal(response);
+    } catch (error) {
+      // A connection that drops or times out is worth asking again; an answer that arrived is not
+      if (response?.ok) throw error;
+      failure = Object.assign(new Error('Gemini could not be reached', { cause: error }), { retry: true });
     }
-    const parsed = embeddingsSchema.safeParse(await response.json());
-    if (!parsed.success) {
-      const [issue] = parsed.error.issues;
-      throw new Error(`Gemini returned an unexpected response at ${issue!.path.join('.')}: ${issue!.message}`);
-    }
-    const { embeddings, usageMetadata } = parsed.data;
-    if (embeddings.length !== documents.length) {
-      throw new Error(`Gemini returned ${embeddings.length} vectors for ${documents.length} documents`);
-    }
-    return { vectors: embeddings.map(({ values }) => values), tokens: usageMetadata?.promptTokenCount ?? 0 };
+    if (!failure.retry || attempt === ATTEMPTS) throw failure;
+    const seconds = Number(response?.headers.get('retry-after')) || Math.min(MAX_DELAY_SECONDS, 5 * 2 ** attempt);
+    await sleep(1000 * seconds);
   }
 }

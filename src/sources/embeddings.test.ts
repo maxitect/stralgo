@@ -65,6 +65,13 @@ describe('embedDocuments', () => {
     expect(vi.mocked(sleep).mock.calls).toEqual([[2000], [20_000]]);
   });
 
+  it('asks again when the connection drops', async () => {
+    const fetch = stubFetch();
+    fetch.mockRejectedValueOnce(new TypeError('fetch failed')).mockResolvedValueOnce(answer(fixture('batch')));
+    expect((await embedDocuments(['first', 'second'], request)).tokens).toBe(42);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('gives up on a server that keeps failing', async () => {
     const fetch = stubFetch(...Array.from({ length: 6 }, () => answer('', 500)));
     await expect(embedDocuments(['first'], request)).rejects.toThrow('HTTP 500');

@@ -109,12 +109,13 @@ async function record(imdbIds: string[]) {
     return z.record(z.string(), z.unknown()).parse(raw);
   };
   const list = z.array(z.looseObject({ title: z.string().optional(), name: z.string().optional() }));
-  // Keeps the first entries of a list, leaving out any whose name is also in the library
+  // Keeps the first entries of a list, without the overview, leaving out any whose name is also in the library
   const trim = (value: unknown, keep: number) =>
     list
       .parse(value)
       .filter((entry) => !names.has((entry.title ?? entry.name ?? '').toLowerCase()))
-      .slice(0, keep);
+      .slice(0, keep)
+      .map((entry) => ({ ...entry, overview: undefined }));
   const object = z.record(z.string(), z.unknown());
 
   for (const imdbId of imdbIds) {

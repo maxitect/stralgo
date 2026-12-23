@@ -92,6 +92,13 @@
       "when": 1798063461059,
       "tag": "0012_mean_blonde_phantom",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798066286260,
+      "tag": "0013_strong_amazoness",
+      "breakpoints": true
     }
   ]
 }

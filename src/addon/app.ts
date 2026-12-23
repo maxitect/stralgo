@@ -6,6 +6,7 @@ import type { configSchema } from '../config.js';
 import { errorMessage } from '../error-message.js';
 import { catalogMetas } from './catalog.js';
 import { health } from './health.js';
+import { recordImpressions } from './impressions.js';
 import { buildManifest } from './manifest.js';
 import { requestLog } from './request-log.js';
 import { householdRows } from './rows.js';
@@ -34,7 +35,11 @@ function addonRoutes(config: z.infer<typeof configSchema>) {
     .get('/manifest.json', stremioHeaders, (c) => c.json(manifest))
     .get('/catalog/:type/:file{[^/]+\\.json}', stremioHeaders, async (c) => {
       const { type, file } = c.req.param();
-      return c.json({ metas: await metas(type, file.slice(0, -'.json'.length), 0) });
+      const rowId = file.slice(0, -'.json'.length);
+      const served = await metas(type, rowId, 0);
+      // Not awaited: the catalog must not wait for the one write on a request path
+      void recordImpressions(rowId, served.map((meta) => meta.id), config.timezone);
+      return c.json({ metas: served });
     })
     .get('/catalog/:type/:id/:extra{skip=\\d+\\.json}', stremioHeaders, async (c) => {
       const { type, id, extra } = c.req.param();

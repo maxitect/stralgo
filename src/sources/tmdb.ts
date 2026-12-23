@@ -74,8 +74,11 @@ export const seriesSchema = z.object({
 const page = <T extends z.ZodType>(result: T) =>
   z.object({ page: count, total_pages: count, total_results: count, results: z.array(result) });
 
-export const moviePageSchema = page(z.object({ id, title: z.string(), release_date: date }));
-export const seriesPageSchema = page(z.object({ id, name: z.string(), first_air_date: date }));
+const popularity = z.number().nonnegative();
+export const moviePageSchema = page(z.object({ id, title: z.string(), release_date: date, popularity }));
+export const seriesPageSchema = page(z.object({ id, name: z.string(), first_air_date: date, popularity }));
+
+export const externalIdsSchema = z.object({ id, imdb_id: z.string().nullish() });
 
 type Request = {
   apiKey: string;
@@ -121,6 +124,9 @@ export const fetchMovie = (tmdbId: number, request: Request) =>
 
 export const fetchSeries = (tmdbId: number, request: Request) =>
   get(seriesSchema, `/tv/${tmdbId}`, request, { append_to_response: 'keywords,aggregate_credits,external_ids' });
+
+export const fetchExternalIds = (type: 'movie' | 'series', tmdbId: number, request: Request) =>
+  get(externalIdsSchema, `/${type === 'movie' ? 'movie' : 'tv'}/${tmdbId}/external_ids`, request);
 
 export const fetchMovieRecommendations = (tmdbId: number, request: Request) =>
   get(moviePageSchema, `/movie/${tmdbId}/recommendations`, request);

@@ -135,10 +135,20 @@ async function save(batch: Pending[], vectors: number[][]) {
  * Gives every title a vector from its document, and a new one when the document has changed (SPEC §4.6). A batch that
  * fails is counted and left for a later run; a rejected key or a run of failures fails the job.
  */
-export async function embed(client: typeof embedDocuments = embedDocuments, maxTitles = Infinity) {
+export async function embed(client: typeof embedDocuments = embedDocuments) {
   const { GEMINI_API_KEY: apiKey } = envSchema.pick({ GEMINI_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('GEMINI_API_KEY is not set: the embed job needs it to embed titles');
 
+  // Two runs at once would both pay for the same titles. The lock lasts as long as this transaction; the batches are
+  // stored outside it, each as it arrives
+  return getDb().transaction(async (tx) => {
+    const { rows } = await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext('stralgo.embed')) as locked`);
+    if (rows[0]?.locked) return embedTitles(client, apiKey);
+    console.log('embed: another embed is running, nothing sent');
+  });
+}
+
+async function embedTitles(client: typeof embedDocuments, apiKey: string) {
   await getDb().insert(embeddingModels).values(currentModel).onConflictDoNothing();
   const ids = (await getDb().select({ id: titles.imdbId }).from(titles).orderBy(asc(titles.imdbId))).map(({ id }) => id);
 
@@ -171,16 +181,14 @@ export async function embed(client: typeof embedDocuments = embedDocuments, maxT
   };
 
   const pending: Pending[] = [];
-  for (let start = 0; start < ids.length && sent + pending.length < maxTitles; start += CHUNK_SIZE) {
+  for (let start = 0; start < ids.length; start += CHUNK_SIZE) {
     const chunk = ids.slice(start, start + CHUNK_SIZE);
     const hashes = await storedHashes(chunk);
     for (const { titleId, document } of await readDocuments(chunk)) {
       const documentHash = createHash('sha256').update(document).digest('hex');
       const stored = hashes.get(titleId);
       if (stored === documentHash) counts.unchanged += 1;
-      else if (sent + pending.length < maxTitles) {
-        pending.push({ titleId, document, documentHash, stored: stored !== undefined });
-      }
+      else pending.push({ titleId, document, documentHash, stored: stored !== undefined });
       if (pending.length === BATCH_SIZE) await send(pending.splice(0));
     }
     console.log(`embed: ${start + chunk.length} of ${ids.length} titles read, ${summary()}`);

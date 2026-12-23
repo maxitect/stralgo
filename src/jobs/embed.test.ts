@@ -182,11 +182,17 @@ describe('embed', () => {
     expect(client).toHaveBeenCalledTimes(3);
   });
 
-  it('sends no more titles than asked', async () => {
-    await seed(5);
-    const client = fakeClient();
-    await embed(client, 2);
-    expect(sentDocuments(client)).toHaveLength(2);
+  it('sends nothing while another run holds the lock', async () => {
+    await seed(3);
+    const second = fakeClient();
+    const first = fakeClient().mockImplementationOnce(async (documents, request) => {
+      await run(second);
+      return fakeClient()(documents, request);
+    });
+    await run(first);
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).not.toHaveBeenCalled();
+    expect(await stored()).toHaveLength(3);
   });
 
   it('does not start without a key', async () => {

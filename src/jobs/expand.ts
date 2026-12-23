@@ -2,8 +2,10 @@ import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { getDb } from '../db/index.js';
+import { readCredits, readFavourites } from '../db/people.js';
 import { jobRuns, libraryItems, titlePeople, titleRelated, titles, titleSources } from '../db/schema/index.js';
 import { isWatched } from '../engine/naive.js';
+import { isGuest } from '../engine/people.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import {
@@ -20,6 +22,7 @@ import {
   fetchTrendingMovies,
   fetchTrendingSeries,
   type moviePageSchema,
+  type personCreditsSchema,
   type seriesPageSchema,
 } from '../sources/tmdb.js';
 import {
@@ -31,6 +34,7 @@ import {
   throttle,
   writeDetails,
 } from './enrich.js';
+import { loadLearnedPeople } from './learned-people.js';
 import { isImdbId } from './library-row.js';
 
 // SPEC §4.2. A list page holds 20 titles, and TMDB serves at most 500 pages of a list
@@ -41,6 +45,8 @@ const TRENDING_PAGES = 5;
 const TOP_RATED_MIN_VOTES = 200;
 const RECENT_DAYS = 365;
 const BEST_ENGAGED_TITLES = 50;
+const LEARNED_PEOPLE = 20;
+const PERSON_TITLES = 30;
 const MAX_FAILED_SHARE = 0.1;
 
 const tmdb = {
@@ -125,6 +131,32 @@ async function selectPeople() {
   return people;
 }
 
+/** The named favourites and each viewer's strongest learned people, actors included. */
+async function selectFavouredPeople(today: Date) {
+  const named = await readFavourites();
+  const learned = await loadLearnedPeople(today);
+  return new Set([
+    ...named.map(({ personId }) => personId),
+    ...learned.flatMap(({ people }) => people.slice(0, LEARNED_PEOPLE).map(({ personId }) => personId)),
+  ]);
+}
+
+const work = (credit: z.infer<typeof personCreditsSchema>['crew' | 'cast'][number]): Candidate => ({
+  type: credit.media_type === 'movie' ? 'movie' : 'series',
+  tmdbId: credit.id,
+  name: credit.media_type === 'movie' ? credit.title : credit.name,
+  popularity: credit.popularity,
+});
+
+const directs = ({ job }: { job: string }) => job === 'Director' || job === 'Creator';
+
+/** What a person acted in, directed or created: the `PERSON_TITLES` with the most votes, each once. */
+function bestKnownWork({ cast, crew }: z.infer<typeof personCreditsSchema>) {
+  const credits = [...cast, ...crew.filter(directs)].sort((a, b) => b.vote_count - a.vote_count || a.id - b.id);
+  const unique = new Map(credits.map((credit) => [pair(work(credit).type, credit.id), work(credit)]));
+  return [...unique.values()].slice(0, PERSON_TITLES);
+}
+
 /** Grows the catalogue from the named sources of SPEC §4.2. A failed title or list is left for a later run. */
 export async function expand(wanted: Source[] = parseSources([]), client: typeof tmdb = tmdb, now = new Date()) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
@@ -164,14 +196,16 @@ export async function expand(wanted: Source[] = parseSources([]), client: typeof
     throw error;
   };
 
-  /** Stores the candidate with its full details unless it is held already. */
-  async function store({ type, tmdbId, name, popularity }: Candidate) {
+  type Accepts = (people: Awaited<ReturnType<typeof fetchDetails>>['people']) => boolean;
+
+  /** Stores the candidate with its full details unless it is held already, or its people are not `accepts`ed. */
+  async function store({ type, tmdbId, name, popularity }: Candidate, accepts?: Accepts) {
     const external = await api.fetchExternalIds(type, tmdbId, request).catch(notFound);
     const imdbId = external?.imdb_id;
     if (!imdbId || !isImdbId(imdbId)) return { added: false };
     if (storedIds.has(imdbId)) return { imdbId, added: false };
     const details = await fetchDetails(type, tmdbId, api, request, releaseRegions).catch(notFound);
-    if (!details) return { added: false };
+    if (!details || (accepts && !accepts(details.people))) return { added: false };
     const added = await getDb().transaction(async (tx) => {
       const inserted = await tx
         .insert(titles)
@@ -186,14 +220,16 @@ export async function expand(wanted: Source[] = parseSources([]), client: typeof
   }
 
   /** `store`, fetching each TMDB entry once however many lists name it. No IMDb id means `skipped`. */
-  async function ensure(candidate: Candidate) {
+  async function ensure(candidate: Candidate, accepts?: Accepts) {
     const key = pair(candidate.type, candidate.tmdbId);
     let added = false;
     let lookup = lookups.get(key);
     if (!lookup) {
-      lookup = store(candidate).then(
+      lookup = store(candidate, accepts).then(
         (result) => {
           added = result.added;
+          // Turned down for one person, it may still be taken for another or from a list
+          if (accepts && !result.imdbId) lookups.delete(key);
           return result.imdbId;
         },
         (error: unknown) => {
@@ -231,18 +267,32 @@ export async function expand(wanted: Source[] = parseSources([]), client: typeof
     }
   };
 
-  /** Stores the candidates and their `title_sources` rows. Returns the ids of those held, the seed left out. */
-  async function collect(source: Source, candidates: Candidate[], seedTitleId?: string) {
+  /** Whether the person is among the title's stored cast, directors or creators, a guest aside. */
+  async function isAmong(personId: number, titleId: string) {
+    const credits = await readCredits([titleId]);
+    return credits.some((credit) => credit.personId === personId && !isGuest(credit));
+  }
+
+  /**
+   * Stores the candidates and their `title_sources` rows. Returns the ids of those held, the seed left out. With
+   * `personId`, only the titles that person is among are taken.
+   */
+  async function collect(source: Source, candidates: Candidate[], seedTitleId?: string, personId?: number) {
     const tally = tallies.get(source)!;
     const held: string[] = [];
+    const accepts: Accepts | undefined =
+      personId === undefined
+        ? undefined
+        : (people) => people.some((person) => person.id === personId && !isGuest(person));
     await Promise.all(
       candidates.map((candidate) => {
         const key = pair(candidate.type, candidate.tmdbId);
         if (!tally.has(key)) tally.set(key, 'failed');
         return attempt(key, async () => {
-          const { imdbId, outcome } = await ensure(candidate);
-          if (tally.get(key) === 'failed') tally.set(key, outcome);
+          const { imdbId, outcome } = await ensure(candidate, accepts);
+          if (tally.get(key) === 'failed' || tally.get(key) === 'skipped') tally.set(key, outcome);
           if (!imdbId || imdbId === seedTitleId) return;
+          if (personId !== undefined && !(await isAmong(personId, imdbId))) return;
           await getDb().insert(titleSources).values({ titleId: imdbId, source }).onConflictDoNothing();
           held.push(imdbId);
         });
@@ -347,15 +397,13 @@ export async function expand(wanted: Source[] = parseSources([]), client: typeof
       for (const [personId, seedTitleId] of await selectPeople()) {
         await attempt(`person ${personId}`, async () => {
           const { crew } = await api.fetchPersonCredits(personId, request);
-          const work = crew
-            .filter(({ job }) => job === 'Director' || job === 'Creator')
-            .map((credit): Candidate => ({
-              type: credit.media_type === 'movie' ? 'movie' : 'series',
-              tmdbId: credit.id,
-              name: credit.media_type === 'movie' ? credit.title : credit.name,
-              popularity: credit.popularity,
-            }));
-          await collect('people', work, seedTitleId);
+          await collect('people', crew.filter(directs).map(work), seedTitleId);
+        });
+      }
+      for (const personId of await selectFavouredPeople(now)) {
+        await attempt(`person ${personId}`, async () => {
+          const credits = await api.fetchPersonCredits(personId, request);
+          await collect('people', bestKnownWork(credits), undefined, personId);
         });
       }
     },

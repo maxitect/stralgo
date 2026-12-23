@@ -98,15 +98,17 @@ export const seriesPageSchema = page(
 
 export const externalIdsSchema = z.object({ id, imdb_id: z.string().nullish() });
 
-const crewCredit = { id, job: z.string(), popularity };
+const workCredit = { id, popularity, vote_count: count };
+
+const personCredit = <T extends z.ZodRawShape>(shape: T) =>
+  z.discriminatedUnion('media_type', [
+    z.object({ media_type: z.literal('movie'), title: z.string(), ...workCredit, ...shape }),
+    z.object({ media_type: z.literal('tv'), name: z.string(), ...workCredit, ...shape }),
+  ]);
 
 export const personCreditsSchema = z.object({
-  crew: z.array(
-    z.discriminatedUnion('media_type', [
-      z.object({ media_type: z.literal('movie'), title: z.string(), ...crewCredit }),
-      z.object({ media_type: z.literal('tv'), name: z.string(), ...crewCredit }),
-    ]),
-  ),
+  cast: z.array(personCredit({})),
+  crew: z.array(personCredit({ job: z.string() })),
 });
 
 export const seasonListSchema = z.object({ seasons: z.array(z.object({ season_number: count })) });

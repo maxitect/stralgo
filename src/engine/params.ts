@@ -42,4 +42,14 @@ export const params = {
   // SPEC §5.2
   positive_half_life_days: 540,
   negative_decay_delay_days: 365,
+  // SPEC §5.1: the value of a title a viewer marked as seen outside Stremio
+  seen_elsewhere_engagement: 0.9,
+  // SPEC §5.3: the share of a title whose audience nobody has confirmed
+  unconfirmed_audience_weight: 0.5,
+  // SPEC §5.3, taste clusters
+  cluster_k_min: 3,
+  cluster_k_max: 8,
+  cluster_seed: 1,
+  cluster_restarts: 10,
+  cluster_max_iterations: 100,
 } as const;

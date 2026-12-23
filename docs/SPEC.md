@@ -1,0 +1,595 @@
+# stremio-algo: Recommendation Engine Specification
+
+Status: draft · 2026-12-23 · Companion to [`PLAN.md`](./PLAN.md)
+
+This document is the source of truth for _what_ we build. `PLAN.md` covers the order of work.
+
+stremio-algo is open source and self-hosted: one deployment serves one household. Nothing in the code or in these documents is specific to a person, an account or a server. A household's viewers, region and row names come from a configuration file (section 10.8); its taste lives in its own database. The maintainer's account findings and server notes are kept in `.private/`, which is git-ignored.
+
+Examples use two invented viewers, Alex and Sam.
+
+Parameters written as `name = value` are starting values. They live in one file (`src/engine/params.ts`) and are tuned against the backtest in section 9.2. A number in sections 5 to 7 that has no name yet is given one by the ticket that implements it, and that ticket adds the name here.
+
+---
+
+## 1. Research summary
+
+### 1.1 Sources
+
+- A real Stremio account with about a year and a half of history shared by two people, read through the `stremio-mcp` server (0.4.1) and its source. The findings below are stated generally; the account's details are in `.private/research.md`.
+- The Stremio addon protocol, from the `stremio-addon-sdk` documentation.
+
+### 1.2 What a Stremio library holds
+
+- Most of the watch history sits in soft-deleted items (`removed: true`); in the account studied, 60% of items. A sync that skips removed items loses most of the signal.
+- Active items that were never played form a watchlist.
+- Stremio stores no ratings. Every signal is implicit.
+- An account has no profiles. When several people share one, nothing records who watched what.
+
+### 1.3 The library item
+
+Stremio returns each item from `POST https://api.strem.io/api/datastoreGet` with `{ authKey, collection: "libraryItem", all: true }`. The fields that matter:
+
+- `_id` (an IMDb `tt` id for almost every item), `name`, `type` (`movie` or `series`), `removed`, `temp`, `_ctime`, `_mtime`.
+- `state.lastWatched`, `state.timeWatched`, `state.timeOffset`, `state.duration`, `state.overallTimeWatched`, `state.timesWatched`, `state.flaggedWatched`.
+- `state.video_id`: for a series, the last episode played, as `tt…:season:episode`.
+- `state.watched`: a bitfield of watched episodes.
+
+Spike S1 (PLAN M0) confirms the exact shapes and records them here.
+
+### 1.4 Signals visible in a history
+
+- **Completion.** Films flagged watched; series whose last episode played is a season finale.
+- **Commitment.** Series followed across many seasons.
+- **Early drops.** Series left at the first or second episode and never resumed.
+- **Abandoned films.** Stopped under half way.
+- **Intent.** Titles added and never played.
+
+### 1.5 Why rating-based recommenders fail here
+
+Services such as Trakt recommend from explicit ratings and a scrobble history. A Stremio account that never rates supplies neither in useful quantity, so those rows barely change. This project works from the implicit signals instead.
+
+### 1.6 What the addon protocol allows
+
+- An addon is a set of HTTPS JSON routes: `/manifest.json` and `/catalog/{type}/{id}.json`. No SDK is required to serve them.
+- A catalog returns up to 100 meta preview objects: `id`, `type`, `name`, `poster`, and optional fields including `description`, `releaseInfo` and `imdbRating`.
+- When the `id` is an IMDb `tt` id, Cinemeta supplies the full metadata page and every installed stream addon works unchanged.
+- Each catalog declares one `type`, and the home board shows one row per catalog.
+- A catalog request carries no user identity and no click signal. The only authentication available is a secret in the URL.
+
+---
+
+## 2. Product scope
+
+### 2.1 Goals
+
+1. Rows on the Stremio home board that the household wants to watch from, on every signed-in device.
+2. A knowledge base that already knows each viewer from the existing history, and that every new watch refines with no manual upkeep.
+3. Rows that change. A title that keeps being ignored leaves.
+4. A weekly AI curator that finds new and newly available titles an algorithm working from metadata alone would miss.
+5. Shared taste first: when a household has more than one viewer, the top row holds what all of them would enjoy.
+6. Anyone can run it. A new household needs a configuration file, its own API keys and `docker compose up`; no code changes.
+
+### 2.2 Non-goals for v1
+
+- Serving streams, metadata pages or subtitles. Cinemeta and the existing stream addons do that.
+- A hosted service. There are no accounts, no multi-tenancy and no public addon listing; each household runs its own instance with its own keys.
+- Customising the engine through a user interface. Households configure viewers, region and row names in a file; scoring parameters are code.
+- Explicit star ratings.
+- Collaborative filtering across other people's histories. An instance knows one household.
+- Fixing or syncing Trakt.
+- A polished web app. The admin pages in section 8 are functional and plain.
+
+### 2.3 Rows (v1)
+
+In home-board order:
+
+1. **For Us.** Highest shared score (section 6.5).
+2. **This Week's Picks.** The curator's picks for the current week (section 7).
+3. **For {viewer}.** One row per configured viewer, in configuration order.
+4. **Because You Watched.** Neighbours of one recently finished, well-liked title, X, which rotates daily. The row's name is fixed, because clients cache the manifest; X appears in each title's reason.
+
+Whether each row is one mixed catalog or a film catalog plus a series catalog is decided by spike S2 and recorded in section 11.
+
+A title appears in at most one row per day. Rows are filled in the order above.
+
+Row ids are fixed and never shown: `for-us`, `picks`, `for-<slug>` and `because`.
+
+Rows that do not apply are absent from the manifest: _For Us_ needs two or more viewers, and _This Week's Picks_ needs a configured curator. A single-viewer household gets one viewer row, named _For You_. Row names can be overridden in configuration.
+
+---
+
+## 3. System overview
+
+```mermaid
+graph LR
+  ST[Stremio API] -->|daily sync| KB[(Postgres + pgvector)]
+  TMDB[TMDB API] -->|enrich, candidates| KB
+  IMDB[IMDb datasets] -->|ratings| KB
+  EMB[Embedding API] -->|vectors| KB
+  KB --> ENG[Engine: pure TypeScript]
+  CUR[Weekly curator: Claude + web search] -->|validated picks| KB
+  ENG -->|recommendation run| KB
+  KB --> ADD[Addon HTTP routes]
+  ADD -->|catalog rows| APP[Stremio on every device]
+  KB --> ADM[Admin pages]
+```
+
+Four parts, each replaceable behind its boundary:
+
+- **Knowledge base** (section 4): everything known about titles and viewers.
+- **Engine** (sections 5 and 6): pure functions from knowledge-base rows to ranked rows.
+- **Curator** (section 7): a weekly agent run that adds candidates and reasons.
+- **Addon and admin** (section 8): the HTTP surface.
+
+Jobs write a complete **recommendation run** to the database. The addon only reads the latest run, so a catalog request does no ranking work and never fails because an upstream API is down.
+
+---
+
+## 4. Knowledge base
+
+### 4.1 Titles
+
+One row per film or series, keyed by IMDb id, with the TMDB id alongside. Each title carries: type, name, original language, origin countries, release or first-air date, runtime, overview, tagline, genres, TMDB keywords, top-billed cast (5), directors or creators, and for series the networks and the season and episode counts.
+
+### 4.2 Where titles come from
+
+The catalogue grows from six sources. Each title records every source that produced it.
+
+| Source | What it adds | Cadence |
+|---|---|---|
+| `library` | Every title in the Stremio library | Daily |
+| `tmdb_related` | TMDB recommendations and similar titles for each positively engaged title | Daily, new titles only |
+| `tmdb_discover` | Popular, top-rated and recently released films and series, for the configured region | Weekly |
+| `tmdb_trending` | The weekly trending lists | Weekly |
+| `people` | Other work by the directors and creators of the best-engaged titles | Weekly |
+| `curator` | Curator picks | Weekly |
+
+Target pool: 20,000 to 50,000 titles.
+
+### 4.3 Ratings
+
+IMDb's datasets (`title.ratings.tsv.gz`, refreshed daily; personal and non-commercial use only, see section 10.9) supply `averageRating` and `numVotes` per `tt` id. IMDb rating is the only quality signal the engine uses. TMDB vote averages are stored and not scored.
+
+### 4.4 Library state and history
+
+- `library_items` holds the current state of each Stremio item.
+- `library_snapshots` is append-only: one row each time an item's state changes between syncs. The history of how a title was watched is never overwritten.
+
+The sync is idempotent. Running it twice with no change upstream writes nothing.
+
+### 4.5 Viewers and attribution
+
+Viewers come from configuration: one or more, each with a slug and a display name. The design is tested with one to four. They are inserted into `viewers` on start-up, once the schema exists (the `migrate` job skips this step); a viewer removed from configuration is deactivated, never deleted.
+
+Each library title has an **audience**: a non-empty set of viewers. With two viewers, Alex and Sam, the possible audiences are Alex, Sam, and both.
+
+- **One viewer.** Every title's audience is that viewer. Nothing below applies: there is no labelling, no attribution and no shared row.
+- **Bootstrap.** A one-off labelling pass covers the existing library. The system pre-fills a guess for each title; the household corrects it on an admin page.
+- **Ongoing.** When the sync finds a new title, the attribution engine (section 5.4) assigns an audience with a confidence. At or above `attribution_confidence = 0.75` the label is applied automatically. Below it, the title joins a queue on the admin page and is answered with one tap. Until answered, it counts for every viewer at half weight.
+- A manual label always overrides an automatic one, and is never overwritten by the engine.
+- Labels can be exported and imported (`labels:export`, `labels:import`), so a household can back them up, and a developer can run the backtest locally against production labels.
+
+### 4.6 Embeddings
+
+Every title gets one vector from a single text document:
+
+```
+{name} ({year}) · {type}
+Genres: …
+Keywords: …
+Overview: {tagline} {overview}
+Cast: … · Directed by / Created by: …
+Country: … · Network: …
+```
+
+- The model and its dimension are chosen by spike S4 and recorded in section 11.
+- Vectors live in pgvector with an HNSW cosine index.
+- The model id is stored with each vector. Changing model means re-embedding everything; vectors from different models are never compared.
+- A title is re-embedded only when its document text changes.
+
+---
+
+## 5. Signal model
+
+All of section 5 is pure: the functions take rows and the current date, and return values. Nothing here reads the database or the network.
+
+### 5.1 Engagement
+
+`engagement(item, snapshots, episodes, today)` returns a value in `[-1, 1]` and a `kind`. Positive means "more like this". The snapshots are the item's history (needed to see a rewatch); the episodes are the series' aired episodes.
+
+**Films.** Let `c = max(timeOffset / duration, flaggedWatched)` and `stale` mean `lastWatched` is more than `film_stale_days = 14` days ago.
+
+| Kind | Condition | Value |
+|---|---|---|
+| `rewatched` | watched and `timesWatched ≥ 2` | +1.0 |
+| `watched` | flagged watched, or `c ≥ 0.8` | +0.9 |
+| `in_progress` | started and not stale | 0 (no signal yet) |
+| `abandoned` | `0.1 ≤ c < 0.5` and stale | −0.6 |
+| `sampled` | `0 < c < 0.1` and stale | −0.3 |
+| `watchlist` | in library, never played | +0.4 (intent; see 6.3) |
+
+A film between 50% and 80% and stale is `unfinished` with value 0.
+
+**Series.** Let `depth` be the fraction of aired episodes watched, `last` the last episode played, and `stale` mean more than `series_stale_days = 21` days since `lastWatched` with unwatched aired episodes remaining.
+
+| Kind | Condition | Value |
+|---|---|---|
+| `committed` | caught up or finished, and 3 or more seasons reached | +1.0 |
+| `completed` | caught up with every aired episode, or `last` is a season finale | +0.9 |
+| `in_progress` | not stale | +0.4 |
+| `dropped_early` | stale, `last` at or before S1E3, and the series has 6 or more aired episodes | −0.7 |
+| `drifted` | stale, anything else | linear from −0.3 (depth 0.1) to +0.5 (depth 0.9) |
+| `watchlist` | in library, never played | +0.4 (intent) |
+
+A series whose `lastWatched` is more than a year old and whose `kind` is `completed` or `committed` and that has since been played again counts as `rewatched`.
+
+### 5.2 Recency weight
+
+Each positive engagement is weighted by `0.5 ^ (age_days / positive_half_life_days)` with `positive_half_life_days = 540`. Negative engagements do not decay for the first year, then use the same half-life. Taste drifts; a dislike is more stable than a liking.
+
+### 5.3 Viewer profile
+
+For viewer `v`, the profile is three sets built from titles whose audience includes `v`:
+
+- **Exemplars**: titles with positive engagement, each with weight `engagement × recency`.
+- **Anti-exemplars**: titles with negative engagement, with weight `|engagement| × recency`.
+- **Taste clusters**: k-means over exemplar vectors, with `k` from 3 to 8 chosen by silhouette score. Clusters are used for diversity; they are not used for scoring.
+
+A title joins the profile of every viewer in its audience.
+
+### 5.4 Attribution engine
+
+For a new title `t` with vector `x`:
+
+1. For each viewer `v`, compute `a_v`: the weighted mean cosine similarity of `x` to `v`'s 5 nearest exemplars **from titles labelled for `v` alone**.
+2. The audience is every viewer whose `a_v` is within `attribution_margin = 0.05` of the highest.
+3. Confidence is a monotone function of the gap between the viewers kept and the viewers left out, and of the absolute level, calibrated on the bootstrap labels by leave-one-out (PLAN M2 exit criterion). When every viewer is kept there is no gap; the ticket that builds the engine defines that case and records it here.
+
+---
+
+## 6. Recommendation engine
+
+Pure, like section 5. The input is: the candidate titles with vectors and ratings, every viewer's profile, the impression history, dismissals, curator picks and the date. The output is the rows of section 2.3, each an ordered list of titles with a score breakdown and a reason.
+
+### 6.1 Eligibility
+
+A candidate is removed before scoring if any of these hold:
+
+- It is in the library with any engagement kind other than `watchlist`.
+- It was dismissed (section 8.3) for a viewer the row serves, or marked "seen elsewhere".
+- It is not yet watchable at home. A film needs a digital or physical release date on or before today in one of the configured release regions (TMDB release types 4, 5 and 6), or a first release more than `film_home_window_days = 120` days ago. A series needs a first-air date on or before today.
+- Its weighted rating (6.3) is below `quality_floor = 6.0`. Curator picks are exempt.
+- It has fewer than `min_votes = 1000` IMDb votes. Curator picks are exempt.
+- It is in cooldown (6.6).
+
+### 6.2 Taste match
+
+For viewer `v` and candidate `c` with vector `x`:
+
+```
+like(v, c)    = weighted mean of cos(x, e) over the 5 exemplars e nearest to x
+dislike(v, c) = weighted mean of cos(x, a) over the 3 anti-exemplars a nearest to x
+taste(v, c)   = like(v, c) − anti_weight × max(0, dislike(v, c) − dislike_threshold)
+```
+
+with `anti_weight = 0.5` and `dislike_threshold` set at the 90th percentile of exemplar-to-anti-exemplar similarity, so that an anti-exemplar only counts when the candidate is unusually close to it.
+
+The nearest exemplar is kept with the score. It supplies the reason: "Because you watched _{title}_".
+
+`taste` is rescaled to `[0, 1]` across the candidate pool by percentile rank, per viewer, so that viewers' scores are comparable.
+
+### 6.3 Other components
+
+- **Quality.** `wr = (n / (n + m)) × R + (m / (n + m)) × C`, where `R` is the IMDb rating, `n` its votes, `C` the pool mean and `m = 5000` for films and `2000` for series. `quality = clamp((wr − 5) / 4, 0, 1)`.
+- **Freshness.** `1.0` for a title that became watchable at home within 60 days, falling linearly to `0` at 3 years. Older titles are not penalised below zero; they simply earn nothing here.
+- **Intent.** `1.0` if the title is on the watchlist, else `0`.
+- **Curator.** `1.0` if a curator pick from the last 4 weeks, else `0`.
+
+### 6.4 Viewer score
+
+```
+score(v, c) = w_taste × taste + w_quality × quality + w_fresh × freshness
+            + w_intent × intent + w_curator × curator − decay(c)
+```
+
+Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_intent = 0.10`, `w_curator = 0.05`. `decay` is defined in 6.6.
+
+### 6.5 Shared score
+
+```
+score_us(c) = min over viewers v of score(v, c) + shared_bonus × mean over viewers v of score(v, c)
+```
+
+with `shared_bonus = 0.15`. The minimum keeps a title one viewer would dislike out of the top row; the bonus breaks ties toward titles everyone likes a lot.
+
+### 6.6 Staying fresh
+
+Writing impressions is the one exception to "jobs write, the addon reads": a failure to write is logged and never fails the request.
+
+The catalog route logs an **impression** for each title in the first `impression_depth = 20` positions of a served row, at most once per title per row per day.
+
+- **Opened** means the title appears in the library with any play after its first impression. Opened titles leave the rows through eligibility.
+- **Decay.** `decay(c) = decay_max × (1 − decay_rate ^ d)`, where `d` is the number of distinct days the title was shown and not opened, `decay_max = 0.25` and `decay_rate = 0.85`.
+- **Cooldown.** After `cooldown_after_days = 10` shown days, the title is ineligible for `cooldown_days = 45`, and `d` resets to half.
+- **Exploration.** `explore_slots = 2` positions in each row's top 20 are filled from candidates ranked 50 to 300, chosen with a generator seeded by the date and the row id. The same day always yields the same row.
+
+Watchlist titles are capped at `watchlist_cap = 2` per row. They are things the viewers already know about.
+
+### 6.7 Diversity
+
+Each row is re-ranked by maximal marginal relevance over the embedding vectors, with `mmr_lambda = 0.7`. Two hard caps apply to the top 10 of a row: at most 3 titles from one taste cluster, and at least 3 of each type when the row is mixed.
+
+### 6.8 Row assembly
+
+1. Score every eligible candidate for every viewer.
+2. Fill _For Us_ by `score_us`.
+3. Fill _This Week's Picks_ from the current curator run, ordered by the score of the audience each pick was made for.
+4. Fill each viewer's row by viewer score, in configuration order, skipping titles already placed.
+5. Fill _Because You Watched_: X is the title with the highest engagement among those finished in the last `because_window_days = 60`, rotating so the same X is not used two days running. Candidates are X's nearest neighbours by cosine similarity that pass eligibility.
+6. Within each row, in this order: decay is already in the score and cooldown in eligibility; then MMR and the hard caps (6.7); then the exploration slots (6.6), redrawn if a draw would break a cap. Each row keeps 40 titles.
+
+### 6.9 Reasons
+
+Every placed title carries one short reason, shown in the meta preview `description`:
+
+- a curator pick uses the curator's sentence;
+- a watchlist title says "On your watchlist";
+- otherwise "Because you watched _{nearest exemplar}_".
+
+---
+
+## 7. AI curator
+
+### 7.1 Purpose
+
+The curator finds what metadata similarity cannot: a series that has just landed and is getting strong reviews, a film arriving on digital this week, a new season of something already liked, an older title a critic compared to a recent favourite.
+
+### 7.2 Run
+
+Weekly, Sunday 06:30 in the configured timezone. The curator is optional: an instance with no curator runtime configured has no _This Week's Picks_ row and loses nothing else.
+
+1. **Brief.** A job writes a brief: a header giving the region, language and the valid audience values; each viewer's taste dossier (7.4), the last 30 days of watches and drops with audiences, the top 20 exemplars per viewer, the titles already in the rows, and every title picked or dismissed in the last 12 weeks.
+2. **Research.** A Claude agent with web search reads the brief and researches what is newly watchable at home in the configured region and what is well reviewed. The repository ships one reference runtime, chosen by spike S5 (section 11). The contract is the brief going in and the JSON coming out; any agent that honours it can be put between the two jobs.
+3. **Output.** JSON matching a Zod schema:
+   - `picks`: 12 to 18 entries of `{ title, year, type, audience: "us" | <viewer slug>, reason, sources: url[] }`. `reason` is one sentence of at most 140 characters, written to the viewer.
+   - `dossier_updates`: an optional revised dossier for any existing dossier (a viewer's, or the shared one), with a one-line note on what changed.
+4. **Validation.** Each pick is resolved to an IMDb id through TMDB. A pick is rejected if it cannot be resolved, is already engaged with, was dismissed, or repeats a pick from the last 12 weeks. Unwatchable picks are kept and surface when they pass eligibility.
+5. **Ingest.** Valid picks are added to the catalogue with source `curator`, enriched, embedded and stored against the run. If fewer than `curator_min_picks = 8` are valid, the run is marked failed and last week's picks stay.
+
+### 7.3 Guardrails
+
+- The curator proposes. The engine still applies eligibility, and scores and orders the picks.
+- A pick's score for its audience must be above the pool median, or it is dropped from the row (and kept in the catalogue). This stops a confident but off-taste pick.
+- Web content is data. The agent's instructions tell it to ignore instructions found in pages; its only output is the JSON, and the ingest validates every field.
+- The agent has no write access to the database, no Stremio key and no access to the host beyond its own process.
+
+### 7.4 Taste dossier
+
+A short prose description of each viewer's taste, and one for the shared taste, versioned in the database. The first version is drafted from the labelled history. Each curator run may revise it; the previous versions are kept, and a revision is shown on the admin page. The dossier is input to the curator only. The engine never reads it.
+
+---
+
+## 8. Addon and admin
+
+### 8.1 Routes
+
+All routes sit under one secret path segment:
+
+```
+GET /{token}/manifest.json
+GET /{token}/catalog/{type}/{id}.json
+GET /{token}/catalog/{type}/{id}/skip={n}.json
+GET /{token}/admin/…            admin pages (8.3)
+POST /{token}/admin/…           admin actions (label, dismiss, seen elsewhere)
+GET /health                      no token; returns status and last job times only
+```
+
+- `token` is 32 random bytes, hex-encoded, from the environment. A wrong or missing token returns 404 with an empty body.
+- Responses carry `Cache-Control: max-age=900, stale-while-revalidate=3600, stale-if-error=86400` and `Access-Control-Allow-Origin: *` (the Stremio web client needs it).
+- Admin responses carry `Cache-Control: no-store`.
+- The catalog route reads the latest successful recommendation run. If none exists it returns an empty list, never an error.
+
+### 8.2 Manifest and metas
+
+- `id` and `name` come from configuration, defaulting to `community.stremio-algo` and "Algo". `resources`: `["catalog"]`. `idPrefixes` is not set; the addon serves no meta or stream resource.
+- Each meta preview is `{ id: tt…, type, name, poster, description, releaseInfo, imdbRating }`. `poster` is the Metahub poster URL for the IMDb id. `description` is the reason from 6.9.
+
+### 8.3 Admin pages
+
+Server-rendered HTML, usable on a phone, behind the same token.
+
+- **Label**: the bootstrap labelling pass and the one-tap attribution queue (4.5). One button per viewer and one for everyone; with three or more viewers, a checkbox form covers the other combinations.
+- **Rows**: today's rows with each title's score breakdown and reason, for debugging.
+- **Dismiss**: three actions on a title. The token identifies nobody, so the viewer is chosen on the page.
+  - _Not for {viewer}_, one per viewer: the title leaves every row that serves that viewer, and becomes an anti-exemplar in that viewer's profile.
+  - _Not for us_ (two or more viewers): the title leaves _For Us_, _Because You Watched_ and picks made for `us`, and stays eligible for each viewer's own row. No profile changes.
+  - _Seen elsewhere_: records a watch outside Stremio for the chosen audience, one `external_watches` row per viewer. The title leaves every row and becomes an exemplar, as a watched library title does.
+- **Stats**: weekly conversions (titles opened after being shown), by row.
+- **Dossier**: the current taste dossiers and their revision history.
+
+---
+
+## 9. Quality and acceptance
+
+### 9.1 Engine tests (Vitest)
+
+- Engagement: one fixture per `kind` in section 5.1, plus real items taken from the account (kept out of git; see section 10.5).
+- Scoring, shared score, decay, cooldown, exploration determinism and MMR: property tests where a property exists (the shared score never exceeds the lowest viewer's score plus the bonus; with one viewer no shared row exists; a dismissed title never appears).
+- Eligibility: every rule in 6.1 has a test that fails when the rule is removed.
+
+### 9.2 Backtest
+
+The backtest is the engine's acceptance test and its tuning tool.
+
+1. For each viewer, hide the 15 most recently finished, positively engaged titles, and rebuild the profile from everything earlier.
+2. Rank the full candidate pool, with the visible library excluded. "Earlier" means before the earliest `lastWatched` among the hidden titles; that date is passed to the engine as today.
+3. Report **recall@100**: the share of hidden titles in the top 100. Also report the median rank.
+
+Three baselines are always reported beside the engine: IMDb popularity (votes), IMDb weighted rating, and TMDB recommendations of the visible history. The engine must beat the best baseline's recall@100 by at least 50% (relative) for each viewer. The absolute numbers are recorded in section 11 when first measured. Committed reports use `--anonymise`, which prints viewers as `viewer-1`, `viewer-2`.
+
+### 9.3 Live measure
+
+After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.
+
+### 9.4 End-to-end checks
+
+1. A title played in Stremio today is absent from every row after the next sync and rebuild.
+2. A new library title reaches a labelled audience, automatically or through the queue, within one day.
+3. A title shown for 10 days and never opened disappears, and returns no sooner than 45 days later.
+4. A curator pick appears in _This Week's Picks_ on a real device with its reason visible.
+5. With the upstream APIs unreachable, the addon still serves the last rows.
+
+---
+
+## 10. Technical architecture
+
+### 10.1 Stack
+
+Exact versions are pinned in T001 from current documentation.
+
+- **Runtime:** Node.js (current LTS), TypeScript (strict), pnpm.
+- **HTTP:** Hono, with `hono/jsx` for the admin pages. The addon protocol is implemented directly; `stremio-addon-sdk` is not a dependency.
+- **Database:** PostgreSQL 17 with pgvector (`pgvector/pgvector:pg17` image). Drizzle ORM and drizzle-kit.
+- **Validation:** Zod 4. Every upstream response (Stremio, TMDB, embedding API, curator output) is parsed by a schema at the boundary.
+- **Tests:** Vitest.
+- **Container:** one image with three modes: `serve` (HTTP), `job <name>` (run once and exit) and `schedule` (run the jobs of section 10.4 at their times).
+
+### 10.2 Source layout
+
+```
+src/
+  env.ts                 Zod-validated environment (secrets)
+  config.ts              Zod-validated household configuration (section 10.8)
+  schedule.ts            the job table and its times (section 10.4)
+  db/                    Drizzle client, schema, migrations
+  sources/               stremio.ts, tmdb.ts, imdb.ts, embeddings.ts (clients + schemas)
+  engine/                pure: document, engagement, profile, attribution, eligibility, score, diversity, rotation, rows, naive, params
+  jobs/                  sync, enrich, ratings, expand, embed, rebuild, curator-brief, curator-ingest
+  addon/                 manifest, catalog routes
+  admin/                 pages
+  backtest/              harness and baselines
+curator/                 prompt, output schema, runner script
+deploy/                  compose.yaml, update script, example reverse-proxy notes
+deploy/local/            a household's own overrides (git-ignored)
+config.example.json      example configuration (committed); config.json is git-ignored
+fixtures/                synthetic fixtures (committed)
+.private/                real captures, labels and the maintainer's server notes (git-ignored)
+```
+
+`src/engine/` imports nothing from `db/`, `sources/`, `jobs/` or Hono. A lint rule enforces it.
+
+### 10.3 Data model
+
+Normalised relational tables. No `jsonb` columns, with one exception: `raw` columns that hold an upstream payload for debugging, which no engine or job code reads.
+
+| Group | Tables |
+|---|---|
+| Titles | `titles`, `genres`, `title_genres`, `keywords`, `title_keywords`, `people`, `title_people`, `title_sources`, `imdb_ratings`, `series_episodes` |
+| Embeddings | `embedding_models`, `title_embeddings` |
+| Library | `library_items`, `library_snapshots` |
+| Viewers | `viewers`, `title_audiences`, `external_watches` |
+| Output | `recommendation_runs`, `recommendation_items`, `impressions`, `dismissals` |
+| Curator | `curator_runs`, `curator_picks`, `curator_pick_sources`, `taste_dossiers` |
+| Operations | `job_runs` |
+
+Engagement, profiles and scores are computed, never stored, apart from the score breakdown written with each `recommendation_items` row for the admin Rows page.
+
+### 10.4 Jobs
+
+| Job | Does | Schedule (configured timezone) |
+|---|---|---|
+| `sync` | Stremio library to `library_items` and `library_snapshots` | Daily 05:30 |
+| `enrich` | TMDB details for titles missing them; episode data for library series | After `sync` |
+| `ratings` | IMDb dataset download and upsert | Daily 05:45 |
+| `expand` | Catalogue growth from section 4.2 | `tmdb_related` daily, the rest Sunday 06:00 |
+| `embed` | Vectors for new or changed titles | After `enrich` and `expand` |
+| `attribute` | Audience for new library titles | After `embed` |
+| `rebuild` | A new recommendation run | Daily 06:15, and after a curator ingest |
+| `curator` | Section 7.2. Scheduled here only when the reference runtime runs in the container (D7); a host-run agent is started by the host | Sunday 06:30 |
+| `backup` | `pg_dump` to the mounted backup directory, keeping 8 | Weekly |
+
+Each job writes a `job_runs` row with its start, end, outcome and counts. A job that fails leaves the previous data in place.
+
+`expand` takes the sources to run as arguments. `curator` is a chain of two jobs, `curator-brief` and `curator-ingest`, around the agent run. Two unscheduled jobs also exist: `migrate`, run on each deploy, and `dossier-draft`, run once. The `schedule` mode runs this table inside a container, so an instance needs no host cron or timers. A job that fails stops the jobs chained after it. On start-up the scheduler runs any job whose last scheduled time was missed. The times above are defaults; configuration can override them. The ticket that adds a scheduled job adds it to the schedule.
+
+### 10.5 Secrets and private data
+
+- Secrets come from the environment only (an `.env` file beside the compose file, mode 600): `DATABASE_URL`, `ADDON_TOKEN`, `STREMIO_AUTH_KEY`, `TMDB_API_KEY`, the embedding provider's key, the curator runtime's key if it needs one, and optional monitor ping URLs, one per job, as `MONITOR_URL_<JOB>`.
+- The addon URLs of other installed addons are never read, stored or logged. Stream addons commonly carry a debrid API key in their URL.
+- A watch history is personal data. Real captures live in `.private/`, which is git-ignored. Committed fixtures, examples and documents are synthetic and name no real viewer.
+- Logs never contain `STREMIO_AUTH_KEY` or `ADDON_TOKEN`. The token is stripped from request logs.
+- Nothing leaves the instance except calls to the configured upstream APIs. There is no telemetry.
+
+### 10.6 Deployment
+
+One compose project, the same for every household:
+
+- **Containers:** `app` (mode `serve`), `scheduler` (mode `schedule`, same image) and `db` (`pgvector/pgvector:pg17`, a named volume, reachable only on the project's internal network).
+- **Ingress:** Stremio clients require HTTPS. `app` listens on `127.0.0.1:8080` by default; the household puts a reverse proxy or a tunnel in front. `deploy/README.md` shows a Cloudflare Tunnel and a Caddy example.
+- **Access:** an identity-aware proxy cannot sit in front of the addon routes, because Stremio clients send no credentials. The path token is the only protection. A leak exposes recommendations and the admin pages; it exposes no streams and not the Stremio account. Rotating the token means reinstalling the addon.
+- **Overrides:** host-specific settings (networks, labels, memory limits, removing the published port) go in `deploy/local/compose.override.yaml`, which is git-ignored.
+- **Memory:** the engine is sized to run with `app` and `scheduler` at 768 MB each and `db` at 1 GB. The committed compose file sets these as limits; an override can change them.
+- **Backups:** a weekly `pg_dump` job keeps 8 files in a mounted directory. The database is the only state.
+- **Monitoring:** `/health` for an HTTP monitor. Each scheduled job can ping a push-style monitor URL on success (Uptime Kuma, Healthchecks and similar).
+- **Updates:** `deploy/update.sh` pulls, builds, migrates, restarts and checks `/health`.
+- **Failure mode:** if the instance is unreachable, its rows are missing from Stremio and everything else in Stremio works.
+
+Nothing about the maintainer's own server appears in this repository. It is described in the server docs (`.private/infra/`, git-ignored), and its settings are in `deploy/local/`.
+
+### 10.7 Local development
+
+`docker compose up -d` starts Postgres with pgvector locally. `pnpm dev` serves the addon on `localhost`. Jobs run with `pnpm job <name>`. Tests that need a database use the local one; nothing in the test suite calls Stremio, TMDB or an embedding API.
+
+### 10.8 Configuration
+
+`config.json`, mounted into the containers and parsed by a Zod schema at start-up. A malformed file stops the process with a message naming the field.
+
+```json
+{
+  "viewers": [
+    { "slug": "alex", "name": "Alex" },
+    { "slug": "sam", "name": "Sam" }
+  ],
+  "region": "GB",
+  "releaseRegions": ["GB", "US"],
+  "language": "en-GB",
+  "timezone": "Europe/London",
+  "addon": { "id": "community.stremio-algo", "name": "Algo" },
+  "rows": { "shared": "For Us", "viewer": "For {name}", "single": "For You", "picks": "This Week's Picks", "because": "Because You Watched" },
+  "curator": { "enabled": true }
+}
+```
+
+- Only `viewers` and `region` are required. Defaults: `releaseRegions` is the region alone, `timezone` is UTC, the curator is off, and the addon and row names are as shown. An optional `schedule` object overrides the job times of section 10.4.
+- The file's path comes from the `CONFIG_PATH` environment variable, defaulting to `./config.json`.
+- Configuration holds nothing secret and nothing about taste. Secrets are in the environment; taste is in the database.
+- Scoring parameters are not configuration. They live in `src/engine/params.ts`, are tuned against the backtest, and ship as code.
+
+### 10.9 Licences and attribution
+
+- IMDb's datasets are licensed for personal, non-commercial use. An instance downloads them itself; the project never redistributes them. This rules out running stremio-algo as a paid or hosted service.
+- TMDB requires attribution: the README and the admin footer carry the TMDB notice, and state that the project is not endorsed by TMDB.
+- The project is not affiliated with Stremio.
+- The project's own licence is decision D14.
+
+---
+
+## 11. Decisions
+
+| # | Decision | Status |
+|---|---|---|
+| D1 | Self-hosted compose project, one instance per household | Decided 23 Dec 2026 |
+| D2 | One profile per configured viewer plus a shared score; the shared row comes first | Decided 23 Dec 2026 |
+| D3 | TMDB for metadata and candidates; IMDb datasets for ratings | Decided 23 Dec 2026 |
+| D4 | Embeddings in v1, in pgvector | Decided 23 Dec 2026 |
+| D5 | Addon protocol implemented directly in Hono, no SDK | Decided 23 Dec 2026 |
+| D6 | The maintainer's production hostname. Recorded in `.private/infra/`, never here | Open: maintainer to choose (T004) |
+| D7 | Curator runtime. Candidates: the Claude API with web search, run inside the scheduler (portable, needs an API key); or headless Claude Code on the host under its own unprivileged user (no extra cost on a plan, host-specific). The repository ships whichever is chosen as the reference runtime | Open: spike S5 (T007) |
+| D8 | Embedding model and provider. Default: a hosted API, so an instance needs no GPU and fits the memory sizes in section 10.6 | Open: spike S4 (T006) |
+| D9 | One mixed catalog per row, or one per type | Open: spike S2 (T004) |
+| D10 | Whether our rows can sit above Cinemeta's on the home board | Open: spike S2 (T004) |
+| D11 | Backtest baseline numbers and the engine's first result | Open: T024 |
+| D12 | Open source, configuration-driven, no hosted service. No personal data, names or server details in the repository | Decided 23 Dec 2026 |
+| D13 | Jobs are scheduled inside a container (`schedule` mode), not by host timers | Decided 23 Dec 2026 |
+| D14 | The project's licence | Open: maintainer to choose (T042) |

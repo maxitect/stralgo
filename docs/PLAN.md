@@ -157,7 +157,7 @@ Each phase lists its goal, deliverables and exit criteria.
 - **Dismiss and "seen elsewhere"** on the admin page.
 - **Conversion tracking** and the Stats page.
 - **Job monitoring:** an optional push-monitor ping per scheduled job.
-- **Backups:** the weekly `pg_dump`, and one restore drill.
+- **Backups:** the weekly `pg_dump`, and one local restore rehearsal (T040).
 - **Runbook** in `deploy/README.md`: update, restart, rotate the token, refresh the Stremio key, restore.
 - **Open-source readiness:** README, licence, attributions, example configuration, a scan proving no personal data or secret is in the history.
 - **Tuning** on four weeks of real impressions.
@@ -244,7 +244,7 @@ Several steps cannot be automated: choosing the hostname, creating API keys, ins
 | **E6 Engine** | M3 | Backtest and baselines. Taste match. Eligibility and components. Scores and row assembly. Diversity. Impressions and decay. Because You Watched. Rebuild on the real engine and tuning |
 | **E7 Curator** | M4 | Dossiers. Brief generator. Reference runner. Validation and ingest. The row and the candidate source |
 | **E8 Feedback** | M5 | Dismiss and seen elsewhere. Conversions and stats. Tuning on real use |
-| **E9 Operations** | M5 | Job monitoring. Backups and restore drill. Runbook. Open-source readiness |
+| **E9 Operations** | M5 | Job monitoring. Backups and a restore rehearsal. Runbook. Open-source readiness |
 
 **Ticket template:** context (with a link to the spec section), scope (in and out), notes, acceptance criteria (each with a verification method). See `tickets/_TEMPLATE.md`.
 

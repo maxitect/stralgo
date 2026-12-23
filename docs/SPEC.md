@@ -241,6 +241,10 @@ All of section 5 is pure: the functions take rows and the current date, and retu
 
 A film between 50% and 80% and stale is `unfinished` with value 0.
 
+A title was played if it has any playback time, position or count; a series also if its bitfield marks an episode. `lastWatched` shows nothing (section 1.3).
+
+Film parameters: `film_stale_days = 14`, `film_rewatch_times = 2`, `film_watched_ratio = 0.8`, `film_abandoned_ratio = 0.5`, `film_sampled_ratio = 0.1`. Values: `film_rewatched_engagement`, `film_watched_engagement`, `film_in_progress_engagement`, `film_abandoned_engagement`, `film_sampled_engagement`, `film_unfinished_engagement` and `watchlist_engagement` (also used for series).
+
 **Series.** Let `depth` be the fraction of aired episodes watched, `last` the last episode played, and `stale` mean more than `series_stale_days = 21` days since `lastWatched` with unwatched aired episodes remaining.
 
 | Kind | Condition | Value |
@@ -252,13 +256,17 @@ A film between 50% and 80% and stale is `unfinished` with value 0.
 | `drifted` | stale, anything else | linear from −0.3 (depth 0.1) to +0.5 (depth 0.9) |
 | `watchlist` | in library, never played | +0.4 (intent) |
 
-A series whose `lastWatched` is more than a year old and whose `kind` is `completed` or `committed` and that has since been played again counts as `rewatched`.
+A series whose `lastWatched` is more than a year old and whose `kind` is `completed` or `committed` and that has since been played again counts as `rewatched`: a snapshot that is finished as of its own `lastWatched`, more than `series_rewatch_gap_days = 365` before the item's `lastWatched`.
+
+Season 0 (specials) counts towards neither `depth`, the aired episodes nor the seasons reached. An episode is aired if it has an air date on or before today. A season finale is the highest-numbered episode TMDB lists for its season. Below `drifted_min_depth = 0.1` and above `drifted_max_depth = 0.9` the `drifted` value is clamped.
+
+Series parameters: `series_stale_days = 21`, `committed_seasons = 3`, `dropped_early_season = 1`, `dropped_early_episode = 3`, `dropped_early_min_aired = 6`. Values: `series_rewatched_engagement`, `committed_engagement`, `completed_engagement`, `series_in_progress_engagement`, `dropped_early_engagement`, `drifted_min_engagement`, `drifted_max_engagement`.
 
 **Seen before.** Stremio knows only what was played in Stremio, so a partial rewatch of an old favourite looks like a drop. A viewer's mark that they saw a title elsewhere (section 8.3) gives it the kind `seen_elsewhere` with value `seen_elsewhere_engagement = 0.9` for that viewer, dated from the mark. It replaces any lower library value, negative ones included; a higher one stands.
 
 ### 5.2 Recency weight
 
-Each positive engagement is weighted by `0.5 ^ (age_days / positive_half_life_days)` with `positive_half_life_days = 540`. Negative engagements do not decay for the first year, then use the same half-life. Taste drifts; a dislike is more stable than a liking.
+Each positive engagement is weighted by `0.5 ^ (age_days / positive_half_life_days)` with `positive_half_life_days = 540`. Negative engagements do not decay for the first year (`negative_decay_delay_days = 365`), then use the same half-life with the age counted from day 365, so the weight has no jump. `age_days` counts from `lastWatched`; a `watchlist` title has no play, so it counts from the date it was added (`_ctime`). Taste drifts; a dislike is more stable than a liking.
 
 ### 5.3 Viewer profile
 
@@ -498,7 +506,7 @@ src/
   schedule.ts            the job table and its times (section 10.4)
   db/                    Drizzle client, schema, migrations
   sources/               stremio.ts, tmdb.ts, imdb.ts, embeddings.ts (clients + schemas)
-  engine/                pure: document, engagement, profile, attribution, eligibility, score, diversity, rotation, rows, naive, params
+  engine/                pure: document, engagement, watched, profile, attribution, eligibility, score, diversity, rotation, rows, naive, params
   jobs/                  sync, enrich, ratings, expand, embed, rebuild, curator-brief, curator-ingest
   addon/                 manifest, catalog routes
   admin/                 pages

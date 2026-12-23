@@ -1,6 +1,6 @@
 ---
 id: T044
-title: Strict 3NF schema, enforced by the database
+title: 3NF schema, with redundancy guarded by the database
 type: refactor
 milestone: M2
 epic: E5
@@ -13,11 +13,11 @@ spec: ["SPEC §4.4", "SPEC §4.5", "SPEC §5.4", "SPEC §10.3", "SPEC §10.4"]
 skills: []
 ---
 
-# T044: Strict 3NF schema, enforced by the database
+# T044: 3NF schema, with redundancy guarded by the database
 
 ## Context
 
-The rule so far was "normalised tables", with nothing on how far or who enforces it. A review of the 21 tables found four places that break third normal form. The audience table is the urgent one: T021 writes the household's labels to it, and it is still empty. This ticket fixes the four and writes the strict rule down.
+The rule so far was "normalised tables", with nothing on how far or who enforces it. A review of the 21 tables found four places that break third normal form. The audience table is the urgent one: T021 writes the household's labels to it, and it is still empty. This ticket fixes the four and writes the rule down.
 
 ## Scope
 
@@ -29,6 +29,7 @@ The rule so far was "normalised tables", with nothing on how far or who enforces
   - The database rejects, at commit, an audience with no viewer.
   - `src/db/audiences.ts` keeps its exported functions and behaviour (T020), the lock that protects a manual audience included.
 - **Library items.** `library_items` repeats the latest `library_snapshots` row of each title. It becomes a view over `library_snapshots`, with the same name and columns, so that readers do not change. `sync` writes snapshots only.
+  If the view proves impractical (a query plan on 50,000 titles that is clearly worse, or a foreign key that needs the table), keep the table as a hedged copy instead: a trigger on `library_snapshots` maintains it and rejects any other write. Say in the report which was chosen and why.
 - **Titles.** Drop `titles.season_count` and `titles.episode_count`: nothing reads them.
 - **Job counts.** `episodes_added` and `episodes_updated` belong to one job. Move them to `job_run_counts`: job run, counter (an enum) and value, unique on job run and counter. `rows_read`, `rows_written` and `rows_skipped` stay, because every job has them.
 - The migration carries existing data over. It stops, changing nothing, if a `library_items` row differs from its title's latest snapshot or has none.
@@ -36,7 +37,7 @@ The rule so far was "normalised tables", with nothing on how far or who enforces
   - 3NF: every non-key column depends on the key, the whole key and nothing but the key;
   - nothing derivable is stored;
   - atomic cells only: no `jsonb`, arrays, or delimited or encoded text;
-  - redundancy only where the database keeps it consistent (a foreign key, a trigger or a view), never application code;
+  - denormalisation is allowed where it is practical (a simpler or faster read, or a constraint that needs the column) and hedged: a trigger, a composite foreign key or a generated column keeps the copy right, so that it cannot drift. Application code never writes or syncs the copy. Each case is listed in `SPEC §10.3` with its reason and its guard, and has a test that the drift it guards against fails;
   - no polymorphic references: a foreign key targets one table;
   - an enum for a fixed set of names, a lookup table only when options carry attributes, a `CHECK` for numeric domains;
   - each constraint and trigger has a test that valid data passes and misuse fails;
@@ -62,7 +63,7 @@ The rule so far was "normalised tables", with nothing on how far or who enforces
   - _Verify (db):_ `\d` shows the two tables. Inside transactions that roll back: a title with two viewers succeeds; a second `title_audiences` row for the title, an unknown viewer, a confidence of 1.5 and a commit with no viewer each fail.
   - _Verify (unit):_ T020's tests in `src/db/audiences.test.ts` pass with their assertions on behaviour unchanged.
 - [ ] **AC2**: The library's current state is derived.
-  - _Verify (db):_ `library_items` is a view. On a copy of the real library, its rows before and after the migration are identical (compare a count and a checksum over every column), and no other table's row count changes.
+  - _Verify (db):_ `library_items` is a view, or a table that only its trigger can write. On a copy of the real library, its rows before and after the migration are identical (compare a count and a checksum over every column), and no other table's row count changes.
   - _Verify (unit):_ `sync` on the same fixtures gives the same counts as before; a changed item adds one snapshot, and the view shows it.
 - [ ] **AC3**: The migration refuses inconsistent data.
   - _Verify (db):_ on a fixture database with one `library_items` row edited by hand, the migration fails and leaves every table as it was; on an unedited one it succeeds.

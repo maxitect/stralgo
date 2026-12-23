@@ -42,7 +42,7 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T022](./T022-viewer-profiles.md) | Viewer profiles: exemplars, anti-exemplars, taste clusters | T018, T021 | | |
 | [T023](./T023-attribution-engine-and-queue.md) | Attribution engine, `attribute` job and the one-tap queue | T022 | | |
 | [T043](./T043-rows-per-type.md) | Separate film and series rows | T011, T012, T014 | | |
-| [T044](./T044-strict-3nf.md) | Strict 3NF schema, enforced by the database | T018, T020, T043 | ✔ | |
+| [T044](./T044-strict-3nf.md) | 3NF schema, with redundancy guarded by the database | T018, T020, T043 | ✔ | |
 
 ## M3: Engine
 

@@ -166,7 +166,7 @@ The catalogue grows from six sources. Each title records every source that produ
 | `tmdb_related` | TMDB recommendations and similar titles for each positively engaged title | Daily, newly engaged titles only |
 | `tmdb_discover` | Popular, top-rated and recently released films and series, for the configured region | Weekly |
 | `tmdb_trending` | The weekly trending lists | Weekly |
-| `people` | Other work by the directors and creators of the best-engaged titles | Weekly |
+| `people` | Other work by the directors and creators of the best-engaged titles, and by named favourites and the strongest learned people | Weekly |
 | `curator` | Curator picks | Weekly |
 
 A new title is stored with its IMDb id and the full details of section 4.1 in one write, so it is never half there. An entry with no IMDb id is skipped and counted. A title already held gains a `title_sources` row for the source and is not fetched again.
@@ -183,6 +183,7 @@ What `expand` reads, and how deep:
 - `tmdb_discover`: films and series, popular (`POPULAR_PAGES = 500`), top-rated by average vote with at least `TOP_RATED_MIN_VOTES = 200` votes (`TOP_RATED_PAGES = 500`), and released in the last `RECENT_DAYS = 365` days, most popular first (`RECENT_PAGES = 100`). A page holds 20 titles, TMDB serves at most 500 pages of a list, and a shorter list is read to its end. The request carries the configured `region` and `language`; TMDB filters films' release dates by the region and ignores it for series.
 - `tmdb_trending`: the week's trending films and series (`TRENDING_PAGES = 5`).
 - `people`: the films and series that the directors and creators of the `BEST_ENGAGED_TITLES = 50` best-engaged titles directed or created. Best-engaged means watched, most times watched first, then longest watched in all.
+- `people` also reads every named favourite and, for each viewer, the `LEARNED_PEOPLE = 20` strongest learned people (5.3), actors included: the `PERSON_TITLES = 30` films and series with the most TMDB votes that they acted in, directed or created. Such a title is taken only where the person is among its stored cast, directors or creators, so that a guest appearance does not count. A title held already is taken on the same condition.
 
 Requests start at least `REQUEST_INTERVAL_MS = 25` apart, shared with `enrich`.
 
@@ -306,6 +307,8 @@ An all-time favourite's weight as an exemplar is multiplied by `opinion_favourit
 
 The clusters are over the unit vectors of the exemplars that have one, unweighted, and each carries its centroid and its titles. `k` runs from `cluster_k_min = 3` to `cluster_k_max = 8`, and below the number of vectors. Each `k` keeps the lowest-inertia of `cluster_restarts = 10` k-means++ runs of at most `cluster_max_iterations = 100` steps, from a generator seeded with `cluster_seed = 1`, so that equal inputs give equal clusters. Three vectors or fewer, or too few distinct ones, form one cluster.
 
+**People.** A viewer has an affinity for each actor, director and creator who recurs in what they like: the sum, over the exemplar titles the person is in, of the exemplar weight times their role weight there, less the same sum over anti-exemplars. A director or creator counts 1; cast counts `people_cast_weights = 0.8, 0.65, 0.5, 0.4, 0.3` by place in the billing. A person counts once per title, by their strongest role, so a long series is one title. A cast entry billed at `guest_billing_order = 500` or later is a guest and does not count. The catalogue holds no franchise, so two titles that share `people_franchise_shared_cast = 3` of their cast count as one franchise, as do titles linked through a third: a franchise counts once on each side, at its highest weight. A person needs `people_min_titles = 2` liked titles, a franchise being one, and a sum above 0. The affinity is `min(1, sum / people_full_affinity) × learned_affinity_scale`, with `people_full_affinity = 2` and `learned_affinity_scale = 1`. A viewer can also name a favourite (`favourite_people`), whose affinity is `named_person_affinity = 1` whatever the history says.
+
 ### 5.4 Attribution engine
 
 For a new title `t` with vector `x`:
@@ -365,15 +368,16 @@ No value finds more hidden titles than 5 for either viewer, so 5 stays. That tab
 - **Freshness.** `1.0` for a title that became watchable at home (6.1) within `fresh_full_days = 60` days, falling linearly to `0` at `fresh_zero_days = 1095`. Older titles are not penalised below zero; they simply earn nothing here.
 - **Intent.** `1.0` if the title is on the watchlist, else `0`.
 - **Curator.** `1.0` if a curator pick from the last 4 weeks, else `0`.
+- **People.** Each person in the candidate is worth the viewer's affinity for them (5.3) times their role weight there. `people` is the strongest, plus `people_further_share = 0.1` of each further one, up to 1.
 
 ### 6.4 Viewer score
 
 ```
 score(v, c) = w_taste × taste + w_quality × quality + w_fresh × freshness
-            + w_intent × intent + w_curator × curator − decay(c)
+            + w_intent × intent + w_curator × curator + w_people × people − decay(c)
 ```
 
-Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_intent = 0.10`, `w_curator = 0.05`. `decay` is defined in 6.6.
+Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_intent = 0.10`, `w_curator = 0.05`, `w_people = 0.10`. `decay` is defined in 6.6.
 
 The score breakdown holds what each term adds, so its entries sum to the score and `decay` is zero or below.
 
@@ -424,6 +428,7 @@ Every placed title carries one short reason, shown in the meta preview `descript
 
 - a curator pick uses the curator's sentence;
 - a watchlist title says "On your watchlist";
+- a title that `people` lifts more than any other component names that person: "With _{name}_" for cast, "Directed by _{name}_" or "Created by _{name}_" otherwise;
 - a title in _Because You Watched_ says "Because you watched _{X}_";
 - otherwise "Because you liked _{A}_, _{B}_ and _{C}_": the exemplars with the largest share of `like`, at most `reason_exemplars = 3`. In the shared rows the viewers' exemplars are taken in turn, in configuration order, without repeats, so that every viewer is represented.
 
@@ -509,6 +514,7 @@ Server-rendered HTML, usable on a phone, behind the same token.
   - The page calls the pure engine to choose the questions, as the Label page does for its guess. The pool's vectors and regions are cached in the process.
   - `opinions:export` and `opinions:import <file>` carry the answers between databases: a CSV of `imdb_id,viewer,opinion,created_at,updated_at` under `.private/labels/`. An import writes nothing if any line is invalid, replaces only an older answer (so one undone since the export comes back), refuses a time in the future, and skips, with a count, a title the database does not hold.
 - **Rows**: today's rows with each title's score breakdown and reason, for debugging.
+- **People**: search the stored people by part of a name, with the number of titles and up to two known titles to tell namesakes apart; add and remove each viewer's favourites; and see each viewer's 15 strongest learned people with the liked titles behind them. Only people of titles in the catalogue are stored, and the page says what to do when a name is not found. It never calls TMDB.
 - **Dismiss**: three actions on a title. The token identifies nobody, so the viewer is chosen on the page.
   - _Not for {viewer}_, one per viewer: records an answer for that viewer, so the title leaves every row that serves them and becomes an anti-exemplar in their profile (5.1). It is _didn't like_ for a played library title whose audience includes the viewer or that nobody has labelled, and _don't want to_ otherwise. It never replaces an answer that already removes the title (6.1).
   - _Not for us_ (two or more viewers): the title leaves _For Us_, _Because You Watched_ and picks made for `us`, and stays eligible for each viewer's own row. No profile changes.
@@ -609,7 +615,7 @@ Relational tables in third normal form, under the rules of `.claude/rules/databa
 | Titles | `titles`, `title_related`, `genres`, `title_genres`, `keywords`, `title_keywords`, `people`, `title_people`, `title_countries`, `networks`, `title_networks`, `title_sources`, `imdb_ratings`, `series_episodes` |
 | Embeddings | `embedding_models`, `title_embeddings` |
 | Library | `library_snapshots`, and `library_items`, a view of it |
-| Viewers | `viewers`, `title_audiences`, `title_audience_viewers`, `external_watches`, `title_opinions` |
+| Viewers | `viewers`, `title_audiences`, `title_audience_viewers`, `external_watches`, `title_opinions`, `favourite_people` |
 | Output | `recommendation_runs`, `recommendation_items`, `impressions`, `dismissals` |
 | Curator | `curator_runs`, `curator_picks`, `curator_pick_sources`, `taste_dossiers` |
 | Operations | `job_runs`, `job_run_counts` |

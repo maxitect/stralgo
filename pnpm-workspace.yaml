@@ -1,2 +1,5 @@
 allowBuilds:
   esbuild: true
+  # CPU inference uses the binaries in the package; these scripts fetch GPU extras and check versions
+  onnxruntime-node: false
+  protobufjs: false

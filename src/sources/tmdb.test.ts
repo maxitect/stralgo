@@ -12,7 +12,9 @@ import {
   findSchema,
   movieSchema,
   moviePageSchema,
+  homeReleaseDate,
   personCreditsSchema,
+  releaseDatesSchema,
   seasonSchema,
   seriesSchema,
   seriesPageSchema,
@@ -27,6 +29,7 @@ const MALFORMED = 'malformed-discover-movie.json';
 
 const kinds = [
   ['find', /^find-tt\d+\.json$/, findSchema],
+  ['film release dates', /^movie-\d+-release_dates\.json$/, releaseDatesSchema],
   ['film details', /^movie-\d+\.json$/, movieSchema],
   ['series details', /^tv-\d+\.json$/, seriesSchema],
   ['film lists', /^movie-\d+-(recommendations|similar)\.json$/, moviePageSchema],
@@ -66,6 +69,42 @@ describe('recorded responses', () => {
     const [file = ''] = matching(/^movie-\d+\.json$/);
     const recorded = movieSchema.loose().parse(read(file));
     expect(movieSchema.parse({ ...recorded, release_date: '' }).release_date).toBeNull();
+  });
+});
+
+describe('home release date', () => {
+  // GB: theatrical, then digital and physical. US: theatrical only, before GB's digital date
+  const recorded = releaseDatesSchema.parse(read('movie-489999-release_dates.json'));
+
+  test('is the earliest home release across the regions, not an earlier cinema release', () => {
+    expect(homeReleaseDate(recorded, ['GB', 'US'])).toBe('2018-12-24');
+  });
+
+  test('follows the regions passed in', () => {
+    expect(homeReleaseDate(recorded, ['FR'])).toBe('2019-01-23');
+    expect(homeReleaseDate(recorded, ['US'])).toBeNull();
+    expect(homeReleaseDate(recorded, ['ZZ'])).toBeNull();
+  });
+
+  test('takes types 4, 5 and 6, and none of 1 to 3', () => {
+    const of = (...types: number[]) =>
+      releaseDatesSchema.parse({
+        results: [
+          {
+            iso_3166_1: 'FR',
+            release_dates: types.map((type) => ({ type, release_date: `2020-0${type}-01T00:00:00.000Z` })),
+          },
+        ],
+      });
+    expect(homeReleaseDate(of(1, 2, 3), ['FR'])).toBeNull();
+    for (const type of [4, 5, 6]) expect(homeReleaseDate(of(1, type), ['FR'])).toBe(`2020-0${type}-01`);
+  });
+
+  test('rejects a date that is not one', () => {
+    const payload = {
+      results: [{ iso_3166_1: 'FR', release_dates: [{ type: 4, release_date: 'soon' }] }],
+    };
+    expect(() => releaseDatesSchema.parse(payload)).toThrow(z.ZodError);
   });
 });
 

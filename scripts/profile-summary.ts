@@ -1,16 +1,17 @@
 // Prints the size of each viewer's profile (SPEC §5.3), as counts only. `--anonymise` numbers the viewers in
-// configuration order instead of naming them.
+// configuration order instead of naming them. Reads only.
 import { existsSync } from 'node:fs';
 import { loadConfig } from '../src/config.js';
 import { closeDb } from '../src/db/index.js';
 import { loadProfileInputs } from '../src/db/profile-inputs.js';
-import { ensureViewers } from '../src/db/viewers.js';
 import { buildProfile } from '../src/engine/profile.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 const anonymise = process.argv.includes('--anonymise');
-await ensureViewers(loadConfig());
-const inputs = await loadProfileInputs();
+const stored = await loadProfileInputs();
+// `viewers` is empty until the app first starts. No audience or mark can name a viewer then, so any id serves
+const viewers = stored.viewers.length ? stored.viewers : loadConfig().viewers.map((viewer, id) => ({ ...viewer, id }));
+const inputs = { ...stored, viewers };
 const today = new Date();
 
 inputs.viewers.forEach((viewer, index) => {

@@ -1,0 +1,77 @@
+import { integer, pgEnum, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { titles } from './titles.js';
+
+export const titleRole = pgEnum('title_role', ['cast', 'director', 'creator']);
+
+const titleId = () =>
+  text('title_id')
+    .notNull()
+    .references(() => titles.imdbId);
+
+/** A TMDB entity, keyed by TMDB's own id. */
+const entityColumns = () => ({
+  id: integer('id').primaryKey(),
+  name: text('name').notNull(),
+});
+
+export const genres = pgTable('genres', entityColumns());
+export const keywords = pgTable('keywords', entityColumns());
+export const people = pgTable('people', entityColumns());
+export const networks = pgTable('networks', entityColumns());
+
+export const titleGenres = pgTable(
+  'title_genres',
+  {
+    titleId: titleId(),
+    genreId: integer('genre_id')
+      .notNull()
+      .references(() => genres.id),
+  },
+  (table) => [primaryKey({ columns: [table.titleId, table.genreId] })],
+);
+
+export const titleKeywords = pgTable(
+  'title_keywords',
+  {
+    titleId: titleId(),
+    keywordId: integer('keyword_id')
+      .notNull()
+      .references(() => keywords.id),
+  },
+  (table) => [primaryKey({ columns: [table.titleId, table.keywordId] })],
+);
+
+export const titlePeople = pgTable(
+  'title_people',
+  {
+    titleId: titleId(),
+    personId: integer('person_id')
+      .notNull()
+      .references(() => people.id),
+    role: titleRole('role').notNull(),
+    // Cast only; lower is billed higher
+    billingOrder: integer('billing_order'),
+  },
+  (table) => [primaryKey({ columns: [table.titleId, table.personId, table.role] })],
+);
+
+export const titleNetworks = pgTable(
+  'title_networks',
+  {
+    titleId: titleId(),
+    networkId: integer('network_id')
+      .notNull()
+      .references(() => networks.id),
+  },
+  (table) => [primaryKey({ columns: [table.titleId, table.networkId] })],
+);
+
+export const titleCountries = pgTable(
+  'title_countries',
+  {
+    titleId: titleId(),
+    // ISO 3166-1 alpha-2
+    countryCode: text('country_code').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.titleId, table.countryCode] })],
+);

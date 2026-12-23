@@ -1,4 +1,4 @@
-import { date, integer, pgEnum, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { date, doublePrecision, integer, pgEnum, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 
 export const titleType = pgEnum('title_type', ['movie', 'series']);
 
@@ -26,7 +26,10 @@ export const titles = pgTable(
     tagline: text('tagline'),
     seasonCount: integer('season_count'),
     episodeCount: integer('episode_count'),
+    // SPEC §4.3: stored, not scored
+    tmdbVoteAverage: doublePrecision('tmdb_vote_average'),
     enrichedAt: timestamp('enriched_at', { withTimezone: true }),
+    enrichFailedAt: timestamp('enrich_failed_at', { withTimezone: true }),
   },
   // TMDB numbers films and series separately, so the id is only unique within a type
   (table) => [unique().on(table.type, table.tmdbId)],

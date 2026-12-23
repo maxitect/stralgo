@@ -49,7 +49,7 @@ export const titleSources = pgTable(
   (table) => [primaryKey({ columns: [table.titleId, table.source] })],
 );
 
-// SPEC §4.2: every seed that led to a title
+// SPEC §4.2: every seed whose recommendations list a title
 export const titleRelated = pgTable(
   'title_related',
   {

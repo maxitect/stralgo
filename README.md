@@ -1,0 +1,131 @@
+# stralgo
+
+A self-hosted recommendation engine for a household's Stremio account. It reads the watch history, keeps a catalogue of films and series, and shows rows of recommendations on the Stremio home board through a catalog addon. One instance serves one household, and you run it yourself with your own API keys.
+
+**It is being built.** [`docs/SPEC.md`](docs/SPEC.md) describes the whole design; [what works today](#what-works-today) says how much of it you get.
+
+<!-- Screenshot of the rows on the Stremio home board, taken with the synthetic fixtures: docs/images/rows.png -->
+
+_A screenshot of the rows will go here._
+
+## What works today
+
+| Part | State |
+|---|---|
+| Daily sync of the Stremio library, TMDB details, IMDb ratings, catalogue growth, title embeddings, weekly database backup | Built |
+| Catalog addon with a film row and a series row: _For Us_ with two or more viewers, _For You_ with one | Built |
+| The ranking behind those rows | A placeholder: what TMDB recommends for the titles you have watched. It does not use viewers, ratings or embeddings |
+| Admin pages: label who watched what, and rate titles | Built. The ratings are stored and nothing ranks with them yet |
+| Backtest against three baselines | Built |
+| The engine that replaces the placeholder: taste match, scores, eligibility, diversity, freshness | Partly built, not yet driving the rows |
+| A row per viewer, _Because You Watched_, the weekly AI curator and _This Week's Picks_ | Not built |
+| Automatic audience for new titles, dismissing a title, stats, monitor pings | Not built |
+
+## Requirements
+
+To run it for real ([`deploy/README.md`](deploy/README.md) walks through each):
+
+- A machine that stays on, with Docker and the Compose plugin.
+- A hostname with HTTPS in front of it, because Stremio clients require it.
+- A Stremio account, and an auth key from a session of its own.
+- A TMDB API key (free).
+- A Gemini API key from a billed account, for the title embeddings. Embedding 50,000 titles costs about $1.50.
+
+To try it with made-up data you need only `git`, `curl`, Docker, Node.js 24 or later and no key at all.
+
+## Quick start with synthetic data
+
+This loads an invented library, ranks it and serves the rows on `localhost`. The viewers are Alex and Sam.
+
+```sh
+git clone <address of this repository> stralgo
+cd stralgo
+npm install --global pnpm@12.9.1
+pnpm install
+cp config.example.json config.json
+cp .env.example .env
+docker compose up -d --wait
+pnpm db:migrate
+pnpm db:seed:fixtures
+pnpm job rebuild
+pnpm dev
+```
+
+If port 5432 is taken on your machine, set `POSTGRES_PORT` in `.env` to a free one and change the port in `DATABASE_URL` to match, before `docker compose up`. `PORT` moves the addon off 8080.
+
+With `pnpm dev` running, in a second terminal:
+
+```sh
+token=$(printf '0%.0s' $(seq 64))
+curl -i http://localhost:8080/$token/manifest.json
+curl -i http://localhost:8080/$token/catalog/movie/for-us-movie.json
+```
+
+Both answer `200`, and the second holds a list of `metas`. The admin pages are at `http://localhost:8080/<token>/admin/`. The titles are invented, so no poster loads.
+
+The token of `.env.example` is all zeros and public. It is fine on your own machine and nowhere else: [`deploy/README.md`](deploy/README.md) makes a random one.
+
+To remove everything again: `docker compose down -v`.
+
+## How the engine works
+
+This is the design. See [what works today](#what-works-today) for what is in place.
+
+1. **Signals, not stars** ([SPEC §5.1](docs/SPEC.md#51-engagement)). Stremio stores no ratings, so how each title was watched becomes a number from -1 to 1: finished and rewatched count for, dropped early and abandoned count against, saved for later counts a little. Old signals fade ([§5.2](docs/SPEC.md#52-recency-weight)).
+2. **Who watched** ([§4.5](docs/SPEC.md#45-viewers-and-attribution)). A shared account does not record it. You label the existing library once; new titles are attributed automatically or asked about.
+3. **One profile per viewer** ([§5.3](docs/SPEC.md#53-viewer-profile)): the titles they liked, the titles they did not, grouped by text embedding ([§4.6](docs/SPEC.md#46-embeddings)).
+4. **Eligibility** ([§6.1](docs/SPEC.md#61-eligibility)). Out: anything already watched, dismissed, not yet watchable at home, or poorly rated on IMDb.
+5. **Score** ([§6.2](docs/SPEC.md#62-taste-match) to [§6.4](docs/SPEC.md#64-viewer-score)): mostly closeness to what the viewer liked, then IMDb quality, freshness, the watchlist and the curator's picks.
+6. **Shared first** ([§6.5](docs/SPEC.md#65-shared-score)). The household's score starts from the lowest viewer's, so a title one person would dislike does not top the shared row.
+7. **Rows that change** ([§6.6](docs/SPEC.md#66-staying-fresh) to [§6.9](docs/SPEC.md#69-reasons)). Titles shown and ignored sink and rest, rows are diversified, and each title carries a reason.
+8. **A weekly curator** ([§7](docs/SPEC.md#7-ai-curator)), optional: an AI agent with web search proposes new titles, and the engine still decides.
+
+Jobs do the work and write the rows to the database; the addon only reads them ([§3](docs/SPEC.md#3-system-overview)). The acceptance test is a backtest that hides recent watches and checks whether the engine finds them again ([§9.2](docs/SPEC.md#92-backtest)).
+
+## What leaves your machine
+
+There is no telemetry. The running instance talks to these services:
+
+| Service | What it receives | Why |
+|---|---|---|
+| Stremio API (`api.strem.io`) | Your auth key | To read the library. Nothing is written to the account |
+| TMDB (`api.themoviedb.org`) | Your TMDB key and the ids of titles, those in your library included, with your language and region | Title details and candidates. TMDB can infer what is in the library |
+| IMDb datasets (`datasets.imdbws.com`) | Nothing but the download request | Ratings |
+| Gemini API (`generativelanguage.googleapis.com`) | Your Gemini key and a text of public catalogue facts per title: name, year, genres, overview, cast. Nothing about viewers or history | Embeddings |
+| Metahub (`images.metahub.space`) | Title ids, from the Stremio client or your browser | Posters |
+
+The weekly curator, once built, will also send a brief with each viewer's taste and recent watches to the Claude API ([SPEC §7.2](docs/SPEC.md#72-run)). It is off unless you turn it on.
+
+Your history stays in your database and its backups. The addon token in the address is the only thing that protects the rows and the admin pages; `/health` is open and names no title or viewer.
+
+## Limits
+
+- One household per instance. No accounts, no hosted version, and none planned.
+- Reading the library uses Stremio's API, which is not an official public API. It can change or stop working without notice.
+- It recommends; it serves no streams, metadata pages or subtitles.
+- Stremio's clients cache the manifest, so a change of rows means reinstalling the addon.
+- IMDb's datasets are for personal, non-commercial use only, which rules out running stralgo as a paid or hosted service.
+
+## Development
+
+```sh
+pnpm test        # needs the database of docker compose
+pnpm typecheck
+pnpm lint
+pnpm build
+pnpm backtest    # needs a real, labelled library
+```
+
+[`docs/PLAN.md`](docs/PLAN.md) holds the build order. `scripts/scan-private-terms.sh` searches the history for the private words listed in the git-ignored `.private/scan-terms.txt`.
+
+## Data, attribution and licence
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+Information courtesy of IMDb (https://www.imdb.com). Used with permission.
+
+Ratings come from [IMDb's non-commercial datasets](https://developer.imdb.com/non-commercial-datasets/), which are licensed for personal and non-commercial use. Each instance downloads them for itself. This repository redistributes no dataset, and its test samples are synthetic.
+
+stralgo is not affiliated with, endorsed by or sponsored by Stremio, TMDB or IMDb.
+
+The project's licence is not chosen yet. Until a `LICENSE` file is added, no permission to copy, change or share the code is granted.

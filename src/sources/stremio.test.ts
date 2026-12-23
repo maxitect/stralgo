@@ -29,7 +29,7 @@ describe('libraryItemSchema', () => {
 });
 
 describe('fetchLibrary', () => {
-  const authKey = 'dummy-key';
+  const key = 'dummy-key';
   afterEach(() => vi.unstubAllGlobals());
   const respond = (body: unknown, status = 200) => {
     const stub = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(body), { status }));
@@ -40,22 +40,22 @@ describe('fetchLibrary', () => {
   test('asks for the whole library and hands over the unparsed items', async () => {
     const stub = respond({ result: fixture });
     const onPayload = vi.fn();
-    await expect(fetchLibrary(authKey, onPayload)).resolves.toHaveLength(fixture.length);
+    await expect(fetchLibrary(key, onPayload)).resolves.toHaveLength(fixture.length);
     expect(onPayload).toHaveBeenCalledWith(fixture);
     const [url, init] = stub.mock.calls[0] ?? [];
     expect(url).toBe('https://api.strem.io/api/datastoreGet');
     expect(init?.method).toBe('POST');
-    expect(JSON.parse(String(init?.body))).toEqual({ authKey, collection: 'libraryItem', all: true });
+    expect(JSON.parse(String(init?.body))).toEqual({ authKey: key, collection: 'libraryItem', all: true });
   });
 
   test('keeps the key out of an upstream error', async () => {
     respond({ error: { message: 'no session for dummy-key', code: 1 } });
-    await expect(fetchLibrary(authKey)).rejects.toThrow('no session for <authKey>');
+    await expect(fetchLibrary(key)).rejects.toThrow('no session for <authKey>');
   });
 
   test('fails on an HTTP error', async () => {
     respond({}, 503);
-    await expect(fetchLibrary(authKey)).rejects.toThrow('HTTP 503');
+    await expect(fetchLibrary(key)).rejects.toThrow('HTTP 503');
   });
 });
 

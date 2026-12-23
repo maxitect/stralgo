@@ -1,4 +1,4 @@
-// Spike S2 (T004): throwaway addon, removed once SPEC §11 D9 and D10 are decided.
+// Spike S2 (T004): throwaway addon, superseded by the real routes (T012).
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 

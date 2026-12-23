@@ -1,4 +1,4 @@
-# stremio-algo: Implementation Plan
+# stralgo: Implementation Plan
 
 Status: draft · 2026-12-23 · Companion to [`SPEC.md`](./SPEC.md)
 

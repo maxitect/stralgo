@@ -62,6 +62,6 @@ Every parameter so far was tuned against the backtest alone. Four weeks of real 
 - [ ] **AC5**: `SPEC §9.4` checks 4 and 5 pass in production.
   - _Verify (human):_ the user confirms step 4. _Verify (host):_ `docker compose run --rm -e TMDB_API_KEY=invalid app job enrich` exits non-zero and writes a failed `job_runs` row; the first row's catalog returns the same ids before and after, shown as two equal checksums.
 - [ ] **AC6**: On the maintainer's account, the Trakt addons are gone and ours remains.
-  - _Verify (stremio):_ `stremio_list_addons` lists no addon whose name contains "Trakt" and still lists the configured addon id (`community.stremio-algo` by default); the evidence shows names and ids only, and no `transportUrl`. _Verify (human):_ the user confirms step 5.
+  - _Verify (stremio):_ `stremio_list_addons` lists no addon whose name contains "Trakt" and still lists the configured addon id (`community.stralgo` by default); the evidence shows names and ids only, and no `transportUrl`. _Verify (human):_ the user confirms step 5.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
   - _Verify (cli):_ `pnpm typecheck && pnpm lint && pnpm test && pnpm build` exits 0.

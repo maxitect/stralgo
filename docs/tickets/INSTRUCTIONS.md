@@ -99,8 +99,8 @@ One local Postgres container with pgvector comes from `compose.yaml` (created in
 
 | Item | Value |
 |---|---|
-| Database | `algo_<id>`, e.g. `algo_t019`, created with `createdb` against the container. Drop it after the ticket merges |
-| `DATABASE_URL` | `postgres://algo:algo@localhost:5432/algo_<id>` in the worktree's `.env` |
+| Database | `stralgo_<id>`, e.g. `stralgo_t019`, created with `createdb` against the container. Drop it after the ticket merges |
+| `DATABASE_URL` | `postgres://stralgo:stralgo@localhost:5432/stralgo_<id>` in the worktree's `.env` |
 | Dev server port | `4000 + <numeric id>`, e.g. T019 uses 4019 |
 | `ADDON_TOKEN` | Any 64 hex characters, generated per worktree. Never the production token |
 | `config.json` | A copy of `config.example.json` (viewers Alex and Sam). Tickets that need the single-viewer case use a second file with Alex alone |

@@ -35,7 +35,7 @@ PLAN principle 2 says a number decides every scoring change. This ticket produce
 
 ## Notes
 
-- The harness needs real data: the labelled library, the embedded pool and the ratings. A fresh `algo_t024` holds none of it. Create the ticket database as a copy of the local database on which the M2 exit criteria were verified (`createdb -T <source> algo_t024`); ask the orchestrator for its name. The same applies to every later ticket that runs `pnpm backtest`.
+- The harness needs real data: the labelled library, the embedded pool and the ratings. A fresh `stralgo_t024` holds none of it. Create the ticket database as a copy of the local database on which the M2 exit criteria were verified (`createdb -T <source> stralgo_t024`); ask the orchestrator for its name. The same applies to every later ticket that runs `pnpm backtest`.
 - The ranked pool is every title with a vector and an IMDb rating, minus the visible library. A hidden title missing from the pool counts as a miss; the header line reports how many.
 - A ranker that leaves a hidden title unranked (the TMDB baseline ranks only recommended titles) gives it rank `pool size + 1` for the median.
 - Leakage: nothing built from the full history may reach a ranker. Profiles, clusters and the TMDB baseline all start from the visible library.

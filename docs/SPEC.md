@@ -1,10 +1,10 @@
-# stremio-algo: Recommendation Engine Specification
+# stralgo: Recommendation Engine Specification
 
 Status: draft · 2026-12-23 · Companion to [`PLAN.md`](./PLAN.md)
 
 This document is the source of truth for _what_ we build. `PLAN.md` covers the order of work.
 
-stremio-algo is open source and self-hosted: one deployment serves one household. Nothing in the code or in these documents is specific to a person, an account or a server. A household's viewers, region and row names come from a configuration file (section 10.8); its taste lives in its own database. The maintainer's account findings and server notes are kept in `.private/`, which is git-ignored.
+stralgo is open source and self-hosted: one deployment serves one household. Nothing in the code or in these documents is specific to a person, an account or a server. A household's viewers, region and row names come from a configuration file (section 10.8); its taste lives in its own database. The maintainer's account findings and server notes are kept in `.private/`, which is git-ignored.
 
 Examples use two invented viewers, Alex and Sam.
 
@@ -392,7 +392,7 @@ GET /health                      no token; returns status and last job times onl
 
 ### 8.2 Manifest and metas
 
-- `id` and `name` come from configuration, defaulting to `community.stremio-algo` and "Algo". `resources`: `["catalog"]`. `idPrefixes` is not set; the addon serves no meta or stream resource.
+- `id` and `name` come from configuration, defaulting to `community.stralgo` and "Stralgo". `resources`: `["catalog"]`. `idPrefixes` is not set; the addon serves no meta or stream resource.
 - Each meta preview is `{ id: tt…, type, name, poster, description, releaseInfo, imdbRating }`. `poster` is the Metahub poster URL for the IMDb id. `description` is the reason from 6.9.
 
 ### 8.3 Admin pages
@@ -555,7 +555,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
   "releaseRegions": ["GB", "US"],
   "language": "en-GB",
   "timezone": "Europe/London",
-  "addon": { "id": "community.stremio-algo", "name": "Algo" },
+  "addon": { "id": "community.stralgo", "name": "Stralgo" },
   "rows": { "shared": "For Us", "viewer": "For {name}", "single": "For You", "picks": "This Week's Picks", "because": "Because You Watched" },
   "curator": { "enabled": true }
 }
@@ -568,7 +568,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 
 ### 10.9 Licences and attribution
 
-- IMDb's datasets are licensed for personal, non-commercial use. An instance downloads them itself; the project never redistributes them. This rules out running stremio-algo as a paid or hosted service.
+- IMDb's datasets are licensed for personal, non-commercial use. An instance downloads them itself; the project never redistributes them. This rules out running stralgo as a paid or hosted service.
 - TMDB requires attribution: the README and the admin footer carry the TMDB notice, and state that the project is not endorsed by TMDB.
 - The project is not affiliated with Stremio.
 - The project's own licence is decision D14.

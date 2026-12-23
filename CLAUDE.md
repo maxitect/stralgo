@@ -4,7 +4,7 @@ Guidance for Claude Code in this repository.
 
 ## Project Overview
 
-stremio-algo is an open-source, self-hosted recommendation engine for a household's Stremio account. It learns each configured viewer's taste from the watch history, ranks a catalogue of films and series for each of them and for all of them together, and serves the result as rows on the Stremio home board through a catalog addon. A weekly AI curator adds new titles.
+stralgo is an open-source, self-hosted recommendation engine for a household's Stremio account. It learns each configured viewer's taste from the watch history, ranks a catalogue of films and series for each of them and for all of them together, and serves the result as rows on the Stremio home board through a catalog addon. A weekly AI curator adds new titles.
 
 - `docs/SPEC.md` is the source of truth for **what** we build: the signal model, the engine, the curator, the addon and the data model. Read the relevant section before starting work.
 - `docs/PLAN.md` covers **how and in what order**: milestones, definition of done and risks.

@@ -31,7 +31,7 @@ The repository holds only documents. This ticket makes it a TypeScript project t
   - `job <name>`: looks the name up in a registry, runs it, and exits non-zero on failure or an unknown name.
   - `schedule`: a stub. It loads the job table from `src/schedule.ts`, which is empty, logs the configured timezone and the number of entries, and stays running until stopped.
 - `src/db/index.ts`: the Drizzle client; `drizzle.config.ts`; an empty first migration that runs `CREATE EXTENSION IF NOT EXISTS vector`.
-- `compose.yaml` for local development: `pgvector/pgvector:pg17`, user and password `algo`, port 5432.
+- `compose.yaml` for local development: `pgvector/pgvector:pg17`, user and password `stralgo`, port 5432.
 - `Dockerfile`: multi-stage, non-root user, default command `serve`, port 8080.
 - The existing root `.gitignore` extended with whatever the tooling produces (coverage output, build caches). Its current entries stay: `node_modules`, `dist`, `.env`, `.private/`, `.verification/`, `config.json`, `deploy/local/`.
 
@@ -62,7 +62,7 @@ The repository holds only documents. This ticket makes it a TypeScript project t
 - [ ] **AC6**: The engine import rule works.
   - _Verify (cli):_ add `import "../db"` to a scratch file under `src/engine/`; `pnpm lint` fails naming the rule. Remove the file; `pnpm lint` passes.
 - [ ] **AC7**: The image builds, serves, and runs the empty schedule.
-  - _Verify (cli):_ `docker build -t stremio-algo:t001 .` succeeds; `docker run --rm -e … -v "$PWD/config.example.json:/app/config.json:ro" -p 8080:8080 stremio-algo:t001` answers `/health`; the same image run with the command `schedule` logs the timezone and zero entries, stays up, and exits 0 on `docker stop`; `docker run --rm stremio-algo:t001 whoami` is not `root`.
+  - _Verify (cli):_ `docker build -t stralgo:t001 .` succeeds; `docker run --rm -e … -v "$PWD/config.example.json:/app/config.json:ro" -p 8080:8080 stralgo:t001` answers `/health`; the same image run with the command `schedule` logs the timezone and zero entries, stays up, and exits 0 on `docker stop`; `docker run --rm stralgo:t001 whoami` is not `root`.
 - [ ] **AC8**: Private files stay ignored.
   - _Verify (code):_ `git check-ignore .env config.json .private/x .verification/x deploy/local/x` prints all five paths; `git ls-files config.example.json .env.example` prints both.
 - [ ] **AC9**: Gates and the PLAN §5.3 definition of done pass.

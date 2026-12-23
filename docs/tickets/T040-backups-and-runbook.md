@@ -20,11 +20,11 @@ The database is an instance's only state (`SPEC §10.6`). Its labels, snapshots 
 
 **In**
 
-- A `backup` job in the scheduler's table (T013), weekly. It runs `pg_dump` against `db`, writes `stremio-algo-<date>.sql.gz` with mode 600 into the mounted backup directory, checks that the dump ends with "dump complete", and only then prunes to the 8 newest files. A second run while one is in progress exits without writing.
+- A `backup` job in the scheduler's table (T013), weekly. It runs `pg_dump` against `db`, writes `stralgo-<date>.sql.gz` with mode 600 into the mounted backup directory, checks that the dump ends with "dump complete", and only then prunes to the 8 newest files. A second run while one is in progress exits without writing.
 - `deploy/compose.yaml`: the backup directory mounted into `scheduler`, with a default that works on any Docker host. A household moves it with `deploy/local/compose.override.yaml`.
 - The `pg_dump` client in the image, matching the server's major version.
 - `SPEC §10.4` gains the `backup` row with its schedule.
-- One restore drill on the production host: load the newest dump into a scratch database, `algo_restore_drill`, in the `db` container. Compare row counts with production for `titles`, `title_embeddings`, `library_snapshots`, `title_audiences`, `impressions` and `taste_dossiers`. Check the `vector` extension and run one nearest-neighbour query. Drop the scratch database.
+- One restore drill on the production host: load the newest dump into a scratch database, `stralgo_restore_drill`, in the `db` container. Compare row counts with production for `titles`, `title_embeddings`, `library_snapshots`, `title_audiences`, `impressions` and `taste_dossiers`. Check the `vector` extension and run one nearest-neighbour query. Drop the scratch database.
 - A runbook in `deploy/README.md`, generic, with exact commands for: update (`deploy/update.sh`); restart; rotate `ADDON_TOKEN` and reinstall the addon on the account; refresh `STREMIO_AUTH_KEY` (the procedure T003 recorded); restore from a weekly dump.
 - `.private/infra/` records what is specific to the production host: where the backup directory sits, the dump size, the drill's date and duration, and how the dump relates to the host's own backups.
 
@@ -58,7 +58,7 @@ The database is an instance's only state (`SPEC §10.6`). Its labels, snapshots 
 - [ ] **AC2**: The job is scheduled weekly, keeps 8 dumps and never prunes after a bad dump.
   - _Verify (unit):_ the schedule test lists `backup` once a week in the configured timezone. _Verify (cli):_ against the local database, with the backup directory overridden to a scratch folder holding 9 dummy dumps, the job leaves 8 files and the oldest is gone. With an unreachable database it exits non-zero and all files remain.
 - [ ] **AC3**: The drill restored production faithfully and cleaned up.
-  - _Verify (host):_ the six row counts are equal between the production and scratch databases; `select extname from pg_extension where extname = 'vector'` returns one row in scratch; the nearest-neighbour query returns rows, reported as a count; afterwards `psql -l` does not list `algo_restore_drill`.
+  - _Verify (host):_ the six row counts are equal between the production and scratch databases; `select extname from pg_extension where extname = 'vector'` returns one row in scratch; the nearest-neighbour query returns rows, reported as a count; afterwards `psql -l` does not list `stralgo_restore_drill`.
 - [ ] **AC4**: The runbook is complete, generic and usable.
   - _Verify (code):_ `deploy/README.md` has the five procedures, each with its commands, and no hostname, address or home-directory path. `.private/infra/` holds the drill's date and duration. _Verify (human):_ the user confirms step 2 with no open question.
 - [ ] **AC5**: No dump and no secret is tracked.

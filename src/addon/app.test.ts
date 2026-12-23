@@ -60,6 +60,7 @@ describe('token guard', () => {
   ])('answers %s with an empty 404', async (path) => {
     const response = await app.request(path);
     expect(response.status).toBe(404);
+    expect(response.headers.get('content-length')).toBe('0');
     expect(await response.text()).toBe('');
     expect(logged()).not.toContain(token.slice(1));
   });
@@ -150,7 +151,7 @@ describe('unresponsive database', () => {
     vi.useRealTimers();
   });
 
-  it.each([catalog, '/health'])('answers %s with an uncached, empty 500', async (path) => {
+  it.each([catalog, '/health', `/${token}/admin/`])('answers %s with an uncached, empty 500', async (path) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const query = vi.spyOn(db.$client, 'query').mockImplementation(() => new Promise(() => {}));
     const pending = app.request(path);

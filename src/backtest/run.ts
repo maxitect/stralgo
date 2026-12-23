@@ -1,18 +1,31 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
-import { tmdbRecommendations, type Ranker, type RankerInput } from './baselines.js';
+import {
+  imdbVotes,
+  imdbWeightedRating,
+  tmdbRecommendations,
+  type Ranker,
+  type RankerInput,
+} from './baselines.js';
 import { medianRank, recallAtK } from './metrics.js';
 import { HIDDEN_COUNT, splitHistory } from './split.js';
 
 const RECALL_K = 100;
 
-export const rankers: Ranker[] = [{ name: 'engine' }, { name: 'tmdb_recommendations', rank: tmdbRecommendations }];
+export const rankers: Ranker[] = [
+  { name: 'engine' },
+  { name: 'imdb_votes', rank: imdbVotes },
+  { name: 'imdb_weighted_rating', rank: imdbWeightedRating },
+  { name: 'tmdb_recommendations', rank: tmdbRecommendations },
+];
 
 export type Data = {
   inputs: ProfileInputs;
   /** Of every embedded title, by IMDb id */
   vectors: RankerInput['vectors'];
+  ratings: RankerInput['ratings'];
+  means: RankerInput['means'];
   links: RankerInput['links'];
   titles: RankerInput['titles'];
 };
@@ -26,12 +39,14 @@ function backtestViewer(data: Data, viewer: ProfileInputs['viewers'][number], la
   const known = new Set(visible.titles.map((title) => title.titleId));
   const inLibrary = new Set(visible.titles.flatMap(({ item }) => item?.titleId ?? []));
   // In id order, so that a ranker's ties do not depend on the order rows were read in
-  const pool = new Set([...data.vectors.keys()].filter((titleId) => !known.has(titleId)).sort());
+  const pool = new Set([...data.vectors.keys()].filter((titleId) => data.ratings.has(titleId) && !known.has(titleId)).sort());
   const input: RankerInput = {
     visible,
     profile: buildProfile(viewer, visible, cutoff),
     pool,
     vectors: data.vectors,
+    ratings: data.ratings,
+    means: data.means,
     links: data.links.filter((link) => inLibrary.has(link.seedTitleId)),
     titles: data.titles,
     today: cutoff,

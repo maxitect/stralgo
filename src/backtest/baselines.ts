@@ -1,21 +1,46 @@
-import type { titleRelated, titles } from '../db/schema/index.js';
+import type { poolMeans } from '../db/pool-means.js';
+import type { imdbRatings, titleRelated, titles } from '../db/schema/index.js';
 import { isWatched, rankNaive } from '../engine/naive.js';
 import type { buildProfile, ProfileInputs } from '../engine/profile.js';
+import { weightedRating } from '../engine/score.js';
 
 /** All a ranker may see: the history before the cutoff, what follows from it, and the candidates to order. */
 export type RankerInput = {
   visible: ProfileInputs;
   profile: ReturnType<typeof buildProfile>;
+  /** In id order */
   pool: ReadonlySet<string>;
+  /** Of every candidate, by IMDb id */
+  ratings: ReadonlyMap<string, Pick<typeof imdbRatings.$inferSelect, 'averageRating' | 'voteCount'>>;
+  means: Awaited<ReturnType<typeof poolMeans>>;
   /** The catalogue's vectors by IMDb id, the candidates' among them */
   vectors: ReadonlyMap<string, Float32Array>;
   links: (typeof titleRelated.$inferSelect)[];
-  titles: Pick<typeof titles.$inferSelect, 'imdbId' | 'name' | 'popularity'>[];
+  titles: Pick<typeof titles.$inferSelect, 'imdbId' | 'type' | 'name' | 'popularity'>[];
   today: Date;
 };
 
 /** Orders candidates of the pool, best first. It may leave some out. A ranker not built yet has no `rank`. */
 export type Ranker = { name: string; rank?: (input: RankerInput) => string[] };
+
+// The sort is stable, so ties stay in the pool's order
+const highestFirst = (pool: ReadonlySet<string>, score: (titleId: string) => number) =>
+  [...pool].sort((a, b) => score(b) - score(a));
+
+export const imdbVotes = ({ pool, ratings }: RankerInput) =>
+  highestFirst(pool, (titleId) => ratings.get(titleId)!.voteCount);
+
+export function imdbWeightedRating({ pool, ratings, means, titles }: RankerInput): string[] {
+  const types = new Map(titles.map((title) => [title.imdbId, title.type]));
+  const scores = new Map(
+    [...pool].map((titleId) => {
+      const { averageRating, voteCount } = ratings.get(titleId)!;
+      const type = types.get(titleId)!;
+      return [titleId, weightedRating(averageRating, voteCount, means[type]!, type)];
+    }),
+  );
+  return highestFirst(pool, (titleId) => scores.get(titleId)!);
+}
 
 export function tmdbRecommendations({ visible, links, titles }: RankerInput): string[] {
   const library = visible.titles.flatMap(({ item }) => item ?? []);

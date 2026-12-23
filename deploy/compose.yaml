@@ -2,6 +2,17 @@
 # Secrets come from the .env beside this file; config.json is the one at the repository root.
 name: stralgo-deploy
 
+x-config: &config
+  type: bind
+  source: ../config.json
+  target: /app/config.json
+  read_only: true
+  bind:
+    create_host_path: false
+
+# Where the weekly dumps go: deploy/backups unless an override moves it, for both services that mount it
+x-backups: &backups ./backups:/backups
+
 # `app` and `scheduler` are one image in two modes
 x-stralgo: &stralgo
   image: ${COMPOSE_PROJECT_NAME}-app
@@ -11,17 +22,23 @@ x-stralgo: &stralgo
     DATABASE_URL: postgres://stralgo:${POSTGRES_PASSWORD:-stralgo}@db:5432/stralgo
     PORT: 8080
     CONFIG_PATH: /app/config.json
-  volumes:
-    - type: bind
-      source: ../config.json
-      target: /app/config.json
-      read_only: true
-      bind:
-        create_host_path: false
+  volumes: [*config]
   networks: [default, internal]
   mem_limit: 768m
 
 services:
+  # A directory mounted from the machine belongs to whoever made it, often root. This hands it to the
+  # unprivileged user of the image before the scheduler starts
+  backup-init:
+    image: ${COMPOSE_PROJECT_NAME}-app
+    # Built by `app`
+    pull_policy: never
+    user: root
+    # A file system that refuses the change must not stop the other jobs: `backup` then fails and records it
+    command: [sh, -c, 'chown node:node /backups || echo "backup-init: cannot change the owner of /backups" >&2']
+    volumes: [*backups]
+    network_mode: none
+
   app:
     <<: *stralgo
     build: ..
@@ -46,12 +63,16 @@ services:
   scheduler:
     <<: *stralgo
     command: [schedule]
+    # A merged list is replaced, not added to
+    volumes: [*config, *backups]
     # Built by `app`
     pull_policy: never
     # `app` has migrated the database by the time it is healthy
     depends_on:
       app:
         condition: service_healthy
+      backup-init:
+        condition: service_completed_successfully
 
   db:
     image: pgvector/pgvector:pg19

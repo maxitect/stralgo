@@ -8,6 +8,8 @@ export const envSchema = z.object({
   STREMIO_AUTH_KEY: z.string().min(1).optional(),
   // TMDB v3 API key. Required only by jobs that call TMDB
   TMDB_API_KEY: z.string().min(1).optional(),
+  // Gemini API key. Required only by the job that embeds. A malformed header value would be quoted in fetch's error
+  GEMINI_API_KEY: z.string().regex(/^[\x21-\x7e]+$/, { error: 'must be one line with no spaces' }).optional(),
   // Where the backup job writes: the compose file mounts a directory there
   BACKUP_DIR: z.string().min(1).default('/backups'),
 });

@@ -39,7 +39,8 @@ export async function withJobRun(name: string, fn: () => Promise<Partial<JobCoun
 
 /**
  * Whether a chain of jobs needs no run for the time `since`: every job has succeeded from then on, or one has failed
- * and those before it have run. Another chain may hold the same job, so its failure alone says nothing. A row left `running` by a killed process does not count.
+ * after those before it ran. A failure alone says nothing, because another chain may hold the same job. A row left
+ * `running` by a killed process does not count.
  */
 export async function chainRanSince(jobNames: readonly string[], since: Date): Promise<boolean> {
   const runs = await getDb()

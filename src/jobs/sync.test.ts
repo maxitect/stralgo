@@ -35,6 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -132,10 +133,39 @@ describe('sync', () => {
     expect(item?.stremioType).toBe('movie');
   });
 
+  it('skips an IMDb item that is neither a film nor a series, logging its type alone', async () => {
+    await run(today);
+    const before = await contents();
+    const [first, ...rest] = today;
+    const added = { ...first!, _id: 'tt9900099', name: 'The Unlisted Channel', type: 'channel' };
+    await run([{ ...first!, type: 'tv' }, ...rest, added]);
+
+    expect(await contents()).toEqual(before);
+    expect(await lastRun()).toMatchObject({
+      outcome: 'succeeded',
+      rowsRead: today.length + 1,
+      rowsWritten: 0,
+      rowsSkipped: today.length - ids.length + 2,
+    });
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith(
+      'sync: 2 items with an IMDb id skipped, neither movie nor series: tv, channel',
+    );
+  });
+
+  it('fails without writing when an item is malformed', async () => {
+    const [first, ...rest] = today;
+    const malformed = { ...first!, state: { ...first!.state, duration: '6600000' } };
+    vi.stubGlobal('fetch', async () => Response.json({ result: [malformed, ...rest] }));
+
+    await expect(withJobRun('sync', () => sync())).rejects.toThrow('duration');
+    expect(await db.$count(titles)).toBe(0);
+    expect(await lastRun()).toMatchObject({ outcome: 'failed' });
+  });
+
   it('logs counts and no title', async () => {
     await run(today);
     expect(console.log).toHaveBeenCalledExactlyOnceWith(
-      `sync: ${today.length} fetched, ${ids.length} new, 0 changed, 0 unchanged, 2 skipped (not an IMDb id)`,
+      `sync: ${today.length} fetched, ${ids.length} new, 0 changed, 0 unchanged, 2 skipped (not an IMDb film or series)`,
     );
   });
 

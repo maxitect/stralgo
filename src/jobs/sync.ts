@@ -7,13 +7,18 @@ import { fetchLibrary } from '../sources/stremio.js';
 import { diffLibraryItem } from './diff-library-item.js';
 import { isImdbId, toLibraryRow } from './library-row.js';
 
+const titleTypeSchema = z.enum(titleType.enumValues);
+const isTitleType = (type: string) => titleTypeSchema.safeParse(type).success;
+
 /** Copies the Stremio library into the knowledge base (SPEC §4.4). Reads the account, never writes to it. */
 export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
   const { STREMIO_AUTH_KEY: authKey } = envSchema.pick({ STREMIO_AUTH_KEY: true }).parse(process.env);
   if (!authKey) throw new Error('STREMIO_AUTH_KEY is not set: the sync job needs it to read the library');
 
   const fetched = await fetchItems(authKey);
-  const items = fetched.filter((item) => isImdbId(item._id));
+  const imdbItems = fetched.filter((item) => isImdbId(item._id));
+  const items = imdbItems.filter((item) => isTitleType(item.type));
+  const otherTypes = imdbItems.map((item) => item.type).filter((type) => !isTitleType(type));
   const skipped = fetched.length - items.length;
 
   const { written, added, missing } = await getDb().transaction(async (tx) => {
@@ -30,7 +35,7 @@ export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
       const previous = stored.get(row.titleId);
       if (!diffLibraryItem(previous, row)) continue;
 
-      const title = { imdbId: row.titleId, name: row.name, type: z.enum(titleType.enumValues).parse(row.stremioType) };
+      const title = { imdbId: row.titleId, name: row.name, type: titleTypeSchema.parse(row.stremioType) };
       // SPEC §4.1: enrichment owns an enriched title
       await tx
         .insert(titles)
@@ -50,14 +55,20 @@ export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
       if (!previous) added += 1;
     }
 
-    const returned = new Set(items.map((item) => item._id));
+    const returned = new Set(fetched.map((item) => item._id));
     return { written, added, missing: [...stored.keys()].filter((id) => !returned.has(id)).length };
   });
 
   console.log(
     `sync: ${fetched.length} fetched, ${added} new, ${written - added} changed, ` +
-      `${items.length - written} unchanged, ${skipped} skipped (not an IMDb id)`,
+      `${items.length - written} unchanged, ${skipped} skipped (not an IMDb film or series)`,
   );
+  if (otherTypes.length) {
+    console.warn(
+      `sync: ${otherTypes.length} items with an IMDb id skipped, neither movie nor series: ` +
+        [...new Set(otherTypes)].join(', '),
+    );
+  }
   if (missing) console.warn(`sync: ${missing} stored items were not returned by Stremio and are left as they are`);
 
   return { rowsRead: fetched.length, rowsWritten: written, rowsSkipped: skipped };

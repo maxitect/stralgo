@@ -548,7 +548,7 @@ Server-rendered HTML, usable on a phone, behind the same token.
   - _Not for {viewer}_, one per viewer: records an answer for that viewer, so the title leaves every row that serves them and becomes an anti-exemplar in their profile (5.1). It is _didn't like_ for a played library title whose audience includes the viewer or that nobody has labelled, and _don't want to_ otherwise. It never replaces an answer that already removes the title (6.1).
   - _Not for us_ (two or more viewers): the title leaves _For Us_, _Because You Watched_ and picks made for `us`, and stays eligible for each viewer's own row. No profile changes.
   - _Seen elsewhere_: records a watch outside Stremio for the chosen audience, one `external_watches` row per viewer. The title leaves every row and becomes an exemplar, as a watched library title does.
-- **Stats**: weekly conversions (titles opened after being shown), by row.
+- **Stats**: the live measure (9.3) over the last four weeks and week by week, then conversions for the last 12 weeks by served row. Both are computed from `impressions` and `library_snapshots` as the page loads. A row's figure for a week is the titles it showed that week (by the impression's day) and those of them opened. An opened title is credited once, to the row, and so the week, of its last impression before its first play, so a recent week's figure can still rise.
 - **Dossier**: at `/admin/dossier`, each current taste dossier with a form to correct it, then its versions with source, date and note. A save appends a `manual` version; a text that is unchanged, or already the current one, appends nothing. When another version was saved while the form was open, both are kept, the later is current and the page says so.
 
 ---
@@ -587,6 +587,12 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 ### 9.3 Live measure
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.
+
+- A title is **newly started** in the week of its first play. A title is played when any playback time or counter of the library item is above zero (1.3); the episode bitfield is not read here.
+- The **first play** is timed by `state.lastWatched` (failing that, `_mtime`) in the first library snapshot that shows a play, never by when the snapshot was taken.
+- An impression is **before** the first play when the time it was logged is earlier than that time. Both are instants, so a title shown and played on one day counts in the order it happened.
+- Weeks start on Monday in the configured timezone (10.8). The last four weeks include the current one.
+- A title already played when the library was first read is dated by its last watch then, so the weeks before the instance was in use overstate the titles started.
 
 ### 9.4 End-to-end checks
 

@@ -315,7 +315,14 @@ docker compose -f deploy/compose.yaml up -d
 curl -i http://127.0.0.1:8080/health
 ```
 
-4. Once the rows look right, delete the old database. This cannot be undone:
+4. A dump holds no title vectors, because they can be recreated from the catalogue. Run the `embed` job once, then `rebuild`. `Unknown job: embed` means your version stores no vectors: carry on with `rebuild`.
+
+```sh
+docker compose -f deploy/compose.yaml run --rm scheduler job embed
+docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
+```
+
+5. Once the rows look right, delete the old database. This cannot be undone:
 
 ```sh
 docker compose -f deploy/compose.yaml exec -T db dropdb -U stralgo stralgo_before_restore
@@ -325,7 +332,7 @@ If Docker needs root, run `sudo -v` first, so that a command with two `sudo dock
 
 ## Backups
 
-Every Sunday the `backup` job writes `stralgo-<date>.sql.gz` to `deploy/backups/` and keeps the 8 newest. The database is the only state of an instance, and a dump holds all of it, the watch history included: **treat the directory as private**. The files can be read by their owner alone (mode 600), which is the user inside the container.
+Every Sunday the `backup` job writes `stralgo-<date>.sql.gz` to `deploy/backups/` and keeps the 8 newest. The database is the only state of an instance. A dump holds all of it, the watch history included, so **treat the directory as private**. The one thing left out is the title vectors: they can be recreated from the catalogue for about $1, and they would make up more than 90% of each dump. The files can be read by their owner alone (mode 600), which is the user inside the container.
 
 To run one now:
 

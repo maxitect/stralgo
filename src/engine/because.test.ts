@@ -71,6 +71,12 @@ const airing = (n: number, nextAir: Date) =>
     },
   );
 
+const answered = ({ id: viewerId }: typeof alex, opinion: NonNullable<Title['opinions']>[number]['opinion']) => ({
+  viewerId,
+  opinion,
+  updatedAt: daysAgo(1),
+});
+
 const anchorId = (titles: Title[], date = today) => pickAnchor(titles, [alex, sam], date)?.titleId;
 
 /** A seeded generator, so that a failing library can be rebuilt. */
@@ -177,6 +183,18 @@ describe('pickAnchor', () => {
     }
   });
 
+  it('takes a title one viewer disliked, and never one that every viewer rejected', () => {
+    const disliked = title(1, ago(2, { timesWatched: 2 }), { opinions: [answered(sam, 'disliked')] });
+    const rejected = title(2, ago(2, { timesWatched: 2 }), {
+      opinions: [answered(alex, 'not_interested'), answered(sam, 'disliked')],
+    });
+    const anchors = [0, 1, 2, 3].map((day) => anchorId([disliked, rejected, title(3)], later(day)));
+
+    expect(new Set(anchors)).toEqual(new Set([id(1), id(3)]));
+    anchors.slice(1).forEach((anchor, day) => expect(anchor).not.toBe(anchors[day]));
+    expect(anchorId([rejected])).toBeUndefined();
+  });
+
   it('repeats a lone qualifying title', () => {
     expect([0, 1].map((day) => anchorId([title(1)], later(day)))).toEqual([id(1), id(1)]);
   });
@@ -193,6 +211,14 @@ describe('anchorAudience', () => {
   it('is every viewer for an unlabelled or guessed title, as in the profiles', () => {
     expect(served({})).toEqual([alex.id, sam.id]);
     expect(served({ audience: { viewerIds: [alex.id], source: 'guess' } })).toEqual([alex.id, sam.id]);
+  });
+
+  it('leaves out a viewer who disliked the title or is not interested', () => {
+    expect(served({ opinions: [answered(sam, 'disliked')] })).toEqual([alex.id]);
+    expect(served({ opinions: [answered(alex, 'not_interested')] })).toEqual([sam.id]);
+    for (const opinion of ['favourite', 'liked', 'interested', 'skip'] as const) {
+      expect(served({ opinions: [answered(sam, opinion)] })).toEqual([alex.id, sam.id]);
+    }
   });
 
   it('adds a viewer who marked the title as seen', () => {
@@ -230,6 +256,7 @@ describe('the Because You Watched row', () => {
     id: viewerId,
     slug,
     taste: new Map(films.map((n) => [id(n), { taste: over[n] ?? (200 - n) / 200, exemplars: [] }])),
+    clusters: [],
   });
   const candidate = (n: number) => ({
     imdbId: id(n),
@@ -246,6 +273,7 @@ describe('the Because You Watched row', () => {
     library: new Map([[id(900), 'watched']]),
     dismissals: [],
     seenElsewhere: [],
+    opinions: [],
     curatorPicks: new Set(),
     poolMeans: { movie: 6.3 },
     ...over,
@@ -324,6 +352,40 @@ describe('the Because You Watched row', () => {
     expect(ids(input([alex, sam], { viewers: without, dismissals, titles: [forAlex] }))).toContain(id(200));
   });
 
+  it('brings the scarcer type into the top, each type in similarity order', () => {
+    const series = Array.from({ length: 100 }, (_, index) => 301 + index);
+    const movies = films.slice(0, 100);
+    const given = input([alex], {
+      viewers: [
+        {
+          ...viewer(alex),
+          taste: new Map([...movies, ...series].map((n) => [id(n), { taste: (500 - n) / 500, exemplars: [] }])),
+        },
+      ],
+      candidates: [...movies, ...series, 900].map((n) => ({ ...candidate(n), type: n > 300 && n < 900 ? 'series' : 'movie' })),
+      // Every series is further from the anchor than every film
+      vectors: new Map([...movies, ...series].map((n) => [id(n), at(n / 500)])),
+      poolMeans: { movie: 6.3, series: 7 },
+    });
+    const { items } = row(given);
+    const isSeries = (item: (typeof items)[number]) => Number(item.titleId.slice(4)) > 300;
+
+    expect(items).toHaveLength(params.row_size);
+    expect(items.slice(0, params.cap_top_n).filter(isSeries)).toHaveLength(params.type_floor);
+    for (const wanted of [true, false]) {
+      const totals = items.filter((item) => isSeries(item) === wanted).map((item) => item.total);
+      expect(totals).toEqual(totals.toSorted((a, b) => b - a));
+    }
+  });
+
+  it('serves only the viewers who did not reject the anchor', () => {
+    const dismissals = [{ titleId: id(200), viewerId: sam.id }];
+    const without = [alex, sam].map((one) => viewer(one, { 200: -1 }));
+    const titles = [{ ...anchor, opinions: [answered(sam, 'disliked')] }];
+
+    expect(ids(input([alex, sam], { viewers: without, dismissals, titles }))).toContain(id(200));
+  });
+
   it('counts the watchlist cap', () => {
     const library = new Map([[id(900), 'watched' as const], ...[196, 197, 198].map((n) => [id(n), 'watchlist' as const] as const)]);
     const viewers = [viewer(alex, { 196: -1, 197: -1, 198: -1 })];
@@ -338,10 +400,12 @@ describe('the Because You Watched row', () => {
     const tastes = new Map(five.map((n) => [id(n), { taste: 1, exemplars: [] }]));
     const rows = assembleRows(
       input([alex, sam], {
-        viewers: [alex, sam].map(({ id: viewerId, slug }) => ({ id: viewerId, slug, taste: tastes })),
+        viewers: [alex, sam].map(({ id: viewerId, slug }) => ({ id: viewerId, slug, taste: tastes, clusters: [] })),
         candidates: [...five, 6, 7, 8].map(candidate),
         titles: [title(900, ago(params.because_window_days + 1), { vector: at(0) })],
         library: new Map(five.map((n) => [id(n), 'watchlist' as const])),
+        // As that fixture has it: no vectors, so no re-rank
+        vectors: new Map(),
       }),
       today,
     );

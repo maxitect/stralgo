@@ -28,7 +28,7 @@ The sync is how the knowledge base learns what was watched. It runs daily, and i
   2. skip items whose id is not a `tt` id, counting them;
   3. upsert a `titles` row (IMDb id, type, name) and a `title_sources` row with source `library` for each new title;
   4. compare each item's state with its `library_items` row; where any tracked field differs, or the row is new, append a `library_snapshots` row and update `library_items`;
-  5. record counts through `withJobRun`: fetched, skipped, new titles, changed items, unchanged items.
+  5. record counts through `withJobRun`: fetched items as read, new and changed items as written, non-`tt` items as skipped. Log the new titles and unchanged items.
 - A pure function `diffLibraryItem(previous, next)` in `src/jobs/` deciding whether a snapshot is due, with unit tests. `_mtime` alone changing does not count as a change.
 - A guard: if the fetch returns fewer than half the items already in `library_items`, the job fails without writing. An empty or truncated response must not look like a mass deletion.
 - `STREMIO_AUTH_KEY` becomes required for this job; a missing key fails with a clear message.
@@ -40,6 +40,7 @@ The sync is how the knowledge base learns what was watched. It runs daily, and i
 ## Notes
 
 - All writes for one run happen in a single transaction.
+- A sync never overwrites `titles.type` on an enriched title (`SPEC §4.1`).
 - The job never calls `datastorePut` and never writes to the Stremio account.
 - An item that disappears from the upstream response is left untouched in `library_items`. Stremio soft-deletes, so this should not happen; count and log it if it does.
 - Tests inject the fetch function and use `fixtures/stremio/library.json` plus a second fixture representing the next day (two changed items, one new, the rest identical).
@@ -49,7 +50,7 @@ The sync is how the knowledge base learns what was watched. It runs daily, and i
 - [ ] **AC1**: The first run imports every `tt` item, removed ones included.
   - _Verify (unit):_ `src/jobs/sync.test.ts`, first-run case: `library_items` and `library_snapshots` each hold one row per `tt` item in the fixture, and removed items are present.
 - [ ] **AC2**: A second run with no change writes nothing.
-  - _Verify (unit):_ the idempotency case: row counts in `titles`, `library_items` and `library_snapshots` are identical before and after, and the `job_runs` row reports zero changed.
+  - _Verify (unit):_ the idempotency case: row counts in `titles`, `library_items` and `library_snapshots` are identical before and after, and the `job_runs` row reports zero written.
 - [ ] **AC3**: A changed item appends exactly one snapshot and keeps the old one.
   - _Verify (unit):_ the next-day case: two changed items gain one snapshot each, the new item gains one, and every earlier snapshot row is unchanged.
 - [ ] **AC4**: A truncated response writes nothing.

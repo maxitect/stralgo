@@ -59,4 +59,10 @@ export const params = {
   cluster_seed: 1,
   cluster_restarts: 10,
   cluster_max_iterations: 100,
+  // SPEC §8.3, which titles the Rate page asks about
+  question_pool_size: 3000,
+  question_spread_count: 40,
+  question_disagreement_weight: 1,
+  question_series_every: 4,
+  question_favourite_every: 5,
 } as const;

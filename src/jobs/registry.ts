@@ -5,6 +5,7 @@ import { embed } from './embed.js';
 import { enrich, parseEnrichArgs } from './enrich.js';
 import { expand, parseSources } from './expand.js';
 import { exportLabels, importLabels } from './labels.js';
+import { exportOpinions, importOpinions } from './opinions.js';
 import { ratings } from './ratings.js';
 import { rebuild } from './rebuild.js';
 import { sync } from './sync.js';
@@ -23,6 +24,8 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   // Run by hand, not scheduled
   'labels:export': () => exportLabels(),
   'labels:import': importLabels,
+  'opinions:export': () => exportOpinions(),
+  'opinions:import': importOpinions,
   enrich: async (args) => {
     const recheck = parseEnrichArgs(args);
     await withJobRun('enrich', () => enrich(undefined, undefined, recheck));

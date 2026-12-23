@@ -85,7 +85,7 @@ Services such as Trakt recommend from explicit ratings and a scrobble history. A
 - Serving streams, metadata pages or subtitles. Cinemeta and the existing stream addons do that.
 - A hosted service. There are no accounts, no multi-tenancy and no public addon listing; each household runs its own instance with its own keys.
 - Customising the engine through a user interface. Households configure viewers, region and row names in a file; scoring parameters are code.
-- Explicit star ratings.
+- Explicit star ratings. Each viewer may answer a few questions on their own page (8.3); the answers are optional, and the engine must work with none.
 - Collaborative filtering across other people's histories. An instance knows one household.
 - Fixing or syncing Trakt.
 - A polished web app. The admin pages in section 8 are functional and plain.
@@ -448,7 +448,7 @@ GET /{token}/manifest.json
 GET /{token}/catalog/{type}/{id}.json
 GET /{token}/catalog/{type}/{id}/skip={n}.json
 GET /{token}/admin/…            admin pages (8.3)
-POST /{token}/admin/…           admin actions (label, dismiss, seen elsewhere)
+POST /{token}/admin/…           admin actions (label, rate, dismiss, seen elsewhere)
 GET /health                      no token; returns status, the latest run's age and each job's last outcome and times
 ```
 
@@ -468,6 +468,13 @@ GET /health                      no token; returns status, the latest run's age 
 Server-rendered HTML, usable on a phone, behind the same token.
 
 - **Label**: the bootstrap labelling pass and the one-tap attribution queue (4.5). An "Already seen before Stremio" checkbox on each title in the labelling pass records a watch outside Stremio, as _Seen elsewhere_ does below. On a title to label it is saved with the audience tapped. Labelled titles stay listed with their audience and engagement kind, so the household can review and correct them; there, a change of the checkbox is saved at once and leaves the audience as it is. The page works out each guess and engagement kind with the engine as it loads, the one exception to request handlers reading stored results. One button per viewer and one for everyone; with three or more viewers, a checkbox form covers the other combinations.
+- **Rate**: one page per viewer at `/admin/rate/{slug}`, by viewer slug; an unknown or inactive viewer gives 404. The page names its viewer, holds no other viewer's answers and has no switch. One token serves them all, so the pages are not private from each other. For a title the viewer answers _seen: all-time favourite_, _seen: liked it_, _seen: didn't like it_, _never seen: want to watch_, _never seen: don't want to_, or _skip_ (they do not know it). `title_opinions` keeps the latest answer per title and viewer, a skip included, so that the title is not asked again. Nothing in the engine reads the answers yet.
+  - One tap answers, and the next title takes its place with no page load. The page holds the next titles and their posters, saves in the background, in order, and fetches more before it runs out. An unsaved answer is shown, retried and kept on the phone until the server has it. The last answers can be undone, and a list lets any be changed. A second tap within 350 ms of the one before is dropped.
+  - Each answer carries the time it was tapped, by the server's clock as the page read it when it loaded, and never taken as later than the server's time on arrival. An answer older than the stored one changes nothing, so a page left open cannot overwrite a newer answer. Until the next restart, the app also remembers each undo, so that a late request cannot bring the answer back.
+  - Two lists. _Discover_ asks about titles outside the library. _From the library_ asks about library titles whose audience includes the viewer or that nobody has labelled; one that was played is offered only the _seen_ answers and _skip_.
+  - _Discover_ draws from the `question_pool_size = 3000` titles with the most IMDb votes that are outside the library and have a vector. The pool is cut into `question_spread_count = 40` regions, around centres chosen farthest-first from the title nearest the pool's mean. Each viewer is first asked the most voted title of each region, the same for all. After that the region with the highest `(1 + question_disagreement_weight × disagreement) / (1 + answers of this viewer there)` gives its next title; `disagreement`, from 0 to 1, is half the spread between the viewers' mean answers there (+1 for liked or favourite, +0.5 want to watch, −0.5 don't want to, −1 didn't like), and `question_disagreement_weight = 1`. Every `question_series_every = 4`th question is a series where the region has one, and every `question_favourite_every = 5`th is the unasked title closest to one of the viewer's favourites.
+  - The page calls the pure engine to choose the questions, as the Label page does for its guess. The pool's vectors and regions are cached in the process.
+  - `opinions:export` and `opinions:import <file>` carry the answers between databases: a CSV of `imdb_id,viewer,opinion,created_at,updated_at` under `.private/labels/`. An import writes nothing if any line is invalid, replaces only an older answer (so one undone since the export comes back), refuses a time in the future, and skips, with a count, a title the database does not hold.
 - **Rows**: today's rows with each title's score breakdown and reason, for debugging.
 - **Dismiss**: three actions on a title. The token identifies nobody, so the viewer is chosen on the page.
   - _Not for {viewer}_, one per viewer: the title leaves every row that serves that viewer, and becomes an anti-exemplar in that viewer's profile.
@@ -562,7 +569,7 @@ Relational tables in third normal form, under the rules of `.claude/rules/databa
 | Titles | `titles`, `title_related`, `genres`, `title_genres`, `keywords`, `title_keywords`, `people`, `title_people`, `title_countries`, `networks`, `title_networks`, `title_sources`, `imdb_ratings`, `series_episodes` |
 | Embeddings | `embedding_models`, `title_embeddings` |
 | Library | `library_snapshots`, and `library_items`, a view of it |
-| Viewers | `viewers`, `title_audiences`, `title_audience_viewers`, `external_watches` |
+| Viewers | `viewers`, `title_audiences`, `title_audience_viewers`, `external_watches`, `title_opinions` |
 | Output | `recommendation_runs`, `recommendation_items`, `impressions`, `dismissals` |
 | Curator | `curator_runs`, `curator_picks`, `curator_pick_sources`, `taste_dossiers` |
 | Operations | `job_runs`, `job_run_counts` |

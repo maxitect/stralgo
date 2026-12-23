@@ -3,14 +3,21 @@ import { jsxRenderer } from 'hono/jsx-renderer';
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
 import { activeViewers, isLibraryTitle, readLabels, writeLabel } from '../db/labels.js';
+import { countOpinions, deleteOpinion, isKnownTitle, writeOpinion } from '../db/opinions.js';
 import { libraryCounts } from '../db/library-counts.js';
 import { labelEntries } from './label-entries.js';
 import { LabelPage, labelSchema } from './label.js';
 import { Layout } from './layout.js';
+import { lists, rateAnswers, rateQuestions } from './rate-questions.js';
+import { answerSchema, RatePage } from './rate.js';
 
 /** The admin pages (SPEC §8.3). Mount below the token guard. */
 export function adminRoutes(config: z.infer<typeof configSchema>) {
   const labelled = config.viewers.length > 1;
+  const viewerBySlug = async (slug: string) => (await activeViewers()).find((viewer) => viewer.slug === slug);
+  // When each answer was last taken back: a request that was still on its way must not bring it back. Kept only
+  // until a restart, which outlasts any request
+  const undone = new Map<string, number>();
   const admin = new Hono()
     .use(
       '/admin/*',
@@ -27,8 +34,15 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
     )
     .get('/admin/', async (c) => {
       const { library, manual, queued } = await libraryCounts();
+      const viewers = await activeViewers();
       return c.render(
         <dl>
+          <dt>Rate titles</dt>
+          {viewers.map((viewer) => (
+            <dd>
+              <a href={`rate/${viewer.slug}`}>{viewer.name}'s page</a>
+            </dd>
+          ))}
           <dt>Library titles</dt>
           <dd>{library}</dd>
           {labelled && (
@@ -41,6 +55,41 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
           )}
         </dl>,
       );
+    })
+    .get('/admin/rate/:viewer', async (c) => {
+      const viewer = await viewerBySlug(c.req.param('viewer'));
+      if (!viewer) return c.body(null, 404);
+      const first = await rateQuestions(viewer.id, 'discover', [], new Date());
+      return c.html(<RatePage name={viewer.name} initial={{ slug: viewer.slug, now: Date.now(), ...first }} />);
+    })
+    .get('/admin/rate/:viewer/questions', async (c) => {
+      const viewer = await viewerBySlug(c.req.param('viewer'));
+      if (!viewer) return c.body(null, 404);
+      const list = lists.find((one) => one === c.req.query('list'));
+      if (!list) return c.body(null, 400);
+      const held = (c.req.query('held') ?? '').split(',').filter(Boolean);
+      return c.json(await rateQuestions(viewer.id, list, held, new Date()));
+    })
+    .get('/admin/rate/:viewer/answers', async (c) => {
+      const viewer = await viewerBySlug(c.req.param('viewer'));
+      return viewer ? c.json(await rateAnswers(viewer.id)) : c.body(null, 404);
+    })
+    .post('/admin/rate/:viewer', async (c) => {
+      const viewer = await viewerBySlug(c.req.param('viewer'));
+      const parsed = answerSchema.safeParse(await c.req.json().catch(() => null));
+      if (!viewer || !parsed.success || !(await isKnownTitle(parsed.data.title))) return c.body(null, 400);
+      const { title: titleId, opinion, at } = parsed.data;
+      const key = { titleId, viewerId: viewer.id };
+      // A phone's clock running ahead must not outrank later answers
+      const updatedAt = new Date(Math.min(at, Date.now()));
+      const undoKey = `${viewer.id}:${titleId}`;
+      if (!opinion) {
+        undone.set(undoKey, Math.max(updatedAt.getTime(), undone.get(undoKey) ?? 0));
+        await deleteOpinion(key, updatedAt);
+      } else if (updatedAt.getTime() > (undone.get(undoKey) ?? 0)) {
+        await writeOpinion({ ...key, opinion, updatedAt });
+      }
+      return c.json({ answered: await countOpinions(viewer.id) });
     });
   // One viewer has nothing to label (SPEC §4.5): the routes do not exist
   if (!labelled) return admin;

@@ -7,6 +7,24 @@ export default defineConfig(
   js.configs.recommended,
   tseslint.configs.recommended,
   {
+    // Served to the browser as it is
+    files: ['src/**/*.client.js'],
+    languageOptions: {
+      globals: Object.fromEntries(
+        [
+          'AbortController',
+          'Image',
+          'addEventListener',
+          'clearTimeout',
+          'document',
+          'fetch',
+          'localStorage',
+          'setTimeout',
+        ].map((name) => [name, 'readonly']),
+      ),
+    },
+  },
+  {
     // SPEC §10.2: the engine is pure
     files: ['src/engine/**/*.ts'],
     rules: {

@@ -41,7 +41,7 @@ Times are ISO 8601 strings. Durations and positions are whole milliseconds; `fla
 
 `lastWatched` is set even on an item that was never played, to about the time the item was created. It does not show that a title was played; the playback times and counters do.
 
-`state.watched` is `{anchorVideoId}:{anchorLength}:{base64(zlib(bytes))}`: one bit per video of the series' Cinemeta episode list, least significant bit first, ordered by season (specials, season 0, first), episode, then release date. The anchor is the video at bit `anchorLength - 1`, so the bits still line up when episodes are added or dropped before it. It is normally the last watched video, but a few real bitfields have later bits set, so read the bits and not the anchor. If the anchor is not in the list, nothing counts as watched.
+`state.watched` is `{anchorVideoId}:{anchorLength}:{base64(zlib(bytes))}`: one bit per video of the series' Cinemeta episode list, least significant bit first, ordered by season (specials, season 0, first), episode, then release date. The anchor is the video at bit `anchorLength - 1`, so the bits still line up when episodes are added or dropped before it. It is normally the last watched video, but a few real bitfields have later bits set, so read the bits and not the anchor. If the anchor is not in the list, the bits cannot be read (section 5.1 gives the fallback).
 
 A film can carry the field too, as an empty bitfield with the anchor `undefined`. Read episodes from series only.
 
@@ -241,7 +241,7 @@ All of section 5 is pure: the functions take rows and the current date, and retu
 
 A film is `unfinished`, with value 0, when it is stale and either between 50% and 80%, or played with `c = 0`.
 
-A title was played if it has any playback time, position or count; a series also if its bitfield marks an episode. `lastWatched` shows nothing (section 1.3). A removed title that was never played is neutral: kind `in_progress` with `film_in_progress_engagement = 0`, for films and series. It is never suggested (section 6.1).
+A title was played if it has any playback time, position or count; a series also if its bitfield marks an episode. `lastWatched` shows nothing (section 1.3). An item without one is dated by its `_mtime`, except in the series `rewatched` rule, which needs a real `lastWatched`. A removed title that was never played is neutral: kind `in_progress` with `film_in_progress_engagement = 0`, for films and series. It is never suggested (section 6.1).
 
 Film parameters: `film_stale_days = 14`, `film_rewatch_times = 2`, `film_watched_ratio = 0.8`, `film_abandoned_ratio = 0.5`, `film_sampled_ratio = 0.1`. Values: `film_rewatched_engagement`, `film_watched_engagement`, `film_in_progress_engagement`, `film_abandoned_engagement`, `film_sampled_engagement`, `film_unfinished_engagement` and `watchlist_engagement` (also used for series).
 
@@ -256,9 +256,9 @@ Film parameters: `film_stale_days = 14`, `film_rewatch_times = 2`, `film_watched
 | `drifted` | stale, anything else | linear from −0.3 (depth 0.1) to +0.5 (depth 0.9) |
 | `watchlist` | in library and not removed, never played | +0.4 (intent) |
 
-A series whose `lastWatched` is more than a year old and whose `kind` is `completed` or `committed` and that has since been played again counts as `rewatched`: a snapshot that is finished as of its own `lastWatched`, more than `series_rewatch_gap_days = 365` before the item's `lastWatched`.
+A series whose `lastWatched` is more than a year old and whose `kind` is `completed` or `committed` and that has since been played again counts as `rewatched`: a snapshot whose `lastWatched` is more than `series_rewatch_gap_days = 365` days before the item's, and that is still `completed` or `committed` by the episodes aired at the item's `lastWatched`. A finished series resumed with a new season counts. One caught up part way through a season, and resumed after the rest aired, does not.
 
-The watched bitfield indexes Cinemeta's episode list (section 1.3), and the episodes here are TMDB's. When the bitfield's anchor is not among TMDB's episodes, every aired regular episode up to `last` (the item's `video_id`, by season and episode number, listed by TMDB or not) counts as watched; a special or unset `video_id` counts none. An empty bitfield (anchor `undefined`) counts none. The limit: gaps before `last` are lost, and where the two sources number a series differently the count can be too high or too low.
+The watched bitfield indexes Cinemeta's episode list (section 1.3), and the episodes here are TMDB's. When the bitfield's anchor is not among TMDB's episodes, every aired regular episode up to `last` (the item's `video_id`, by season and episode number, listed by TMDB or not) counts as watched; a special or unset `video_id` counts none. An empty bitfield (anchor `undefined`) counts none, and so does one that cannot be decoded although its anchor is listed. The limit: gaps before `last` are lost, and where the two sources number a series differently the count can be too high or too low.
 
 Season 0 (specials) counts towards neither `depth`, the aired episodes nor the seasons reached. An episode is aired if it has an air date on or before today. A season finale is the highest-numbered episode TMDB lists for its season. Below `drifted_min_depth = 0.1` and above `drifted_max_depth = 0.9` the `drifted` value is clamped.
 

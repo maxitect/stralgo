@@ -27,8 +27,9 @@ const fakeJobs = (failing?: string) =>
     }),
   );
 
-const DAILY = ['sync', 'enrich', 'expand tmdb_related'];
+const DAILY = ['sync', 'enrich', 'embed', 'expand tmdb_related', 'embed'];
 const WEEKLY = 'expand tmdb_discover tmdb_trending people';
+const SUNDAY = [WEEKLY, 'embed'];
 const [DAILY_CHAIN, RATINGS_CHAIN, REBUILD_CHAIN, WEEKLY_CHAIN, BACKUP_CHAIN] = schedule;
 const at = (time: string) => ({ at: time });
 
@@ -59,7 +60,7 @@ describe('the table', () => {
       { at: '05:30', jobs: DAILY },
       { at: '05:45', jobs: ['ratings'] },
       { at: '06:15', jobs: ['rebuild'] },
-      { at: '06:00', weekday: 'SUN', jobs: [WEEKLY] },
+      { at: '06:00', weekday: 'SUN', jobs: SUNDAY },
       { at: '07:00', weekday: 'SUN', jobs: ['backup'] },
     ]);
     for (const entry of schedule.flatMap((chain) => chain.jobs)) expect(registry).toHaveProperty(entry.split(' ')[0]!);
@@ -149,7 +150,7 @@ describe('start-up', () => {
     await record('ratings', `${day}T05:45:01Z`);
     await record('rebuild', `${day}T06:15:01Z`);
     // The Sunday before both days
-    await record(WEEKLY, '2026-12-20T06:00:01Z');
+    for (const name of SUNDAY) await record(name, '2026-12-20T06:00:01Z');
     await record('backup', '2026-12-20T07:00:01Z');
   };
 
@@ -161,7 +162,7 @@ describe('start-up', () => {
 
   it('runs every chain of a new instance', async () => {
     await start();
-    expect(ran).toEqual([...DAILY, 'ratings', 'rebuild', WEEKLY, 'backup']);
+    expect(ran).toEqual([...DAILY, 'ratings', 'rebuild', ...SUNDAY, 'backup']);
   });
 
   it('runs nothing when the last due runs are recorded', async () => {
@@ -178,11 +179,11 @@ describe('start-up', () => {
   });
 
   it.each([
-    ['the daily expand', 'expand tmdb_related', '2026-12-20T06:00:01Z', [...DAILY, 'ratings', 'rebuild', WEEKLY, 'backup']],
-    ['the Sunday expand', WEEKLY, '2026-12-23T05:30:01Z', [...DAILY, 'ratings', 'rebuild', 'backup']],
-    ['an expand from before it took sources', 'expand', '2026-12-23T05:30:01Z', [...DAILY, 'ratings', 'rebuild', WEEKLY, 'backup']],
+    ['the daily expand', 'expand tmdb_related', '2026-12-20T06:00:01Z', [...DAILY, 'ratings', 'rebuild', ...SUNDAY, 'backup']],
+    ['the Sunday expand', SUNDAY, '2026-12-23T05:30:01Z', [...DAILY, 'ratings', 'rebuild', 'backup']],
+    ['an expand from before it took sources', 'expand', '2026-12-23T05:30:01Z', [...DAILY, 'ratings', 'rebuild', ...SUNDAY, 'backup']],
   ])('does not count %s as the other one', async (_case, job, startedAt, expected) => {
-    await record(job, startedAt);
+    for (const name of [job].flat()) await record(name, startedAt);
     await start();
     expect(ran).toEqual(expected);
   });
@@ -195,7 +196,7 @@ describe('start-up', () => {
     if (outcome) await record('enrich', '2026-12-23T05:31:00Z', outcome);
     await record('ratings', '2026-12-23T05:45:01Z');
     await record('rebuild', '2026-12-23T06:15:01Z');
-    await record(WEEKLY, '2026-12-20T06:00:01Z');
+    for (const name of SUNDAY) await record(name, '2026-12-20T06:00:01Z');
     await record('backup', '2026-12-20T07:00:01Z');
     await start();
     expect(ran).toEqual(DAILY);
@@ -205,14 +206,14 @@ describe('start-up', () => {
     await succeeded('2026-12-23');
     await db.update(jobRuns).set({ outcome: 'running', finishedAt: null }).where(eq(jobRuns.jobName, WEEKLY));
     await start();
-    expect(ran).toEqual([WEEKLY]);
+    expect(ran).toEqual(SUNDAY);
   });
 
   it('leaves a failed chain until its next time', async () => {
     await record('sync', '2026-12-23T05:30:01Z', 'failed');
     await record('ratings', '2026-12-23T05:45:01Z');
     await record('rebuild', '2026-12-23T06:15:01Z');
-    await record(WEEKLY, '2026-12-20T06:00:01Z');
+    for (const name of SUNDAY) await record(name, '2026-12-20T06:00:01Z');
     await record('backup', '2026-12-20T07:00:01Z');
     await start();
     expect(ran).toEqual([]);

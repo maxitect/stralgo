@@ -33,7 +33,8 @@ const input = (slugs: string[], impressions: RowsInput['impressions'] = []): Row
   dismissals: [],
   seenElsewhere: [],
   opinions: [],
-  curatorPicks: new Set(),
+  picks: [],
+  recentPicks: [],
   poolMeans: { movie: 6.3 },
   impressions,
 });
@@ -78,15 +79,16 @@ describe.each([[['alex']], [['alex', 'sam']]])('the rotation of the rows of %j (
 });
 
 describe('the rows of a date (SPEC §6.6)', () => {
-  const [first] = assembleRows(input(['alex']), at(0));
+  const films = (n: number) => assembleRows(input(['alex']), at(n)).find((row) => row.rowId === 'for-alex-movie')!;
+  const first = films(0);
   const rank = (titleId: string) => Number(titleId.slice(2));
   const explored = (n: number) =>
-    top(assembleRows(input(['alex']), at(n))[0]!)
+    top(films(n))
       .map((item) => rank(item.titleId))
       .filter((value) => value >= params.explore_rank_min);
 
   it('are the same however often they are assembled', () => {
-    expect(assembleRows(input(['alex']), at(0))[0]).toEqual(first);
+    expect(films(0)).toEqual(first);
   });
 
   it('take exactly the slots of each top from the band', () => {
@@ -260,7 +262,8 @@ describe('the joins of assembleRows', () => {
       return places.filter((place) => place < params.cap_top_n).length;
     };
     for (let n = 0; n < 200; n++) {
-      const ids = assembleRows(given, at(n))[0]!.items.map((item) => item.titleId);
+      const found = assembleRows(given, at(n)).find((row) => row.rowId === 'for-alex-movie')!;
+      const ids = found.items.map((item) => item.titleId);
       const ranks = ids.slice(0, params.explore_top_n).map((titleId) => Number(titleId.slice(2)));
       const draws = (found: number[]) => found.filter((rank) => rank >= params.explore_rank_min);
       expect(draws(ranks)).toHaveLength(params.explore_slots);

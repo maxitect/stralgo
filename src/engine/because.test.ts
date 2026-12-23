@@ -392,7 +392,8 @@ describe('the Because You Watched row', () => {
     dismissals: [],
     seenElsewhere: [],
     opinions: [],
-    curatorPicks: new Set(),
+    picks: [],
+    recentPicks: [],
     poolMeans: { movie: 6.3 },
     impressions: [],
     ...over,
@@ -417,7 +418,7 @@ describe('the Because You Watched row', () => {
     const found = items.map((item) => item.titleId);
 
     expect(rows.map((one) => one.rowId)).toEqual([
-      ...keys.flatMap((key) => [`${key}-movie`, `${key}-series`]),
+      ...keys.flatMap((key) => [...(key === keys.find((one) => one !== 'for-us') ? ['picks'] : []), `${key}-movie`, `${key}-series`]),
       'because',
     ]);
     expect(rowId).toBe('because');
@@ -427,7 +428,12 @@ describe('the Because You Watched row', () => {
     for (const n of liked) expect(earlier).toContain(id(n));
     expect(found).not.toContain(id(900));
     expect(found.filter((titleId) => earlier.has(titleId))).toEqual([]);
-    const context = { ...given, cooling: new Set<string>(), viewerIds: viewers.map((one) => one.id) };
+    const context = {
+      ...given,
+      cooling: new Set<string>(),
+      curatorPicks: new Set<string>(),
+      viewerIds: viewers.map((one) => one.id),
+    };
     for (const titleId of found) {
       expect(eligible(candidates.find((one) => one.imdbId === titleId)!, context, today).eligible).toBe(true);
     }
@@ -561,6 +567,7 @@ describe('the Because You Watched row', () => {
     expect(Object.fromEntries(rows.map((one) => [one.rowId, one.items.map((item) => item.titleId)]))).toEqual({
       'for-us-movie': [1, 2, 6, 7, 8].map(id),
       'for-us-series': [],
+      picks: [],
       'for-alex-movie': [3, 4].map(id),
       'for-alex-series': [],
       'for-sam-movie': [5].map(id),

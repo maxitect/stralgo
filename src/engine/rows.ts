@@ -24,7 +24,40 @@ export type RowViewer = Pick<Viewer, 'id' | 'slug'> & {
   people: ViewerPeople;
 };
 
-export type RowsInput = Omit<Context, 'viewerIds' | 'cooling'> & {
+export type CuratorPick = {
+  titleId: Candidate['imdbId'];
+  /** Null for the viewers together. */
+  viewerId: Viewer['id'] | null;
+  /** The curator's sentence. */
+  reason: string;
+};
+
+type Picks = {
+  /** The valid picks of the latest successful curator run. Empty with the curator disabled. */
+  picks: readonly CuratorPick[];
+  /** The valid picks of successful runs, oldest first. Those older than `curator_window_weeks` count for nothing. */
+  recentPicks: readonly (CuratorPick & { pickedAt: Date })[];
+};
+
+const DAY_MS = 86_400_000;
+const dayNumber = (instant: Date) => Math.floor(instant.getTime() / DAY_MS);
+
+/**
+ * What the picks mean on the date: those that score the curator component, those exempt from the rating and vote
+ * floors (the current run's too, however old, so that its row survives failed runs) and each one's latest sentence.
+ */
+export function curatorSets({ picks, recentPicks }: Picks, date: Date) {
+  const fresh = recentPicks.filter(
+    ({ pickedAt }) => dayNumber(date) - dayNumber(pickedAt) < params.curator_window_weeks * 7,
+  );
+  return {
+    fresh: new Set(fresh.map((pick) => pick.titleId)),
+    exempt: new Set([...fresh, ...picks].map((pick) => pick.titleId)),
+    sentences: new Map([...fresh, ...picks].map((pick) => [pick.titleId, pick.reason])),
+  };
+}
+
+export type RowsInput = Omit<Context, 'viewerIds' | 'cooling' | 'curatorPicks'> & Picks & {
   /** The active viewers, in configuration order. */
   viewers: readonly RowViewer[];
   candidates: readonly Candidate[];
@@ -117,7 +150,7 @@ function open<T extends Pick<RowItem, 'titleId'>>(
 function withReason(
   { person, without, ...item }: Scored,
   line: { inLine: ReadonlySet<string>; cutoff: number | undefined },
-  input: RowsInput,
+  input: Pick<Context, 'curatorPicks' | 'library'>,
 ): RowItem {
   const named =
     line.cutoff !== undefined &&
@@ -132,7 +165,7 @@ function withReason(
  * The anchor's unplaced neighbours (SPEC §6.8, step 5). Their taste match is against the anchor alone, so the
  * similarity is the taste entry and the whole score.
  */
-function because(input: RowsInput & Pick<Context, 'cooling'>, placed: ReadonlySet<string>, date: Date): Row {
+function because(input: RowsInput & Pick<Context, 'cooling' | 'curatorPicks'>, placed: ReadonlySet<string>, date: Date): Row {
   const rowId = 'because';
   // A title with no vector has no neighbours, so it is no anchor
   const anchor = pickAnchor(
@@ -176,13 +209,19 @@ function because(input: RowsInput & Pick<Context, 'cooling'>, placed: ReadonlySe
 // SPEC §6.9
 const PERSON_REASONS = { cast: 'With', director: 'Directed by', creator: 'Created by' } as const;
 
-/** The item's one reason (SPEC §6.9). An exemplar that `names` does not hold is left out. */
+/**
+ * The item's one reason (SPEC §6.9). An exemplar that `names` does not hold is left out. `sentences` holds the
+ * curator's sentence for each pick.
+ */
 export function reason(
   rowId: string,
-  { breakdown, exemplars, person }: RowItem,
+  { titleId, breakdown, exemplars, person }: RowItem,
   names: ReadonlyMap<string, string>,
   personNames: ReadonlyMap<number, string> = new Map(),
+  sentences: ReadonlyMap<string, string> = new Map(),
 ): string {
+  const sentence = sentences.get(titleId);
+  if (sentence) return sentence;
   const liked = exemplars.flatMap(({ titleId }) => names.get(titleId) ?? []).slice(0, params.reason_exemplars);
   // The row is about one title, so its reason names it even for a watchlist title
   if (rowId === 'because' && liked.length) return `Because you watched ${liked[0]}`;
@@ -201,13 +240,18 @@ export function reason(
 export function assembleRows(input: RowsInput, date: Date): Row[] {
   const { viewers: household, candidates } = input;
   const { cooling, decays } = rotation(input.impressions, date);
+  const curator = curatorSets(input, date);
+  const context = { ...input, cooling, curatorPicks: curator.exempt };
   const scored = new Map(
     household.map((viewer) => [
       viewer.id,
       new Map(
         candidates.map((candidate) => {
           const titleId = candidate.imdbId;
-          const { total, breakdown } = score(viewer, candidate, input, date, { decay: decays.get(titleId) });
+          const { total, breakdown } = score(viewer, candidate, input, date, {
+            curator: curator.fresh.has(titleId) ? 1 : 0,
+            decay: decays.get(titleId),
+          });
           const exemplars = viewer.taste.get(titleId)?.exemplars ?? [];
           const person = viewer.people.get(titleId)?.person;
           const without = total - breakdown.people;
@@ -218,25 +262,27 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
   );
   const of = (viewer: RowViewer, titleId: string) => scored.get(viewer.id)!.get(titleId)!;
 
-  const audiences = [
-    // SPEC §4.5: with one viewer nothing is shared
-    ...(household.length > 1
-      ? [{ id: 'for-us', serves: household, item: (titleId: string) => shared(household.map((v) => of(v, titleId))) }]
-      : []),
-    ...household.map((viewer) => ({
-      id: `for-${viewer.slug}`,
-      serves: [viewer],
-      item: (titleId: string) => of(viewer, titleId),
-    })),
-  ];
+  // SPEC §4.5: with one viewer nothing is shared
+  const together =
+    household.length > 1
+      ? { id: 'for-us', serves: household, item: (titleId: string) => shared(household.map((v) => of(v, titleId))) }
+      : undefined;
+  const apart = household.map((viewer) => ({
+    id: `for-${viewer.slug}`,
+    serves: [viewer],
+    item: (titleId: string) => of(viewer, titleId),
+  }));
+  type Audience = (typeof apart)[number] | NonNullable<typeof together>;
+  const may = (candidate: Candidate, { serves }: Audience) =>
+    eligible(candidate, { ...context, viewerIds: serves.map((viewer) => viewer.id) }, date).eligible;
 
   const placed = new Set<string>();
-  const rows = audiences.flatMap(({ id, serves, item }) => {
-    const context = { ...input, cooling, viewerIds: serves.map((viewer) => viewer.id) };
+  const split = (audience: Audience) => {
+    const { id, serves, item } = audience;
     return TYPES.map((type) => {
       const rowId = splitRowId(id, type);
       const ranked = candidates
-        .filter((candidate) => candidate.type === type && eligible(candidate, context, date).eligible)
+        .filter((candidate) => candidate.type === type && may(candidate, audience))
         .map((candidate) => item(candidate.imdbId))
         .sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
       // What exploration ranks: no watchlist title past the cap is in it, so none is drawn past it
@@ -253,8 +299,34 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
         placeDraw(row, draw, position, input.vectors, clusters, () => type, drawn),
       );
       for (const { titleId } of items) placed.add(titleId);
-      return { rowId, items: items.map((found) => withReason(found, line, input)) };
+      return { rowId, items: items.map((found) => withReason(found, line, context)) };
     });
-  });
-  return [...rows, because({ ...input, cooling }, placed, date)];
+  };
+
+  // SPEC §6.8 step 3: each pick is judged and scored as a title for the audience it was made for
+  const picksRow = (): Row => {
+    const byId = new Map(candidates.map((candidate) => [candidate.imdbId, candidate]));
+    const ranked = input.picks.flatMap(({ titleId, viewerId }) => {
+      // With one viewer every pick is theirs
+      const audience =
+        household.length === 1
+          ? apart[0]
+          : viewerId === null
+            ? together
+            : apart.find((one) => one.serves[0]!.id === viewerId);
+      const candidate = byId.get(titleId);
+      if (!audience || !candidate || !may(candidate, audience)) return [];
+      // A pick's reason is the curator's sentence, so no person is named for it
+      const { without, person, ...found } = audience.item(titleId);
+      return [found];
+    });
+    ranked.sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
+    const items = open(ranked, placed, input.library).slice(0, params.row_size);
+    for (const { titleId } of items) placed.add(titleId);
+    return { rowId: 'picks', items };
+  };
+
+  const forUs = together ? split(together) : [];
+  const picked = picksRow();
+  return [...forUs, picked, ...apart.flatMap(split), because(context, placed, date)];
 }

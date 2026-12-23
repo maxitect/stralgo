@@ -12,7 +12,7 @@ import { eligible } from '../engine/eligibility.js';
 import { engagement } from '../engine/engagement.js';
 import { peopleAffinity, viewerPeople } from '../engine/people.js';
 import { answer, buildProfile } from '../engine/profile.js';
-import { assembleRows, reason } from '../engine/rows.js';
+import { assembleRows, curatorSets, reason } from '../engine/rows.js';
 import { viewerTaste } from '../engine/score.js';
 
 /** Writes a new recommendation run holding the rows of the day in the configured time zone (SPEC §2.3). */
@@ -33,12 +33,15 @@ export async function rebuild({
     dismissals: await readDismissals(),
     seenElsewhere: inputs.titles.filter((title) => title.seen.length),
     opinions: inputs.titles.flatMap(({ titleId, opinions }) => (opinions ?? []).map((one) => ({ ...one, titleId }))),
-    curatorPicks: new Set<string>(),
+    // No curator run is stored yet
+    picks: [],
+    recentPicks: [],
     poolMeans,
   };
+  const curator = curatorSets(context, today);
   // Cooldown is left to the assembly: a cooling title keeps its place among the taste percentiles
   const eligibleFor = (viewerIds: number[]) =>
-    catalogue.filter((title) => eligible(title, { ...context, viewerIds, cooling: new Set() }, today).eligible);
+    catalogue.filter((title) => eligible(title, { ...context, curatorPicks: curator.exempt, viewerIds, cooling: new Set() }, today).eligible);
   // Only what some row could hold: the whole catalogue's vectors would not fit in the container with room to spare
   const candidates = eligibleFor([]);
   const vectors = new Map<string, ArrayLike<number>>(
@@ -98,7 +101,7 @@ export async function rebuild({
       rowId,
       rank: index + 1,
       titleId: item.titleId,
-      reason: reason(rowId, item, names, personNames),
+      reason: reason(rowId, item, names, personNames, curator.sentences),
       score: item.total,
       ...item.breakdown,
     })),

@@ -9,10 +9,10 @@ const RECALL_K = 100;
 
 export const rankers: Ranker[] = [{ name: 'engine' }, { name: 'tmdb_recommendations', rank: tmdbRecommendations }];
 
-type Data = {
+export type Data = {
   inputs: ProfileInputs;
-  /** Every title with a vector and an IMDb rating */
-  rankable: readonly string[];
+  /** Of every embedded title, by IMDb id */
+  vectors: RankerInput['vectors'];
   links: RankerInput['links'];
   titles: RankerInput['titles'];
 };
@@ -25,11 +25,13 @@ function backtestViewer(data: Data, viewer: ProfileInputs['viewers'][number], la
   // Everything still visible is known to the viewer: in the library, or marked as seen
   const known = new Set(visible.titles.map((title) => title.titleId));
   const inLibrary = new Set(visible.titles.flatMap(({ item }) => item?.titleId ?? []));
-  const pool = new Set(data.rankable.filter((titleId) => !known.has(titleId)));
+  // In id order, so that a ranker's ties do not depend on the order rows were read in
+  const pool = new Set([...data.vectors.keys()].filter((titleId) => !known.has(titleId)).sort());
   const input: RankerInput = {
     visible,
     profile: buildProfile(viewer, visible, cutoff),
     pool,
+    vectors: data.vectors,
     links: data.links.filter((link) => inLibrary.has(link.seedTitleId)),
     titles: data.titles,
     today: cutoff,

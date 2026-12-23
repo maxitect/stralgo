@@ -11,6 +11,7 @@ const input = {
   visible,
   profile: buildProfile({ id: 1 }, visible, day(20)),
   pool: new Set(titles.map((item) => item.imdbId)),
+  vectors: new Map(),
   links: [...from('a', 'f01', 'f02', 'f03'), ...from('b', 'f01'), ...from('c', 'f02', 'f03'), ...from('d', 'f03')],
   titles: [...titles, title('f01', 1), title('f02', 1), title('f03', 1)],
   today: day(20),

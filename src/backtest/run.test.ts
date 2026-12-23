@@ -11,8 +11,8 @@ function data(viewerCount = 2, filmCount = 20) {
   const all = [...history.titles.map((title) => title.titleId), 'c1', 'c2', 'c3'];
   return {
     inputs: history,
-    // f20 has no vector or rating
-    rankable: all.filter((titleId) => titleId !== 'f20'),
+    // f20 has no vector
+    vectors: new Map(all.filter((titleId) => titleId !== 'f20').map((titleId) => [titleId, [1]])),
     // A visible title leads to two hidden ones, and a hidden one to a candidate
     links: [
       { seedTitleId: 'f01', titleId: 'f10' },

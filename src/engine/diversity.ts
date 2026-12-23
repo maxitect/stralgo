@@ -2,12 +2,12 @@ import type { titles } from '../db/schema/index.js';
 import { nearest, unit } from './clusters.js';
 import { params } from './params.js';
 
-type Vector = readonly number[];
+type Vector = ArrayLike<number>;
 type Scored = { titleId: string; total: number };
 type Capped = { titleId: string; type: (typeof titles.$inferSelect)['type']; vector?: Vector };
-type Cluster = { centroid: Vector };
+type Cluster = { centroid: readonly number[] };
 
-const dot = (a: Vector, b: Vector) => a.reduce((sum, value, i) => sum + value * b[i]!, 0);
+const dot = (a: readonly number[], b: readonly number[]) => a.reduce((sum, value, i) => sum + value * b[i]!, 0);
 
 /**
  * Maximal marginal relevance (SPEC §6.7): `size` titles from `candidates`, which come best first. A title with no
@@ -21,7 +21,7 @@ export function mmr<T extends Scored>(
 ): T[] {
   const left = candidates.slice(0, Math.max(params.mmr_window, size)).map((candidate) => {
     const vector = vectors.get(candidate.titleId);
-    return { candidate, vector: vector && unit(vector), similarity: -Infinity };
+    return { candidate, vector: vector && unit(Array.from(vector)), similarity: -Infinity };
   });
   const selected: T[] = [];
   while (selected.length < size && left.length) {
@@ -47,7 +47,7 @@ export function mmr<T extends Scored>(
 export function applyCaps<T extends Capped>(row: readonly T[], clusters: readonly Cluster[]): T[] {
   const centroids = clusters.map(({ centroid }) => centroid);
   const clusterOf = new Map(
-    row.map((item) => [item, item.vector && centroids.length ? nearest(unit(item.vector), centroids) : undefined]),
+    row.map((item) => [item, item.vector && centroids.length ? nearest(unit(Array.from(item.vector)), centroids) : undefined]),
   );
   const head = new Set<T>();
   const counts = new Map<number, number>();

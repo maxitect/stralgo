@@ -24,7 +24,7 @@ export type RowsInput = Omit<Context, 'viewerIds'> & {
   viewers: readonly RowViewer[];
   candidates: readonly Candidate[];
   /** The embedding of each candidate that has one. */
-  vectors: ReadonlyMap<Candidate['imdbId'], readonly number[]>;
+  vectors: ReadonlyMap<string, ArrayLike<number>>;
 };
 
 export type RowItem = {

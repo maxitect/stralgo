@@ -1,0 +1,30 @@
+# Private: account research, real captures, labels, server notes
+.private/
+
+# Household-specific: secrets, configuration, deployment overrides
+.env
+.env.*
+!.env.example
+config.json
+deploy/local/
+
+# Database dumps and backups
+*.sql
+*.sql.gz
+*.dump
+backups/
+
+# Build and dependencies
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# Ticket verification artefacts
+.verification/
+
+# Tooling and OS
+.DS_Store
+*.log
+.claude/settings.local.json
+.playwright-mcp/

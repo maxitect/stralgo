@@ -91,6 +91,8 @@ describe('rate page', () => {
       expect(html).toContain(`<h1>${name}&#39;s answers</h1>`);
       expect(html).not.toContain(slug === 'alex' ? 'Sam' : 'Alex');
       expect(html).not.toContain(token);
+      expect(html).toContain('not endorsed or certified by TMDB');
+      expect(html).toContain('Information courtesy of IMDb');
       expect(html).toContain('First \\u003cFilm>');
     }
     expect(await (await index()).text()).toContain('href="rate/alex"');

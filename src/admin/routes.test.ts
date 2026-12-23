@@ -22,6 +22,8 @@ async function index(viewers: (typeof alex)[]) {
   const html = await response.text();
   expect(html).toContain('<meta name="viewport"');
   expect(html).not.toContain(token);
+  expect(html).toContain('This product uses the TMDB API but is not endorsed or certified by TMDB.');
+  expect(html).toContain('Information courtesy of IMDb (https://www.imdb.com). Used with permission.');
   return Object.fromEntries([...html.matchAll(/<dt>([^<]+)<\/dt><dd>(\d+)<\/dd>/g)].map(([, name, count]) => [name, Number(count)]));
 }
 

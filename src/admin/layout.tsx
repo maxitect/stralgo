@@ -1,5 +1,16 @@
 import type { PropsWithChildren } from 'hono/jsx';
 
+/** The notices TMDB and IMDb ask for wherever their data is shown (SPEC §10.9). */
+export const Footer = () => (
+  <footer>
+    <p>
+      <small>This product uses the TMDB API but is not endorsed or certified by TMDB.</small>
+      <br />
+      <small>Information courtesy of IMDb (https://www.imdb.com). Used with permission.</small>
+    </p>
+  </footer>
+);
+
 /** Links are relative, so that no page holds the token (SPEC §10.5). */
 export const Layout = ({ title, labelled, children }: PropsWithChildren<{ title: string; labelled: boolean }>) => (
   <html lang="en">
@@ -23,6 +34,7 @@ export const Layout = ({ title, labelled, children }: PropsWithChildren<{ title:
         <a href="dossier">Dossier</a>
       </nav>
       <main>{children}</main>
+      <Footer />
     </body>
   </html>
 );

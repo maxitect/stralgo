@@ -379,15 +379,15 @@ score(v, c) = w_taste × taste + w_quality × quality + w_fresh × freshness
 
 Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_intent = 0.10`, `w_curator = 0.05`, `w_people = 0.20`. `decay` is defined in 6.6.
 
-`w_people` serves named favourites alone, which are a stated wish and are not backtested. Learned people were tried on the labelled library (24 Dec 2026), recall@100 of 15 hidden titles and median rank, against none:
+`w_people` serves named favourites alone, which are a stated wish and are not backtested. Learned people were tried on the labelled library (24 Dec 2026), recall@100 of 15 hidden titles (with the diversity re-rank, `like_neighbours = 5`) and median rank, against none:
 
 | learned `w_people` | viewer-1 | viewer-2 |
 |---|---|---|
-| none | 4, 308 | 2, 1539 |
-| 0.03 | 4, 315 | 2, 1548 |
-| 0.05 | 4, 322 | 2, 1554 |
-| 0.10 | 4, 344 | 2, 1566 |
-| 0.20 | 4, 377 | 1, 1593 |
+| none | 5, 308 | 2, 1539 |
+| 0.03 | 5, 315 | 2, 1548 |
+| 0.05 | 5, 322 | 2, 1554 |
+| 0.10 | 5, 344 | 2, 1566 |
+| 0.20 | 4, 377 | 2, 1593 |
 | 0.30 | 4, 398 | 1, 1614 |
 
 They helped neither viewer at any weight and worsened both medians, so `learned_affinity_scale = 0`. Named favourites need the weight: of 60 people tried, those with a title in a top 40 went from 5 with no `people` part to 24 at 0.10 and 35 at 0.20 for `viewer-1`, and from 2 to 14 and 25 for `viewer-2`.

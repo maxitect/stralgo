@@ -249,6 +249,37 @@ describe('resolveTitle', () => {
     ]);
   });
 
+  test('searches with the year too when no year is exact, and takes the most popular of the nearest', async () => {
+    const near = film(1, `${year + 1}-01-01`);
+    const used = client([near]);
+    used.searchMovies.mockImplementation(async (_?: string, __?: unknown, filters?: Record<string, string>) =>
+      moviePageSchema.parse(
+        page(filters?.primary_release_year ? [{ ...film(2, `${year}-01-01`), popularity: 0 }] : [near]),
+      ),
+    );
+    await expect(resolve(used)).resolves.toMatchObject({ tmdbId: 2 });
+
+    const tied = [
+      { ...film(3, `${year}-01-01`), popularity: 1 },
+      { ...film(4, `${year}-01-01`), popularity: 9 },
+    ];
+    await expect(resolve(client(tied))).resolves.toMatchObject({ tmdbId: 4 });
+  });
+
+  test('tries the next match when one has no IMDb id, three at most', async () => {
+    const results = [1, 2, 3, 4].map((id) => ({ ...film(id, `${year}-01-01`), popularity: 10 - id }));
+    const used = client(results);
+    used.fetchExternalIds.mockImplementation(async (_, id) =>
+      externalIdsSchema.parse({ id, imdb_id: id === 3 ? 'tt9900003' : null }),
+    );
+    await expect(resolve(used)).resolves.toMatchObject({ tmdbId: 3, imdbId: 'tt9900003' });
+
+    used.fetchExternalIds.mockImplementation(async (_, id) => externalIdsSchema.parse({ id, imdb_id: null }));
+    used.fetchExternalIds.mockClear();
+    await expect(resolve(used)).resolves.toBeUndefined();
+    expect(used.fetchExternalIds).toHaveBeenCalledTimes(3);
+  });
+
   test('resolves nothing without an IMDb id, or without a letter to compare', async () => {
     await expect(resolve(client([film(1, `${year}-01-01`)], null))).resolves.toBeUndefined();
     await expect(resolve(client([film(1, `${year}-01-01`, '?!')]), '...')).resolves.toBeUndefined();

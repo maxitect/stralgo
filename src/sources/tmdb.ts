@@ -213,17 +213,21 @@ export const fetchPersonCredits = (personId: number, request: Request) =>
   get(personCreditsSchema, `/person/${personId}/combined_credits`, request);
 
 export const searchMovies = (query: string, request: Request, filters: Record<string, string> = {}) =>
-  get(moviePageSchema, '/search/movie', request, { ...filters, query });
+  get(moviePageSchema, '/search/movie', request, { include_adult: 'false', ...filters, query });
 
 export const searchSeries = (query: string, request: Request, filters: Record<string, string> = {}) =>
-  get(seriesPageSchema, '/search/tv', request, { ...filters, query });
+  get(seriesPageSchema, '/search/tv', request, { include_adult: 'false', ...filters, query });
 
 const comparable = (title: string) =>
   title.normalize('NFKD').toLowerCase().replaceAll('&', 'and').replaceAll(/[^\p{L}\p{N}]/gu, '');
 
+// How many matches are asked for an IMDb id before the title is given up
+const MAX_MATCHES = 3;
+
 /**
  * The film or series a title, year and type name, with its IMDb id (SPEC §7.2 step 4): the same title, or original
- * title, first released within a year of the one given, the nearest year first. Undefined when there is none.
+ * title, first released within a year of the one given. The nearest year first, then the most popular. Undefined when
+ * there is none.
  */
 export async function resolveTitle(
   { title, year, type }: { title: string; year: number; type: 'movie' | 'series' },
@@ -246,16 +250,21 @@ export async function resolveTitle(
   };
   const wanted = comparable(title);
   if (!wanted) return undefined;
-  const gap = (date: string) => Math.abs(Number(date.slice(0, 4)) - year);
-  // A common title may not have the wanted one on the first page, so it is asked again with the year
-  for (const filtered of [false, true]) {
-    const [match] = (await search(filtered))
-      .flatMap(({ date, ...found }) => (date ? [{ ...found, date }] : []))
-      .filter(({ names, date }) => names.some((name) => name && comparable(name) === wanted) && gap(date) <= 1)
-      .sort((a, b) => gap(a.date) - gap(b.date));
-    if (!match) continue;
-    const { imdb_id: imdbId } = await client.fetchExternalIds(type, match.tmdbId, request);
-    return imdbId ? { tmdbId: match.tmdbId, imdbId, name: match.name, popularity: match.popularity } : undefined;
+  const matching = (results: Awaited<ReturnType<typeof search>>) =>
+    results.flatMap(({ date, names, ...found }) => {
+      const gap = date ? Math.abs(Number(date.slice(0, 4)) - year) : Infinity;
+      return gap <= 1 && names.some((name) => name && comparable(name) === wanted) ? [{ ...found, gap }] : [];
+    });
+
+  let matches = matching(await search(false));
+  // A common title may not have the wanted one on the first page, so without an exact year it is asked again with it
+  if (!matches.some(({ gap }) => gap === 0)) matches = [...matches, ...matching(await search(true))];
+  const best = [...new Map(matches.map((match) => [match.tmdbId, match])).values()].sort(
+    (a, b) => a.gap - b.gap || b.popularity - a.popularity,
+  );
+  for (const { tmdbId, name, popularity } of best.slice(0, MAX_MATCHES)) {
+    const { imdb_id: imdbId } = await client.fetchExternalIds(type, tmdbId, request);
+    if (imdbId) return { tmdbId, imdbId, name, popularity };
   }
   return undefined;
 }

@@ -29,6 +29,9 @@ export type BriefInput = {
 
 const DAY_MS = 86_400_000;
 
+// The kinds that come from a viewer's own answer (SPEC §5.1) do not read as words
+const kindLabels: Partial<Record<string, string>> = { favourite: 'all-time favourite', opinion: 'their own answer' };
+
 // Whole UTC days, so that the hour of a play does not move it across a window
 const daysAgo = (date: Date, today: Date) => Math.floor(today.getTime() / DAY_MS) - Math.floor(date.getTime() / DAY_MS);
 const within = (date: Date, today: Date, days: number) => daysAgo(date, today) >= 0 && daysAgo(date, today) <= days;
@@ -47,7 +50,7 @@ export function composeBrief(input: BriefInput, today: Date) {
     if (!title) throw new Error(`The brief has no details for title ${titleId}`);
     return `- ${title.name} (${title.releaseDate?.slice(0, 4) ?? 'year unknown'}, ${title.type}, ${titleId})`;
   };
-  const words = (kind: string) => kind.replaceAll('_', ' ');
+  const words = (kind: string) => kindLabels[kind] ?? kind.replaceAll('_', ' ');
 
   const header = [
     '# Curator brief',

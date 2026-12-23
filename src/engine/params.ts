@@ -86,5 +86,5 @@ export const params = {
   curator_brief_days: 30,
   curator_brief_exemplars: 20,
   curator_brief_weeks: 12,
-  curator_brief_max_chars: 6600,
+  curator_brief_max_chars: 12000,
 } as const;

@@ -186,14 +186,15 @@ describe('buildBrief', () => {
   });
 
   it('cuts the rows from the bottom to stay within the size, and leaves the other sections whole', () => {
-    const run = Array.from({ length: 200 }, (_, index) => ({ rowId: 'for-us-movie', rank: index + 1, titleId: id(index + 100) }));
+    const run = Array.from({ length: 400 }, (_, index) => ({ rowId: 'for-us-movie', rank: index + 1, titleId: id(index + 100) }));
     const long = input({ run, titles: [...input().titles, ...run.map((_, index) => title(index + 100))] });
     const brief = buildBrief(long, today);
     expect(brief.length).toBeLessThanOrEqual(params.curator_brief_max_chars);
     expect(brief).toContain(id(100));
-    expect(brief).not.toContain(id(299));
+    expect(brief).not.toContain(id(499));
     expect(brief).toMatch(/The first \d+ of each row\./);
-    expect(linesOf(brief, 'Picked or dismissed')).toHaveLength(2);
+    const others = (markdown: string) => markdown.split('\n## ').filter((part) => !part.startsWith('Titles already in the rows'));
+    expect(others(brief)).toEqual(others(buildBrief(input(), today)));
   });
 
   it('fails on a viewer with no dossier, naming them', () => {

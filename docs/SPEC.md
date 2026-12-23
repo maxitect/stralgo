@@ -313,9 +313,11 @@ The clusters are over the unit vectors of the exemplars that have one, unweighte
 
 For a new title `t` with vector `x`:
 
-1. For each viewer `v`, compute `a_v`: the weighted mean cosine similarity of `x` to `v`'s 5 nearest exemplars **from titles labelled for `v` alone**.
+1. For each viewer `v`, compute `a_v`: the weighted mean cosine similarity of `x` to `v`'s `attribution_neighbours = 5` nearest exemplars **from titles labelled for `v` alone**, by hand or automatically. The weights are the exemplar weights of 5.3.
 2. The audience is every viewer whose `a_v` is within `attribution_margin = 0.05` of the highest.
-3. Confidence is a monotone function of the gap between the viewers kept and the viewers left out, and of the absolute level, calibrated on the bootstrap labels by leave-one-out (PLAN M2 exit criterion). When every viewer is kept there is no gap; the ticket that builds the engine defines that case and records it here.
+3. Confidence is a monotone function of the gap between the viewers kept and the viewers left out, and of the absolute level, calibrated on the bootstrap labels by leave-one-out (PLAN M2 exit criterion): `1 / (1 + e^-s)`, with `s = attribution_level_slope × (level − attribution_level_midpoint) + attribution_gap_slope × gap`. `level` is the highest `a_v`; `gap` is the lowest `a_v` kept less the highest left out. The constants are 40, 0.8 and 5. When every viewer is kept there is no gap, and `gap` is 0: confidence comes from the level alone.
+
+While any viewer has no exemplar of their own, there is nothing to compare: the audience is every viewer, with confidence 0.
 
 ---
 
@@ -536,7 +538,7 @@ GET /health                      no token; returns status, the latest run's age 
 
 Server-rendered HTML, usable on a phone, behind the same token.
 
-- **Label**: the bootstrap labelling pass and the one-tap attribution queue (4.5). An "Already seen before Stremio" checkbox on each title in the labelling pass records a watch outside Stremio, as _Seen elsewhere_ does below. On a title to label it is saved with the audience tapped. Labelled titles stay listed with their audience and engagement kind, so the household can review and correct them; there, a change of the checkbox is saved at once and leaves the audience as it is. The page works out each guess and engagement kind with the engine as it loads, the one exception to request handlers reading stored results. One button per viewer and one for everyone; with three or more viewers, a checkbox form covers the other combinations.
+- **Label**: the bootstrap labelling pass and the one-tap attribution queue (4.5). The queue comes first: every title whose audience is a guess, with that audience marked. Titles labelled automatically are listed with those labelled by hand, marked as automatic, and an answer there makes the label manual. The index shows the queue's length. An "Already seen before Stremio" checkbox on each title in the labelling pass records a watch outside Stremio, as _Seen elsewhere_ does below. On a title to label it is saved with the audience tapped. Labelled titles stay listed with their audience and engagement kind, so the household can review and correct them; there, a change of the checkbox is saved at once and leaves the audience as it is. The page works out each guess and engagement kind with the engine as it loads, the one exception to request handlers reading stored results. One button per viewer and one for everyone; with three or more viewers, a checkbox form covers the other combinations.
 - **Rate**: one page per viewer at `/admin/rate/{slug}`, by viewer slug; an unknown or inactive viewer gives 404. The page names its viewer, holds no other viewer's answers and has no switch. One token serves them all, so the pages are not private from each other. For a title the viewer answers _seen: all-time favourite_, _seen: liked it_, _seen: didn't like it_, _never seen: want to watch_, _never seen: don't want to_, or _skip_ (they do not know it). `title_opinions` keeps the latest answer per title and viewer, a skip included, so that the title is not asked again. The answers shape the viewer's profile (5.1) and rows (6.1).
   - One tap answers, and the next title takes its place with no page load. The page holds the next titles and their posters, saves in the background, in order, and fetches more before it runs out. An unsaved answer is shown, retried and kept on the phone until the server has it. The last answers can be undone, and a list lets any be changed. A second tap within 350 ms of the one before is dropped.
   - Each answer carries the time it was tapped, by the server's clock as the page read it when it loaded, and never taken as later than the server's time on arrival. An answer older than the stored one changes nothing, so a page left open cannot overwrite a newer answer. Until the next restart, the app also remembers each undo, so that a late request cannot bring the answer back.
@@ -632,7 +634,7 @@ src/
   db/                    Drizzle client, schema, migrations
   sources/               stremio.ts, tmdb.ts, imdb.ts, embeddings.ts (clients + schemas)
   engine/                pure: document, engagement, watched, profile, attribution, eligibility, score, diversity, rotation, rows, naive, params
-  jobs/                  sync, enrich, ratings, expand, embed, rebuild, curator-brief, curator-ingest, backup
+  jobs/                  sync, enrich, ratings, expand, embed, attribute, rebuild, curator-brief, curator-ingest, backup
   addon/                 manifest, catalog routes
   admin/                 pages
   backtest/              harness and baselines

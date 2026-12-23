@@ -3,6 +3,7 @@ import { migrateDb } from '../db/migrate.js';
 import { backup } from './backup.js';
 import { curatorBrief, parseBriefArgs } from './curator-brief.js';
 import { dossierDraft } from './dossier-draft.js';
+import { curatorIngestFromStdin } from './curator-ingest.js';
 import { embed } from './embed.js';
 import { enrich, parseEnrichArgs } from './enrich.js';
 import { expand, parseSources } from './expand.js';
@@ -16,6 +17,7 @@ const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
   // Run once per environment, not scheduled
   'dossier-draft': () => dossierDraft(),
+  'curator-ingest': curatorIngestFromStdin,
   embed: () => embed(),
   ratings: () => ratings(),
   rebuild,

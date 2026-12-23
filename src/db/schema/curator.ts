@@ -41,6 +41,8 @@ export const curatorRuns = pgTable(
   },
   (table) => [
     check('curator_runs_failure_reason_check', sql`(${table.status} = 'failed') = (${table.failureReason} is not null)`),
+    check('curator_runs_failure_reason_text_check', sql`${table.failureReason} <> ''`),
+    check('curator_runs_finished_at_check', sql`${table.finishedAt} >= ${table.startedAt}`),
   ],
 );
 

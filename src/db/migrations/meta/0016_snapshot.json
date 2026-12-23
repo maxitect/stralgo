@@ -1,6 +1,6 @@
 {
-  "id": "5d148388-5f3d-461e-b8d7-397e165d2db1",
-  "prevId": "952998bd-0521-4670-9177-ccf664b0cb4e",
+  "id": "aebab01d-e757-42c4-8a08-571f32a90b07",
+  "prevId": "0d5136e7-b754-44a7-b131-5d3c4c0f089c",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -456,6 +456,14 @@
         "curator_runs_failure_reason_check": {
           "name": "curator_runs_failure_reason_check",
           "value": "(\"curator_runs\".\"status\" = 'failed') = (\"curator_runs\".\"failure_reason\" is not null)"
+        },
+        "curator_runs_failure_reason_text_check": {
+          "name": "curator_runs_failure_reason_text_check",
+          "value": "\"curator_runs\".\"failure_reason\" <> ''"
+        },
+        "curator_runs_finished_at_check": {
+          "name": "curator_runs_finished_at_check",
+          "value": "\"curator_runs\".\"finished_at\" >= \"curator_runs\".\"started_at\""
         }
       },
       "isRLSEnabled": false
@@ -574,7 +582,11 @@
         },
         "taste_dossiers_body_check": {
           "name": "taste_dossiers_body_check",
-          "value": "\"taste_dossiers\".\"body\" <> ''"
+          "value": "\"taste_dossiers\".\"body\" ~ '[^[:space:]]'"
+        },
+        "taste_dossiers_note_check": {
+          "name": "taste_dossiers_note_check",
+          "value": "\"taste_dossiers\".\"source\" <> 'curator' or \"taste_dossiers\".\"note\" ~ '[^[:space:]]'"
         },
         "taste_dossiers_run_check": {
           "name": "taste_dossiers_run_check",

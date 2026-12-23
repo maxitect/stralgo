@@ -24,7 +24,10 @@ export const tasteDossiers = pgTable(
     // The shared dossier has no viewer, and its versions are unique too
     unique().on(table.viewerId, table.version).nullsNotDistinct(),
     check('taste_dossiers_version_check', sql`${table.version} > 0`),
-    check('taste_dossiers_body_check', sql`${table.body} <> ''`),
+    // A blank version would replace the current one and leave the brief without a dossier
+    check('taste_dossiers_body_check', sql`${table.body} ~ '[^[:space:]]'`),
+    // A hand edit may go without a note
+    check('taste_dossiers_note_check', sql`${table.source} <> 'curator' or ${table.note} ~ '[^[:space:]]'`),
     check('taste_dossiers_run_check', sql`(${table.source} = 'curator') = (${table.curatorRunId} is not null)`),
   ],
 );

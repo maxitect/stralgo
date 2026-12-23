@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import {
+  discoverMovies,
+  discoverSeries,
   fetchMovie,
   fetchSeasonList,
   fetchSeasons,
@@ -10,6 +12,7 @@ import {
   findSchema,
   movieSchema,
   moviePageSchema,
+  personCreditsSchema,
   seasonSchema,
   seriesSchema,
   seriesPageSchema,
@@ -20,6 +23,8 @@ const files = readdirSync(dir);
 const read = (file: string): unknown => JSON.parse(readFileSync(`${dir}/${file}`, 'utf8'));
 const matching = (pattern: RegExp) => files.filter((file) => pattern.test(file));
 
+const MALFORMED = 'malformed-discover-movie.json';
+
 const kinds = [
   ['find', /^find-tt\d+\.json$/, findSchema],
   ['film details', /^movie-\d+\.json$/, movieSchema],
@@ -27,13 +32,20 @@ const kinds = [
   ['film lists', /^movie-\d+-(recommendations|similar)\.json$/, moviePageSchema],
   ['external ids', /^(movie|tv)-\d+-external_ids\.json$/, externalIdsSchema],
   ['series lists', /^tv-\d+-(recommendations|similar)\.json$/, seriesPageSchema],
+  ['discover and trending films', /^(discover|trending)-movie\.json$/, moviePageSchema],
+  ['discover and trending series', /^(discover|trending)-tv\.json$/, seriesPageSchema],
+  ['person credits', /^person-\d+-combined_credits\.json$/, personCreditsSchema],
   ['seasons', /^tv-\d+-season-\d+(-extra)?\.json$/, seasonSchema],
   ['synthetic library seasons', /^library-seasons\.json$/, z.record(z.string(), z.array(seasonSchema))],
 ] as const;
 
 describe('recorded responses', () => {
   test('every fixture belongs to a schema', () => {
-    expect(kinds.flatMap(([, pattern]) => matching(pattern)).sort()).toEqual([...files].sort());
+    expect([...kinds.flatMap(([, pattern]) => matching(pattern)), MALFORMED].sort()).toEqual([...files].sort());
+  });
+
+  test('rejects the malformed response', () => {
+    expect(() => moviePageSchema.parse(read(MALFORMED))).toThrow(z.ZodError);
   });
 
   test.each(kinds)('%s parse', (_, pattern, schema) => {
@@ -101,6 +113,23 @@ describe('requests', () => {
     const error = await findByImdbId('tt0000001', request).catch((reason: unknown) => String(reason));
     expect(error).toContain('HTTP 401');
     expect(error).not.toContain('dummy-key');
+  });
+});
+
+describe('discover', () => {
+  const request = { apiKey: 'dummy-key', language: 'en-US' };
+  afterEach(() => vi.unstubAllGlobals());
+
+  test.each([
+    ['movie', discoverMovies],
+    ['tv', discoverSeries],
+  ] as const)('sends the region, the page and the filters for %s', async (path, discover) => {
+    const stub = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(read(`discover-${path}.json`))));
+    vi.stubGlobal('fetch', stub);
+    await discover('FR', { sort_by: 'popularity.desc' }, 2, request);
+    const url = new URL(String(stub.mock.calls[0]?.[0]));
+    expect(url.pathname).toBe(`/3/discover/${path}`);
+    expect(Object.fromEntries(url.searchParams)).toMatchObject({ region: 'FR', page: '2', sort_by: 'popularity.desc' });
   });
 });
 

@@ -237,11 +237,11 @@ All of section 5 is pure: the functions take rows and the current date, and retu
 | `in_progress` | started and not stale | 0 (no signal yet) |
 | `abandoned` | `0.1 ≤ c < 0.5` and stale | −0.6 |
 | `sampled` | `0 < c < 0.1` and stale | −0.3 |
-| `watchlist` | in library, never played | +0.4 (intent; see 6.3) |
+| `watchlist` | in library and not removed, never played | +0.4 (intent; see 6.3) |
 
-A film between 50% and 80% and stale is `unfinished` with value 0.
+A film is `unfinished`, with value 0, when it is stale and either between 50% and 80%, or played with `c = 0`.
 
-A title was played if it has any playback time, position or count; a series also if its bitfield marks an episode. `lastWatched` shows nothing (section 1.3).
+A title was played if it has any playback time, position or count; a series also if its bitfield marks an episode. `lastWatched` shows nothing (section 1.3). A removed title that was never played is neutral: kind `in_progress` with `film_in_progress_engagement = 0`, for films and series. It is never suggested (section 6.1).
 
 Film parameters: `film_stale_days = 14`, `film_rewatch_times = 2`, `film_watched_ratio = 0.8`, `film_abandoned_ratio = 0.5`, `film_sampled_ratio = 0.1`. Values: `film_rewatched_engagement`, `film_watched_engagement`, `film_in_progress_engagement`, `film_abandoned_engagement`, `film_sampled_engagement`, `film_unfinished_engagement` and `watchlist_engagement` (also used for series).
 
@@ -254,9 +254,11 @@ Film parameters: `film_stale_days = 14`, `film_rewatch_times = 2`, `film_watched
 | `in_progress` | not stale | +0.4 |
 | `dropped_early` | stale, `last` at or before S1E3, and the series has 6 or more aired episodes | −0.7 |
 | `drifted` | stale, anything else | linear from −0.3 (depth 0.1) to +0.5 (depth 0.9) |
-| `watchlist` | in library, never played | +0.4 (intent) |
+| `watchlist` | in library and not removed, never played | +0.4 (intent) |
 
 A series whose `lastWatched` is more than a year old and whose `kind` is `completed` or `committed` and that has since been played again counts as `rewatched`: a snapshot that is finished as of its own `lastWatched`, more than `series_rewatch_gap_days = 365` before the item's `lastWatched`.
+
+The watched bitfield indexes Cinemeta's episode list (section 1.3), and the episodes here are TMDB's. When the bitfield's anchor is not among TMDB's episodes, every aired regular episode up to `last` (the item's `video_id`, by season and episode number, listed by TMDB or not) counts as watched; a special or unset `video_id` counts none. An empty bitfield (anchor `undefined`) counts none. The limit: gaps before `last` are lost, and where the two sources number a series differently the count can be too high or too low.
 
 Season 0 (specials) counts towards neither `depth`, the aired episodes nor the seasons reached. An episode is aired if it has an air date on or before today. A season finale is the highest-numbered episode TMDB lists for its season. Below `drifted_min_depth = 0.1` and above `drifted_max_depth = 0.9` the `drifted` value is clamped.
 
@@ -296,7 +298,7 @@ Pure, like section 5. The input is: the candidate titles with vectors and rating
 
 A candidate is removed before scoring if any of these hold:
 
-- It is in the library with any engagement kind other than `watchlist`.
+- It is in the library with any engagement kind other than `watchlist` (so a removed title that was never played is out too).
 - It was dismissed (section 8.3) for a viewer the row serves, or marked "seen elsewhere".
 - It is not yet watchable at home. A film needs a digital, physical or TV release date on or before today in one of the configured release regions (TMDB release types 4, 5 and 6), or a first release more than `film_home_window_days = 120` days ago. The first release is TMDB's `release_date`, the primary date, which does not change with the request's language or region. It is often later than the earliest entry under `release_dates` (premieres), and that earliest entry is not used. A series needs a first-air date on or before today.
 - Its weighted rating (6.3) is below `quality_floor = 6.0`. Curator picks are exempt.

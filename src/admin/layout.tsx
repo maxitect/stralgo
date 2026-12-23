@@ -28,6 +28,8 @@ export const Layout = ({ title, labelled, children }: PropsWithChildren<{ title:
         <a href="rows">Rows</a>
         {' · '}
         <a href="people">People</a>
+        {' · '}
+        <a href="stats">Stats</a>
         {labelled && (
           <>
             {' · '}

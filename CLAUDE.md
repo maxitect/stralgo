@@ -1,0 +1,101 @@
+# CLAUDE.md
+
+Guidance for Claude Code in this repository.
+
+## Project Overview
+
+stremio-algo is an open-source, self-hosted recommendation engine for a household's Stremio account. It learns each configured viewer's taste from the watch history, ranks a catalogue of films and series for each of them and for all of them together, and serves the result as rows on the Stremio home board through a catalog addon. A weekly AI curator adds new titles.
+
+- `docs/SPEC.md` is the source of truth for **what** we build: the signal model, the engine, the curator, the addon and the data model. Read the relevant section before starting work.
+- `docs/PLAN.md` covers **how and in what order**: milestones, definition of done and risks.
+- `docs/tickets/` holds the tickets and the execution protocol.
+- `.private/` (git-ignored) holds the maintainer's account research, real captures and server notes (`.private/infra/`).
+- If the code needs to diverge from the spec, update the spec in the same PR.
+
+## Tech Stack
+
+- **Runtime:** Node.js LTS, TypeScript (strict), pnpm
+- **HTTP:** Hono, with `hono/jsx` for the admin pages
+- **Database:** PostgreSQL 17 with pgvector. Docker locally and in production. Drizzle ORM with drizzle-kit
+- **Validation:** Zod 4
+- **Testing:** Vitest
+- **Hosting:** a Docker Compose project (`app`, `scheduler`, `db`) behind any HTTPS reverse proxy or tunnel
+
+Exact versions are pinned in `package.json`. Look up current documentation (Context7) before using a library API; do not rely on memory.
+
+## Commands
+
+```bash
+pnpm dev              # Addon and admin on localhost
+pnpm build            # Compile
+pnpm lint             # ESLint
+pnpm typecheck        # tsc --noEmit
+pnpm test             # Vitest
+pnpm job <name>       # Run one job once (sync, enrich, ratings, expand, embed, attribute, rebuild, …)
+pnpm backtest         # Engine against the baselines (SPEC §9.2)
+
+docker compose up -d  # Local Postgres 17 with pgvector
+pnpm db:generate      # drizzle-kit generate (schema → migration)
+pnpm db:migrate       # Apply migrations
+```
+
+Scripts are added by the tickets that need them. If one is missing, add it to `package.json` as part of that ticket.
+
+- After any schema change: `pnpm db:generate`, then `pnpm db:migrate`, then `pnpm test`.
+- After any change under `src/engine/`: `pnpm test`, then `pnpm backtest`.
+
+## Architecture rules
+
+- **The engine is pure.** `src/engine/` imports nothing from `src/db/`, `src/sources/`, `src/jobs/`, `src/addon/`, `src/admin/` or Hono. Functions take rows and a date and return values. The current date is always a parameter, never `new Date()` inside the engine.
+- **Parameters are data.** Every tunable lives in `src/engine/params.ts` and is listed in `docs/SPEC.md`. Never inline a threshold or weight.
+- **Jobs write, the addon reads.** Request handlers read the latest recommendation run. They never call Stremio, TMDB, IMDb, an embedding API or the engine. The only writes on a request path are impressions from the catalog route (non-fatal) and admin actions.
+- **Parse at the boundary.** Each client in `src/sources/` exports Zod schemas and returns parsed values. Nothing outside `src/sources/` sees an unparsed upstream response.
+- **Append-only history.** Never update or delete rows in `library_snapshots`, `impressions`, `curator_runs`, `curator_picks`, `curator_pick_sources` or `taste_dossiers`.
+- **Idempotent jobs.** Running a job twice with no upstream change writes nothing. A failed job leaves the previous data in place and records the failure in `job_runs`.
+
+## Type & Schema System
+
+Use the shallowest layer that exists. Never retype what can be derived.
+
+1. **Drizzle tables** (`src/db/schema/*.ts`) are the source of truth for row shapes: `typeof table.$inferSelect` / `$inferInsert`.
+2. **Zod schemas** in `src/sources/` and `curator/` are the source of truth for upstream shapes: `z.infer<typeof schema>`.
+3. **Engine input types** are picked from layers 1 and 2. The engine does not define its own copy of a row.
+4. **Custom types** are a last resort. Ask before adding a standalone type.
+
+Never use `any`. Use the `/zod4` skill for Zod syntax.
+
+## Database
+
+- Normalised tables. No `jsonb` or array columns, except a `raw` column holding an upstream payload for debugging, which no code reads.
+- Derived values (engagement, profiles, scores) are computed, not stored. The one exception is the score breakdown on `recommendation_items`.
+- Vectors: one `title_embeddings` row per title per model. Never compare vectors from different models.
+- Migrations are never edited after merge.
+
+## Generic by construction
+
+The repository is public. One instance serves one household, and the household's particulars never enter the code.
+
+- Viewers, region, language, timezone, addon id and row names come from `config.json` through `src/config.ts`. Never hard-code a viewer slug or name, a region, a hostname or a row title.
+- Code handles one to N viewers. Never branch on a viewer's identity or assume exactly two. Test viewer logic with one viewer and with two.
+- Fixtures, examples, tests and documents use the invented viewers Alex and Sam and synthetic histories.
+- Host-specific deployment settings go in `deploy/local/` (git-ignored). The committed `deploy/` works on any Docker host.
+
+## Privacy and secrets
+
+- A watch history is personal data. Real captures from the account go in `.private/` (git-ignored). Committed fixtures are synthetic.
+- Secrets come from the environment through `src/env.ts`. Never log `STREMIO_AUTH_KEY` or `ADDON_TOKEN`; strip the token from request logs.
+- Never read, store or log the URLs of other installed Stremio addons. Some contain a debrid API key.
+- Never commit `.env`, `config.json`, `deploy/local/`, `.private/` or a database dump.
+
+## Production host
+
+- Implementers do not SSH to the production host. Deployment steps are carried out by the orchestrator after the user approves, or by the user.
+- The host's conventions and commands are in the server docs (`.private/infra/`, git-ignored). Read them before any deploy.
+- Any change to the host is written into the server docs in the same ticket.
+- Nothing about the host is written into a committed file, a ticket, a report or a commit message: no name, address, topology, installed software, schedule or account. Say "the production host" and "see the server docs".
+
+## Code Style
+
+- Self-documenting code, minimal comments. A formula from the spec gets a one-line reference (`// SPEC §6.5`), not an explanation.
+- No abstraction until a second implementation exists.
+- Scope changes to the ticket. Do not modify working code outside it.

@@ -14,7 +14,7 @@ Run every command below from the repository root. If Docker needs root on your m
 ## Get the code
 
 ```sh
-git clone https://github.com/maxitect/stralgo.git
+git clone <address of this repository> stralgo
 cd stralgo
 ```
 
@@ -86,7 +86,7 @@ Whatever you use, keep its access log from recording request paths, or protect t
 
 In the Cloudflare dashboard, create a tunnel (Zero Trust > Networks > Tunnels) and install `cloudflared` on the machine as the dashboard shows. Add a public hostname, `stralgo.example.com`, with the service `http://localhost:8080`.
 
-If `cloudflared` runs in a container, `localhost` is that container. Join `app` to its network with the override file (below) and use `http://app:8080`.
+If `cloudflared` runs in a container, `localhost` is that container. Join `app` to its network with the override file (below) and give the service as `app`, port `8080`.
 
 ### Caddy
 

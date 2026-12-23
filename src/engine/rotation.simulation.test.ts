@@ -113,13 +113,31 @@ describe('exploration of a diversified row (SPEC §6.7)', () => {
   const vectors = new Map(ranking.map(({ titleId }, i) => [titleId, axis(axisOf(i))]));
   const row = diversify(ranking, vectors, clusters, () => 'movie', params.row_size);
 
-  const days = Array.from({ length: 60 }, (_, n) => {
+  // Enough dates that the generator picks every place, and pairs of them on both sides of the top ten
+  const days = Array.from({ length: 1000 }, (_, n) => {
     const draws: string[] = [];
+    const places: number[] = [];
+    const given: number[] = [];
     const explored = explore(row, ranking, at(n), 'for-alex-movie', (current, draw, position, drawn) => {
       draws.push(draw.titleId);
+      places.push(position);
+      given.push(current.length);
       return placeDraw(current, draw, position, vectors, clusters, () => 'movie', drawn);
     });
-    return { draws, ids: explored.map((item) => item.titleId) };
+    return { draws, places, given, ids: explored.map((item) => item.titleId) };
+  });
+
+  it('draws in ascending order of place, so that exactly the slots are in the top whatever the places', () => {
+    expect(new Set(days.flatMap(({ places }) => places)).size).toBe(params.explore_top_n);
+    for (const { draws, places, ids } of days) {
+      expect(places).toEqual(places.toSorted((a, b) => a - b));
+      const top = ids.slice(0, params.explore_top_n);
+      expect(top.filter((titleId) => draws.includes(titleId))).toHaveLength(params.explore_slots);
+    }
+  });
+
+  it('cuts the row to its size after each draw', () => {
+    expect(days.flatMap(({ given }) => given).every((length) => length === params.row_size)).toBe(true);
   });
 
   it('puts every draw in the top, those of the top ten included, within the cluster cap', () => {

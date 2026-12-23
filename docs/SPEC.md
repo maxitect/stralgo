@@ -400,7 +400,7 @@ Watchlist titles are capped at `watchlist_cap = 2` per row. They are things the 
 
 ### 6.7 Diversity
 
-Each row is re-ranked by maximal marginal relevance over the embedding vectors, with `mmr_lambda = 0.7`: the next title is the one with the highest `mmr_lambda × score − (1 − mmr_lambda) × similarity`, where similarity is its highest cosine similarity to a title already selected. MMR selects from the `mmr_window = 200` top-scored candidates.
+Each row is re-ranked by maximal marginal relevance over the embedding vectors, with `mmr_lambda = 0.7`: the next title is the one with the highest `mmr_lambda × score − (1 − mmr_lambda) × similarity`, where similarity is its highest cosine similarity to a title already selected. MMR selects from the `mmr_window = 200` top-scored candidates that no earlier row holds, after the watchlist cap (6.6). A title the re-rank leaves out of a row stays free for the rows after it.
 
 Two hard caps apply to the top `cap_top_n = 10` of a row: at most `cluster_cap = 3` titles from one taste cluster, and, in a mixed row (_This Week's Picks_ and _Because You Watched_), at least `type_floor = 3` of each type. A candidate belongs to the taste cluster with the nearest centroid among those of the viewers the row serves. _For Us_ has no cluster set of its own: its cap uses the union of every viewer's clusters. A cap that the candidates cannot meet never shortens a row: the positions left are filled in MMR order. Where the two caps conflict, the type floor wins.
 

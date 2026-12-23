@@ -78,3 +78,25 @@ export function applyCaps<T extends Capped>(row: readonly T[], clusters: readonl
   fill(params.cap_top_n, () => true);
   return [...row.filter((item) => head.has(item)), ...row.filter((item) => !head.has(item))];
 }
+
+/**
+ * The `size` titles of a row from `candidates`, which come best first: re-ranked by MMR, then held to the caps.
+ * The caps see all of the MMR window, so that they can bring a title up from below the row.
+ */
+export function diversify<T extends Scored>(
+  candidates: readonly T[],
+  vectors: ReadonlyMap<string, Vector>,
+  clusters: readonly Cluster[],
+  typeOf: (candidate: T) => Capped['type'],
+  size: number,
+): T[] {
+  const ranked = mmr(candidates, vectors, params.mmr_lambda, params.mmr_window).map((item) => ({
+    item,
+    titleId: item.titleId,
+    type: typeOf(item),
+    vector: vectors.get(item.titleId),
+  }));
+  return applyCaps(ranked, clusters)
+    .slice(0, size)
+    .map(({ item }) => item);
+}

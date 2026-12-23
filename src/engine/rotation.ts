@@ -13,6 +13,9 @@ const addDays = (day: string, days: number) => dayOf(new Date(Date.parse(day) + 
 /**
  * The distinct days, in order, on which one title was shown and not opened, over every row (SPEC §6.6). Only the
  * latest play of a title is known, so it is that day that does not count.
+ *
+ * `shownOn` is a day of the configured timezone, and the day of the play is taken from the UTC date of
+ * `lastWatched`: a caller passes the play as its calendar day in that timezone, at UTC midnight.
  */
 export function shownDays(shown: readonly Impression[], libraryItem?: LibraryItem): string[] {
   const opened = libraryItem && hasPlayed(libraryItem) ? dayOf(libraryItem.lastWatched ?? libraryItem.mtime) : undefined;
@@ -22,6 +25,8 @@ export function shownDays(shown: readonly Impression[], libraryItem?: LibraryIte
 /**
  * The state of a title on the date, replayed from its shown days: `d`, and while it is cooling the first day it is
  * eligible again. Only the days before the date count, so that a day's rows do not depend on its own impressions.
+ *
+ * `date` is the configured timezone's calendar day at UTC midnight, to match the days of the impressions.
  */
 export function rotationState(impressionDays: readonly string[], date: Date): { d: number; coolingUntil?: string } {
   const today = dayOf(date);
@@ -57,34 +62,40 @@ const hash = (text: string) =>
 
 /**
  * `row` with `explore_slots` positions of its top filled from the titles ranked `explore_rank_min` to
- * `explore_rank_max` in `ranking`, the best first. The date and the row id alone seed the choice. A draw that
- * `fits` refuses is replaced by the next, and the titles below a slot move down.
+ * `explore_rank_max` in `ranking`, the best first. The date and the row id alone seed the choice: first of the
+ * positions, then of a title for each. A title is inserted, so those below it move down. `fits` gets the row as it
+ * would be with the draw in its place, and a draw it refuses is replaced by another.
  */
 export function explore<T extends { titleId: string }>(
   row: readonly T[],
   ranking: readonly T[],
   date: Date,
   rowId: string,
-  fits: (row: readonly T[], draw: T) => boolean = () => true,
+  fits: (resultingRow: readonly T[]) => boolean = () => true,
 ): T[] {
   const random = seeded(hash(`${dayOf(date)}:${rowId}`));
   const at = (length: number) => Math.floor(random() * length);
   const top = new Set(row.slice(0, params.explore_top_n).map((item) => item.titleId));
   // SPEC §6.6
-  const band = ranking
+  let band = ranking
     .slice(params.explore_rank_min - 1, params.explore_rank_max)
     .filter((item) => !top.has(item.titleId));
-  let kept = [...row];
-  const drawn: T[] = [];
-  while (drawn.length < params.explore_slots && band.length) {
-    const [draw] = band.splice(at(band.length), 1);
-    const without = kept.filter((item) => item.titleId !== draw!.titleId);
-    if (!fits([...without, ...drawn], draw!)) continue;
-    kept = without;
-    drawn.push(draw!);
+  const slots = Math.min(params.explore_slots, band.length);
+  const open = Array.from({ length: Math.min(params.explore_top_n, row.length + slots) }, (_, index) => index);
+  const positions = Array.from({ length: slots }, () => open.splice(at(open.length), 1)[0]!).sort((a, b) => a - b);
+  let result = row.slice(0, params.row_size);
+  for (const position of positions) {
+    const left = [...band];
+    while (left.length) {
+      const [draw] = left.splice(at(left.length), 1);
+      const next = result.filter((item) => item.titleId !== draw!.titleId);
+      next.splice(position, 0, draw!);
+      next.splice(params.row_size);
+      if (!fits(next)) continue;
+      result = next;
+      band = band.filter((item) => item !== draw);
+      break;
+    }
   }
-  const open = Array.from({ length: Math.min(params.explore_top_n, kept.length + drawn.length) }, (_, index) => index);
-  const positions = drawn.map(() => open.splice(at(open.length), 1)[0]!).sort((a, b) => a - b);
-  positions.forEach((position, index) => kept.splice(position, 0, drawn[index]!));
-  return kept.slice(0, params.row_size);
+  return result;
 }

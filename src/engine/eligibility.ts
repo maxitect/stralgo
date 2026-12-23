@@ -33,7 +33,7 @@ const STAYS = new Set<Context['opinions'][number]['opinion']>(['interested', 'sk
 
 type Rule = (candidate: Candidate, context: Context, date: Date) => boolean;
 
-/** Each holds when it removes the candidate, in the order of SPEC §6.1. Curator picks skip the last two. */
+/** Each holds when it removes the candidate, in the order of SPEC §6.1. Curator picks skip `quality_floor` and `min_votes`. */
 const rules = {
   library: ({ imdbId }, { library }) => library.has(imdbId) && library.get(imdbId) !== 'watchlist',
   dismissed: ({ imdbId }, { viewerIds, dismissals, seenElsewhere, opinions }) =>

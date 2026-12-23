@@ -134,7 +134,10 @@ function because(input: RowsInput & Pick<Context, 'cooling'>, placed: ReadonlySe
   return { rowId, items };
 }
 
-/** The rows of the date in home-board order, a title in one of them at most (SPEC §2.3 and §6.8). */
+/**
+ * The rows of the date in home-board order, a title in one of them at most (SPEC §2.3 and §6.8). `date` is the
+ * configured timezone's calendar day at UTC midnight, as the days of the impressions are (SPEC §6.6).
+ */
 export function assembleRows(input: RowsInput, date: Date): Row[] {
   const { viewers: household, candidates } = input;
   const { cooling, decays } = rotation(input.impressions, date);

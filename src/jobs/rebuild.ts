@@ -17,7 +17,7 @@ export async function rebuild({
   timezone = loadConfig().timezone,
 } = {}) {
   const today = localDate(timezone, now);
-  const { inputs, catalogue, poolMeans } = await loadRowsInputs();
+  const { inputs, opinions, catalogue, poolMeans } = await loadRowsInputs();
   if (!inputs.viewers.length) throw new Error('No active viewer: nothing to rank for');
 
   const context = {
@@ -40,16 +40,32 @@ export async function rebuild({
   );
   for (const { titleId, vector } of inputs.titles) if (vector) vectors.set(titleId, vector);
 
-  const household = inputs.viewers.map((viewer) => ({
-    id: viewer.id,
-    slug: viewer.slug,
+  const household = inputs.viewers.map((viewer) => {
+    const profile = buildProfile(viewer, inputs, today);
     // Taste is a percentile among the titles the viewer's own rows may hold, as the backtest ranks it (SPEC §6.2)
-    taste: viewerTaste(
-      buildProfile(viewer, inputs, today),
+    const taste = viewerTaste(
+      profile,
       vectors,
       eligibleFor([viewer.id]).map((candidate) => candidate.imdbId),
-    ),
-  }));
+    );
+    // A reason says "you liked", so it names only what the viewer watched or said they liked (SPEC §6.9)
+    const interested = new Set(
+      opinions.flatMap((o) => (o.viewerId === viewer.id && o.opinion === 'interested' ? [o.titleId] : [])),
+    );
+    const nameable = new Set(
+      profile.exemplars.flatMap(({ titleId, kind }) => (kind === 'watchlist' || interested.has(titleId) ? [] : [titleId])),
+    );
+    return {
+      id: viewer.id,
+      slug: viewer.slug,
+      taste: new Map(
+        [...taste].map(([titleId, match]) => [
+          titleId,
+          { ...match, exemplars: match.exemplars.filter((exemplar) => nameable.has(exemplar.titleId)) },
+        ]),
+      ),
+    };
+  });
   const rows = assembleRows({ ...context, viewers: household, candidates }, today);
 
   const names = new Map(catalogue.map((title) => [title.imdbId, title.name]));
@@ -64,12 +80,13 @@ export async function rebuild({
     })),
   );
 
+  // A run with nothing in it would blank every row. The previous run stays the latest, and the job fails
+  if (!placed.length) throw new Error('rebuild: no title to place. Are the ratings and the embeddings loaded?');
+
   const db = getDb();
   await db.transaction(async (tx) => {
     const [run] = await tx.insert(recommendationRuns).values({ engine: 'hybrid' }).returning();
-    if (placed.length) {
-      await tx.insert(recommendationItems).values(placed.map((item) => ({ ...item, runId: run!.id })));
-    }
+    await tx.insert(recommendationItems).values(placed.map((item) => ({ ...item, runId: run!.id })));
     await tx.update(recommendationRuns).set({ outcome: 'succeeded' }).where(eq(recommendationRuns.id, run!.id));
   });
 

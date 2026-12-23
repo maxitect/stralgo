@@ -1,6 +1,7 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { getDb } from './index.js';
 import { poolMeans } from './pool-means.js';
+import { readOpinions } from './opinions.js';
 import { loadProfileInputs } from './profile-inputs.js';
 import { currentModel, imdbRatings, titleEmbeddings, titles } from './schema/index.js';
 
@@ -22,6 +23,7 @@ export async function loadRowsInputs() {
     .orderBy(asc(titles.imdbId));
   return {
     inputs: await loadProfileInputs(),
+    opinions: await readOpinions(),
     poolMeans: await poolMeans(),
     catalogue: catalogue.map(({ averageRating, voteCount, ...title }) => ({
       ...title,

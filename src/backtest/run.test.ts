@@ -12,7 +12,7 @@ function data(viewerCount = 2, filmCount = 20) {
   return {
     inputs: history,
     // f20 has no vector
-    vectors: new Map(all.filter((titleId) => titleId !== 'f20').map((titleId) => [titleId, [1]])),
+    vectors: new Map(all.filter((titleId) => titleId !== 'f20').map((titleId) => [titleId, Float32Array.of(1)])),
     // A visible title leads to two hidden ones, and a hidden one to a candidate
     links: [
       { seedTitleId: 'f01', titleId: 'f10' },

@@ -8,7 +8,7 @@ export type RankerInput = {
   profile: ReturnType<typeof buildProfile>;
   pool: ReadonlySet<string>;
   /** The catalogue's vectors by IMDb id, the candidates' among them */
-  vectors: ReadonlyMap<string, readonly number[]>;
+  vectors: ReadonlyMap<string, Float32Array>;
   links: (typeof titleRelated.$inferSelect)[];
   titles: Pick<typeof titles.$inferSelect, 'imdbId' | 'name' | 'popularity'>[];
   today: Date;

@@ -367,7 +367,7 @@ The curator finds what metadata similarity cannot: a series that has just landed
 
 ### 7.2 Run
 
-Weekly, Sunday 06:30 in the configured timezone. The curator is optional: an instance with no curator runtime configured has no _This Week's Picks_ row and loses nothing else.
+Weekly, Sunday 06:30 in the configured timezone. The curator is optional: an instance with `curator.enabled` false has no _This Week's Picks_ row and loses nothing else.
 
 1. **Brief.** A job writes a brief: a header giving the region, language and the valid audience values; each viewer's taste dossier (7.4), the last 30 days of watches and drops with audiences, the top 20 exemplars per viewer, the titles already in the rows, and every title picked or dismissed in the last 12 weeks.
 2. **Research.** A Claude agent with web search reads the brief and researches what is newly watchable at home in the configured region and what is well reviewed. The default runtime is the Claude API with web search, run inside the scheduler (section 11, D7). Headless Claude Code on the host is a documented alternative on the same contract, selected by `curator.runtime` (section 10.8). The contract is the brief going in and the JSON coming out; any agent that honours it can be put between the two jobs.

@@ -24,7 +24,7 @@ Prove the five unknowns first: reading the Stremio library from a server, gettin
 8. **Private by default.** Real watch history stays in `.private/` and the database. Secrets stay in the environment. Other addons' URLs are never read (`SPEC §10.5`).
 9. **Generic in the repository, specific in the overlay.** Nothing committed names a viewer, an account, a hostname or a server (`SPEC §11` D12). A household's particulars are `config.json`, `.env` and `deploy/local/`, all git-ignored. The maintainer's server notes are in `.private/infra/`; anything that changes that server is written there in the same ticket.
 10. **Built for N viewers, tested for one and two.** No code branches on a viewer's name or assumes exactly two. Every engine test that involves viewers runs with one viewer and with two; a three-viewer case covers the shared score and attribution.
-11. **No speculative abstraction.** One embedding provider, one metadata source, one curator runtime. An interface appears when a second implementation does.
+11. **No speculative abstraction.** One embedding provider, one metadata source, one default curator runtime (the headless alternative of `SPEC §7.2` ships as example scripts). An interface appears when a second implementation does.
 
 ---
 

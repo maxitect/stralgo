@@ -1,4 +1,16 @@
-import { date, doublePrecision, integer, pgEnum, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+  check,
+  date,
+  doublePrecision,
+  integer,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+} from 'drizzle-orm/pg-core';
 
 export const titleType = pgEnum('title_type', ['movie', 'series']);
 
@@ -61,4 +73,19 @@ export const titleRelated = pgTable(
       .references(() => titles.imdbId),
   },
   (table) => [primaryKey({ columns: [table.seedTitleId, table.titleId] })],
+);
+
+// SPEC §4.3: IMDb's whole dataset, so no foreign key to `titles`. A title added later has its rating already
+export const imdbRatings = pgTable(
+  'imdb_ratings',
+  {
+    imdbId: text('imdb_id').primaryKey(),
+    averageRating: doublePrecision('average_rating').notNull(),
+    voteCount: integer('vote_count').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('imdb_ratings_average_rating_check', sql`${table.averageRating} between 1 and 10`),
+    check('imdb_ratings_vote_count_check', sql`${table.voteCount} > 0`),
+  ],
 );

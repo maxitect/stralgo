@@ -29,7 +29,12 @@ export const jobRuns = pgTable(
   ],
 );
 
-export const jobRunCounter = pgEnum('job_run_counter', ['episodes_added', 'episodes_updated']);
+export const jobRunCounter = pgEnum('job_run_counter', [
+  'episodes_added',
+  'episodes_updated',
+  'ratings_inserted',
+  'ratings_updated',
+]);
 
 // Counts that only some jobs have. Those every job has are columns of `job_runs`
 export const jobRunCounts = pgTable(

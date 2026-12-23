@@ -24,8 +24,8 @@ The last step of the walking skeleton: the production addon installed on the Str
 **In**
 
 - Installing the production addon URL on the account with the Stremio MCP, and ordering it per decision D10.
-- A sign-out and sign-in on each client that was signed in during the install. Addon order alone does not move a row for a client that keeps its own saved row order: it adds new rows at the end.
-- A check on each device that the row is present.
+- A check that the row is present on each client the household uses.
+- A sign-out and sign-in on any client that shows the row last. Addon order alone does not move a row on a client that keeps its own saved row order: it adds new rows at the end.
 - The end-to-end loop of `SPEC §9.4` check 1, observed across one real day.
 - An "Installing the addon" section in `deploy/README.md`, written for any household: how to build the addon URL, how to install it, how to reinstall it after a token rotation, and the note that addon changes reach every device signed in to the account.
 - A note in `.private/infra/` of when the addon was installed on the maintainer's account and at which position.
@@ -46,7 +46,7 @@ The last step of the walking skeleton: the production addon installed on the Str
 ## Human steps
 
 1. Approve the install and the new position.
-2. Sign out and back in on each client, then confirm the row is visible on the TV, the phone and the desktop app, and say roughly where it sits.
+2. List the Stremio clients the household uses. On each, confirm the row is visible and say roughly where it sits. If it is last, sign out and back in, then look again.
 3. Watch something from the row, or anything else, as normal. The next morning, confirm it has gone from the row.
 
 ## Acceptance criteria
@@ -54,9 +54,9 @@ The last step of the walking skeleton: the production addon installed on the Str
 - [ ] **AC1**: The addon is installed at the agreed position.
   - _Verify (stremio):_ `stremio_list_addons` lists the addon under the id its manifest reports; its position matches D10. Names and positions only in the evidence.
 - [ ] **AC2**: Stremio reads the row from production.
-  - _Verify (stremio):_ `stremio_browse_catalog` for the row's catalog returns at least 20 items. The report gives the count and no title.
-- [ ] **AC3**: The row is on every device.
-  - _Verify (human):_ the user confirms TV, phone and desktop.
+  - _Verify (stremio):_ `stremio_get_addon_manifest` succeeds for the production URL and lists the row's catalog. _Verify (api):_ `curl -s https://<host>/<token>/catalog/<type>/<id>.json` returns at least 20 items (`stremio_browse_catalog` covers Cinemeta only). The report gives the count and no title.
+- [ ] **AC3**: The row is on every client the household uses.
+  - _Verify (human):_ the user names the clients and confirms the row on each.
 - [ ] **AC4**: A watched title leaves the row by the next morning with no manual step.
   - _Verify (human):_ the user confirms a title was played today and tells the orchestrator which. _Verify (host):_ after the next scheduled `sync` and `rebuild`, a query on the production database shows the title in `library_items` and absent from the latest run's items. The evidence shows the two row counts, with the id replaced by `<tt>`.
 - [ ] **AC5**: No row title is already in the library.

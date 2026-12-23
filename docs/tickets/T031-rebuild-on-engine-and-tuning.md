@@ -69,7 +69,7 @@ The engine exists as pure functions and a backtest figure. This ticket puts it o
 - [ ] **AC5**: `SPEC §9.4` checks 2 and 3 pass locally.
   - _Verify (cli):_ insert a `library_items` row for an embedded fixture title with no audience, run `pnpm job attribute`, and the title has a `title_audiences` row or a queue entry. _Verify (unit):_ `src/engine/rows.simulation.test.ts` passes: a title shown ten days and never opened disappears and returns no sooner than 45 days later.
 - [ ] **AC6**: Production serves the engine's rows.
-  - _Verify (host):_ after the approved deploy through `deploy/update.sh`, the `rebuild` run exits 0 inside the 768 MB cap and `job_runs` shows it successful. _Verify (stremio):_ `stremio_browse_catalog` on each new catalog returns at least 20 metas with a non-empty `description`.
+  - _Verify (host):_ after the approved deploy through `deploy/update.sh`, the `rebuild` run exits 0 inside the 768 MB cap and `job_runs` shows it successful. _Verify (api):_ `curl -s https://<host>/<token>/catalog/<type>/<id>.json` for each new catalog returns at least 20 metas with a non-empty `description`.
 - [ ] **AC7**: The user reads the Rows page on three consecutive days and reports no row that looks stuck.
   - _Verify (human):_ the user's three daily answers, quoted with any title or name removed. _Verify (host):_ for each row, the top 20 of each daily run differs from the previous day's run in at least one title or position.
 - [ ] **AC8**: Gates and the PLAN §5.3 definition of done pass.

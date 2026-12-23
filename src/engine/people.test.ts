@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { params } from './params.js';
-import { leadingPerson, learnedPeople, peopleAffinity, peopleComponent, viewerPeople } from './people.js';
+import { learnedPeople, peopleAffinity, peopleComponent, viewerPeople } from './people.js';
+import { buildProfile } from './profile.js';
+import { assembleRows } from './rows.js';
 import { score } from './score.js';
 
 type Credit = Parameters<typeof peopleComponent>[0][number];
@@ -83,9 +85,27 @@ describe('learned affinity', () => {
   });
 
   it('reads one viewer’s history alone', () => {
-    const alex = peopleAffinity(profile(['a', 'b']), credits, []);
-    expect(peopleAffinity(profile(['a', 'b']), [...credits, cast('s', LEAD, 0), cast('s', FIFTH, 1)], [])).toEqual(alex);
-    expect(peopleAffinity(profile(['c']), credits, [])).toEqual(new Map());
+    const viewers = [
+      { id: 1, slug: 'alex', name: 'Alex' },
+      { id: 2, slug: 'sam', name: 'Sam' },
+    ];
+    const today = new Date(Date.UTC(2026, 0, 20));
+    const seen = (titleId: string, viewerId: number) => ({
+      titleId,
+      snapshots: [],
+      episodes: [],
+      audience: { viewerIds: [viewerId], source: 'manual' as const },
+      seen: [{ viewerId, createdAt: today }],
+    });
+    const all = [...credits, cast('s', LEAD, 0), cast('t', FIFTH, 0)];
+    const found = (samsTitle: string) => {
+      const inputs = { viewers, titles: [seen('a', 1), seen('b', 1), seen(samsTitle, 2)] };
+      return viewers.map((viewer) => learnedPeople(buildProfile(viewer, inputs, today), all));
+    };
+    const [alex, sam] = found('s');
+    expect(alex!.map((person) => person.personId)).toEqual([LEAD]);
+    expect(sam).toEqual([]);
+    expect(found('t')[0]).toEqual(alex);
   });
 });
 
@@ -160,20 +180,88 @@ describe('the component', () => {
 });
 
 describe('the person a reason names', () => {
-  const lifts = { people: 0.4, taste: 0.2, quality: 0.1 };
-  const affinity = new Map([[LEAD, 1], [DIRECTOR, 1], [CREATOR, 1]]);
+  const today = new Date(Date.UTC(2026, 5, 1));
+  const id = (n: number) => `tt${String(n).padStart(7, '0')}`;
+  const candidate = (imdbId: string) => ({
+    imdbId,
+    type: 'movie' as const,
+    releaseDate: '2015-01-01',
+    homeReleaseDate: null,
+    rating: { averageRating: 8, voteCount: 50_000 },
+  });
+  // A full row and three more, each with less taste than the one before: 0.55 to 0.11 of the score
+  const pool = Array.from({ length: params.row_size + 3 }, (_, index) => id(index + 1));
+  const tastes = pool.map((titleId, index) => [titleId, { taste: 1 - index / 55, exemplars: [] }] as const);
+  const TOP = pool[0]!;
+  const OUT = pool.at(-1)!;
+
+  const viewer = (n: number, slug: string, credits: Credit[], named: number[] = []) => ({
+    id: n,
+    slug,
+    taste: new Map(tastes),
+    people: viewerPeople(
+      peopleAffinity(
+        profile([]),
+        [],
+        named.map((personId) => ({ personId })),
+      ),
+      credits,
+    ),
+  });
+  const rows = (viewers: ReturnType<typeof viewer>[], over: Partial<Parameters<typeof assembleRows>[0]> = {}) =>
+    assembleRows(
+      {
+        viewers,
+        candidates: pool.map(candidate),
+        library: new Map(),
+        dismissals: [],
+        seenElsewhere: [],
+        curatorPicks: new Set(),
+        poolMeans: { movie: 6.3 },
+        ...over,
+      },
+      today,
+    );
+  const itemIn = (found: ReturnType<typeof rows>, titleId: string) =>
+    found.flatMap((row) => row.items).find((item) => item.titleId === titleId);
 
   it.each([
-    ['cast', cast('x', LEAD, 0)],
-    ['director', made('x', DIRECTOR)],
-    ['creator', made('x', CREATOR, 'creator')],
-  ])('names the person and the role: %s', (role, credit) => {
-    const { person } = peopleComponent([credit], affinity);
-    expect(leadingPerson(lifts, person)).toEqual({ personId: credit.personId, role });
+    ['cast', cast(OUT, LEAD, 0), LEAD],
+    ['director', made(OUT, DIRECTOR), DIRECTOR],
+    ['creator', made(OUT, CREATOR, 'creator'), CREATOR],
+  ])('names the person who brings a title into the row, with the role: %s', (role, credit, personId) => {
+    expect(itemIn(rows([viewer(1, 'alex', [credit])]), OUT)).toBeUndefined();
+    expect(itemIn(rows([viewer(1, 'alex', [credit], [personId])]), OUT)?.person).toEqual({ personId, role });
   });
 
-  it('keeps the usual reason when taste lifts the title more', () => {
-    const { person } = peopleComponent([cast('x', LEAD, 0)], affinity);
-    expect(leadingPerson({ ...lifts, taste: 0.5 }, person)).toBeUndefined();
+  it('keeps the usual reason for a title that is in the row anyway', () => {
+    const item = itemIn(rows([viewer(1, 'alex', [made(TOP, DIRECTOR)], [DIRECTOR])]), TOP)!;
+    expect(item.breakdown.people).toBeGreaterThan(0);
+    expect(item.person).toBeUndefined();
+  });
+
+  it('names no one where the row has room for every title', () => {
+    const found = rows([viewer(1, 'alex', [made(OUT, DIRECTOR)], [DIRECTOR])], { candidates: [candidate(OUT)] });
+    expect(itemIn(found, OUT)).not.toHaveProperty('person');
+  });
+
+  it('leaves a curator pick and a watchlist title their own reasons', () => {
+    const alex = [viewer(1, 'alex', [made(OUT, DIRECTOR)], [DIRECTOR])];
+    expect(itemIn(rows(alex, { curatorPicks: new Set([OUT]) }), OUT)).not.toHaveProperty('person');
+    expect(itemIn(rows(alex, { library: new Map([[OUT, 'watchlist' as const]]) }), OUT)).not.toHaveProperty('person');
+  });
+
+  it('takes the person of the viewer with the largest people part in a shared row', () => {
+    const credits = [cast(OUT, LEAD, 1), made(OUT, DIRECTOR)];
+    const shared = (first: number, second: number) =>
+      rows([viewer(1, 'alex', credits, [first]), viewer(2, 'sam', credits, [second])])[0]!;
+    const named = (row: ReturnType<typeof shared>) => row.items.find((item) => item.titleId === OUT)?.person?.personId;
+    expect(shared(LEAD, DIRECTOR).rowId).toBe('for-us-movie');
+    expect(named(shared(LEAD, DIRECTOR))).toBe(DIRECTOR);
+    expect(named(shared(DIRECTOR, LEAD))).toBe(DIRECTOR);
+    // Equal parts: the first viewer in configuration order
+    const tied = [made(OUT, DIRECTOR), made(OUT, CREATOR, 'creator')];
+    const row = rows([viewer(1, 'alex', tied, [CREATOR]), viewer(2, 'sam', tied, [DIRECTOR])])[0]!;
+    expect(named(row)).toBe(CREATOR);
   });
 });

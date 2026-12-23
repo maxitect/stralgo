@@ -122,12 +122,3 @@ export function viewerPeople(affinity: ReadonlyMap<number, number>, credits: rea
 }
 
 export type ViewerPeople = ReturnType<typeof viewerPeople>;
-
-/**
- * The person a reason names (SPEC §6.9): the strongest one, when `people` lifts the title more than any other
- * component. `lifts` holds each component's weighted part of the score.
- */
-export function leadingPerson<Person>(lifts: { people: number } & Record<string, number>, person: Person | undefined) {
-  const { people, ...others } = lifts;
-  return Object.values(others).every((other) => people > other) ? person : undefined;
-}

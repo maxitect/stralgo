@@ -8,7 +8,7 @@ export const params = {
   w_fresh: 0.1,
   w_intent: 0.1,
   w_curator: 0.05,
-  w_people: 0.1,
+  w_people: 0.2,
   // SPEC §6.5
   shared_bonus: 0.15,
   // SPEC §6.6
@@ -141,7 +141,8 @@ export const params = {
   guest_billing_order: 500,
   // The learned sum at which a person's affinity is 1
   people_full_affinity: 2,
-  learned_affinity_scale: 1,
+  // 0: learned people helped no viewer in the backtest (SPEC §6.4). Named favourites do not use it
+  learned_affinity_scale: 0,
   named_person_affinity: 1,
   // SPEC §6.4: the share of each person after the strongest
   people_further_share: 0.1,

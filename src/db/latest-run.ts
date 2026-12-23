@@ -2,18 +2,24 @@ import { and, asc, desc, eq } from 'drizzle-orm';
 import { getDb } from './index.js';
 import { recommendationItems, recommendationRuns } from './schema/index.js';
 
-/** The row's items in rank order, from the most recent succeeded run. Empty when there is none. */
-export function latestRun(rowId: string): Promise<(typeof recommendationItems.$inferSelect)[]> {
-  const db = getDb();
-  const latest = db
-    .select({ id: recommendationRuns.id })
+/** The most recent succeeded run, if any. */
+export async function latestSucceededRun(): Promise<typeof recommendationRuns.$inferSelect | undefined> {
+  const [run] = await getDb()
+    .select()
     .from(recommendationRuns)
     .where(eq(recommendationRuns.outcome, 'succeeded'))
     .orderBy(desc(recommendationRuns.createdAt), desc(recommendationRuns.id))
     .limit(1);
-  return db
+  return run;
+}
+
+/** The row's items in rank order, from the most recent succeeded run. Empty when there is none. */
+export async function latestRun(rowId: string): Promise<(typeof recommendationItems.$inferSelect)[]> {
+  const run = await latestSucceededRun();
+  if (!run) return [];
+  return getDb()
     .select()
     .from(recommendationItems)
-    .where(and(eq(recommendationItems.rowId, rowId), eq(recommendationItems.runId, latest)))
+    .where(and(eq(recommendationItems.rowId, rowId), eq(recommendationItems.runId, run.id)))
     .orderBy(asc(recommendationItems.rank));
 }

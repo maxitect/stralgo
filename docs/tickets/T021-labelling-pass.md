@@ -33,7 +33,7 @@ Each viewer's profile is only as good as the audience labels under it (`PLAN §7
 
 **Out**
 
-- The attribution rules, confidence and the ongoing queue (T023). Profiles (T022). The `title_audiences` and `external_watches` tables and the admin layout (T020). The effect of "Seen before" on a profile (T022). Marking a title that is not in the library, and any mark in a single-viewer household (T037).
+- The attribution rules, confidence and the ongoing queue (T023). Profiles (T022). The `title_audiences`, `title_audience_viewers` and `external_watches` tables and the admin layout (T020, T044). The effect of "Seen before" on a profile (T022). Marking a title that is not in the library, and any mark in a single-viewer household (T037).
 
 ## Notes
 
@@ -61,7 +61,7 @@ Each viewer's profile is only as good as the audience labels under it (`PLAN §7
 - [ ] **AC2**: The controls follow the configuration.
   - _Verify (api):_ with Alex and Sam configured, each entry has the buttons Alex, Sam and Everyone. With a third viewer added to the test configuration, each entry gains that viewer's button and the checkbox form. With Alex alone, `GET` and `POST` on `/admin/label` return `404`. _Verify (code):_ `grep -rni -E "alex|sam\b" src --include=*.ts --include=*.tsx --exclude=*.test.*` returns nothing.
 - [ ] **AC3**: One tap stores a manual audience; a bad request stores nothing.
-  - _Verify (api):_ a `POST` with a fixture IMDb id and `sam` returns a redirect, and `title_audiences` shows one row for that title, for Sam, with source `manual`. A `POST` with `alex` and `sam` stores two rows. A `POST` with slug `nobody` or with an empty list returns `400`, and a `POST` under a wrong token returns `404`; none of the three changes the table. A `POST` for both viewers with "Seen before" ticked also gives two `external_watches` rows; repeating it with the box unticked leaves none.
+  - _Verify (api):_ a `POST` with a fixture IMDb id and `sam` returns a redirect, and `title_audiences` shows one row for that title, with source `manual`, and `title_audience_viewers` one row, for Sam. A `POST` with `alex` and `sam` stores two `title_audience_viewers` rows. A `POST` with slug `nobody` or with an empty list returns `400`, and a `POST` under a wrong token returns `404`; none of the three changes either table. A `POST` for both viewers with "Seen before" ticked also gives two `external_watches` rows; repeating it with the box unticked leaves none.
 - [ ] **AC4**: Guesses follow the labels already given.
   - _Verify (unit):_ `src/engine/attribution.test.ts`, on synthetic vectors in two groups with two viewers: with no labels every guess is the full set of viewers; after labelling three titles in each group, an unlabelled title takes its group's audience; the function is deterministic.
 - [ ] **AC5**: Labels round-trip between databases.

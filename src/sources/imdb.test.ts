@@ -58,10 +58,13 @@ describe('readRatings', () => {
 describe('fetchRatings', () => {
   test('finishes the download before the first row is asked for', async () => {
     let downloaded = false;
-    const bytes = fixture('');
+    const bytes = new Uint8Array(fixture(''));
+    // Several chunks, since a stream pulls its first one before anyone reads it
+    const chunks = [bytes.subarray(0, 100), bytes.subarray(100, 200), bytes.subarray(200)];
     const body = new ReadableStream({
       pull(controller) {
-        controller.enqueue(new Uint8Array(bytes));
+        const chunk = chunks.shift();
+        if (chunk) return controller.enqueue(chunk);
         controller.close();
         downloaded = true;
       },

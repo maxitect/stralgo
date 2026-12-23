@@ -54,6 +54,6 @@ async function main([mode, jobName]: string[]): Promise<void> {
 
 main(process.argv.slice(2)).catch((error: unknown) => {
   console.error(errorMessage(error));
-  process.exitCode = 1;
-  void closeDb();
+  // The scheduler's timers would keep a failed process alive, and Docker would not restart it
+  void closeDb().finally(() => process.exit(1));
 });

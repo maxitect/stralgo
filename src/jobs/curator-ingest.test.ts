@@ -31,6 +31,7 @@ import {
   seriesPageSchema,
   seriesSchema,
 } from '../sources/tmdb.js';
+import { curatorBrief } from './curator-brief.js';
 import { curatorIngest, MAX_INPUT_CHARS, readInput } from './curator-ingest.js';
 
 const db = useTestDb();
@@ -462,6 +463,31 @@ describe('curatorIngest', () => {
     await expect(
       db.insert(curatorRuns).values({ startedAt: NOW, finishedAt: NOW, status: 'failed', failureReason: '', raw: '' }),
     ).rejects.toMatchObject(check);
+  });
+
+  it('lists the picks of the last 12 weeks and the titles turned down in the brief', async () => {
+    const [kept, old, disliked] = picksOf('output-valid').map((pick) => pick.title);
+    await picked(kept!, weeksAgo(12));
+    await picked(old!, weeksAgo(13));
+    await holdTitle(disliked!);
+    await draftDossiers();
+    for (const viewer of await db.select().from(viewers)) {
+      await db
+        .insert(titleOpinions)
+        .values({ titleId: imdbId(disliked!), viewerId: viewer.id, opinion: 'disliked', updatedAt: weeksAgo(1) });
+    }
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const written = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    await curatorBrief('2027-01-03');
+
+    const brief = String(written.mock.calls[0]![0]);
+    written.mockRestore();
+    const recent = brief.split('## Picked or dismissed in the last 12 weeks')[1]!.trim().split('\n');
+    expect(recent).toEqual([
+      `- ${disliked} (year unknown, movie, ${imdbId(disliked!)}): dismissed 2026-12-27`,
+      `- ${kept} (year unknown, movie, ${imdbId(kept!)}): picked 2026-10-11`,
+    ]);
   });
 
   it.each([curatorRuns, curatorPicks, curatorPickSources])('keeps %o append-only', async (table) => {

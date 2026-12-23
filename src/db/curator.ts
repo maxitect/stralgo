@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, getTableColumns, gte } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, gte, inArray } from 'drizzle-orm';
 import { getDb } from './index.js';
-import { curatorPicks, curatorRuns } from './schema/index.js';
+import { curatorPicks, curatorRuns, titleOpinions, viewers } from './schema/index.js';
 
 /** The valid picks of the latest successful run, in the order the curator gave them. */
 export async function latestPicks(): Promise<(typeof curatorPicks.$inferSelect)[]> {
@@ -27,3 +27,20 @@ export const picksSince = (since: Date) =>
     .innerJoin(curatorRuns, eq(curatorRuns.id, curatorPicks.runId))
     .where(and(eq(curatorRuns.status, 'succeeded'), eq(curatorPicks.outcome, 'valid'), gte(curatorRuns.startedAt, since)))
     .orderBy(asc(curatorRuns.startedAt), asc(curatorRuns.id), asc(curatorPicks.position));
+
+/**
+ * The answers of active viewers that turn a title down (SPEC §7.2), oldest first: on the given titles, or on any.
+ */
+export const turnedDownAnswers = (titleIds?: string[]) =>
+  getDb()
+    .select({ titleId: titleOpinions.titleId, viewerId: titleOpinions.viewerId, answeredAt: titleOpinions.updatedAt })
+    .from(titleOpinions)
+    .innerJoin(viewers, eq(viewers.id, titleOpinions.viewerId))
+    .where(
+      and(
+        eq(viewers.active, true),
+        inArray(titleOpinions.opinion, ['disliked', 'not_interested']),
+        titleIds && inArray(titleOpinions.titleId, titleIds),
+      ),
+    )
+    .orderBy(asc(titleOpinions.updatedAt), asc(titleOpinions.titleId), asc(titleOpinions.viewerId));

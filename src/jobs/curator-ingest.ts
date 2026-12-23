@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql, TransactionRollbackError } from 'drizzle-orm';
 import type { z } from 'zod';
 import { loadConfig } from '../config.js';
-import { picksSince } from '../db/curator.js';
+import { picksSince, turnedDownAnswers } from '../db/curator.js';
 import { addDossierVersion } from '../db/dossiers.js';
 import { getDb } from '../db/index.js';
 import {
@@ -84,15 +84,20 @@ async function known(ids: string[], now: Date) {
     .select({ titleId: externalWatches.titleId })
     .from(externalWatches)
     .where(inArray(externalWatches.titleId, ids));
-  const answers = await db
-    .select({ titleId: titleOpinions.titleId, viewerId: titleOpinions.viewerId, opinion: titleOpinions.opinion })
+  const liked = await db
+    .select({ titleId: titleOpinions.titleId })
     .from(titleOpinions)
     .innerJoin(viewers, eq(viewers.id, titleOpinions.viewerId))
-    .where(and(inArray(titleOpinions.titleId, ids), eq(viewers.active, true)));
-  const liked = answers.filter(({ opinion }) => opinion === 'favourite' || opinion === 'liked');
+    .where(
+      and(
+        inArray(titleOpinions.titleId, ids),
+        inArray(titleOpinions.opinion, ['favourite', 'liked']),
+        eq(viewers.active, true),
+      ),
+    );
   return {
     engaged: new Set([...inLibrary, ...[...seenElsewhere, ...liked].map((row) => row.titleId)]),
-    turnedDown: answers.filter(({ opinion }) => opinion === 'disliked' || opinion === 'not_interested'),
+    turnedDown: await turnedDownAnswers(ids),
   };
 }
 
@@ -135,7 +140,7 @@ async function resolvePicks(
 async function validate(output: Output, found: (Resolved | undefined)[], dismissed: ReadonlySet<string>, now: Date) {
   const ids = found.flatMap((title) => (title ? [title.imdbId] : []));
   const { engaged, turnedDown } = await known(ids, now);
-  const since = new Date(now.getTime() - params.picked_window_weeks * 7 * DAY_MS);
+  const since = new Date(now.getTime() - params.curator_brief_weeks * 7 * DAY_MS);
   const repeated = new Set((await picksSince(since)).map((pick) => pick.titleId));
   const viewerIds = new Map(
     (await getDb().select().from(viewers).where(eq(viewers.active, true))).map(({ slug, id }) => [slug, id]),

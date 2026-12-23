@@ -2,6 +2,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { dayIn, localDate } from '../day.js';
+import { picksSince, turnedDownAnswers } from '../db/curator.js';
 import { dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { getDb } from '../db/index.js';
 import { latestSucceededRun } from '../db/latest-run.js';
@@ -162,7 +163,7 @@ export function parseBriefArgs(args: string[]): string | undefined {
   return date;
 }
 
-async function loadBriefInput(): Promise<BriefInput> {
+async function loadBriefInput(date: string | undefined): Promise<BriefInput> {
   const db = getDb();
   const profiles = await loadProfileInputs();
   const latest = await latestSucceededRun();
@@ -171,13 +172,22 @@ async function loadBriefInput(): Promise<BriefInput> {
     : [];
   // Newest first within a subject
   const versions = Map.groupBy(await readDossiers(), ({ viewerId }) => viewerId);
-  // T034 supplies the picks and T037 the dismissals
-  const picks: Dated[] = [];
-  const dismissals: Dated[] = [];
+  const config = loadConfig();
+  // A day more than the window, since its first day starts before midnight UTC east of Greenwich. The builder cuts
+  const since = new Date(date ?? dayIn(config.timezone, new Date()));
+  since.setUTCDate(since.getUTCDate() - params.curator_brief_weeks * 7 - 1);
+  const picks = (await picksSince(since)).flatMap(({ titleId, pickedAt }): Dated[] =>
+    titleId ? [{ titleId, date: pickedAt }] : [],
+  );
+  // One line for a title, at the latest answer
+  const dismissals: Dated[] = [
+    ...new Map((await turnedDownAnswers()).map(({ titleId, answeredAt }) => [titleId, { titleId, date: answeredAt }]))
+      .values(),
+  ];
 
   const titleIds = [...new Set([...profiles.titles, ...run, ...picks, ...dismissals].map(({ titleId }) => titleId))];
   return {
-    config: loadConfig(),
+    config,
     profiles,
     titles: await db
       .select({ imdbId: titles.imdbId, name: titles.name, type: titles.type, releaseDate: titles.releaseDate })
@@ -192,7 +202,7 @@ async function loadBriefInput(): Promise<BriefInput> {
 
 /** Prints the brief, and nothing else, on standard output. The counts are logged to standard error (SPEC §10.5). */
 export async function curatorBrief(date?: string) {
-  const input = await loadBriefInput();
+  const input = await loadBriefInput(date);
   const { markdown, counts } = composeBrief(input, new Date(date ?? dayIn(input.config.timezone, new Date())));
   process.stdout.write(markdown);
   const listed = Object.entries(counts).map(([name, count]) => `${count} ${name}`);

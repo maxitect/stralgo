@@ -3,10 +3,13 @@ import { createApp } from '../addon/app.js';
 import { configSchema } from '../config.js';
 import { writeProposedAudience } from '../db/audiences.js';
 import {
+  currentModel,
+  embeddingModels,
   externalWatches,
   librarySnapshots,
   titleAudiences,
   titleAudienceViewers,
+  titleEmbeddings,
   titles,
   viewers,
 } from '../db/schema/index.js';
@@ -78,6 +81,19 @@ async function stored() {
 }
 const nothing = { audiences: [], members: [], seen: [] };
 
+/** Synthetic vectors, padded to the model's dimension. */
+async function embed(vectors: Record<string, number[]>) {
+  await db.insert(embeddingModels).values(currentModel).onConflictDoNothing();
+  await db.insert(titleEmbeddings).values(
+    Object.entries(vectors).map(([titleId, values]) => ({
+      titleId,
+      modelId: currentModel.id,
+      embedding: [...values, ...Array<number>(currentModel.dimension - values.length).fill(0)],
+      documentHash: 'synthetic',
+    })),
+  );
+}
+
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   await ensureViewers({ viewers: [alex, sam] });
@@ -130,6 +146,15 @@ describe('label page', () => {
     expect(html).not.toContain(token);
   });
 
+  it('shows a guess taken from the titles already labelled', async () => {
+    await embed({ [watched]: [1, 0], [added]: [1, 0.1] });
+    const { post } = await app([alex, sam]);
+    await post([['title', watched], ['only', 'sam']]);
+    const { unlabelled } = await page();
+    expect(unlabelled.get(added)).toContain('Guess: Sam');
+    expect(unlabelled.get(added)).toContain('<button name="only" value="sam" class="on">');
+  });
+
   it('highlights the guess', async () => {
     const { unlabelled } = await page();
     expect(unlabelled.get(watched)).toContain('<button name="everyone" value="yes" class="on">');
@@ -145,7 +170,7 @@ describe('label page', () => {
 
   it('words a removed title that was never played', async () => {
     await db.insert(librarySnapshots).values(snapshot(added, { stremioType: 'series', removed: true }));
-    const { unlabelled } = await labelEntries(today, new Map());
+    const { unlabelled } = await labelEntries(today);
     expect(unlabelled.find((entry) => entry.titleId === added)).toMatchObject({
       engagement: 'Added then removed, never played',
       lastWatched: null,
@@ -155,8 +180,8 @@ describe('label page', () => {
   it('guesses from the vectors of the labelled titles, and gives a title with none every viewer', async () => {
     const [first, second] = await db.select().from(viewers).orderBy(viewers.position);
     await (await app([alex, sam])).post([['title', watched], ['only', 'sam']]);
-    const vectors = new Map([[watched, [1, 0]], [added, [1, 0.1]]]);
-    const { unlabelled } = await labelEntries(today, vectors);
+    await embed({ [watched]: [1, 0], [added]: [1, 0.1] });
+    const { unlabelled } = await labelEntries(today);
     expect(unlabelled.map(({ titleId, audience }) => [titleId, audience])).toEqual([
       [sampled, [first!.id, second!.id]],
       [added, [second!.id]],

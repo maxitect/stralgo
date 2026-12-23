@@ -48,11 +48,7 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
   const form = labelSchema(config.viewers.map(({ slug }) => slug));
   const date = new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeZone: config.timezone });
   return admin
-    .get('/admin/label', async (c) => {
-      // T017: the guess reads the titles' vectors
-      const vectors = new Map<string, number[]>();
-      return c.render(<LabelPage {...await labelEntries(new Date(), vectors)} date={date} />);
-    })
+    .get('/admin/label', async (c) => c.render(<LabelPage {...await labelEntries(new Date())} date={date} />))
     .post('/admin/label', async (c) => {
       const parsed = form.safeParse(await c.req.parseBody({ all: true }));
       if (!parsed.success || !(await isLibraryTitle(parsed.data.title))) return c.body(null, 400);

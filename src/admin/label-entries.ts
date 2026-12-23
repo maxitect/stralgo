@@ -1,3 +1,4 @@
+import { readVectors } from '../db/embeddings.js';
 import { activeViewers, readLabels, readLibrary } from '../db/labels.js';
 import { guessAudience } from '../engine/attribution.js';
 import { engagement, hasPlayed } from '../engine/engagement.js';
@@ -38,11 +39,13 @@ function describe(item: Library['item'], { kind, value }: ReturnType<typeof enga
  * The library split into titles to label, each with its guess, and titles labelled by hand. Strongest
  * engagement comes first: those teach the guess the most.
  */
-export async function labelEntries(today: Date, vectors: ReadonlyMap<string, number[]>) {
+export async function labelEntries(today: Date) {
   const viewers = await activeViewers();
   const viewerIds = viewers.map(({ id }) => id);
   const library = (await readLibrary()).filter(({ item }) => isImdbId(item.titleId));
-  const labels = await readLabels(library.map(({ item }) => item.titleId));
+  const ids = library.map(({ item }) => item.titleId);
+  const labels = await readLabels(ids);
+  const vectors = await readVectors(ids);
 
   const entries = library
     .map(({ item, title, snapshots, episodes }) => {

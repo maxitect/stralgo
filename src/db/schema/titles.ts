@@ -45,12 +45,11 @@ export const titleSources = pgTable(
       .references(() => titles.imdbId),
     source: titleSource('source').notNull(),
     firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
-    seedTitleId: text('seed_title_id').references(() => titles.imdbId),
   },
   (table) => [primaryKey({ columns: [table.titleId, table.source] })],
 );
 
-// SPEC §4.2: every seed that led to a title. `title_sources` keeps only the first
+// SPEC §4.2: every seed that led to a title
 export const titleRelated = pgTable(
   'title_related',
   {

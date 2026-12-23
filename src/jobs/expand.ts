@@ -252,7 +252,7 @@ export async function expand(wanted: Source[] = parseSources([]), client: typeof
           const { imdbId, outcome } = await ensure(candidate);
           if (tally.get(key) === 'failed') tally.set(key, outcome);
           if (!imdbId || imdbId === seedTitleId) return;
-          await getDb().insert(titleSources).values({ titleId: imdbId, source, seedTitleId }).onConflictDoNothing();
+          await getDb().insert(titleSources).values({ titleId: imdbId, source }).onConflictDoNothing();
           held.push(imdbId);
         });
       }),

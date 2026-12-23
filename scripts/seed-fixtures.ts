@@ -48,7 +48,7 @@ await getDb().transaction(async (tx) => {
   await tx.insert(titles).values(related).onConflictDoNothing();
   await tx
     .insert(titleSources)
-    .values(links.map((link) => ({ titleId: link.titleId, source: 'tmdb_related' as const, seedTitleId: link.seedTitleId })))
+    .values(links.map((link) => ({ titleId: link.titleId, source: 'tmdb_related' as const })))
     .onConflictDoNothing();
   await tx.insert(titleRelated).values(links).onConflictDoNothing();
   await tx.insert(seriesEpisodes).values(episodes).onConflictDoNothing();

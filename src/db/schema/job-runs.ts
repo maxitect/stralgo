@@ -3,17 +3,31 @@ import { check, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'dr
 
 export const jobOutcome = pgEnum('job_outcome', ['running', 'succeeded', 'failed']);
 
-export const jobRuns = pgTable('job_runs', {
-  id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
-  jobName: text('job_name').notNull(),
-  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
-  finishedAt: timestamp('finished_at', { withTimezone: true }),
-  outcome: jobOutcome('outcome').notNull().default('running'),
-  error: text('error'),
-  rowsRead: integer('rows_read').notNull().default(0),
-  rowsWritten: integer('rows_written').notNull().default(0),
-  rowsSkipped: integer('rows_skipped').notNull().default(0),
-});
+// `outcome` follows from `finished_at` and `error`, and the check keeps the three in step (SPEC §10.3)
+export const jobRuns = pgTable(
+  'job_runs',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    jobName: text('job_name').notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    outcome: jobOutcome('outcome').notNull().default('running'),
+    error: text('error'),
+    rowsRead: integer('rows_read').notNull().default(0),
+    rowsWritten: integer('rows_written').notNull().default(0),
+    rowsSkipped: integer('rows_skipped').notNull().default(0),
+  },
+  (table) => [
+    check(
+      'job_runs_outcome_check',
+      sql`case ${table.outcome}
+        when 'running' then ${table.finishedAt} is null and ${table.error} is null
+        when 'succeeded' then ${table.finishedAt} is not null and ${table.error} is null
+        else ${table.finishedAt} is not null and ${table.error} is not null
+      end`,
+    ),
+  ],
+);
 
 export const jobRunCounter = pgEnum('job_run_counter', ['episodes_added', 'episodes_updated']);
 

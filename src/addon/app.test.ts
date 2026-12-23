@@ -137,10 +137,11 @@ describe('health', () => {
 
   it("reports the run's age and each job's last outcome, without error text", async () => {
     await seedRun();
+    const finishedAt = new Date(Date.UTC(2026, 0, 3));
     await db.insert(jobRuns).values([
-      { jobName: 'sync', outcome: 'succeeded', startedAt: new Date(Date.UTC(2026, 0, 1)) },
-      { jobName: 'sync', outcome: 'failed', error: 'private detail', startedAt: new Date(Date.UTC(2026, 0, 2)) },
-      { jobName: 'rebuild', outcome: 'succeeded' },
+      { jobName: 'sync', outcome: 'succeeded', startedAt: new Date(Date.UTC(2026, 0, 1)), finishedAt },
+      { jobName: 'sync', outcome: 'failed', error: 'private detail', startedAt: new Date(Date.UTC(2026, 0, 2)), finishedAt },
+      { jobName: 'rebuild', outcome: 'succeeded', finishedAt },
     ]);
     const response = await app.request('/health');
     expect(response.headers.get('cache-control')).toBe('no-store');
@@ -150,7 +151,7 @@ describe('health', () => {
       latestRunAgeSeconds: expect.any(Number),
       jobs: [
         { name: 'rebuild', outcome: 'succeeded' },
-        { name: 'sync', outcome: 'failed', startedAt: '2026-01-02T00:00:00.000Z', finishedAt: null },
+        { name: 'sync', outcome: 'failed', startedAt: '2026-01-02T00:00:00.000Z', finishedAt: '2026-01-03T00:00:00.000Z' },
       ],
     });
   });

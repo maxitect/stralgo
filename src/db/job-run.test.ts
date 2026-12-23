@@ -42,6 +42,30 @@ describe('withJobRun', () => {
     await insert({});
   });
 
+  it('accepts each outcome with the end and error that go with it, and no other', async () => {
+    const insert = (values: Partial<typeof jobRuns.$inferInsert>) => db.insert(jobRuns).values({ jobName: 'sync', ...values });
+    const finishedAt = new Date();
+    await insert({});
+    await insert({ outcome: 'succeeded', finishedAt });
+    await insert({ outcome: 'failed', finishedAt, error: 'upstream unavailable' });
+    for (const misuse of [
+      { finishedAt },
+      { error: 'upstream unavailable' },
+      { outcome: 'succeeded' },
+      { outcome: 'succeeded', finishedAt, error: 'upstream unavailable' },
+      { outcome: 'failed', finishedAt },
+      { outcome: 'failed', error: 'upstream unavailable' },
+    ] as const) {
+      await expect(insert(misuse)).rejects.toMatchObject({ cause: { code: '23514' } });
+    }
+    expect(await runs()).toHaveLength(3);
+  });
+
+  it('records a failure that has no text', async () => {
+    await expect(withJobRun('sync', () => Promise.reject(new Error()))).rejects.toThrow();
+    expect(await runs()).toMatchObject([{ outcome: 'failed', error: '' }]);
+  });
+
   it('records a success without counts', async () => {
     await withJobRun('noop', async () => {});
     expect(await runs()).toMatchObject([{ outcome: 'succeeded', rowsRead: 0, rowsWritten: 0, rowsSkipped: 0 }]);

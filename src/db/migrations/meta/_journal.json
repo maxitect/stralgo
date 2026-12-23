@@ -64,6 +64,13 @@
       "when": 1798056199900,
       "tag": "0008_strict_3nf_reload",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798056835081,
+      "tag": "0009_hedge_job_outcome",
+      "breakpoints": true
     }
   ]
 }

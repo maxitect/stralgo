@@ -33,7 +33,13 @@ const [DAILY_CHAIN, REBUILD_CHAIN, WEEKLY_CHAIN] = schedule;
 const at = (time: string) => ({ at: time });
 
 const record = (jobName: string, startedAt: string, outcome: 'running' | 'succeeded' | 'failed' = 'succeeded') =>
-  db.insert(jobRuns).values({ jobName, startedAt: new Date(startedAt), outcome });
+  db.insert(jobRuns).values({
+    jobName,
+    startedAt: new Date(startedAt),
+    finishedAt: outcome === 'running' ? null : new Date(startedAt),
+    outcome,
+    error: outcome === 'failed' ? 'upstream unavailable' : null,
+  });
 
 async function start(now = NOW) {
   const scheduler = await startScheduler(london, fakeJobs(), now);

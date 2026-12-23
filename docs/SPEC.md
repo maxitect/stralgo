@@ -370,7 +370,7 @@ The curator finds what metadata similarity cannot: a series that has just landed
 Weekly, Sunday 06:30 in the configured timezone. The curator is optional: an instance with no curator runtime configured has no _This Week's Picks_ row and loses nothing else.
 
 1. **Brief.** A job writes a brief: a header giving the region, language and the valid audience values; each viewer's taste dossier (7.4), the last 30 days of watches and drops with audiences, the top 20 exemplars per viewer, the titles already in the rows, and every title picked or dismissed in the last 12 weeks.
-2. **Research.** A Claude agent with web search reads the brief and researches what is newly watchable at home in the configured region and what is well reviewed. The repository ships one reference runtime, chosen by spike S5 (section 11). The contract is the brief going in and the JSON coming out; any agent that honours it can be put between the two jobs.
+2. **Research.** A Claude agent with web search reads the brief and researches what is newly watchable at home in the configured region and what is well reviewed. The default runtime is the Claude API with web search, run inside the scheduler (section 11, D7). Headless Claude Code on the host is a documented alternative on the same contract, selected by `curator.runtime` (section 10.8). The contract is the brief going in and the JSON coming out; any agent that honours it can be put between the two jobs.
 3. **Output.** JSON matching a Zod schema:
    - `picks`: 12 to 18 entries of `{ title, year, type, audience: "us" | <viewer slug>, reason, sources: url[] }`. `reason` is one sentence of at most 140 characters, written to the viewer.
    - `dossier_updates`: an optional revised dossier for any existing dossier (a viewer's, or the shared one), with a one-line note on what changed.
@@ -526,7 +526,7 @@ Engagement, profiles and scores are computed, never stored, apart from the score
 | `embed` | Vectors for new or changed titles | After `enrich` and `expand` |
 | `attribute` | Audience for new library titles | After `embed` |
 | `rebuild` | A new recommendation run | Daily 06:15, and after a curator ingest |
-| `curator` | Section 7.2. Scheduled here only when the reference runtime runs in the container (D7); a host-run agent is started by the host | Sunday 06:30 |
+| `curator` | Section 7.2. Scheduled here when `curator.runtime` is `api`; with `host` the scheduler leaves it out and the host starts the chain | Sunday 06:30 |
 | `backup` | `pg_dump` to the mounted backup directory, keeping 8 | Weekly |
 
 Each job writes a `job_runs` row with its start, end, outcome and counts. A job that fails leaves the previous data in place.
@@ -592,8 +592,10 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | `rows.shared`, `rows.viewer`, `rows.single` | `For Us`, `For {name}`, `For You` |
 | `rows.picks`, `rows.because` | `This Week's Picks`, `Because You Watched` |
 | `curator.enabled` | `false` |
+| `curator.runtime` | `api` |
 | `schedule` | empty |
 
+- `curator.runtime` is `api` (the scheduler runs the curator through the Claude API) or `host` (an agent on the host runs it, and the host starts the chain). It has no effect while `curator.enabled` is false.
 - The optional `schedule` object maps a job name to a time and overrides the job times of section 10.4. The time format is defined with the scheduler (T013).
 - The file's path comes from the `CONFIG_PATH` environment variable, defaulting to `./config.json`.
 - Configuration holds nothing secret and nothing about taste. Secrets are in the environment; taste is in the database.
@@ -618,7 +620,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | D4 | Embeddings in v1, in pgvector | Decided 23 Dec 2026 |
 | D5 | Addon protocol implemented directly in Hono, no SDK | Decided 23 Dec 2026 |
 | D6 | The maintainer's production hostname. Recorded in `.private/infra/`, never here | Open: maintainer to choose (T004) |
-| D7 | Curator runtime. Candidates: the Claude API with web search, run inside the scheduler (portable, needs an API key); or headless Claude Code on the host under its own unprivileged user (no extra cost on a plan, host-specific). The repository ships whichever is chosen as the reference runtime | Open: spike S5 (T007) |
+| D7 | Curator runtime. The default reference runtime is the Claude API with web search, run inside the scheduler. Headless Claude Code on the host under its own unprivileged user stays an option for other households, and the choice can be revisited. Trial S5 (T007), one run each on the same brief with `claude-opus-5-6` and a limit of 15 searches: the API took 63 s and cost $1.10; headless took 54 s on a plan ($0.51 at API prices). Rated blind, the two gave picks of equal quality, so the choice was not made on quality | Decided 23 Dec 2026 |
 | D8 | Embedding model and provider. Default: a hosted API, so an instance needs no GPU and fits the memory sizes in section 10.6 | Open: spike S4 (T006) |
 | D9 | One mixed catalog per row, or one per type | Open: spike S2 (T004) |
 | D10 | Whether our rows can sit above Cinemeta's on the home board | Open: spike S2 (T004) |

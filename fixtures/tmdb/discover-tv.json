@@ -1,0 +1,71 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "adult": false,
+      "backdrop_path": "/5cVCYkEhGyRCO7VuBttPY1q8BVl.jpg",
+      "genre_ids": [
+        18
+      ],
+      "id": 337372,
+      "origin_country": [
+        "TR"
+      ],
+      "original_language": "tr",
+      "original_name": "Eşref Tek",
+      "overview": "Fleeing a bloody incident in Cyprus with his friend Kadir, Eşref Tek opens Istanbul's highest-stakes secret casino to buy a $1M classic car, the last memory of his childhood love, Rüya. Crossing paths with The Orphans and facing a tough test when gambling baron Tayfun's daughter, Derin, falls in love with him, Eşref enters a major war against Istanbul's dark underworld.",
+      "popularity": 1900.0554,
+      "poster_path": "/g7HLi8pEZR43E7wEXrJiAk8QzHx.jpg",
+      "first_air_date": "2026-12-15",
+      "softcore": false,
+      "name": "Eshref Tek",
+      "vote_average": 8.9,
+      "vote_count": 47
+    },
+    {
+      "adult": false,
+      "backdrop_path": "/wsHj4oHQJoe7DMYaqNFwVoyLiAh.jpg",
+      "genre_ids": [
+        35,
+        10764
+      ],
+      "id": 33238,
+      "origin_country": [
+        "KR"
+      ],
+      "original_language": "ko",
+      "original_name": "런닝맨",
+      "overview": "These days, as variety shows are gradually disappearing, this is one of Korea’s representative variety shows that has been responsible for Sunday evenings for over 10 years. This program features numerous stars and members going around various places, playing games, and completing missions. In particular, among the many fun elements of variety shows, this one focuses solely on laughter.\n\nOpen your eyes! Big fun is coming in!\n\nOpen your mouth! Big laughter is coming in!\n\nOpen your heart! Useful lessons are coming in!",
+      "popularity": 652.7591,
+      "poster_path": "/2Wmmu1MkqxJ48J7aySET9EKEjXz.jpg",
+      "first_air_date": "2010-07-11",
+      "softcore": false,
+      "name": "Running Man",
+      "vote_average": 8.056,
+      "vote_count": 234
+    },
+    {
+      "adult": false,
+      "backdrop_path": "/jWXrQstj7p3Wl5MfYWY6IHqRpDb.jpg",
+      "genre_ids": [
+        10763
+      ],
+      "id": 94722,
+      "origin_country": [
+        "DE"
+      ],
+      "original_language": "de",
+      "original_name": "Tagesschau",
+      "overview": "German daily news program, the oldest still existing program on German television.",
+      "popularity": 606.8734,
+      "poster_path": "/7dFZJ2ZJJdcmkp05B9NWlqTJ5tq.jpg",
+      "first_air_date": "1952-12-26",
+      "softcore": false,
+      "name": "Tagesschau",
+      "vote_average": 6.745,
+      "vote_count": 257
+    }
+  ],
+  "total_pages": 1,
+  "total_results": 3
+}

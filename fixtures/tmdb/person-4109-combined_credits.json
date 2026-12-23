@@ -1,0 +1,125 @@
+{
+  "cast": [
+    {
+      "adult": false,
+      "backdrop_path": null,
+      "genre_ids": [
+        99
+      ],
+      "id": 458455,
+      "title": "Michael Curtiz: The Greatest Director You Never Heard Of",
+      "original_language": "en",
+      "original_title": "Michael Curtiz: The Greatest Director You Never Heard Of",
+      "overview": "Documentary about the work of film director Michael Curtiz.",
+      "popularity": 0.5519,
+      "poster_path": "/vFo5ecNKB0OfbMzJ6eWdZJtj0GS.jpg",
+      "release_date": "2012-01-01",
+      "softcore": false,
+      "video": false,
+      "vote_average": 6.7,
+      "vote_count": 3,
+      "character": "Self (archive footage)",
+      "credit_id": "63d59b2c22df2e0079761c87",
+      "order": 0,
+      "media_type": "movie"
+    }
+  ],
+  "crew": [
+    {
+      "adult": false,
+      "backdrop_path": "/87wqeMeUeMRLjsE1IWNKJcPlpuC.jpg",
+      "genre_ids": [
+        18,
+        10749
+      ],
+      "id": 289,
+      "title": "Casablanca",
+      "original_language": "en",
+      "original_title": "Casablanca",
+      "overview": "In Casablanca, Morocco in December 1941, a cynical American expatriate meets a former lover, with unforeseen complications.",
+      "popularity": 12.8946,
+      "poster_path": "/lGCEKlJo2CnWydQj7aamY7s1S7Q.jpg",
+      "release_date": "1943-01-15",
+      "softcore": false,
+      "video": false,
+      "vote_average": 8.144,
+      "vote_count": 6428,
+      "credit_id": "52fe4233c3a36847f800b83b",
+      "department": "Directing",
+      "job": "Director",
+      "media_type": "movie"
+    },
+    {
+      "adult": false,
+      "backdrop_path": "/ejLNia8P6YrKbIpvEsihs0Ei8wL.jpg",
+      "genre_ids": [
+        37
+      ],
+      "id": 1718,
+      "title": "Santa Fe Trail",
+      "original_language": "en",
+      "original_title": "Santa Fe Trail",
+      "overview": "As a penalty for fighting fellow classmates days before graduating from West Point, J.E.B. Stuart, George Armstrong Custer and four friends are assigned to the 2nd Cavalry, stationed at Fort Leavenworth. While there they aid in the capture and execution of the abolitionist, John Brown following the Battle of Harper's Ferry.",
+      "popularity": 1.7139,
+      "poster_path": "/y2oWpAMBwZdnZj1zX5uz6yE5xf2.jpg",
+      "release_date": "1940-12-20",
+      "softcore": false,
+      "video": false,
+      "vote_average": 5.7,
+      "vote_count": 67,
+      "credit_id": "52fe4310c3a36847f80378b5",
+      "department": "Directing",
+      "job": "Director",
+      "media_type": "movie"
+    },
+    {
+      "adult": false,
+      "backdrop_path": null,
+      "genre_ids": [
+        10752,
+        18
+      ],
+      "id": 806449,
+      "title": "A magyar föld ereje",
+      "original_language": "hu",
+      "original_title": "A magyar föld ereje",
+      "overview": "",
+      "popularity": 0.635,
+      "poster_path": "/mFxwb1Acr254qTLpg3FVvf6sxSi.jpg",
+      "release_date": "1917-02-19",
+      "softcore": false,
+      "video": false,
+      "vote_average": 0,
+      "vote_count": 0,
+      "credit_id": "605031ca848eb9006b6a4b45",
+      "department": "Directing",
+      "job": "Director",
+      "media_type": "movie"
+    },
+    {
+      "adult": false,
+      "backdrop_path": null,
+      "genre_ids": [
+        10752,
+        18
+      ],
+      "id": 806449,
+      "title": "A magyar föld ereje",
+      "original_language": "hu",
+      "original_title": "A magyar föld ereje",
+      "overview": "",
+      "popularity": 0.635,
+      "poster_path": "/mFxwb1Acr254qTLpg3FVvf6sxSi.jpg",
+      "release_date": "1917-02-19",
+      "softcore": false,
+      "video": false,
+      "vote_average": 0,
+      "vote_count": 0,
+      "credit_id": "605031c56517d6003ff5c498",
+      "department": "Writing",
+      "job": "Writer",
+      "media_type": "movie"
+    }
+  ],
+  "id": 4109
+}

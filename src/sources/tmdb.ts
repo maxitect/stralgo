@@ -80,6 +80,17 @@ export const seriesPageSchema = page(z.object({ id, name: z.string(), first_air_
 
 export const externalIdsSchema = z.object({ id, imdb_id: z.string().nullish() });
 
+const crewCredit = { id, job: z.string(), popularity };
+
+export const personCreditsSchema = z.object({
+  crew: z.array(
+    z.discriminatedUnion('media_type', [
+      z.object({ media_type: z.literal('movie'), title: z.string(), ...crewCredit }),
+      z.object({ media_type: z.literal('tv'), name: z.string(), ...crewCredit }),
+    ]),
+  ),
+});
+
 export const seasonListSchema = z.object({ seasons: z.array(z.object({ season_number: count })) });
 
 export const seasonSchema = z.object({
@@ -163,6 +174,22 @@ export const fetchSeriesRecommendations = (tmdbId: number, request: Request) =>
 
 export const fetchSimilarSeries = (tmdbId: number, request: Request) =>
   get(seriesPageSchema, `/tv/${tmdbId}/similar`, request);
+
+/** `filters` are TMDB's discover parameters. The region picks the release dates a film is filtered by. */
+export const discoverMovies = (region: string, filters: Record<string, string>, page: number, request: Request) =>
+  get(moviePageSchema, '/discover/movie', { ...request, region }, { ...filters, page: String(page) });
+
+export const discoverSeries = (region: string, filters: Record<string, string>, page: number, request: Request) =>
+  get(seriesPageSchema, '/discover/tv', { ...request, region }, { ...filters, page: String(page) });
+
+export const fetchTrendingMovies = (page: number, request: Request) =>
+  get(moviePageSchema, '/trending/movie/week', request, { page: String(page) });
+
+export const fetchTrendingSeries = (page: number, request: Request) =>
+  get(seriesPageSchema, '/trending/tv/week', request, { page: String(page) });
+
+export const fetchPersonCredits = (personId: number, request: Request) =>
+  get(personCreditsSchema, `/person/${personId}/combined_credits`, request);
 
 export const searchMovies = (query: string, request: Request) =>
   get(moviePageSchema, '/search/movie', request, { query });

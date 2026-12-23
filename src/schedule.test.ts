@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema } from './config.js';
 import { jobRuns } from './db/schema/index.js';
@@ -14,14 +15,22 @@ const london = { timezone: 'Europe/London', schedule: {} };
 const ran: string[] = [];
 const fakeJobs = (failing?: string) =>
   Object.fromEntries(
-    schedule.flatMap((chain) => chain.jobs).map((name) => [
-      name,
-      async () => {
-        ran.push(name);
-        if (name === failing) throw new Error('upstream is down');
-      },
-    ]),
+    schedule.flatMap((chain) => chain.jobs).map((entry) => {
+      const name = entry.split(' ')[0]!;
+      return [
+        name,
+        async (args: string[]) => {
+          ran.push([name, ...args].join(' '));
+          if (name === failing) throw new Error('upstream is down');
+        },
+      ];
+    }),
   );
+
+const DAILY = ['sync', 'enrich', 'expand tmdb_related'];
+const WEEKLY = 'expand tmdb_discover tmdb_trending people';
+const [DAILY_CHAIN, REBUILD_CHAIN, WEEKLY_CHAIN] = schedule;
+const at = (time: string) => ({ at: time });
 
 const record = (jobName: string, startedAt: string, outcome: 'running' | 'succeeded' | 'failed' = 'succeeded') =>
   db.insert(jobRuns).values({ jobName, startedAt: new Date(startedAt), outcome });
@@ -39,16 +48,18 @@ beforeEach(() => {
 });
 
 describe('the table', () => {
-  it('holds the 05:30 chain and rebuild at 06:15', () => {
+  it('holds the 05:30 chain, rebuild at 06:15 and the Sunday expand at 06:00', () => {
     expect(schedule).toEqual([
-      { at: '05:30', jobs: ['sync', 'enrich', 'expand'] },
+      { at: '05:30', jobs: DAILY },
       { at: '06:15', jobs: ['rebuild'] },
+      { at: '06:00', weekday: 'SUN', jobs: [WEEKLY] },
     ]);
-    for (const name of schedule.flatMap((chain) => chain.jobs)) expect(registry).toHaveProperty(name);
+    for (const entry of schedule.flatMap((chain) => chain.jobs)) expect(registry).toHaveProperty(entry.split(' ')[0]!);
   });
 
   it('takes a chain time from the configuration', () => {
-    expect(scheduleWith({ rebuild: '07:00' }).map((chain) => chain.at)).toEqual(['05:30', '07:00']);
+    expect(scheduleWith({ rebuild: '07:00' }).map((chain) => chain.at)).toEqual(['05:30', '07:00', '06:00']);
+    expect(scheduleWith({ expand: '03:00' }).map((chain) => chain.at)).toEqual(['05:30', '06:15', '03:00']);
   });
 
   it('rejects a time for a job that starts no chain', () => {
@@ -63,28 +74,36 @@ describe('the table', () => {
 
 describe('times', () => {
   it('differ between zones by the zone offset', () => {
-    const inLondon = nextRun('05:30', 'Europe/London', NOW);
-    const inNewYork = nextRun('05:30', 'America/New_York', NOW);
+    const inLondon = nextRun(at('05:30'), 'Europe/London', NOW);
+    const inNewYork = nextRun(at('05:30'), 'America/New_York', NOW);
     expect(inLondon.toISOString()).toBe('2026-12-24T05:30:00.000Z');
     expect(inNewYork.toISOString()).toBe('2026-12-23T10:30:00.000Z');
-    expect(nextRun('05:30', 'America/New_York', new Date('2026-12-23T11:00:00Z')).getTime() - inLondon.getTime()).toBe(
+    expect(nextRun(at('05:30'), 'America/New_York', new Date('2026-12-23T11:00:00Z')).getTime() - inLondon.getTime()).toBe(
       5 * 3_600_000,
     );
   });
 
   it('keep the local time across a daylight saving change', () => {
-    expect(nextRun('05:30', 'Europe/London', new Date('2027-03-27T12:00:00Z')).toISOString()).toBe(
+    expect(nextRun(at('05:30'), 'Europe/London', new Date('2027-03-27T12:00:00Z')).toISOString()).toBe(
       '2027-03-28T04:30:00.000Z',
     );
   });
 
   it('give the last due time before now', () => {
-    expect(lastDue('06:15', 'Europe/London', NOW).toISOString()).toBe('2026-12-23T06:15:00.000Z');
+    expect(lastDue(at('06:15'), 'Europe/London', NOW).toISOString()).toBe('2026-12-23T06:15:00.000Z');
+  });
+});
+
+describe('the Sunday chain', () => {
+  it('is due on Sundays only', () => {
+    // 2026-12-23 is a Wednesday
+    expect(lastDue(WEEKLY_CHAIN!, 'Europe/London', NOW).toISOString()).toBe('2026-12-20T06:00:00.000Z');
+    expect(nextRun(WEEKLY_CHAIN!, 'Europe/London', NOW).toISOString()).toBe('2026-12-27T06:00:00.000Z');
   });
 });
 
 describe('a chain', () => {
-  const [daily, rebuild] = schedule;
+  const [daily, rebuild] = [DAILY_CHAIN, REBUILD_CHAIN];
 
   it('skips the rest after a failed job, and the next chain still runs', async () => {
     const run = chainQueue(fakeJobs('sync'));
@@ -96,25 +115,27 @@ describe('a chain', () => {
   it('runs one at a time, and is not queued twice', async () => {
     const run = chainQueue(fakeJobs());
     await Promise.all([run(daily!), run(rebuild!), run(daily!), run(rebuild!)]);
-    expect(ran).toEqual(['sync', 'enrich', 'expand', 'rebuild']);
+    expect(ran).toEqual([...DAILY, 'rebuild']);
   });
 });
 
 describe('start-up', () => {
   const succeeded = async (day: string) => {
-    for (const name of ['sync', 'enrich', 'expand']) await record(name, `${day}T05:30:01Z`);
+    for (const name of DAILY) await record(name, `${day}T05:30:01Z`);
     await record('rebuild', `${day}T06:15:01Z`);
+    // The Sunday before both days
+    await record(WEEKLY, '2026-12-20T06:00:01Z');
   };
 
   it('runs a chain missed while stopped once', async () => {
     await succeeded('2026-12-22');
     await start();
-    expect(ran).toEqual(['sync', 'enrich', 'expand', 'rebuild']);
+    expect(ran).toEqual([...DAILY, 'rebuild']);
   });
 
   it('runs every chain of a new instance', async () => {
     await start();
-    expect(ran).toEqual(['sync', 'enrich', 'expand', 'rebuild']);
+    expect(ran).toEqual([...DAILY, 'rebuild', WEEKLY]);
   });
 
   it('runs nothing when the last due runs are recorded', async () => {
@@ -127,7 +148,17 @@ describe('start-up', () => {
     await succeeded('2026-12-22');
     // 05:45: the chain is due today, rebuild was last due yesterday
     await start(new Date('2026-12-23T05:45:00Z'));
-    expect(ran).toEqual(['sync', 'enrich', 'expand']);
+    expect(ran).toEqual(DAILY);
+  });
+
+  it.each([
+    ['the daily expand', 'expand tmdb_related', '2026-12-20T06:00:01Z', [...DAILY, 'rebuild', WEEKLY]],
+    ['the Sunday expand', WEEKLY, '2026-12-23T05:30:01Z', [...DAILY, 'rebuild']],
+    ['an expand from before it took sources', 'expand', '2026-12-23T05:30:01Z', [...DAILY, 'rebuild', WEEKLY]],
+  ])('does not count %s as the other one', async (_case, job, startedAt, expected) => {
+    await record(job, startedAt);
+    await start();
+    expect(ran).toEqual(expected);
   });
 
   it.each([
@@ -137,13 +168,22 @@ describe('start-up', () => {
     await record('sync', '2026-12-23T05:30:01Z');
     if (outcome) await record('enrich', '2026-12-23T05:31:00Z', outcome);
     await record('rebuild', '2026-12-23T06:15:01Z');
+    await record(WEEKLY, '2026-12-20T06:00:01Z');
     await start();
-    expect(ran).toEqual(['sync', 'enrich', 'expand']);
+    expect(ran).toEqual(DAILY);
+  });
+
+  it('runs the Sunday chain again, and no other, when it was cut off', async () => {
+    await succeeded('2026-12-23');
+    await db.update(jobRuns).set({ outcome: 'running' }).where(eq(jobRuns.jobName, WEEKLY));
+    await start();
+    expect(ran).toEqual([WEEKLY]);
   });
 
   it('leaves a failed chain until its next time', async () => {
     await record('sync', '2026-12-23T05:30:01Z', 'failed');
     await record('rebuild', '2026-12-23T06:15:01Z');
+    await record(WEEKLY, '2026-12-20T06:00:01Z');
     await start();
     expect(ran).toEqual([]);
   });

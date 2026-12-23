@@ -64,7 +64,7 @@ The first start builds the image and creates the database tables. `/health` answ
 curl -i http://127.0.0.1:8080/<token>/manifest.json
 ```
 
-The scheduler runs every job that has never run as soon as it starts, so the first recommendations appear on their own. It takes a few minutes. Follow it with:
+The scheduler runs every job that has never run as soon as it starts, so the first recommendations appear on their own. The first rows take a few minutes. The catalogue expansion runs after them and can take an hour or more. Follow it with:
 
 ```sh
 docker compose -f deploy/compose.yaml logs -f scheduler
@@ -77,6 +77,7 @@ docker compose -f deploy/compose.yaml run --rm scheduler job sync
 docker compose -f deploy/compose.yaml run --rm scheduler job enrich
 docker compose -f deploy/compose.yaml run --rm scheduler job expand
 docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
+docker compose -f deploy/compose.yaml run --rm scheduler job expand tmdb_discover tmdb_trending people
 ```
 
 ## HTTPS
@@ -169,17 +170,18 @@ docker compose -f deploy/compose.yaml -f deploy/local/compose.override.yaml up -
 
 Times are in the `timezone` of `config.json`.
 
-| Time, daily | Jobs |
+| Time | Jobs |
 |---|---|
-| 05:30 | `sync`, then `enrich`, then `expand` |
-| 06:15 | `rebuild` |
+| Daily 05:30 | `sync`, then `enrich`, then `expand tmdb_related` |
+| Daily 06:15 | `rebuild` |
+| Sunday 06:00 | `expand tmdb_discover tmdb_trending people` |
 
 A failed job stops the jobs after it and is logged; the scheduler carries on. When the scheduler starts, it runs whatever was missed while it was stopped. A failed job is not repeated until its next time.
 
-To move a time, set it in `config.json` under the job that starts the chain, as `HH:MM`, then restart the scheduler:
+To move a time, set it in `config.json` under the name of the job that starts the chain, as `HH:MM`, then restart the scheduler. `expand` moves the Sunday run, which stays on Sunday:
 
 ```json
-"schedule": { "sync": "03:00", "rebuild": "04:00" }
+"schedule": { "sync": "03:00", "rebuild": "04:00", "expand": "04:30" }
 ```
 
 ```sh

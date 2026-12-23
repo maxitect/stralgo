@@ -4,33 +4,42 @@ import type { configSchema } from './config.js';
 import { chainRanSince } from './db/job-run.js';
 import { errorMessage } from './error-message.js';
 
-/** SPEC §10.4. A chain runs its jobs in order, daily at its time in the configured timezone. */
-export const schedule: readonly { at: string; jobs: readonly string[] }[] = [
-  { at: '05:30', jobs: ['sync', 'enrich', 'expand'] },
+/**
+ * SPEC §10.4. A chain runs its jobs in order at its time in the configured timezone, daily unless it names a weekday.
+ * A job is written with its arguments, and recorded in `job_runs` under that text.
+ */
+export const schedule: readonly { at: string; weekday?: 'SUN'; jobs: readonly string[] }[] = [
+  { at: '05:30', jobs: ['sync', 'enrich', 'expand tmdb_related'] },
   { at: '06:15', jobs: ['rebuild'] },
+  // Last, so that its long first run does not hold up the first rows
+  { at: '06:00', weekday: 'SUN', jobs: ['expand tmdb_discover tmdb_trending people'] },
 ];
 
 type Chain = (typeof schedule)[number];
-type Jobs = Record<string, () => Promise<void>>;
+type Jobs = Record<string, (args: string[]) => Promise<void>>;
 
-/** The table with the configuration's times. A time is keyed by the job that starts the chain. */
+const headOf = (chain: Chain) => chain.jobs[0]!.split(' ')[0]!;
+
+/** The table with the configuration's times. A time is keyed by the name of the job that starts the chain. */
 export function scheduleWith(times: Record<string, string>): Chain[] {
-  const heads = schedule.map((chain) => chain.jobs[0]!);
+  const heads = schedule.map(headOf);
   const unknown = Object.keys(times).filter((name) => !heads.includes(name));
   if (unknown.length) {
     throw new Error(`Invalid configuration: schedule.${unknown[0]} starts no chain. Use one of: ${heads.join(', ')}`);
   }
-  return schedule.map((chain) => ({ ...chain, at: times[chain.jobs[0]!] ?? chain.at }));
+  return schedule.map((chain) => ({ ...chain, at: times[headOf(chain)] ?? chain.at }));
 }
 
-function daily(at: string, timezone: string, run?: () => void): Cron {
+function cron({ at, weekday }: Pick<Chain, 'at' | 'weekday'>, timezone: string, run?: () => void): Cron {
   const [hour, minute] = at.split(':').map(Number);
-  return new Cron(`${minute} ${hour} * * *`, { timezone }, run);
+  return new Cron(`${minute} ${hour} * * ${weekday ?? '*'}`, { timezone }, run);
 }
 
-export const nextRun = (at: string, timezone: string, after: Date): Date => daily(at, timezone).nextRun(after)!;
+export const nextRun = (chain: Pick<Chain, 'at' | 'weekday'>, timezone: string, after: Date): Date =>
+  cron(chain, timezone).nextRun(after)!;
 
-export const lastDue = (at: string, timezone: string, now: Date): Date => daily(at, timezone).previousRuns(1, now)[0]!;
+export const lastDue = (chain: Pick<Chain, 'at' | 'weekday'>, timezone: string, now: Date): Date =>
+  cron(chain, timezone).previousRuns(1, now)[0]!;
 
 /** Runs chains one at a time. A failed job ends its chain. A chain already waiting is not queued twice. */
 export function chainQueue(jobs: Jobs): (chain: Chain) => Promise<void> {
@@ -40,11 +49,12 @@ export function chainQueue(jobs: Jobs): (chain: Chain) => Promise<void> {
     if (waiting.has(chain)) return tail;
     waiting.add(chain);
     tail = tail.then(async () => {
-      for (const name of chain.jobs) {
+      for (const entry of chain.jobs) {
+        const [name, ...args] = entry.split(' ');
         try {
-          await jobs[name]!();
+          await jobs[name!]!(args);
         } catch (error) {
-          console.error(`schedule: ${name} failed, chain stopped: ${errorMessage(error)}`);
+          console.error(`schedule: ${entry} failed, chain stopped: ${errorMessage(error)}`);
           break;
         }
       }
@@ -62,12 +72,13 @@ export async function startScheduler(
 ) {
   const run = chainQueue(jobs);
   const chains = scheduleWith(times);
-  const crons = chains.map((chain) => daily(chain.at, timezone, () => void run(chain)));
+  const crons = chains.map((chain) => cron(chain, timezone, () => void run(chain)));
   const caughtUp: Promise<void>[] = [];
   for (const [index, chain] of chains.entries()) {
     const label = chain.jobs.join(', ');
-    console.log(`schedule: ${label} at ${chain.at} ${timezone}, next run ${crons[index]!.nextRun()!.toISOString()}`);
-    if (await chainRanSince(chain.jobs, lastDue(chain.at, timezone, now))) continue;
+    const when = chain.weekday ? `${chain.weekday} ${chain.at}` : chain.at;
+    console.log(`schedule: ${label} at ${when} ${timezone}, next run ${crons[index]!.nextRun()!.toISOString()}`);
+    if (await chainRanSince(chain.jobs, lastDue(chain, timezone, now))) continue;
     console.log(`schedule: ${label} missed its last run, running now`);
     caughtUp.push(run(chain));
   }

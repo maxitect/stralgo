@@ -9,14 +9,14 @@ import { errorMessage } from './error-message.js';
 import { jobs } from './jobs/registry.js';
 import { startScheduler } from './schedule.js';
 
-const usage = 'Usage: serve | job <name> | schedule';
+const usage = 'Usage: serve | job <name> [args] | schedule';
 
 function onStop(stop: () => void): void {
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
 }
 
-async function main([mode, jobName]: string[]): Promise<void> {
+async function main([mode, jobName, ...jobArgs]: string[]): Promise<void> {
   const env = loadEnv();
   const config = loadConfig();
   // `serve` migrates, so that the stack needs no other first step (SPEC §10.6)
@@ -34,7 +34,7 @@ async function main([mode, jobName]: string[]): Promise<void> {
     case 'job': {
       const job = jobName && Object.hasOwn(jobs, jobName) ? jobs[jobName] : undefined;
       if (!job) throw new Error(`Unknown job: ${jobName ?? '(none given)'}`);
-      await job();
+      await job(jobArgs);
       await closeDb();
       return;
     }

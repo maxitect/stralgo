@@ -461,7 +461,7 @@ describe('enrich: episodes', () => {
     expect(await lastRun()).toMatchObject({ outcome: 'succeeded', episodesAdded: 1, episodesUpdated: 0 });
   });
 
-  it('fails the job on an unreadable season, keeping its rows and refreshing the other series', async () => {
+  it('keeps the rows and succeeds on an unreadable season, refreshing the other series', async () => {
     await seed();
     await run();
     const before = await stored();
@@ -474,9 +474,11 @@ describe('enrich: episodes', () => {
         : seasonsOf(id),
     );
 
-    await expect(run(client)).rejects.toThrow('1 of');
+    await run(client);
     expect(await stored()).toEqual(before);
-    expect(await lastRun()).toMatchObject({ outcome: 'failed', error: expect.stringContaining('unreadable') });
+    const emptied = before.filter((row) => row.titleId === second).length;
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', episodesAdded: emptied, episodesUpdated: 0 });
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining(`${first} episodes failed`));
   });
 
   it.each([404, 500])('keeps the rows and succeeds when TMDB answers %i for a series', async (status) => {

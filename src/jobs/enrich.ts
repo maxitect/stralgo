@@ -1,6 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { and, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
-import { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { getDb } from '../db/index.js';
 import {
@@ -25,7 +24,7 @@ import { toEpisodeRows } from './episode-rows.js';
 const MAX_TITLES = 2000;
 const CONCURRENCY = 8;
 // TMDB let about 47 requests a second through (spike S3)
-const REQUEST_INTERVAL_MS = 25;
+export const REQUEST_INTERVAL_MS = 25;
 const CAST_SIZE = 5;
 
 const tmdb = { findByImdbId, fetchMovie, fetchSeries, fetchSeasonList, fetchSeasons };
@@ -41,7 +40,7 @@ export function throttle(intervalMs: number) {
   return async () => {
     const at = Math.max(Date.now(), next);
     next = at + intervalMs;
-    await sleep(at - Date.now());
+    await sleep(Math.max(0, at - Date.now()));
   };
 }
 
@@ -69,7 +68,7 @@ async function resolve(title: Title, client: typeof tmdb, request: Request) {
   return match && { type, tmdbId: match.id };
 }
 
-async function fetchDetails(type: Title['type'], tmdbId: number, client: typeof tmdb, request: Request) {
+export async function fetchDetails(type: Title['type'], tmdbId: number, client: Pick<typeof tmdb, 'fetchMovie' | 'fetchSeries'>, request: Request) {
   if (type === 'movie') {
     const movie = await client.fetchMovie(tmdbId, request);
     const directors = movie.credits.crew
@@ -124,70 +123,69 @@ async function upsertNames(
     });
 }
 
-/** Replaces the title's details and links in one transaction. */
-async function save(
+/** Replaces the title's details and links within the caller's transaction. */
+export async function writeDetails(
+  tx: Transaction,
   imdbId: string,
   type: Title['type'],
   tmdbId: number,
   details: Awaited<ReturnType<typeof fetchDetails>>,
 ) {
   const { shared, scalars } = details;
-  await getDb().transaction(async (tx) => {
+  await tx
+    .update(titles)
+    .set({
+      ...scalars,
+      type,
+      tmdbId,
+      originalLanguage: shared.original_language,
+      overview: shared.overview || null,
+      tagline: shared.tagline || null,
+      tmdbVoteAverage: shared.vote_count ? shared.vote_average : null,
+      enrichedAt: sql`now()`,
+      enrichFailedAt: null,
+    })
+    .where(eq(titles.imdbId, imdbId));
+
+  for (const table of [titleGenres, titleKeywords, titlePeople, titleNetworks, titleCountries]) {
+    await tx.delete(table).where(eq(table.titleId, imdbId));
+  }
+
+  await upsertNames(tx, genres, shared.genres);
+  await upsertNames(tx, keywords, details.keywords);
+  await upsertNames(tx, people, details.people);
+  await upsertNames(tx, networks, details.networks);
+
+  if (shared.genres.length) {
+    await tx.insert(titleGenres).values(byId(shared.genres).map(({ id }) => ({ titleId: imdbId, genreId: id })));
+  }
+  if (details.keywords.length) {
     await tx
-      .update(titles)
-      .set({
-        ...scalars,
-        type,
-        tmdbId,
-        originalLanguage: shared.original_language,
-        overview: shared.overview || null,
-        tagline: shared.tagline || null,
-        tmdbVoteAverage: shared.vote_count ? shared.vote_average : null,
-        enrichedAt: sql`now()`,
-        enrichFailedAt: null,
-      })
-      .where(eq(titles.imdbId, imdbId));
-
-    for (const table of [titleGenres, titleKeywords, titlePeople, titleNetworks, titleCountries]) {
-      await tx.delete(table).where(eq(table.titleId, imdbId));
-    }
-
-    await upsertNames(tx, genres, shared.genres);
-    await upsertNames(tx, keywords, details.keywords);
-    await upsertNames(tx, people, details.people);
-    await upsertNames(tx, networks, details.networks);
-
-    if (shared.genres.length) {
-      await tx.insert(titleGenres).values(byId(shared.genres).map(({ id }) => ({ titleId: imdbId, genreId: id })));
-    }
-    if (details.keywords.length) {
-      await tx
-        .insert(titleKeywords)
-        .values(byId(details.keywords).map(({ id }) => ({ titleId: imdbId, keywordId: id })));
-    }
-    if (details.people.length) {
-      await tx
-        .insert(titlePeople)
-        .values(
-          unique(details.people, (person) => `${person.id} ${person.role}`).map(({ id, role, billingOrder }) => ({
-            titleId: imdbId,
-            personId: id,
-            role,
-            billingOrder,
-          })),
-        );
-    }
-    if (details.networks.length) {
-      await tx
-        .insert(titleNetworks)
-        .values(byId(details.networks).map(({ id }) => ({ titleId: imdbId, networkId: id })));
-    }
-    if (shared.origin_country.length) {
-      await tx
-        .insert(titleCountries)
-        .values([...new Set(shared.origin_country)].map((countryCode) => ({ titleId: imdbId, countryCode })));
-    }
-  });
+      .insert(titleKeywords)
+      .values(byId(details.keywords).map(({ id }) => ({ titleId: imdbId, keywordId: id })));
+  }
+  if (details.people.length) {
+    await tx
+      .insert(titlePeople)
+      .values(
+        unique(details.people, (person) => `${person.id} ${person.role}`).map(({ id, role, billingOrder }) => ({
+          titleId: imdbId,
+          personId: id,
+          role,
+          billingOrder,
+        })),
+      );
+  }
+  if (details.networks.length) {
+    await tx
+      .insert(titleNetworks)
+      .values(byId(details.networks).map(({ id }) => ({ titleId: imdbId, networkId: id })));
+  }
+  if (shared.origin_country.length) {
+    await tx
+      .insert(titleCountries)
+      .values([...new Set(shared.origin_country)].map((countryCode) => ({ titleId: imdbId, countryCode })));
+  }
 }
 
 const markFailed = (imdbId: string) =>
@@ -212,7 +210,7 @@ async function enrichTitle(title: Title, client: typeof tmdb, request: Request):
   }
   const { type, tmdbId } = resolved;
   try {
-    await save(title.imdbId, type, tmdbId, details);
+    await getDb().transaction((tx) => writeDetails(tx, title.imdbId, type, tmdbId, details));
   } catch (error) {
     if (!errorMessage(error).includes('titles_type_tmdb_id_unique')) throw error;
     // The first title keeps the pair; this one waits a week like an unresolved one
@@ -268,13 +266,12 @@ async function saveEpisodes(rows: (typeof seriesEpisodes.$inferInsert)[]) {
 }
 
 /**
- * Refreshes the episode list of every library series (SPEC §10.4). A response that does not parse fails the job
- * once the other series are done; a failed request leaves that series for the next run.
+ * Refreshes the episode list of every library series (SPEC §10.4). A failed request or a response that does not parse
+ * leaves that series as it is for the next run.
  */
 async function refreshEpisodes(client: typeof tmdb, request: Request) {
   const series = await selectLibrarySeries();
   const counts = { episodesAdded: 0, episodesUpdated: 0 };
-  const unparsed: unknown[] = [];
   for (const { imdbId, tmdbId } of series) {
     try {
       const { seasons } = await client.fetchSeasonList(tmdbId!, request);
@@ -285,7 +282,6 @@ async function refreshEpisodes(client: typeof tmdb, request: Request) {
       counts.episodesUpdated += written.length - added;
     } catch (error) {
       if (isHttpStatus(error, 401)) throw error;
-      if (error instanceof z.ZodError) unparsed.push(error);
       console.warn(`enrich: ${imdbId} episodes failed: ${errorMessage(error)}`);
     }
   }
@@ -293,11 +289,6 @@ async function refreshEpisodes(client: typeof tmdb, request: Request) {
     `enrich: ${series.length} library series, ${counts.episodesAdded} episodes added, ` +
       `${counts.episodesUpdated} updated`,
   );
-  if (unparsed.length) {
-    throw new Error(
-      `${unparsed.length} of ${series.length} series had an unreadable episode list: ${errorMessage(unparsed[0])}`,
-    );
-  }
   return counts;
 }
 

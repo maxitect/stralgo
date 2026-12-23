@@ -57,6 +57,33 @@ describe('curatorOutputSchema', () => {
     expect(accepts(withPick({ year: 3_000_000_000 }))).toBe(false);
   });
 
+  it('takes a title of at most 300 characters, and 1 to 10 sources of at most 2,000 bytes', () => {
+    const url = (length: number, char = 'a') => `https://example.com/${char.repeat(length)}`;
+    expect(accepts(withPick({ title: 'a'.repeat(300) }))).toBe(true);
+    expect(accepts(withPick({ title: 'a'.repeat(301) }))).toBe(false);
+    expect([0, 1, 10, 11].map((count) => accepts(withPick({ sources: Array(count).fill(url(1)) })))).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+    expect(accepts(withPick({ sources: [url(1980)] }))).toBe(true);
+    expect(accepts(withPick({ sources: [url(1981)] }))).toBe(false);
+    expect(accepts(withPick({ sources: [url(700, '\u20ac')] }))).toBe(false);
+  });
+
+  it('rejects a source with a user name or password, and a title or reason a reader cannot see', () => {
+    expect(accepts(withPick({ sources: ['https://user@example.com/'] }))).toBe(false);
+    expect(accepts(withPick({ sources: ['https://user:secret@example.com/'] }))).toBe(false);
+    for (const text of [' ', '\u200b', 'Harbour \u202e stored']) {
+      expect(accepts(withPick({ title: text }))).toBe(false);
+      expect(accepts(withPick({ reason: text }))).toBe(false);
+    }
+    const update = { subject: 'us', body: ' \n ', note: 'Changed.' };
+    expect(accepts({ picks: valid.picks, dossier_updates: [update] })).toBe(false);
+    expect(accepts({ picks: valid.picks, dossier_updates: [{ ...update, body: 'Text.', note: ' ' }] })).toBe(false);
+  });
+
   it('holds a dossier update to the caps of its body and note, one per subject', () => {
     const update = { subject: 'us', body: 'A dossier.\nOn two lines.', note: 'Changed.' };
     const revised = (...updates: object[]) => ({ picks: valid.picks, dossier_updates: updates });

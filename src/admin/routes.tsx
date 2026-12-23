@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { jsxRenderer } from 'hono/jsx-renderer';
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
-import { activeViewers, isLibraryTitle, writeLabel } from '../db/labels.js';
+import { activeViewers, isLibraryTitle, readLabels, writeLabel } from '../db/labels.js';
 import { libraryCounts } from '../db/library-counts.js';
 import { labelEntries } from './label-entries.js';
 import { LabelPage, labelSchema } from './label.js';
@@ -52,8 +52,11 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
     .post('/admin/label', async (c) => {
       const parsed = form.safeParse(await c.req.parseBody({ all: true }));
       if (!parsed.success || !(await isLibraryTitle(parsed.data.title))) return c.body(null, 400);
-      const { title, slugs, seen, at } = parsed.data;
-      const viewerIds = (await activeViewers()).filter(({ slug }) => slugs.includes(slug)).map(({ id }) => id);
+      const { title, slugs, keep, seen, at } = parsed.data;
+      const viewerIds = keep
+        ? (await readLabels([title])).get(title)?.viewerIds
+        : (await activeViewers()).filter(({ slug }) => slugs.includes(slug)).map(({ id }) => id);
+      if (!viewerIds) return c.body(null, 400);
       await writeLabel(title, viewerIds, seen ? viewerIds : []);
       return c.redirect(at ? `label#${at}` : 'label', 303);
     });

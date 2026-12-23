@@ -284,7 +284,23 @@ describe('labelling', () => {
     expect((await stored()).seen).toEqual([]);
   });
 
+  it('saves a change of the box alone on a labelled title, with the audience it has now', async () => {
+    const { post } = await app([alex, sam]);
+    const keep: [string, string][] = [['title', watched], ['keep', 'yes']];
+    await post([['title', watched], ['only', 'sam'], ['seen', 'on']]);
+    const { unlabelled, labelled } = await page();
+    expect(labelled.get(watched)).toContain('onchange=');
+    expect(labelled.get(watched)).toContain('<button name="keep" value="yes" hidden="">');
+    for (const body of unlabelled.values()) expect(body).not.toMatch(/onchange|name="keep"/);
+
+    expect((await post(keep)).status).toBe(303);
+    expect(await stored()).toEqual({ audiences: [`${watched} manual`], members: [`${watched} sam`], seen: [] });
+    await post([...keep, ['seen', 'on']]);
+    expect(await stored()).toEqual({ audiences: [`${watched} manual`], members: [`${watched} sam`], seen: [`${watched} sam`] });
+  });
+
   it.each([
+    ['the box alone on a title with no label', [['title', watched], ['keep', 'yes'], ['seen', 'on']]],
     ['an unknown slug', [['title', watched], ['viewer', 'nobody']]],
     ['an unknown slug beside a known one', [['title', watched], ['viewer', 'sam'], ['viewer', 'nobody']]],
     ['an empty list', [['title', watched]]],

@@ -6,7 +6,7 @@ import type { labelEntries } from './label-entries.js';
 type Page = Awaited<ReturnType<typeof labelEntries>>;
 type Entry = Page['unlabelled'][number];
 
-/** The Label page's form. A viewer's button or Everyone overrides the ticked boxes. */
+/** The Label page's form. `keep` leaves the audience as it is; a viewer's button or Everyone overrides the ticked boxes. */
 export function labelSchema(slugs: string[]) {
   const slug = z.enum(slugs);
   return z
@@ -15,16 +15,18 @@ export function labelSchema(slugs: string[]) {
       viewer: z.union([slug.transform((one) => [one]), z.array(slug)]).default([]),
       only: slug.optional(),
       everyone: z.literal('yes').optional(),
+      keep: z.literal('yes').optional(),
       seen: z.literal('on').optional(),
       // The entry to return to
       at: z.string().regex(/^(labelled-)?tt\d+$/).optional(),
     })
-    .transform(({ viewer, only, everyone, seen, ...form }) => ({
+    .transform(({ viewer, only, everyone, keep, seen, ...form }) => ({
       ...form,
+      keep: keep !== undefined,
       slugs: everyone ? slugs : only ? [only] : [...new Set(viewer)],
       seen: seen !== undefined,
     }))
-    .refine((form) => form.slugs.length > 0, { error: 'An audience needs at least one viewer' });
+    .refine((form) => form.keep || form.slugs.length > 0, { error: 'An audience needs at least one viewer' });
 }
 
 const style = `
@@ -48,6 +50,8 @@ const style = `
 `;
 
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((id) => b.includes(id));
+
+const seenLabel = 'Already seen before Stremio';
 
 function TitleEntry({
   id,
@@ -85,7 +89,7 @@ function TitleEntry({
           {entry.lastWatched && <p>Last watched {date.format(entry.lastWatched)}</p>}
           <p>
             {labelled ? 'Labelled' : 'Guess'}: {everyone ? 'Everyone' : names.join(', ')}
-            {entry.seen && ' · Seen before'}
+            {entry.seen && ` · ${seenLabel}`}
           </p>
         </div>
       </div>
@@ -94,8 +98,15 @@ function TitleEntry({
         <input type="hidden" name="title" value={titleId} />
         {at && <input type="hidden" name="at" value={at} />}
         <label class="seen">
-          <input type="checkbox" name="seen" checked={entry.seen} /> Seen before
+          <input
+            type="checkbox"
+            name="seen"
+            checked={entry.seen}
+            onchange={labelled ? 'this.form.elements.keep.click()' : undefined}
+          />{' '}
+          {seenLabel}
         </label>
+        {labelled && <button name="keep" value="yes" hidden />}
         <div class="buttons">
           {viewers.map((viewer) => (
             <button name="only" value={viewer.slug} class={marked(same(audience, [viewer.id]))}>
@@ -129,6 +140,7 @@ export function LabelPage({ viewers, unlabelled, labelled, date }: Page & { date
       <p class="remaining">
         <span id="remaining">{unlabelled.length}</span> to label
       </p>
+      <p>Tap who watched it. Tick the box only if they had already seen it somewhere else before that.</p>
       <ul>
         {unlabelled.map((entry, index) => (
           // After a tap this entry has moved, so the page returns to the one that takes its place

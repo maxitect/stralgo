@@ -78,7 +78,17 @@ const shows = (results: z.infer<typeof seriesPageSchema>['results']): Candidate[
 async function selectSeeds() {
   const firstRun = sql`(select min(${jobRuns.startedAt}) from ${jobRuns} where ${jobRuns.jobName} like 'expand %tmdb_related%')`;
   const rows = await getDb()
-    .select({ item: libraryItems, imdbId: titles.imdbId, tmdbId: titles.tmdbId, type: titles.type })
+    .select({
+      // Drizzle cannot nest a whole view in a selection, so the fields `isWatched` reads are named
+      item: {
+        flaggedWatched: libraryItems.flaggedWatched,
+        stremioType: libraryItems.stremioType,
+        videoId: libraryItems.videoId,
+      },
+      imdbId: titles.imdbId,
+      tmdbId: titles.tmdbId,
+      type: titles.type,
+    })
     .from(libraryItems)
     .innerJoin(titles, eq(titles.imdbId, libraryItems.titleId))
     .where(and(or(isNull(titles.expandedAt), lt(titles.expandedAt, firstRun)), isNotNull(titles.tmdbId)))

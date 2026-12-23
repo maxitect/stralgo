@@ -60,6 +60,7 @@ describe('token guard', () => {
   ])('answers %s with an empty 404', async (path) => {
     const response = await app.request(path);
     expect(response.status).toBe(404);
+    expect(response.headers.get('content-length')).toBe('0');
     expect(await response.text()).toBe('');
     expect(logged()).not.toContain(token.slice(1));
   });

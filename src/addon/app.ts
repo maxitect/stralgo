@@ -1,4 +1,4 @@
-import { Hono, type MiddlewareHandler } from 'hono';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { timeout } from 'hono/timeout';
 import type { z } from 'zod';
 import { adminRoutes } from '../admin/routes.js';
@@ -20,6 +20,9 @@ const stremioHeaders: MiddlewareHandler = async (c, next) => {
     c.header('Access-Control-Allow-Origin', '*');
   }
 };
+
+// Without the length, Node sends an empty body chunked
+const emptyNotFound = (c: Context) => c.body(null, 404, { 'Content-Length': '0' });
 
 /** Routes under the secret segment. */
 function addonRoutes(config: z.infer<typeof configSchema>) {
@@ -52,12 +55,12 @@ export function createApp({ token, config }: { token: string; config: z.infer<ty
       })
       // Everything registered from here on needs the token as its first path segment
       .use(async (c, next) => {
-        if (!matchesToken(rawSegments(c.req.url)[0] ?? '', token)) return c.body(null, 404);
+        if (!matchesToken(rawSegments(c.req.url)[0] ?? '', token)) return emptyNotFound(c);
         await next();
       })
       .route('/:token', addonRoutes(config))
       .route('/:token', adminRoutes(config))
-      .notFound((c) => c.body(null, 404))
+      .notFound(emptyNotFound)
       .onError((error, c) => {
         console.error(`Request failed: ${errorMessage(error)}`);
         c.header('Cache-Control', 'no-store');

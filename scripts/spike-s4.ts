@@ -640,23 +640,38 @@ function writeSheet() {
   const key = existsSync(keyFile) ? readJson(z.record(z.enum(letters), z.string()), keyFile) : shuffled();
   write(keyFile, JSON.stringify(key, null, 2));
 
-  const label = (title: Entry) => `${title.name} (${title.year ?? '?'}) · ${title.type === 'movie' ? 'film' : 'series'}`;
-  const sections = readFavourites().filter((favourite) => favourite.onSheet).map((favourite) => {
-    const title = inPool(pool, favourite);
-    const at = pool.indexOf(title);
-    const lists = letters.map((letter) => {
-      const own = vectors[models.findIndex((model) => model.id === key[letter])]!;
-      const nearest = pool
-        .map((other, i) => ({ other, score: i === at ? -Infinity : dot(own[at]!, own[i]!) }))
-        .sort((a, b) => b.score - a.score)
-        .slice(0, NEIGHBOURS);
-      return `### ${letter}\n\n${nearest.map(({ other }, i) => `${i + 1}. ${label(other)}`).join('\n')}`;
+  const label = (title: Entry) =>
+    `${title.name.replaceAll('|', '/')} (${title.year ?? '?'}) ${title.type === 'movie' ? 'film' : 'series'}`;
+  const sections = readFavourites()
+    .filter((favourite) => favourite.onSheet)
+    .map((favourite, n) => {
+      const title = inPool(pool, favourite);
+      const at = pool.indexOf(title);
+      const lists = letters.map((letter) => {
+        const own = vectors[models.findIndex((model) => model.id === key[letter])]!;
+        return pool
+          .map((other, i) => ({ other, score: i === at ? -Infinity : dot(own[at]!, own[i]!) }))
+          .sort((a, b) => b.score - a.score)
+          .slice(0, NEIGHBOURS);
+      });
+      const rows = Array.from(
+        { length: NEIGHBOURS },
+        (_, i) => `| ${i + 1} | ${lists.map((list) => label(list[i]!.other)).join(' | ')} |`,
+      );
+      return [`## ${n + 1}. ${label(title)}`, '', '| # | A | B | C |', '|---|---|---|---|', ...rows].join('\n');
     });
-    return `## ${label(title)}\n\n${lists.join('\n\n')}`;
-  });
   const sheet = join(outDir, 'neighbour-sheet.md');
-  const intro = 'A, B and C are the same three models in every section. Rank them, best first.';
-  write(sheet, `# Nearest neighbours, blind\n\n${intro}\n\nRanking:\n\n${sections.join('\n\n')}\n`);
+  const intro = [
+    '# Which list suits you best?',
+    '',
+    'For each favourite, three lists of the titles judged closest to it. A, B and C are the same three',
+    'throughout. Read what you like, then rank them overall, best first, for example `B > A > C`.',
+    '',
+    'Overall ranking:',
+    '',
+    'Anything you noticed (optional):',
+  ].join('\n');
+  write(sheet, `${intro}\n\n${sections.join('\n\n')}\n`);
   console.log(`wrote ${sections.length} favourites to ${sheet}`);
 }
 

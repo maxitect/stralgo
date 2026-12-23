@@ -1,8 +1,16 @@
 import { raw } from 'hono/html';
 import { z } from 'zod';
-import type { peopleEntries } from './people-entries.js';
+import { type peopleEntries, RESULTS } from './people-entries.js';
 
 type Page = Awaited<ReturnType<typeof peopleEntries>>;
+
+/** What is searched for, from the address or the form. */
+export const searchSchema = z
+  .string()
+  .trim()
+  .max(100)
+  .refine((query) => !query.includes('\0'))
+  .default('');
 
 /** A form of the People page. `q` is the search to return to. */
 export const personSchema = z.object({
@@ -12,7 +20,7 @@ export const personSchema = z.object({
     .transform(Number),
   viewer: z.string(),
   action: z.enum(['add', 'remove']),
-  q: z.string().default(''),
+  q: searchSchema,
 });
 
 const style = `
@@ -77,15 +85,17 @@ export function PeoplePage({ query, viewers, found, favourites, learned }: Page)
       <style>{raw(style)}</style>
       <h1>People</h1>
       <form method="get" action="people" class="search">
-        <input type="search" name="q" value={query} aria-label="Name of an actor, director or creator" />
+        <input type="search" name="q" value={query} maxlength={100} aria-label="Name of an actor, director or creator" />
         <button>Search</button>
       </form>
       {query && !found.length && (
         <p>
-          No one by that name. Only the people of titles in the catalogue are listed: add one of their films or series to
-          the Stremio library and search again after the next daily run.
+          No one by that name. Only the people of titles in the catalogue are listed: add a film or series where they are
+          among the main cast, or that they directed or created, to the Stremio library and search again after the next
+          daily run.
         </p>
       )}
+      {found.length === RESULTS && <p>Only the first {RESULTS} are shown. A longer name narrows the list.</p>}
       <ul>
         {found.map((person) => (
           <li id={`p${person.personId}`}>

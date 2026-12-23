@@ -35,15 +35,19 @@ export async function readNames(personIds: number[]): Promise<Map<number, string
   return new Map(found.map(({ id, name }) => [id, name]));
 }
 
-/** The people whose name holds `query`, those in most titles first. */
+// Accents written apart from their letters, and runs of space as one
+const folded = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+const foldedName = sql`regexp_replace(regexp_replace(normalize(${people.name}, NFD), '[\\u0300-\\u036f]', '', 'g'), '\\s+', ' ', 'g')`;
+
+/** The people whose name holds `query`, accents and spacing aside, those in most titles first. */
 export async function searchPeople(query: string, limit: number) {
   // The person's own `%`, `_` and `\` are letters to look for, not wildcards
-  const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
+  const pattern = `%${folded(query).replace(/[\\%_]/g, '\\$&')}%`;
   return getDb()
     .select({ personId: people.id, name: people.name, titles: countDistinct(titlePeople.titleId) })
     .from(people)
     .innerJoin(titlePeople, eq(titlePeople.personId, people.id))
-    .where(ilike(people.name, pattern))
+    .where(ilike(foldedName, pattern))
     .groupBy(people.id)
     .orderBy(desc(countDistinct(titlePeople.titleId)), asc(people.name), asc(people.id))
     .limit(limit);

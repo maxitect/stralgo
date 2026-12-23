@@ -10,7 +10,7 @@ import { dossierRoutes } from './dossier.js';
 import { labelEntries } from './label-entries.js';
 import { LabelPage, labelSchema } from './label.js';
 import { peopleEntries } from './people-entries.js';
-import { PeoplePage, personSchema } from './people.js';
+import { PeoplePage, personSchema, searchSchema } from './people.js';
 import { Layout } from './layout.js';
 import { lists, rateAnswers, rateQuestions } from './rate-questions.js';
 import { answerSchema, RatePage } from './rate.js';
@@ -96,8 +96,9 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
       return c.json({ answered: await countOpinions(viewer.id) });
     })
     .get('/admin/people', async (c) => {
-      const query = c.req.query('q')?.trim() ?? '';
-      return c.render(<PeoplePage {...await peopleEntries(query, new Date())} />);
+      const query = searchSchema.safeParse(c.req.query('q'));
+      if (!query.success) return c.body(null, 400);
+      return c.render(<PeoplePage {...await peopleEntries(query.data, new Date())} />);
     })
     .post('/admin/people', async (c) => {
       const parsed = personSchema.safeParse(await c.req.parseBody());

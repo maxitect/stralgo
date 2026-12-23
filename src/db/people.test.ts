@@ -30,6 +30,15 @@ describe('favourite_people', () => {
     await expect(addFavourite({ viewerId: viewerId + 1, personId: 1 })).rejects.toThrow();
   });
 
+  it('finds a name typed without its accents or with extra spaces', async () => {
+    await seed();
+    await db.insert(people).values({ id: 2, name: 'Zoë  Inventée' });
+    await db.insert(titlePeople).values({ titleId: 'tt9900001', personId: 2, role: 'cast', billingOrder: 0 });
+    for (const query of ['zoe inventee', 'Zoë   Inventée', ' INVENTEE ']) {
+      expect(await searchPeople(query, 5)).toMatchObject([{ personId: 2 }]);
+    }
+  });
+
   it('reads % and _ in a search as letters', async () => {
     await seed();
     expect(await searchPeople('0% inv', 5)).toMatchObject([{ personId: 1, titles: 1 }]);

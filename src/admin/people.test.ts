@@ -130,6 +130,14 @@ describe('the People page', () => {
     expect(html).not.toContain('<b>%');
   });
 
+  it('refuses a search with a NUL or over 100 characters', async () => {
+    for (const query of ['%00', 'a'.repeat(101)]) {
+      expect((await get([alex], `?q=${query}`)).status).toBe(400);
+      expect((await post([alex], { ...add, q: decodeURIComponent(query) })).status).toBe(400);
+    }
+    expect(await stored()).toEqual([]);
+  });
+
   it('takes a viewer who is no longer configured as unknown', async () => {
     expect((await post([alex], { ...add, viewer: 'sam' })).status).toBe(400);
     expect(await db.select().from(viewers)).toHaveLength(2);

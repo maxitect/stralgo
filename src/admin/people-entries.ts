@@ -2,7 +2,7 @@ import { activeViewers } from '../db/labels.js';
 import { readFavourites, readKnownTitles, readNames, readTitleNames, searchPeople } from '../db/people.js';
 import { loadLearnedPeople } from '../jobs/learned-people.js';
 
-const RESULTS = 20;
+export const RESULTS = 20;
 const STRONGEST = 15;
 const KNOWN_TITLES = 2;
 const EVIDENCE_TITLES = 4;

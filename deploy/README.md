@@ -243,6 +243,43 @@ docker compose -f deploy/compose.yaml restart scheduler
 
 No cron job or timer is needed on the machine.
 
+## Enabling the curator
+
+The curator is optional. Once a week an agent with web search reads a brief about your household and proposes titles. The brief holds watch history, so it leaves your machine for whichever provider runs the agent. The chain is `curator-brief`, the agent, `curator-ingest`, then `rebuild` if the ingest succeeded. An agent that fails, runs out of time or returns nothing changes nothing: last week's picks stay.
+
+Set `curator.enabled` to `true` in `config.json`, then pick a runtime with `curator.runtime`. The brief needs a taste dossier for each viewer: draft them once with `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft`, and correct them on the Dossiers page.
+
+### Claude API (`"runtime": "api"`, the default)
+
+The scheduler runs it on Sunday at 06:30. It needs:
+
+- A Claude API key with credit, from platform.claude.com, as `ANTHROPIC_API_KEY` in `deploy/.env`. Web search must be enabled for the organisation.
+- An organisation that meets the model's 30-day data retention. An organisation on zero data retention cannot use it unless Anthropic has authorised it.
+
+A run is billed to that key. To limit what it can cost, one run is capped in searches, output tokens, continuations and time (`curator_*` in `src/engine/params.ts`). Apply the change, and run it once by hand if you do not want to wait for Sunday:
+
+```sh
+docker compose -f deploy/compose.yaml up -d
+docker compose -f deploy/compose.yaml run --rm scheduler job curator
+```
+
+The scheduler runs the curator at most once for each Sunday, whatever became of the run: a failed or interrupted run is not repeated at the next start, so that it is not paid for twice. Turning the curator on part way through a week runs it at the next start of the scheduler. Without a key the `curator` job fails and the other jobs carry on. After a failure, run it by hand. The log gives the API's status and error type, never its message, which can quote the brief: the Claude Console shows the rest.
+
+### Headless Claude Code on the host (`"runtime": "host"`)
+
+The scheduler leaves the curator out, and the host starts the chain with [`curator/host/weekly.sh`](../curator/host/weekly.sh), an example to adapt. It calls [`curator/host/run.sh`](../curator/host/run.sh), which runs Claude Code with web search as its only tool.
+
+1. Set `"runtime": "host"` under `curator` in `config.json`, and restart the scheduler: `docker compose -f deploy/compose.yaml restart scheduler`.
+2. Create an unprivileged user for the agent, named `curator` or set as `AGENT_USER`: no sudo, not in the Docker group, no access to the database, no Stremio key, and no read access to `deploy/.env`.
+3. As that user, install Claude Code and Node.js 24 or later, and sign in with its own Claude account (`claude setup-token`). Give it read access to `curator/` and `src/sources/agent-output.ts`, or to copies of them named by `RUN_SH`, `CURATOR_PROMPT` and `CURATOR_EXTRACT`.
+4. From a user that may run Docker and may run `run.sh` as the agent's user with `sudo`, start `curator/host/weekly.sh` from the host's own timer, weekly. It needs `flock`, and the running stack. Where Docker needs root, set `DOCKER='sudo docker'`.
+
+The two scripts take the commands and paths they call as variables, named at the top of each.
+
+### Another agent
+
+The contract is the two jobs: `curator-brief` prints the brief, and `curator-ingest` reads the agent's JSON. Put any agent between them that takes the brief on standard input, follows [`curator/prompt.md`](../curator/prompt.md) and prints only the JSON object on standard output. Set `"runtime": "host"`, start from the two example scripts, and replace the command in `run.sh`. Give your agent web search and nothing else: web pages can carry instructions, and the brief is private. Run `rebuild` only when `curator-ingest` exits 0.
+
 ## Updating
 
 ```sh

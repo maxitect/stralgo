@@ -133,6 +133,14 @@ describe('sync', () => {
     expect(item?.stremioType).toBe('movie');
   });
 
+  it('does not overwrite the type of a title that has a TMDB id but is not enriched yet', async () => {
+    await db.insert(titles).values({ imdbId: 'tt9900001', tmdbId: 1, name: 'TMDB name', type: 'series' });
+    await run(today);
+
+    const [row] = await db.select().from(titles).where(eq(titles.imdbId, 'tt9900001'));
+    expect(row).toMatchObject({ name: 'TMDB name', type: 'series', tmdbId: 1, enrichedAt: null });
+  });
+
   it('skips an IMDb item that is neither a film nor a series, logging its type alone', async () => {
     await run(today);
     const before = await contents();

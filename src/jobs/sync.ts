@@ -36,7 +36,7 @@ export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
       if (!diffLibraryItem(previous, row)) continue;
 
       const title = { imdbId: row.titleId, name: row.name, type: titleTypeSchema.parse(row.stremioType) };
-      // SPEC §4.1: enrichment owns an enriched title
+      // SPEC §4.1: TMDB's name and type win once the title has a TMDB id
       await tx
         .insert(titles)
         .values(title)
@@ -45,6 +45,7 @@ export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
           set: { name: title.name, type: title.type },
           setWhere: and(
             isNull(titles.enrichedAt),
+            isNull(titles.tmdbId),
             sql`(${titles.name}, ${titles.type}) is distinct from (excluded.name, excluded.type)`,
           ),
         });

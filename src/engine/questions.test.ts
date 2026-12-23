@@ -37,6 +37,17 @@ describe('pickQuestions', () => {
     expect(ask({ viewerId: sam, answers: answers(alex, block, 'disliked') })).toEqual(block);
   });
 
+  it('keeps most of the opening when the most voted title leaves the pool', () => {
+    // Scattered vectors, so that the regions hang on where the first centre is
+    const scattered = pool.map((title, n) => ({
+      ...title,
+      vector: Array.from({ length: 16 }, (_, k) => Math.sin((n + 1) * (k + 1) * 12.9898) * 43758.5453 % 1),
+    }));
+    const before = ask({ pool: scattered });
+    const after = ask({ pool: scattered.slice(1) });
+    expect(after.filter((titleId) => before.includes(titleId)).length).toBeGreaterThanOrEqual(34);
+  });
+
   it('never repeats a title that was answered, skipped or held', () => {
     const first = ask({ count: 50 });
     const next = ask({ count: 200, answers: answers(alex, first.slice(0, 20), 'skip'), held: first.slice(20) });

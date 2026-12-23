@@ -43,16 +43,24 @@ function dot(a: Float64Array, b: Float64Array) {
   return sum;
 }
 
+/** The vector closest to them all: one title joining or leaving the pool hardly moves it. */
+function middle(vectors: readonly Float64Array[]) {
+  const sum = new Float64Array(vectors[0]?.length ?? 0);
+  for (const vector of vectors) for (let i = 0; i < sum.length; i++) sum[i]! += vector[i]!;
+  return vectors.reduce((best, vector, i) => (dot(vector, sum) > dot(vectors[best]!, sum) ? i : best), 0);
+}
+
 /**
  * The pool cut into `question_spread_count` regions, around centres each as far as possible from the ones before
- * it, the most voted title first. It reads every vector many times, so a caller keeps it for as long as the pool.
+ * it, starting from the middle of the pool. It reads every vector many times, so a caller keeps it for as long as the pool.
  */
 export function questionRegions(pool: readonly PoolTitle[]) {
   const vectors = pool.map(({ vector }) => unit(vector));
   const centres: Float64Array[] = [];
   const region = pool.map(() => 0);
   const similarity = pool.map(() => -Infinity);
-  let next = 0;
+  // Not the most voted title: it can enter the library between two viewers' first answers
+  let next = middle(vectors);
   while (centres.length < Math.min(params.question_spread_count, pool.length)) {
     const centre = vectors[next]!;
     vectors.forEach((vector, i) => {

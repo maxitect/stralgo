@@ -84,7 +84,7 @@ export async function embedDocuments(documents: string[], { apiKey }: { apiKey: 
       failure = Object.assign(new Error('Gemini could not be reached', { cause: error }), { retry: true });
     }
     if (!failure.retry || attempt === ATTEMPTS) throw failure;
-    const seconds = Number(response?.headers.get('retry-after')) || Math.min(MAX_DELAY_SECONDS, 5 * 2 ** attempt);
+    const seconds = Math.min(MAX_DELAY_SECONDS, Number(response?.headers.get('retry-after')) || 5 * 2 ** attempt);
     await sleep(1000 * seconds);
   }
 }

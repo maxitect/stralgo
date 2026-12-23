@@ -65,6 +65,12 @@ describe('embedDocuments', () => {
     expect(vi.mocked(sleep).mock.calls).toEqual([[2000], [20_000]]);
   });
 
+  it('waits no longer than a minute, whatever the server asks for', async () => {
+    stubFetch(answer(refusal('RESOURCE_EXHAUSTED'), 429, { 'retry-after': '86400' }), answer(fixture('batch')));
+    await embedDocuments(['first', 'second'], request);
+    expect(vi.mocked(sleep).mock.calls).toEqual([[60_000]]);
+  });
+
   it('asks again when the connection drops', async () => {
     const fetch = stubFetch();
     fetch.mockRejectedValueOnce(new TypeError('fetch failed')).mockResolvedValueOnce(answer(fixture('batch')));

@@ -161,13 +161,24 @@ The catalogue grows from six sources. Each title records every source that produ
 | Source | What it adds | Cadence |
 |---|---|---|
 | `library` | Every title in the Stremio library | Daily |
-| `tmdb_related` | TMDB recommendations and similar titles for each positively engaged title | Daily, new titles only |
+| `tmdb_related` | TMDB recommendations and similar titles for each positively engaged title | Daily, newly engaged titles only |
 | `tmdb_discover` | Popular, top-rated and recently released films and series, for the configured region | Weekly |
 | `tmdb_trending` | The weekly trending lists | Weekly |
 | `people` | Other work by the directors and creators of the best-engaged titles | Weekly |
 | `curator` | Curator picks | Weekly |
 
-`title_related` holds every seed that led to a title; `title_sources` names the first. A title added from a TMDB list stores its name and popularity until `enrich` fills in the rest, and an entry with no IMDb id is skipped. A seed is marked expanded once its list is stored, and is not fetched again.
+A new title is stored with its IMDb id and the full details of section 4.1 in one write, so it is never half there. An entry with no IMDb id is skipped and counted. A title already held gains a `title_sources` row for the source and is not fetched again. A failed request does not stop the other titles, but the job ends as failed, and a later run stores what is missing.
+
+What `expand` reads, and how deep:
+
+- `tmdb_related`: for each watched title (below), the first page (20) of its recommendations and of its similar titles. A seed is marked expanded once all of them are stored, and is not fetched again. A seed expanded before the job read similar titles is fetched once more.
+- `tmdb_discover`: films and series, popular (`POPULAR_PAGES = 500`), top-rated by average vote with at least `TOP_RATED_MIN_VOTES = 200` votes (`TOP_RATED_PAGES = 500`), and released in the last `RECENT_DAYS = 365` days, most popular first (`RECENT_PAGES = 100`). A page holds 20 titles, TMDB serves at most 500 pages of a list, and a shorter list is read to its end. The request carries the configured `region` and `language`; TMDB filters films' release dates by the region and ignores it for series.
+- `tmdb_trending`: the week's trending films and series (`TRENDING_PAGES = 5`).
+- `people`: the films and series that the directors and creators of the `BEST_ENGAGED_TITLES = 50` best-engaged titles directed or created. Best-engaged means watched, most times watched first, then longest watched in all.
+
+Requests start at least `REQUEST_INTERVAL_MS = 25` apart, shared with `enrich`.
+
+`title_related` holds every seed whose recommendations list a title. Similar titles, matched by TMDB on genre and keyword only, and the other sources are not linked, so they do not move the ranking below. `title_sources` names the first seed, for `people` the best-engaged title that names the person.
 
 Until the engine of section 6 replaces it (M1), `rebuild` runs a naive ranking, kept as a backtest baseline. A candidate is ranked by the number of watched titles that led to it, then by TMDB popularity, with library titles excluded. It writes the film row and the series row of the first pair of section 2.3 that applies, each with up to `row_size` titles of its type and its own ranks, both taken from one ranking. A type with no candidate leaves its row empty. Watched means flagged watched, or a series whose last episode is past season `rough_watched_season = 1`, episode `rough_watched_episode = 3`.
 
@@ -549,7 +560,7 @@ Engagement, profiles and scores are computed, never stored, apart from the score
 | `sync` | Stremio library to `library_items` and `library_snapshots` | Daily 05:30 |
 | `enrich` | TMDB details for titles missing them; episode data for library series | After `sync` |
 | `ratings` | IMDb dataset download and upsert | Daily 05:45 |
-| `expand` | Catalogue growth from section 4.2 | `tmdb_related` daily, the rest Sunday 06:00 |
+| `expand` | Catalogue growth from section 4.2 | `tmdb_related` daily after `enrich`, the rest Sunday 06:00 |
 | `embed` | Vectors for new or changed titles | After `enrich` and `expand` |
 | `attribute` | Audience for new library titles | After `embed` |
 | `rebuild` | A new recommendation run | Daily 06:15, and after a curator ingest |
@@ -558,7 +569,7 @@ Engagement, profiles and scores are computed, never stored, apart from the score
 
 Each job writes a `job_runs` row with its start, end, outcome and counts. `enrich` also counts the episodes added and updated. A job that fails leaves the previous data in place.
 
-`expand` takes the sources to run as arguments. `curator` is a chain of two jobs, `curator-brief` and `curator-ingest`, around the agent run. Two unscheduled jobs also exist: `migrate`, run on each deploy, and `dossier-draft`, run once. The `schedule` mode runs this table inside a container, so an instance needs no host cron or timers. A job that fails stops the jobs chained after it. Jobs that run after one another form a chain, and one chain runs at a time. On start-up the scheduler runs any chain whose last scheduled time was missed: one in which not every job has succeeded since then and none has failed, so a chain cut off by a restart runs again and a failed one waits for its next time. The times above are defaults; configuration can override them. `migrate` also runs when `serve` starts, and writes no `job_runs` row, because the table may not exist yet. The ticket that adds a scheduled job adds it to the schedule.
+`expand` takes the sources to run as arguments, and `tmdb_related` when given none. Its `job_runs` name includes the sources, such as `expand tmdb_related`, so the daily and the weekly run are counted apart; the counts per source are in its log. `curator` is a chain of two jobs, `curator-brief` and `curator-ingest`, around the agent run. Two unscheduled jobs also exist: `migrate`, run on each deploy, and `dossier-draft`, run once. The `schedule` mode runs this table inside a container, so an instance needs no host cron or timers. A job that fails stops the jobs chained after it. Jobs that run after one another form a chain, and one chain runs at a time. On start-up the scheduler runs any chain whose last scheduled time was missed: one in which not every job has succeeded since then and none has failed, so a chain cut off by a restart runs again and a failed one waits for its next time. The times above are defaults; configuration can override them. `migrate` also runs when `serve` starts, and writes no `job_runs` row, because the table may not exist yet. The ticket that adds a scheduled job adds it to the schedule.
 
 ### 10.5 Secrets and private data
 
@@ -624,7 +635,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | `schedule` | empty |
 
 - `curator.runtime` is `api` (the scheduler runs the curator through the Claude API) or `host` (an agent on the host runs it, and the host starts the chain). It has no effect while `curator.enabled` is false.
-- The optional `schedule` object overrides the job times of section 10.4. Its keys are the jobs that start a chain (`sync`, `rebuild`), and each value is a daily time as `HH:MM` in `timezone`. A key that starts no chain stops the scheduler with a message naming it.
+- The optional `schedule` object overrides the job times of section 10.4. Its keys are the names of the jobs that start a chain (`sync`, `rebuild`, `expand`), and each value is a time of day as `HH:MM` in `timezone`; the `expand` chain stays on Sunday. A key that starts no chain stops the scheduler with a message naming it.
 - The file's path comes from the `CONFIG_PATH` environment variable, defaulting to `./config.json`.
 - Configuration holds nothing secret and nothing about taste. Secrets are in the environment; taste is in the database.
 - Scoring parameters are not configuration. They live in `src/engine/params.ts`, are tuned against the backtest, and ship as code.

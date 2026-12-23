@@ -1,0 +1,171 @@
+import type { libraryItems, librarySnapshots, seriesEpisodes } from '../db/schema/index.js';
+import { params } from './params.js';
+import { decodeWatched, isAnchorMissing } from './watched.js';
+
+type Item = Pick<
+  typeof libraryItems.$inferSelect,
+  | 'titleId'
+  | 'stremioType'
+  | 'removed'
+  | 'ctime'
+  | 'mtime'
+  | 'lastWatched'
+  | 'timeWatched'
+  | 'timeOffset'
+  | 'duration'
+  | 'overallTimeWatched'
+  | 'timesWatched'
+  | 'flaggedWatched'
+  | 'videoId'
+  | 'watched'
+>;
+type Snapshot = Pick<typeof librarySnapshots.$inferSelect, keyof Item>;
+type Episode = typeof seriesEpisodes.$inferSelect;
+
+const DAY_MS = 86_400_000;
+const daysBetween = (from: Date, to: Date) => (to.getTime() - from.getTime()) / DAY_MS;
+const lastPlayed = (item: Item) => item.lastWatched ?? item.mtime;
+
+// `lastWatched` is set on items never played (SPEC §1.3), so only the counters show a play
+const hasPlayed = (item: Item) =>
+  [item.timeWatched, item.timeOffset, item.overallTimeWatched, item.timesWatched, item.flaggedWatched].some(
+    (count) => count > 0,
+  );
+
+// SPEC §5.1
+const unplayed = (item: Item) =>
+  item.removed
+    ? { value: params.film_in_progress_engagement, kind: 'in_progress' as const }
+    : { value: params.watchlist_engagement, kind: 'watchlist' as const };
+
+function film(item: Item, today: Date) {
+  const ratio = item.duration > 0 ? item.timeOffset / item.duration : 0;
+  const completion = Math.max(ratio, item.flaggedWatched);
+  if (item.flaggedWatched > 0 || completion >= params.film_watched_ratio) {
+    return item.timesWatched >= params.film_rewatch_times
+      ? { value: params.film_rewatched_engagement, kind: 'rewatched' as const }
+      : { value: params.film_watched_engagement, kind: 'watched' as const };
+  }
+  if (!hasPlayed(item)) return unplayed(item);
+  if (daysBetween(lastPlayed(item), today) <= params.film_stale_days) {
+    return { value: params.film_in_progress_engagement, kind: 'in_progress' as const };
+  }
+  if (completion >= params.film_abandoned_ratio || completion === 0) {
+    return { value: params.film_unfinished_engagement, kind: 'unfinished' as const };
+  }
+  return completion >= params.film_sampled_ratio
+    ? { value: params.film_abandoned_engagement, kind: 'abandoned' as const }
+    : { value: params.film_sampled_engagement, kind: 'sampled' as const };
+}
+
+// A series video id is `tt…:season:episode`
+function playedUpTo(item: Item) {
+  const [, season = 0, episode = 0] = item.videoId?.split(':').map(Number) ?? [];
+  return season > 0 ? { season, episode } : undefined;
+}
+
+/**
+ * The regular episodes marked as watched. An unreadable bitfield counts as none. The bitfield indexes
+ * Cinemeta's list, so when TMDB's lacks its anchor, every aired episode up to the last played one counts.
+ */
+function watchedEpisodes(item: Item, episodes: readonly Episode[], aired: readonly Episode[]) {
+  if (!item.watched) return [];
+  const toVideo = ({ seasonNumber, episodeNumber, airDate }: Episode) => ({
+    id: `${item.titleId}:${seasonNumber}:${episodeNumber}`,
+    season: seasonNumber,
+    episode: episodeNumber,
+    released: airDate,
+  });
+  const videos = episodes.map(toVideo);
+  if (isAnchorMissing(item.watched, videos)) {
+    const last = playedUpTo(item);
+    if (!last) return [];
+    return aired
+      .map(toVideo)
+      .filter((v) => v.season < last.season || (v.season === last.season && v.episode <= last.episode));
+  }
+  try {
+    return decodeWatched(item.watched, videos).filter((video) => video.season > 0);
+  } catch {
+    return [];
+  }
+}
+
+/** What the episodes say about a series on a date. Specials (season 0) do not count. */
+function progress(item: Item, episodes: readonly Episode[], date: Date) {
+  const day = date.toISOString().slice(0, 10);
+  const regular = episodes.filter((episode) => episode.seasonNumber > 0);
+  const aired = regular.filter((episode) => episode.airDate !== null && episode.airDate <= day);
+  const marked = watchedEpisodes(item, episodes, aired);
+  const markedIds = new Set(marked.map((video) => `${video.season}:${video.episode}`));
+  const watched = aired.filter((episode) => markedIds.has(`${episode.seasonNumber}:${episode.episodeNumber}`)).length;
+
+  const last = playedUpTo(item) ?? marked.at(-1);
+  const finale = regular.reduce((max, e) => (e.seasonNumber === last?.season ? Math.max(max, e.episodeNumber) : max), 0);
+
+  const caughtUp = aired.length > 0 && watched === aired.length;
+  return {
+    last,
+    aired: aired.length,
+    watched,
+    finished: caughtUp || (finale > 0 && last?.episode === finale),
+    seasons: Math.max(last?.season ?? 0, ...marked.map((video) => video.season)),
+    played: hasPlayed(item) || marked.length > 0,
+  };
+}
+
+function driftedValue(depth: number) {
+  const { drifted_min_depth: low, drifted_max_depth: high } = params;
+  const { drifted_min_engagement: min, drifted_max_engagement: max } = params;
+  const clamped = Math.min(high, Math.max(low, depth));
+  return min + ((clamped - low) / (high - low)) * (max - min);
+}
+
+/** A state still finished when the series was played again, more than a year later. */
+function replayed(item: Item, snapshots: readonly Snapshot[], episodes: readonly Episode[]) {
+  const { lastWatched } = item;
+  if (!lastWatched) return false;
+  return snapshots.some((snapshot) => {
+    if (!snapshot.lastWatched) return false;
+    if (daysBetween(snapshot.lastWatched, lastWatched) <= params.series_rewatch_gap_days) return false;
+    const { played, finished } = progress(snapshot, episodes, lastWatched);
+    return played && finished;
+  });
+}
+
+function series(item: Item, snapshots: readonly Snapshot[], episodes: readonly Episode[], today: Date) {
+  const { last, aired, watched, finished, seasons, played } = progress(item, episodes, today);
+  if (!played) return unplayed(item);
+  if (replayed(item, snapshots, episodes)) {
+    return { value: params.series_rewatched_engagement, kind: 'rewatched' as const };
+  }
+  if (finished) {
+    return seasons >= params.committed_seasons
+      ? { value: params.committed_engagement, kind: 'committed' as const }
+      : { value: params.completed_engagement, kind: 'completed' as const };
+  }
+  const stale = daysBetween(lastPlayed(item), today) > params.series_stale_days && watched < aired;
+  if (!stale) return { value: params.series_in_progress_engagement, kind: 'in_progress' as const };
+  const { dropped_early_season: season, dropped_early_episode: episode } = params;
+  const early = last !== undefined && (last.season < season || (last.season === season && last.episode <= episode));
+  return early && aired >= params.dropped_early_min_aired
+    ? { value: params.dropped_early_engagement, kind: 'dropped_early' as const }
+    : { value: driftedValue(watched / aired), kind: 'drifted' as const };
+}
+
+/** How much a library item says "more like this", in [-1, 1] (SPEC §5.1). Episodes are those of the item's series. */
+export function engagement(item: Item, snapshots: readonly Snapshot[], episodes: readonly Episode[], today: Date) {
+  return item.stremioType === 'series' ? series(item, snapshots, episodes, today) : film(item, today);
+}
+
+/** The age SPEC §5.2 decays by: since the last play, or since a watchlist title was added. */
+export function engagementAgeDays(item: Item, kind: ReturnType<typeof engagement>['kind'], today: Date): number {
+  const since = kind === 'watchlist' ? (item.ctime ?? item.mtime) : lastPlayed(item);
+  return Math.max(0, daysBetween(since, today));
+}
+
+// SPEC §5.2
+export function recencyWeight(value: number, ageDays: number): number {
+  const delay = value < 0 ? params.negative_decay_delay_days : 0;
+  return 0.5 ** (Math.max(0, ageDays - delay) / params.positive_half_life_days);
+}

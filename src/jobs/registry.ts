@@ -4,6 +4,7 @@ import { backup } from './backup.js';
 import { embed } from './embed.js';
 import { enrich } from './enrich.js';
 import { expand, parseSources } from './expand.js';
+import { exportLabels, importLabels } from './labels.js';
 import { ratings } from './ratings.js';
 import { rebuild } from './rebuild.js';
 import { sync } from './sync.js';
@@ -20,6 +21,9 @@ const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
 export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   // Not recorded: `job_runs` does not exist before the first migration
   migrate: () => migrateDb(),
+  // Run by hand, not scheduled
+  'labels:export': () => exportLabels(),
+  'labels:import': importLabels,
   // Recorded with its sources, so that the daily and the weekly run are told apart (SPEC §10.4)
   expand: async (args) => {
     const sources = parseSources(args);

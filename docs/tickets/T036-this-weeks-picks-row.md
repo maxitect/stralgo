@@ -67,6 +67,6 @@ Stored picks (T034) reach the home board here: as the _This Week's Picks_ row of
 - [ ] **AC6**: Two consecutive scheduled runs succeeded unattended.
   - _Verify (host):_ `select started_at, status from curator_runs order by started_at desc limit 2` shows two successful runs on consecutive Sundays, each started at the scheduled time; the orchestrator states that neither was started by hand.
 - [ ] **AC7**: `SPEC §9.4` check 4 passes and the picks are wanted.
-  - _Verify (stremio):_ `stremio_browse_catalog` on the picks catalog returns the current run's titles, each with a reason; the evidence gives the number of metas and the number with a description. _Verify (human):_ the user confirms the row and a reason on the TV, and rates at least half of one run's picks "would watch"; the report quotes the three counts.
+  - _Verify (api):_ `curl -s https://<host>/<token>/catalog/<type>/<id>.json` for the picks catalog returns the current run's titles, each with a reason; the evidence gives the number of metas and the number with a description. _Verify (human):_ the user confirms the row and a reason on the TV, and rates at least half of one run's picks "would watch"; the report quotes the three counts.
 - [ ] **AC8**: Gates and the PLAN §5.3 definition of done pass.
   - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

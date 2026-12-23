@@ -24,7 +24,7 @@ Parameters written as `name = value` are starting values. They live in one file 
 - Most of the watch history sits in soft-deleted items (`removed: true`); in the account studied, 60% of items. A sync that skips removed items loses most of the signal.
 - Active items that were never played form a watchlist.
 - Stremio stores no ratings. Every signal is implicit.
-- A free account has no profiles. When several people share one, nothing records who watched what. Paid (Supporter) accounts reportedly offer profiles, each with its own library and key; Stremio does not document this. stralgo reads one library shared by the household, and does not use Stremio's profiles: they attribute a watch correctly only if everyone switches every time.
+- When several people share one library, nothing records who watched what. Some accounts have profiles, each with its own library and key; Stremio does not document this. stralgo reads one library shared by the household, and does not use Stremio's profiles: they attribute a watch correctly only if everyone switches every time.
 
 ### 1.3 The library item
 
@@ -99,7 +99,7 @@ In home-board order:
 3. **For {viewer}.** One row per configured viewer, in configuration order.
 4. **Because You Watched.** Neighbours of one recently finished, well-liked title, X, which rotates daily. The row's name is fixed, because clients cache the manifest; X appears in each title's reason.
 
-Whether each row is one mixed catalog or a film catalog plus a series catalog is decided by spike S2 and recorded in section 11.
+Each row is one mixed catalog holding films and series together; there are no per-type catalogs (section 11, D9).
 
 A title appears in at most one row per day. Rows are filled in the order above.
 
@@ -413,7 +413,7 @@ GET /health                      no token; returns status and last job times onl
 ### 8.2 Manifest and metas
 
 - `id` and `name` come from configuration, defaulting to `community.stralgo` and "Stralgo". `resources`: `["catalog"]`. `idPrefixes` is not set; the addon serves no meta or stream resource.
-- Each meta preview is `{ id: tt…, type, name, poster, description, releaseInfo, imdbRating }`. `poster` is the Metahub poster URL for the IMDb id. `description` is the reason from 6.9.
+- Each meta preview is `{ id: tt…, type, name, poster, description, releaseInfo, imdbRating }`. `poster` is the Metahub poster URL for the IMDb id. `description` is the reason from 6.9. Not every client shows it: the TV app shows it in place of the title's usual description while the title is highlighted, and the web client never shows it.
 
 ### 8.3 Admin pages
 
@@ -619,11 +619,11 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | D3 | TMDB for metadata and candidates; IMDb datasets for ratings | Decided 23 Dec 2026 |
 | D4 | Embeddings in v1, in pgvector | Decided 23 Dec 2026 |
 | D5 | Addon protocol implemented directly in Hono, no SDK | Decided 23 Dec 2026 |
-| D6 | The maintainer's production hostname. Recorded in `.private/infra/`, never here | Open: maintainer to choose (T004) |
+| D6 | The maintainer's production hostname. Recorded in `.private/infra/`, never here | Decided 23 Dec 2026 |
 | D7 | Curator runtime. The default reference runtime is the Claude API with web search, run inside the scheduler. Headless Claude Code on the host under its own unprivileged user stays an option for other households, and the choice can be revisited. Trial S5 (T007), one run each on the same brief with `claude-opus-5-6` and a limit of 15 searches: the API took 63 s and cost $1.10; headless took 54 s on a plan ($0.51 at API prices). Rated blind, the two gave picks of equal quality, so the choice was not made on quality | Decided 23 Dec 2026 |
 | D8 | Embedding model and provider. Default: a hosted API, so an instance needs no GPU and fits the memory sizes in section 10.6 | Open: spike S4 (T006) |
-| D9 | One mixed catalog per row, or one per type | Open: spike S2 (T004) |
-| D10 | Whether our rows can sit above Cinemeta's on the home board | Open: spike S2 (T004) |
+| D9 | One mixed catalog per row, or one per type | Decided 23 Dec 2026: one mixed catalog per row, because films and series share a row and both open correctly on the TV and web clients |
+| D10 | Whether our rows can sit above Cinemeta's on the home board | Decided 23 Dec 2026: yes, because the home board follows addon order and the spike rows moved above Cinemeta's. A client that keeps its own saved row order puts new rows last until a sign-out and sign-in, which rows added later may need again |
 | D11 | Backtest baseline numbers and the engine's first result | Open: T024 |
 | D12 | Open source, configuration-driven, no hosted service. No personal data, names or server details in the repository | Decided 23 Dec 2026 |
 | D13 | Jobs are scheduled inside a container (`schedule` mode), not by host timers | Decided 23 Dec 2026 |

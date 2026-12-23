@@ -52,7 +52,7 @@ The skill's protocol defines `db`, `api`, `unit`, `cli` and `code`. This reposit
 | Method | How to verify | Who | Evidence to capture |
 |---|---|---|---|
 | `backtest` | `pnpm backtest --anonymise` against a local database that holds the real labelled, embedded pool | implementer, reviewer | The report table: engine and all three baselines, per viewer |
-| `stremio` | The Stremio MCP tools against the real account: `stremio_get_addon_manifest`, `stremio_browse_catalog`, `stremio_list_addons`, `stremio_get_library` | orchestrator only | The tool output, trimmed. Never another addon's `transportUrl`; names and positions only |
+| `stremio` | The Stremio MCP tools against the real account: `stremio_get_addon_manifest`, `stremio_list_addons`, `stremio_get_library`. `stremio_browse_catalog` covers Cinemeta only: check this addon's catalogs with `curl` | orchestrator only | The tool output, trimmed. Never another addon's `transportUrl`; names and positions only |
 | `host` | Commands on the production host over SSH | orchestrator only, after user approval | The command and its output, with hostnames, addresses and the token replaced by placeholders |
 | `human` | The user does something and reports what they saw (a row on the TV, a label, a judgement of picks) | orchestrator relays | The user's answer, as counts or a quoted sentence |
 

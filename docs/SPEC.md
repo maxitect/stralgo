@@ -328,7 +328,7 @@ Pure, like section 5. The input is: the candidate titles with vectors and rating
 A candidate is removed before scoring if any of these hold:
 
 - It is in the library with any engagement kind other than `watchlist` (so a removed title that was never played is out too).
-- It was dismissed (section 8.3) for a viewer the row serves, or marked "seen elsewhere".
+- It was dismissed as "not for us" (section 8.3) and the row serves all viewers together (_For Us_, _Because You Watched_, picks for `us`), or anyone has marked it "seen elsewhere". "Not for {viewer}" acts through the answer it records (next rule).
 - A viewer the row serves answered it as an all-time favourite, liked, disliked or not wanted. It stays eligible for rows that do not serve them. An _interested_ answer and a skip remove nothing.
 - It is not yet watchable at home. A film needs a digital, physical or TV release date on or before today in one of the configured release regions (TMDB release types 4, 5 and 6), or a first release more than `film_home_window_days = 120` days ago. The first release is TMDB's `release_date`, the primary date, which does not change with the request's language or region. It is often later than the earliest entry under `release_dates` (premieres), and that earliest entry is not used. The day a film became watchable at home, which freshness (6.3) counts from, is the earlier of its stored home release date and the day the window after its first release ends. The stored date depends on `releaseRegions`: after that setting changes, `pnpm job enrich --recheck-home-release` asks TMDB again about every film released within the last `fresh_zero_days`. A series needs a first-air date on or before today.
 - Its weighted rating (6.3) is below `quality_floor = 6.0`. Curator picks are exempt.
@@ -548,6 +548,8 @@ Server-rendered HTML, usable on a phone, behind the same token.
   - _Not for {viewer}_, one per viewer: records an answer for that viewer, so the title leaves every row that serves them and becomes an anti-exemplar in their profile (5.1). It is _didn't like_ for a played library title whose audience includes the viewer or that nobody has labelled, and _don't want to_ otherwise. It never replaces an answer that already removes the title (6.1).
   - _Not for us_ (two or more viewers): the title leaves _For Us_, _Because You Watched_ and picks made for `us`, and stays eligible for each viewer's own row. No profile changes.
   - _Seen elsewhere_: records a watch outside Stremio for the chosen audience, one `external_watches` row per viewer. The title leaves every row and becomes an exemplar, as a watched library title does.
+  - The page lists today's rows, or the titles a search finds: a name that holds the query, ignoring case, accents, apostrophes and punctuation, the name itself first, then those that start with it or with a word of it, then by IMDb votes. A title that is missing from the pool cannot be added.
+  - Each recent action has an undo, which takes back only what that action wrote. _Not for {viewer}_ puts back the skip or _want to watch_ it replaced, with that answer's date, or leaves none; an answer given since on the Rate page stays, and the action is no longer listed. _Seen elsewhere_ leaves a mark made before it, on the Label page or here, and saving a title on the Label page keeps the marks made here.
 - **Stats**: the live measure (9.3) over the last four weeks and week by week, then conversions for the last 12 weeks by served row. Both are computed from `impressions` and `library_snapshots` as the page loads. A row's figure for a week is the titles it showed that week (by the impression's day) and those of them opened. An opened title is credited once, to the row, and so the week, of its last impression before its first play, so a recent week's figure can still rise. A row's impression of a title is logged once a day (6.6), so among impressions of one day the credit follows the first time each row showed the title.
 - **Dossier**: at `/admin/dossier`, each current taste dossier with a form to correct it, then its versions with source, date and note. A save appends a `manual` version; a text that is unchanged, or already the current one, appends nothing. When another version was saved while the form was open, both are kept, the later is current and the page says so.
 
@@ -651,7 +653,7 @@ Relational tables in third normal form, under the rules of `.claude/rules/databa
 | Titles | `titles`, `title_related`, `genres`, `title_genres`, `keywords`, `title_keywords`, `people`, `title_people`, `title_countries`, `networks`, `title_networks`, `title_sources`, `imdb_ratings`, `series_episodes` |
 | Embeddings | `embedding_models`, `title_embeddings` |
 | Library | `library_snapshots`, and `library_items`, a view of it |
-| Viewers | `viewers`, `title_audiences`, `title_audience_viewers`, `external_watches`, `title_opinions`, `favourite_people` |
+| Viewers | `viewers`, `title_audiences`, `title_audience_viewers`, `external_watches`, `title_opinions`, `favourite_people`, `opinion_dismissals` |
 | Output | `recommendation_runs`, `recommendation_items`, `impressions`, `dismissals` |
 | Curator | `curator_runs`, `curator_picks`, `curator_pick_sources`, `taste_dossiers` |
 | Operations | `job_runs`, `job_run_counts` |
@@ -668,6 +670,8 @@ Beyond foreign keys and checks, triggers guard these rules: `library_snapshots`,
 
 Some columns look like copies and are not:
 
+- `opinion_dismissals` holds what a _Not for {viewer}_ replaced in `title_opinions`, which keeps the latest answer alone. It applies only while that answer has the same time as the record.
+- `external_watches.from_dismiss` says that the Dismiss page added the mark, so its undo leaves every other mark. A mark saved on the Label page is no longer the Dismiss page's.
 - `title_sources.first_seen_at` is when the title entered the catalogue from that source, a fact of its own that no other table holds. For `library` it matches the first snapshot only because `sync` writes both at once.
 - `titles.home_release_date` is an upstream fact, the earliest digital, physical or TV release in the configured regions. The release dates it comes from are not stored, so no other data holds it, and `home_release_checked_at` records when TMDB was asked. A change of `releaseRegions` is followed by a re-check (6.1).
 - `recommendation_items.row_id` is an identifier, the id of the row's catalog. It is built from the audience and the title type, matched whole and never parsed.

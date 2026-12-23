@@ -1,6 +1,7 @@
 import type { imdbRatings, titles } from '../db/schema/index.js';
 import type { engagement } from './engagement.js';
 import { params } from './params.js';
+import type { buildProfile } from './profile.js';
 
 type Title = typeof titles.$inferSelect;
 type Rating = Pick<typeof imdbRatings.$inferSelect, 'averageRating' | 'voteCount'>;
@@ -49,4 +50,93 @@ export function freshness(title: Dated, date: Date): number {
 /** Whether the title is on the watchlist. `library` holds the engagement kind of each library title. */
 export function intent(titleId: string, library: ReadonlyMap<string, ReturnType<typeof engagement>['kind']>): number {
   return library.get(titleId) === 'watchlist' ? 1 : 0;
+}
+
+type Profile = Pick<ReturnType<typeof buildProfile>, 'exemplars' | 'antiExemplars'>;
+/** By title id. The exemplars' and anti-exemplars' vectors are looked up here; one without a vector does not count. */
+type Vectors = ReadonlyMap<string, ArrayLike<number>>;
+
+function unit(vector: ArrayLike<number>): Float32Array {
+  const copy = Float32Array.from(vector);
+  let squares = 0;
+  for (let i = 0; i < copy.length; i++) squares += copy[i]! * copy[i]!;
+  const length = Math.sqrt(squares) || 1;
+  for (let i = 0; i < copy.length; i++) copy[i] = copy[i]! / length;
+  return copy;
+}
+
+// The cosine of two unit vectors
+function dot(a: Float32Array, b: Float32Array): number {
+  let sum = 0;
+  for (let i = 0; i < a.length; i++) sum += a[i]! * b[i]!;
+  return sum;
+}
+
+const embedded = (entries: Profile['exemplars'], vectors: Vectors) =>
+  entries.flatMap(({ titleId, weight }) => {
+    const vector = vectors.get(titleId);
+    return vector ? [{ titleId, weight, vector: unit(vector) }] : [];
+  });
+
+type Embedded = ReturnType<typeof embedded>;
+
+/** The weighted mean similarity of the `count` entries nearest to the candidate, and each one's share of it. */
+function nearest(entries: Embedded, candidate: Float32Array, count: number) {
+  const neighbours = entries
+    .map(({ titleId, weight, vector }) => ({ titleId, weight, similarity: dot(candidate, vector) }))
+    .sort((a, b) => b.similarity - a.similarity)
+    .slice(0, count);
+  const total = neighbours.reduce((sum, neighbour) => sum + neighbour.weight, 0);
+  const shares = neighbours.map(({ titleId, weight, similarity }) => ({
+    titleId,
+    share: total ? (weight * similarity) / total : 0,
+  }));
+  return { mean: shares.reduce((sum, neighbour) => sum + neighbour.share, 0), shares };
+}
+
+function percentile(exemplars: Embedded, antiExemplars: Embedded): number {
+  const similarities = Float64Array.from(
+    exemplars.flatMap((exemplar) => antiExemplars.map((anti) => dot(exemplar.vector, anti.vector))),
+  ).sort();
+  // Nearest rank. With no pair there is nothing to be unusually close to
+  return similarities[Math.ceil(params.dislike_threshold_percentile * similarities.length) - 1] ?? Infinity;
+}
+
+/** The similarity above which an anti-exemplar counts against a candidate (SPEC §6.2). */
+export function dislikeThreshold(profile: Profile, vectors: Vectors): number {
+  return percentile(embedded(profile.exemplars, vectors), embedded(profile.antiExemplars, vectors));
+}
+
+/**
+ * One viewer's taste, as a function of a candidate's vector. It returns the raw `taste` and the nearest exemplars
+ * behind it, largest share first; the shares sum to `like`. `likeNeighbours` is `Infinity` for every exemplar.
+ */
+export function tasteMatcher(profile: Profile, vectors: Vectors, likeNeighbours: number = params.like_neighbours) {
+  const exemplars = embedded(profile.exemplars, vectors);
+  const antiExemplars = embedded(profile.antiExemplars, vectors);
+  const threshold = percentile(exemplars, antiExemplars);
+
+  return (vector: ArrayLike<number>) => {
+    if (!exemplars.length) return { taste: 0, exemplars: [] };
+    const candidate = unit(vector);
+    const like = nearest(exemplars, candidate, likeNeighbours);
+    const dislike = nearest(antiExemplars, candidate, params.dislike_neighbours);
+    // SPEC §6.2
+    const excess = antiExemplars.length ? Math.max(0, dislike.mean - threshold) : 0;
+    return {
+      taste: like.mean - params.anti_weight * excess,
+      exemplars: like.shares.sort((a, b) => b.share - a.share),
+    };
+  };
+}
+
+/** Each title's percentile rank among the raw values, in `[0, 1]`. Equal values get the same rank. */
+export function rescaleTaste(taste: ReadonlyMap<string, number>): Map<string, number> {
+  const ordered = Float64Array.from(taste.values()).sort();
+  const ranks = new Map<number, number>();
+  // The share of the other titles that are strictly lower
+  ordered.forEach((value, index) => {
+    if (!ranks.has(value)) ranks.set(value, ordered.length > 1 ? index / (ordered.length - 1) : 1);
+  });
+  return new Map([...taste].map(([titleId, value]) => [titleId, ranks.get(value)!]));
 }

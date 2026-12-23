@@ -89,8 +89,10 @@ function because(input: RowsInput, placed: ReadonlySet<string>, date: Date): Row
     input.viewers,
     date,
   );
-  if (!anchor) return { rowId, items: [] };
-  const context = { ...input, viewerIds: anchorAudience(anchor, input.viewers) };
+  // Every answer counts here: one given since the date has not yet taken its title out of the rotation
+  const viewerIds = anchor ? anchorAudience(anchor, input.viewers) : [];
+  if (!anchor || !viewerIds.length) return { rowId, items: [] };
+  const context = { ...input, viewerIds };
   const types = new Map<string, Type>();
   const pool = input.candidates.flatMap((candidate) => {
     const vector = input.vectors.get(candidate.imdbId);

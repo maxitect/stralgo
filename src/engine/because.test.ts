@@ -195,6 +195,36 @@ describe('pickAnchor', () => {
     expect(anchorId([rejected])).toBeUndefined();
   });
 
+  it('does not repeat when a rejection arrives between two days', () => {
+    for (let offset = 0; offset < 6; offset++) {
+      const titles = [1, 2, 3, 4].map((n) => title(n, ago(n + 1)));
+      const shown = anchorId(titles, later(offset));
+      // An hour after that day's instant, both reject a title it did not show
+      const updatedAt = new Date(later(offset).getTime() + 3_600_000);
+      for (const rejected of titles.filter(({ titleId }) => titleId !== shown)) {
+        const opinions = [alex, sam].map((one) => ({ ...answered(one, 'disliked'), updatedAt }));
+        const answeredTitles = titles.map((one) => (one === rejected ? { ...one, opinions } : one));
+
+        expect(anchorId(answeredTitles, later(offset))).toBe(shown);
+        expect(anchorId(answeredTitles, later(offset + 1))).not.toBe(shown);
+        expect(anchorId(answeredTitles, later(offset + 1))).not.toBe(rejected.titleId);
+      }
+    }
+  });
+
+  it('takes an answer from the first date at or after it, the date being a day at midnight', () => {
+    const day = new Date('2026-12-01T00:00:00Z');
+    const rejected = (updatedAt: string) =>
+      title(1, {}, {
+        opinions: [alex, sam].map((one) => ({ ...answered(one, 'disliked'), updatedAt: new Date(updatedAt) })),
+      });
+
+    // The evening before, ahead of UTC and behind it
+    expect(anchorId([rejected('2026-11-30T19:00:00Z')], day)).toBeUndefined();
+    expect(anchorId([rejected('2026-12-01T01:00:00Z')], day)).toBe(id(1));
+    expect(anchorId([rejected('2026-12-01T01:00:00Z')], new Date('2026-12-02T00:00:00Z'))).toBeUndefined();
+  });
+
   it('repeats a lone qualifying title', () => {
     expect([0, 1].map((day) => anchorId([title(1)], later(day)))).toEqual([id(1), id(1)]);
   });
@@ -384,6 +414,13 @@ describe('the Because You Watched row', () => {
     const titles = [{ ...anchor, opinions: [answered(sam, 'disliked')] }];
 
     expect(ids(input([alex, sam], { viewers: without, dismissals, titles }))).toContain(id(200));
+  });
+
+  it('is empty when every viewer has rejected the anchor since the date', () => {
+    const updatedAt = later(1);
+    const opinions = [alex, sam].map((one) => ({ ...answered(one, 'disliked'), updatedAt }));
+
+    expect(row(input([alex, sam], { titles: [{ ...anchor, opinions }] })).items).toEqual([]);
   });
 
   it('counts the watchlist cap', () => {

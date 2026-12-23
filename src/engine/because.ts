@@ -48,13 +48,17 @@ export function pickAnchor<
   const days = new Map<number, { title: T; value: number; finished: number }[]>();
   for (const title of libraryItems) {
     const { item, snapshots, episodes } = title;
-    // A title nobody is left to serve takes no turn
-    if (!item || !anchorAudience(title, viewers).length) continue;
+    if (!item) continue;
     const finished = lastPlayed(item).getTime();
     const from = dayOf(lastPlayed(item));
     // From the day after the finish, which the sync has not seen before: an earlier day must replay as it ran.
     // Judged on each day of the window: a newly aired episode unfinishes a series
     for (let day = from + 1; day <= Math.min(today, from + params.because_window_days); day++) {
+      // The answers given by this day's instant, so that a day replays as it ran
+      const at = date.getTime() - (today - day) * DAY_MS;
+      const opinions = title.opinions?.filter(({ updatedAt }) => updatedAt.getTime() <= at);
+      // A title nobody is left to serve takes no turn
+      if (!anchorAudience({ ...title, opinions }, viewers).length) continue;
       const { value, kind } = engagement(item, snapshots, episodes, new Date(day * DAY_MS));
       if (!finishedKinds.has(kind)) continue;
       const candidates = days.get(day) ?? [];

@@ -199,7 +199,7 @@ describe('the person a reason names', () => {
     id: n,
     slug,
     taste: new Map(tastes),
-    clusters: [],
+    clusters: { movie: [], series: [] },
     people: viewerPeople(
       peopleAffinity(
         profile([]),
@@ -220,6 +220,7 @@ describe('the person a reason names', () => {
         dismissals: [],
         seenElsewhere: [],
         opinions: [],
+        impressions: [],
         curatorPicks: new Set(),
         poolMeans: { movie: 6.3 },
         ...over,
@@ -287,6 +288,45 @@ describe('the person a reason names', () => {
     const rowOf = found.find((row) => row.items.some((item) => item.titleId === OUT))!;
     expect(rowOf.rowId).toBe('for-alex-movie');
     expect(itemIn(found, OUT)).not.toHaveProperty('person');
+  });
+
+  const shownOn = (titleIds: string[], days: number) =>
+    titleIds.flatMap((titleId) =>
+      Array.from({ length: days }, (_, day) => ({ titleId, shownOn: `2026-05-${String(20 + day).padStart(2, '0')}` })),
+    );
+
+  it('reads the line after decay: what decay drops below the person’s own title names no one', () => {
+    const named = [viewer(1, 'alex', [made(OUT, DIRECTOR)], [DIRECTOR])];
+    // The titles left out lose 0.19 each, enough to fall below OUT without its people part
+    const found = rows(named, { impressions: shownOn(pool.slice(-4, -1), params.cooldown_after_days - 1) });
+    expect(itemIn(found, OUT)).toBeDefined();
+    expect(itemIn(found, OUT)).not.toHaveProperty('person');
+  });
+
+  it('reads the line after cooldown: a row with room left names no one', () => {
+    const named = [viewer(1, 'alex', [made(OUT, DIRECTOR)], [DIRECTOR])];
+    const cooling = pool.slice(0, pool.length - params.row_size);
+    const found = rows(named, { impressions: shownOn(cooling, params.cooldown_after_days) });
+    expect(itemIn(found, cooling[0]!)).toBeUndefined();
+    expect(itemIn(found, OUT)).not.toHaveProperty('person');
+  });
+
+  it('never names a person for an exploration draw', () => {
+    // All level, so that a title from far down the ranking is level with the line too
+    const many = Array.from({ length: params.explore_rank_min + 20 }, (_, index) => id(index + 1));
+    const alex = {
+      ...viewer(1, 'alex', [], [DIRECTOR]),
+      taste: new Map(many.map((titleId) => [titleId, { taste: 0.5, exemplars: [] }] as const)),
+      people: viewerPeople(
+        new Map([[DIRECTOR, 1]]),
+        many.map((titleId) => made(titleId, DIRECTOR)),
+      ),
+    };
+    const items = rows([alex], { candidates: many.map(candidate) })[0]!.items;
+    const drawn = items.filter((item) => many.indexOf(item.titleId) >= params.row_size);
+    expect(drawn).toHaveLength(params.explore_slots);
+    for (const item of drawn) expect(item).not.toHaveProperty('person');
+    for (const item of items.filter((item) => !drawn.includes(item))) expect(item.person).toBeDefined();
   });
 
   it('takes the person of the viewer with the largest people part in a shared row', () => {

@@ -19,7 +19,7 @@ const taste = new Map(
 );
 
 const input = (slugs: string[], impressions: RowsInput['impressions'] = []): RowsInput => ({
-  viewers: slugs.map((slug, index) => ({ id: index + 1, slug, taste, clusters: { movie: [], series: [] } })),
+  viewers: slugs.map((slug, index) => ({ id: index + 1, slug, taste, clusters: { movie: [], series: [] }, people: new Map() })),
   titles: [],
   vectors: new Map(),
   candidates: Array.from({ length: POOL }, (_, i) => ({

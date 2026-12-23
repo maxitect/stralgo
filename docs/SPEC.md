@@ -28,14 +28,24 @@ Parameters written as `name = value` are starting values. They live in one file 
 
 ### 1.3 The library item
 
-Stremio returns each item from `POST https://api.strem.io/api/datastoreGet` with `{ authKey, collection: "libraryItem", all: true }`. The fields that matter:
+Stremio returns the library from `POST https://api.strem.io/api/datastoreGet` with `{ authKey, collection: "libraryItem", all: true }`, as `{ "result": [item, …] }`, or `{ "error": { "message", "code" } }` for a bad key. Removed items are included.
+
+Spike S1 confirmed this shape on 23 Dec 2026: every item of a real library parsed with `src/sources/stremio.ts`. The encoding of `state.watched` comes from the `stremio-core` source. The fields that matter:
 
 - `_id` (an IMDb `tt` id for almost every item), `name`, `type` (`movie` or `series`), `removed`, `temp`, `_ctime`, `_mtime`.
 - `state.lastWatched`, `state.timeWatched`, `state.timeOffset`, `state.duration`, `state.overallTimeWatched`, `state.timesWatched`, `state.flaggedWatched`.
 - `state.video_id`: for a series, the last episode played, as `tt…:season:episode`.
 - `state.watched`: a bitfield of watched episodes.
 
-Spike S1 (PLAN M0) confirms the exact shapes and records them here.
+Times are ISO 8601 strings. Durations and positions are whole milliseconds; `flaggedWatched` is a number, not a boolean. An unset `video_id` or `watched` is `""`; the parser also accepts `null` or an absent field, and does the same for `_ctime` and `lastWatched`.
+
+`lastWatched` is set even on an item that was never played, to about the time the item was created. It does not show that a title was played; the playback times and counters do.
+
+`state.watched` is `{anchorVideoId}:{anchorLength}:{base64(zlib(bytes))}`: one bit per video of the series' Cinemeta episode list, least significant bit first, ordered by season (specials, season 0, first), episode, then release date. The anchor is the last watched video, at bit `anchorLength - 1`, so the bits still line up when episodes are added or dropped before it. If the anchor is not in the list, nothing counts as watched.
+
+A film can carry the field too, as an empty bitfield with the anchor `undefined`. Read episodes from series only.
+
+An item whose `_id` does not match `tt` followed by digits (a YouTube channel `yt_id:…`, a local file `local:…`) has nothing to join to in TMDB or IMDb. The sync skips and counts it. This is a rule from the sources: the library S1 read held no such item.
 
 ### 1.4 Signals visible in a history
 
@@ -608,3 +618,4 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | D12 | Open source, configuration-driven, no hosted service. No personal data, names or server details in the repository | Decided 23 Dec 2026 |
 | D13 | Jobs are scheduled inside a container (`schedule` mode), not by host timers | Decided 23 Dec 2026 |
 | D14 | The project's licence | Open: maintainer to choose (T042) |
+| D15 | Lifetime of the Stremio auth key. Fallback when it stops working: the sync fails and records it in `job_runs`, the addon keeps serving the last run, and the user puts a new key in `.env`. No account password is stored | Fallback decided 23 Dec 2026. S1 (T003): a key from a sign-in about an hour earlier worked, which shows only that a fresh key works; the lifetime is unmeasured |

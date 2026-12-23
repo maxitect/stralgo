@@ -1,160 +1,97 @@
-# Ticket Execution Instructions
+# Ticket instructions for this repository
 
-This file is for the agentic build system: an **orchestrator** and **implementers**. It defines only the execution protocol. Everything about _what_ to build and _how the code should look_ lives in:
+The build runs through the `/orchestrate` skill: an orchestrator, a `ticket-implementer` per ticket and a `ticket-reviewer` per pull request. The skill's own protocol covers worktrees, branches, gates, reports and merging. This file holds only what is specific to this repository, and it outranks the skill's protocol wherever they disagree.
+
+What to build is defined by:
 
 - `docs/SPEC.md`: the signal model, engine, curator, addon and data model. Tickets cite sections as `SPEC §x.y`.
 - `docs/PLAN.md`: milestones, principles and the definition of done (`PLAN §5.3`).
 - `CLAUDE.md`: coding rules. It loads automatically.
-- The **server docs** (`.private/infra/`, git-ignored): everything about the maintainer's production host. Committed files, tickets and reports reveal nothing about it: no name, address, topology, software, schedule or account. They say "the production host" and "see the server docs".
+- The **server docs** (`.private/infra/`, git-ignored, in the main checkout): everything about the maintainer's production host.
 
-Do not restate those documents in reports or code comments. Follow them.
-
-The ticket index and dependency order are in `README.md`, in this folder.
+Do not restate those documents in reports, pull requests or code comments. Follow them.
 
 ---
 
 ## 1. Orchestrator
 
-1. **Pick work.** Choose tickets whose `depends_on` are all `done` in `README.md`.
-   - Tickets in the same milestone with no dependency between them may run in parallel, each in its own git worktree.
-   - Don't run two tickets in parallel if both create migrations (`migrations: true`). Migration order must stay linear.
-2. **Brief the implementer.** Give each one the ticket path, its isolated environment (section 3), and an instruction to follow section 2 of this file.
-3. **Human tickets.** For `requires_human: true`, have the implementer do every repo-side step. Then pause and ask the user to perform the ticket's **Human steps**, all at once, before verification continues.
-4. **Review the report** (section 4):
-   - Reject any report where an AC lacks reproducible evidence, or where an AC is marked PASS on unit tests alone when it names another method.
-   - **Spot-check.** Re-run at least one AC verification yourself, plus any you doubt.
-   - If anything fails, send the ticket back with the failing evidence.
-5. **Merge.** Squash-merge the ticket branch into `main` with a Conventional Commit title that includes the ticket ID. Set the ticket's status in `README.md` to `done`. Run the gates on `main` once after each merge.
-6. **Deploy.** Only the orchestrator touches the production host, and only when a ticket's scope says so and the user has approved that deploy in the current session. Read `.private/infra/` first. State the exact commands before running them. Record every change to the host in `.private/infra/`.
-7. **Shared doc edits.** Some tickets edit `docs/SPEC.md` (decision records in §11, parameter changes) or `deploy/README.md`. They may edit only the sections they name. Don't run two such tickets in parallel; rebase onto `main` before merging.
-8. **Escalate** to the user, rather than guess, when a ticket is `BLOCKED`, contradicts `SPEC.md`, or needs a decision that isn't in the docs.
+1. **Run config** is `orchestrate.env`, in this folder. The mode is solo: cleared pull requests are squash-merged into `main`.
+2. **Human tickets.** For `requires_human: true`, the implementer does every repo-side step and hands back. Ask the user to perform the ticket's **Human steps**, all at once, before verification continues.
+3. **Deploys.** Only the orchestrator touches the production host, only when a ticket's scope says so, and only after the user has approved that deploy in the current session.
+   - Read the server docs first. State the exact commands before running them.
+   - Tickets that deploy carry the `host` serial tag, so two never deploy at once.
+   - Record every change to the host in the server docs, never in a committed file.
+4. **Verification only you can do.** The `stremio` and `host` methods (section 2.3) are yours. Run them when the implementer hands back, and give the reviewer the evidence.
+5. **Shared documents.** Tickets edit `docs/SPEC.md` in their own branch (decision records in §11, new parameter names). Two branches may both touch it; when a merge reports a conflict, send it to the reviewer to rebase. Shared code files have serial tags instead: `params`, `schedule`, `deploy-docs`.
+6. **After T001 merges**, delete the `ORCH_PREFLIGHT_GATES=0` line from `orchestrate.env`.
+7. **Escalate** to the user, rather than guess, when a ticket is `BLOCKED`, contradicts `SPEC.md`, or needs a decision that isn't in the docs.
 
 ---
 
-## 2. Implementer
+## 2. Implementer and reviewer
 
 ### 2.1 Before coding
 
 - Read the whole ticket, then every `SPEC §` it cites.
 - Look up current documentation for any library API you use (Context7). Do not rely on memory for Hono, Drizzle, Zod 4, pgvector or TMDB.
-- Invoke the skills listed in the ticket's `skills` frontmatter.
 - Read 2–3 existing files of the same kind before creating a new one, and match their patterns.
-- Work only on your branch, `ticket/<id>-<slug>`.
 - Stay strictly within the ticket's **In** scope. If something out of scope is needed, stop and report it.
 - Keep the repository generic (`CLAUDE.md`, Generic by construction). Viewers in fixtures, tests and examples are Alex and Sam.
 - Never SSH to the production host. Never call the Stremio API with the real auth key unless the ticket's scope says to.
 
-### 2.2 Implementation loop
+### 2.2 Gates
 
-```
-implement → gates → verify every AC → all PASS? → report
-                           ↑                 │ no
-                           └── fix ← diagnose┘
-```
+The skill's `gates.sh` runs the repository's `build`, `typecheck`, `lint` and `test` scripts. It must print `GATES PASS` before AC verification and before every push. Also run `pnpm backtest` once that script exists, if anything under `src/engine/` changed.
 
-1. **Implement** the scope.
-2. **Gates.** All must be green before AC verification:
-
-   ```bash
-   pnpm typecheck && pnpm lint && pnpm test && pnpm build
-   ```
-
-   Also run `pnpm backtest` once that script exists, if anything under `src/engine/` changed.
-3. **Verify each AC** by the method it states (section 2.3). Capture the evidence as you go.
-4. **On any failure:** diagnose the root cause, fix it, re-run the gates, then re-verify **every** AC. A failing test is a failed AC. Never weaken an AC, a test or an assertion to make it pass.
-5. **Iteration cap.** After 5 full verify cycles with any AC still failing, stop and report the ticket as `BLOCKED`, with your diagnosis.
+T001 creates those scripts. Until it merges, a ticket has no gates to run.
 
 ### 2.3 Verification methods
 
-| Method | How to verify | Evidence to capture |
-|---|---|---|
-| `db` | Query the local database: `psql "$DATABASE_URL" -c "…"`. Use `BEGIN; … ; ROLLBACK;` for negative tests | The exact SQL and its output |
-| `api` | Run the dev server (section 3) and call it with `curl -i` | The command, status line, relevant headers and body. Replace the token with `<token>` in the report |
-| `unit` | Vitest. The named test file must exist and pass | The test names and the pass output |
-| `cli` | Run the named script or job | The command, its output and exit code |
-| `code` | Static check with `grep` or by reading files, for structural rules such as "the engine imports nothing from `src/db`" | The command and its output |
-| `backtest` | `pnpm backtest` | The report table: engine and all three baselines, per viewer |
-| `stremio` | The Stremio MCP tools against the real account: `stremio_get_addon_manifest`, `stremio_browse_catalog`, `stremio_list_addons`, `stremio_get_library`. Orchestrator only | The tool output, trimmed. Never include another addon's `transportUrl` |
-| `host` | Commands on the production host over SSH. Orchestrator only, after user approval | The command and its output, with hostnames, addresses and the token replaced by placeholders |
-| `human` | The user does something and reports what they saw (a row on the TV, a label, a judgement of picks) | The user's answer, quoted |
+The skill's protocol defines `db`, `api`, `unit`, `cli` and `code`. This repository adds four:
+
+| Method | How to verify | Who | Evidence to capture |
+|---|---|---|---|
+| `backtest` | `pnpm backtest --anonymise` against a local database that holds the real labelled, embedded pool | implementer, reviewer | The report table: engine and all three baselines, per viewer |
+| `stremio` | The Stremio MCP tools against the real account: `stremio_get_addon_manifest`, `stremio_browse_catalog`, `stremio_list_addons`, `stremio_get_library` | orchestrator only | The tool output, trimmed. Never another addon's `transportUrl`; names and positions only |
+| `host` | Commands on the production host over SSH | orchestrator only, after user approval | The command and its output, with hostnames, addresses and the token replaced by placeholders |
+| `human` | The user does something and reports what they saw (a row on the TV, a label, a judgement of picks) | orchestrator relays | The user's answer, as counts or a quoted sentence |
+
+An implementer reports an AC that needs `stremio`, `host` or `human` as `HANDED BACK`, with the exact step the orchestrator must run.
 
 General rules:
 
 - **Negative ACs** ("X must fail") need proof that the failure happens _and_ that the valid path still succeeds.
 - **Idempotency ACs** need the job run twice, with row counts before, between and after.
-- **No real data in reports.** Reports are committed and public. Evidence may name titles from synthetic fixtures. For runs against the real account, report counts and shapes: never the viewing history, a viewer's real name, a hostname or an address.
 - **Viewer logic** is verified with one viewer configured and with two.
-
-### 2.4 Finish
-
-1. Write the report to `docs/tickets/reports/<id>.md` (section 4) and commit it on the ticket branch.
-2. Commit using Conventional Commits, scoped and referencing the ticket, e.g. `feat(engine): taste match (T025)`. Don't merge.
-3. Return the report's summary table to the orchestrator.
 
 ---
 
 ## 3. Local environment
 
-One local Postgres container with pgvector comes from `compose.yaml` (created in T001). Each ticket gets an isolated database and port:
+The skill gives each ticket a worktree and a port (`5000 + <numeric id>`). It starts the repository's local compose stack, which is one Postgres container with pgvector, shared by every ticket. This repository adds:
 
 | Item | Value |
 |---|---|
-| Database | `stralgo_<id>`, e.g. `stralgo_t019`, created with `createdb` against the container. Drop it after the ticket merges |
-| `DATABASE_URL` | `postgres://stralgo:stralgo@localhost:5432/stralgo_<id>` in the worktree's `.env` |
-| Dev server port | `4000 + <numeric id>`, e.g. T019 uses 4019 |
+| Database | Each ticket creates its own: `stralgo_<id>`, e.g. `stralgo_t019`, with `createdb` against the shared container. Never use another ticket's database. Drop it when the ticket is done |
+| `DATABASE_URL` | `postgres://stralgo:stralgo@localhost:5432/stralgo_<id>`, set in the worktree's `.env` |
 | `ADDON_TOKEN` | Any 64 hex characters, generated per worktree. Never the production token |
-| `config.json` | A copy of `config.example.json` (viewers Alex and Sam). Tickets that need the single-viewer case use a second file with Alex alone |
-| Verification artefacts | `.verification/<id>/`, git-ignored |
+| `config.json` | A copy of `config.example.json` (viewers Alex and Sam). Tickets that need the single-viewer case use a second file with Alex alone, through `CONFIG_PATH` |
 
-- Set up a fresh environment with `pnpm db:migrate`, then `pnpm db:seed:fixtures` once that script exists (synthetic library, titles and vectors).
-- Upstream calls in tests are forbidden. Tests use recorded responses under `fixtures/`.
-- Tickets that need real data (spikes, the backtest, tuning) say so in their scope. They read `STREMIO_AUTH_KEY`, `TMDB_API_KEY` and the embedding key from the developer's own `.env`, and write captures only to `.private/`.
-- Never point a local process at the production database.
-
----
-
-## 4. Report format
-
-`docs/tickets/reports/<id>.md`:
-
-```markdown
-# <id> report: <title>
-
-Status: DONE | BLOCKED
-Branch: ticket/<id>-<slug>
-Verify cycles: <n>
-
-## Summary table
-
-| AC | Result | Method | Evidence |
-|---|---|---|---|
-| AC1 | PASS | db | see AC1 below |
-| AC2 | FAIL→PASS (cycle 2) | api | see AC2 below |
-
-## Gates
-
-typecheck ✔ · lint ✔ · test ✔ (N passed) · build ✔ · backtest ✔/n.a.
-
-## Evidence
-
-### AC1
-<command>
-<trimmed output>
-
-## Decisions recorded
-
-- Any SPEC §11 row filled in, with the evidence line.
-
-## Deviations and follow-ups
-
-- Anything out of scope noticed, any SPEC ambiguity, and any SPEC.md or deploy/README.md edit made (cite the section).
-```
-
-- Evidence must be real output, trimmed to the decisive lines. Never paraphrase it.
-- If an AC is `BLOCKED`, say what was tried, the root-cause hypothesis and what is needed to unblock it.
+- Set up a fresh database with `pnpm db:migrate`, then `pnpm db:seed:fixtures` once that script exists.
+- Upstream calls in tests are forbidden. Tests use recorded or synthetic responses under `fixtures/`.
+- Tickets that need real data (spikes, the backtest, tuning) say so in their scope. They read `STREMIO_AUTH_KEY`, `TMDB_API_KEY` and the embedding key from the main checkout's `.env`, and write captures only to `.private/` in the main checkout, by absolute path.
+- A ticket that needs the real labelled pool creates its database as a copy (`createdb -T`) of the one the orchestrator names.
+- Never stop or recreate the shared Postgres container. Never point a local process at the production database.
 
 ---
 
-## 5. Ticket file format
+## 4. Reports, pull requests and privacy
 
-See `_TEMPLATE.md`. The frontmatter keys are `id`, `title`, `milestone`, `epic`, `depends_on`, `migrations`, `requires_human`, `spec` and `skills`. Acceptance criteria are numbered `AC1…ACn`. Each has a `Verify (<method>)` line that says exactly what to run and what result is expected.
+Reports are written where the skill says, outside the repository. Pull request titles, descriptions, comments and commit messages are public. The same rules apply to all of them:
+
+- **No viewing history.** Evidence may name titles from synthetic fixtures. For runs against the real account, give counts and shapes, never a title that was watched.
+- **No real names.** Viewers are Alex and Sam in examples, and `viewer-1`, `viewer-2` in results from the real account.
+- **Nothing about the production host.** No name, address, topology, installed software, schedule or account. Write "the production host" and "see the server docs". Replace the hostname with `<host>` and the token with `<token>` in every URL.
+- **No secrets.** Never the auth key, the addon token, an API key or another addon's URL.
+
+A report also records, under "Deviations and follow-ups", any `SPEC §11` row the ticket filled in, with its one line of evidence, and any edit made to `docs/SPEC.md` or `deploy/README.md`.

@@ -155,6 +155,16 @@ describe('rate page', () => {
     expect(await stored()).toEqual([`${film} 1 liked 2000`]);
   });
 
+  it('does not bring back an answer that was undone while it was on its way', async () => {
+    const { post } = await app();
+    await post('alex', answer(film, 'liked', 1000));
+    await post('alex', answer(film, null, 2000));
+    await post('alex', answer(film, 'liked', 1000));
+    expect(await stored()).toEqual([]);
+    await post('alex', answer(film, 'disliked', 3000));
+    expect(await stored()).toEqual([`${film} 1 disliked 3000`]);
+  });
+
   it('does not take the word of a clock that runs ahead', async () => {
     const { post } = await app();
     await post('alex', answer(film, 'liked', Date.now() + 3_600_000));

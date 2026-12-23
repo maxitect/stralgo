@@ -59,7 +59,7 @@ const Answer = ({ value, seen, label, tone }: { value: string; seen: string; lab
   </button>
 );
 
-type Initial = { slug: string; answered: number; questions: unknown[] };
+type Initial = { slug: string; now: number; answered: number; questions: unknown[] };
 
 /** One viewer's page (SPEC §8.3). It holds no token and no other viewer's name. */
 export function RatePage({ name, initial }: { name: string; initial: Initial }) {

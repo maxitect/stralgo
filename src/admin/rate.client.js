@@ -35,8 +35,10 @@
   let sending = false;
   let failures = 0;
   let lost = false;
-  let refused = 0;
+  const refused = [];
   let retry;
+  // Times are the server's, so that a phone's wrong clock cannot put an answer out of order
+  const offset = initial.now - Date.now();
   let lastAt = 0;
 
   try {
@@ -44,7 +46,11 @@
       if (key.startsWith(prefix)) outbox.push({ ...JSON.parse(localStorage.getItem(key)), key });
     }
     outbox.sort((a, b) => a.at - b.at);
-    for (const { title, opinion } of outbox) if (opinion) answered.add(title);
+    for (const { title, opinion } of outbox) {
+      if (opinion) answered.add(title);
+      else answered.delete(title);
+    }
+    lastAt = outbox.at(-1)?.at ?? 0;
   } catch {
     // Without storage, answers are held in memory alone
   }
@@ -69,7 +75,7 @@
     if (lost && count) text = `This address no longer works. ${answers} not saved. Open the new address on this phone.`;
     else if (failures && count) text = `${answers} not saved yet. Trying again.`;
     else if (count > 5) text = `Saving ${answers}…`;
-    if (refused) text += ` ${refused} could not be saved. Answer again from a fresh page.`;
+    if (refused.length) text += ` Could not save ${refused.join(', ')}. Answer again from a fresh page.`;
     status.hidden = !text;
     status.replaceChildren(make('span', text.trim()));
     if (failures && count) {
@@ -84,9 +90,9 @@
     $('#count').textContent = `${stored + outbox.reduce((sum, { delta }) => sum + delta, 0)} answered`;
   }
 
-  function send(title, opinion, delta) {
-    lastAt = Math.max(Date.now(), lastAt + 1);
-    const entry = { title, opinion, at: lastAt, delta, key: `${prefix}${lastAt}-${Math.random().toString(36).slice(2)}` };
+  function send({ id: title, name }, opinion, delta) {
+    lastAt = Math.max(Date.now() + offset, lastAt + 1);
+    const entry = { title, name, opinion, at: lastAt, delta, key: `${prefix}${lastAt}-${Math.random().toString(36).slice(2)}` };
     try {
       localStorage.setItem(entry.key, JSON.stringify(entry));
     } catch {
@@ -112,7 +118,7 @@
     sending = true;
     clearTimeout(retry);
     while (outbox.length) {
-      const { title, opinion, at } = outbox[0];
+      const { title, name, opinion, at } = outbox[0];
       try {
         const reply = await request(slug, {
           method: 'POST',
@@ -127,7 +133,8 @@
       } catch (error) {
         // The server will never take this one, so it must not hold up the rest
         if (error.status === 400) {
-          refused += 1;
+          refused.push(name);
+          answered.delete(title);
           forget();
           continue;
         }
@@ -164,7 +171,9 @@
     const list = lists[name];
     if (list.loading || list.end || list.queue.length >= REFILL_BELOW) return;
     list.loading = true;
-    const held = [...list.queue.map(({ id }) => id), ...outbox.filter((one) => one.opinion).map(({ title }) => title)];
+    // The last word on each title, so that one whose answer is being undone is not held back
+    const unsaved = new Map(outbox.map(({ title, opinion }) => [title, opinion]));
+    const held = [...list.queue.map(({ id }) => id), ...[...unsaved].filter(([, opinion]) => opinion).map(([title]) => title)];
     try {
       const reply = await request(`${slug}/questions?list=${name}&held=${[...new Set(held)].join()}`);
       if (!outbox.length) stored = reply.answered;
@@ -213,7 +222,7 @@
     const card = lists[current].queue.shift();
     answered.add(card.id);
     undoable.push({ card, list: current });
-    send(card.id, opinion, 1);
+    send(card, opinion, 1);
     show();
     refill(current);
   }
@@ -222,7 +231,7 @@
     const { card, list } = undoable.pop();
     answered.delete(card.id);
     lists[list].queue.unshift(card);
-    send(card.id, null, -1);
+    send(card, null, -1);
     choose(list);
   }
 
@@ -236,15 +245,14 @@
   }
 
   // An answer belongs to the title on screen when the finger went down
-  let down;
   let lastTap = -Infinity;
   const tapped = (button, act) => {
+    // Kept until the next finger: with two on one button, the second click must not pass unchecked
+    let down;
     button.addEventListener('pointerdown', () => (down = shown?.id ?? null));
     button.addEventListener('click', (event) => {
-      const under = down;
-      down = undefined;
       // `detail` is 0 for a key press, which has no finger
-      if (event.detail && under !== undefined && under !== (shown?.id ?? null)) return;
+      if (event.detail && down !== undefined && down !== (shown?.id ?? null)) return;
       if (event.timeStamp - lastTap < MIN_GAP_MS) return;
       lastTap = event.timeStamp;
       act();
@@ -272,7 +280,7 @@
       select.append(option);
     }
     select.value = card.opinion;
-    select.onchange = () => send(card.id, select.value, 0);
+    select.onchange = () => send(card, select.value, 0);
     item.append(about, select);
     return item;
   }
@@ -282,10 +290,12 @@
     const list = history.querySelector('ul');
     history.hidden = false;
     list.replaceChildren(make('li', 'Loading…'));
+    // An answer can be saved while the list is on its way, after the server read it
+    const before = [...outbox];
     try {
       const cards = await request(`${slug}/answers`);
-      // What has not been saved yet is newer than what the server sent
-      const unsaved = new Map(outbox.map(({ title, opinion }) => [title, opinion]));
+      // What was not saved then, or is not now, is newer than what the server sent
+      const unsaved = new Map([...before, ...outbox].map(({ title, opinion }) => [title, opinion]));
       const rows = cards
         .map((card) => ({ ...card, opinion: unsaved.has(card.id) ? unsaved.get(card.id) : card.opinion }))
         .filter(({ opinion }) => opinion);

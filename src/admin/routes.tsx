@@ -15,6 +15,9 @@ import { answerSchema, RatePage } from './rate.js';
 export function adminRoutes(config: z.infer<typeof configSchema>) {
   const labelled = config.viewers.length > 1;
   const viewerBySlug = async (slug: string) => (await activeViewers()).find((viewer) => viewer.slug === slug);
+  // When each answer was last taken back: a request that was still on its way must not bring it back. Kept only
+  // until a restart, which outlasts any request
+  const undone = new Map<string, number>();
   const admin = new Hono()
     .use(
       '/admin/*',
@@ -57,7 +60,7 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
       const viewer = await viewerBySlug(c.req.param('viewer'));
       if (!viewer) return c.body(null, 404);
       const first = await rateQuestions(viewer.id, 'discover', [], new Date());
-      return c.html(<RatePage name={viewer.name} initial={{ slug: viewer.slug, ...first }} />);
+      return c.html(<RatePage name={viewer.name} initial={{ slug: viewer.slug, now: Date.now(), ...first }} />);
     })
     .get('/admin/rate/:viewer/questions', async (c) => {
       const viewer = await viewerBySlug(c.req.param('viewer'));
@@ -79,8 +82,13 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
       const key = { titleId, viewerId: viewer.id };
       // A phone's clock running ahead must not outrank later answers
       const updatedAt = new Date(Math.min(at, Date.now()));
-      if (opinion) await writeOpinion({ ...key, opinion, updatedAt });
-      else await deleteOpinion(key, updatedAt);
+      const undoKey = `${viewer.id}:${titleId}`;
+      if (!opinion) {
+        undone.set(undoKey, Math.max(updatedAt.getTime(), undone.get(undoKey) ?? 0));
+        await deleteOpinion(key, updatedAt);
+      } else if (updatedAt.getTime() > (undone.get(undoKey) ?? 0)) {
+        await writeOpinion({ ...key, opinion, updatedAt });
+      }
       return c.json({ answered: await countOpinions(viewer.id) });
     });
   // One viewer has nothing to label (SPEC §4.5): the routes do not exist

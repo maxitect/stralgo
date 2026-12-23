@@ -15,6 +15,13 @@
       "when": 1798043192512,
       "tag": "0001_core_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798044222498,
+      "tag": "0002_free_lady_deathstrike",
+      "breakpoints": true
     }
   ]
 }

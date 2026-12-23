@@ -1,0 +1,354 @@
+import { readFileSync } from 'node:fs';
+import { asc, desc, eq, getTableName, sql } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadConfig } from '../config.js';
+import { withJobRun } from '../db/job-run.js';
+import {
+  genres,
+  jobRuns,
+  keywords,
+  networks,
+  people,
+  titleCountries,
+  titleGenres,
+  titleKeywords,
+  titleNetworks,
+  titlePeople,
+  titles,
+} from '../db/schema/index.js';
+import { useTestDb } from '../db/test-db.js';
+import { findSchema, movieSchema, seriesSchema } from '../sources/tmdb.js';
+import { enrich } from './enrich.js';
+
+const db = useTestDb();
+
+const load = (name: string): unknown => JSON.parse(readFileSync(`fixtures/tmdb/${name}.json`, 'utf8'));
+const movie = (id: number) => movieSchema.parse(load(`movie-${id}`));
+const series = (id: number) => seriesSchema.parse(load(`tv-${id}`));
+
+const FILM = 'tt0034583';
+const OTHER_FILM = 'tt0052357';
+const SERIES = 'tt0185906';
+const UNKNOWN = 'tt9900001';
+const known = [FILM, OTHER_FILM, 'tt0118799', SERIES, 'tt5491994'];
+const films = [FILM, OTHER_FILM, 'tt0118799'];
+
+const fakeClient = () => ({
+  findByImdbId: vi.fn(async (imdbId: string) =>
+    findSchema.parse(
+      imdbId === UNKNOWN ? { movie_results: [], tv_results: [], tv_episode_results: [] } : load(`find-${imdbId}`),
+    ),
+  ),
+  fetchMovie: vi.fn(async (id: number) => movie(id)),
+  fetchSeries: vi.fn(async (id: number) => series(id)),
+});
+
+const run = (client = fakeClient(), cap?: number) => withJobRun('enrich', () => enrich(client, cap));
+
+const add = (...ids: string[]) =>
+  db.insert(titles).values(
+    ids.map((imdbId) => ({ imdbId, name: 'Unnamed', type: films.includes(imdbId) ? ('movie' as const) : ('series' as const) })),
+  );
+const title = async (imdbId: string) => (await db.select().from(titles).where(eq(titles.imdbId, imdbId)))[0]!;
+const lastRun = async () => (await db.select().from(jobRuns).orderBy(desc(jobRuns.id)).limit(1))[0];
+const enrichedCount = () => db.$count(titles, sql`${titles.enrichedAt} is not null`);
+
+const tables = [genres, keywords, people, networks, titleGenres, titleKeywords, titlePeople, titleNetworks, titleCountries];
+const rowCounts = async () =>
+  Object.fromEntries(await Promise.all(tables.map(async (table) => [getTableName(table), await db.$count(table)])));
+const contents = async () => ({
+  titles: await db.select().from(titles).orderBy(asc(titles.imdbId)),
+  counts: await rowCounts(),
+});
+
+const links = async (imdbId: string) => ({
+  genres: (await db.select().from(titleGenres).where(eq(titleGenres.titleId, imdbId))).map((row) => row.genreId),
+  keywords: (await db.select().from(titleKeywords).where(eq(titleKeywords.titleId, imdbId))).map((row) => row.keywordId),
+  cast: await db
+    .select({ name: people.name, billingOrder: titlePeople.billingOrder })
+    .from(titlePeople)
+    .innerJoin(people, eq(people.id, titlePeople.personId))
+    .where(sql`${titlePeople.titleId} = ${imdbId} and ${titlePeople.role} = 'cast'`)
+    .orderBy(asc(titlePeople.billingOrder)),
+  crew: await db
+    .select({ name: people.name, role: titlePeople.role })
+    .from(titlePeople)
+    .innerJoin(people, eq(people.id, titlePeople.personId))
+    .where(sql`${titlePeople.titleId} = ${imdbId} and ${titlePeople.role} <> 'cast'`),
+  networks: (await db.select().from(titleNetworks).where(eq(titleNetworks.titleId, imdbId))).map((row) => row.networkId),
+  countries: (await db.select().from(titleCountries).where(eq(titleCountries.titleId, imdbId))).map(
+    (row) => row.countryCode,
+  ),
+});
+
+const sorted = (values: number[]) => [...values].sort((a, b) => a - b);
+
+beforeEach(() => {
+  vi.stubEnv('TMDB_API_KEY', 'dummy-key');
+  vi.stubEnv('CONFIG_PATH', 'config.example.json');
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe('enrich', () => {
+  it('writes a new film: scalars, genres, keywords, countries, five cast and directors', async () => {
+    await add(FILM);
+    const client = fakeClient();
+    await run(client);
+    const source = movie(289);
+
+    expect(await title(FILM)).toMatchObject({
+      tmdbId: 289,
+      type: 'movie',
+      name: source.title,
+      originalLanguage: 'en',
+      releaseDate: '1943-01-15',
+      runtime: 102,
+      overview: source.overview,
+      tagline: source.tagline,
+      seasonCount: null,
+      episodeCount: null,
+      tmdbVoteAverage: source.vote_average,
+      enrichFailedAt: null,
+    });
+    expect((await title(FILM)).enrichedAt).toBeInstanceOf(Date);
+    const stored = await links(FILM);
+    expect(sorted(stored.genres)).toEqual(sorted(source.genres.map((genre) => genre.id)));
+    expect(sorted(stored.keywords)).toEqual(sorted(source.keywords.keywords.map((keyword) => keyword.id)));
+    expect(stored.cast).toEqual(source.credits.cast.slice(0, 5).map(({ name, order }) => ({ name, billingOrder: order })));
+    expect(stored.crew).toEqual([{ name: 'Michael Curtiz', role: 'director' }]);
+    expect(stored.countries).toEqual(['US']);
+    expect(stored.networks).toEqual([]);
+    const { language, region } = loadConfig('config.example.json');
+    expect(client.fetchMovie).toHaveBeenCalledWith(289, { apiKey: 'dummy-key', language, region });
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 1, rowsWritten: 1, rowsSkipped: 0 });
+  });
+
+  it('writes a series: last episode runtime, counts, creators and networks', async () => {
+    await add(SERIES, 'tt5491994');
+    await run();
+
+    expect(await title(SERIES)).toMatchObject({
+      tmdbId: 4613,
+      type: 'series',
+      releaseDate: '2001-09-09',
+      runtime: 63,
+      seasonCount: 1,
+      episodeCount: 10,
+    });
+    const stored = await links(SERIES);
+    expect(stored.networks).toEqual([49]);
+    expect(stored.cast).toHaveLength(5);
+    const creators = series(68595).created_by.map(({ name }) => ({ name, role: 'creator' }));
+    expect((await links('tt5491994')).crew).toEqual(creators);
+  });
+
+  it('takes the type TMDB lists', async () => {
+    await db.insert(titles).values({ imdbId: FILM, name: 'Unnamed', type: 'series' });
+    await run();
+
+    expect(await title(FILM)).toMatchObject({ type: 'movie', tmdbId: 289 });
+  });
+
+  it('selects nothing and writes nothing the second time', async () => {
+    await add(...known);
+    await run();
+    const before = await contents();
+    const client = fakeClient();
+    await run(client);
+
+    expect(await contents()).toEqual(before);
+    expect(client.findByImdbId).not.toHaveBeenCalled();
+    expect(client.fetchMovie).not.toHaveBeenCalled();
+    expect(client.fetchSeries).not.toHaveBeenCalled();
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 0, rowsWritten: 0 });
+  });
+
+  it('keeps the same row counts on a forced re-enrich, without resolving again', async () => {
+    await add(...known);
+    await run();
+    const before = await rowCounts();
+    await db.update(titles).set({ enrichedAt: null }).where(eq(titles.imdbId, SERIES));
+    const client = fakeClient();
+    await run(client);
+
+    expect(await rowCounts()).toEqual(before);
+    expect(client.findByImdbId).not.toHaveBeenCalled();
+    expect(client.fetchSeries).toHaveBeenCalledOnce();
+    expect(await lastRun()).toMatchObject({ rowsRead: 1, rowsWritten: 1 });
+  });
+
+  it('replaces links that TMDB no longer lists', async () => {
+    await add(FILM);
+    await run();
+    await db.update(titles).set({ enrichedAt: null });
+    const client = fakeClient();
+    client.fetchMovie.mockResolvedValue({ ...movie(289), genres: [], keywords: { keywords: [] } });
+    await run(client);
+
+    expect(await links(FILM)).toMatchObject({ genres: [], keywords: [] });
+    expect(await db.$count(titlePeople)).toBe(6);
+  });
+
+  it('refreshes only recent titles enriched over 30 days ago', async () => {
+    const daysAgo = (days: number) => sql`now() - make_interval(days => ${days})`;
+    const dateAgo = (days: number) => sql`current_date - ${days}::int`;
+    await add(...known);
+    const set = (imdbId: string, released: number, enriched: number) =>
+      db
+        .update(titles)
+        .set({ releaseDate: dateAgo(released), enrichedAt: daysAgo(enriched) })
+        .where(eq(titles.imdbId, imdbId));
+    await set(FILM, 100, 31);
+    await set(OTHER_FILM, -60, 31);
+    await set('tt0118799', 400, 31);
+    await set(SERIES, 100, 29);
+    await set('tt5491994', 400, 400);
+    const client = fakeClient();
+    await run(client);
+
+    expect(await lastRun()).toMatchObject({ rowsRead: 2, rowsWritten: 2 });
+    expect(client.fetchMovie.mock.calls.map(([id]) => id).sort()).toEqual([289, 426].sort());
+  });
+
+  it('skips an unresolvable title, enriches the rest and retries it a week later', async () => {
+    await add(FILM, OTHER_FILM, 'tt0118799', SERIES, UNKNOWN);
+    await run();
+
+    expect(await enrichedCount()).toBe(4);
+    expect(await title(UNKNOWN)).toMatchObject({ enrichedAt: null, tmdbId: null });
+    expect((await title(UNKNOWN)).enrichFailedAt).toBeInstanceOf(Date);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 5, rowsWritten: 4, rowsSkipped: 1 });
+
+    await run();
+    expect(await lastRun()).toMatchObject({ rowsRead: 0 });
+
+    await db.update(titles).set({ enrichFailedAt: sql`now() - interval '8 days'` }).where(eq(titles.imdbId, UNKNOWN));
+    await run();
+    expect(await lastRun()).toMatchObject({ rowsRead: 1, rowsSkipped: 1 });
+  });
+
+  it('counts a title whose TMDB id another title holds as failed, and continues', async () => {
+    await db.insert(titles).values({ imdbId: UNKNOWN, tmdbId: 289, name: 'Holder', type: 'movie', enrichedAt: new Date() });
+    await db.insert(titles).values({ imdbId: FILM, name: 'Unnamed', type: 'movie' });
+    await add(SERIES);
+    await run();
+
+    expect(await title(FILM)).toMatchObject({ tmdbId: null, enrichedAt: null });
+    expect((await title(FILM)).enrichFailedAt).toBeInstanceOf(Date);
+    expect((await title(SERIES)).enrichedAt).toBeInstanceOf(Date);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 2, rowsWritten: 1, rowsSkipped: 0 });
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('already held'));
+  });
+
+  it('keeps the type of a title when another title holds the pair TMDB lists', async () => {
+    await db.insert(titles).values([
+      { imdbId: UNKNOWN, tmdbId: 289, name: 'Holder', type: 'movie', enrichedAt: new Date() },
+      { imdbId: FILM, name: 'Unnamed', type: 'series' },
+    ]);
+    await run();
+
+    expect(await title(FILM)).toMatchObject({ type: 'series', tmdbId: null, enrichedAt: null });
+    expect((await title(FILM)).enrichFailedAt).toBeInstanceOf(Date);
+    expect(await title(UNKNOWN)).toMatchObject({ type: 'movie', tmdbId: 289 });
+  });
+
+  it('gives the pair to one title when two in the same run resolve to it', async () => {
+    await db.insert(titles).values([FILM, UNKNOWN].map((imdbId) => ({ imdbId, name: 'Unnamed', type: 'movie' as const })));
+    const client = fakeClient();
+    client.findByImdbId.mockResolvedValue(findSchema.parse(load(`find-${FILM}`)));
+    await run(client);
+
+    const rows = [await title(FILM), await title(UNKNOWN)];
+    expect(rows.filter((row) => row.enrichedAt && row.tmdbId === 289)).toHaveLength(1);
+    expect(rows.filter((row) => row.enrichFailedAt && row.tmdbId === null)).toHaveLength(1);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 2, rowsWritten: 1, rowsSkipped: 0 });
+    expect(console.warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('already held'));
+  });
+
+  it('leaves a title pending when its request fails, with nothing half written', async () => {
+    await add(FILM, SERIES);
+    const client = fakeClient();
+    client.fetchMovie.mockRejectedValue(new Error('TMDB /movie/289 returned HTTP 500'));
+    await run(client);
+
+    expect(await title(FILM)).toMatchObject({ enrichedAt: null, enrichFailedAt: null, tmdbId: null });
+    expect(await db.$count(titleGenres, eq(titleGenres.titleId, FILM))).toBe(0);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 2, rowsWritten: 1, rowsSkipped: 0 });
+    await run();
+    expect(await lastRun()).toMatchObject({ rowsRead: 1, rowsWritten: 1 });
+  });
+
+  it('rolls back a title whose write fails half way, and continues', async () => {
+    await add(FILM, SERIES);
+    await run();
+    await db.update(titles).set({ enrichedAt: null });
+    const before = { title: await title(FILM), links: await links(FILM) };
+    const client = fakeClient();
+    // Too large for the id column, so the write fails after the title and its old links have changed
+    client.fetchMovie.mockResolvedValue({
+      ...movie(289),
+      title: 'Renamed',
+      genres: [],
+      keywords: { keywords: [{ id: 3_000_000_000, name: 'Out of range' }] },
+    });
+    await run(client);
+
+    expect({ title: await title(FILM), links: await links(FILM) }).toEqual(before);
+    expect((await title(SERIES)).enrichedAt).toBeInstanceOf(Date);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 2, rowsWritten: 1, rowsSkipped: 0 });
+  });
+
+  it.each([
+    ['a stored TMDB id', 289],
+    ['a TMDB id it has just resolved', null],
+  ])('skips a title when TMDB answers 404 for %s, and retries it a week later', async (_, tmdbId) => {
+    await db.insert(titles).values({ imdbId: FILM, tmdbId, name: 'Unnamed', type: 'movie' });
+    await add(SERIES);
+    const client = fakeClient();
+    client.fetchMovie.mockRejectedValue(new Error('TMDB /movie/289 returned HTTP 404'));
+    await run(client);
+
+    expect(await title(FILM)).toMatchObject({ tmdbId, enrichedAt: null });
+    expect((await title(FILM)).enrichFailedAt).toBeInstanceOf(Date);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 2, rowsWritten: 1, rowsSkipped: 1 });
+
+    await run(client);
+    expect(await lastRun()).toMatchObject({ rowsRead: 0 });
+    await db.update(titles).set({ enrichFailedAt: sql`now() - interval '8 days'` }).where(eq(titles.imdbId, FILM));
+    await run();
+    expect(await title(FILM)).toMatchObject({ tmdbId: 289, enrichFailedAt: null });
+  });
+
+  it('fails the job when TMDB rejects the key', async () => {
+    await add(...known);
+    const client = fakeClient();
+    client.findByImdbId.mockRejectedValue(new Error('TMDB /find returned HTTP 401'));
+
+    await expect(run(client)).rejects.toThrow('HTTP 401');
+    expect(await lastRun()).toMatchObject({ outcome: 'failed' });
+  });
+
+  it('enriches no more than the cap in one run', async () => {
+    const client = fakeClient();
+    const ids = Array.from({ length: 10 }, (_, index) => `tt99000${10 + index}`);
+    await db.insert(titles).values(ids.map((imdbId, index) => ({ imdbId, tmdbId: index + 1, name: 'Unnamed', type: 'movie' as const })));
+    client.fetchMovie.mockImplementation(async (id) => ({ ...movie(289), id }));
+
+    await run(client, 3);
+    expect(await enrichedCount()).toBe(3);
+    await run(client, 3);
+    expect(await enrichedCount()).toBe(6);
+    expect(await lastRun()).toMatchObject({ rowsRead: 3, rowsWritten: 3 });
+  });
+
+  it('fails with a clear message without the API key', async () => {
+    vi.stubEnv('TMDB_API_KEY', undefined);
+
+    await expect(run()).rejects.toThrow('TMDB_API_KEY is not set');
+  });
+});

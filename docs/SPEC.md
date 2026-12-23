@@ -148,7 +148,9 @@ Spike S3 (23 Dec 2026) joined a real library to TMDB, and these gaps are normal:
 - The tagline, the creators and the keywords can each be empty. Every film had keywords, and 77 of 79 series.
 - Stremio and TMDB can disagree on the type: TMDB listed one library series only as a film. A lookup by IMDb id reads both result lists.
 
-A title's type starts as Stremio's, when the sync creates the row, and enrichment sets it to the type TMDB lists; a later sync does not overwrite it, and `library_items` keeps Stremio's own type. TMDB numbers films and series separately, so a TMDB id is unique only within a type.
+A title's type starts as Stremio's, when the sync creates the row, and enrichment sets it to the type TMDB lists. The sync does not overwrite the name or type of a title that has a TMDB id, enriched or not, and `library_items` keeps Stremio's own type. TMDB numbers films and series separately, so a TMDB id is unique only within a type. If two IMDb ids resolve to the same TMDB title, the first keeps it and the second stays unenriched.
+
+Enrichment retries weekly a title it cannot resolve on TMDB or whose TMDB id no longer exists there, and refreshes every 30 days a title released or first aired within the last year, or not out yet. One run takes at most 2,000 titles.
 
 ### 4.2 Where titles come from
 
@@ -508,7 +510,7 @@ Normalised relational tables. No `jsonb` columns, with one exception: `raw` colu
 
 | Group | Tables |
 |---|---|
-| Titles | `titles`, `genres`, `title_genres`, `keywords`, `title_keywords`, `people`, `title_people`, `title_sources`, `imdb_ratings`, `series_episodes` |
+| Titles | `titles`, `genres`, `title_genres`, `keywords`, `title_keywords`, `people`, `title_people`, `title_countries`, `networks`, `title_networks`, `title_sources`, `imdb_ratings`, `series_episodes` |
 | Embeddings | `embedding_models`, `title_embeddings` |
 | Library | `library_items`, `library_snapshots` |
 | Viewers | `viewers`, `title_audiences`, `external_watches` |

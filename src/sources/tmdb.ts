@@ -79,7 +79,7 @@ export const seriesPageSchema = page(z.object({ id, name: z.string(), first_air_
 
 type Request = {
   apiKey: string;
-  /** Such as `en-GB`. */
+  /** Such as `en-US`. */
   language: string;
   /** Two-letter country code, for the endpoints that localise by region. */
   region?: string;

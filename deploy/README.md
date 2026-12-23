@@ -208,7 +208,7 @@ Stremio keeps the manifest the addon was installed with, so it goes on asking fo
 docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 ```
 
-Then, in every profile that has the addon, uninstall it and install the address again (see "Installing the addon"). In the web client, **Upgrade** in the addon's details does the same and keeps the addon's place in the list.
+Then, in every profile that has the addon, uninstall it and install the address again (see "Installing the addon"). In the web client, **Upgrade** in the addon's details does the same and keeps the addon's place in the list. The web client can reuse a manifest it read in the last 75 minutes, so if **Upgrade** is missing or the old rows come back, wait and try again.
 
 ## Monitoring
 

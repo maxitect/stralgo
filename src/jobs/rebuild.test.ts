@@ -1,27 +1,39 @@
-import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withJobRun } from '../db/job-run.js';
-import { latestRun } from '../db/latest-run.js';
-import { jobRunCounts, librarySnapshots, recommendationRuns, titleRelated, titles } from '../db/schema/index.js';
+import { latestRun, latestRunItems } from '../db/latest-run.js';
+import {
+  currentModel,
+  embeddingModels,
+  imdbRatings,
+  jobRunCounts,
+  librarySnapshots,
+  recommendationRuns,
+  titleEmbeddings,
+  titles,
+} from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
-import { rebuild } from './rebuild.js';
+import { rebuild, type TasteOf } from './rebuild.js';
 
 const db = useTestDb();
 
 const alex = { slug: 'alex', name: 'Alex' };
 const sam = { slug: 'sam', name: 'Sam' };
 const SEED = 'tt9900001';
-const candidates = Array.from({ length: 45 }, (_, index) => `tt99200${String(index).padStart(2, '0')}`);
+const range = (from: number, type: 'movie' | 'series') =>
+  Array.from({ length: 130 }, (_, index) => ({ imdbId: `tt99${from}${String(index).padStart(4, '0')}`, type }));
+const pool = [...range(2, 'movie'), ...range(3, 'series')];
 
-beforeEach(async () => {
-  vi.spyOn(console, 'log').mockImplementation(() => {});
-  await ensureViewers({ viewers: [alex, sam] });
-  await db
-    .insert(titles)
-    .values([SEED, ...candidates].map((imdbId, popularity) => ({ imdbId, name: imdbId, type: 'movie', popularity } as const)));
+/** Every candidate has a taste, the higher its id the better, and the seed as its exemplar. */
+const tasteOf: TasteOf = (_, __, ids) =>
+  new Map(ids.map((id, index) => [id, { taste: index / ids.length, exemplars: [{ titleId: SEED, share: 0.5 }] }]));
+
+const options = { timezone: 'UTC', now: new Date('2026-06-15T12:00:00Z'), tasteOf };
+
+async function watch(titleId: string) {
   await db.insert(librarySnapshots).values({
-    titleId: SEED,
-    name: 'Seed',
+    titleId,
+    name: titleId,
     stremioType: 'movie',
     removed: false,
     temp: false,
@@ -33,95 +45,77 @@ beforeEach(async () => {
     timesWatched: 1,
     flaggedWatched: 1,
   });
-  await db.insert(titleRelated).values(candidates.map((titleId) => ({ seedTitleId: SEED, titleId })));
-});
-
-const series = Array.from({ length: 45 }, (_, index) => `tt99300${String(index).padStart(2, '0')}`);
-
-/** Series that are all more popular than any film, so a mixed ranking would hold no film. */
-async function addSeries() {
-  await db
-    .insert(titles)
-    .values(series.map((imdbId, index) => ({ imdbId, name: imdbId, type: 'series', popularity: 100 + index }) as const));
-  await db.insert(titleRelated).values(series.map((titleId) => ({ seedTitleId: SEED, titleId })));
 }
 
-const ranks = (items: Awaited<ReturnType<typeof latestRun>>) => items.map((item) => item.rank);
-const oneToForty = Array.from({ length: 40 }, (_, index) => index + 1);
+beforeEach(async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  await ensureViewers({ viewers: [alex, sam] });
+  await db.insert(embeddingModels).values(currentModel).onConflictDoNothing();
+  const all = [{ imdbId: SEED, type: 'movie' as const }, ...pool];
+  await db.insert(titles).values(all.map((title) => ({ ...title, name: `Name ${title.imdbId}`, releaseDate: '2015-01-01' })));
+  await db.insert(imdbRatings).values(all.map(({ imdbId }) => ({ imdbId, averageRating: 8, voteCount: 50_000 })));
+  const embedding = Array.from({ length: currentModel.dimension }, (_, index) => (index ? 0 : 1));
+  await db
+    .insert(titleEmbeddings)
+    .values(all.map(({ imdbId }) => ({ titleId: imdbId, modelId: currentModel.id, documentHash: imdbId, embedding })));
+  await watch(SEED);
+});
+
+const rowsOf = async () => Map.groupBy((await latestRunItems())!.items, (item) => item.rowId);
 
 describe('rebuild', () => {
-  it('writes the top 40 to the shared film row for two viewers', async () => {
-    await rebuild();
-    const items = await latestRun('for-us-movie');
-    expect(ranks(items)).toEqual(oneToForty);
-    expect(items[0]).toMatchObject({ titleId: candidates[44], reason: `Because you watched ${SEED}`, score: null });
-    expect(await latestRun('for-alex-movie')).toEqual([]);
-    expect(await db.select().from(recommendationRuns)).toMatchObject([{ engine: 'naive', outcome: 'succeeded' }]);
-  });
-
-  it("writes them to the viewer's rows for one viewer", async () => {
-    await ensureViewers({ viewers: [alex] });
-    await addSeries();
-    await rebuild();
-    expect(ranks(await latestRun('for-alex-movie'))).toEqual(oneToForty);
-    expect(ranks(await latestRun('for-alex-series'))).toEqual(oneToForty);
-    expect(await latestRun('for-us-movie')).toEqual([]);
-    expect(await latestRun('for-us-series')).toEqual([]);
-  });
-
-  it('ranks each type on its own when series outrank every film', async () => {
-    await addSeries();
-    await rebuild();
-    const best = (ids: string[]) => ids.toReversed().slice(0, 40);
-    for (const [rowId, ids] of [['for-us-movie', candidates], ['for-us-series', series]] as const) {
-      const items = await latestRun(rowId);
-      expect(ranks(items)).toEqual(oneToForty);
-      expect(items.map((item) => item.titleId)).toEqual(best(ids));
+  it('writes the shared rows and a pair per viewer, each title once, with breakdowns and reasons', async () => {
+    await rebuild(options);
+    const rows = await rowsOf();
+    for (const key of ['us', 'alex', 'sam']) {
+      for (const type of ['movie', 'series']) {
+        const items = rows.get(`for-${key}-${type}`)!;
+        expect(items.map((item) => item.rank)).toEqual(Array.from({ length: items.length }, (_, index) => index + 1));
+        expect(items.length).toBeGreaterThan(0);
+        expect(items.length).toBeLessThanOrEqual(40);
+      }
     }
+    const items = [...rows.values()].flat();
+    expect(new Set(items.map((item) => item.titleId)).size).toBe(items.length);
+    expect(items.map((item) => item.titleId)).not.toContain(SEED);
+    for (const item of items) {
+      const { score, taste, quality, freshness, intent, curator, decay } = item;
+      expect(taste! + quality! + freshness! + intent! + curator! + decay!).toBeCloseTo(score!, 10);
+      expect(item.reason).not.toBe('');
+    }
+    expect(rows.get('for-alex-movie')![0]!.reason).toBe(`Because you liked Name ${SEED}`);
+    expect(await db.select().from(recommendationRuns)).toMatchObject([{ engine: 'hybrid', outcome: 'succeeded' }]);
   });
 
-  it('leaves the film row empty when no film is a candidate', async () => {
-    await db.delete(titleRelated);
-    await addSeries();
-    await rebuild();
-    expect(await latestRun('for-us-movie')).toEqual([]);
-    expect(ranks(await latestRun('for-us-series'))).toEqual(oneToForty);
-    expect(await db.select().from(recommendationRuns)).toMatchObject([{ outcome: 'succeeded' }]);
+  it('writes no shared row for one viewer', async () => {
+    await ensureViewers({ viewers: [alex] });
+    await rebuild(options);
+    expect([...(await rowsOf()).keys()].filter((id) => id.startsWith('for-')).sort()).toEqual([
+      'for-alex-movie',
+      'for-alex-series',
+    ]);
+  });
+
+  it('drops a title from every row once it is watched', async () => {
+    await rebuild(options);
+    const [placed] = await latestRun('for-us-movie');
+    await watch(placed!.titleId);
+    await rebuild(options);
+    expect((await latestRunItems())!.items.map((item) => item.titleId)).not.toContain(placed!.titleId);
   });
 
   it('records its job run with no counter', async () => {
-    await withJobRun('rebuild', () => rebuild());
+    await withJobRun('rebuild', () => rebuild(options));
     expect(await db.select().from(jobRunCounts)).toEqual([]);
   });
 
-  it('reads the newest run', async () => {
-    await rebuild();
-    await rebuild(() => [{ titleId: candidates[0]!, reason: 'Newer' }]);
-    expect(await latestRun('for-us-movie')).toMatchObject([{ rank: 1, reason: 'Newer' }]);
-  });
-
-  it('keeps the previous run when the ranking throws', async () => {
-    await rebuild();
+  it('keeps the previous run when the engine throws', async () => {
+    await rebuild(options);
     const before = await latestRun('for-us-movie');
-    await expect(
-      rebuild(() => {
-        throw new Error('ranking failed');
-      }),
-    ).rejects.toThrow('ranking failed');
-    expect(await latestRun('for-us-movie')).toEqual(before);
-    expect(await db.select().from(recommendationRuns)).toHaveLength(1);
-  });
-
-  it('keeps the previous run when the write fails half way', async () => {
-    await rebuild();
-    const before = await latestRun('for-us-movie');
-    // The second item repeats a title, which one run cannot hold
-    await expect(
-      rebuild(() => [
-        { titleId: candidates[0]!, reason: 'First' },
-        { titleId: candidates[0]!, reason: 'Second' },
-      ]),
-    ).rejects.toThrow();
+    const failing: TasteOf = () => {
+      throw new Error('ranking failed');
+    };
+    await expect(rebuild({ ...options, tasteOf: failing })).rejects.toThrow('ranking failed');
     expect(await latestRun('for-us-movie')).toEqual(before);
     expect(await db.select().from(recommendationRuns)).toHaveLength(1);
   });

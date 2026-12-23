@@ -2,6 +2,8 @@
 export const params = {
   // SPEC §6.8
   row_size: 40,
+  // SPEC §6.9: the liked titles a reason names
+  reason_exemplars: 3,
   // SPEC §6.4
   w_taste: 0.55,
   w_quality: 0.2,

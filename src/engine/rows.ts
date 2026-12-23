@@ -169,6 +169,17 @@ function because(input: RowsInput & Pick<Context, 'cooling'>, placed: ReadonlySe
   return { rowId, items };
 }
 
+/** The item's one reason (SPEC §6.9). `names` holds the name of every title an exemplar can name. */
+export function reason(rowId: string, { breakdown, exemplars }: RowItem, names: ReadonlyMap<string, string>): string {
+  const liked = exemplars.slice(0, params.reason_exemplars).map(({ titleId }) => names.get(titleId)!);
+  // The row is about one title, so its reason names it even for a watchlist title
+  if (rowId === 'because') return `Because you watched ${liked[0]}`;
+  if (breakdown.intent > 0) return 'On your watchlist';
+  if (!liked.length) return 'Highly rated on IMDb';
+  const last = liked.pop()!;
+  return `Because you liked ${liked.length ? `${liked.join(', ')} and ${last}` : last}`;
+}
+
 /**
  * The rows of the date in home-board order, a title in one of them at most (SPEC §2.3 and §6.8). `date` is the
  * configured timezone's calendar day at UTC midnight, as the days of the impressions are (SPEC §6.6).

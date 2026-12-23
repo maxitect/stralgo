@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Candidate, eligible } from './eligibility.js';
 import { params } from './params.js';
-import { assembleRows, type Row, type RowsInput, type RowViewer } from './rows.js';
+import { assembleRows, reason, type Row, type RowItem, type RowsInput, type RowViewer } from './rows.js';
 
 const today = new Date('2026-06-15T12:00:00Z');
 const id = (n: number) => `tt${String(n).padStart(7, '0')}`;
@@ -300,5 +300,48 @@ describe('diversified rows', () => {
       expect(ids(rows, rowId)).toHaveLength(params.row_size);
       expect(Math.max(...countsByAxis(vectors, ids(rows, rowId)))).toBeLessThanOrEqual(params.cluster_cap);
     }
+  });
+});
+
+describe('reason', () => {
+  const names = new Map([1, 2, 3, 4].map((n) => [id(n), `Title ${n}`]));
+  const item = (liked: number[], intent = 0): RowItem => ({
+    titleId: id(9),
+    total: 1,
+    breakdown: { taste: 0.5, quality: 0.1, freshness: 0, intent, curator: 0, people: 0, decay: 0 },
+    exemplars: liked.map((n) => ({ titleId: id(n), share: 0.1 })),
+  });
+
+  it.each([
+    [[1], 'Because you liked Title 1'],
+    [[2, 1], 'Because you liked Title 2 and Title 1'],
+    [[1, 2, 3], 'Because you liked Title 1, Title 2 and Title 3'],
+    [[1, 2, 3, 4], 'Because you liked Title 1, Title 2 and Title 3'],
+    [[], 'Highly rated on IMDb'],
+  ])('names the liked titles %j', (liked, expected) => {
+    expect(reason('for-alex-movie', item(liked), names)).toBe(expected);
+  });
+
+  it('names a title of each viewer in a shared row', () => {
+    const rows = assembleRows(
+      input({
+        candidates: [title(1)],
+        viewers: [1, 2].map((n) => ({
+          ...viewer(n, `v${n}`),
+          taste: new Map([[id(1), { taste: 0.5, exemplars: [{ titleId: id(n), share: 0.5 }] }]]),
+        })),
+      }),
+      today,
+    );
+    const shared = rows.find((row) => row.rowId === 'for-us-movie')!.items[0]!;
+    expect(reason('for-us-movie', shared, names)).toBe('Because you liked Title 1 and Title 2');
+  });
+
+  it('says a watchlist title is on the watchlist', () => {
+    expect(reason('for-alex-movie', item([1], 0.1), names)).toBe('On your watchlist');
+  });
+
+  it('names the one title of Because You Watched', () => {
+    expect(reason('because', item([2], 0.1), names)).toBe('Because you watched Title 2');
   });
 });

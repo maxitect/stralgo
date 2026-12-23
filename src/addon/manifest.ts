@@ -7,7 +7,7 @@ import { manifestSchema } from './schemas.js';
 export function buildManifest(config: z.infer<typeof configSchema>): z.infer<typeof manifestSchema> {
   return manifestSchema.parse({
     ...config.addon,
-    version: '0.1.0',
+    version: '0.2.0',
     description: "Recommendations from your household's watch history",
     resources: ['catalog'],
     types: [...titleType.enumValues],

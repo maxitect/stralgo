@@ -121,9 +121,9 @@ describe('catalog', () => {
     'series/for-us-movie',
     'movie/for-us-series',
     'movie/for-us',
-    'movie/for-alex-movie',
+    'movie/for-chris-movie',
   ])('is empty for %s', async (row) => {
-    await seedRun(row.includes('for-alex') ? 'for-alex' : 'for-us');
+    await seedRun(row.includes('for-chris') ? 'for-chris' : 'for-us');
     expect(await metas(`/${token}/catalog/${row}.json`)).toEqual([]);
   });
 

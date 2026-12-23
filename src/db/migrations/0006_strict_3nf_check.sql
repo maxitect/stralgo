@@ -1,6 +1,9 @@
 -- 0006 to 0008 are one change. The migrator applies all pending files in one transaction, so a failed check here or
 -- a failed reload in 0008 leaves the database as it was, and the temporary tables below reach 0008.
-LOCK TABLE public.library_items, public.library_snapshots, public.title_audiences, public.job_runs IN EXCLUSIVE MODE;
+-- The locks are the strongest that 0007 needs, and in the order `sync` takes its own: a job of the previous version
+-- that is mid-transaction finishes first, instead of deadlocking.
+LOCK TABLE public.library_items, public.titles, public.title_sources, public.library_snapshots,
+  public.title_audiences, public.job_runs IN ACCESS EXCLUSIVE MODE;
 --> statement-breakpoint
 -- `library_items` becomes a view in 0007, which must show exactly what the table holds
 DO $$

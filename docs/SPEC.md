@@ -140,7 +140,7 @@ Jobs write a complete **recommendation run** to the database. The addon only rea
 
 ### 4.1 Titles
 
-One row per film or series, keyed by IMDb id, with the TMDB id alongside. Each title carries: type, name, original language, origin countries, release or first-air date, runtime, overview, tagline, genres, TMDB keywords, top-billed cast (5), directors or creators, and for series the networks and the season and episode counts.
+One row per film or series, keyed by IMDb id, with the TMDB id alongside. Each title carries: type, name, original language, origin countries, release or first-air date, runtime, overview, tagline, genres, TMDB keywords, top-billed cast (5), directors or creators, and for series the networks.
 
 Spike S3 (23 Dec 2026) joined a real library to TMDB, and these gaps are normal:
 
@@ -198,7 +198,7 @@ The file held 1.75 million rows (8.8 MB gzipped, 30.5 MB unpacked) on 23 Dec 202
 
 ### 4.4 Library state and history
 
-- `library_items` holds the current state of each Stremio item.
+- `library_items` is the current state of each Stremio item: a view of its latest snapshot, by capture time and then by order of insertion. Nothing writes it.
 - `library_snapshots` is append-only: one row each time an item's state changes between syncs. The history of how a title was watched is never overwritten. A change of `_mtime` alone is not a change of state, so `library_items` keeps the `_mtime` of the last snapshot.
 
 The sync is idempotent. Running it twice with no change upstream writes nothing. It fails without writing when Stremio returns fewer than half the stored items, so that a truncated response never looks like a mass deletion. An item Stremio stops returning is left as it is, counted and logged.
@@ -207,7 +207,7 @@ The sync is idempotent. Running it twice with no change upstream writes nothing.
 
 Viewers come from configuration: one or more, each with a slug and a display name. The design is tested with one to four. They are inserted into `viewers` on start-up, once the schema exists (the `migrate` job skips this step); a viewer removed from configuration is deactivated, never deleted.
 
-Each library title has an **audience**: a non-empty set of viewers. With two viewers, Alex and Sam, the possible audiences are Alex, Sam, and both.
+Each library title has an **audience**: a non-empty set of viewers. With two viewers, Alex and Sam, the possible audiences are Alex, Sam, and both. `title_audiences` holds the title's one source (`guess`, `auto` or `manual`), confidence and time of decision, and `title_audience_viewers` its viewers.
 
 - **One viewer.** Every title's audience is that viewer. Nothing below applies: there is no labelling, no attribution and no shared row.
 - **Bootstrap.** A one-off labelling pass covers the existing library. The system pre-fills a guess for each title; the household corrects it on an admin page.
@@ -545,25 +545,33 @@ fixtures/                synthetic fixtures (committed)
 
 ### 10.3 Data model
 
-Normalised relational tables. No `jsonb` columns, with one exception: `raw` columns that hold an upstream payload for debugging, which no engine or job code reads.
+Relational tables in third normal form, under the rules of `.claude/rules/database.md`, which also names the standing exceptions.
 
 | Group | Tables |
 |---|---|
 | Titles | `titles`, `title_related`, `genres`, `title_genres`, `keywords`, `title_keywords`, `people`, `title_people`, `title_countries`, `networks`, `title_networks`, `title_sources`, `imdb_ratings`, `series_episodes` |
 | Embeddings | `embedding_models`, `title_embeddings` |
-| Library | `library_items`, `library_snapshots` |
-| Viewers | `viewers`, `title_audiences`, `external_watches` |
+| Library | `library_snapshots`, and `library_items`, a view of it |
+| Viewers | `viewers`, `title_audiences`, `title_audience_viewers`, `external_watches` |
 | Output | `recommendation_runs`, `recommendation_items`, `impressions`, `dismissals` |
 | Curator | `curator_runs`, `curator_picks`, `curator_pick_sources`, `taste_dossiers` |
-| Operations | `job_runs` |
+| Operations | `job_runs`, `job_run_counts` |
 
 Engagement, profiles and scores are computed, never stored, apart from the score breakdown written with each `recommendation_items` row for the admin Rows page.
+
+Beyond foreign keys and checks, triggers guard two rules: `library_snapshots` rejects `UPDATE` and `DELETE`, and an audience without a viewer is rejected at commit.
+
+**Denormalised copies.** None is guarded, because none is intended. These columns predate the rules and do not yet meet them:
+
+- `title_sources`: `seed_title_id` repeats a pair of `title_related` with no foreign key to it, and `first_seen_at` of the `library` source can be derived from the snapshots.
+- `recommendation_items.row_id` encodes the row's audience and title type in one text value.
+- `job_runs.outcome` follows from `finished_at` and `error`.
 
 ### 10.4 Jobs
 
 | Job | Does | Schedule (configured timezone) |
 |---|---|---|
-| `sync` | Stremio library to `library_items` and `library_snapshots` | Daily 05:30 |
+| `sync` | Stremio library to `library_snapshots` | Daily 05:30 |
 | `enrich` | TMDB details for titles missing them; episode data for library series | After `sync` |
 | `ratings` | IMDb dataset download and upsert | Daily 05:45 |
 | `expand` | Catalogue growth from section 4.2 | `tmdb_related` daily after `enrich`, the rest Sunday 06:00 |
@@ -573,7 +581,7 @@ Engagement, profiles and scores are computed, never stored, apart from the score
 | `curator` | Section 7.2. Scheduled here when `curator.runtime` is `api`; with `host` the scheduler leaves it out and the host starts the chain | Sunday 06:30 |
 | `backup` | `pg_dump` to the mounted backup directory, keeping 8 | Weekly |
 
-Each job writes a `job_runs` row with its start, end, outcome and counts. `enrich` also counts the episodes added and updated. A job that fails leaves the previous data in place.
+Each job writes a `job_runs` row with its start, end, outcome and the rows it read, wrote and skipped. A count only one job has goes in `job_run_counts`: `enrich` counts the episodes added and updated. A job that fails leaves the previous data in place.
 
 `expand` takes the sources to run as arguments, and `tmdb_related` when given none. Its `job_runs` name includes the sources, such as `expand tmdb_related`, so the daily and the weekly run are counted apart; the counts per source are in its log. `curator` is a chain of two jobs, `curator-brief` and `curator-ingest`, around the agent run. Two unscheduled jobs also exist: `migrate`, run on each deploy, and `dossier-draft`, run once. The `schedule` mode runs this table inside a container, so an instance needs no host cron or timers. A job that fails stops the jobs chained after it. Jobs that run after one another form a chain, and one chain runs at a time. On start-up the scheduler runs any chain whose last scheduled time was missed: one in which not every job has succeeded since then and none has failed, so a chain cut off by a restart runs again and a failed one waits for its next time. The times above are defaults; configuration can override them. `migrate` also runs when `serve` starts, and writes no `job_runs` row, because the table may not exist yet. The ticket that adds a scheduled job adds it to the schedule.
 

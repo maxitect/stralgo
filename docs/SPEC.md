@@ -152,7 +152,7 @@ A title's type starts as Stremio's, when the sync creates the row, and enrichmen
 
 Enrichment retries weekly a title it cannot resolve on TMDB or whose TMDB id no longer exists there, and refreshes every 30 days a title released or first aired within the last year, or not out yet. One run takes at most 2,000 titles.
 
-For every series in the library, removed items included, enrichment also stores the episode list: season, episode and air date, which is empty while TMDB has none. Season 0 holds the specials. It refreshes on every run, adding new episodes and changed dates, and it never deletes an episode. A series whose request fails keeps its rows until the next run. A response that does not parse fails the job after the other series are done.
+For every series in the library, removed items included, enrichment also stores the episode list: season, episode and air date, which is empty while TMDB has none. Season 0 holds the specials. It refreshes on every run, adding new episodes and changed dates, and it never deletes an episode. A series whose request fails keeps its rows until the next run, and so does a season that TMDB lists but does not return. A response that does not parse fails the job after the other series are done.
 
 ### 4.2 Where titles come from
 

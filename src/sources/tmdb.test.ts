@@ -138,6 +138,11 @@ describe('seasons', () => {
     expect(new URL(String(stub.mock.calls[1]?.[0])).searchParams.get('append_to_response')).toBe('season/20');
   });
 
+  test('leaves out a season that TMDB lists but does not append', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ id: 1, 'season/1': recorded })));
+    expect(await fetchSeasons(1, [1, 2], request)).toEqual([seasonSchema.parse(recorded)]);
+  });
+
   test('lists the seasons of a series', async () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ id: 1, seasons: [{ season_number: 0 }] })));
     expect(await fetchSeasonList(1, request)).toEqual({ seasons: [{ season_number: 0 }] });

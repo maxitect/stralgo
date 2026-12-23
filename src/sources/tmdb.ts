@@ -137,14 +137,14 @@ export const fetchSeries = (tmdbId: number, request: Request) =>
 export const fetchSeasonList = (tmdbId: number, request: Request) =>
   get(seasonListSchema, `/tv/${tmdbId}`, request);
 
-/** Several seasons to a request, appended to the series. */
+/** Several seasons to a request, appended to the series. TMDB omits a season it does not have. */
 export async function fetchSeasons(tmdbId: number, seasonNumbers: number[], request: Request) {
   const seasons: z.output<typeof seasonSchema>[] = [];
   for (let start = 0; start < seasonNumbers.length; start += APPEND_LIMIT) {
     const keys = seasonNumbers.slice(start, start + APPEND_LIMIT).map((number) => `season/${number}`);
-    const schema = z.object(Object.fromEntries(keys.map((key) => [key, seasonSchema])));
+    const schema = z.object(Object.fromEntries(keys.map((key) => [key, seasonSchema.optional()])));
     const response = await get(schema, `/tv/${tmdbId}`, request, { append_to_response: keys.join(',') });
-    seasons.push(...Object.values(response));
+    seasons.push(...Object.values(response).filter((season) => season !== undefined));
   }
   return seasons;
 }

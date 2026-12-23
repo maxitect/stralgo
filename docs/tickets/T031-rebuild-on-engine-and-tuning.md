@@ -4,7 +4,7 @@ title: "`rebuild` on the real engine, reasons, and tuning to the exit criterion"
 type: feat
 milestone: M3
 epic: E6
-depends_on: [T023, T028, T029, T030]
+depends_on: [T023, T028, T029, T030, T045]
 serial: [host]
 migrations: false
 own_db: false

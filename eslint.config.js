@@ -10,13 +10,19 @@ export default defineConfig(
     // SPEC §10.2: the engine is pure
     files: ['src/engine/**/*.ts'],
     rules: {
-      'no-restricted-imports': [
+      '@typescript-eslint/no-import-type-side-effects': 'error',
+      '@typescript-eslint/no-restricted-imports': [
         'error',
         {
           patterns: [
             {
-              regex: '^(\\./)*\\.\\./(.*/)?(db|sources|jobs|addon|admin)(/|$)',
-              message: 'src/engine/ is pure: no database, source, job, addon or admin imports.',
+              regex: '^(\\./)*\\.\\./(.*/)?db(/|$)',
+              allowTypeImports: true,
+              message: 'src/engine/ is pure: only `import type` from src/db/.',
+            },
+            {
+              regex: '^(\\./)*\\.\\./(.*/)?(sources|jobs|addon|admin)(/|$)',
+              message: 'src/engine/ is pure: no source, job, addon or admin imports.',
             },
             { regex: '^@?hono(/|$)', message: 'src/engine/ is pure: no Hono imports.' },
           ],

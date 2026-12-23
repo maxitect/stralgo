@@ -46,7 +46,7 @@ Scripts are added by the tickets that need them. If one is missing, add it to `p
 
 ## Architecture rules
 
-- **The engine is pure.** `src/engine/` imports nothing from `src/db/`, `src/sources/`, `src/jobs/`, `src/addon/`, `src/admin/` or Hono. Functions take rows and a date and return values. The current date is always a parameter, never `new Date()` inside the engine.
+- **The engine is pure.** `src/engine/` imports nothing from `src/db/`, `src/sources/`, `src/jobs/`, `src/addon/`, `src/admin/` or Hono, except row types from `src/db/` through `import type`. Functions take rows and a date and return values. The current date is always a parameter, never `new Date()` inside the engine.
 - **Parameters are data.** Every tunable lives in `src/engine/params.ts` and is listed in `docs/SPEC.md`. Never inline a threshold or weight.
 - **Jobs write, the addon reads.** Request handlers read the latest recommendation run. They never call Stremio, TMDB, IMDb, an embedding API or the engine. The only writes on a request path are impressions from the catalog route (non-fatal) and admin actions.
 - **Parse at the boundary.** Each client in `src/sources/` exports Zod schemas and returns parsed values. Nothing outside `src/sources/` sees an unparsed upstream response.

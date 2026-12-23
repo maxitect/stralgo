@@ -497,7 +497,7 @@ fixtures/                synthetic fixtures (committed)
 .private/                real captures, labels and the maintainer's server notes (git-ignored)
 ```
 
-`src/engine/` imports nothing from `db/`, `sources/`, `jobs/` or Hono. A lint rule enforces it.
+`src/engine/` imports nothing from `db/`, `sources/`, `jobs/` or Hono, except row types from `db/` through `import type`. A lint rule enforces it.
 
 ### 10.3 Data model
 

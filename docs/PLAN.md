@@ -217,7 +217,7 @@ graph LR
 - Every acceptance criterion is verified by its stated method, with evidence in the report.
 - `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm build` are green.
 - No `any`. Types come from Zod schemas (`z.infer`) or Drizzle tables.
-- `src/engine/` still imports nothing outside itself.
+- `src/engine/` still imports nothing outside itself, except row types from `src/db/` through `import type`.
 - New tunables are in `src/engine/params.ts` and listed in `SPEC.md`.
 - Scoring changes include the backtest report.
 - No secret, token, auth key or real watch history is committed or logged.

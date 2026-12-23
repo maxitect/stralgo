@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { withJobRun } from './job-run.js';
-import { jobRuns, titleSources } from './schema/index.js';
+import { jobRunCounts, jobRuns, titleSources } from './schema/index.js';
 import { useTestDb } from './test-db.js';
 
 const db = useTestDb();
@@ -19,6 +19,27 @@ describe('withJobRun', () => {
       rowsSkipped: 1,
     });
     expect(run!.finishedAt).toBeInstanceOf(Date);
+  });
+
+  it('records each counter a job returns, zero included', async () => {
+    await withJobRun('enrich', async () => ({ counters: { episodes_added: 3, episodes_updated: 0 } }));
+    const [run] = await runs();
+    expect(await db.select().from(jobRunCounts)).toEqual([
+      { jobRunId: run!.id, counter: 'episodes_added', value: 3 },
+      { jobRunId: run!.id, counter: 'episodes_updated', value: 0 },
+    ]);
+  });
+
+  it('rejects a counter twice, a negative value, an unknown counter and an unknown run', async () => {
+    await withJobRun('enrich', async () => ({ counters: { episodes_added: 1 } }));
+    const [run] = await runs();
+    const insert = (values: Partial<typeof jobRunCounts.$inferInsert>) =>
+      db.insert(jobRunCounts).values({ jobRunId: run!.id, counter: 'episodes_updated', value: 1, ...values });
+    await expect(insert({ counter: 'episodes_added' })).rejects.toMatchObject({ cause: { code: '23505' } });
+    await expect(insert({ value: -1 })).rejects.toMatchObject({ cause: { code: '23514' } });
+    await expect(insert({ counter: 'titles_added' as never })).rejects.toMatchObject({ cause: { code: '22P02' } });
+    await expect(insert({ jobRunId: run!.id + 1 })).rejects.toMatchObject({ cause: { code: '23503' } });
+    await insert({});
   });
 
   it('records a success without counts', async () => {

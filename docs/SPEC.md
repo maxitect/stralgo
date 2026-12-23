@@ -167,7 +167,7 @@ Target pool: 20,000 to 50,000 titles.
 
 IMDb's datasets (`title.ratings.tsv.gz`, refreshed daily; personal and non-commercial use only, see section 10.9) supply `averageRating` and `numVotes` per `tt` id. IMDb rating is the only quality signal the engine uses. TMDB vote averages are stored and not scored.
 
-The file held 1.75 million rows (8.8 MB gzipped, 30.5 MB unpacked) on 23 Dec 2026, and is read as a stream: under the scheduler's memory limit of section 10.6 it took about 1 s and peaked at 109 MiB. IMDb's terms require the line "Information courtesy of IMDb (https://www.imdb.com). Used with permission." wherever the data is credited, and forbid republishing the data, so the committed test sample is synthetic.
+The file held 1.75 million rows (8.8 MB gzipped, 30.5 MB unpacked) on 23 Dec 2026, and is read as a stream: under the scheduler's memory limit of section 10.6 it took about 1 s and peaked at about 110 MiB. IMDb's terms require the line "Information courtesy of IMDb (https://www.imdb.com). Used with permission." wherever the data is credited, and forbid republishing the data, so the committed test sample is synthetic.
 
 ### 4.4 Library state and history
 

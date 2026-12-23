@@ -32,3 +32,6 @@ coverage/
 
 # Drizzle migrations are source, despite *.sql above
 !src/db/migrations/*.sql
+
+# CSV exports of labels and answers (deploy/README.md)
+exports/

@@ -1,0 +1,77 @@
+import { eq, sql } from 'drizzle-orm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { params } from '../engine/params.js';
+import { addDossierVersion, readDossiers } from './dossiers.js';
+import { tasteDossiers, viewers } from './schema/index.js';
+import { useTestDb } from './test-db.js';
+import { ensureViewers } from './viewers.js';
+
+const db = useTestDb();
+
+let alex: number;
+
+beforeEach(async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  await ensureViewers({ viewers: [{ slug: 'alex', name: 'Alex' }] });
+  alex = (await db.select().from(viewers))[0]!.id;
+});
+
+const row = (viewerId: number | null, version = 1) => ({
+  viewerId,
+  version,
+  body: 'Synthetic',
+  note: '',
+  source: 'draft' as const,
+});
+const code = (expected: string) => ({ cause: { code: expected } });
+
+describe('taste_dossiers', () => {
+  it.each([
+    ['a viewer', () => alex],
+    ['the household', () => null],
+  ])('holds one row per version of %s', async (_, subject) => {
+    await db.insert(tasteDossiers).values([row(subject()), row(subject(), 2)]);
+    await expect(db.insert(tasteDossiers).values(row(subject()))).rejects.toMatchObject(code('23505'));
+  });
+
+  it.each([
+    ['a version below 1', { version: 0 }],
+    ['an empty body', { body: '' }],
+  ])('rejects %s', async (_, change) => {
+    await expect(db.insert(tasteDossiers).values({ ...row(alex), ...change })).rejects.toMatchObject(code('23514'));
+  });
+
+  it('rejects UPDATE and DELETE', async () => {
+    await db.insert(tasteDossiers).values(row(alex));
+    const one = eq(tasteDossiers.viewerId, alex);
+
+    await expect(db.execute(sql`update taste_dossiers set body = 'Changed'`)).rejects.toMatchObject(code('23001'));
+    await expect(db.execute(sql`delete from taste_dossiers`)).rejects.toMatchObject(code('23001'));
+    expect(await db.select().from(tasteDossiers).where(one)).toMatchObject([{ body: 'Synthetic' }]);
+  });
+});
+
+describe('addDossierVersion', () => {
+  it.each([
+    ['a viewer', () => alex],
+    ['the household', () => null],
+  ])('numbers writes to %s that arrive at once', async (_, subject) => {
+    const edit = { viewerId: subject(), note: '', source: 'manual' as const };
+    const versions = await Promise.all(
+      Array.from({ length: 8 }, (_, n) => addDossierVersion({ ...edit, body: `Edit ${n}` })),
+    );
+
+    expect(versions.toSorted()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(await readDossiers()).toHaveLength(8);
+  });
+
+  it('refuses an empty body and one over the cap', async () => {
+    const edit = { viewerId: alex, note: '', source: 'manual' as const };
+
+    await expect(addDossierVersion({ ...edit, body: '' })).rejects.toThrow('characters');
+    await expect(addDossierVersion({ ...edit, body: 'x'.repeat(params.dossier_max_chars + 1) })).rejects.toThrow(
+      'characters',
+    );
+    expect(await addDossierVersion({ ...edit, body: 'x'.repeat(params.dossier_max_chars) })).toBe(1);
+  });
+});

@@ -24,7 +24,7 @@ Parameters written as `name = value` are starting values. They live in one file 
 - Most of the watch history sits in soft-deleted items (`removed: true`); in the account studied, 60% of items. A sync that skips removed items loses most of the signal.
 - Active items that were never played form a watchlist.
 - Stremio stores no ratings. Every signal is implicit.
-- An account has no profiles. When several people share one, nothing records who watched what.
+- A free account has no profiles. When several people share one, nothing records who watched what. Paid (Supporter) accounts reportedly offer profiles, each with its own library and key; Stremio does not document this. stralgo reads one library shared by the household, and does not use Stremio's profiles: they attribute a watch correctly only if everyone switches every time.
 
 ### 1.3 The library item
 

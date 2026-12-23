@@ -17,7 +17,7 @@ skills: []
 
 ## Context
 
-A Stremio account has no profiles, so nothing records who watched what (`SPEC §1.2`). This ticket adds the table that holds each title's audience, a non-empty set of the configured viewers (`SPEC §4.5`), and the empty admin area that the Label page (T021) and every later admin page plug into.
+The household shares one Stremio library, so nothing records who watched what (`SPEC §1.2`). This ticket adds the table that holds each title's audience, a non-empty set of the configured viewers (`SPEC §4.5`), and the empty admin area that the Label page (T021) and every later admin page plug into.
 
 ## Scope
 

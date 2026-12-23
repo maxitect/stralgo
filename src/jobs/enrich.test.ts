@@ -1,14 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { asc, desc, eq, getTableName, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { withJobRun } from '../db/job-run.js';
 import {
   genres,
   jobRuns,
   keywords,
+  libraryItems,
   networks,
   people,
+  seriesEpisodes,
   titleCountries,
   titleGenres,
   titleKeywords,
@@ -17,8 +20,11 @@ import {
   titles,
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
-import { findSchema, movieSchema, seriesSchema } from '../sources/tmdb.js';
+import { libraryItemSchema } from '../sources/stremio.js';
+import { findSchema, movieSchema, seasonSchema, seriesSchema } from '../sources/tmdb.js';
 import { enrich } from './enrich.js';
+import { toEpisodeRows } from './episode-rows.js';
+import { isImdbId, toLibraryRow } from './library-row.js';
 
 const db = useTestDb();
 
@@ -33,7 +39,18 @@ const UNKNOWN = 'tt9900001';
 const known = [FILM, OTHER_FILM, 'tt0118799', SERIES, 'tt5491994'];
 const films = [FILM, OTHER_FILM, 'tt0118799'];
 
+const librarySeasons = z
+  .record(z.string(), z.array(seasonSchema))
+  .parse(load('library-seasons'));
+// The synthetic series have no TMDB record, so each takes a made-up id from its IMDb id
+const fakeTmdbId = (imdbId: string) => Number(imdbId.slice(2));
+const seasonsOf = (tmdbId: number) => librarySeasons[`tt${tmdbId}`] ?? [];
+
 const fakeClient = () => ({
+  fetchSeasonList: vi.fn(async (id: number) => ({
+    seasons: seasonsOf(id).map((season) => ({ season_number: season.episodes[0]!.season_number })),
+  })),
+  fetchSeasons: vi.fn(async (id: number) => seasonsOf(id)),
   findByImdbId: vi.fn(async (imdbId: string) =>
     findSchema.parse(
       imdbId === UNKNOWN ? { movie_results: [], tv_results: [], tv_episode_results: [] } : load(`find-${imdbId}`),
@@ -350,5 +367,136 @@ describe('enrich', () => {
     vi.stubEnv('TMDB_API_KEY', undefined);
 
     await expect(run()).rejects.toThrow('TMDB_API_KEY is not set');
+  });
+});
+
+describe('enrich: episodes', () => {
+  const items = z
+    .array(libraryItemSchema)
+    .parse(JSON.parse(readFileSync('fixtures/stremio/library.json', 'utf8')))
+    .filter((item) => isImdbId(item._id));
+  const librarySeries = items.filter((item) => item.type === 'series').map((item) => item._id);
+  const ABSENT = 'tt0185906';
+
+  /** The synthetic library, already enriched, so that only the episode step has work. */
+  const seed = async () => {
+    await db.insert(titles).values(
+      items.map((item) => ({
+        imdbId: item._id,
+        name: item.name,
+        type: z.enum(['movie', 'series']).parse(item.type),
+        tmdbId: fakeTmdbId(item._id),
+        enrichedAt: new Date(),
+      })),
+    );
+    await db.insert(libraryItems).values(items.map(toLibraryRow));
+    await db.insert(titles).values({ imdbId: ABSENT, name: 'Unnamed', type: 'series', tmdbId: 4613, enrichedAt: new Date() });
+  };
+  const stored = () =>
+    db
+      .select()
+      .from(seriesEpisodes)
+      .orderBy(seriesEpisodes.titleId, seriesEpisodes.seasonNumber, seriesEpisodes.episodeNumber);
+  const expected = librarySeries
+    .sort()
+    .flatMap((imdbId) => toEpisodeRows(imdbId, librarySeasons[imdbId] ?? []));
+
+  it('stores every episode of every library series, removed ones included, and of no other series', async () => {
+    await seed();
+    const client = fakeClient();
+    await run(client);
+
+    expect(librarySeries.length).toBeGreaterThan(0);
+    expect(items.some((item) => item.type === 'series' && item.removed)).toBe(true);
+    expect(librarySeries.every((imdbId) => librarySeasons[imdbId]?.length)).toBe(true);
+    expect(await stored()).toEqual(expected);
+    expect(client.fetchSeasonList.mock.calls.map(([id]) => id)).toEqual(librarySeries.map(fakeTmdbId));
+    expect(client.fetchSeasons.mock.calls.map(([id]) => id)).not.toContain(4613);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', episodesAdded: expected.length, episodesUpdated: 0 });
+  });
+
+  it('writes nothing the second time', async () => {
+    await seed();
+    await run();
+    const rowVersions = () => db.execute(sql`select ctid::text, xmin::text from series_episodes order by ctid`);
+    const before = (await rowVersions()).rows;
+    await run();
+
+    expect(before).toHaveLength(expected.length);
+    expect((await rowVersions()).rows).toEqual(before);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', episodesAdded: 0, episodesUpdated: 0 });
+  });
+
+  it('fills in an air date that TMDB has added, and counts it as updated', async () => {
+    await seed();
+    await run();
+    await db.update(seriesEpisodes).set({ airDate: null }).where(eq(seriesEpisodes.titleId, librarySeries[0]!));
+    const changed = expected.filter((row) => row.titleId === librarySeries[0] && row.airDate).length;
+    await run();
+
+    expect(await stored()).toEqual(expected);
+    expect(await lastRun()).toMatchObject({ episodesAdded: 0, episodesUpdated: changed });
+  });
+
+  const recorded = (name: string) => [seasonSchema.parse(load(name))];
+  const clientWithRecorded = (name: string) => {
+    const client = fakeClient();
+    client.fetchSeasonList.mockImplementation(async (id) => ({
+      seasons: id === 4613 ? [{ season_number: 1 }] : seasonsOf(id).map((s) => ({ season_number: s.episodes[0]!.season_number })),
+    }));
+    client.fetchSeasons.mockImplementation(async (id) => (id === 4613 ? recorded(name) : seasonsOf(id)));
+    return client;
+  };
+
+  it('adds exactly one row for a new episode', async () => {
+    await seed();
+    await db.insert(libraryItems).values({ ...toLibraryRow(items[0]!), titleId: ABSENT });
+    await run(clientWithRecorded('tv-4613-season-1'));
+    const before = await stored();
+    await run(clientWithRecorded('tv-4613-season-1-extra'));
+    const after = await stored();
+
+    expect(after).toHaveLength(before.length + 1);
+    expect(after).toEqual(expect.arrayContaining(before));
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', episodesAdded: 1, episodesUpdated: 0 });
+  });
+
+  it('fails the job on an unreadable season, keeping its rows and refreshing the other series', async () => {
+    await seed();
+    await run();
+    const before = await stored();
+    const [first, second] = librarySeries;
+    await db.delete(seriesEpisodes).where(eq(seriesEpisodes.titleId, second!));
+    const client = fakeClient();
+    client.fetchSeasons.mockImplementation(async (id) =>
+      id === fakeTmdbId(first!)
+        ? [seasonSchema.parse({ episodes: [{ season_number: 1, episode_number: '1', air_date: null }] })]
+        : seasonsOf(id),
+    );
+
+    await expect(run(client)).rejects.toThrow('1 of');
+    expect(await stored()).toEqual(before);
+    expect(await lastRun()).toMatchObject({ outcome: 'failed', error: expect.stringContaining('unreadable') });
+  });
+
+  it.each([404, 500])('keeps the rows and succeeds when TMDB answers %i for a series', async (status) => {
+    await seed();
+    await run();
+    const before = await stored();
+    const client = fakeClient();
+    client.fetchSeasonList.mockRejectedValueOnce(new Error(`TMDB /tv/1 returned HTTP ${status}`));
+    await run(client);
+
+    expect(await stored()).toEqual(before);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded' });
+  });
+
+  it('fails the job when TMDB rejects the key', async () => {
+    await seed();
+    const client = fakeClient();
+    client.fetchSeasonList.mockRejectedValue(new Error('TMDB /tv/1 returned HTTP 401'));
+
+    await expect(run(client)).rejects.toThrow('HTTP 401');
+    expect(client.fetchSeasonList).toHaveBeenCalledOnce();
   });
 });

@@ -1,12 +1,15 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { and, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { getDb } from '../db/index.js';
 import {
   genres,
   keywords,
+  libraryItems,
   networks,
   people,
+  seriesEpisodes,
   titleCountries,
   titleGenres,
   titleKeywords,
@@ -16,7 +19,8 @@ import {
 } from '../db/schema/index.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { fetchMovie, fetchSeries, findByImdbId } from '../sources/tmdb.js';
+import { fetchMovie, fetchSeasonList, fetchSeasons, fetchSeries, findByImdbId } from '../sources/tmdb.js';
+import { toEpisodeRows } from './episode-rows.js';
 
 const MAX_TITLES = 2000;
 const CONCURRENCY = 8;
@@ -24,7 +28,7 @@ const CONCURRENCY = 8;
 const REQUEST_INTERVAL_MS = 25;
 const CAST_SIZE = 5;
 
-const tmdb = { findByImdbId, fetchMovie, fetchSeries };
+const tmdb = { findByImdbId, fetchMovie, fetchSeries, fetchSeasonList, fetchSeasons };
 
 type Title = Pick<typeof titles.$inferSelect, 'imdbId' | 'tmdbId' | 'type'>;
 type Request = Parameters<typeof findByImdbId>[1];
@@ -240,7 +244,64 @@ const selectPending = (limit: number) =>
     .orderBy(sql`${titles.enrichedAt} asc nulls first`, titles.imdbId)
     .limit(limit);
 
-/** Adds TMDB's details, genres, keywords and people to titles (SPEC §4.1). */
+/** Every series in the library, removed items included, that TMDB can be asked about. */
+const selectLibrarySeries = () =>
+  getDb()
+    .select({ imdbId: titles.imdbId, tmdbId: titles.tmdbId })
+    .from(libraryItems)
+    .innerJoin(titles, eq(titles.imdbId, libraryItems.titleId))
+    .where(and(eq(titles.type, 'series'), isNotNull(titles.tmdbId)))
+    .orderBy(titles.imdbId);
+
+/** Adds new episodes and changed air dates. An unchanged episode is not written. */
+async function saveEpisodes(rows: (typeof seriesEpisodes.$inferInsert)[]) {
+  if (!rows.length) return [];
+  return getDb()
+    .insert(seriesEpisodes)
+    .values(rows)
+    .onConflictDoUpdate({
+      target: [seriesEpisodes.titleId, seriesEpisodes.seasonNumber, seriesEpisodes.episodeNumber],
+      set: { airDate: sql`excluded.air_date` },
+      setWhere: sql`${seriesEpisodes.airDate} is distinct from excluded.air_date`,
+    })
+    .returning({ added: sql<boolean>`old.title_id is null` });
+}
+
+/**
+ * Refreshes the episode list of every library series (SPEC §10.4). A response that does not parse fails the job
+ * once the other series are done; a failed request leaves that series for the next run.
+ */
+async function refreshEpisodes(client: typeof tmdb, request: Request) {
+  const series = await selectLibrarySeries();
+  const counts = { episodesAdded: 0, episodesUpdated: 0 };
+  const unparsed: unknown[] = [];
+  for (const { imdbId, tmdbId } of series) {
+    try {
+      const { seasons } = await client.fetchSeasonList(tmdbId!, request);
+      const numbers = seasons.map((season) => season.season_number);
+      const written = await saveEpisodes(toEpisodeRows(imdbId, await client.fetchSeasons(tmdbId!, numbers, request)));
+      const added = written.filter((row) => row.added).length;
+      counts.episodesAdded += added;
+      counts.episodesUpdated += written.length - added;
+    } catch (error) {
+      if (isHttpStatus(error, 401)) throw error;
+      if (error instanceof z.ZodError) unparsed.push(error);
+      console.warn(`enrich: ${imdbId} episodes failed: ${errorMessage(error)}`);
+    }
+  }
+  console.log(
+    `enrich: ${series.length} library series, ${counts.episodesAdded} episodes added, ` +
+      `${counts.episodesUpdated} updated`,
+  );
+  if (unparsed.length) {
+    throw new Error(
+      `${unparsed.length} of ${series.length} series had an unreadable episode list: ${errorMessage(unparsed[0])}`,
+    );
+  }
+  return counts;
+}
+
+/** Adds TMDB's details, genres, keywords and people to titles, and episodes to library series (SPEC §4.1). */
 export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the enrich job needs it to read title details');
@@ -251,6 +312,8 @@ export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES)
     findByImdbId: async (...args) => (await wait(), client.findByImdbId(...args)),
     fetchMovie: async (...args) => (await wait(), client.fetchMovie(...args)),
     fetchSeries: async (...args) => (await wait(), client.fetchSeries(...args)),
+    fetchSeasonList: async (...args) => (await wait(), client.fetchSeasonList(...args)),
+    fetchSeasons: async (...args) => (await wait(), client.fetchSeasons(...args)),
   };
 
   const pending = await selectPending(maxTitles);
@@ -277,5 +340,6 @@ export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES)
     `enrich: ${pending.length} selected, ${counts.enriched} enriched, ` +
       `${counts.unresolved} unresolved, ${counts.failed} failed`,
   );
-  return { rowsRead: pending.length, rowsWritten: counts.enriched, rowsSkipped: counts.unresolved };
+  const episodes = await refreshEpisodes(limited, { apiKey, language, region });
+  return { rowsRead: pending.length, rowsWritten: counts.enriched, rowsSkipped: counts.unresolved, ...episodes };
 }

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray } from 'drizzle-orm';
+import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
 import { currentModel, titleEmbeddings } from './schema/index.js';
 
@@ -17,7 +17,8 @@ export async function readVectors(titleIds?: string[]): Promise<Map<string, numb
         and(
           eq(titleEmbeddings.modelId, currentModel.id),
           gt(titleEmbeddings.titleId, after),
-          titleIds && inArray(titleEmbeddings.titleId, titleIds),
+          // One parameter, however many the ids: a list costs memory on every page, and 65,535 is the most a query takes
+          titleIds && sql`${titleEmbeddings.titleId} = any(${sql.param(titleIds)}::text[])`,
         ),
       )
       .orderBy(asc(titleEmbeddings.titleId))

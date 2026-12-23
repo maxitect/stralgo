@@ -84,4 +84,4 @@ await getDb().transaction(async (tx) => {
   await tx.insert(titleEmbeddings).values(embeddings).onConflictDoNothing();
 });
 await closeDb();
-console.log(`Seeded ${items.length} library items, ${related.length} related titles ${episodes.length} episodes and ${embeddings.length} vectors`);
+console.log(`Seeded ${items.length} library items, ${related.length} related titles, ${episodes.length} episodes and ${embeddings.length} vectors`);

@@ -22,6 +22,13 @@
       "when": 1798044222498,
       "tag": "0002_free_lady_deathstrike",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798044842474,
+      "tag": "0003_absent_phalanx",
+      "breakpoints": true
     }
   ]
 }

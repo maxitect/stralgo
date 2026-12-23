@@ -30,6 +30,10 @@ export const titles = pgTable(
     tmdbVoteAverage: doublePrecision('tmdb_vote_average'),
     enrichedAt: timestamp('enriched_at', { withTimezone: true }),
     enrichFailedAt: timestamp('enrich_failed_at', { withTimezone: true }),
+    // TMDB's popularity as first seen in a list response
+    popularity: doublePrecision('popularity'),
+    // When `expand` fetched this title's related titles
+    expandedAt: timestamp('expanded_at', { withTimezone: true }),
   },
   // TMDB numbers films and series separately, so the id is only unique within a type
   (table) => [unique().on(table.type, table.tmdbId)],
@@ -46,4 +50,18 @@ export const titleSources = pgTable(
     seedTitleId: text('seed_title_id').references(() => titles.imdbId),
   },
   (table) => [primaryKey({ columns: [table.titleId, table.source] })],
+);
+
+// SPEC §4.2: every seed that led to a title. `title_sources` keeps only the first
+export const titleRelated = pgTable(
+  'title_related',
+  {
+    seedTitleId: text('seed_title_id')
+      .notNull()
+      .references(() => titles.imdbId),
+    titleId: text('title_id')
+      .notNull()
+      .references(() => titles.imdbId),
+  },
+  (table) => [primaryKey({ columns: [table.seedTitleId, table.titleId] })],
 );

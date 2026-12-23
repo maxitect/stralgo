@@ -2,6 +2,9 @@
 export const params = {
   // SPEC §6.8
   row_size: 40,
+  // SPEC §6.3: the votes at which a title's own rating weighs as much as the pool mean
+  quality_m_film: 5000,
+  quality_m_series: 2000,
   // SPEC §4.2: until the engagement engine, a series counts as watched past this episode
   rough_watched_season: 1,
   rough_watched_episode: 3,

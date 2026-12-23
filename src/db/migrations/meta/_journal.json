@@ -71,6 +71,13 @@
       "when": 1798056835081,
       "tag": "0009_hedge_job_outcome",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798061078933,
+      "tag": "0010_friendly_cardiac",
+      "breakpoints": true
     }
   ]
 }

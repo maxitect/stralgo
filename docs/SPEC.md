@@ -194,7 +194,7 @@ Target pool: 20,000 to 50,000 titles.
 
 IMDb's datasets (`title.ratings.tsv.gz`, refreshed daily; personal and non-commercial use only, see section 10.9) supply `averageRating` and `numVotes` per `tt` id. IMDb rating is the only quality signal the engine uses. TMDB vote averages are stored and not scored.
 
-The file held 1.75 million rows (8.8 MB gzipped, 30.5 MB unpacked) on 23 Dec 2026, and is read as a stream: under the scheduler's memory limit of section 10.6 it took about 1 s and peaked at about 110 MiB. IMDb's terms require the line "Information courtesy of IMDb (https://www.imdb.com). Used with permission." wherever the data is credited, and forbid republishing the data, so the committed test sample is synthetic.
+The file held 1.75 million rows (8.8 MB gzipped, 30.5 MB unpacked) on 23 Dec 2026, and is read as a stream: under the scheduler's memory limit of section 10.6 it took about 1 s and peaked at about 110 MiB. The whole `ratings` job, database writes included, took about 8 s to fill an empty table and 4 s to run again on the same file, peaking at about 130 MiB; the table and its index take about 170 MB. IMDb's terms require the line "Information courtesy of IMDb (https://www.imdb.com). Used with permission." wherever the data is credited, and forbid republishing the data, so the committed test sample is synthetic.
 
 ### 4.4 Library state and history
 
@@ -342,7 +342,7 @@ Five is a starting value, not a finding. The backtest compares it with more neig
 
 ### 6.3 Other components
 
-- **Quality.** `wr = (n / (n + m)) × R + (m / (n + m)) × C`, where `R` is the IMDb rating, `n` its votes, `C` the pool mean and `m = 5000` for films and `2000` for series. `quality = clamp((wr − 5) / 4, 0, 1)`.
+- **Quality.** `wr = (n / (n + m)) × R + (m / (n + m)) × C`, where `R` is the IMDb rating, `n` its votes, `C` the pool mean and `m` the parameter `quality_m_film = 5000` for films and `quality_m_series = 2000` for series. `C` is per type too: the mean `R` of the rated titles of that type in the pool. `quality = clamp((wr − 5) / 4, 0, 1)`.
 - **Freshness.** `1.0` for a title that became watchable at home within 60 days, falling linearly to `0` at 3 years. Older titles are not penalised below zero; they simply earn nothing here.
 - **Intent.** `1.0` if the title is on the watchlist, else `0`.
 - **Curator.** `1.0` if a curator pick from the last 4 weeks, else `0`.
@@ -565,6 +565,8 @@ Beyond foreign keys and checks, triggers guard two rules: `library_snapshots` re
 
 - `job_runs.outcome` follows from `finished_at` and `error`. It names the state that `/health` and the scheduler read. A `CHECK` ties the three: a running job has neither, a succeeded one only an end, and a failed one both, the error being empty when the failure has no text.
 
+`imdb_ratings` has no foreign key to `titles`: it holds IMDb's whole dataset, so a title added later has its rating already.
+
 Two columns look like copies and are not:
 
 - `title_sources.first_seen_at` is when the title entered the catalogue from that source, a fact of its own that no other table holds. For `library` it matches the first snapshot only because `sync` writes both at once.
@@ -576,7 +578,7 @@ Two columns look like copies and are not:
 |---|---|---|
 | `sync` | Stremio library to `library_snapshots` | Daily 05:30 |
 | `enrich` | TMDB details for titles missing them; episode data for library series | After `sync` |
-| `ratings` | IMDb dataset download and upsert | Daily 05:45 |
+| `ratings` | IMDb dataset download and upsert of new and changed rows | Daily 05:45 |
 | `expand` | Catalogue growth from section 4.2 | `tmdb_related` daily after `enrich`, the rest Sunday 06:00 |
 | `embed` | Vectors for new or changed titles | After `enrich` and `expand` |
 | `attribute` | Audience for new library titles | After `embed` |
@@ -584,7 +586,9 @@ Two columns look like copies and are not:
 | `curator` | Section 7.2. Scheduled here when `curator.runtime` is `api`; with `host` the scheduler leaves it out and the host starts the chain | Sunday 06:30 |
 | `backup` | `pg_dump` to the mounted backup directory, keeping 8 | Sunday 07:00 |
 
-Each job writes a `job_runs` row with its start, end, outcome and the rows it read, wrote and skipped. A count only one job has goes in `job_run_counts`: `enrich` counts the episodes added and updated. A job that fails leaves the previous data in place.
+Each job writes a `job_runs` row with its start, end, outcome and the rows it read, wrote and skipped. A count only one job has goes in `job_run_counts`: `enrich` counts the episodes added and updated, `ratings` the ratings inserted and updated (its skipped rows are the unchanged ones). A job that fails leaves the previous data in place.
+
+`ratings` downloads the file to a temporary one first, so the download's timeout does not count the database's time, then loads and merges it in one transaction. It is a chain of its own, so a bad download stops no other job. A row that left IMDb's file keeps its last rating.
 
 `backup` leaves out the rows of `title_embeddings` and keeps its definition: vectors can be recreated from the catalogue for about $1, and they would make up more than 90% of the dump. After a restore, `embed` runs once, then `rebuild`.
 
@@ -654,7 +658,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | `schedule` | empty |
 
 - `curator.runtime` is `api` (the scheduler runs the curator through the Claude API) or `host` (an agent on the host runs it, and the host starts the chain). It has no effect while `curator.enabled` is false.
-- The optional `schedule` object overrides the job times of section 10.4. Its keys are the names of the jobs that start a chain (`sync`, `rebuild`, `expand`, `backup`), and each value is a time of day as `HH:MM` in `timezone`; the `expand` and `backup` chains stay on Sunday. A key that starts no chain stops the scheduler with a message naming it.
+- The optional `schedule` object overrides the job times of section 10.4. Its keys are the names of the jobs that start a chain (`sync`, `ratings`, `rebuild`, `expand`, `backup`), and each value is a time of day as `HH:MM` in `timezone`; the `expand` and `backup` chains stay on Sunday. A key that starts no chain stops the scheduler with a message naming it.
 - The file's path comes from the `CONFIG_PATH` environment variable, defaulting to `./config.json`.
 - Configuration holds nothing secret and nothing about taste. Secrets are in the environment; taste is in the database.
 - Scoring parameters are not configuration. They live in `src/engine/params.ts`, are tuned against the backtest, and ship as code.

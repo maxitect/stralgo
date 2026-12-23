@@ -1,16 +1,23 @@
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import { getDb } from '../db/index.js';
 import { latestRun } from '../db/latest-run.js';
-import { titles } from '../db/schema/index.js';
+import { imdbRatings, titles } from '../db/schema/index.js';
 import { metaPreviewSchema } from './schemas.js';
 
 /** The row's meta previews from the latest run, in rank order (SPEC §8.2). */
 export async function catalogMetas(rowId: string, skip: number): Promise<z.infer<typeof metaPreviewSchema>[]> {
   const items = (await latestRun(rowId)).slice(skip);
   const found = await getDb()
-    .select({ imdbId: titles.imdbId, type: titles.type, name: titles.name, releaseDate: titles.releaseDate })
+    .select({
+      imdbId: titles.imdbId,
+      type: titles.type,
+      name: titles.name,
+      releaseDate: titles.releaseDate,
+      rating: imdbRatings.averageRating,
+    })
     .from(titles)
+    .leftJoin(imdbRatings, eq(imdbRatings.imdbId, titles.imdbId))
     .where(
       inArray(
         titles.imdbId,
@@ -21,7 +28,7 @@ export async function catalogMetas(rowId: string, skip: number): Promise<z.infer
 
   return items.map(({ titleId, reason }) => {
     // The run's foreign key guarantees the title
-    const { type, name, releaseDate } = byId.get(titleId)!;
+    const { type, name, releaseDate, rating } = byId.get(titleId)!;
     return metaPreviewSchema.parse({
       id: titleId,
       type,
@@ -29,6 +36,7 @@ export async function catalogMetas(rowId: string, skip: number): Promise<z.infer
       poster: `https://images.metahub.space/poster/medium/${titleId}/img`,
       description: reason,
       releaseInfo: releaseDate?.slice(0, 4),
+      imdbRating: rating?.toFixed(1),
     });
   });
 }

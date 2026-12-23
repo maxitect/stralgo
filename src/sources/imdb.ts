@@ -1,3 +1,7 @@
+import { createWriteStream } from 'node:fs';
+import { mkdtemp, open, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
@@ -14,18 +18,32 @@ export const ratingSchema = z.object({
   numVotes: z.coerce.number().int().positive(),
 });
 
-/** The gzipped ratings dataset, as a stream. */
+/**
+ * The gzipped ratings dataset, as a stream of a temporary file. The download is finished first, so that its timeout
+ * does not count the time a slow reader takes.
+ */
 export async function fetchRatings(): Promise<Readable> {
   const response = await fetch(RATINGS_URL, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!response.ok || !response.body) {
     throw new Error(`IMDb ratings dataset returned HTTP ${response.status}`);
   }
-  return Readable.fromWeb(response.body as ReadableStream);
+  const directory = await mkdtemp(join(tmpdir(), 'stralgo-imdb-'));
+  try {
+    const path = join(directory, 'title.ratings.tsv.gz');
+    await pipeline(Readable.fromWeb(response.body as ReadableStream), createWriteStream(path));
+    // The open handle outlives the directory, so nothing is left behind however the read ends
+    return (await open(path)).createReadStream();
+  } finally {
+    await rm(directory, { recursive: true });
+  }
 }
 
-function parseRow(line: string): z.infer<typeof ratingSchema> {
+function parseRow(line: string, number: number): z.infer<typeof ratingSchema> {
   const [tconst, averageRating, numVotes] = line.split('\t');
-  return ratingSchema.parse({ tconst, averageRating, numVotes });
+  const row = ratingSchema.safeParse({ tconst, averageRating, numVotes });
+  if (row.success) return row.data;
+  const issues = row.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
+  throw new Error(`IMDb ratings line ${number}: ${issues.join('; ')}`);
 }
 
 /** Reads the gzipped dataset row by row, holding one chunk at a time. */
@@ -36,6 +54,8 @@ export async function* readRatings(gzipped: Readable): AsyncGenerator<z.infer<ty
   done.catch(() => {});
   let rest = '';
   let header: string | undefined;
+  // Counted as in the file, where the header is line 1
+  let number = 1;
   for await (const chunk of tsv.setEncoding('utf8')) {
     const lines = (rest + String(chunk)).split('\n');
     rest = lines.pop() ?? '';
@@ -44,11 +64,11 @@ export async function* readRatings(gzipped: Readable): AsyncGenerator<z.infer<ty
         header = line;
         if (header !== HEADER) throw new Error('Unrecognised IMDb ratings header');
       } else {
-        yield parseRow(line);
+        yield parseRow(line, ++number);
       }
     }
   }
   if (header === undefined) throw new Error('Unrecognised IMDb ratings header');
-  if (rest) yield parseRow(rest);
+  if (rest) yield parseRow(rest, number + 1);
   await done;
 }

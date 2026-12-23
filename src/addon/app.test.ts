@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { configSchema } from '../config.js';
-import { jobRuns, recommendationItems, recommendationRuns, titles } from '../db/schema/index.js';
+import { imdbRatings, jobRuns, recommendationItems, recommendationRuns, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { createApp } from './app.js';
 import { metaPreviewSchema } from './schemas.js';
@@ -73,6 +73,14 @@ describe('token guard', () => {
 describe('catalog', () => {
   it('is empty with no run', async () => {
     expect(await metas(catalog)).toEqual([]);
+  });
+
+  it('gives the IMDb rating of a rated title, and no field for another', async () => {
+    await seedRun();
+    await db.insert(imdbRatings).values({ imdbId: 'tt9900001', averageRating: 8, voteCount: 120 });
+    const [unrated, rated] = await metas(catalog);
+    expect(rated!.imdbRating).toBe('8.0');
+    expect(unrated).not.toHaveProperty('imdbRating');
   });
 
   it('serves each row of the latest run under its type, in rank order', async () => {

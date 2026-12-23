@@ -183,7 +183,7 @@ What `expand` reads, and how deep:
 - `tmdb_discover`: films and series, popular (`POPULAR_PAGES = 500`), top-rated by average vote with at least `TOP_RATED_MIN_VOTES = 200` votes (`TOP_RATED_PAGES = 500`), and released in the last `RECENT_DAYS = 365` days, most popular first (`RECENT_PAGES = 100`). A page holds 20 titles, TMDB serves at most 500 pages of a list, and a shorter list is read to its end. The request carries the configured `region` and `language`; TMDB filters films' release dates by the region and ignores it for series.
 - `tmdb_trending`: the week's trending films and series (`TRENDING_PAGES = 5`).
 - `people`: the films and series that the directors and creators of the `BEST_ENGAGED_TITLES = 50` best-engaged titles directed or created. Best-engaged means watched, most times watched first, then longest watched in all.
-- `people` also reads every named favourite and, for each viewer, the `LEARNED_PEOPLE = 20` strongest learned people (5.3), actors included: the `PERSON_TITLES = 30` films and series with the most TMDB votes that they acted in, directed or created. Such a title is taken only where the person is among its stored cast, directors or creators, so that a guest appearance does not count. A title held already is taken on the same condition.
+- `people` also reads every named favourite and, for each viewer, the `LEARNED_PEOPLE = 20` strongest learned people (5.3), actors included: the films and series that they acted in, directed or created, most TMDB votes first, until `PERSON_TITLES = 30` are taken or `PERSON_LOOKUPS = 60` have been looked at. A title is taken only where the person is among its stored cast, directors or creators, so that a guest appearance does not count. A title held already is taken on the same condition. A film part billed `FAR_BILLING = 10`th or later is not looked up (TMDB gives no billing for series). A title turned down is not stored, so it is looked up again each week: that is accepted.
 
 Requests start at least `REQUEST_INTERVAL_MS = 25` apart, shared with `enrich`.
 
@@ -307,7 +307,7 @@ An all-time favourite's weight as an exemplar is multiplied by `opinion_favourit
 
 The clusters are over the unit vectors of the exemplars that have one, unweighted, and each carries its centroid and its titles. `k` runs from `cluster_k_min = 3` to `cluster_k_max = 8`, and below the number of vectors. Each `k` keeps the lowest-inertia of `cluster_restarts = 10` k-means++ runs of at most `cluster_max_iterations = 100` steps, from a generator seeded with `cluster_seed = 1`, so that equal inputs give equal clusters. Three vectors or fewer, or too few distinct ones, form one cluster.
 
-**People.** A viewer has an affinity for each actor, director and creator who recurs in what they like: the sum, over the exemplar titles the person is in, of the exemplar weight times their role weight there, less the same sum over anti-exemplars. A director or creator counts 1; cast counts `people_cast_weights = 0.8, 0.65, 0.5, 0.4, 0.3` by place in the billing. A person counts once per title, by their strongest role, so a long series is one title. A cast entry billed at `guest_billing_order = 500` or later is a guest and does not count. The catalogue holds no franchise, so two titles that share `people_franchise_shared_cast = 3` of their cast count as one franchise, as do titles linked through a third: a franchise counts once on each side, at its highest weight. A person needs `people_min_titles = 2` liked titles, a franchise being one, and a sum above 0. The affinity is `min(1, sum / people_full_affinity) × learned_affinity_scale`, with `people_full_affinity = 2` and `learned_affinity_scale = 1`. A viewer can also name a favourite (`favourite_people`), whose affinity is `named_person_affinity = 1` whatever the history says.
+**People.** A viewer has an affinity for each actor, director and creator who recurs in what they like: the sum, over the exemplar titles the person is in, of the exemplar weight times their role weight there, less the same sum over anti-exemplars. A director or creator counts 1; cast counts `people_cast_weights = 0.8, 0.65, 0.5, 0.4, 0.3` by place in the billing. A person counts once per title, by their strongest role, so a long series is one title. A cast entry billed at `guest_billing_order = 500` or later is a guest and does not count. The catalogue holds no franchise, so two titles that share `people_franchise_shared_cast = 3` of their cast count as one franchise, as do titles linked through a third: a franchise counts once on each side, at its highest weight. A person needs `people_min_titles = 2` liked titles, a franchise being one, and a sum above 0. The affinity is `min(1, sum / people_full_affinity) × learned_affinity_scale`, with `people_full_affinity = 2` and `learned_affinity_scale = 0`: the backtest (6.4) found that learned people help no one, so they widen the catalogue (4.2) and are listed (8.3) but add nothing to a score. A viewer can also name a favourite (`favourite_people`), whose affinity is `named_person_affinity = 1` whatever the history says.
 
 ### 5.4 Attribution engine
 
@@ -377,7 +377,20 @@ score(v, c) = w_taste × taste + w_quality × quality + w_fresh × freshness
             + w_intent × intent + w_curator × curator + w_people × people − decay(c)
 ```
 
-Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_intent = 0.10`, `w_curator = 0.05`, `w_people = 0.10`. `decay` is defined in 6.6.
+Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_intent = 0.10`, `w_curator = 0.05`, `w_people = 0.20`. `decay` is defined in 6.6.
+
+`w_people` serves named favourites alone, which are a stated wish and are not backtested. Learned people were tried on the labelled library (24 Dec 2026), recall@100 of 15 hidden titles and median rank, against none:
+
+| learned `w_people` | viewer-1 | viewer-2 |
+|---|---|---|
+| none | 4, 308 | 2, 1539 |
+| 0.03 | 4, 315 | 2, 1548 |
+| 0.05 | 4, 322 | 2, 1554 |
+| 0.10 | 4, 344 | 2, 1566 |
+| 0.20 | 4, 377 | 1, 1593 |
+| 0.30 | 4, 398 | 1, 1614 |
+
+They helped neither viewer at any weight and worsened both medians, so `learned_affinity_scale = 0`. Named favourites need the weight: of 60 people tried, those with a title in a top 40 went from 5 with no `people` part to 24 at 0.10 and 35 at 0.20 for `viewer-1`, and from 2 to 14 and 25 for `viewer-2`.
 
 The score breakdown holds what each term adds, so its entries sum to the score and `decay` is zero or below.
 
@@ -428,7 +441,7 @@ Every placed title carries one short reason, shown in the meta preview `descript
 
 - a curator pick uses the curator's sentence;
 - a watchlist title says "On your watchlist";
-- a title that `people` lifts more than any other component names that person: "With _{name}_" for cast, "Directed by _{name}_" or "Created by _{name}_" otherwise;
+- a title that would not be in its row without its `people` part (its score less that part is below that of the best eligible title the row had no room for, before diversity re-ranks) names its strongest person: "With _{name}_" for cast, "Directed by _{name}_" or "Created by _{name}_" otherwise. In a shared row the person is that of the viewer with the largest `people` part, ties in configuration order. The curator and watchlist reasons come first;
 - a title in _Because You Watched_ says "Because you watched _{X}_";
 - otherwise "Because you liked _{A}_, _{B}_ and _{C}_": the exemplars with the largest share of `like`, at most `reason_exemplars = 3`. In the shared rows the viewers' exemplars are taken in turn, in configuration order, without repeats, so that every viewer is represented.
 
@@ -514,7 +527,7 @@ Server-rendered HTML, usable on a phone, behind the same token.
   - The page calls the pure engine to choose the questions, as the Label page does for its guess. The pool's vectors and regions are cached in the process.
   - `opinions:export` and `opinions:import <file>` carry the answers between databases: a CSV of `imdb_id,viewer,opinion,created_at,updated_at` under `.private/labels/`. An import writes nothing if any line is invalid, replaces only an older answer (so one undone since the export comes back), refuses a time in the future, and skips, with a count, a title the database does not hold.
 - **Rows**: today's rows with each title's score breakdown and reason, for debugging.
-- **People**: search the stored people by part of a name, with the number of titles and up to two known titles to tell namesakes apart; add and remove each viewer's favourites; and see each viewer's 15 strongest learned people with the liked titles behind them. Only people of titles in the catalogue are stored, and the page says what to do when a name is not found. It never calls TMDB.
+- **People**: search the stored people by part of a name, with the number of titles and up to two known titles to tell namesakes apart; add and remove each viewer's favourites; and see each viewer's 15 strongest learned people with the liked titles behind them. A search ignores accents and repeated spaces, and takes at most 100 characters. The page computes the learned list with the pure engine on request, as the Label page does its guess. Only people of titles in the catalogue are stored, and the page says what to do when a name is not found. It never calls TMDB.
 - **Dismiss**: three actions on a title. The token identifies nobody, so the viewer is chosen on the page.
   - _Not for {viewer}_, one per viewer: records an answer for that viewer, so the title leaves every row that serves them and becomes an anti-exemplar in their profile (5.1). It is _didn't like_ for a played library title whose audience includes the viewer or that nobody has labelled, and _don't want to_ otherwise. It never replaces an answer that already removes the title (6.1).
   - _Not for us_ (two or more viewers): the title leaves _For Us_, _Because You Watched_ and picks made for `us`, and stays eligible for each viewer's own row. No profile changes.

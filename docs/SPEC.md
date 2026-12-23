@@ -209,7 +209,8 @@ Cast: … · Directed by / Created by: …
 Country: … · Network: …
 ```
 
-- The model and its dimension are chosen by spike S4 and recorded in section 11.
+- The model is `gemini-embedding-2` at 768 dimensions (D8, section 11). The text sent is `title: none | text: ` followed by the document, the model's format for a document with no separate title.
+- In the template, `{type}` is `movie` or `series`, the cast is the top five, countries are their codes, films are "Directed by" and series "Created by". A missing field drops its label, and an empty line is left out.
 - Vectors live in pgvector with an HNSW cosine index.
 - The model id is stored with each vector. Changing model means re-embedding everything; vectors from different models are never compared.
 - A title is re-embedded only when its document text changes.
@@ -631,7 +632,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | D5 | Addon protocol implemented directly in Hono, no SDK | Decided 23 Dec 2026 |
 | D6 | The maintainer's production hostname. Recorded in `.private/infra/`, never here | Decided 23 Dec 2026 |
 | D7 | Curator runtime. The default reference runtime is the Claude API with web search, run inside the scheduler. Headless Claude Code on the host under its own unprivileged user stays an option for other households, and the choice can be revisited. Trial S5 (T007), one run each on the same brief with `claude-opus-5-6` and a limit of 15 searches: the API took 63 s and cost $1.10; headless took 54 s on a plan ($0.51 at API prices). Rated blind, the two gave picks of equal quality, so the choice was not made on quality | Decided 23 Dec 2026 |
-| D8 | Embedding model and provider. Default: a hosted API, so an instance needs no GPU and fits the memory sizes in section 10.6 | Open: spike S4 (T006) |
+| D8 | Embedding model and provider: `gemini-embedding-2` (Google, hosted) at 768 dimensions, key `GEMINI_API_KEY`. About $1.50 to embed 50,000 titles at $0.20 per million tokens; a billed account is needed, because the free tier's 1,000 texts a day cannot fill the catalogue. Spike S4 (T006): leave-one-out over 91 watched titles in a pool of 2,000 gave recall@100 of 0.24, against 0.07 for `voyage-4` and 0.11 for `embeddinggemma-2` on CPU. A blind reading of 12 neighbour lists did not separate the three. 1,536 and 3,072 dimensions did no better than 768. The CPU model did not fit safely in the memory sizes of section 10.6 | Decided 23 Dec 2026 |
 | D9 | One mixed catalog per row, or one per type | Decided 23 Dec 2026: one mixed catalog per row, because films and series share a row and both open correctly on the TV and web clients |
 | D10 | Whether our rows can sit above Cinemeta's on the home board | Decided 23 Dec 2026: yes, because the home board follows addon order and the spike rows moved above Cinemeta's. A client that keeps its own saved row order puts new rows last until a sign-out and sign-in, which rows added later may need again |
 | D11 | Backtest baseline numbers and the engine's first result | Open: T024 |

@@ -148,6 +148,8 @@ Spike S3 (23 Dec 2026) joined a real library to TMDB, and these gaps are normal:
 - The tagline, the creators and the keywords can each be empty. Every film had keywords, and 77 of 79 series.
 - Stremio and TMDB can disagree on the type: TMDB listed one library series only as a film. A lookup by IMDb id reads both result lists.
 
+A title's type starts as Stremio's, when the sync creates the row, and enrichment sets it to the type TMDB lists; a later sync does not overwrite it, and `library_items` keeps Stremio's own type. TMDB numbers films and series separately, so a TMDB id is unique only within a type.
+
 ### 4.2 Where titles come from
 
 The catalogue grows from six sources. Each title records every source that produced it.

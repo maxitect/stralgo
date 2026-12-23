@@ -4,11 +4,21 @@ import type { z } from 'zod';
 import { householdRows } from '../addon/rows.js';
 import type { configSchema } from '../config.js';
 import { latestRunItems } from '../db/latest-run.js';
+import {
+  dismissForUs,
+  dismissForViewer,
+  markSeenElsewhere,
+  undoForUs,
+  undoForViewer,
+  undoSeenElsewhere,
+} from '../db/dismissals.js';
 import { activeViewers, isLibraryTitle, readLabels, writeLabel } from '../db/labels.js';
 import { addFavourite, isKnownPerson, removeFavourite } from '../db/people.js';
 import { countOpinions, deleteOpinion, isKnownTitle, writeOpinion } from '../db/opinions.js';
 import { libraryCounts } from '../db/library-counts.js';
 import { dossierRoutes } from './dossier.js';
+import { dismissEntries } from './dismiss-entries.js';
+import { DismissPage, dismissSchema, searchSchema as dismissSearchSchema } from './dismiss.js';
 import { labelEntries } from './label-entries.js';
 import { LabelPage, labelSchema } from './label.js';
 import { peopleEntries } from './people-entries.js';
@@ -25,6 +35,12 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
   const labelled = config.viewers.length > 1;
   const rows = householdRows(config);
   const runDate = new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeStyle: 'short', timeZone: config.timezone });
+  const dismissForm = dismissSchema(config.viewers.map(({ slug }) => slug));
+  const time = new Intl.DateTimeFormat(config.language, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: config.timezone,
+  });
   const viewerBySlug = async (slug: string) => (await activeViewers()).find((viewer) => viewer.slug === slug);
   // When each answer was last taken back: a request that was still on its way must not bring it back. Kept only
   // until a restart, which outlasts any request
@@ -121,6 +137,33 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
       await (action === 'add' ? addFavourite : removeFavourite)({ viewerId: viewer.id, personId: person });
       // Back to the same search, by a relative address: the token is never written out
       return c.redirect(q ? `people?${new URLSearchParams({ q })}#p${person}` : 'people', 303);
+    })
+    .get('/admin/dismiss', async (c) =>
+      c.render(<DismissPage {...await dismissEntries(config, dismissSearchSchema.parse(c.req.query('q') ?? ''))} date={time} />),
+    )
+    .post('/admin/dismiss', async (c) => {
+      const parsed = dismissForm.safeParse(await c.req.parseBody({ all: true }));
+      if (!parsed.success || !(await isKnownTitle(parsed.data.title))) return c.body(null, 400);
+      const { title, q, at, not, us, seenBy } = parsed.data;
+      const viewers = await activeViewers();
+      const now = new Date();
+      if (not !== undefined) {
+        const viewer = viewers.find(({ slug }) => slug === not);
+        if (!viewer) return c.body(null, 400);
+        const key = { titleId: title, viewerId: viewer.id };
+        await (at ? undoForViewer(key, at) : dismissForViewer(key, now));
+      } else if (us) {
+        await (at ? undoForUs(title, at) : dismissForUs(title, now));
+      } else if (at) {
+        await undoSeenElsewhere(title, at);
+      } else {
+        const viewerIds = viewers.filter(({ slug }) => seenBy.includes(slug)).map(({ id }) => id);
+        if (!viewerIds.length) return c.body(null, 400);
+        await markSeenElsewhere(title, viewerIds, now);
+      }
+      // Back to the title that was tapped, or after an undo to the list it was tapped in
+      const search = q ? `?${new URLSearchParams({ q })}` : '';
+      return c.redirect(`dismiss${search}#${at ? 'recent' : `t-${title}`}`, 303);
     })
     .route('/', dossierRoutes(config));
   // One viewer has nothing to label (SPEC §4.5): the routes do not exist

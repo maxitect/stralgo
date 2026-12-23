@@ -15,7 +15,8 @@
     "test": "vitest run",
     "job": "tsx --env-file-if-exists=.env src/index.ts job",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "db:seed:fixtures": "tsx --env-file-if-exists=.env scripts/seed-fixtures.ts"
   },
   "dependencies": {
     "@hono/node-server": "2.1.13",

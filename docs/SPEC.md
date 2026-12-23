@@ -148,6 +148,8 @@ Spike S3 (23 Dec 2026) joined a real library to TMDB, and these gaps are normal:
 - The tagline, the creators and the keywords can each be empty. Every film had keywords, and 77 of 79 series.
 - Stremio and TMDB can disagree on the type: TMDB listed one library series only as a film. A lookup by IMDb id reads both result lists.
 
+A title's type starts as Stremio's, when the sync creates the row, and enrichment sets it to the type TMDB lists; a later sync does not overwrite it, and `library_items` keeps Stremio's own type. TMDB numbers films and series separately, so a TMDB id is unique only within a type.
+
 ### 4.2 Where titles come from
 
 The catalogue grows from six sources. Each title records every source that produced it.
@@ -480,6 +482,7 @@ Exact versions are pinned in `package.json` and the `Dockerfile`. Pinned in T001
 ```
 src/
   env.ts                 Zod-validated environment (secrets)
+  error-message.ts       error text without secrets, for logs and `job_runs`
   config.ts              Zod-validated household configuration (section 10.8)
   schedule.ts            the job table and its times (section 10.4)
   db/                    Drizzle client, schema, migrations
@@ -538,7 +541,7 @@ Each job writes a `job_runs` row with its start, end, outcome and counts. A job 
 - Secrets come from the environment only (an `.env` file beside the compose file, mode 600): `DATABASE_URL`, `ADDON_TOKEN`, `STREMIO_AUTH_KEY`, `TMDB_API_KEY`, the embedding provider's key, the curator runtime's key if it needs one, and optional monitor ping URLs, one per job, as `MONITOR_URL_<JOB>`.
 - The addon URLs of other installed addons are never read, stored or logged. Stream addons commonly carry a debrid API key in their URL.
 - A watch history is personal data. Real captures live in `.private/`, which is git-ignored. Committed fixtures, examples and documents are synthetic and name no real viewer.
-- Logs never contain `STREMIO_AUTH_KEY` or `ADDON_TOKEN`. The token is stripped from request logs.
+- Logs and `job_runs.error` never contain `STREMIO_AUTH_KEY`, `ADDON_TOKEN` or the database's connection string; error text leaves out query parameters. The token is stripped from request logs.
 - Nothing leaves the instance except calls to the configured upstream APIs. There is no telemetry.
 
 ### 10.6 Deployment
@@ -559,7 +562,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 
 ### 10.7 Local development
 
-`docker compose up -d` starts Postgres with pgvector locally. `pnpm dev` serves the addon on `localhost`. Jobs run with `pnpm job <name>`. The database's host port is 5432; `POSTGRES_PORT` changes it. Tests that need a database use the local one; nothing in the test suite calls Stremio, TMDB or an embedding API.
+`docker compose up -d` starts Postgres with pgvector locally. `pnpm dev` serves the addon on `localhost`. Jobs run with `pnpm job <name>`. The database's host port is 5432; `POSTGRES_PORT` changes it. Tests that need a database use a second one on the same server, named after the one in `DATABASE_URL` with `_test` added; the harness creates, migrates and empties it, and never writes to the first. Nothing in the test suite calls Stremio, TMDB or an embedding API.
 
 ### 10.8 Configuration
 

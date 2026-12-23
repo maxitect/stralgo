@@ -8,6 +8,9 @@ import { loadOpinion, readOpinions } from '../db/opinions.js';
 import { opinion, titles } from '../db/schema/index.js';
 import { isImdbId } from './library-row.js';
 
+// How far ahead of this machine the clock of the one that exported may run
+const SKEW_MS = 5 * 60 * 1000;
+
 // Answers are personal data: written where the labels are, and nowhere else (SPEC §10.5)
 const directory = '.private/labels';
 const header = 'imdb_id,viewer,opinion,created_at,updated_at';
@@ -28,12 +31,14 @@ export async function exportOpinions(): Promise<void> {
 
 function parseOpinions(text: string, slugs: string[]) {
   const time = z.iso.datetime({ error: 'must be a time in ISO 8601' });
+  // A time in the future would refuse every real answer until then
+  const past = time.refine((value) => Date.parse(value) <= Date.now() + SKEW_MS, { error: 'must not be in the future' });
   const line = z.tuple([
     z.string().refine(isImdbId, { error: 'must be an IMDb id' }),
     z.enum(slugs, { error: 'must be a configured viewer' }),
     z.enum(opinion.enumValues, { error: 'must be an answer' }),
     time,
-    time,
+    past,
   ]);
   const [first, ...rest] = text.trimEnd().split(/\r?\n/);
   if (first !== header) throw new Error(`Line 1 must be "${header}"`);
@@ -49,7 +54,10 @@ function parseOpinions(text: string, slugs: string[]) {
   });
 }
 
-/** Loads an exported CSV. An invalid line stops it before anything is written, and a newer answer stays. */
+/**
+ * Loads an exported CSV. An invalid line stops it before anything is written, and a newer answer stays. An answer
+ * undone since the export comes back.
+ */
 export async function importOpinions([path]: string[]): Promise<void> {
   if (!path) throw new Error('Usage: opinions:import <file>');
   const ids = new Map((await activeViewers()).map(({ slug, id }) => [slug, id]));

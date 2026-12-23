@@ -69,6 +69,7 @@ describe('opinions export and import', () => {
   it.each([
     ['an unknown viewer', `${second},jo,liked,${early},${early}`],
     ['an unknown answer', `${second},alex,loved,${early},${early}`],
+    ['a time in the future', `${second},alex,liked,${early},2999-01-01T00:00:00.000Z`],
     ['a repeated title and viewer', `${first},alex,liked,${early},${early}`],
   ])('writes nothing for %s', async (_, line) => {
     const path = await file(header, `${first},alex,liked,${early},${early}`, line);

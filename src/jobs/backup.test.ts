@@ -80,6 +80,27 @@ describe('backup', () => {
     expect(await files()).toEqual(['notes.txt', ...old]);
   });
 
+  it('fails without ending the process when the database drops the connection that holds the lock', async () => {
+    const other = createDb(process.env.DATABASE_URL!);
+    const slowDump: typeof pgDump = () => {
+      void other
+        .execute(
+          sql`select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and granted
+            and database = (select oid from pg_database where datname = current_database())`,
+        )
+        .then();
+      return spawn(process.execPath, ['-e', 'setTimeout(() => process.exit(1), 500)'], {
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    };
+    try {
+      await expect(backup(slowDump)).rejects.toThrow('rollback');
+    } finally {
+      await other.$client.end();
+    }
+    expect(await files()).toEqual(['notes.txt', ...old]);
+  });
+
   it('removes the partial file of a killed run', async () => {
     await writeFile(join(directory, '.stralgo-2026-01-01.sql.gz.partial'), 'half');
     await backup(fakeDump(complete));

@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { asc, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withJobRun } from '../db/job-run.js';
-import { jobRuns, libraryItems, people, titlePeople, titleRelated, titles, titleSources } from '../db/schema/index.js';
+import { jobRuns, librarySnapshots, people, titlePeople, titleRelated, titles, titleSources } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import {
   type discoverMovies,
@@ -113,7 +113,7 @@ beforeEach(async () => {
     { imdbId: SERIES, name: 'Seed Series', type: 'series', tmdbId: 101 },
     { imdbId: UNWATCHED, name: 'Unwatched Film', type: 'movie', tmdbId: 102 },
   ]);
-  await db.insert(libraryItems).values([item(FILM, 'movie', 1), item(SERIES, 'series', 1), item(UNWATCHED, 'movie', 0)]);
+  await db.insert(librarySnapshots).values([item(FILM, 'movie', 1), item(SERIES, 'series', 1), item(UNWATCHED, 'movie', 0)]);
   await db.insert(people).values({ id: DIRECTOR, name: 'A Director' });
   await db.insert(titlePeople).values({ titleId: FILM, personId: DIRECTOR, role: 'director' });
 });

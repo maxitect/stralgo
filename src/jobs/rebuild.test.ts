@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { withJobRun } from '../db/job-run.js';
 import { latestRun } from '../db/latest-run.js';
-import { libraryItems, recommendationRuns, titleRelated, titles } from '../db/schema/index.js';
+import { jobRunCounts, librarySnapshots, recommendationRuns, titleRelated, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { rebuild } from './rebuild.js';
@@ -18,7 +19,7 @@ beforeEach(async () => {
   await db
     .insert(titles)
     .values([SEED, ...candidates].map((imdbId, popularity) => ({ imdbId, name: imdbId, type: 'movie', popularity } as const)));
-  await db.insert(libraryItems).values({
+  await db.insert(librarySnapshots).values({
     titleId: SEED,
     name: 'Seed',
     stremioType: 'movie',
@@ -86,6 +87,11 @@ describe('rebuild', () => {
     expect(await latestRun('for-us-movie')).toEqual([]);
     expect(ranks(await latestRun('for-us-series'))).toEqual(oneToForty);
     expect(await db.select().from(recommendationRuns)).toMatchObject([{ outcome: 'succeeded' }]);
+  });
+
+  it('records its job run with no counter', async () => {
+    await withJobRun('rebuild', () => rebuild());
+    expect(await db.select().from(jobRunCounts)).toEqual([]);
   });
 
   it('reads the newest run', async () => {

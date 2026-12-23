@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { withJobRun } from './job-run.js';
-import { jobRuns } from './schema/index.js';
+import { jobRuns, titleSources } from './schema/index.js';
 import { useTestDb } from './test-db.js';
 
 const db = useTestDb();
@@ -32,5 +32,13 @@ describe('withJobRun', () => {
     const [run] = await runs();
     expect(run).toMatchObject({ outcome: 'failed', error: 'upstream unavailable' });
     expect(run!.finishedAt).toBeInstanceOf(Date);
+  });
+
+  it("records PostgreSQL's reason for a failed query", async () => {
+    const insert = () => db.insert(titleSources).values({ titleId: 'tt0000000', source: 'library' });
+    await expect(withJobRun('sync', async () => void (await insert()))).rejects.toThrow();
+    const [run] = await runs();
+    expect(run!.error).toContain('violates foreign key constraint');
+    expect(run!.error).not.toContain('tt0000000');
   });
 });

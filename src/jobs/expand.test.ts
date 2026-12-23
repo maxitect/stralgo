@@ -394,6 +394,49 @@ describe('expand people, a named or learned actor', () => {
     await expectTheirWork();
   });
 
+  it('walks past guest spots to the roles with fewer votes, over 60 titles at most', async () => {
+    await favour();
+    // 70 titles by falling votes: the first 40 are guest spots, and one is billed too low to be looked up
+    const ids = Array.from({ length: 70 }, (_, index) => 1000 + index);
+    const client = actorClient();
+    client.fetchPersonCredits.mockImplementation(async () =>
+      personCreditsSchema.parse({
+        cast: [
+          { ...film(999), media_type: 'movie', vote_count: 500, order: 30 },
+          ...ids.map((id, index) => ({ ...film(id), media_type: 'movie', vote_count: 100 - index })),
+        ],
+        crew: [],
+      }),
+    );
+    client.fetchMovie.mockImplementation(async (id) => ({
+      ...recordedFilm,
+      id,
+      credits: { cast: [{ id: ACTOR, name: 'An Actor', order: id < 1040 ? 600 : 0 }], crew: [] },
+    }));
+    await expand(['people'], client);
+
+    expect(await added()).toEqual(ids.slice(40, 60).map((id) => imdbId('movie', id)).sort());
+    expect(client.fetchExternalIds).toHaveBeenCalledTimes(60);
+    expect(client.fetchExternalIds).not.toHaveBeenCalledWith('movie', 999, expect.anything());
+    expect(console.log).toHaveBeenCalledWith(
+      'expand people: 60 found, 20 added, 0 already known, 0 skipped, 0 failed, 40 without the person in the stored cast or crew',
+    );
+  });
+
+  it('stops at 30 titles taken', async () => {
+    await favour();
+    const client = actorClient();
+    client.fetchPersonCredits.mockImplementation(async () =>
+      personCreditsSchema.parse({
+        cast: Array.from({ length: 45 }, (_, index) => ({ ...film(2000 + index), media_type: 'movie', vote_count: 1 })),
+        crew: [],
+      }),
+    );
+    await expand(['people'], client);
+    expect(await added()).toHaveLength(30);
+    expect(client.fetchExternalIds).toHaveBeenCalledTimes(30);
+  });
+
   it('takes a held title only where the person is among its stored people', async () => {
     await favour();
     const held = [imdbId('movie', 901)!, imdbId('movie', 902)!] as const;

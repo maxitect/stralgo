@@ -107,7 +107,8 @@ const personCredit = <T extends z.ZodRawShape>(shape: T) =>
   ]);
 
 export const personCreditsSchema = z.object({
-  cast: z.array(personCredit({})),
+  // Films give the billing, series do not
+  cast: z.array(personCredit({ order: count.optional() })),
   crew: z.array(personCredit({ job: z.string() })),
 });
 

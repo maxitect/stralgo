@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { and, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { getDb } from '../db/index.js';
 import {
@@ -16,9 +17,18 @@ import {
   titlePeople,
   titles,
 } from '../db/schema/index.js';
+import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { fetchMovie, fetchSeasonList, fetchSeasons, fetchSeries, findByImdbId } from '../sources/tmdb.js';
+import {
+  fetchMovie,
+  fetchReleaseDates,
+  fetchSeasonList,
+  fetchSeasons,
+  fetchSeries,
+  findByImdbId,
+  homeReleaseDate,
+} from '../sources/tmdb.js';
 import { toEpisodeRows } from './episode-rows.js';
 
 const MAX_TITLES = 2000;
@@ -26,8 +36,11 @@ const CONCURRENCY = 8;
 // TMDB let about 47 requests a second through (spike S3)
 export const REQUEST_INTERVAL_MS = 25;
 const CAST_SIZE = 5;
+const RECHECK_DAYS = 7;
+const RETRY_DELAY_MS = 1000;
+export const OUTAGE_FAILURES = 50;
 
-const tmdb = { findByImdbId, fetchMovie, fetchSeries, fetchSeasonList, fetchSeasons };
+const tmdb = { findByImdbId, fetchMovie, fetchSeries, fetchSeasonList, fetchSeasons, fetchReleaseDates };
 
 type Title = Pick<typeof titles.$inferSelect, 'imdbId' | 'tmdbId' | 'type'>;
 type Request = Parameters<typeof findByImdbId>[1];
@@ -43,6 +56,22 @@ export function throttle(intervalMs: number) {
     await sleep(Math.max(0, at - Date.now()));
   };
 }
+
+/** Throttles each call and tries it once more, unless TMDB would refuse the same request again. */
+export const retrying =
+  (wait: () => Promise<void>) =>
+  <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
+  async (...args: A) => {
+    await wait();
+    try {
+      return await call(...args);
+    } catch (error) {
+      if (/HTTP 4\d\d$/.test(errorMessage(error))) throw error;
+      await sleep(RETRY_DELAY_MS);
+      await wait();
+      return call(...args);
+    }
+  };
 
 /** One row per key, in key order so that concurrent transactions lock shared rows in the same order. */
 const unique = <T>(rows: T[], key: (row: T) => number | string): T[] =>
@@ -68,7 +97,13 @@ async function resolve(title: Title, client: typeof tmdb, request: Request) {
   return match && { type, tmdbId: match.id };
 }
 
-export async function fetchDetails(type: Title['type'], tmdbId: number, client: Pick<typeof tmdb, 'fetchMovie' | 'fetchSeries'>, request: Request) {
+export async function fetchDetails(
+  type: Title['type'],
+  tmdbId: number,
+  client: Pick<typeof tmdb, 'fetchMovie' | 'fetchSeries'>,
+  request: Request,
+  releaseRegions: readonly string[],
+) {
   if (type === 'movie') {
     const movie = await client.fetchMovie(tmdbId, request);
     const directors = movie.credits.crew
@@ -80,6 +115,8 @@ export async function fetchDetails(type: Title['type'], tmdbId: number, client: 
         name: movie.title,
         releaseDate: movie.release_date,
         runtime: movie.runtime || null,
+        homeReleaseDate: homeReleaseDate(movie.release_dates, releaseRegions),
+        homeReleaseCheckedAt: sql`now()`,
       },
       keywords: movie.keywords.keywords,
       people: [...topBilled(movie.credits.cast), ...directors],
@@ -96,6 +133,8 @@ export async function fetchDetails(type: Title['type'], tmdbId: number, client: 
       name: series.name,
       releaseDate: series.first_air_date,
       runtime: series.episode_run_time[0] || series.last_episode_to_air?.runtime || null,
+      homeReleaseDate: null,
+      homeReleaseCheckedAt: null,
     },
     keywords: series.keywords.results,
     people: [...topBilled(series.aggregate_credits.cast), ...creators],
@@ -192,11 +231,16 @@ const markFailed = (imdbId: string) =>
 
 export const isHttpStatus = (error: unknown, status: number) => errorMessage(error).endsWith(`HTTP ${status}`);
 
-async function enrichTitle(title: Title, client: typeof tmdb, request: Request): Promise<'enriched' | 'unresolved' | 'failed'> {
+async function enrichTitle(
+  title: Title,
+  client: typeof tmdb,
+  request: Request,
+  releaseRegions: readonly string[],
+): Promise<'enriched' | 'unresolved' | 'failed'> {
   const resolved = await resolve(title, client, request);
   const details =
     resolved &&
-    (await fetchDetails(resolved.type, resolved.tmdbId, client, request).catch((error: unknown) => {
+    (await fetchDetails(resolved.type, resolved.tmdbId, client, request, releaseRegions).catch((error: unknown) => {
       if (isHttpStatus(error, 404)) return undefined;
       throw error;
     }));
@@ -237,6 +281,72 @@ const selectPending = (limit: number) =>
     )
     .orderBy(sql`${titles.enrichedAt} asc nulls first`, titles.imdbId)
     .limit(limit);
+
+/** Films young enough for their home release to matter: older ones are watchable and no longer fresh (SPEC §6.1). */
+const inBackfillWindow = and(
+  eq(titles.type, 'movie'),
+  sql`${titles.releaseDate} >= current_date - ${params.fresh_zero_days}::int`,
+);
+
+/** Films never asked about, and young ones still without a home date that were last asked over a week ago. */
+const selectUnchecked = () =>
+  getDb()
+    .select({ imdbId: titles.imdbId, tmdbId: titles.tmdbId })
+    .from(titles)
+    .where(
+      and(
+        inBackfillWindow,
+        isNotNull(titles.tmdbId),
+        isNotNull(titles.enrichedAt),
+        or(
+          isNull(titles.homeReleaseCheckedAt),
+          and(
+            isNull(titles.homeReleaseDate),
+            sql`${titles.releaseDate} >= current_date - ${params.film_home_window_days}::int`,
+            lt(titles.homeReleaseCheckedAt, sql`now() - ${`${RECHECK_DAYS} days`}::interval`),
+          ),
+        ),
+      ),
+    )
+    .orderBy(titles.imdbId);
+
+/** Fills the home release date of films that are due. A title that fails is asked again on the next run. */
+async function checkHomeReleases(client: typeof tmdb, request: Request, releaseRegions: readonly string[]) {
+  const due = await selectUnchecked();
+  const counts = { checked: 0, failed: 0 };
+  const queue = due.values();
+  let failedInARow = 0;
+  let fatal: unknown;
+  const worker = async () => {
+    for (const { imdbId, tmdbId } of queue) {
+      if (fatal) return;
+      try {
+        const releases = await client.fetchReleaseDates(tmdbId!, request).catch((error: unknown) => {
+          if (isHttpStatus(error, 404)) return undefined;
+          throw error;
+        });
+        await getDb()
+          .update(titles)
+          .set({
+            ...(releases && { homeReleaseDate: homeReleaseDate(releases, releaseRegions) }),
+            homeReleaseCheckedAt: sql`now()`,
+          })
+          .where(eq(titles.imdbId, imdbId));
+        failedInARow = 0;
+        counts.checked += 1;
+      } catch (error) {
+        failedInARow += 1;
+        // Nothing more can succeed with a rejected key or during an outage, so the job fails
+        if (isHttpStatus(error, 401) || failedInARow >= OUTAGE_FAILURES) fatal ??= error;
+        counts.failed += 1;
+        console.warn(`enrich: ${imdbId} release dates failed: ${errorMessage(error)}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  if (fatal) throw fatal;
+  console.log(`enrich: ${due.length} films due a release date check, ${counts.checked} checked, ${counts.failed} failed`);
+}
 
 /** Every series in the library, removed items included, that TMDB can be asked about. */
 const selectLibrarySeries = () =>
@@ -288,11 +398,16 @@ async function refreshEpisodes(client: typeof tmdb, request: Request) {
   return counts;
 }
 
-/** Adds TMDB's details, genres, keywords and people to titles, and episodes to library series (SPEC §4.1). */
-export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES) {
+/** Whether `--recheck-home-release` was asked for. Any other argument is refused. */
+export function parseEnrichArgs(args: string[]): boolean {
+  return z.array(z.literal('--recheck-home-release')).parse(args).length > 0;
+}
+
+/** Adds TMDB's details, genres, keywords and people to titles, home release dates to films, and episodes to library series (SPEC §4.1). */
+export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES, recheckHomeRelease = false) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the enrich job needs it to read title details');
-  const { language, region } = loadConfig();
+  const { language, region, releaseRegions } = loadConfig();
 
   const wait = throttle(REQUEST_INTERVAL_MS);
   const limited: typeof tmdb = {
@@ -301,8 +416,11 @@ export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES)
     fetchSeries: async (...args) => (await wait(), client.fetchSeries(...args)),
     fetchSeasonList: async (...args) => (await wait(), client.fetchSeasonList(...args)),
     fetchSeasons: async (...args) => (await wait(), client.fetchSeasons(...args)),
+    fetchReleaseDates: retrying(wait)(client.fetchReleaseDates),
   };
 
+  // Cleared first, so that an interrupted run is finished by the next one
+  if (recheckHomeRelease) await getDb().update(titles).set({ homeReleaseCheckedAt: null }).where(inBackfillWindow);
   const pending = await selectPending(maxTitles);
   const counts = { enriched: 0, unresolved: 0, failed: 0 };
   const queue = pending.values();
@@ -311,7 +429,7 @@ export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES)
     for (const title of queue) {
       if (rejectedKey) return;
       try {
-        counts[await enrichTitle(title, limited, { apiKey, language, region })] += 1;
+        counts[await enrichTitle(title, limited, { apiKey, language, region }, releaseRegions)] += 1;
       } catch (error) {
         // No title can succeed with a rejected key, so the job fails
         if (isHttpStatus(error, 401)) rejectedKey = error;
@@ -327,6 +445,7 @@ export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES)
     `enrich: ${pending.length} selected, ${counts.enriched} enriched, ` +
       `${counts.unresolved} unresolved, ${counts.failed} failed`,
   );
+  await checkHomeReleases(limited, { apiKey, language, region }, releaseRegions);
   const episodes = await refreshEpisodes(limited, { apiKey, language, region });
   return {
     rowsRead: pending.length,

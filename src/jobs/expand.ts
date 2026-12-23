@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from 'node:timers/promises';
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadConfig } from '../config.js';
@@ -23,7 +22,15 @@ import {
   type moviePageSchema,
   type seriesPageSchema,
 } from '../sources/tmdb.js';
-import { fetchDetails, isHttpStatus, REQUEST_INTERVAL_MS, throttle, writeDetails } from './enrich.js';
+import {
+  fetchDetails,
+  isHttpStatus,
+  OUTAGE_FAILURES,
+  REQUEST_INTERVAL_MS,
+  retrying,
+  throttle,
+  writeDetails,
+} from './enrich.js';
 import { isImdbId } from './library-row.js';
 
 // SPEC §4.2. A list page holds 20 titles, and TMDB serves at most 500 pages of a list
@@ -34,8 +41,6 @@ const TRENDING_PAGES = 5;
 const TOP_RATED_MIN_VOTES = 200;
 const RECENT_DAYS = 365;
 const BEST_ENGAGED_TITLES = 50;
-const RETRY_DELAY_MS = 1000;
-const OUTAGE_FAILURES = 50;
 const MAX_FAILED_SHARE = 0.1;
 
 const tmdb = {
@@ -124,24 +129,10 @@ async function selectPeople() {
 export async function expand(wanted: Source[] = parseSources([]), client: typeof tmdb = tmdb, now = new Date()) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the expand job needs it to read titles');
-  const { language, region } = loadConfig();
+  const { language, region, releaseRegions } = loadConfig();
   const request = { apiKey, language };
 
-  const wait = throttle(REQUEST_INTERVAL_MS);
-  const limit =
-    <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
-    async (...args: A) => {
-      await wait();
-      try {
-        return await call(...args);
-      } catch (error) {
-        // TMDB would refuse the same request again
-        if (/HTTP 4\d\d$/.test(errorMessage(error))) throw error;
-        await sleep(RETRY_DELAY_MS);
-        await wait();
-        return call(...args);
-      }
-    };
+  const limit = retrying(throttle(REQUEST_INTERVAL_MS));
   const api: typeof tmdb = {
     discoverMovies: limit(client.discoverMovies),
     discoverSeries: limit(client.discoverSeries),
@@ -179,7 +170,7 @@ export async function expand(wanted: Source[] = parseSources([]), client: typeof
     const imdbId = external?.imdb_id;
     if (!imdbId || !isImdbId(imdbId)) return { added: false };
     if (storedIds.has(imdbId)) return { imdbId, added: false };
-    const details = await fetchDetails(type, tmdbId, api, request).catch(notFound);
+    const details = await fetchDetails(type, tmdbId, api, request, releaseRegions).catch(notFound);
     if (!details) return { added: false };
     const added = await getDb().transaction(async (tx) => {
       const inserted = await tx

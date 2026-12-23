@@ -127,7 +127,9 @@ export async function expand(client: typeof tmdb = tmdb) {
       if (rejectedKey) return;
       try {
         const { related, skipped } = await fetchRelated(seed, imdbIdOf, limited, request);
-        counts.added += await save(seed, related);
+        // Awaited first: `+= await` would add to the count as it was before the write
+        const added = await save(seed, related);
+        counts.added += added;
         counts.skipped += skipped;
         counts.expanded += 1;
       } catch (error) {

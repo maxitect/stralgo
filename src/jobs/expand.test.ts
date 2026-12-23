@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { asc } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { libraryItems, titleRelated, titles, titleSources } from '../db/schema/index.js';
@@ -21,7 +22,7 @@ const series = (id: number) => ({ id, name: `Series ${id}`, first_air_date: '202
 const imdbIds: Record<string, string | null> = { 'movie 501': NEW_FILM, 'series 501': NEW_SERIES, 'movie 600': null };
 
 const fakeClient = () => ({
-  fetchMovieRecommendations: vi.fn(async () => moviePageSchema.parse(page([film(501), film(600), film(102)]))),
+  fetchMovieRecommendations: vi.fn(async (_id?: number) => moviePageSchema.parse(page([film(501), film(600), film(102)]))),
   fetchSeriesRecommendations: vi.fn(async () => seriesPageSchema.parse(page([series(501)]))),
   fetchExternalIds: vi.fn(async (type: string, id: number) =>
     externalIdsSchema.parse({ id, imdb_id: imdbIds[`${type} ${id}`] }),
@@ -94,6 +95,26 @@ describe('expand', () => {
     await expect(expand(client)).resolves.toEqual({ rowsRead: 0, rowsWritten: 0, rowsSkipped: 0 });
     for (const request of Object.values(client)) expect(request).not.toHaveBeenCalled();
     expect(await contents()).toEqual(before);
+  });
+
+  it('counts the new titles of seeds expanded at the same time', async () => {
+    const ids = [1, 2, 3, 4, 5, 6];
+    await db.insert(titles).values(
+      ids.map((n) => ({ imdbId: `tt992000${n}`, name: 'Seed', type: 'movie' as const, tmdbId: 200 + n })),
+    );
+    await db.insert(libraryItems).values(ids.map((n) => item(`tt992000${n}`, 'movie', 1)));
+    const client = fakeClient();
+    client.fetchMovieRecommendations.mockImplementation(async (id?: number) =>
+      moviePageSchema.parse(page([film(id! + 1000)])),
+    );
+    // Held back and released together, so that the writes overlap as they do against TMDB
+    const gate = sleep(600);
+    client.fetchExternalIds.mockImplementation(async (_type, id) => {
+      await gate;
+      return externalIdsSchema.parse({ id, imdb_id: `tt993${String(id).padStart(4, '0')}` });
+    });
+    // The six films, the seed film and the series
+    await expect(expand(client)).resolves.toMatchObject({ rowsWritten: 8 });
   });
 
   it('leaves a seed unexpanded when its request fails, and expands the rest', async () => {

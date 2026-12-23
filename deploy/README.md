@@ -31,18 +31,21 @@ The containers read the file as an unprivileged user, so it must stay readable b
 ## .env
 
 ```sh
-cp .env.example deploy/.env
+sed -e "s/^ADDON_TOKEN=.*/ADDON_TOKEN=$(openssl rand -hex 32)/" \
+    -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" \
+    .env.example > deploy/.env
 chmod 600 deploy/.env
-openssl rand -hex 32
-openssl rand -hex 24
+grep ADDON_TOKEN= deploy/.env
 ```
 
-Edit `deploy/.env`:
+This writes the file with a random token and a random database password, and shows the token.
+
+**Never put an instance online with the token of `.env.example`.** The token is the only thing that protects your instance, and that one, all zeros, is public. If the last command shows zeros, run the block again.
+
+Run the block once, before the first start: the database keeps the password it was created with. Then edit `deploy/.env`:
 
 | Name | Value |
 |---|---|
-| `ADDON_TOKEN` | The output of `openssl rand -hex 32`. It is the only thing that protects your instance |
-| `POSTGRES_PASSWORD` | The output of `openssl rand -hex 24`. Set it before the first start: the database keeps the password it was created with |
 | `STREMIO_AUTH_KEY` | Uncomment, and paste the auth key |
 | `TMDB_API_KEY` | Uncomment, and paste the TMDB key |
 
@@ -80,19 +83,30 @@ docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 
 `app` listens on `127.0.0.1:8080` only. Put a reverse proxy or a tunnel in front of it. Do not put a login page in front of the addon: Stremio sends no credentials, so the token in the path is the protection.
 
-Whatever you use, keep its access log from recording request paths, or protect that log like the token itself.
+Whatever you use, keep its access and error logs from recording request paths, or protect those logs like the token itself. `cloudflared` can log the full address of a request that it cannot deliver.
 
 ### Cloudflare Tunnel
 
 In the Cloudflare dashboard, create a tunnel (Zero Trust > Networks > Tunnels) and install `cloudflared` on the machine as the dashboard shows. Add a public hostname, `stralgo.example.com`, with the service `http://localhost:8080`.
 
-If `cloudflared` runs in a container, `localhost` is that container. Join `app` to its network with the override file (below) and give the service as `app`, port `8080`.
+If `cloudflared` runs in a container, `localhost` is that container. Join `app` to its network with the override file (below) and give the service as `stralgo`, port `8080`.
 
 ### Caddy
 
-With Caddy installed on the machine, a DNS record for `stralgo.example.com` pointing at it and ports 80 and 443 open, this is the whole `Caddyfile`:
+With Caddy installed on the machine, a DNS record for `stralgo.example.com` pointing at it and ports 80 and 443 open, this is the whole `Caddyfile`. The first block keeps the token out of Caddy's log, which otherwise records the path of every request that fails:
 
 ```
+{
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri delete
+			}
+		}
+	}
+}
+
 stralgo.example.com {
 	reverse_proxy 127.0.0.1:8080
 }
@@ -107,6 +121,8 @@ Anything that only your machine needs goes in `deploy/local/compose.override.yam
 ```yaml
 services:
   app:
+    # The name your proxy uses. Every project on a shared network may have an `app`
+    container_name: stralgo
     # No published port: the proxy reaches the container over its network
     ports: !reset []
     networks: [proxy]
@@ -155,7 +171,7 @@ No cron job or timer is needed on the machine.
 ./deploy/update.sh
 ```
 
-It pulls the code, builds the image, migrates the database, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If Docker needs root, keep `git` running as yourself:
+It pulls the code, builds the image, migrates the database, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If Docker needs root, keep `git` running as yourself:
 
 ```sh
 DOCKER='sudo docker' ./deploy/update.sh

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { params } from './params.js';
-import { leadingPerson, learnedPeople, peopleAffinity, peopleComponent } from './people.js';
+import { leadingPerson, learnedPeople, peopleAffinity, peopleComponent, viewerPeople } from './people.js';
+import { score } from './score.js';
 
 type Credit = Parameters<typeof peopleComponent>[0][number];
 
@@ -107,6 +108,22 @@ describe('named favourites', () => {
 });
 
 describe('the component', () => {
+  it('lifts the score of a title with a named person, for that viewer alone', () => {
+    const credits = [cast('tt1', LEAD, 0), cast('tt2', FIFTH, 0)];
+    const alex = viewerPeople(peopleAffinity(profile([]), [], [{ personId: LEAD }]), credits);
+    const sam = viewerPeople(peopleAffinity(profile([]), [], []), credits);
+    const total = (people: typeof alex, imdbId: string) =>
+      score(
+        { taste: new Map(), people },
+        { imdbId, type: 'movie', releaseDate: null, homeReleaseDate: null, rating: undefined },
+        { library: new Map(), poolMeans: {} },
+        new Date(Date.UTC(2026, 0, 1)),
+      );
+    expect(total(alex, 'tt1').total).toBeGreaterThan(total(alex, 'tt2').total);
+    expect(total(alex, 'tt1').breakdown.people).toBeCloseTo(params.w_people * params.people_cast_weights[0]!);
+    expect(total(sam, 'tt1').total).toBe(total(sam, 'tt2').total);
+  });
+
   it('takes the strongest person plus a share of each further one', () => {
     const affinity = new Map([
       [DIRECTOR, 0.5],

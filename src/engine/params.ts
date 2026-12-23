@@ -8,6 +8,7 @@ export const params = {
   w_fresh: 0.1,
   w_intent: 0.1,
   w_curator: 0.05,
+  w_people: 0.1,
   // SPEC §6.5
   shared_bonus: 0.15,
   // SPEC §6.6

@@ -111,6 +111,18 @@ export function peopleComponent(credits: readonly Credit[], affinity: ReadonlyMa
   };
 }
 
+/** `peopleComponent` for each title one of the viewer's people is in, by title id. */
+export function viewerPeople(affinity: ReadonlyMap<number, number>, credits: readonly Credit[]) {
+  const found = new Map<string, ReturnType<typeof peopleComponent>>();
+  for (const [titleId, rows] of Map.groupBy(credits, (credit) => credit.titleId)) {
+    const component = peopleComponent(rows, affinity);
+    if (component.person) found.set(titleId, component);
+  }
+  return found;
+}
+
+export type ViewerPeople = ReturnType<typeof viewerPeople>;
+
 /**
  * The person a reason names (SPEC §6.9): the strongest one, when `people` lifts the title more than any other
  * component. `lifts` holds each component's weighted part of the score.

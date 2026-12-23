@@ -3,6 +3,7 @@ import { anchorAudience, anchorNeighbours, pickAnchor } from './because.js';
 import { applyCaps, diversify, placeDraw } from './diversity.js';
 import { type Candidate, type Context, eligible } from './eligibility.js';
 import { params } from './params.js';
+import type { ViewerPeople } from './people.js';
 import type { buildProfile, ProfileInputs } from './profile.js';
 import { decay, explore, rotationState, shownDays } from './rotation.js';
 import { type Breakdown, type Exemplar, score, scoreUs, type ViewerTaste } from './score.js';
@@ -20,6 +21,7 @@ export type RowViewer = Pick<Viewer, 'id' | 'slug'> & {
   taste: ViewerTaste;
   /** By title type, from `typeClusters`: each split row is capped by those of its own. */
   clusters: Record<Type, readonly Pick<ReturnType<typeof buildProfile>['clusters'][number], 'centroid'>[]>;
+  people: ViewerPeople;
 };
 
 export type RowsInput = Omit<Context, 'viewerIds' | 'cooling'> & {
@@ -120,7 +122,7 @@ function because(input: RowsInput & Pick<Context, 'cooling'>, placed: ReadonlySe
     ({ titleId, similarity }) => ({
       titleId,
       total: similarity,
-      breakdown: { taste: similarity, quality: 0, freshness: 0, intent: 0, curator: 0, decay: 0 },
+      breakdown: { taste: similarity, quality: 0, freshness: 0, intent: 0, curator: 0, people: 0, decay: 0 },
       exemplars: [{ titleId: anchor.titleId, share: similarity }],
     }),
   );

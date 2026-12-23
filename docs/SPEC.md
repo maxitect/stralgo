@@ -45,7 +45,7 @@ Times are ISO 8601 strings. Durations and positions are whole milliseconds; `fla
 
 A film can carry the field too, as an empty bitfield with the anchor `undefined`. Read episodes from series only.
 
-An item whose `_id` does not match `tt` followed by digits (a YouTube channel `yt_id:…`, a local file `local:…`) has nothing to join to in TMDB or IMDb. The sync skips and counts it. This is a rule from the sources: the library S1 read held no such item.
+An item whose `_id` does not match `tt` followed by digits (a YouTube channel `yt_id:…`, a local file `local:…`) has nothing to join to in TMDB or IMDb. The sync skips and counts it. It does the same with a `tt` item whose `type` is neither `movie` nor `series`, and logs only the number of those items and their types. Both are rules from the sources: the library S1 read held no such item. An item that is malformed in any other way fails the run.
 
 ### 1.4 Signals visible in a history
 
@@ -174,9 +174,9 @@ The file held 1.75 million rows (8.8 MB gzipped, 30.5 MB unpacked) on 23 Dec 202
 ### 4.4 Library state and history
 
 - `library_items` holds the current state of each Stremio item.
-- `library_snapshots` is append-only: one row each time an item's state changes between syncs. The history of how a title was watched is never overwritten.
+- `library_snapshots` is append-only: one row each time an item's state changes between syncs. The history of how a title was watched is never overwritten. A change of `_mtime` alone is not a change of state, so `library_items` keeps the `_mtime` of the last snapshot.
 
-The sync is idempotent. Running it twice with no change upstream writes nothing.
+The sync is idempotent. Running it twice with no change upstream writes nothing. It fails without writing when Stremio returns fewer than half the stored items, so that a truncated response never looks like a mass deletion. An item Stremio stops returning is left as it is, counted and logged.
 
 ### 4.5 Viewers and attribution
 

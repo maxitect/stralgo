@@ -1,6 +1,7 @@
+import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { addFavourite, readFavourites, removeFavourite, searchPeople } from './people.js';
-import { favouritePeople, people, titlePeople, titles, viewers } from './schema/index.js';
+import { readFavourites, searchPeople } from './people.js';
+import { people, personTastes, titlePeople, titles, viewers } from './schema/index.js';
 import { useTestDb } from './test-db.js';
 
 const db = useTestDb();
@@ -13,23 +14,49 @@ async function seed() {
   return viewer!.id;
 }
 
-describe('favourite_people', () => {
-  it('holds one row per viewer and person', async () => {
+const stored = async () => (await db.select().from(personTastes)).map((row) => `${row.personId} ${row.answer}`);
+
+describe('favourites', () => {
+  it('are the people a viewer loves', async () => {
     const viewerId = await seed();
-    await addFavourite({ viewerId, personId: 1 });
-    await addFavourite({ viewerId, personId: 1 });
+    await db.insert(people).values({ id: 2, name: 'Another' });
+    await db.insert(personTastes).values([
+      { viewerId, personId: 1, answer: 'love' },
+      { viewerId, personId: 2, answer: 'never' },
+    ]);
     expect(await readFavourites()).toEqual([{ viewerId, personId: 1, name: '100% Invented' }]);
-    await expect(db.insert(favouritePeople).values({ viewerId, personId: 1 })).rejects.toThrow();
-    await removeFavourite({ viewerId, personId: 1 });
-    expect(await readFavourites()).toEqual([]);
   });
+});
 
-  it('rejects an unknown viewer or person', async () => {
+// The previous version serves while the migration runs, and knows `favourite_people` alone
+describe('the favourite_people view', () => {
+  const add = (viewerId: number) =>
+    db.execute(sql`insert into favourite_people (viewer_id, person_id) values (${viewerId}, 1) on conflict do nothing`);
+  const read = async () => (await db.execute(sql`select viewer_id, person_id from favourite_people`)).rows;
+  const remove = (viewerId: number) =>
+    db.execute(sql`delete from favourite_people where viewer_id = ${viewerId} and person_id = 1`);
+
+  it('reads, adds once and removes a loved person', async () => {
     const viewerId = await seed();
-    await expect(addFavourite({ viewerId, personId: 2 })).rejects.toThrow();
-    await expect(addFavourite({ viewerId: viewerId + 1, personId: 1 })).rejects.toThrow();
+    await add(viewerId);
+    await add(viewerId);
+    expect(await stored()).toEqual(['1 love']);
+    expect(await read()).toEqual([{ viewer_id: viewerId, person_id: 1 }]);
+    await remove(viewerId);
+    expect(await stored()).toEqual([]);
   });
 
+  it('leaves another answer as it is', async () => {
+    const viewerId = await seed();
+    await db.insert(personTastes).values({ viewerId, personId: 1, answer: 'never' });
+    await add(viewerId);
+    await remove(viewerId);
+    expect(await stored()).toEqual(['1 never']);
+    expect(await read()).toEqual([]);
+  });
+});
+
+describe('searchPeople', () => {
   it('finds a name typed without its accents or with extra spaces', async () => {
     await seed();
     await db.insert(people).values({ id: 2, name: 'Zoë  Inventée' });

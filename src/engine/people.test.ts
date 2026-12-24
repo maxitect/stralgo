@@ -219,6 +219,7 @@ describe('the person a reason names', () => {
         vectors: new Map(),
         dismissals: [],
         seenElsewhere: [],
+        never: new Map(),
         opinions: [],
         impressions: [],
         picks: [],

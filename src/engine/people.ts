@@ -1,10 +1,10 @@
-import type { favouritePeople, titlePeople } from '../db/schema/index.js';
+import type { personTastes, titlePeople } from '../db/schema/index.js';
 import { params } from './params.js';
 import type { buildProfile } from './profile.js';
 
 type Credit = Pick<typeof titlePeople.$inferSelect, 'titleId' | 'personId' | 'role' | 'billingOrder'>;
 type Profile = Pick<ReturnType<typeof buildProfile>, 'exemplars' | 'antiExemplars'>;
-type Favourite = Pick<typeof favouritePeople.$inferSelect, 'personId'>;
+type Favourite = Pick<typeof personTastes.$inferSelect, 'personId'>;
 type Part = Pick<Credit, 'personId' | 'role'> & { weight: number };
 
 export const isGuest = ({ role, billingOrder }: Pick<Credit, 'role' | 'billingOrder'>) =>

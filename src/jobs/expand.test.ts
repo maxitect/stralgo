@@ -6,7 +6,7 @@ import { asc, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withJobRun } from '../db/job-run.js';
 import {
-  favouritePeople,
+  personTastes,
   jobRuns,
   librarySnapshots,
   people,
@@ -360,7 +360,7 @@ describe('expand people, a named or learned actor', () => {
       .map((row) => row.titleId);
   const favour = async () => {
     const [viewer] = await db.select().from(viewers);
-    await db.insert(favouritePeople).values({ viewerId: viewer!.id, personId: ACTOR });
+    await db.insert(personTastes).values({ viewerId: viewer!.id, personId: ACTOR });
   };
 
   beforeEach(async () => {

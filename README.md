@@ -4,9 +4,9 @@ A self-hosted recommendation engine for a household's Stremio account. It reads 
 
 **It is being built.** [`docs/SPEC.md`](docs/SPEC.md) describes the whole design; [what works today](#what-works-today) says how much of it you get.
 
-<!-- Screenshot of the rows on the Stremio home board, taken with the synthetic fixtures: docs/images/rows.png -->
+![The Stremio home board with five stralgo rows: For Us films and series, For Alex films and series, and For Sam films, each filled with invented titles and placeholder posters.](docs/images/rows.png)
 
-_A screenshot of the rows will go here._
+_The rows with the [synthetic data](#quick-start-with-synthetic-data), in Stremio's web client used as a guest. Stremio's own rows are emptied, and the invented titles have no posters._
 
 ## What works today
 
@@ -25,7 +25,7 @@ _A screenshot of the rows will go here._
 | _This Week's Picks_, the row that shows them | Built, with the curator enabled |
 | Automatic audience for new titles | Not built: label them on the Label page |
 | Push-monitor pings from the jobs | Not built: point an HTTP monitor at `/health` |
-| Open-source last steps: a screenshot, TMDB's logo, a last scan of the history and a test on a clean machine | Not done |
+| Open-source last steps: a last scan of the history, a test on a clean machine and a cold read of this page by the maintainer | Not done |
 
 ## Requirements
 
@@ -127,6 +127,8 @@ pnpm backtest    # needs a real, labelled library
 [`docs/PLAN.md`](docs/PLAN.md) holds the build order. `scripts/scan-private-terms.sh` searches the history for the private words listed in the git-ignored `.private/scan-terms.txt`.
 
 ## Data, attribution and licence
+
+<img src="docs/images/tmdb.svg" alt="TMDB logo" width="100">
 
 This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
 

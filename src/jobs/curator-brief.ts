@@ -148,25 +148,27 @@ export function composeBrief(input: BriefInput, today: Date) {
     .sort((a, b) => b.date.getTime() - a.date.getTime() || a.titleId.localeCompare(b.titleId) || a.verb.localeCompare(b.verb))
     .map(({ titleId, date, verb }) => `${line(titleId)}: ${verb} ${isoDay(date)}`);
 
-  // Every `never` is listed, for it is binding. The rest are cut to the latest, so that the brief keeps its length
-  const tastes = viewers.flatMap(({ id, slug }) => {
-    const lines = HEARD.flatMap((answer) =>
-      (['genres and themes', 'people'] as const).flatMap((about) => {
-        const said = input.tastes.filter((one) => one.viewerId === id && one.answer === answer && one.about === about);
-        const listed = answer === 'never' ? said : said.slice(0, params.curator_brief_tastes);
-        const more = said.length - listed.length;
-        const names = listed.map(({ name }) => oneLine(name)).join('; ');
-        return said.length ? [`- ${answer}, ${about}: ${names}${more ? ` (and ${more} more)` : ''}`] : [];
-      }),
-    );
-    return lines.length ? [[`### ${slug}`, ...lines].join('\n')] : [];
-  });
+  // The latest of each list. A `never` is binding, so those lists are cut last
+  const tastes = (nevers: number) =>
+    viewers.flatMap(({ id, slug }) => {
+      const lines = HEARD.flatMap((answer) =>
+        (['genres and themes', 'people'] as const).flatMap((about) => {
+          const said = input.tastes.filter((one) => one.viewerId === id && one.answer === answer && one.about === about);
+          const listed = said.slice(0, answer === 'never' ? nevers : params.curator_brief_tastes);
+          const more = said.length - listed.length;
+          const names = listed.map(({ name }) => oneLine(name)).join('; ');
+          return said.length ? [`- ${answer}, ${about}: ${names}${more ? ` (and ${more} more)` : ''}`] : [];
+        }),
+      );
+      return lines.length ? [[`### ${slug}`, ...lines].join('\n')] : [];
+    });
 
+  let nevers = Math.max(params.curator_brief_tastes, input.tastes.length);
   const assemble = (depth: number) =>
     `${[
       header,
       ...dossiers.map(({ subject, body }) => section(`Taste dossier: ${subject}`, [body])),
-      section('Said about people, genres and themes', tastes.length ? [tastes.join('\n\n')] : []),
+      section('Said about people, genres and themes', input.tastes.length ? [tastes(nevers).join('\n\n')] : []),
       section(`Watched and dropped in the last ${params.curator_brief_days} days`, watches.map(({ text }) => text)),
       ...exemplars.map(({ slug, lines }) => section(`Top ${params.curator_brief_exemplars} exemplars: ${slug}`, lines)),
       rowsSection(depth),
@@ -181,6 +183,7 @@ export function composeBrief(input: BriefInput, today: Date) {
   // Every row keeps its first title, however long the rest is
   let depth = Math.max(1, ...rows.map(({ items }) => items.length));
   while (depth > 1 && assemble(depth).length > params.curator_brief_max_chars) depth -= 1;
+  while (nevers > params.curator_brief_tastes && assemble(depth).length > params.curator_brief_max_chars) nevers -= 1;
 
   return {
     markdown: assemble(depth),

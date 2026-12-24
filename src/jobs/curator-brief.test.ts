@@ -418,6 +418,16 @@ describe('buildBrief, what was said about people and concepts', () => {
     expect(love).toContain(`Person ${params.curator_brief_tastes} (and 3 more)`);
   });
 
+  it('cuts `never` too when the brief would be over the size, and says how many are left out', () => {
+    const names = Array.from({ length: 1500 }, (_, index) => `Person ${index + 1}`);
+    const brief = buildBrief(input({ tastes: names.map((name) => said(1, 'never', name)) }), today);
+    expect(brief.length).toBeLessThanOrEqual(params.curator_brief_max_chars);
+    const [, never] = section(brief).split('\n');
+    const listed = never!.split('; ').length;
+    expect(listed).toBeGreaterThan(params.curator_brief_tastes);
+    expect(never).toContain(`; Person ${listed} (and ${names.length - listed} more)`);
+  });
+
   it('says so with no answers', () => {
     expect(section(buildBrief(input(), today))).toBe('None.');
   });

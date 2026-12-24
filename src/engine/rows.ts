@@ -1,8 +1,9 @@
 import type { titles, viewers } from '../db/schema/index.js';
-import { diversify } from './diversity.js';
+import { anchorAudience, anchorNeighbours, pickAnchor } from './because.js';
+import { applyCaps, diversify } from './diversity.js';
 import { type Candidate, type Context, eligible } from './eligibility.js';
 import { params } from './params.js';
-import type { buildProfile } from './profile.js';
+import type { buildProfile, ProfileInputs } from './profile.js';
 import { type Breakdown, type Exemplar, score, scoreUs, type ViewerTaste } from './score.js';
 
 type Type = (typeof titles.$inferSelect)['type'];
@@ -24,6 +25,8 @@ export type RowsInput = Omit<Context, 'viewerIds'> & {
   /** The active viewers, in configuration order. */
   viewers: readonly RowViewer[];
   candidates: readonly Candidate[];
+  /** The titles the profiles are built from: the anchor of Because You Watched is one. */
+  titles: ProfileInputs['titles'];
   /** The embedding of each candidate that has one. */
   vectors: ReadonlyMap<string, ArrayLike<number>>;
 };
@@ -74,6 +77,47 @@ function open(ranked: readonly RowItem[], placed: ReadonlySet<string>, library: 
   });
 }
 
+/**
+ * The anchor's unplaced neighbours (SPEC §6.8, step 5). Their taste match is against the anchor alone, so the
+ * similarity is the taste entry and the whole score.
+ */
+function because(input: RowsInput, placed: ReadonlySet<string>, date: Date): Row {
+  const rowId = 'because';
+  // A title with no vector has no neighbours, so it is no anchor
+  const anchor = pickAnchor(
+    input.titles.filter((title) => title.vector),
+    input.viewers,
+    date,
+  );
+  // Every answer counts here: one given since the date has not yet taken its title out of the rotation
+  const viewerIds = anchor ? anchorAudience(anchor, input.viewers, date) : [];
+  if (!anchor || !viewerIds.length) return { rowId, items: [] };
+  const context = { ...input, viewerIds };
+  const types = new Map<string, Type>();
+  const pool = input.candidates.flatMap((candidate) => {
+    const vector = input.vectors.get(candidate.imdbId);
+    if (!vector || !eligible(candidate, context, date).eligible) return [];
+    types.set(candidate.imdbId, candidate.type);
+    return [{ titleId: candidate.imdbId, vector }];
+  });
+  const ranked = anchorNeighbours({ titleId: anchor.titleId, vector: anchor.vector! }, pool).map(
+    ({ titleId, similarity }) => ({
+      titleId,
+      total: similarity,
+      breakdown: { taste: similarity, quality: 0, freshness: 0, intent: 0, curator: 0, decay: 0 },
+      exemplars: [{ titleId: anchor.titleId, share: similarity }],
+    }),
+  );
+  // SPEC §6.7: similarity order, with the type floor alone, which the caps give without clusters
+  const items = applyCaps(
+    open(ranked, placed, input.library).map((item) => ({ item, titleId: item.titleId, type: types.get(item.titleId)! })),
+    [],
+  )
+    .slice(0, params.row_size)
+    .map(({ item }) => item);
+  return { rowId, items };
+}
+
 /** The rows of the date in home-board order, a title in one of them at most (SPEC §2.3 and §6.8). */
 export function assembleRows(input: RowsInput, date: Date): Row[] {
   const { viewers: household, candidates } = input;
@@ -105,7 +149,7 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
   ];
 
   const placed = new Set<string>();
-  return audiences.flatMap(({ id, serves, item }) => {
+  const rows = audiences.flatMap(({ id, serves, item }) => {
     const context = { ...input, viewerIds: serves.map((viewer) => viewer.id) };
     return TYPES.map((type) => {
       const ranked = candidates
@@ -124,4 +168,5 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
       return { rowId: splitRowId(id, type), items };
     });
   });
+  return [...rows, because(input, placed, date)];
 }

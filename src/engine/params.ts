@@ -18,6 +18,9 @@ export const params = {
   cap_top_n: 10,
   cluster_cap: 3,
   type_floor: 3,
+  // SPEC §6.8, Because You Watched
+  because_window_days: 60,
+  because_rotation_size: 3,
   // SPEC §6.1
   film_home_window_days: 120,
   quality_floor: 6,

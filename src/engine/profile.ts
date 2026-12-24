@@ -38,7 +38,7 @@ export function answer({ opinions }: ProfileTitle, viewerId: ViewerId) {
 }
 
 // SPEC §5.3. A mark is the viewer's own answer, so it needs no label
-function audienceShare(title: ProfileTitle, viewerId: ViewerId, viewerCount: number) {
+export function audienceShare(title: ProfileTitle, viewerId: ViewerId, viewerCount: number) {
   const { audience, seen } = title;
   if (viewerCount === 1 || answer(title, viewerId) || seen.some((mark) => mark.viewerId === viewerId)) return 1;
   if (!audience || audience.source === 'guess') return params.unconfirmed_audience_weight;
@@ -46,7 +46,7 @@ function audienceShare(title: ProfileTitle, viewerId: ViewerId, viewerCount: num
 }
 
 // SPEC §5.1: interest in an unseen title gives way to what a later play shows
-function outplayed(title: ProfileTitle, viewerId: ViewerId, viewerCount: number, today: Date) {
+export function outplayed(title: ProfileTitle, viewerId: ViewerId, viewerCount: number, today: Date) {
   const { item, episodes, audience } = title;
   const own = answer(title, viewerId);
   if (!item || (own?.opinion !== 'interested' && own?.opinion !== 'not_interested')) return false;

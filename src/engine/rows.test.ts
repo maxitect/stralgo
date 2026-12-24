@@ -34,6 +34,7 @@ const viewer = (n: number, slug: string, tastes: Record<string, number> = {}): R
 const input = (over: Partial<RowsInput>): RowsInput => ({
   viewers: [viewer(1, 'alex'), viewer(2, 'sam')],
   candidates: [],
+  titles: [],
   vectors: new Map(),
   library: new Map(),
   dismissals: [],
@@ -124,7 +125,7 @@ describe.each([[['alex']], [['alex', 'sam']], [['alex', 'sam', 'kim']]])('the ro
   it.each(seeds)('are disjoint, bounded, in score order and in board order (seed %i)', (seed) => {
     const given = generated(seed, slugs);
     const rows = assembleRows(given, today);
-    expect(rows.map((row) => row.rowId)).toEqual(rowIds(...keys));
+    expect(rows.map((row) => row.rowId)).toEqual([...rowIds(...keys), 'because']);
     expect(rows[0]!.items).toHaveLength(params.row_size);
     expectWellFormed(rows);
     expectAccountedFor(rows);
@@ -167,7 +168,7 @@ describe('assembleRows', () => {
       }),
       today,
     );
-    expect(rows.map((row) => row.rowId)).toEqual(['for-alex-movie', 'for-alex-series']);
+    expect(rows.map((row) => row.rowId)).toEqual(['for-alex-movie', 'for-alex-series', 'because']);
     expect(ids(rows, 'for-alex-movie')).toEqual([id(2), id(1)]);
     expect(ids(rows, 'for-alex-series')).toEqual([id(3)]);
   });

@@ -24,7 +24,7 @@ type Episode = typeof seriesEpisodes.$inferSelect;
 
 const DAY_MS = 86_400_000;
 const daysBetween = (from: Date, to: Date) => (to.getTime() - from.getTime()) / DAY_MS;
-const lastPlayed = (item: Item) => item.lastWatched ?? item.mtime;
+export const lastPlayed = (item: Item) => item.lastWatched ?? item.mtime;
 
 // `lastWatched` is set on items never played (SPEC §1.3), so only the counters show a play
 export const hasPlayed = (item: Item) =>

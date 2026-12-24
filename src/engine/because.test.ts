@@ -472,6 +472,26 @@ describe('the Because You Watched row', () => {
     expect(ids(input([alex, sam], { viewers: without, dismissals, titles: [forAlex] }))).toContain(id(200));
   });
 
+  const jo = { id: 3, slug: 'jo', name: 'Jo' };
+
+  it.each([
+    ['one viewer, where it says nothing', [alex], [alex.id], true],
+    ['two viewers and an anchor of one', [alex, sam], [alex.id], false],
+    ['two viewers and an anchor of both', [alex, sam], [alex.id, sam.id], false],
+    ['three viewers and an anchor of one', [alex, sam, jo], [jo.id], false],
+    ['three viewers and an anchor of two', [alex, sam, jo], [alex.id, sam.id], false],
+  ])('takes "not for us" out of the row with %s', (_, household, audience, kept) => {
+    // No earlier row takes it
+    const viewers = household.map((one) => viewer(one, { 200: -1 }));
+    const titles = [{ ...anchor, audience: { viewerIds: audience, source: 'manual' as const } }];
+    const library: RowsInput['library'] = new Map([[id(900), 'watched']]);
+    const given = input(household, { viewers, titles, library });
+    const dismissals = [{ titleId: id(200), viewerId: null }];
+
+    expect(ids(given)).toContain(id(200));
+    expect(ids({ ...given, dismissals }).includes(id(200))).toBe(kept);
+  });
+
   it('brings the scarcer type into the top, each type in similarity order', () => {
     const series = Array.from({ length: 100 }, (_, index) => 301 + index);
     const movies = films.slice(0, 100);

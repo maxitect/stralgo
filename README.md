@@ -25,7 +25,7 @@ _A screenshot of the rows will go here._
 | _This Week's Picks_, the row that shows them | Built, with the curator enabled |
 | Automatic audience for new titles | Not built: label them on the Label page |
 | Push-monitor pings from the jobs | Not built: point an HTTP monitor at `/health` |
-| Open-source last steps: a licence, a screenshot, TMDB's logo, a last scan of the history and a test on a clean machine | Not done |
+| Open-source last steps: a screenshot, TMDB's logo, a last scan of the history and a test on a clean machine | Not done |
 
 ## Requirements
 
@@ -136,4 +136,4 @@ Ratings come from [IMDb's non-commercial datasets](https://data.imdb.com/non-com
 
 stralgo is not affiliated with, endorsed by or sponsored by Stremio, TMDB or IMDb.
 
-The project's licence is not chosen yet. Until a `LICENSE` file is added, no permission to copy, change or share the code is granted.
+The code is released under the [MIT licence](LICENSE). It covers the code only, not the data that an instance downloads.

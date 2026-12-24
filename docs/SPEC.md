@@ -790,7 +790,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 - TMDB requires attribution: the README and the admin footer carry the TMDB notice, and state that the project is not endorsed by TMDB.
 - The embedding documents of section 4.6 hold public catalogue metadata only: nothing about the history or the viewers. On a billed account Google does not use them for training and logs them for a limited period; free quota may be used and reviewed, except for users in the EEA, the UK and Switzerland (https://aistudio.google.com/docs/terms).
 - The project is not affiliated with Stremio.
-- The project's own licence is decision D14.
+- The project's own code is under the MIT licence (decision D14).
 
 ---
 
@@ -811,5 +811,5 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | D11 | Backtest baseline numbers and the engine's first result. Baselines, measured 23 Dec 2026 over a pool of 26,538 titles with 15 hidden per viewer (recall@100, median rank): IMDb votes 0/15 and 4440 for `viewer-1`, 0/15 and 5212 for `viewer-2`; IMDb weighted rating 1/15 and 1392, 0/15 and 6220; TMDB recommendations 1/15 and 26539 for both (most hidden titles are not recommended by any visible one, and take the pool size plus one). 13 of the 15 hidden titles are the same for the two viewers. The engine's first result, taste alone (6.2) over the eligible candidates, on the same day and pool: 1/15 and 408 for `viewer-1`, 1/15 and 1358 for `viewer-2`. That equals the best baseline's recall@100 for each viewer, short of the 50% margin of 9.2. With the viewer score (6.4, its starting weights): 4/15 and 308 for `viewer-1`, 2/15 and 1539 for `viewer-2`, which meets that margin for both. 5 of `viewer-1`'s hidden titles and 6 of `viewer-2`'s are ineligible at the cutoff, so the most the engine could find is 10/15 and 9/15. Re-run with the answers of 5.1 in the engine and none given yet: the same figures, and no pairs for the `opinion order` measure. The result the parameters of this version give, tuned on 24 Dec 2026 (6.2), with the diversity re-rank: 5/15 and 394 for `viewer-1`, 3/15 and 1730 for `viewer-2` | Baselines measured 23 Dec 2026 |
 | D12 | Open source, configuration-driven, no hosted service. No personal data, names or server details in the repository | Decided 23 Dec 2026 |
 | D13 | Jobs are scheduled inside a container (`schedule` mode), not by host timers | Decided 23 Dec 2026 |
-| D14 | The project's licence | Open: maintainer to choose (T042) |
+| D14 | The project's licence | MIT. Decided 24 Dec 2026 |
 | D15 | Lifetime of the Stremio auth key. Fallback when it stops working: the sync fails and records it in `job_runs`, the addon keeps serving the last run, and the user puts a new key in `.env`. No account password is stored | Fallback decided 23 Dec 2026. A key ends with the sign-in session it came from: on 23 Dec 2026 a key copied from a signed-in session died after a sign-out (`Session does not exist`), so a household takes its key from a session of its own (`deploy/README.md`) |

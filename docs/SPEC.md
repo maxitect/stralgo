@@ -426,7 +426,7 @@ The catalog route logs an **impression** for each title in the first `impression
 
 - **Opened** means the title appears in the library with any play after its first impression. Opened titles leave the rows through eligibility.
 - **Dates.** `shown_on` is a day in the configured timezone, so the date the rows are assembled for is that timezone's calendar day at UTC midnight, and the day a title was opened is converted the same way.
-- **Decay.** `decay(c) = decay_max × (1 − decay_rate ^ d)`, where `d` is the number of distinct days the title was shown and not opened, `decay_max = 0.01` and `decay_rate = 0.85`. It is small on purpose, so that a title keeps its place until its cooldown (the figures below).
+- **Decay.** `decay(c) = decay_max × (1 − decay_rate ^ d)`, where `d` is the number of distinct days the title was shown and not opened, `decay_max = 0.01` and `decay_rate = 0.85`. It is small on purpose, so that being shown once does not send a title away: it only separates close scores (the figures below).
 - **Cooldown.** After `cooldown_after_days = 10` shown days, the title is ineligible for `cooldown_days = 45`, and `d` resets to half, an odd half rounded down. The cooldown starts the day after the last of those days. It is computed from the impressions each time, never stored, and the state on a date follows from the days before it alone, so a day's own impressions do not change that day's rows. Curator picks are not exempt.
 - **Exploration.** `explore_slots = 2` positions in each row's top 20 are filled from candidates ranked 50 to 300, chosen with a generator seeded by the date and the row id. The same day always yields the same row. The top and the band are `explore_top_n = 20`, `explore_rank_min = 50` and `explore_rank_max = 300`. A rank counts the row's eligible titles that no earlier row holds, best first. The positions are chosen first, then a title for each. It is inserted there, so that the titles below move down, or within the top of the hard caps takes another title's place (6.7). A watchlist title is not drawn past `watchlist_cap`. _Because You Watched_ is the exception: it keeps its similarity order, takes cooldown through eligibility, and has no decay and no exploration slots. Every other row has its `explore_slots` whenever its band holds titles to draw.
 
@@ -442,7 +442,7 @@ The catalog route logs an **impression** for each title in the first `impression
 | **0.01 / 0.85** | 10 | 411 | 964 | 0.745 |
 | no decay | 15 | 442 | 953 | 0.745 |
 
-With no decay the rows change in waves, because titles that arrive together rest together. With the rows loaded on 4 days of 7, `0.25` keeps 0 and `0.01` keeps 11.
+Titles that arrive together rest together, so the rows change in waves, most of all once the first ten days have passed: on the next day a mean of 4 of 20 stay with `0.01`, and 2 with no decay. Ten days later it is 6 and 3. A longer replay shows the wave again when those titles return and rest once more, about every 50 days, with 4 of 20 staying for `0.01`. With the rows loaded on 4 days of 7, `0.25` keeps 0 and `0.01` keeps 11.
 
 _This Week's Picks_ has no exploration slots. It holds the current run's picks and nothing else, at most 18, so there is nothing ranked 50 or below to draw from, and a title the curator did not pick is never drawn into it.
 

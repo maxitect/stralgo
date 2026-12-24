@@ -73,6 +73,7 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T035](./T035-curator-runner.md) | Curator reference runner: prompt, runtime, schedule | T007, T034 | | ✔ |
 | [T036](./T036-this-weeks-picks-row.md) | This Week's Picks row and curator picks in scoring | T031, T034 | | ✔ |
 | [T052](./T052-picks-row-fills-first.md) | This Week's Picks is filled before the other rows | T036 | | |
+| [T055](./T055-picks-start-unshown.md) | A curator pick starts its week as if never shown | T036, T052, T054 | | |
 
 ## M5: Feedback and polish
 
@@ -87,3 +88,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T050](./T050-config-checks.md) | A wrong time zone or language is reported at start-up | T032 | | |
 | [T051](./T051-open-source-last-steps.md) | Open-source readiness, last steps | T041, T042 | | ✔ |
 | [T053](./T053-update-reruns-itself.md) | `update.sh` runs its own new version, and the guides list what is built | T031, T052 | | |
+| [T056](./T056-readme-screenshot-and-logo.md) | README: a screenshot of the rows and TMDB's logo | T042 | | |

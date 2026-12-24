@@ -144,10 +144,14 @@ function because(input: RowsInput & Pick<Context, 'cooling'>, placed: ReadonlySe
   const viewerIds = anchor ? anchorAudience(anchor, input.viewers, date) : [];
   if (!anchor || !viewerIds.length) return { rowId, items: [] };
   const context = { ...input, viewerIds };
+  // SPEC §6.1: in a household of two or more the row is one of the shared, however few the anchor serves
+  const forUs = new Set(
+    input.viewers.length > 1 ? input.dismissals.flatMap(({ titleId, viewerId }) => (viewerId === null ? [titleId] : [])) : [],
+  );
   const types = new Map<string, Type>();
   const pool = input.candidates.flatMap((candidate) => {
     const vector = input.vectors.get(candidate.imdbId);
-    if (!vector || !eligible(candidate, context, date).eligible) return [];
+    if (!vector || forUs.has(candidate.imdbId) || !eligible(candidate, context, date).eligible) return [];
     types.set(candidate.imdbId, candidate.type);
     return [{ titleId: candidate.imdbId, vector }];
   });

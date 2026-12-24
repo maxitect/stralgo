@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, doublePrecision, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, check, doublePrecision, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 import { titles } from './titles.js';
 import { viewers } from './viewers.js';
 
@@ -43,6 +43,8 @@ export const externalWatches = pgTable(
       .notNull()
       .references(() => viewers.id),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    // Added on the Dismiss page, which can take back only its own marks
+    fromDismiss: boolean('from_dismiss').notNull().default(false),
   },
   (table) => [primaryKey({ columns: [table.titleId, table.viewerId] })],
 );

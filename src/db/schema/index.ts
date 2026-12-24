@@ -1,5 +1,6 @@
 export * from './audiences.js';
 export * from './curator.js';
+export * from './dismissals.js';
 export * from './dossiers.js';
 export * from './embeddings.js';
 export * from './impressions.js';

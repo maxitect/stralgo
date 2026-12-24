@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { loadConfig } from '../config.js';
 import { localDate } from '../day.js';
+import { readDismissals } from '../db/dismissals.js';
 import { readPackedVectors } from '../db/embeddings.js';
 import { getDb } from '../db/index.js';
 import { readCredits, readNames } from '../db/people.js';
@@ -29,7 +30,7 @@ export async function rebuild({
         item ? [[titleId, engagement(item, snapshots, episodes, today).kind] as const] : [],
       ),
     ),
-    dismissals: [],
+    dismissals: await readDismissals(),
     seenElsewhere: inputs.titles.filter((title) => title.seen.length),
     opinions: inputs.titles.flatMap(({ titleId, opinions }) => (opinions ?? []).map((one) => ({ ...one, titleId }))),
     curatorPicks: new Set<string>(),

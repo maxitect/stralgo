@@ -168,6 +168,27 @@ describe('buildBrief', () => {
     expect(exemplars.join('\n')).not.toContain(id(21));
   });
 
+  it('says a "not for us" is for us alone, and leaves it out with one viewer', () => {
+    const forUs = [{ titleId: id(8), date: daysAgo(3), forUs: true }];
+    expect(linesOf(buildBrief(input({ dismissals: forUs }), today), 'Picked or dismissed').join('\n')).toContain(
+      `${id(8)}): dismissed for us `,
+    );
+    expect(linesOf(buildBrief({ ...single(), dismissals: forUs }, today), 'Picked or dismissed').join('\n')).not.toContain(id(8));
+  });
+
+  it('gives an answer its own date beside a later "not for us", while it is in the window', () => {
+    const forUs = { titleId: id(8), date: daysAgo(1), forUs: true };
+    const recent = (answered: Date, viewers = input()) =>
+      linesOf(buildBrief({ ...viewers, dismissals: [forUs, { titleId: id(8), date: answered }] }, today), 'Picked or dismissed')
+        .filter((line) => line.includes(id(8)))
+        .map((line) => line.split('): ')[1]);
+    const day = (date: Date) => date.toISOString().slice(0, 10);
+
+    expect(recent(daysAgo(20))).toEqual([`dismissed ${day(daysAgo(20))}`]);
+    expect(recent(daysAgo(13 * 7))).toEqual([`dismissed for us ${day(daysAgo(1))}`]);
+    expect(recent(daysAgo(20), single())).toEqual([`dismissed ${day(daysAgo(20))}`]);
+  });
+
   it('keeps picks and dismissals of 11 and 12 weeks and leaves out 13', () => {
     const weeks = (n: number, count: number) => [{ titleId: id(n), date: daysAgo(count * 7) }];
     const brief = buildBrief(

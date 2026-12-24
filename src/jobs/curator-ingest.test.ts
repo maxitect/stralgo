@@ -10,6 +10,7 @@ import {
   curatorPicks,
   curatorPickSources,
   curatorRuns,
+  dismissals,
   currentModel,
   externalWatches,
   genres,
@@ -217,12 +218,42 @@ describe('curatorIngest', () => {
   });
 
   it('counts a title given twice once, and rejects a dismissed one', async () => {
-    const dismissed = imdbId(picksOf('output-valid')[2]!.title);
-    await withJobRun('curator-ingest', () =>
-      curatorIngest(output((picks) => (picks[1] = picks[0]!)), clients(), NOW, new Set([dismissed])),
+    const dismissed = picksOf('output-valid')[2]!.title;
+    await holdTitle(dismissed);
+    await db.insert(dismissals).values({ titleId: imdbId(dismissed) });
+    await run(
+      output((picks) => {
+        picks[1] = picks[0]!;
+        picks[2]!.audience = 'us';
+      }),
     );
 
     expect((await outcomes()).slice(0, 3)).toEqual(['valid', 'duplicate', 'dismissed']);
+  });
+
+  it('counts no mark of a viewer who is no longer active as seen', async () => {
+    const title = picksOf('output-valid')[0]!.title;
+    await holdTitle(title);
+    const [gone] = await db.insert(viewers).values({ slug: 'jo', name: 'Jo', active: false, position: 3 }).returning();
+    await db.insert(externalWatches).values({ titleId: imdbId(title), viewerId: gone!.id });
+
+    await run(fixture('output-valid'));
+
+    expect((await outcomes())[0]).toBe('valid');
+  });
+
+  it.each([
+    ['alex', 'valid'],
+    ['sam', 'valid'],
+    ['us', 'dismissed'],
+  ] as const)('treats a "not for us" title, picked for %s, as %s', async (audience, outcome) => {
+    const title = picksOf('output-valid')[0]!.title;
+    await holdTitle(title);
+    await db.insert(dismissals).values({ titleId: imdbId(title) });
+
+    await run(output((picks) => (picks[0]!.audience = audience)));
+
+    expect((await outcomes())[0]).toBe(outcome);
   });
 
   it('takes a watchlist title, and rejects one seen elsewhere or answered as seen', async () => {
@@ -519,7 +550,9 @@ describe('curatorIngest', () => {
   });
 
   it('lists the picks of the last 12 weeks and the titles turned down in the brief', async () => {
-    const [kept, old, disliked] = picksOf('output-valid').map((pick) => pick.title);
+    const [kept, old, disliked, notForUs] = picksOf('output-valid').map((pick) => pick.title);
+    await holdTitle(notForUs!);
+    await db.insert(dismissals).values([{ titleId: imdbId(notForUs!), createdAt: weeksAgo(2) }]);
     await picked(kept!, weeksAgo(12));
     await picked(old!, weeksAgo(13));
     await holdTitle(disliked!);
@@ -539,6 +572,7 @@ describe('curatorIngest', () => {
     const recent = brief.split('## Picked or dismissed in the last 12 weeks')[1]!.trim().split('\n');
     expect(recent).toEqual([
       `- ${disliked} (year unknown, movie, ${imdbId(disliked!)}): dismissed 2026-12-27`,
+      `- ${notForUs} (year unknown, movie, ${imdbId(notForUs!)}): dismissed for us 2026-12-20`,
       `- ${kept} (year unknown, movie, ${imdbId(kept!)}): picked 2026-10-11`,
     ]);
   });

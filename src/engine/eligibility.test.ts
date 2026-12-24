@@ -129,6 +129,54 @@ describe('the answers of SPEC 6.1', () => {
   });
 });
 
+describe('the actions of the Dismiss page', () => {
+  const [forAlex, forUs, forSam] = [[alex], [alex, sam], [sam]];
+  const rows = (over: Partial<Context>) => [forAlex, forUs, forSam].map((viewerIds) => verdict(film(), { viewerIds, ...over }).eligible);
+  const notForAlex = { opinions: [{ titleId, viewerId: alex, opinion: 'not_interested' as const }] };
+  const notForUs = { dismissals: [{ titleId, viewerId: null }] };
+  const seen = { seenElsewhere: [{ titleId }] };
+
+  it('takes "not for Alex" out of the rows that serve Alex', () => {
+    expect(rows(notForAlex)).toEqual([false, false, true]);
+  });
+
+  it('takes "not for us" out of the shared row alone', () => {
+    expect(rows(notForUs)).toEqual([true, false, true]);
+  });
+
+  it('takes a title seen elsewhere out of every row', () => {
+    expect(rows(seen)).toEqual([false, false, false]);
+  });
+
+  it('takes a title answered by the only viewer out of their rows', () => {
+    expect(verdict(film(), { viewerIds: [alex], ...notForAlex })).toEqual(removedBy('dismissed'));
+  });
+
+  it('never lets such a title into a row serving that viewer, whatever else is said of it', () => {
+    const kinds = [undefined, 'watchlist' as const, 'watched' as const];
+    const opinions = ['disliked', 'not_interested'] as const;
+    const groups = [forAlex, forSam, forUs, [alex, sam, 3], [sam, 3]];
+    for (const viewerIds of groups) {
+      for (const by of [alex, sam, 3]) {
+        for (const opinion of opinions) {
+          for (const kind of kinds) {
+            for (const picked of [false, true]) {
+              const found = verdict(film(), {
+                viewerIds,
+                opinions: [{ titleId, viewerId: by, opinion }],
+                library: new Map(kind ? [[titleId, kind]] : []),
+                curatorPicks: new Set(picked ? [titleId] : []),
+              });
+              if (viewerIds.includes(by)) expect(found.eligible).toBe(false);
+              else expect(found.eligible).toBe(kind !== 'watched');
+            }
+          }
+        }
+      }
+    }
+  });
+});
+
 describe('the date boundaries of SPEC 6.1', () => {
   const window = params.film_home_window_days;
 

@@ -46,7 +46,7 @@ export function audienceShare(title: ProfileTitle, viewerId: ViewerId, viewerCou
 }
 
 // SPEC §5.1: interest in an unseen title gives way to what a later play shows
-function outplayed(title: ProfileTitle, viewerId: ViewerId, viewerCount: number, today: Date) {
+export function outplayed(title: ProfileTitle, viewerId: ViewerId, viewerCount: number, today: Date) {
   const { item, episodes, audience } = title;
   const own = answer(title, viewerId);
   if (!item || (own?.opinion !== 'interested' && own?.opinion !== 'not_interested')) return false;

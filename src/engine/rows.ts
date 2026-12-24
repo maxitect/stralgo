@@ -90,7 +90,7 @@ function because(input: RowsInput, placed: ReadonlySet<string>, date: Date): Row
     date,
   );
   // Every answer counts here: one given since the date has not yet taken its title out of the rotation
-  const viewerIds = anchor ? anchorAudience(anchor, input.viewers) : [];
+  const viewerIds = anchor ? anchorAudience(anchor, input.viewers, date) : [];
   if (!anchor || !viewerIds.length) return { rowId, items: [] };
   const context = { ...input, viewerIds };
   const types = new Map<string, Type>();

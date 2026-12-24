@@ -1,7 +1,7 @@
 import { cosine } from './attribution.js';
 import { engagement, lastPlayed } from './engagement.js';
 import { params } from './params.js';
-import { audienceShare, type ProfileInputs } from './profile.js';
+import { answer, audienceShare, outplayed, type ProfileInputs } from './profile.js';
 
 type Title = ProfileInputs['titles'][number];
 
@@ -17,19 +17,20 @@ const finishedKinds: ReadonlySet<ReturnType<typeof engagement>['kind']> = new Se
 const rejections: ReadonlySet<string> = new Set(['disliked', 'not_interested']);
 
 /**
- * The viewers the anchor's row serves: those whose profile the anchor is in (SPEC §5.3), less those who answered
- * that they disliked it or are not interested.
+ * The viewers the anchor's row serves: those whose profile the anchor is in (SPEC §5.3), less those whose answer on
+ * the date is that they disliked it or are not interested. A later play replaces the latter (SPEC §5.1).
  */
 export const anchorAudience = (
-  anchor: Pick<Title, 'titleId' | 'audience' | 'seen' | 'opinions' | 'snapshots' | 'episodes'>,
+  anchor: Pick<Title, 'titleId' | 'item' | 'audience' | 'seen' | 'opinions' | 'snapshots' | 'episodes'>,
   viewers: readonly Pick<ProfileInputs['viewers'][number], 'id'>[],
+  date: Date,
 ) =>
   viewers
-    .filter(
-      ({ id }) =>
-        audienceShare(anchor, id, viewers.length) > 0 &&
-        !anchor.opinions?.some(({ viewerId, opinion }) => viewerId === id && rejections.has(opinion)),
-    )
+    .filter(({ id }) => {
+      if (!audienceShare(anchor, id, viewers.length)) return false;
+      const opinion = answer(anchor, id)?.opinion;
+      return !opinion || !rejections.has(opinion) || outplayed(anchor, id, viewers.length, date);
+    })
     .map(({ id }) => id);
 
 /**
@@ -58,7 +59,7 @@ export function pickAnchor<
       const at = date.getTime() - (today - day) * DAY_MS;
       const opinions = title.opinions?.filter(({ updatedAt }) => updatedAt.getTime() <= at);
       // A title nobody is left to serve takes no turn
-      if (!anchorAudience({ ...title, opinions }, viewers).length) continue;
+      if (!anchorAudience({ ...title, opinions }, viewers, new Date(at)).length) continue;
       const { value, kind } = engagement(item, snapshots, episodes, new Date(day * DAY_MS));
       if (!finishedKinds.has(kind)) continue;
       const candidates = days.get(day) ?? [];

@@ -231,7 +231,7 @@ describe('pickAnchor', () => {
 });
 
 describe('anchorAudience', () => {
-  const served = (rest: Partial<Title>, viewers = [alex, sam]) => anchorAudience(title(1, {}, rest), viewers);
+  const served = (rest: Partial<Title>, viewers = [alex, sam]) => anchorAudience(title(1, {}, rest), viewers, today);
 
   it('is the labelled audience', () => {
     expect(served({ audience: { viewerIds: [alex.id], source: 'manual' } })).toEqual([alex.id]);
@@ -249,6 +249,20 @@ describe('anchorAudience', () => {
     for (const opinion of ['favourite', 'liked', 'interested', 'skip'] as const) {
       expect(served({ opinions: [answered(sam, opinion)] })).toEqual([alex.id, sam.id]);
     }
+  });
+
+  it('keeps a viewer who was not interested and has played the title since', () => {
+    // The answer is a day old and the last play ten, then an hour
+    const audience = { viewerIds: [alex.id, sam.id], source: 'manual' as const };
+    const opinions = [answered(sam, 'not_interested')];
+    const playedSince = { lastWatched: new Date(today.getTime() - 3_600_000) };
+    const servedAfter = (rest: Partial<Title>) => anchorAudience(title(1, playedSince, rest), [alex, sam], today);
+
+    expect(served({ audience, opinions })).toEqual([alex.id]);
+    expect(servedAfter({ audience, opinions })).toEqual([alex.id, sam.id]);
+    expect(servedAfter({ audience, opinions: [answered(sam, 'disliked')] })).toEqual([alex.id]);
+    // Nobody has confirmed whose play it was
+    expect(servedAfter({ opinions })).toEqual([alex.id]);
   });
 
   it('adds a viewer who marked the title as seen', () => {

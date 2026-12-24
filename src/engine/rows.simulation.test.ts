@@ -58,7 +58,7 @@ const input = (slugs: string[], n: number, impressions: RowsInput['impressions']
     id: index + 1,
     slug,
     taste,
-    clusters: { movie: clusters, series: clusters },
+    clusters: { movie: clusters, series: clusters, mixed: clusters },
     people: new Map(),
   })),
   // Watched again as the days pass, so that the row is there on every one of them

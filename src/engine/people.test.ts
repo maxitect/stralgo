@@ -199,7 +199,7 @@ describe('the person a reason names', () => {
     id: n,
     slug,
     taste: new Map(tastes),
-    clusters: { movie: [], series: [] },
+    clusters: { movie: [], series: [], mixed: [] },
     people: viewerPeople(
       peopleAffinity(
         profile([]),

@@ -19,7 +19,7 @@ const taste = new Map(
 );
 
 const input = (slugs: string[], impressions: RowsInput['impressions'] = []): RowsInput => ({
-  viewers: slugs.map((slug, index) => ({ id: index + 1, slug, taste, clusters: { movie: [], series: [] }, people: new Map() })),
+  viewers: slugs.map((slug, index) => ({ id: index + 1, slug, taste, clusters: { movie: [], series: [], mixed: [] }, people: new Map() })),
   titles: [],
   vectors: new Map(),
   candidates: Array.from({ length: POOL }, (_, i) => ({
@@ -249,7 +249,7 @@ describe('the joins of assembleRows', () => {
     const given = {
       ...base,
       vectors,
-      viewers: base.viewers.map((viewer) => ({ ...viewer, clusters: { movie: clusters, series: [] } })),
+      viewers: base.viewers.map((viewer) => ({ ...viewer, clusters: { movie: clusters, series: [], mixed: [] } })),
     };
     const ranking = [...vectors.keys()].map((titleId) => ({ titleId }));
     /** How many of the date's places are in the top of the hard caps: the date and the row id alone choose them. */

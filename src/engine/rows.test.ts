@@ -28,7 +28,7 @@ const viewer = (n: number, slug: string, tastes: Record<string, number> = {}): R
   id: n,
   slug,
   taste: new Map(Object.entries(tastes).map(([titleId, taste]) => [titleId, { taste, exemplars: [] }])),
-  clusters: { movie: [], series: [] },
+  clusters: { movie: [], series: [], mixed: [] },
   people: new Map(),
 });
 
@@ -220,8 +220,8 @@ describe('assembleRows', () => {
     const rows = assembleRows(
       input({
         viewers: [
-          { id: 1, slug: 'alex', taste: taste(0.9, 11, 12, 13), clusters: { movie: [], series: [] }, people: new Map() },
-          { id: 2, slug: 'sam', taste: taste(0.1, 21, 11), clusters: { movie: [], series: [] }, people: new Map() },
+          { id: 1, slug: 'alex', taste: taste(0.9, 11, 12, 13), clusters: { movie: [], series: [], mixed: [] }, people: new Map() },
+          { id: 2, slug: 'sam', taste: taste(0.1, 21, 11), clusters: { movie: [], series: [], mixed: [] }, people: new Map() },
         ],
         candidates: [title(1)],
       }),
@@ -241,7 +241,7 @@ const range = (from: number, length: number) => Array.from({ length }, (_, index
 
 const withClusters = (given: RowViewer, ...axes: number[]): RowViewer => {
   const clusters = axes.map((n) => ({ centroid: axis(n) }));
-  return { ...given, clusters: { movie: clusters, series: clusters } };
+  return { ...given, clusters: { movie: clusters, series: clusters, mixed: clusters } };
 };
 
 /** The vectors of `numbers`, which take the four axes in blocks of `block`, best block first. */
@@ -327,6 +327,14 @@ describe('curator picks', () => {
   const better = Array.from({ length: 2 * params.row_size }, (_, index) =>
     title(1001 + index, { type: index % 2 ? 'series' : 'movie' }),
   );
+  // More than half of every pool scores below a pick, so that the median rule keeps the picks
+  const weaker = Array.from({ length: 200 }, (_, index) =>
+    title(2001 + index, {
+      type: index % 2 ? 'series' : 'movie',
+      rating: { averageRating: 6.1, voteCount: 50_000 },
+    }),
+  );
+  const pool = [...better, ...weaker];
   const loved = Object.fromEntries(better.map(({ imdbId }) => [imdbId, 1]));
   const household = (alex: Record<number, number> = {}, sam: Record<number, number> = {}) => {
     const tastes = (given: Record<number, number>) => ({
@@ -341,7 +349,7 @@ describe('curator picks', () => {
     const rows = assembleRows(
       input({
         viewers: household({ 1: 0.9, 2: 0.1, 3: 0.9 }, { 1: 0.1, 2: 0.6, 3: 0.3 }),
-        candidates: [...better, title(1), title(2, { type: 'series' }), title(3)],
+        candidates: [...pool, title(1), title(2, { type: 'series' }), title(3)],
         ...run([pick(3), pick(2, 2), pick(1, 1)]),
       }),
       today,
@@ -350,8 +358,8 @@ describe('curator picks', () => {
   });
 
   it('does not repeat a title of a shared row', () => {
-    const rows = assembleRows(input({ candidates: [title(1)], ...run([pick(1)]) }), today);
-    expect(ids(rows, 'for-us-movie')).toEqual([id(1)]);
+    const rows = assembleRows(input({ candidates: [title(1), ...weaker], ...run([pick(1)]) }), today);
+    expect(ids(rows, 'for-us-movie')).toContain(id(1));
     expect(ids(rows, 'picks')).toEqual([]);
   });
 
@@ -366,7 +374,7 @@ describe('curator picks', () => {
 
   it('exempts a pick from the rating and vote floors, and no other title', () => {
     const rows = assembleRows(
-      input({ viewers: household(), candidates: [...better, title(1, obscure), title(2, obscure)], ...run([pick(1)]) }),
+      input({ viewers: household(), candidates: [...pool, title(1, obscure), title(2, obscure)], ...run([pick(1)]) }),
       today,
     );
     expect(ids(rows, 'picks')).toEqual([id(1)]);
@@ -387,7 +395,7 @@ describe('curator picks', () => {
 
   it('keeps the current run in the row and exempt after the window, when later runs failed', () => {
     const rows = assembleRows(
-      input({ viewers: household(), candidates: [...better, title(1, obscure)], ...run([pick(1)], 5) }),
+      input({ viewers: household(), candidates: [...pool, title(1, obscure)], ...run([pick(1)], 5) }),
       today,
     );
     expect(ids(rows, 'picks')).toEqual([id(1)]);
@@ -411,7 +419,7 @@ describe('curator picks', () => {
     ['seen elsewhere or answered as seen', { seenElsewhere: [{ titleId: id(1) }] }],
     ['dismissed by the viewer it is for', { dismissals: [{ titleId: id(1), viewerId: 2 }] }],
   ])('leaves out a pick %s', (_, state) => {
-    const base = input({ viewers: household(), candidates: [...better, title(1)], ...run([pick(1, 2)]) });
+    const base = input({ viewers: household(), candidates: [...pool, title(1)], ...run([pick(1, 2)]) });
     expect(ids(assembleRows(base, today), 'picks')).toEqual([id(1)]);
     const given = { ...base, ...state };
     expect(ids(assembleRows(given, today), 'picks')).toEqual([]);
@@ -420,7 +428,7 @@ describe('curator picks', () => {
   it('keeps a pick for one viewer that another dismissed', () => {
     const given = input({
       viewers: household(),
-      candidates: [...better, title(1)],
+      candidates: [...pool, title(1)],
       dismissals: [{ titleId: id(1), viewerId: 1 }],
       ...run([pick(1, 2)]),
     });
@@ -430,7 +438,7 @@ describe('curator picks', () => {
   it('leaves out a pick that cannot be watched yet', () => {
     const given = input({
       viewers: household(),
-      candidates: [...better, title(1, { releaseDate: '2027-01-01' })],
+      candidates: [...pool, title(1, { releaseDate: '2027-01-01' })],
       ...run([pick(1)]),
     });
     expect(item(assembleRows(given, today), 1)).toBeUndefined();
@@ -441,7 +449,7 @@ describe('curator picks', () => {
     const picks = Array.from({ length: 18 }, (_, index) => pick(index + 1));
     const given = input({
       viewers: household(),
-      candidates: [...better, ...picks.map((_, index) => title(index + 1, { type: index % 2 ? 'series' : 'movie' }))],
+      candidates: [...pool, ...picks.map((_, index) => title(index + 1, { type: index % 2 ? 'series' : 'movie' }))],
       ...run(picks),
     });
     const found = ids(assembleRows(given, today), 'picks');
@@ -458,7 +466,7 @@ describe('curator picks', () => {
     const rows = assembleRows(
       input({
         viewers: [viewer(1, 'alex', { [id(1)]: 0.2, [id(2)]: 0.9 })],
-        candidates: [title(1, obscure), title(2, obscure)],
+        candidates: [title(1, obscure), title(2, obscure), ...weaker],
         ...run([pick(1), pick(2, 1)]),
       }),
       today,
@@ -467,7 +475,90 @@ describe('curator picks', () => {
     expect(ids(rows, 'picks')).toEqual([id(2), id(1)]);
   });
 
-  it.todo('drops a pick below the pool median of its audience from the row, and keeps it a candidate (T034)');
+  it.each([
+    ['Alex and Sam', 2],
+    ['Alex alone', 1],
+  ])('drops a pick below the median of its audience from the row and keeps it a candidate, for %s', (_, count) => {
+    const viewers = household({ 1: 0.9 }, { 1: 0.9 }).slice(0, count);
+    // 2 is worse than most of the pool
+    const low = title(2, { rating: { averageRating: 6.05, voteCount: 50_000 } });
+    const given = input({
+      viewers,
+      candidates: [...pool, title(1), low],
+      ...run([pick(1), pick(2)], 5),
+      // So that 2 can be placed by itself, and shows that it is still a candidate
+      recentPicks: [],
+    });
+    const rows = assembleRows(given, today);
+    expect(ids(rows, 'picks')).toEqual([id(1)]);
+    expect(rows.find((row) => row.rowId === 'picks')!.offTaste).toEqual([id(2)]);
+    const lone = assembleRows({ ...given, candidates: [low, ...weaker.slice(0, 1)] }, today);
+    expect(lone.filter((row) => row.rowId !== 'picks').flatMap((row) => row.items.map((one) => one.titleId))).toContain(
+      id(2),
+    );
+  });
+
+  /** Twelve films that outscore six series, all picked, in a pool they are all above the median of. */
+  const mixed = (vectors: RowsInput['vectors'], clusters: RowViewer['clusters']['mixed'] = []) => {
+    const films = Array.from({ length: 12 }, (_, index) => title(index + 1));
+    const series = Array.from({ length: 6 }, (_, index) => title(index + 101, { type: 'series' }));
+    const tastes = Object.fromEntries([
+      ...films.map((one, index) => [one.imdbId, 0.9 - index / 100]),
+      ...series.map((one, index) => [one.imdbId, 0.5 - index / 100]),
+    ]);
+    const viewers = [1, 2].map((n) => ({
+      ...viewer(n, `v${n}`, { ...loved, ...tastes }),
+      clusters: { movie: [], series: [], mixed: clusters },
+    }));
+    const picked = [...films, ...series].map((one) => pick(Number(one.imdbId.slice(2))));
+    return input({ viewers, candidates: [...pool, ...films, ...series], vectors, ...run(picked) });
+  };
+
+  it('gives at least three of each type a place in the top of the row', () => {
+    const top = ids(assembleRows(mixed(new Map()), today), 'picks').slice(0, params.cap_top_n);
+    expect(top.filter((titleId) => Number(titleId.slice(2)) > 100)).toHaveLength(params.type_floor);
+  });
+
+  it('caps the row by the viewers’ clusters over both types', () => {
+    // Every film is in one cluster, and so are the series in another
+    const vectors = new Map<string, number[]>([
+      ...Array.from({ length: 12 }, (_, index): [string, number[]] => [id(index + 1), [1, 0, 0]]),
+      ...Array.from({ length: 6 }, (_, index): [string, number[]] => [id(index + 101), [0, 1, 0]]),
+    ]);
+    const clusters = [{ centroid: [1, 0, 0] }, { centroid: [0, 1, 0] }, { centroid: [0, 0, 1] }];
+    const free = [7, 8, 9, 10, 11, 12].map(id);
+    free.forEach((titleId) => vectors.set(titleId, [0, 0, 1]));
+    const top = ids(assembleRows(mixed(vectors, clusters), today), 'picks').slice(0, params.cap_top_n);
+    const axes = [0, 1, 2].map((axis) => top.filter((titleId) => vectors.get(titleId)![axis] === 1).length);
+    // Three clusters cannot fill ten places at three each, so one place goes over, and the films alone would take six
+    expect(axes.toSorted()).toEqual([params.cluster_cap, params.cluster_cap, params.cluster_cap + 1]);
+  });
+
+  it('leaves out a pick in cooldown, which no pick is exempt from', () => {
+    const impressions = Array.from({ length: params.cooldown_after_days }, (_, index) => ({
+      titleId: id(1),
+      shownOn: new Date(today.getTime() - (index + 1) * 86_400_000).toISOString().slice(0, 10),
+    }));
+    const given = input({ viewers: household(), candidates: [...pool, title(1)], ...run([pick(1)]) });
+    expect(ids(assembleRows(given, today), 'picks')).toEqual([id(1)]);
+    expect(ids(assembleRows({ ...given, impressions }, today), 'picks')).toEqual([]);
+  });
+
+  it.each([
+    ['liked', []],
+    ['favourite', []],
+    ['disliked', []],
+    ['not_interested', []],
+    ['interested', [id(1)]],
+    ['skip', [id(1)]],
+  ] as const)('takes an answer of %s by the viewer a pick is for into account', (opinion, expected) => {
+    const run1 = { viewers: household(), candidates: [...pool, title(1)], ...run([pick(1, 2)]) };
+    const answered = (viewerId: number) =>
+      ids(assembleRows(input({ ...run1, opinions: [{ titleId: id(1), viewerId, opinion }] }), today), 'picks');
+    expect(answered(2)).toEqual(expected);
+    // Another viewer's answer says nothing about a pick made for this one
+    expect(answered(1)).toEqual([id(1)]);
+  });
 });
 
 describe('reason', () => {

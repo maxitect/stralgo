@@ -1,5 +1,6 @@
-import type { impressions, titles, viewers } from '../db/schema/index.js';
+import type { curatorPicks, impressions, titles, viewers } from '../db/schema/index.js';
 import { anchorAudience, anchorNeighbours, pickAnchor } from './because.js';
+import { aboveMedian } from './curator.js';
 import { applyCaps, diversify, placeDraw } from './diversity.js';
 import { type Candidate, type Context, eligible } from './eligibility.js';
 import { params } from './params.js';
@@ -19,18 +20,19 @@ export const splitRowId = (id: string, type: Type) => `${id}-${type}`;
 
 export type RowViewer = Pick<Viewer, 'id' | 'slug'> & {
   taste: ViewerTaste;
-  /** By title type, from `typeClusters`: each split row is capped by those of its own. */
-  clusters: Record<Type, readonly Pick<ReturnType<typeof buildProfile>['clusters'][number], 'centroid'>[]>;
+  /**
+   * By title type, from `typeClusters`: each split row is capped by those of its own. `mixed` is the profile's own,
+   * for a row that holds both types.
+   */
+  clusters: Record<Type | 'mixed', readonly Pick<ReturnType<typeof buildProfile>['clusters'][number], 'centroid'>[]>;
   people: ViewerPeople;
 };
 
-export type CuratorPick = {
-  titleId: Candidate['imdbId'];
-  /** Null for the viewers together. */
-  viewerId: Viewer['id'] | null;
-  /** The curator's sentence. */
-  reason: string;
-};
+/** A valid stored pick, which always has its title. A null viewer is the viewers together. */
+export type CuratorPick = { titleId: Candidate['imdbId'] } & Pick<
+  typeof curatorPicks.$inferSelect,
+  'viewerId' | 'reason'
+>;
 
 type Picks = {
   /** The valid picks of the latest successful curator run. Empty with the curator disabled. */
@@ -79,7 +81,12 @@ export type RowItem = {
   person?: ReturnType<typeof peopleComponent>['person'];
 };
 
-export type Row = { rowId: string; items: RowItem[] };
+export type Row = {
+  rowId: string;
+  items: RowItem[];
+  /** The picks the median rule kept out of the picks row (SPEC §7.3). */
+  offTaste?: RowItem['titleId'][];
+};
 
 /** An item still to be placed, with the total it would have if no `people` part counted for anyone. */
 type Scored = RowItem & { without: number };
@@ -306,7 +313,7 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
   // SPEC §6.8 step 3: each pick is judged and scored as a title for the audience it was made for
   const picksRow = (): Row => {
     const byId = new Map(candidates.map((candidate) => [candidate.imdbId, candidate]));
-    const ranked = input.picks.flatMap(({ titleId, viewerId }) => {
+    const made = input.picks.flatMap(({ titleId, viewerId }) => {
       // With one viewer every pick is theirs
       const audience =
         household.length === 1
@@ -317,13 +324,32 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
       const candidate = byId.get(titleId);
       if (!audience || !candidate || !may(candidate, audience)) return [];
       // A pick's reason is the curator's sentence, so no person is named for it
-      const { without, person, ...found } = audience.item(titleId);
-      return [found];
+      const { total, breakdown, exemplars } = audience.item(titleId);
+      const item = { titleId, total, breakdown, exemplars };
+      return [{ audience: audience.serves.length > 1 ? null : audience.serves[0]!.id, score: total, item, of: audience }];
     });
-    ranked.sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
-    const items = open(ranked, placed, input.library).slice(0, params.row_size);
+    // SPEC §7.3: the pool of an audience is everything that may be recommended to it
+    const poolScores = new Map(
+      [...new Map(made.map((pick) => [pick.audience, pick.of]))].map(([audience, of]) => [
+        audience,
+        candidates.filter((candidate) => may(candidate, of)).map((candidate) => of.item(candidate.imdbId).total),
+      ]),
+    );
+    const kept = new Set(aboveMedian(made, poolScores));
+    const ranked = made
+      .filter((pick) => kept.has(pick))
+      .map((pick) => pick.item)
+      .sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
+    // SPEC §6.7: a mixed row, and no exploration (§6.6)
+    const items = diversify(
+      open(ranked, placed, input.library),
+      input.vectors,
+      household.flatMap((viewer) => viewer.clusters.mixed),
+      (item) => byId.get(item.titleId)!.type,
+      params.row_size,
+    );
     for (const { titleId } of items) placed.add(titleId);
-    return { rowId: 'picks', items };
+    return { rowId: 'picks', items, offTaste: made.filter((pick) => !kept.has(pick)).map((pick) => pick.item.titleId) };
   };
 
   const forUs = together ? split(together) : [];

@@ -279,7 +279,16 @@ describe('the Stats page', () => {
     expect(html).not.toContain(token);
     expect(html).toContain('1 of 1 (100%)');
     expect(html).toContain('Target of one in three reached.');
-    expect(lines(html)).toEqual(expect.arrayContaining(['For Us (films)', 'For Us (series)']));
+    expect(lines(html)).toEqual([
+      'Shown first',
+      'For Us (films)',
+      'For Us (series)',
+      'For Alex (films)',
+      'For Alex (series)',
+      'For Sam (films)',
+      'For Sam (series)',
+      'Because You Watched',
+    ]);
   });
 
   it('says nothing of the target when nothing was started', async () => {
@@ -290,7 +299,7 @@ describe('the Stats page', () => {
 
   it('shows For You and no For Us for one viewer', async () => {
     const names = lines(await (await page([alex])).text());
-    expect(names).toEqual(['Shown first', 'For You (films)', 'For You (series)']);
+    expect(names).toEqual(['Shown first', 'For You (films)', 'For You (series)', 'Because You Watched']);
   });
 
   it('answers a wrong token with an empty 404', async () => {

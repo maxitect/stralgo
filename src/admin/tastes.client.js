@@ -22,12 +22,11 @@
       $('#poster').classList.add('row');
       $('#poster').replaceChildren(...card.images);
       $('#name').textContent = card.name;
-      $('#meta').textContent = card.meta;
-      const more = document.createElement('p');
+      const more = document.createElement('span');
       more.id = 'more';
       more.textContent = card.titles.join(', ');
-      $('#more')?.remove();
-      $('#meta').after(more);
+      // Within the line that the page clears when a tab has no card
+      $('#meta').replaceChildren(card.meta, more);
     },
     unavailable: () => false,
     about: (card) => [card.meta, card.titles.join(', ')].filter(Boolean).join(' · '),

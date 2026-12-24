@@ -39,7 +39,7 @@ const lists = [
 const style = `
   #poster.row { display: flex; gap: 4px; }
   #poster.row img { position: static; flex: 1; min-width: 0; }
-  #more { margin: 0; font-size: .8rem; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #more { display: block; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #search form { display: flex; gap: 6px; margin-top: 8px; }
   #search input { flex: 1; min-width: 0; font: inherit; min-height: 44px; -webkit-user-select: text; user-select: text; }
   #search form button { width: auto; padding: 0 12px; }

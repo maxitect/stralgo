@@ -71,6 +71,7 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T034](./T034-curator-validation-and-ingest.md) | Curator output schema, validation and ingest | T033, T017 | ✔ | |
 | [T035](./T035-curator-runner.md) | Curator reference runner: prompt, runtime, schedule | T007, T034 | | ✔ |
 | [T036](./T036-this-weeks-picks-row.md) | This Week's Picks row and curator picks in scoring | T031, T034 | | ✔ |
+| [T052](./T052-picks-row-fills-first.md) | This Week's Picks is filled before the other rows | T036 | | |
 
 ## M5: Feedback and polish
 

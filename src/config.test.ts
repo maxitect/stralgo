@@ -49,6 +49,14 @@ describe('configSchema', () => {
     expect(failedPaths({ ...minimal, timezone })).toEqual(['timezone']);
   });
 
+  test.each(['en_GB', 'en-', ''])('rejects the language "%s", naming the field', (language) => {
+    expect(failedPaths({ ...minimal, language })).toEqual(['language']);
+  });
+
+  test.each(['en-US', 'fr', 'pt-BR'])('accepts the language "%s"', (language) => {
+    expect(configSchema.parse({ ...minimal, language }).language).toBe(language);
+  });
+
   test('names a missing region', () => {
     expect(failedPaths({ viewers: [alex] })).toEqual(['region']);
   });

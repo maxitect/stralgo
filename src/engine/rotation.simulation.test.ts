@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { diversify, placeDraw } from './diversity.js';
 import { params } from './params.js';
-import { explore, rotationState } from './rotation.js';
+import { decay, explore, rotationState } from './rotation.js';
 import { assembleRows, type Row, type RowsInput } from './rows.js';
 
 const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString().slice(0, 10);
@@ -161,8 +161,24 @@ describe('exploration of a diversified row (SPEC §6.7)', () => {
   });
 });
 
-// What assembleRows joins: the cooling titles to Because You Watched, and the clusters and draws to each placing
+// What assembleRows joins: the decay to each score, the cooling titles to Because You Watched, and the clusters and
+// draws to each placing
 describe('the joins of assembleRows', () => {
+  it.each([[['alex']], [['alex', 'sam']]])('takes the decay of a shown title off its score, for %j', (slugs) => {
+    const shown = 5;
+    const impressions = Array.from({ length: shown }, (_, n) => ({ titleId: id(1), shownOn: day(n) }));
+    const itemOf = (given: RowsInput) =>
+      assembleRows(given, at(shown))
+        .flatMap((row) => row.items)
+        .find((item) => item.titleId === id(1))!;
+    const before = itemOf(input(slugs));
+    const after = itemOf(input(slugs, impressions));
+    // The shared score adds the bonus on the viewers' mean (SPEC §6.5)
+    const lost = decay(shown) * (slugs.length > 1 ? 1 + params.shared_bonus : 1);
+    expect(after.breakdown.decay).toBeCloseTo(-lost, 10);
+    expect(after.total).toBeCloseTo(before.total - lost, 10);
+  });
+
   it('keeps a cooling title out of Because You Watched', () => {
     const anchor = id(9000);
     const finished = new Date(Date.UTC(2025, 11, 31));

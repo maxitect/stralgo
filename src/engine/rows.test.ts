@@ -29,6 +29,7 @@ const viewer = (n: number, slug: string, tastes: Record<string, number> = {}): R
   slug,
   taste: new Map(Object.entries(tastes).map(([titleId, taste]) => [titleId, { taste, exemplars: [] }])),
   clusters: { movie: [], series: [] },
+  people: new Map(),
 });
 
 const input = (over: Partial<RowsInput>): RowsInput => ({
@@ -214,8 +215,8 @@ describe('assembleRows', () => {
     const rows = assembleRows(
       input({
         viewers: [
-          { id: 1, slug: 'alex', taste: taste(0.9, 11, 12, 13), clusters: { movie: [], series: [] } },
-          { id: 2, slug: 'sam', taste: taste(0.1, 21, 11), clusters: { movie: [], series: [] } },
+          { id: 1, slug: 'alex', taste: taste(0.9, 11, 12, 13), clusters: { movie: [], series: [] }, people: new Map() },
+          { id: 2, slug: 'sam', taste: taste(0.1, 21, 11), clusters: { movie: [], series: [] }, people: new Map() },
         ],
         candidates: [title(1)],
       }),

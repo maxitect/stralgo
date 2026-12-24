@@ -3,11 +3,14 @@ import { jsxRenderer } from 'hono/jsx-renderer';
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
 import { activeViewers, isLibraryTitle, readLabels, writeLabel } from '../db/labels.js';
+import { addFavourite, isKnownPerson, removeFavourite } from '../db/people.js';
 import { countOpinions, deleteOpinion, isKnownTitle, writeOpinion } from '../db/opinions.js';
 import { libraryCounts } from '../db/library-counts.js';
 import { dossierRoutes } from './dossier.js';
 import { labelEntries } from './label-entries.js';
 import { LabelPage, labelSchema } from './label.js';
+import { peopleEntries } from './people-entries.js';
+import { PeoplePage, personSchema, searchSchema } from './people.js';
 import { Layout } from './layout.js';
 import { lists, rateAnswers, rateQuestions } from './rate-questions.js';
 import { answerSchema, RatePage } from './rate.js';
@@ -91,6 +94,20 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
         await writeOpinion({ ...key, opinion, updatedAt });
       }
       return c.json({ answered: await countOpinions(viewer.id) });
+    })
+    .get('/admin/people', async (c) => {
+      const query = searchSchema.safeParse(c.req.query('q'));
+      if (!query.success) return c.body(null, 400);
+      return c.render(<PeoplePage {...await peopleEntries(query.data, new Date())} />);
+    })
+    .post('/admin/people', async (c) => {
+      const parsed = personSchema.safeParse(await c.req.parseBody());
+      const viewer = parsed.success ? await viewerBySlug(parsed.data.viewer) : undefined;
+      if (!parsed.success || !viewer || !(await isKnownPerson(parsed.data.person))) return c.body(null, 400);
+      const { person, action, q } = parsed.data;
+      await (action === 'add' ? addFavourite : removeFavourite)({ viewerId: viewer.id, personId: person });
+      // Back to the same search, by a relative address: the token is never written out
+      return c.redirect(q ? `people?${new URLSearchParams({ q })}#p${person}` : 'people', 303);
     })
     .route('/', dossierRoutes(config));
   // One viewer has nothing to label (SPEC §4.5): the routes do not exist

@@ -8,6 +8,7 @@ export const params = {
   w_fresh: 0.1,
   w_intent: 0.1,
   w_curator: 0.05,
+  w_people: 0.2,
   // SPEC §6.5
   shared_bonus: 0.15,
   // SPEC §6.6
@@ -131,4 +132,18 @@ export const params = {
   curator_max_tokens: 32_000,
   curator_max_continuations: 5,
   curator_timeout_minutes: 20,
+  // SPEC §5.3, people: the liked titles a person needs, with one franchise counting as one
+  people_min_titles: 2,
+  people_franchise_shared_cast: 3,
+  // A director or creator counts 1. Cast counts by place in the billing, first to fifth
+  people_cast_weights: [0.8, 0.65, 0.5, 0.4, 0.3],
+  // TMDB files a guest's appearance this far down the billing: it does not count at all
+  guest_billing_order: 500,
+  // The learned sum at which a person's affinity is 1
+  people_full_affinity: 2,
+  // 0: learned people helped no viewer in the backtest (SPEC §6.4). Named favourites do not use it
+  learned_affinity_scale: 0,
+  named_person_affinity: 1,
+  // SPEC §6.4: the share of each person after the strongest
+  people_further_share: 0.1,
 } as const;

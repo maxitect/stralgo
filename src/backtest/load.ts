@@ -3,7 +3,7 @@ import { readVectors } from '../db/embeddings.js';
 import { getDb } from '../db/index.js';
 import { poolMeans } from '../db/pool-means.js';
 import { loadProfileInputs } from '../db/profile-inputs.js';
-import { imdbRatings, titleRelated, titles } from '../db/schema/index.js';
+import { imdbRatings, titlePeople, titleRelated, titles } from '../db/schema/index.js';
 import type { Data } from './run.js';
 
 // Holds the memory of reading the whole catalogue's vectors down: each batch is packed before the next is parsed
@@ -42,6 +42,7 @@ export async function loadBacktestData(): Promise<Data> {
     ratings: new Map(ratings.map(({ titleId, ...rating }) => [titleId, rating])),
     means: await poolMeans(),
     links: await db.select().from(titleRelated),
+    credits: await db.select().from(titlePeople),
     titles: catalogue,
   };
 }

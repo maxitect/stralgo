@@ -33,6 +33,7 @@ const input = {
   means: { movie: 6.5, series: 7 },
   links: [...from('a', 'f01'), ...from('b', 'f03'), ...from('c', 'f01', 'f02', 'f03'), ...from('d', 'f02', 'f03')],
   titles: [...titles, title('f01'), title('f02'), title('f03')],
+  credits: [],
   today: day(20),
 };
 

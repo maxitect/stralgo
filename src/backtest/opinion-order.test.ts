@@ -30,6 +30,7 @@ function data(answers: Record<string, Opinion[]> = {}): Data {
     ratings: new Map(all.map((titleId) => [titleId, { averageRating: 7, voteCount: 5000 }])),
     means: { movie: 7, series: 7 },
     links: [],
+    credits: [],
     titles: all.map((imdbId) => ({
       imdbId,
       type: 'movie' as const,

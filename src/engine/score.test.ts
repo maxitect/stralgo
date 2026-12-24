@@ -460,7 +460,7 @@ describe('score', () => {
     // Very many votes, so the weighted rating is the rating itself
     rating: { averageRating: 8, voteCount: 1e12 },
   };
-  const viewer = { taste: new Map([[titleId, { taste: 0.8, exemplars: [] }]]) };
+  const viewer = { taste: new Map([[titleId, { taste: 0.8, exemplars: [] }]]), people: new Map() };
   const context = { library: new Map([[titleId, 'watchlist' as const]]), poolMeans: { series: 7 } };
 
   it('is the weighted sum of the components, and the breakdown accounts for all of it', () => {
@@ -474,7 +474,7 @@ describe('score', () => {
   });
 
   it('takes no curator pick and no decay unless given, and no taste for a title without one', () => {
-    const { breakdown } = score({ taste: new Map() }, candidate, context, today);
+    const { breakdown } = score({ taste: new Map(), people: new Map() }, candidate, context, today);
     expect(breakdown).toMatchObject({ taste: 0, curator: 0, decay: 0 });
   });
 });

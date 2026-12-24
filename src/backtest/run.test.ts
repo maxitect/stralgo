@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { learnedPeople } from '../engine/people.js';
 import type { RankerInput } from './baselines.js';
 import { backtest, rankers } from './run.js';
 import { day, filmId, inputs } from './test-history.js';
@@ -24,6 +25,7 @@ function data(viewerCount = 2, filmCount = 20) {
       { seedTitleId: 'f01', titleId: 'f06' },
       { seedTitleId: 'f07', titleId: 'c1' },
     ],
+    credits: [] as RankerInput['credits'],
     titles: all.map((imdbId) => ({
       imdbId,
       type: 'movie' as const,
@@ -88,6 +90,26 @@ describe('backtest', () => {
     fresh.releaseDate = fresh.homeReleaseDate = '2025-12-01';
     const order = engineOrder(made);
     expect(order.indexOf('c2')).toBeLessThan(order.indexOf('c1'));
+  });
+
+  it('learns nothing about a person from a hidden title', () => {
+    const credit = (titleId: string, personId: number) => ({
+      titleId,
+      personId,
+      role: 'director' as const,
+      billingOrder: null,
+    });
+    const made = data(1);
+    // Person 1 is in one visible and one hidden title, person 2 in two visible ones
+    made.credits.push(credit('f05', 1), credit('f06', 1), credit('f04', 2), credit('f05', 2));
+    const found: number[] = [];
+    const rank = ({ profile, credits }: RankerInput) => {
+      found.push(...learnedPeople(profile, credits).map((person) => person.personId));
+      return [];
+    };
+    backtest(made, { date, rankers: [{ name: 'spy', rank }] });
+
+    expect(found).toEqual([2]);
   });
 
   /** f06 too few votes, f07 rated below the floor, f08 not out at the cutoff, f09 out only at home, c1 too few votes */

@@ -2,6 +2,7 @@ import type { imdbRatings, recommendationItems, titles } from '../db/schema/inde
 import type { Candidate, Context } from './eligibility.js';
 import type { engagement } from './engagement.js';
 import { params } from './params.js';
+import type { ViewerPeople } from './people.js';
 import type { buildProfile } from './profile.js';
 
 type Title = typeof titles.$inferSelect;
@@ -169,7 +170,7 @@ type Item = typeof recommendationItems.$inferSelect;
 
 /** What each component adds to a score. The entries sum to the total, so `decay` is zero or below. */
 export type Breakdown = {
-  [K in 'taste' | 'quality' | 'freshness' | 'intent' | 'curator' | 'decay']: NonNullable<Item[K]>;
+  [K in 'taste' | 'quality' | 'freshness' | 'intent' | 'curator' | 'people' | 'decay']: NonNullable<Item[K]>;
 };
 
 export type Exemplar = ReturnType<ReturnType<typeof tasteMatcher>>['exemplars'][number];
@@ -179,7 +180,7 @@ export type ViewerTaste = ReadonlyMap<string, { taste: number; exemplars: readon
 
 /** The viewer score. `curator` and `decay` are the components before their weights and sign. */
 export function score(
-  viewer: { taste: ViewerTaste },
+  viewer: { taste: ViewerTaste; people: ViewerPeople },
   candidate: Candidate,
   { library, poolMeans }: Pick<Context, 'library' | 'poolMeans'>,
   date: Date,
@@ -194,6 +195,7 @@ export function score(
     freshness: params.w_fresh * freshness(candidate, date),
     intent: params.w_intent * intent(imdbId, library),
     curator: params.w_curator * curator,
+    people: params.w_people * (viewer.people.get(imdbId)?.value ?? 0),
     decay: 0 - decay,
   };
   return { total: Object.values(breakdown).reduce((sum, value) => sum + value, 0), breakdown };

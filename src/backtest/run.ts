@@ -4,6 +4,7 @@ import { diversify } from '../engine/diversity.js';
 import { type Context, eligible, ruleNames } from '../engine/eligibility.js';
 import { engagement } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
+import { peopleAffinity, viewerPeople } from '../engine/people.js';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
 import { score, viewerTaste } from '../engine/score.js';
 import {
@@ -22,8 +23,10 @@ const RECALL_K = 100;
 // SPEC §6.4, with no curator pick and no decay, the head of the ranking re-ranked as a row is (SPEC §6.7)
 const byScore =
   (likeNeighbours?: number, rerank = true) =>
-  ({ profile, vectors, pool, ratings, means, titles, library, today }: RankerInput) => {
-    const viewer = { taste: viewerTaste(profile, vectors, pool, likeNeighbours) };
+  ({ profile, vectors, pool, ratings, means, titles, credits, library, today }: RankerInput) => {
+    // People are learned from the history before the cutoff alone, and no favourite is read
+    const people = viewerPeople(peopleAffinity(profile, credits, []), credits);
+    const viewer = { taste: viewerTaste(profile, vectors, pool, likeNeighbours), people };
     const known = new Map(titles.map((title) => [title.imdbId, title]));
     const totals = new Map(
       [...pool].map((titleId) => {
@@ -57,7 +60,9 @@ export const rankers: Ranker[] = [
   { name: 'tmdb_recommendations', rank: tmdbRecommendations },
 ];
 
-export type Data = Pick<RankerInput, 'vectors' | 'ratings' | 'means' | 'links' | 'titles'> & { inputs: ProfileInputs };
+export type Data = Pick<RankerInput, 'vectors' | 'ratings' | 'means' | 'links' | 'titles' | 'credits'> & {
+  inputs: ProfileInputs;
+};
 
 /** What the viewer's row knows on the cutoff date (SPEC §6.1). Dismissals and curator picks do not exist yet. */
 function eligibilityContext(data: Data, viewerId: number, visible: ProfileInputs, cutoff: Date): Context {
@@ -103,6 +108,7 @@ function rankerInput(data: Data, viewer: Viewer, visible: ProfileInputs, today: 
     means: data.means,
     links: data.links.filter((link) => inLibrary.has(link.seedTitleId)),
     titles: data.titles,
+    credits: data.credits,
     today,
   };
 }

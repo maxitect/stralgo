@@ -301,6 +301,7 @@ describe('the Because You Watched row', () => {
     slug,
     taste: new Map(films.map((n) => [id(n), { taste: over[n] ?? (200 - n) / 200, exemplars: [] }])),
     clusters: { movie: [], series: [] },
+    people: new Map(),
   });
   const candidate = (n: number) => ({
     imdbId: id(n),
@@ -383,7 +384,7 @@ describe('the Because You Watched row', () => {
   it('points every title at the anchor, with the similarity as its score', () => {
     for (const item of row(input()).items) {
       expect(item.exemplars).toEqual([{ titleId: id(900), share: item.total }]);
-      expect(item.breakdown).toEqual({ taste: item.total, quality: 0, freshness: 0, intent: 0, curator: 0, decay: 0 });
+      expect(item.breakdown).toEqual({ taste: item.total, quality: 0, freshness: 0, intent: 0, curator: 0, people: 0, decay: 0 });
     }
     expect(row(input()).items[0]!.total).toBeCloseTo(Math.cos(0));
   });
@@ -453,7 +454,7 @@ describe('the Because You Watched row', () => {
     const tastes = new Map(five.map((n) => [id(n), { taste: 1, exemplars: [] }]));
     const rows = assembleRows(
       input([alex, sam], {
-        viewers: [alex, sam].map(({ id: viewerId, slug }) => ({ id: viewerId, slug, taste: tastes, clusters: { movie: [], series: [] } })),
+        viewers: [alex, sam].map(({ id: viewerId, slug }) => ({ id: viewerId, slug, taste: tastes, clusters: { movie: [], series: [] }, people: new Map() })),
         candidates: [...five, 6, 7, 8].map(candidate),
         titles: [title(900, ago(params.because_window_days + 1), { vector: at(0) })],
         library: new Map(five.map((n) => [id(n), 'watchlist' as const])),

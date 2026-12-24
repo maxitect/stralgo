@@ -5,7 +5,17 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { asc, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { withJobRun } from '../db/job-run.js';
-import { jobRuns, librarySnapshots, people, titlePeople, titleRelated, titles, titleSources } from '../db/schema/index.js';
+import {
+  favouritePeople,
+  jobRuns,
+  librarySnapshots,
+  people,
+  titlePeople,
+  titleRelated,
+  titles,
+  titleSources,
+  viewers,
+} from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import {
   type discoverMovies,
@@ -62,7 +72,7 @@ const fakeClient = () => ({
   fetchSeriesRecommendations: vi.fn(async () => shows(501)),
   fetchSimilarMovies: vi.fn(async () => films()),
   fetchSimilarSeries: vi.fn(async () => shows()),
-  fetchPersonCredits: vi.fn(async () => personCreditsSchema.parse({ crew: [] })),
+  fetchPersonCredits: vi.fn(async () => personCreditsSchema.parse({ cast: [], crew: [] })),
   fetchExternalIds: vi.fn(async (type: string, id: number) =>
     externalIdsSchema.parse({ id, imdb_id: imdbId(type, id) }),
   ),
@@ -321,6 +331,125 @@ describe('expand with all sources', () => {
     await expand(['tmdb_discover'], client);
     const asked = [...client.discoverMovies.mock.calls, ...client.discoverSeries.mock.calls].map(([first]) => first);
     expect(asked).toEqual(Array(6).fill(region));
+  });
+});
+
+describe('expand people, a named or learned actor', () => {
+  const ACTOR = 7001;
+  // 901 has the actor in its cast, 902 only as a guest far down the billing, 903 not among the stored people
+  const actorCredits = personCreditsSchema.parse({
+    cast: [901, 902, 903].map((id) => ({ ...film(id), media_type: 'movie', vote_count: id })),
+    crew: [],
+  });
+  const actorClient = () => {
+    const client = fakeClient();
+    client.fetchPersonCredits.mockImplementation(async () => actorCredits);
+    client.fetchMovie.mockImplementation(async (id) => ({
+      ...recordedFilm,
+      id,
+      title: `Film ${id}`,
+      credits: {
+        cast: [{ id: id === 903 ? 1 : ACTOR, name: 'An Actor', order: id === 902 ? 600 : 0 }],
+        crew: [],
+      },
+    }));
+    return client;
+  };
+  const added = async () =>
+    (await db.select().from(titleSources).where(eq(titleSources.source, 'people')).orderBy(asc(titleSources.titleId)))
+      .map((row) => row.titleId);
+  const favour = async () => {
+    const [viewer] = await db.select().from(viewers);
+    await db.insert(favouritePeople).values({ viewerId: viewer!.id, personId: ACTOR });
+  };
+
+  beforeEach(async () => {
+    await db.delete(titlePeople);
+    await db.insert(people).values({ id: ACTOR, name: 'An Actor' });
+    await db.insert(viewers).values({ slug: 'alex', name: 'Alex', position: 0 });
+  });
+
+  const expectTheirWork = async () => {
+    await expand(['people'], actorClient());
+    expect(await added()).toEqual([imdbId('movie', 901)]);
+    const stored = (await db.select().from(titles)).map((title) => title.tmdbId);
+    expect(stored).not.toContain(902);
+    expect(stored).not.toContain(903);
+
+    const before = await contents();
+    await expect(expand(['people'], actorClient())).resolves.toMatchObject({ rowsWritten: 0 });
+    expect(await contents()).toEqual(before);
+  };
+
+  it('adds a named favourite’s titles where they are in the stored cast, once', async () => {
+    await favour();
+    await expectTheirWork();
+  });
+
+  it('adds a learned actor’s titles', async () => {
+    await db.insert(librarySnapshots).values(item(UNWATCHED, 'movie', 1));
+    await db.insert(titlePeople).values(
+      [FILM, UNWATCHED].map((titleId) => ({ titleId, personId: ACTOR, role: 'cast' as const, billingOrder: 0 })),
+    );
+    await expectTheirWork();
+  });
+
+  it('walks past guest spots to the roles with fewer votes, over 60 titles at most', async () => {
+    await favour();
+    // 70 titles by falling votes: the first 40 are guest spots, and one is billed too low to be looked up
+    const ids = Array.from({ length: 70 }, (_, index) => 1000 + index);
+    const client = actorClient();
+    client.fetchPersonCredits.mockImplementation(async () =>
+      personCreditsSchema.parse({
+        cast: [
+          { ...film(999), media_type: 'movie', vote_count: 500, order: 30 },
+          ...ids.map((id, index) => ({ ...film(id), media_type: 'movie', vote_count: 100 - index })),
+        ],
+        crew: [],
+      }),
+    );
+    client.fetchMovie.mockImplementation(async (id) => ({
+      ...recordedFilm,
+      id,
+      credits: { cast: [{ id: ACTOR, name: 'An Actor', order: id < 1040 ? 600 : 0 }], crew: [] },
+    }));
+    await expand(['people'], client);
+
+    expect(await added()).toEqual(ids.slice(40, 60).map((id) => imdbId('movie', id)).sort());
+    expect(client.fetchExternalIds).toHaveBeenCalledTimes(60);
+    expect(client.fetchExternalIds).not.toHaveBeenCalledWith('movie', 999, expect.anything());
+    expect(console.log).toHaveBeenCalledWith(
+      'expand people: 60 found, 20 added, 0 already known, 0 skipped, 0 failed, 40 without the person in the stored cast or crew',
+    );
+  });
+
+  it('stops at 30 titles taken', async () => {
+    await favour();
+    const client = actorClient();
+    client.fetchPersonCredits.mockImplementation(async () =>
+      personCreditsSchema.parse({
+        cast: Array.from({ length: 45 }, (_, index) => ({ ...film(2000 + index), media_type: 'movie', vote_count: 1 })),
+        crew: [],
+      }),
+    );
+    await expand(['people'], client);
+    expect(await added()).toHaveLength(30);
+    expect(client.fetchExternalIds).toHaveBeenCalledTimes(30);
+  });
+
+  it('takes a held title only where the person is among its stored people', async () => {
+    await favour();
+    const held = [imdbId('movie', 901)!, imdbId('movie', 902)!] as const;
+    await db.insert(titles).values([
+      { imdbId: held[0], name: 'Held', type: 'movie', tmdbId: 901 },
+      { imdbId: held[1], name: 'Held Guest', type: 'movie', tmdbId: 902 },
+    ]);
+    await db.insert(titlePeople).values([
+      { titleId: held[0], personId: ACTOR, role: 'cast', billingOrder: 2 },
+      { titleId: held[1], personId: ACTOR, role: 'cast', billingOrder: 600 },
+    ]);
+    await expand(['people'], actorClient());
+    expect(await added()).toEqual([held[0]]);
   });
 });
 

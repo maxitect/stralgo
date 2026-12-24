@@ -213,6 +213,9 @@ function because(input: RowsInput & Pick<Context, 'cooling' | 'curatorPicks'>, p
   return { rowId, items };
 }
 
+/** The score without what being shown has taken from it, as the median rule compares it (SPEC §7.3). */
+const undecayed = ({ total, breakdown }: Pick<RowItem, 'total' | 'breakdown'>) => total - breakdown.decay;
+
 // SPEC §6.9
 const PERSON_REASONS = { cast: 'With', director: 'Directed by', creator: 'Created by' } as const;
 
@@ -326,13 +329,14 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
       // A pick's reason is the curator's sentence, so no person is named for it
       const { total, breakdown, exemplars } = audience.item(titleId);
       const item = { titleId, total, breakdown, exemplars };
-      return [{ audience: audience.serves.length > 1 ? null : audience.serves[0]!.id, score: total, item, of: audience }];
+      const key = audience.serves.length > 1 ? null : audience.serves[0]!.id;
+      return [{ audience: key, score: undecayed(item), item, of: audience }];
     });
     // SPEC §7.3: the pool of an audience is everything that may be recommended to it
     const poolScores = new Map(
       [...new Map(made.map((pick) => [pick.audience, pick.of]))].map(([audience, of]) => [
         audience,
-        candidates.filter((candidate) => may(candidate, of)).map((candidate) => of.item(candidate.imdbId).total),
+        candidates.filter((candidate) => may(candidate, of)).map((candidate) => undecayed(of.item(candidate.imdbId))),
       ]),
     );
     const kept = new Set(aboveMedian(made, poolScores));

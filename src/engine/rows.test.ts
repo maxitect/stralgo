@@ -498,6 +498,24 @@ describe('curator picks', () => {
     );
   });
 
+  it('does not call a pick off taste for having been shown', () => {
+    // Just above the weaker titles, which are more than half of the pool
+    const pickOf = title(1, { rating: { averageRating: 6.2, voteCount: 50_000 } });
+    const impressions = [1, 2, 3, 4, 5].map((ago) => ({
+      titleId: id(1),
+      shownOn: new Date(today.getTime() - ago * 86_400_000).toISOString().slice(0, 10),
+    }));
+    // Picked too long ago to score the curator component, which would hide the margin
+    const given = input({ viewers: household(), candidates: [...pool, pickOf], ...run([pick(1)], 5) });
+    const fresh = item(assembleRows(given, today), 1)!;
+    const shown = assembleRows({ ...given, impressions }, today);
+    expect(ids(shown, 'picks')).toEqual([id(1)]);
+    expect(shown.find((row) => row.rowId === 'picks')!.offTaste).toEqual([]);
+    // The order of the row still counts the decay
+    expect(item(shown, 1)!.total).toBeCloseTo(fresh.total + item(shown, 1)!.breakdown.decay, 10);
+    expect(item(shown, 1)!.breakdown.decay).toBeLessThan(0);
+  });
+
   /** Twelve films that outscore six series, all picked, in a pool they are all above the median of. */
   const mixed = (vectors: RowsInput['vectors'], clusters: RowViewer['clusters']['mixed'] = []) => {
     const films = Array.from({ length: 12 }, (_, index) => title(index + 1));

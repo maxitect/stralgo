@@ -173,7 +173,10 @@ They are at `https://<host>/<token>/admin/`, with the same token as the addon. T
 - **Label** (two or more viewers): say who watched each title of the library. A guess is filled in; correct it. The guess uses the title embeddings and your earlier labels: without either it is every viewer.
 - **Rate**: one page per viewer, `https://<host>/<token>/admin/rate/<slug>`, asking what they thought of titles. It is optional. The next `rebuild` uses the answers.
 - **Rows**: today's rows, with the score and the reason of each title.
+- **People**: name each viewer's favourite actors, directors and creators, and see who the engine has learned they like.
+- **Stats**: week by week, how many newly started titles a row had shown first.
 - **Dossier**: a short description of each viewer's taste, which you can correct. `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft` writes the first versions from your labelled history.
+- **Dismiss**: mark a title as not for one viewer or for everyone together, or as seen elsewhere, and undo it.
 
 Your labels and answers are in the database, so the [weekly dumps](#backups) hold them. To copy them out as CSV files, into `exports/` in the repository:
 
@@ -294,7 +297,7 @@ The contract is the two jobs: `curator-brief` prints the brief, and `curator-ing
 ./deploy/update.sh
 ```
 
-It pulls the code, builds the image, migrates the database, runs `rebuild`, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If `rebuild` fails, as it does on a fresh install with nothing to rank, the update warns and goes on. If Docker needs root, keep `git` running as yourself:
+It pulls the code, carries on with the `update.sh` it has just pulled, builds the image, migrates the database, runs `rebuild`, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If `rebuild` fails, as it does on a fresh install with nothing to rank, the update warns and goes on. If Docker needs root, keep `git` running as yourself:
 
 ```sh
 DOCKER='sudo docker' ./deploy/update.sh
@@ -302,7 +305,9 @@ DOCKER='sudo docker' ./deploy/update.sh
 
 ### When an update adds or removes a row
 
-Stremio keeps the manifest the addon was installed with, so it goes on asking for the old rows, and a row that no longer exists is empty. `update.sh` has already filled the new rows. In every profile that has the addon, uninstall it and install the address again (see "Installing the addon"). In the web client, **Upgrade** in the addon's details does the same and keeps the addon's place in the list. The web client can reuse a manifest it read in the last 75 minutes, so if **Upgrade** is missing or the old rows come back, wait and try again.
+Stremio keeps the manifest the addon was installed with, so it goes on asking for the old rows, and a row that no longer exists is empty. `update.sh` has already filled the new rows, with one exception. An older `update.sh` ran to the end as it was before the pull, so the update that brings you past it can skip a newer step and leave new rows empty. After that one update, run `./deploy/update.sh` a second time.
+
+In every profile that has the addon, uninstall it and install the address again (see "Installing the addon"). In the web client, **Upgrade** in the addon's details does the same and keeps the addon's place in the list. The web client can reuse a manifest it read in the last 75 minutes, so if **Upgrade** is missing or the old rows come back, wait and try again.
 
 ## Runbook
 

@@ -15,13 +15,17 @@ _A screenshot of the rows will go here._
 | Daily sync of the Stremio library, TMDB details, IMDb ratings, catalogue growth, title embeddings, weekly database backup | Built |
 | Catalog addon: a film row and a series row for each viewer, the same pair for everyone together with two or more viewers, and _Because You Watched_ | Built |
 | The engine that ranks those rows: taste match, scores, eligibility, diversity, freshness | Built |
-| Admin pages: label who watched what, rate titles, and read and correct each viewer's taste dossier | Built. The rows use the labels and the ratings |
+| Admin pages: label who watched what (two or more viewers), rate titles, and read and correct each viewer's taste dossier | Built. The rows use the labels and the ratings |
+| Admin pages: dismiss a title or mark it seen elsewhere, and name favourite actors, directors and creators | Built. The rows use both |
 | Admin page that shows today's rows with every score and reason | Built |
+| Stats page: how many newly started titles a row had shown first | Built |
 | Backtest against three baselines | Built |
 | The weekly AI curator: the dossiers and the brief it reads | Built |
 | The curator's weekly research run and the ingest of its picks | Built, optional |
 | _This Week's Picks_, the row that shows them | Built, with the curator enabled |
-| Automatic audience for new titles, dismissing a title, stats, monitor pings | Not built |
+| Automatic audience for new titles | Not built: label them on the Label page |
+| Push-monitor pings from the jobs | Not built: point an HTTP monitor at `/health` |
+| Open-source last steps: a licence, a screenshot, TMDB's logo, a last scan of the history and a test on a clean machine | Not done |
 
 ## Requirements
 

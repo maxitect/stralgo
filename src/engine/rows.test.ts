@@ -323,7 +323,7 @@ describe('curator picks', () => {
   const obscure = { rating: { averageRating: 4, voteCount: 10 } };
   const item = (rows: Row[], n: number) => rows.flatMap((row) => row.items).find((one) => one.titleId === id(n));
 
-  // Six better titles of each type than any pick, so that For Us does not take the picks in these tests
+  // A full row of each type, all better than any pick, so that For Us does not take the picks in these tests
   const better = Array.from({ length: 2 * params.row_size }, (_, index) =>
     title(1001 + index, { type: index % 2 ? 'series' : 'movie' }),
   );

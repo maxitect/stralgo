@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { configSchema } from '../config.js';
 import { writeManualAudience, writeProposedAudience } from '../db/audiences.js';
+import { dismissForViewer, undoForViewer } from '../db/dismissals.js';
 import { writeLabel } from '../db/labels.js';
 import { deleteOpinion, writeOpinion } from '../db/opinions.js';
 import {
@@ -21,6 +22,7 @@ import {
   viewers,
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
+import { rowHeading } from './dismiss-entries.js';
 import { searchTitles } from '../db/title-search.js';
 import { ensureViewers } from '../db/viewers.js';
 import { importLabels } from '../jobs/labels.js';
@@ -297,8 +299,50 @@ describe('page', () => {
     const lone = await app([alex]);
     const html = await lone.get();
     expect(html).not.toContain('Sam');
+    // Its status says nothing of it either, where the recent action still does
+    expect((await lone.get('?q=first')).split('<h2 id="recent">')[0]).not.toContain('Not for us');
     expect((await lone.post({ title: film, us: 'yes', at: await undoAt(html, 'Not for us') })).status).toBe(303);
     expect((await stored()).forUs).toEqual([]);
+  });
+
+  it('heads a row of one type by the type, and a mixed row by its name alone', () => {
+    const row = { name: 'Because You Watched', type: 'movie' as const, applies: true };
+    expect(rowHeading({ ...row, id: 'because' })).toBe('Because You Watched');
+    expect(rowHeading({ ...row, id: 'for-us-movie' })).toBe('Because You Watched: films');
+    expect(rowHeading({ ...row, id: 'for-us-series', type: 'series' })).toBe('Because You Watched: series');
+  });
+
+  it('gives a viewer who is gone no place among the recent actions', async () => {
+    const two = await app();
+    await two.post({ title: film, us: 'yes' });
+    const gone = await idOf('sam');
+    await db
+      .insert(titles)
+      .values(Array.from({ length: 30 }, (_, i) => ({ imdbId: `tt99300${String(i).padStart(2, '0')}`, name: `Quill ${i}`, type: 'movie' as const })));
+    await db.insert(externalWatches).values(
+      Array.from({ length: 30 }, (_, i) => ({ titleId: `tt99300${String(i).padStart(2, '0')}`, viewerId: gone, fromDismiss: true, createdAt: new Date(Date.now() + i + 1) })),
+    );
+    expect(await (await app([alex])).get()).toContain('Not for us: ');
+  });
+
+  it('answers more taps at once than the pool has connections', async () => {
+    const page = await app();
+    const taps = Array.from({ length: 30 }, (_, i) => page.post({ title: i % 2 ? film : played, not: i % 4 < 2 ? 'alex' : 'sam' }));
+    expect((await Promise.all(taps)).map(({ status }) => status)).toEqual(Array(30).fill(303));
+    expect((await stored()).answers).toHaveLength(4);
+  });
+
+  it('takes turns between an undo here and a deletion on the Rate page', async () => {
+    await app();
+    const key = { titleId: film, viewerId: await idOf('alex') };
+    for (let i = 0; i < 40; i++) {
+      const at = new Date(Date.now() + i * 10);
+      // An earlier answer, so that both sides have the record to write
+      await writeOpinion({ ...key, opinion: 'interested', updatedAt: new Date(at.getTime() - 1) });
+      await dismissForViewer(key, at);
+      await Promise.all([undoForViewer(key, at), deleteOpinion(key, new Date(at.getTime() + 1))]);
+    }
+    expect((await stored()).answers).toEqual([]);
   });
 
   it('takes a search with a NUL or too long, cut', async () => {

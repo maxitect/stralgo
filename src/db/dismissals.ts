@@ -2,10 +2,9 @@ import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { hasPlayed } from '../engine/engagement.js';
 import { readAudiences } from './audiences.js';
 import { getDb } from './index.js';
-import { writeOpinion } from './opinions.js';
-import { dismissals, externalWatches, libraryItems, opinionDismissals, titleOpinions, titles } from './schema/index.js';
+import { lockTitle, writeOpinion } from './opinions.js';
+import { dismissals, externalWatches, libraryItems, opinionDismissals, titleOpinions, viewers } from './schema/index.js';
 
-type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 type Key = { titleId: string; viewerId: number };
 
 const answerKey = ({ titleId, viewerId }: Key) => and(eq(titleOpinions.titleId, titleId), eq(titleOpinions.viewerId, viewerId));
@@ -18,10 +17,6 @@ const standing = and(
   eq(titleOpinions.viewerId, opinionDismissals.viewerId),
   eq(titleOpinions.updatedAt, opinionDismissals.createdAt),
 );
-
-// Two phones on one title take turns, so that neither takes the other's answer for an earlier one
-const lockTitle = (tx: Tx, titleId: string) =>
-  tx.select({ id: titles.imdbId }).from(titles).where(eq(titles.imdbId, titleId)).for('no key update');
 
 type Answer = (typeof titleOpinions.$inferSelect)['opinion'];
 
@@ -39,7 +34,7 @@ export async function dismissForViewer(key: Key, at: Date) {
     const [stored] = await tx.select({ opinion: titleOpinions.opinion }).from(titleOpinions).where(answerKey(key)).for('update');
     if (stored && !replaceable(stored.opinion)) return;
     const [item] = await tx.select().from(libraryItems).where(eq(libraryItems.titleId, key.titleId));
-    const audience = (await readAudiences([key.titleId])).get(key.titleId);
+    const audience = (await readAudiences([key.titleId], tx)).get(key.titleId);
     // SPEC §5.3: a guess is not a label
     const theirs = !audience || audience.source === 'guess' || audience.viewerIds.includes(key.viewerId);
     const opinion = item && hasPlayed(item) && theirs ? 'disliked' : 'not_interested';
@@ -115,6 +110,9 @@ export async function recentActions(limit: number) {
     .select({ titleId: opinionDismissals.titleId, viewerId: opinionDismissals.viewerId, at: opinionDismissals.createdAt })
     .from(opinionDismissals)
     .innerJoin(titleOpinions, standing)
+    .innerJoin(viewers, eq(viewers.id, opinionDismissals.viewerId))
+    // Before the limit: a viewer who is gone takes no place in the list
+    .where(eq(viewers.active, true))
     .orderBy(desc(opinionDismissals.createdAt))
     .limit(limit);
   const forUs = await db.select().from(dismissals).orderBy(desc(dismissals.createdAt)).limit(limit);
@@ -125,7 +123,8 @@ export async function recentActions(limit: number) {
       viewerIds: sql<number[]>`array_agg(${externalWatches.viewerId} order by ${externalWatches.viewerId})`,
     })
     .from(externalWatches)
-    .where(eq(externalWatches.fromDismiss, true))
+    .innerJoin(viewers, eq(viewers.id, externalWatches.viewerId))
+    .where(and(eq(externalWatches.fromDismiss, true), eq(viewers.active, true)))
     .groupBy(externalWatches.titleId, externalWatches.createdAt)
     .orderBy(desc(externalWatches.createdAt))
     .limit(limit);

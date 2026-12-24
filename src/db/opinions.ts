@@ -44,12 +44,22 @@ export async function loadOpinion(row: Required<Opinion>, db: Db = getDb()): Pro
   return written.length > 0;
 }
 
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
+
+/**
+ * Makes the writers of one title's answers take turns. Each takes this before it touches the answer or its record,
+ * so that two cannot wait on each other.
+ */
+export const lockTitle = (tx: Tx, titleId: string) =>
+  tx.select({ id: titles.imdbId }).from(titles).where(eq(titles.imdbId, titleId)).for('no key update');
+
 /**
  * Takes an answer back, unless a later one has replaced it. One that "Not for {viewer}" wrote over is taken back
  * too, so that undoing that does not bring it back.
  */
 export async function deleteOpinion(answer: Pick<Opinion, 'titleId' | 'viewerId'>, at: Date) {
   await getDb().transaction(async (tx) => {
+    await lockTitle(tx, answer.titleId);
     await tx.delete(titleOpinions).where(and(key(answer), lte(titleOpinions.updatedAt, at)));
     await tx
       .update(opinionDismissals)

@@ -10,6 +10,10 @@ import { searchTitles } from '../db/title-search.js';
 const RESULTS = 30;
 const RECENT = 30;
 
+/** A row of one type has it in its id. A mixed row is headed by its name alone. */
+export const rowHeading = ({ id, type, name }: ReturnType<typeof householdRows>[number]) =>
+  id.endsWith(`-${type}`) ? `${name}: ${type === 'series' ? 'series' : 'films'}` : name;
+
 /** The Dismiss page: the titles the query finds, or without one today's rows, and what can be undone. */
 export async function dismissEntries(config: z.infer<typeof configSchema>, query: string) {
   const viewers = await activeViewers();
@@ -18,8 +22,7 @@ export async function dismissEntries(config: z.infer<typeof configSchema>, query
     ? []
     : await Promise.all(
         householdRows(config).map(async (row) => ({
-          // A row of one type has it in its id; a mixed row is headed by its name alone
-          heading: row.id.endsWith(`-${row.type}`) ? `${row.name}: ${row.type === 'series' ? 'series' : 'films'}` : row.name,
+          heading: rowHeading(row),
           titleIds: (await latestRun(row.id)).map(({ titleId }) => titleId),
         })),
       );
@@ -46,10 +49,10 @@ export async function dismissEntries(config: z.infer<typeof configSchema>, query
     sections: sections
       .filter(({ titleIds }) => titleIds.length)
       .map(({ heading, titleIds }) => ({ heading, entries: titleIds.map(entry) })),
-    // An action of viewers who are no longer configured cannot be named
-    recent: recent.flatMap((action) => {
-      const by = viewers.filter(({ id }) => action.viewerIds.includes(id));
-      return action.action === 'us' || by.length ? [{ ...action, ...cards.get(action.titleId)!, by }] : [];
-    }),
+    recent: recent.map((action) => ({
+      ...action,
+      ...cards.get(action.titleId)!,
+      by: viewers.filter(({ id }) => action.viewerIds.includes(id)),
+    })),
   };
 }

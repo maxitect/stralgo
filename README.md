@@ -25,7 +25,7 @@ _The rows with the [synthetic data](#quick-start-with-synthetic-data), in Stremi
 | _This Week's Picks_, the row that shows them | Built, with the curator enabled |
 | Automatic audience for new titles | Not built: label them on the Label page |
 | Push-monitor pings from the jobs | Not built: point an HTTP monitor at `/health` |
-| Open-source last steps: a last scan of the history, a test on a clean machine and a reading by someone new to the project | Not done |
+| Open-source last steps: a last scan of the history, a test on a clean machine and a cold read of this page by the maintainer | Not done |
 
 ## Requirements
 

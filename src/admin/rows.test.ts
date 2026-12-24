@@ -87,7 +87,7 @@ describe('admin rows page', () => {
       { runId: old!.id, titleId: 'tt9900003' },
       { runId: run!.id, titleId: 'tt9900002' },
     ]);
-    const withPicks = createApp({ token, config: { ...config, curator: { enabled: true } } });
+    const withPicks = createApp({ token, config: { ...config, curator: { ...config.curator, enabled: true } } });
     const html = await (await withPicks.request(`/${token}/admin/rows`)).text();
     expect(html).toContain('<h2>This Week&#39;s Picks</h2>');
     expect(html).toContain('<dd>0.050</dd>');

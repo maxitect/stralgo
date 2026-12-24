@@ -260,8 +260,8 @@ describe('the Stats page', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
   });
 
-  async function page(viewers: (typeof alex)[], path = `/${token}/admin/stats`) {
-    const config = configSchema.parse({ viewers, region: 'GB' });
+  async function page(viewers: (typeof alex)[], path = `/${token}/admin/stats`, curator = {}) {
+    const config = configSchema.parse({ viewers, region: 'GB', curator });
     await ensureViewers(config);
     return createApp({ token, config }).request(path);
   }
@@ -300,6 +300,13 @@ describe('the Stats page', () => {
   it('shows For You and no For Us for one viewer', async () => {
     const names = lines(await (await page([alex])).text());
     expect(names).toEqual(['Shown first', 'For You (films)', 'For You (series)', 'Because You Watched']);
+  });
+
+  it('counts the picks row after the shared rows with the curator enabled', async () => {
+    await show('tt9900001', 'picks', new Date(Date.now() - 60_000).toISOString());
+    const html = await (await page([alex, sam], undefined, { enabled: true })).text();
+    expect(lines(html).slice(2, 5)).toEqual(['For Us (series)', 'This Week&#39;s Picks', 'For Alex (films)']);
+    expect(html.slice(html.indexOf('This Week&#39;s Picks'))).toMatch(/^[^/]*\/th><td>0 of 1 \(0%\)/);
   });
 
   it('answers a wrong token with an empty 404', async () => {

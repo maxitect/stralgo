@@ -757,7 +757,6 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | `curator.runtime` | `api` |
 | `schedule` | empty |
 
-- `timezone` must be a name PostgreSQL lists in `pg_timezone_names`: some old aliases, such as `US/Pacific`, pass the start-up check and make the Stats page fail.
 - `curator.runtime` is `api` (the scheduler runs the curator through the Claude API) or `host` (an agent on the host runs it, and the host starts the chain). It has no effect while `curator.enabled` is false.
 - The optional `schedule` object overrides the job times of section 10.4. Its keys are the names of the jobs that start a chain (`sync`, `ratings`, `rebuild`, `expand`, `curator`, `backup`), and each value is a time of day as `HH:MM` in `timezone`; the `expand`, `curator` and `backup` chains stay on Sunday. A key that starts no chain stops the scheduler with a message naming it.
 - `language` must be a well-formed language tag, such as `en-GB` and not `en_GB`. `timezone` must be an IANA zone that Node knows and, for `serve` and the scheduler, one that PostgreSQL lists in `pg_timezone_names` (letter case aside): each checks it when it first connects, and stops with a message naming the field and the value. A job run by hand does not.

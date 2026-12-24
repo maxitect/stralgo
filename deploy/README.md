@@ -101,6 +101,7 @@ If a job failed (a missing key, for example), fix the cause, restart with `up -d
 docker compose -f deploy/compose.yaml run --rm scheduler job sync
 docker compose -f deploy/compose.yaml run --rm scheduler job enrich
 docker compose -f deploy/compose.yaml run --rm scheduler job expand
+docker compose -f deploy/compose.yaml run --rm scheduler job embed
 docker compose -f deploy/compose.yaml run --rm scheduler job ratings
 docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 docker compose -f deploy/compose.yaml run --rm scheduler job expand tmdb_discover tmdb_trending people
@@ -170,7 +171,8 @@ To change the token later, see [Rotate the addon token](#rotate-the-addon-token)
 They are at `https://<host>/<token>/admin/`, with the same token as the addon. They work on a phone.
 
 - **Label** (two or more viewers): say who watched each title of the library. A guess is filled in; correct it. The guess uses the title embeddings and your earlier labels: without either it is every viewer.
-- **Rate**: one page per viewer, `https://<host>/<token>/admin/rate/<slug>`, asking what they thought of titles. It is optional, and the home board rows do not use the answers yet.
+- **Rate**: one page per viewer, `https://<host>/<token>/admin/rate/<slug>`, asking what they thought of titles. It is optional. The next `rebuild` uses the answers.
+- **Rows**: today's rows, with the score and the reason of each title.
 - **Dossier**: a short description of each viewer's taste, which you can correct. `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft` writes the first versions from your labelled history.
 
 Your labels and answers are in the database, so the [weekly dumps](#backups) hold them. To copy them out as CSV files, into `exports/` in the repository:

@@ -22,26 +22,41 @@ const pair = (id: string, name: string) => [
 ];
 
 describe('manifest', () => {
-  it('lists only the shared rows for two viewers, films first', async () => {
+  const because = (name = 'Because You Watched') => ({ type: 'movie', id: 'because', name });
+
+  it('lists the shared rows, each viewer’s in turn, then the last watched', async () => {
     const body = await manifest({});
     expect(body.resources).toEqual(['catalog']);
     expect(body).toMatchObject({ id: 'community.stralgo', name: 'Stralgo' });
-    expect(rows(body)).toEqual(pair('for-us', 'For Us'));
+    expect(rows(body)).toEqual([
+      ...pair('for-us', 'For Us'),
+      ...pair('for-alex', 'For Alex'),
+      ...pair('for-sam', 'For Sam'),
+      because(),
+    ]);
     expect(body).not.toHaveProperty('idPrefixes');
   });
 
-  it('lists the viewer rows alone for one viewer', async () => {
-    expect(rows(await manifest({ viewers: [alex] }))).toEqual(pair('for-alex', 'For You'));
+  it('lists no shared row for one viewer', async () => {
+    expect(rows(await manifest({ viewers: [alex] }))).toEqual([...pair('for-alex', 'For You'), because()]);
   });
 
   it('takes its identity and row names from the configuration', async () => {
-    const body = await manifest({ addon: { id: 'org.example.rows', name: 'Example' }, rows: { shared: 'Together' } });
+    const body = await manifest({
+      addon: { id: 'org.example.rows', name: 'Example' },
+      rows: { shared: 'Together', viewer: 'Picked for {name}', because: 'More' },
+    });
     expect(body).toMatchObject({ id: 'org.example.rows', name: 'Example' });
-    expect(rows(body)).toEqual(pair('for-us', 'Together'));
+    expect(rows(body)).toEqual([
+      ...pair('for-us', 'Together'),
+      ...pair('for-alex', 'Picked for Alex'),
+      ...pair('for-sam', 'Picked for Sam'),
+      because('More'),
+    ]);
   });
 
   it('puts the viewer name into an overridden single-row name as written', async () => {
     const body = await manifest({ viewers: [{ slug: 'alex', name: "A$'" }], rows: { single: 'Picked for {name}' } });
-    expect(rows(body)).toEqual(pair('for-alex', "Picked for A$'"));
+    expect(rows(body)).toEqual([...pair('for-alex', "Picked for A$'"), because()]);
   });
 });

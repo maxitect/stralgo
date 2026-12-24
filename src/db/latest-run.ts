@@ -1,6 +1,6 @@
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns } from 'drizzle-orm';
 import { getDb } from './index.js';
-import { recommendationItems, recommendationRuns } from './schema/index.js';
+import { recommendationItems, recommendationRuns, titles } from './schema/index.js';
 
 /** The most recent succeeded run, if any. */
 export async function latestSucceededRun(): Promise<typeof recommendationRuns.$inferSelect | undefined> {
@@ -22,4 +22,17 @@ export async function latestRun(rowId: string): Promise<(typeof recommendationIt
     .from(recommendationItems)
     .where(and(eq(recommendationItems.rowId, rowId), eq(recommendationItems.runId, run.id)))
     .orderBy(asc(recommendationItems.rank));
+}
+
+/** The latest succeeded run and every item of it, with its title's name, by row and rank. */
+export async function latestRunItems() {
+  const run = await latestSucceededRun();
+  if (!run) return;
+  const items = await getDb()
+    .select({ ...getTableColumns(recommendationItems), name: titles.name })
+    .from(recommendationItems)
+    .innerJoin(titles, eq(titles.imdbId, recommendationItems.titleId))
+    .where(eq(recommendationItems.runId, run.id))
+    .orderBy(asc(recommendationItems.rowId), asc(recommendationItems.rank));
+  return { run, items };
 }

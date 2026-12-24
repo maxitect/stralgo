@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import { jsxRenderer } from 'hono/jsx-renderer';
 import type { z } from 'zod';
+import { householdRows } from '../addon/rows.js';
 import type { configSchema } from '../config.js';
+import { latestRunItems } from '../db/latest-run.js';
 import { activeViewers, isLibraryTitle, readLabels, writeLabel } from '../db/labels.js';
 import { addFavourite, isKnownPerson, removeFavourite } from '../db/people.js';
 import { countOpinions, deleteOpinion, isKnownTitle, writeOpinion } from '../db/opinions.js';
@@ -14,10 +16,13 @@ import { PeoplePage, personSchema, searchSchema } from './people.js';
 import { Layout } from './layout.js';
 import { lists, rateAnswers, rateQuestions } from './rate-questions.js';
 import { answerSchema, RatePage } from './rate.js';
+import { RowsPage } from './rows.js';
 
 /** The admin pages (SPEC §8.3). Mount below the token guard. */
 export function adminRoutes(config: z.infer<typeof configSchema>) {
   const labelled = config.viewers.length > 1;
+  const rows = householdRows(config);
+  const runDate = new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeStyle: 'short', timeZone: config.timezone });
   const viewerBySlug = async (slug: string) => (await activeViewers()).find((viewer) => viewer.slug === slug);
   // When each answer was last taken back: a request that was still on its way must not bring it back. Kept only
   // until a restart, which outlasts any request
@@ -60,6 +65,7 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
         </dl>,
       );
     })
+    .get('/admin/rows', async (c) => c.render(<RowsPage run={await latestRunItems()} rows={rows} date={runDate} />))
     .get('/admin/rate/:viewer', async (c) => {
       const viewer = await viewerBySlug(c.req.param('viewer'));
       if (!viewer) return c.body(null, 404);

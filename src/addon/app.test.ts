@@ -121,13 +121,20 @@ describe('catalog', () => {
     'series/for-us-movie',
     'movie/for-us-series',
     'movie/for-us',
-    'movie/for-alex-movie',
+    'movie/for-chris-movie',
   ])('is empty for %s', async (row) => {
-    await seedRun(row.includes('for-alex') ? 'for-alex' : 'for-us');
+    await seedRun(row.includes('for-chris') ? 'for-chris' : 'for-us');
     expect(await metas(`/${token}/catalog/${row}.json`)).toEqual([]);
   });
 
+  it('lets no client keep an empty catalog', async () => {
+    const { headers } = await app.request(catalog);
+    expect(headers.get('cache-control')).toBe('no-store');
+    expect(headers.get('access-control-allow-origin')).toBe('*');
+  });
+
   it('carries the cache and CORS headers', async () => {
+    await seedRun();
     for (const path of [catalog, `/${token}/manifest.json`]) {
       const { headers } = await app.request(path);
       expect(headers.get('cache-control')).toBe('max-age=900, stale-while-revalidate=3600, stale-if-error=86400');

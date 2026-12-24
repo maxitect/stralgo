@@ -1,51 +1,118 @@
-import { asc, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
+import { loadConfig } from '../config.js';
+import { localDate } from '../day.js';
+import { readPackedVectors } from '../db/embeddings.js';
 import { getDb } from '../db/index.js';
-import {
-  libraryItems,
-  recommendationItems,
-  recommendationRuns,
-  titleRelated,
-  titles,
-  titleType,
-  viewers,
-} from '../db/schema/index.js';
-import { isWatched, rankNaive } from '../engine/naive.js';
-import { params } from '../engine/params.js';
-import { splitRowId } from '../engine/rows.js';
+import { readCredits, readNames } from '../db/people.js';
+import { loadRowsInputs } from '../db/rows-inputs.js';
+import { recommendationItems, recommendationRuns } from '../db/schema/index.js';
+import { typeClusters } from '../engine/diversity.js';
+import { eligible } from '../engine/eligibility.js';
+import { engagement } from '../engine/engagement.js';
+import { peopleAffinity, viewerPeople } from '../engine/people.js';
+import { answer, buildProfile } from '../engine/profile.js';
+import { assembleRows, reason } from '../engine/rows.js';
+import { viewerTaste } from '../engine/score.js';
 
-/** Writes a new recommendation run holding the household's first pair of rows (SPEC §2.3). */
-export async function rebuild(rank: typeof rankNaive = rankNaive) {
-  const db = getDb();
-  const active = await db.select().from(viewers).where(eq(viewers.active, true)).orderBy(asc(viewers.position));
-  const [first] = active;
-  if (!first) throw new Error('No active viewer: nothing to rank for');
-  const pairId = active.length > 1 ? 'for-us' : `for-${first.slug}`;
+/** Writes a new recommendation run holding the rows of the day in the configured time zone (SPEC §2.3). */
+export async function rebuild({
+  now = new Date(),
+  timezone = loadConfig().timezone,
+} = {}) {
+  const today = localDate(timezone, now);
+  const { inputs, catalogue, poolMeans, favourites, impressions } = await loadRowsInputs();
+  if (!inputs.viewers.length) throw new Error('No active viewer: nothing to rank for');
 
-  const library = await db.select().from(libraryItems);
-  const known = await db
-    .select({ imdbId: titles.imdbId, type: titles.type, name: titles.name, popularity: titles.popularity })
-    .from(titles);
-  const ranked = rank({
-    watched: library.filter(isWatched),
-    library,
-    links: await db.select().from(titleRelated),
-    titles: known,
+  const context = {
+    library: new Map(
+      inputs.titles.flatMap(({ titleId, item, snapshots, episodes }) =>
+        item ? [[titleId, engagement(item, snapshots, episodes, today).kind] as const] : [],
+      ),
+    ),
+    dismissals: [],
+    seenElsewhere: inputs.titles.filter((title) => title.seen.length),
+    opinions: inputs.titles.flatMap(({ titleId, opinions }) => (opinions ?? []).map((one) => ({ ...one, titleId }))),
+    curatorPicks: new Set<string>(),
+    poolMeans,
+  };
+  // Cooldown is left to the assembly: a cooling title keeps its place among the taste percentiles
+  const eligibleFor = (viewerIds: number[]) =>
+    catalogue.filter((title) => eligible(title, { ...context, viewerIds, cooling: new Set() }, today).eligible);
+  // Only what some row could hold: the whole catalogue's vectors would not fit in the container with room to spare
+  const candidates = eligibleFor([]);
+  const vectors = new Map<string, ArrayLike<number>>(
+    await readPackedVectors(candidates.map((candidate) => candidate.imdbId)),
+  );
+  for (const { titleId, vector } of inputs.titles) if (vector) vectors.set(titleId, vector);
+
+  const types = new Map(catalogue.map((title) => [title.imdbId, title.type]));
+  const credits = await readCredits([
+    ...new Set([...candidates.map((candidate) => candidate.imdbId), ...inputs.titles.map((title) => title.titleId)]),
+  ]);
+
+  const household = inputs.viewers.map((viewer) => {
+    const profile = buildProfile(viewer, inputs, today);
+    // Taste is a percentile among the titles the viewer's own rows may hold, as the backtest ranks it (SPEC §6.2)
+    const taste = viewerTaste(
+      profile,
+      vectors,
+      eligibleFor([viewer.id]).map((candidate) => candidate.imdbId),
+    );
+    // A reason says "you liked", so it names only what the viewer watched or said they liked (SPEC §6.9)
+    const interested = new Set(
+      inputs.titles.flatMap((title) => (answer(title, viewer.id)?.opinion === 'interested' ? [title.titleId] : [])),
+    );
+    const nameable = new Set(
+      profile.exemplars.flatMap(({ titleId, kind }) => (kind === 'watchlist' || interested.has(titleId) ? [] : [titleId])),
+    );
+    return {
+      id: viewer.id,
+      slug: viewer.slug,
+      clusters: typeClusters(profile.exemplars, (titleId) => types.get(titleId), vectors),
+      people: viewerPeople(
+        peopleAffinity(
+          profile,
+          credits,
+          favourites.filter((favourite) => favourite.viewerId === viewer.id),
+        ),
+        credits,
+      ),
+      taste: new Map(
+        [...taste].map(([titleId, match]) => [
+          titleId,
+          { ...match, exemplars: match.exemplars.filter((exemplar) => nameable.has(exemplar.titleId)) },
+        ]),
+      ),
+    };
   });
-  const types = new Map(known.map((title) => [title.imdbId, title.type]));
-  const rows = titleType.enumValues.map((type) => ({
-    rowId: splitRowId(pairId, type),
-    items: ranked.filter(({ titleId }) => types.get(titleId) === type).slice(0, params.row_size),
-  }));
-  const placed = rows.flatMap(({ rowId, items }) => items.map((item, index) => ({ ...item, rowId, rank: index + 1 })));
+  const rows = assembleRows(
+    { ...context, viewers: household, candidates, titles: inputs.titles, vectors, impressions },
+    today,
+  );
 
+  const names = new Map(catalogue.map((title) => [title.imdbId, title.name]));
+  const personNames = await readNames(rows.flatMap(({ items }) => items.flatMap(({ person }) => person?.personId ?? [])));
+  const placed = rows.flatMap(({ rowId, items }) =>
+    items.map((item, index) => ({
+      rowId,
+      rank: index + 1,
+      titleId: item.titleId,
+      reason: reason(rowId, item, names, personNames),
+      score: item.total,
+      ...item.breakdown,
+    })),
+  );
+
+  // A run with nothing in it would blank every row. The previous run stays the latest, and the job fails
+  if (!placed.length) throw new Error('rebuild: no title to place. Are the ratings and the embeddings loaded?');
+
+  const db = getDb();
   await db.transaction(async (tx) => {
-    const [run] = await tx.insert(recommendationRuns).values({ engine: 'naive' }).returning();
-    if (placed.length) {
-      await tx.insert(recommendationItems).values(placed.map((item) => ({ ...item, runId: run!.id })));
-    }
+    const [run] = await tx.insert(recommendationRuns).values({ engine: 'hybrid' }).returning();
+    await tx.insert(recommendationItems).values(placed.map((item) => ({ ...item, runId: run!.id })));
     await tx.update(recommendationRuns).set({ outcome: 'succeeded' }).where(eq(recommendationRuns.id, run!.id));
   });
 
   console.log(`rebuild: ${rows.map(({ rowId, items }) => `${items.length} titles in row ${rowId}`).join(', ')}`);
-  return { rowsRead: library.length, rowsWritten: placed.length };
+  return { rowsRead: candidates.length, rowsWritten: placed.length };
 }

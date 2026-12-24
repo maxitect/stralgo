@@ -25,6 +25,8 @@ export const Layout = ({ title, labelled, children }: PropsWithChildren<{ title:
       <nav>
         <a href="./">{title}</a>
         {' · '}
+        <a href="rows">Rows</a>
+        {' · '}
         <a href="people">People</a>
         {labelled && (
           <>

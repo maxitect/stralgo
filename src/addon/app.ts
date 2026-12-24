@@ -16,7 +16,10 @@ import { matchesToken, rawSegments } from './token.js';
 const stremioHeaders: MiddlewareHandler = async (c, next) => {
   await next();
   if (c.res.ok) {
-    c.header('Cache-Control', 'max-age=900, stale-while-revalidate=3600, stale-if-error=86400');
+    // A route that said `no-store` keeps it
+    if (!c.res.headers.has('Cache-Control')) {
+      c.header('Cache-Control', 'max-age=900, stale-while-revalidate=3600, stale-if-error=86400');
+    }
     c.header('Access-Control-Allow-Origin', '*');
   }
 };
@@ -28,15 +31,19 @@ const emptyNotFound = (c: Context) => c.body(null, 404, { 'Content-Length': '0' 
 function addonRoutes(config: z.infer<typeof configSchema>) {
   const manifest = buildManifest(config);
   const rowTypes = new Map<string, string>(householdRows(config).map((row) => [row.id, row.type]));
-  const metas = async (type: string, id: string, skip: number) =>
-    rowTypes.get(id) === type ? catalogMetas(id, skip) : [];
+  const metas = async (c: Context, type: string, id: string, skip: number) => {
+    const found = rowTypes.get(id) === type ? await catalogMetas(id, skip) : [];
+    // An empty row is one that is waiting for a run, so no client may keep it
+    if (!found.length) c.header('Cache-Control', 'no-store');
+    return found;
+  };
 
   return new Hono()
     .get('/manifest.json', stremioHeaders, (c) => c.json(manifest))
     .get('/catalog/:type/:file{[^/]+\\.json}', stremioHeaders, async (c) => {
       const { type, file } = c.req.param();
       const rowId = file.slice(0, -'.json'.length);
-      const served = await metas(type, rowId, 0);
+      const served = await metas(c, type, rowId, 0);
       // Not awaited: the catalog must not wait for the one write on a request path.
       // A request that has timed out is finalised already, and served nothing
       if (!c.finalized) void recordImpressions(rowId, served.map((meta) => meta.id), config.timezone);
@@ -44,7 +51,7 @@ function addonRoutes(config: z.infer<typeof configSchema>) {
     })
     .get('/catalog/:type/:id/:extra{skip=\\d+\\.json}', stremioHeaders, async (c) => {
       const { type, id, extra } = c.req.param();
-      return c.json({ metas: await metas(type, id, Number(extra.slice('skip='.length, -'.json'.length))) });
+      return c.json({ metas: await metas(c, type, id, Number(extra.slice('skip='.length, -'.json'.length))) });
     });
 }
 

@@ -52,7 +52,7 @@ export const rankers: Ranker[] = [
   // The same before the re-rank
   { name: 'engine_score_order', engine: true, rank: byScore(undefined, false) },
   // The same with more of the history behind each score (SPEC §6.2)
-  { name: 'engine_like_10', engine: true, rank: byScore(10) },
+  { name: 'engine_like_5', engine: true, rank: byScore(5) },
   { name: 'engine_like_20', engine: true, rank: byScore(20) },
   { name: 'engine_like_all', engine: true, rank: byScore(Infinity) },
   { name: 'imdb_votes', rank: imdbVotes },

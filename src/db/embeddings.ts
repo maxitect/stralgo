@@ -28,3 +28,17 @@ export async function readVectors(titleIds?: string[]): Promise<Map<string, numb
     after = rows.at(-1)!.titleId;
   }
 }
+
+// Holds the memory of reading many vectors down: each batch is packed before the next is parsed
+const VECTOR_BATCH = 2000;
+
+/** `readVectors` of the given titles, at four bytes a number. */
+export async function readPackedVectors(titleIds: string[]): Promise<Map<string, Float32Array>> {
+  const vectors = new Map<string, Float32Array>();
+  for (let start = 0; start < titleIds.length; start += VECTOR_BATCH) {
+    for (const [titleId, vector] of await readVectors(titleIds.slice(start, start + VECTOR_BATCH))) {
+      vectors.set(titleId, Float32Array.from(vector));
+    }
+  }
+  return vectors;
+}

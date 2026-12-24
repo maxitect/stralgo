@@ -156,7 +156,7 @@ describe('tasteMatcher', () => {
     const [near, far] = [match(at(9)), match(at(180))];
 
     expect(near.taste).toBeGreaterThan(far.taste);
-    expect(near.exemplars).toHaveLength(params.like_neighbours);
+    expect(near.exemplars).toHaveLength(Math.min(params.like_neighbours, profile.exemplars.length));
     expect(near.exemplars[0]!.titleId).toBe('series-1');
     expect(near.exemplars.map((exemplar) => exemplar.share)).toEqual(
       near.exemplars.map((exemplar) => exemplar.share).sort((a, b) => b - a),

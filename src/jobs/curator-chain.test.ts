@@ -1,7 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { curatorPicks, curatorRuns, currentModel, jobRuns, titleSources } from '../db/schema/index.js';
+import {
+  curatorPicks,
+  curatorRuns,
+  currentModel,
+  embeddingModels,
+  imdbRatings,
+  jobRuns,
+  titleEmbeddings,
+  titles as titleRows,
+  titleSources,
+} from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import type { CuratorAgent } from '../sources/anthropic.js';
@@ -52,6 +62,16 @@ const chain = (agent: CuratorAgent, timeoutMs?: number) =>
     timeoutMs,
   );
 
+/** One title the engine can place, so that `rebuild` has a run to write. */
+async function addPlaceable() {
+  const imdbId = 'tt9900001';
+  await db.insert(titleRows).values({ imdbId, name: 'Invented Film', type: 'movie', releaseDate: '2015-01-01' });
+  await db.insert(imdbRatings).values({ imdbId, averageRating: 8, voteCount: 50_000 });
+  await db.insert(embeddingModels).values(currentModel).onConflictDoNothing();
+  const embedding = Array.from({ length: currentModel.dimension }, (_, i) => (i === 0 ? 1 : 0));
+  await db.insert(titleEmbeddings).values({ titleId: imdbId, modelId: currentModel.id, documentHash: imdbId, embedding });
+}
+
 const pickCount = async () => (await db.select().from(curatorPicks)).length;
 const rebuilds = async () => (await db.select().from(jobRuns).where(eq(jobRuns.jobName, 'rebuild'))).length;
 
@@ -61,6 +81,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   await ensureViewers({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }] });
+  await addPlaceable();
 });
 afterEach(() => {
   vi.unstubAllEnvs();

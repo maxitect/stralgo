@@ -2,6 +2,8 @@
 export const params = {
   // SPEC §6.8
   row_size: 40,
+  // SPEC §6.9: the liked titles a reason names
+  reason_exemplars: 3,
   // SPEC §6.4
   w_taste: 0.55,
   w_quality: 0.2,
@@ -39,7 +41,7 @@ export const params = {
   quality_floor: 6,
   min_votes: 1000,
   // SPEC §6.2, taste match
-  like_neighbours: 5,
+  like_neighbours: 10,
   dislike_neighbours: 3,
   dislike_threshold_percentile: 0.9,
   anti_weight: 0.5,

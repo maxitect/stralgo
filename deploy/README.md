@@ -263,7 +263,7 @@ docker compose -f deploy/compose.yaml up -d
 docker compose -f deploy/compose.yaml run --rm scheduler job curator
 ```
 
-The scheduler runs the curator at most once for each Sunday, whatever became of the run: a failed or interrupted run is not repeated at the next start, so that it is not paid for twice. The first run waits for its Sunday, unless you run it by hand: a deploy, or turning the curator on, pays for nothing at once. After that, a Sunday missed because the scheduler was down is made up at its next start. Without a key the `curator` job fails and the other jobs carry on. After a failure, run it by hand. The log gives the API's status and error type, never its message, which can quote the brief: the Claude Console shows the rest.
+The scheduler runs the curator at most once for each Sunday, whatever became of the run: a failed or interrupted run is not repeated at the next start, so that it is not paid for twice. The first run waits for its Sunday, unless you run it by hand: a first deploy, or turning the curator on for the first time, pays for nothing at once. After that, a Sunday missed because the scheduler was down or the curator was off is made up at the next start. Without a key the `curator` job fails and the other jobs carry on. After a failure, run it by hand. The log gives the API's status and error type, never its message, which can quote the brief: the Claude Console shows the rest.
 
 ### Headless Claude Code on the host (`"runtime": "host"`)
 

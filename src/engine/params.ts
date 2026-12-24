@@ -29,7 +29,7 @@ export const params = {
   // SPEC §6.6: the positions of a served row that are logged as impressions
   impression_depth: 20,
   // SPEC §6.6, decay and cooldown
-  decay_max: 0.25,
+  decay_max: 0.01,
   decay_rate: 0.85,
   cooldown_after_days: 10,
   cooldown_days: 45,

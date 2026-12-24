@@ -553,6 +553,32 @@ describe('curator picks', () => {
     expect(item(shown, 1)!.breakdown.decay).toBeLessThan(0);
   });
 
+  /** The first title shown on so many days, the last of them yesterday. */
+  const shownFor = (days: number) =>
+    Array.from({ length: days }, (_, index) => ({
+      titleId: id(1),
+      shownOn: new Date(today.getTime() - (index + 1) * 86_400_000).toISOString().slice(0, 10),
+    }));
+
+  it('keeps a title shown once ahead of one that scores 0.01 less', () => {
+    const given = input({
+      viewers: [viewer(1, 'alex', { [id(1)]: 0.5, [id(2)]: 0.5 - 0.01 / params.w_taste })],
+      candidates: [title(1), title(2)],
+    });
+    const [first, second] = assembleRows(given, today).find((row) => row.rowId === 'for-alex-movie')!.items;
+    expect(first!.total - second!.total).toBeCloseTo(0.01, 10);
+    expect(ids(assembleRows({ ...given, impressions: shownFor(1) }, today), 'for-alex-movie')).toEqual([id(1), id(2)]);
+  });
+
+  it('rests a title shown on ten days for 45', () => {
+    const given = input({ viewers: [viewer(1, 'alex')], candidates: [title(1)], impressions: shownFor(10) });
+    // The last of the ten days was yesterday, so today is the first of the 45
+    const after = (days: number) => ids(assembleRows(given, new Date(today.getTime() + days * 86_400_000)), 'for-alex-movie');
+    expect(after(0)).toEqual([]);
+    expect(after(44)).toEqual([]);
+    expect(after(45)).toEqual([id(1)]);
+  });
+
   /** Twelve films that outscore six series, all picked, in a pool they are all above the median of. */
   const mixed = (vectors: RowsInput['vectors'], clusters: RowViewer['clusters']['mixed'] = []) => {
     const films = Array.from({ length: 12 }, (_, index) => title(index + 1));

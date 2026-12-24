@@ -328,8 +328,10 @@ describe('the person a reason names', () => {
     );
 
   it('reads the line after decay: what decay drops below the person’s own title names no one', () => {
-    const named = [viewer(1, 'alex', [made(OUT, DIRECTOR)], [DIRECTOR])];
-    // The titles left out lose 0.19 each, enough to fall below OUT without its people part
+    // Tastes so close that the decay of a few shown days is more than what is between the line and OUT
+    const close = pool.map((titleId, index) => [titleId, { taste: 1 - index / 550, exemplars: [] }] as const);
+    const named = [{ ...viewer(1, 'alex', [made(OUT, DIRECTOR)], [DIRECTOR]), taste: new Map(close) }];
+    expect(itemIn(rows(named), OUT)?.person).toBeDefined();
     const found = rows(named, { impressions: shownOn(pool.slice(-4, -1), params.cooldown_after_days - 1) });
     expect(itemIn(found, OUT)).toBeDefined();
     expect(itemIn(found, OUT)).not.toHaveProperty('person');

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { raw } from 'hono/html';
 import { z } from 'zod';
 import { opinion } from '../db/schema/index.js';
+import { Footer } from './layout.js';
 
 /** One answer, or its undoing (`null`), with the time it was tapped on the phone. */
 export const answerSchema = z.object({
@@ -20,6 +21,8 @@ const style = `
   body { font: 16px/1.3 system-ui, sans-serif; margin: 0 auto; max-width: 30rem; height: 100vh; height: 100dvh;
     display: flex; flex-direction: column; gap: 8px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
     overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  footer { font-size: .7rem; line-height: 1.2; text-align: center; opacity: .6; }
+  footer p { margin: 0; }
   header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
   h1 { font-size: 1.1rem; margin: 0; }
   #count { font-weight: 600; white-space: nowrap; }
@@ -117,6 +120,7 @@ export function RatePage({ name, initial }: { name: string; initial: Initial }) 
             </button>
             <ul />
           </div>
+          <Footer />
           <script type="application/json" id="initial">
             {raw(JSON.stringify(initial).replaceAll('<', '\\u003c'))}
           </script>

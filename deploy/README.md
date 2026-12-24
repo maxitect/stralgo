@@ -7,6 +7,7 @@ One Docker Compose project: `app` (the addon), `scheduler` (the daily jobs) and 
 - A machine that stays on, with `git`, `curl`, `openssl`, Docker Engine 25 or later and the Compose plugin 2.24 or later. About 5 GB of free disk and 2 GB of free memory.
 - A hostname with HTTPS in front of the machine, because Stremio clients require it.
 - A TMDB API key: create a free account at themoviedb.org, then Settings > API. Take the API key, not the read access token.
+- A Gemini API key from a billed account ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)), for the title embeddings: the free tier is too small. Embedding 50,000 titles costs about $1.50. Without the key the `embed` job fails; the home board rows still fill, but the Rate pages have no new titles to ask about.
 - An auth key for your Stremio account, from a session that only stralgo uses (below). It gives full access to the account: keep it as you would a password.
 
 ### Getting a Stremio auth key
@@ -47,7 +48,7 @@ cd stralgo
 cp config.example.json config.json
 ```
 
-Edit it: one entry in `viewers` for each person who watches, your two-letter `region`, and your IANA `timezone`. Everything except `viewers` and `region` is optional, and an unknown field stops the start with a message naming it. `docs/SPEC.md` section 10.8 lists every field and its default.
+Edit it: one entry in `viewers` for each person who watches, your two-letter `region`, and your IANA `timezone`. Everything except `viewers` and `region` is optional, and an unknown field stops the start with a message naming it. `docs/SPEC.md` section 10.8 lists every field and its default. The example has the AI curator on (`curator.enabled`). It is not finished, so the setting does nothing yet; set it to `false` if you do not want the curator once it is.
 
 The containers read the file as an unprivileged user, so it must stay readable by everyone (mode 644). It holds no secret.
 
@@ -71,7 +72,7 @@ Run the block once, before the first start: the database keeps the password it w
 |---|---|
 | `STREMIO_AUTH_KEY` | Uncomment, and paste the auth key ([from a session of its own](#getting-a-stremio-auth-key)) |
 | `TMDB_API_KEY` | Uncomment, and paste the TMDB key |
-| `GEMINI_API_KEY` | Uncomment, and paste a Gemini API key from a billed account ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)) |
+| `GEMINI_API_KEY` | Uncomment, and paste the Gemini key |
 
 `DATABASE_URL`, `PORT`, `CONFIG_PATH` and `POSTGRES_PORT` are for development: the compose file sets what the containers need.
 
@@ -103,7 +104,10 @@ docker compose -f deploy/compose.yaml run --rm scheduler job expand
 docker compose -f deploy/compose.yaml run --rm scheduler job ratings
 docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 docker compose -f deploy/compose.yaml run --rm scheduler job expand tmdb_discover tmdb_trending people
+docker compose -f deploy/compose.yaml run --rm scheduler job embed
 ```
+
+`/health` lists each job's last outcome, and the scheduler's log says why one failed.
 
 ## HTTPS
 
@@ -160,6 +164,30 @@ Addons are saved to the account, so installing, removing or reordering one affec
 The home board follows the order of the account's addons, so expect a newly installed row below the others. Some clients also keep their own saved row order and put a new row last, whatever the addon order. Signing out and back in on that client fixes it.
 
 To change the token later, see [Rotate the addon token](#rotate-the-addon-token).
+
+## The admin pages
+
+They are at `https://<host>/<token>/admin/`, with the same token as the addon. They work on a phone.
+
+- **Label** (two or more viewers): say who watched each title of the library. A guess is filled in; correct it. The guess uses the title embeddings and your earlier labels: without either it is every viewer.
+- **Rate**: one page per viewer, `https://<host>/<token>/admin/rate/<slug>`, asking what they thought of titles. It is optional, and the home board rows do not use the answers yet.
+- **Dossier**: a short description of each viewer's taste, which you can correct. `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft` writes the first versions from your labelled history.
+
+Your labels and answers are in the database, so the [weekly dumps](#backups) hold them. To copy them out as CSV files, into `exports/` in the repository:
+
+```sh
+mkdir -p exports
+docker compose -f deploy/compose.yaml run --rm --no-deps --user root -v "$PWD/exports:/app/.private/labels" scheduler job labels:export
+docker compose -f deploy/compose.yaml run --rm --no-deps --user root -v "$PWD/exports:/app/.private/labels" scheduler job opinions:export
+```
+
+With one viewer there are no labels, and the first export says so. The files are personal data: git ignores `exports/`, but delete them when you are done. On Linux they belong to root, so reading, copying or deleting them needs `sudo`. To load one into another instance, copy it into `exports/` there and name it:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm --no-deps --user root -v "$PWD/exports:/app/.private/labels" scheduler job labels:import .private/labels/<file>.csv
+```
+
+A file of answers loads with `job opinions:import` in the same way.
 
 ## Settings for your machine
 
@@ -285,6 +313,7 @@ docker compose -f deploy/compose.yaml up -d &&
 docker compose -f deploy/compose.yaml run --rm scheduler job sync &&
 docker compose -f deploy/compose.yaml run --rm scheduler job enrich &&
 docker compose -f deploy/compose.yaml run --rm scheduler job expand &&
+docker compose -f deploy/compose.yaml run --rm scheduler job embed &&
 docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 ```
 

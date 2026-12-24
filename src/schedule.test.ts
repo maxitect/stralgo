@@ -189,7 +189,12 @@ describe('the curator', () => {
     return ran.filter((job) => job === 'curator').length;
   };
 
-  it('runs at start-up when its Sunday was missed', async () => {
+  it('waits for its next Sunday when it has never run, while the other missed chains run', async () => {
+    expect(await startEnabled()).toBe(0);
+    expect(ran).toContain('rebuild');
+  });
+
+  it('runs at start-up when it has run before and its Sunday was missed', async () => {
     await record('curator', '2026-12-13T06:30:01Z');
     expect(await startEnabled()).toBe(1);
   });

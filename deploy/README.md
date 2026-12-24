@@ -48,7 +48,7 @@ cd stralgo
 cp config.example.json config.json
 ```
 
-Edit it: one entry in `viewers` for each person who watches, your two-letter `region`, and your IANA `timezone`. Everything except `viewers` and `region` is optional, and an unknown field stops the start with a message naming it. `docs/SPEC.md` section 10.8 lists every field and its default. The example has the AI curator on (`curator.enabled`). It is not finished, so the setting does nothing yet; set it to `false` if you do not want the curator once it is.
+Edit it: one entry in `viewers` for each person who watches, your two-letter `region`, and your IANA `timezone`. Everything except `viewers` and `region` is optional, and an unknown field stops the start with a message naming it. `docs/SPEC.md` section 10.8 lists every field and its default. The example has the AI curator on (`curator.enabled`). It runs on Sundays, sends a brief about your household to the Claude API and is billed to your key, but only with `ANTHROPIC_API_KEY` in `deploy/.env`; set it to `false` if you do not want it. See [Enabling the curator](#enabling-the-curator).
 
 The containers read the file as an unprivileged user, so it must stay readable by everyone (mode 644). It holds no secret.
 
@@ -251,7 +251,7 @@ Set `curator.enabled` to `true` in `config.json`, then pick a runtime with `cura
 
 ### Claude API (`"runtime": "api"`, the default)
 
-The scheduler runs it on Sunday at 06:30. It needs:
+The scheduler runs it on Sunday at 06:30. It needs `TMDB_API_KEY` and `GEMINI_API_KEY`, to add the picks to the catalogue, and:
 
 - A Claude API key with credit, from platform.claude.com, as `ANTHROPIC_API_KEY` in `deploy/.env`. Web search must be enabled for the organisation.
 - An organisation that meets the model's 30-day data retention. An organisation on zero data retention cannot use it unless Anthropic has authorised it.
@@ -263,7 +263,7 @@ docker compose -f deploy/compose.yaml up -d
 docker compose -f deploy/compose.yaml run --rm scheduler job curator
 ```
 
-The scheduler runs the curator at most once for each Sunday, whatever became of the run: a failed or interrupted run is not repeated at the next start, so that it is not paid for twice. Turning the curator on part way through a week runs it at the next start of the scheduler. Without a key the `curator` job fails and the other jobs carry on. After a failure, run it by hand. The log gives the API's status and error type, never its message, which can quote the brief: the Claude Console shows the rest.
+The scheduler runs the curator at most once for each Sunday, whatever became of the run: a failed or interrupted run is not repeated at the next start, so that it is not paid for twice. The first run waits for its Sunday, unless you run it by hand: a deploy, or turning the curator on, pays for nothing at once. After that, a Sunday missed because the scheduler was down is made up at its next start. Without a key the `curator` job fails and the other jobs carry on. After a failure, run it by hand. The log gives the API's status and error type, never its message, which can quote the brief: the Claude Console shows the rest.
 
 ### Headless Claude Code on the host (`"runtime": "host"`)
 

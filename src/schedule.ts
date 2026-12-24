@@ -15,7 +15,8 @@ export const schedule: readonly { at: string; weekday?: 'SUN'; once?: true; jobs
   { at: '06:15', jobs: ['rebuild'] },
   // After the first rows, so that its long first run does not hold them up
   { at: '06:00', weekday: 'SUN', jobs: ['expand tmdb_discover tmdb_trending people', 'embed'] },
-  // Only with the curator enabled and its runtime `api`. `once`: a run costs money, so one that started is not repeated
+  // Only with the curator enabled and its runtime `api`. `once`: a run costs money, so one that started is not repeated,
+  // and the first ever is never a catch-up
   { at: '06:30', weekday: 'SUN', once: true, jobs: ['curator'] },
   { at: '07:00', weekday: 'SUN', jobs: ['backup'] },
 ];
@@ -73,7 +74,10 @@ export function chainQueue(jobs: Jobs): (chain: Chain) => Promise<void> {
   };
 }
 
-/** Schedules every chain, and runs at once those whose last due time passed without a run. */
+/**
+ * Schedules every chain, and runs at once those whose last due time passed without a run. A `once` chain that has never
+ * run waits for its time: turning it on must not pay for a run at once.
+ */
 export async function startScheduler(
   { timezone, schedule: times, curator }: Pick<z.infer<typeof configSchema>, 'timezone' | 'schedule' | 'curator'>,
   jobs: Jobs,
@@ -88,6 +92,7 @@ export async function startScheduler(
     const when = chain.weekday ? `${chain.weekday} ${chain.at}` : chain.at;
     console.log(`schedule: ${label} at ${when} ${timezone}, next run ${crons[index]!.nextRun()!.toISOString()}`);
     if (await chainRanSince(chain.jobs, lastDue(chain, timezone, now), chain.once)) continue;
+    if (chain.once && !(await chainRanSince(chain.jobs, new Date(0), true))) continue;
     console.log(`schedule: ${label} missed its last run, running now`);
     caughtUp.push(run(chain));
   }

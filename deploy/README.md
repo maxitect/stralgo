@@ -251,6 +251,8 @@ The curator is optional. Once a week an agent with web search reads a brief abou
 
 Set `curator.enabled` to `true` in `config.json`, then pick a runtime with `curator.runtime`. The brief needs a taste dossier for each viewer: draft them once with `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft`, and correct them on the Dossiers page.
 
+Turning the curator on or off adds or removes the _This Week's Picks_ row, which changes the manifest: upgrade or reinstall the addon, as under [When an update adds or removes a row](#when-an-update-adds-or-removes-a-row).
+
 ### Claude API (`"runtime": "api"`, the default)
 
 The scheduler runs it on Sunday at 06:30. It needs `TMDB_API_KEY` and `GEMINI_API_KEY`, to add the picks to the catalogue, and:

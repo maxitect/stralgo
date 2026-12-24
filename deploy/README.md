@@ -251,7 +251,11 @@ The curator is optional. Once a week an agent with web search reads a brief abou
 
 Set `curator.enabled` to `true` in `config.json`, then pick a runtime with `curator.runtime`. The brief needs a taste dossier for each viewer: draft them once with `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft`, and correct them on the Dossiers page.
 
-Turning the curator on or off adds or removes the _This Week's Picks_ row, which changes the manifest: upgrade or reinstall the addon, as under [When an update adds or removes a row](#when-an-update-adds-or-removes-a-row).
+Turning the curator on or off adds or removes the _This Week's Picks_ row, which changes the manifest. `app` builds the manifest when it starts, and a plain `up -d` does not notice a change to `config.json` alone, so recreate the two containers, then upgrade or reinstall the addon as under [When an update adds or removes a row](#when-an-update-adds-or-removes-a-row):
+
+```sh
+docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler
+```
 
 ### Claude API (`"runtime": "api"`, the default)
 
@@ -263,7 +267,7 @@ The scheduler runs it on Sunday at 06:30. It needs `TMDB_API_KEY` and `GEMINI_AP
 A run is billed to that key. One run is capped at 15 searches, 32,000 output tokens a request, 6 requests (one and 5 continuations) and 20 minutes (`curator_*` in `src/engine/params.ts`), so at most 192,000 output tokens, plus what a model fallback or a retried request adds. **Input tokens and money have no limit of their own.** The money ceiling is the one you set: give the key a workspace of its own with a spend limit in the Claude Console. Apply the change, and run it once by hand if you do not want to wait for Sunday:
 
 ```sh
-docker compose -f deploy/compose.yaml up -d
+docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler
 docker compose -f deploy/compose.yaml run --rm scheduler job curator
 ```
 
@@ -273,7 +277,7 @@ The scheduler runs the curator at most once for each Sunday, whatever became of 
 
 The scheduler leaves the curator out, and the host starts the chain with [`curator/host/weekly.sh`](../curator/host/weekly.sh), an example to adapt. It calls [`curator/host/run.sh`](../curator/host/run.sh), which runs Claude Code with web search as its only tool.
 
-1. Set `"runtime": "host"` under `curator` in `config.json`, and restart the scheduler: `docker compose -f deploy/compose.yaml restart scheduler`.
+1. Set `"runtime": "host"` under `curator` in `config.json`, and recreate the containers: `docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler`.
 2. Create an unprivileged user for the agent, named `curator` or set as `AGENT_USER`: no sudo, not in the Docker group, no access to the database, no Stremio key, and no read access to `deploy/.env`.
 3. As that user, install Claude Code and Node.js 24.2 or later (an older one prints nothing from the extraction step), and sign in with its own Claude account: `claude auth login`. Give it read access to `curator/` and `src/sources/agent-output.ts`, or to copies of them named by `RUN_SH`, `CURATOR_PROMPT` and `CURATOR_EXTRACT`.
 4. From a user that may run Docker and may run `run.sh` as the agent's user with `sudo`, start `curator/host/weekly.sh` from the host's own timer, weekly. It needs `flock`, and the running stack. Where Docker needs root, set `DOCKER='sudo docker'`.

@@ -306,7 +306,7 @@ describe('page', () => {
   });
 
   it('heads a row of one type by the type, and a mixed row by its name alone', () => {
-    const row = { name: 'Because You Watched', type: 'movie' as const, applies: true };
+    const row = { name: 'Because You Watched', type: 'movie' as const };
     expect(rowHeading({ ...row, id: 'because' })).toBe('Because You Watched');
     expect(rowHeading({ ...row, id: 'for-us-movie' })).toBe('Because You Watched: films');
     expect(rowHeading({ ...row, id: 'for-us-series', type: 'series' })).toBe('Because You Watched: series');

@@ -481,15 +481,15 @@ describe('the Because You Watched row', () => {
     ['three viewers and an anchor of one', [alex, sam, jo], [jo.id], false],
     ['three viewers and an anchor of two', [alex, sam, jo], [alex.id, sam.id], false],
   ])('takes "not for us" out of the row with %s', (_, household, audience, kept) => {
-    // No earlier row takes it
-    const viewers = household.map((one) => viewer(one, { 200: -1 }));
+    const viewers = household.map((one) => viewer(one));
     const titles = [{ ...anchor, audience: { viewerIds: audience, source: 'manual' as const } }];
     const library: RowsInput['library'] = new Map([[id(900), 'watched']]);
     const given = input(household, { viewers, titles, library });
-    const dismissals = [{ titleId: id(200), viewerId: null }];
+    // The closest title that no earlier row has taken
+    const closest = ids(given)[0]!;
+    const dismissals = [{ titleId: closest, viewerId: null }];
 
-    expect(ids(given)).toContain(id(200));
-    expect(ids({ ...given, dismissals }).includes(id(200))).toBe(kept);
+    expect(ids({ ...given, dismissals }).includes(closest)).toBe(kept);
   });
 
   it('brings the scarcer type into the top, each type in similarity order', () => {

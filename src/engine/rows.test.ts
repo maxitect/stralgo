@@ -435,6 +435,17 @@ describe('curator picks', () => {
     expect(ids(assembleRows(given, today), 'picks')).toEqual([id(1)]);
   });
 
+  it('takes "Not for us" from a pick for both, and leaves a pick made for one viewer', () => {
+    const given = input({
+      viewers: household({ 1: 0.9, 2: 0.9 }, { 1: 0.9, 2: 0.9 }),
+      candidates: [...pool, title(1), title(2)],
+      ...run([pick(1), pick(2, 2)]),
+    });
+    expect(ids(assembleRows(given, today), 'picks').toSorted()).toEqual([id(1), id(2)]);
+    const dismissals = [1, 2].map((n) => ({ titleId: id(n), viewerId: null }));
+    expect(ids(assembleRows({ ...given, dismissals }, today), 'picks')).toEqual([id(2)]);
+  });
+
   it('leaves out a pick that cannot be watched yet', () => {
     const given = input({
       viewers: household(),

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeManualAudience } from '../db/audiences.js';
+import { dismissForUs, dismissForViewer, markSeenElsewhere } from '../db/dismissals.js';
 import { withJobRun } from '../db/job-run.js';
 import { latestRun, latestRunItems } from '../db/latest-run.js';
 import {
@@ -172,6 +173,37 @@ describe('rebuild', () => {
     await watch(placed!.titleId);
     await rebuild(options);
     expect((await latestRunItems())!.items.map((item) => item.titleId)).not.toContain(placed!.titleId);
+  });
+
+  const rowsWith = async (titleId: string) =>
+    (await latestRunItems())!.items.flatMap((item) => (item.titleId === titleId ? [item.rowId] : []));
+  const viewerId = async (slug: string) => (await db.select().from(viewers)).find((viewer) => viewer.slug === slug)!.id;
+  /** The first title of the shared films, which every other row would take after it. */
+  const firstShared = async () => {
+    await rebuild(options);
+    return (await latestRun('for-us-movie'))[0]!.titleId;
+  };
+
+  it('takes a title dismissed for Alex out of For Us and Alex\'s rows, and leaves it to Sam', async () => {
+    const titleId = await firstShared();
+    await dismissForViewer({ titleId, viewerId: await viewerId('alex') }, new Date('2026-06-15T11:00:00Z'));
+    await rebuild(options);
+    expect(await rowsWith(titleId)).toEqual(['for-sam-movie']);
+  });
+
+  it('takes a title dismissed for us out of For Us, and leaves it to a viewer', async () => {
+    const titleId = await firstShared();
+    await dismissForUs(titleId, new Date('2026-06-15T11:00:00Z'));
+    await rebuild(options);
+    expect(await rowsWith(titleId)).toEqual(['for-alex-movie']);
+  });
+
+  it('takes a title marked on the Dismiss page, outside the library, out of every row', async () => {
+    const titleId = await firstShared();
+    await markSeenElsewhere(titleId, [await viewerId('alex')], new Date('2026-06-15T11:00:00Z'));
+    await rebuild(options);
+    expect(await rowsWith(titleId)).toEqual([]);
+    expect((await latestRunItems())!.items.length).toBeGreaterThan(0);
   });
 
   it('records its job run with no counter', async () => {

@@ -64,7 +64,7 @@ export type Data = Pick<RankerInput, 'vectors' | 'ratings' | 'means' | 'links' |
   inputs: ProfileInputs;
 };
 
-/** What the viewer's row knows on the cutoff date (SPEC §6.1). Dismissals and curator picks do not exist yet. */
+/** What the viewer's row knows on the cutoff date (SPEC §6.1). "Not for us" never holds for one viewer's row; curator picks are not read. */
 function eligibilityContext(data: Data, viewerId: number, visible: ProfileInputs, cutoff: Date): Context {
   return {
     viewerIds: [viewerId],

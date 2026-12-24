@@ -400,7 +400,13 @@ Watchlist titles are capped at `watchlist_cap = 2` per row. They are things the 
 
 ### 6.7 Diversity
 
-Each row is re-ranked by maximal marginal relevance over the embedding vectors, with `mmr_lambda = 0.7`. Two hard caps apply to the top 10 of a row: at most 3 titles from one taste cluster, and, in a mixed row (_This Week's Picks_ and _Because You Watched_), at least 3 of each type.
+Each row is re-ranked by maximal marginal relevance over the embedding vectors, with `mmr_lambda = 0.7`: the next title is the one with the highest `mmr_lambda × score − (1 − mmr_lambda) × similarity`, where similarity is its highest cosine similarity to a title already selected. A title with no vector takes the highest similarity among those left, so it gains nothing by having none. MMR selects from the `mmr_window = 200` top-scored candidates that no earlier row holds, after the watchlist cap (6.6). A title the re-rank leaves out of a row stays free for the rows after it.
+
+Two hard caps apply to the top `cap_top_n = 10` of a row: at most `cluster_cap = 3` titles from one taste cluster, and, in a mixed row (_This Week's Picks_ and _Because You Watched_), at least `type_floor = 3` of each type.
+
+The _Because You Watched_ row is the exception: it keeps similarity order, with no MMR and no cluster cap, and takes only the type floor, each type staying in similarity order.
+
+A candidate belongs to the taste cluster with the nearest centroid among those of the viewers the row serves. A split row holds one type, and the clusters of 5.3 mostly tell the types apart, so it is capped by clusters of each viewer's exemplars of its type alone, built as in 5.3; a mixed row uses those of 5.3. _For Us_ has no cluster set of its own: its cap uses the union of every viewer's clusters. A cap that the candidates cannot meet never shortens a row: the positions left are filled in MMR order. Where the two caps conflict, the type floor wins. An explored title (6.6) put into the top `cap_top_n` takes the place of the last title of its own cluster when that is at the cap, or else of the fullest cluster, and the replaced title moves just below the top. It never replaces another explored title, nor one a mixed row needs for its type floor. When that leaves no title to replace, the explored title itself goes just below the top.
 
 ### 6.8 Row assembly
 
@@ -530,6 +536,7 @@ The backtest is the engine's acceptance test and its tuning tool.
    - The pool is every title with a vector and an IMDb rating. A hidden title outside it counts as a miss, and a title a ranker leaves out has the pool size plus one for the median.
    - The TMDB baseline breaks ties by IMDb votes, not by TMDB popularity as in section 4.2: library titles have no popularity stored, so a hidden title would lose every tie.
    - The engine ranks only the candidates that pass eligibility (6.1) on the cutoff date. The baselines rank the whole pool. Each viewer's header line counts the hidden titles each rule removes, a title counting for the first rule that does.
+   - The engine's ranking has its first `mmr_window` titles re-ranked as a row is (6.7), over the viewer's own clusters and with no type floor. `engine_score_order` is the ranking before it. Each viewer's table ends with the mean pairwise cosine similarity of the engine's top 10, before and after. Measured 23 Dec 2026, for `viewer-1` and `viewer-2`: recall@100 4/15 and 2/15 before, 5/15 and 2/15 after; similarity 0.746 and 0.748 before, 0.707 and 0.711 after.
 3. Report **recall@100**: the share of hidden titles in the top 100. Also report the median rank.
 
 Ratings and votes are those of the day of the run, not of the cutoff.

@@ -1,7 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { diversify } from '../engine/diversity.js';
 import { type Context, eligible, ruleNames } from '../engine/eligibility.js';
 import { engagement } from '../engine/engagement.js';
+import { params } from '../engine/params.js';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
 import { score, viewerTaste } from '../engine/score.js';
 import {
@@ -11,15 +13,15 @@ import {
   type Ranker,
   type RankerInput,
 } from './baselines.js';
-import { medianRank, recallAtK } from './metrics.js';
+import { meanSimilarity, medianRank, recallAtK } from './metrics.js';
 import { holdOut, orderedPairs, pairOrder } from './opinion-order.js';
 import { HIDDEN_COUNT, splitHistory } from './split.js';
 
 const RECALL_K = 100;
 
-// SPEC §6.4, with no curator pick and no decay
+// SPEC §6.4, with no curator pick and no decay, the head of the ranking re-ranked as a row is (SPEC §6.7)
 const byScore =
-  (likeNeighbours?: number) =>
+  (likeNeighbours?: number, rerank = true) =>
   ({ profile, vectors, pool, ratings, means, titles, library, today }: RankerInput) => {
     const viewer = { taste: viewerTaste(profile, vectors, pool, likeNeighbours) };
     const known = new Map(titles.map((title) => [title.imdbId, title]));
@@ -29,11 +31,23 @@ const byScore =
         return [titleId, score(viewer, candidate, { library, poolMeans: means }, today).total];
       }),
     );
-    return [...pool].sort((a, b) => totals.get(b)! - totals.get(a)!);
+    const ranked = [...pool].sort((a, b) => totals.get(b)! - totals.get(a)!);
+    if (!rerank) return ranked;
+    const head = diversify(
+      ranked.slice(0, params.mmr_window).map((titleId) => ({ titleId, total: totals.get(titleId)! })),
+      vectors,
+      profile.clusters,
+      // A row holds one type, so no type floor applies
+      () => 'movie',
+      params.mmr_window,
+    );
+    return [...head.map(({ titleId }) => titleId), ...ranked.slice(head.length)];
   };
 
 export const rankers: Ranker[] = [
   { name: 'engine', engine: true, rank: byScore() },
+  // The same before the re-rank
+  { name: 'engine_score_order', engine: true, rank: byScore(undefined, false) },
   // The same with more of the history behind each score (SPEC §6.2)
   { name: 'engine_like_10', engine: true, rank: byScore(10) },
   { name: 'engine_like_20', engine: true, rank: byScore(20) },
@@ -133,7 +147,9 @@ function backtestViewer(data: Data, viewer: Viewer, label: string, list: Ranker[
     if (!rank) return { name };
     const candidates = engine ? eligiblePool : pool;
     const position = positions(rank, { ...input, pool: candidates });
-    return { name, ranks: hidden.map((titleId) => position.get(titleId)) };
+    // `position` lists the candidates in rank order
+    const top = [...position.keys()].slice(0, params.cap_top_n).map((titleId) => data.vectors.get(titleId)!);
+    return { name, ranks: hidden.map((titleId) => position.get(titleId)), similarity: meanSimilarity(top) };
   });
   const missing = hidden.filter((id) => !pool.has(id)).length;
   const order = opinionOrder(data, viewer, list, today);
@@ -160,11 +176,15 @@ function table({ label, hidden, poolSize, missing, removed, results, order }: Re
     const { hits, total, recall } = recallAtK(ranks, RECALL_K);
     return line(name, `${hits}/${total} ${recall.toFixed(3)}`, String(medianRank(ranks, poolSize)));
   });
+  const similarity = (name: string) =>
+    results.find((result) => result.name === name)?.similarity?.toFixed(3);
+  const [before, after] = [similarity('engine_score_order'), similarity('engine')];
   return [
     `${label}: hidden ${hidden.length}, pool ${poolSize}, hidden outside the pool ${missing}, ` +
       `hidden removed by ${removed.join(', ')}`,
     line('ranker', `recall@${RECALL_K}`, 'median rank'),
     ...rows,
+    ...(before && after ? [`engine top 10, mean pairwise cosine: ${before} before the re-rank, ${after} after`] : []),
     ...orderTable(order),
   ].join('\n');
 }

@@ -1,6 +1,8 @@
 import type { titles, viewers } from '../db/schema/index.js';
+import { diversify } from './diversity.js';
 import { type Candidate, type Context, eligible } from './eligibility.js';
 import { params } from './params.js';
+import type { buildProfile } from './profile.js';
 import { type Breakdown, type Exemplar, score, scoreUs, type ViewerTaste } from './score.js';
 
 type Type = (typeof titles.$inferSelect)['type'];
@@ -12,12 +14,18 @@ const TYPES = ['movie', 'series'] as const satisfies readonly Type[];
 /** A split row's id for one title type (SPEC §2.3). */
 export const splitRowId = (id: string, type: Type) => `${id}-${type}`;
 
-export type RowViewer = Pick<Viewer, 'id' | 'slug'> & { taste: ViewerTaste };
+export type RowViewer = Pick<Viewer, 'id' | 'slug'> & {
+  taste: ViewerTaste;
+  /** By title type, from `typeClusters`: each split row is capped by those of its own. */
+  clusters: Record<Type, readonly Pick<ReturnType<typeof buildProfile>['clusters'][number], 'centroid'>[]>;
+};
 
 export type RowsInput = Omit<Context, 'viewerIds'> & {
   /** The active viewers, in configuration order. */
   viewers: readonly RowViewer[];
   candidates: readonly Candidate[];
+  /** The embedding of each candidate that has one. */
+  vectors: ReadonlyMap<string, ArrayLike<number>>;
 };
 
 export type RowItem = {
@@ -57,20 +65,13 @@ function shared(items: readonly RowItem[]): RowItem {
   };
 }
 
-/** The best titles not yet placed, watchlist titles no more than their cap (SPEC §6.6). */
-function fill(ranked: readonly RowItem[], placed: ReadonlySet<string>, library: Context['library']): RowItem[] {
-  const items: RowItem[] = [];
+/** The titles not yet placed, in rank order, watchlist titles no more than their cap (SPEC §6.6). */
+function open(ranked: readonly RowItem[], placed: ReadonlySet<string>, library: Context['library']): RowItem[] {
   let watchlist = 0;
-  for (const item of ranked) {
-    if (items.length === params.row_size) break;
-    if (placed.has(item.titleId)) continue;
-    if (library.get(item.titleId) === 'watchlist') {
-      if (watchlist === params.watchlist_cap) continue;
-      watchlist++;
-    }
-    items.push(item);
-  }
-  return items;
+  return ranked.filter((item) => {
+    if (placed.has(item.titleId)) return false;
+    return library.get(item.titleId) !== 'watchlist' || ++watchlist <= params.watchlist_cap;
+  });
 }
 
 /** The rows of the date in home-board order, a title in one of them at most (SPEC §2.3 and §6.8). */
@@ -111,7 +112,14 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
         .filter((candidate) => candidate.type === type && eligible(candidate, context, date).eligible)
         .map((candidate) => item(candidate.imdbId))
         .sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
-      const items = fill(ranked, placed, input.library);
+      // SPEC §6.7: a title the re-rank leaves out is not placed, and stays free for the later rows
+      const items = diversify(
+        open(ranked, placed, input.library),
+        input.vectors,
+        serves.flatMap((viewer) => viewer.clusters[type]),
+        () => type,
+        params.row_size,
+      );
       for (const { titleId } of items) placed.add(titleId);
       return { rowId: splitRowId(id, type), items };
     });

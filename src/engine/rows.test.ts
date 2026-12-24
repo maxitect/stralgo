@@ -28,11 +28,13 @@ const viewer = (n: number, slug: string, tastes: Record<string, number> = {}): R
   id: n,
   slug,
   taste: new Map(Object.entries(tastes).map(([titleId, taste]) => [titleId, { taste, exemplars: [] }])),
+  clusters: { movie: [], series: [] },
 });
 
 const input = (over: Partial<RowsInput>): RowsInput => ({
   viewers: [viewer(1, 'alex'), viewer(2, 'sam')],
   candidates: [],
+  vectors: new Map(),
   library: new Map(),
   dismissals: [],
   seenElsewhere: [],
@@ -208,8 +210,8 @@ describe('assembleRows', () => {
     const rows = assembleRows(
       input({
         viewers: [
-          { id: 1, slug: 'alex', taste: taste(0.9, 11, 12, 13) },
-          { id: 2, slug: 'sam', taste: taste(0.1, 21, 11) },
+          { id: 1, slug: 'alex', taste: taste(0.9, 11, 12, 13), clusters: { movie: [], series: [] } },
+          { id: 2, slug: 'sam', taste: taste(0.1, 21, 11), clusters: { movie: [], series: [] } },
         ],
         candidates: [title(1)],
       }),
@@ -219,5 +221,79 @@ describe('assembleRows', () => {
     expect(item.breakdown.taste).toBeCloseTo(params.w_taste * (0.1 + params.shared_bonus * 0.5), 10);
     expect(Object.values(item.breakdown).reduce((sum, value) => sum + value, 0)).toBeCloseTo(item.total, 10);
     expect(item.exemplars.map((exemplar) => exemplar.titleId)).toEqual([11, 21, 12, 13].map(id));
+  });
+});
+
+/** A unit vector along one axis: titles on the same axis are copies, and on different ones unrelated. */
+const axis = (n: number) => Array.from({ length: 64 }, (_, index) => (index === n ? 1 : 0));
+
+const range = (from: number, length: number) => Array.from({ length }, (_, index) => from + index);
+
+const withClusters = (given: RowViewer, ...axes: number[]): RowViewer => {
+  const clusters = axes.map((n) => ({ centroid: axis(n) }));
+  return { ...given, clusters: { movie: clusters, series: clusters } };
+};
+
+/** The vectors of `numbers`, which take the four axes in blocks of `block`, best block first. */
+const blocks = (numbers: number[], block: number) =>
+  numbers.map((n, index) => [id(n), axis(Math.floor(index / block))] as const);
+
+const countsByAxis = (vectors: RowsInput['vectors'], titleIds: string[]) =>
+  [0, 1, 2, 3].map((n) => titleIds.slice(0, params.cap_top_n).filter((key) => vectors.get(key)![n] === 1).length);
+
+const tastesFor = (numbers: number[]) => Object.fromEntries(numbers.map((n, index) => [id(n), 1 - index / 200]));
+
+describe('diversified rows', () => {
+  it('leave a title the re-rank drops from the shared row free for a viewer row', () => {
+    const numbers = range(1, params.row_size + 1);
+    const tastes = tastesFor(numbers);
+    // The second best title is a copy of the best
+    const vectors = new Map(numbers.map((n, index) => [id(n), axis(index === 1 ? 0 : index)]));
+    const given = input({
+      viewers: [viewer(1, 'alex', tastes), viewer(2, 'sam', tastes)],
+      candidates: numbers.map((n) => title(n)),
+      vectors,
+    });
+    expect(ids(assembleRows({ ...given, vectors: new Map() }, today), 'for-us-movie')).toContain(id(2));
+    const rows = assembleRows(given, today);
+    expect(ids(rows, 'for-us-movie')).not.toContain(id(2));
+    expect(ids(rows, 'for-alex-movie')).toEqual([id(2)]);
+    expectWellFormed(rows);
+  });
+
+  it('cap the shared row by the clusters of both viewers', () => {
+    const numbers = range(1, 60);
+    const tastes = tastesFor(numbers);
+    const vectors = new Map(blocks(numbers, 15));
+    const rows = assembleRows(
+      input({
+        viewers: [withClusters(viewer(1, 'alex', tastes), 0, 2), withClusters(viewer(2, 'sam', tastes), 1, 3)],
+        candidates: numbers.map((n) => title(n)),
+        vectors,
+      }),
+      today,
+    );
+    const counts = countsByAxis(vectors, ids(rows, 'for-us-movie'));
+    expect(Math.max(...counts)).toBeLessThanOrEqual(params.cluster_cap);
+    const placed = rows.flatMap((row) => row.items.map((item) => item.titleId));
+    expect(new Set(placed).size).toBe(placed.length);
+  });
+
+  it('give a lone viewer full rows, each held to their clusters', () => {
+    const films = range(1, 60);
+    const series = range(101, 60);
+    const vectors = new Map([...blocks(films, 15), ...blocks(series, 15)]);
+    const rows = assembleRows(
+      input({
+        viewers: [withClusters(viewer(1, 'alex', { ...tastesFor(films), ...tastesFor(series) }), 0, 1, 2, 3)],
+        candidates: [...films.map((n) => title(n)), ...series.map((n) => title(n, { type: 'series' }))],
+        vectors,
+      }),
+      today,
+    );
+    for (const rowId of ['for-alex-movie', 'for-alex-series']) {
+      expect(ids(rows, rowId)).toHaveLength(params.row_size);
+      expect(Math.max(...countsByAxis(vectors, ids(rows, rowId)))).toBeLessThanOrEqual(params.cluster_cap);
+    }
   });
 });

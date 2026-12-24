@@ -189,7 +189,7 @@ Requests start at least `REQUEST_INTERVAL_MS = 25` apart, shared with `enrich`.
 
 `title_related` holds every seed whose recommendations list a title. Similar titles, matched by TMDB on genre and keyword only, and the other sources are not linked, so they do not move the ranking below.
 
-Until the engine of section 6 replaces it (M1), `rebuild` runs a naive ranking, kept as a backtest baseline. A candidate is ranked by the number of watched titles that led to it, then by TMDB popularity, with library titles excluded. It writes the film row and the series row of the first pair of section 2.3 that applies, each with up to `row_size` titles of its type and its own ranks, both taken from one ranking. A type with no candidate leaves its row empty. Watched means flagged watched, or a series whose last episode is past season `rough_watched_season = 1`, episode `rough_watched_episode = 3`.
+The first `rebuild` (M1) ran a naive ranking, which the backtest keeps as its TMDB baseline (9.2). A candidate is ranked by the number of watched titles that led to it, then by TMDB popularity, with library titles excluded. Watched means flagged watched, or a series whose last episode is past season `rough_watched_season = 1`, episode `rough_watched_episode = 3`.
 
 Target pool: 20,000 to 50,000 titles.
 

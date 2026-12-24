@@ -13,15 +13,14 @@ _A screenshot of the rows will go here._
 | Part | State |
 |---|---|
 | Daily sync of the Stremio library, TMDB details, IMDb ratings, catalogue growth, title embeddings, weekly database backup | Built |
-| Catalog addon with a film row and a series row: _For Us_ with two or more viewers, _For You_ with one | Built |
-| The ranking behind those rows | A placeholder: what TMDB recommends for the titles you have watched. It does not use viewers, ratings or embeddings |
-| Admin pages: label who watched what, rate titles, and read and correct each viewer's taste dossier | Built. The viewer profiles and the backtest read the ratings; the rows do not yet |
+| Catalog addon: a film row and a series row for each viewer, the same pair for everyone together with two or more viewers, and _Because You Watched_ | Built |
+| The engine that ranks those rows: taste match, scores, eligibility, diversity, freshness | Built |
+| Admin pages: label who watched what, rate titles, and read and correct each viewer's taste dossier | Built. The rows use the labels and the ratings |
+| Admin page that shows today's rows with every score and reason | Built |
 | Backtest against three baselines | Built |
-| The engine that replaces the placeholder: taste match, scores, eligibility, diversity, freshness | Partly built, not yet driving the rows |
 | The weekly AI curator: the dossiers and the brief it reads | Built |
 | The curator's weekly research run and the ingest of its picks | Built, optional |
 | _This Week's Picks_, the row that shows them | Not built |
-| A row per viewer and _Because You Watched_ | Not built |
 | Automatic audience for new titles, dismissing a title, stats, monitor pings | Not built |
 
 ## Requirements

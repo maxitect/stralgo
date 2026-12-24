@@ -11,6 +11,15 @@ const isIanaZone = (zone: string): boolean => {
   }
 };
 
+const isLanguageTag = (tag: string): boolean => {
+  try {
+    Intl.getCanonicalLocales(tag);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const name = z.string().min(1);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'must be a time as HH:MM' });
 const region = z.string().regex(/^[A-Z]{2}$/, { error: 'must be a two-letter country code' });
@@ -38,7 +47,7 @@ export const configSchema = z
       }),
     region,
     releaseRegions: z.array(region).min(1).optional(),
-    language: name.default('en-US'),
+    language: z.string().refine(isLanguageTag, { error: 'must be a language tag such as en-US' }).default('en-US'),
     timezone: z.string().refine(isIanaZone, { error: 'must be an IANA time zone' }).default('UTC'),
     addon: z
       .strictObject({

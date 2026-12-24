@@ -3,6 +3,7 @@ import { createApp } from './addon/app.js';
 import { loadConfig } from './config.js';
 import { closeDb } from './db/index.js';
 import { migrateDb } from './db/migrate.js';
+import { assertTimeZone } from './db/time-zone.js';
 import { ensureViewers } from './db/viewers.js';
 import { loadEnv } from './env.js';
 import { errorMessage } from './error-message.js';
@@ -19,6 +20,8 @@ function onStop(stop: () => void): void {
 async function main([mode, jobName, ...jobArgs]: string[]): Promise<void> {
   const env = loadEnv();
   const config = loadConfig();
+  // Only the two processes that stay up: a job run by hand does not check
+  if (mode === 'serve' || mode === 'schedule') await assertTimeZone(config.timezone);
   // `serve` migrates, so that the stack needs no other first step (SPEC §10.6)
   if (mode === 'serve') await migrateDb();
   // Not before `job migrate`: the table may not exist yet

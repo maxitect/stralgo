@@ -84,7 +84,8 @@ async function known(ids: string[], now: Date) {
   const seenElsewhere = await db
     .select({ titleId: externalWatches.titleId })
     .from(externalWatches)
-    .where(inArray(externalWatches.titleId, ids));
+    .innerJoin(viewers, eq(viewers.id, externalWatches.viewerId))
+    .where(and(inArray(externalWatches.titleId, ids), eq(viewers.active, true)));
   const liked = await db
     .select({ titleId: titleOpinions.titleId })
     .from(titleOpinions)

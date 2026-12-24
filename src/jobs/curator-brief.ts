@@ -121,10 +121,13 @@ export function composeBrief(input: BriefInput, today: Date) {
 
   const inWindow = ({ date }: Dated) => within(local(date), today, params.curator_brief_weeks * 7);
   // An evening on the Rate page can turn down hundreds of titles. Picks are few, and all of them stay
-  const dismissals = input.dismissals
-    // One viewer shares no row, so "not for us" says nothing
-    .filter((dismissal) => inWindow(dismissal) && (shared || !dismissal.forUs))
-    .sort((a, b) => b.date.getTime() - a.date.getTime() || a.titleId.localeCompare(b.titleId));
+  // One viewer shares no row, so "not for us" says nothing
+  const said = input.dismissals.filter((dismissal) => inWindow(dismissal) && (shared || !dismissal.forUs));
+  // One line for a title: a viewer's answer says more than "not for us", so it is set last and keeps its own date
+  const byTitle = new Map(
+    [...said].sort((a, b) => Number(!a.forUs) - Number(!b.forUs)).map((dismissal) => [dismissal.titleId, dismissal]),
+  );
+  const dismissals = [...byTitle.values()].sort((a, b) => b.date.getTime() - a.date.getTime() || a.titleId.localeCompare(b.titleId));
   const listed = dismissals.slice(0, params.curator_brief_dismissed);
   const unlisted = dismissals.length - listed.length;
   const recent = [
@@ -192,15 +195,14 @@ async function loadBriefInput(date: string | undefined): Promise<BriefInput> {
   const picks = (await picksSince(since)).flatMap(({ titleId, pickedAt }): Dated[] =>
     titleId ? [{ titleId, date: pickedAt }] : [],
   );
-  // One line for a title, at the latest date. A viewer's answer says more than "not for us"
-  const turnedDown = new Map<string, Dated>(
-    (await readDismissals()).map(({ titleId, dismissedAt }) => [titleId, { titleId, date: dismissedAt, forUs: true }]),
+  // One entry for a title's answers, at the latest, and one for "not for us": the builder chooses between them
+  const answered = new Map(
+    (await turnedDownAnswers()).map(({ titleId, answeredAt }) => [titleId, { titleId, date: answeredAt }]),
   );
-  for (const { titleId, answeredAt } of await turnedDownAnswers()) {
-    const held = turnedDown.get(titleId);
-    turnedDown.set(titleId, { titleId, date: held && held.date > answeredAt ? held.date : answeredAt });
-  }
-  const dismissals = [...turnedDown.values()];
+  const dismissals: Dated[] = [
+    ...answered.values(),
+    ...(await readDismissals()).map(({ titleId, dismissedAt }) => ({ titleId, date: dismissedAt, forUs: true })),
+  ];
 
   const titleIds = [...new Set([...profiles.titles, ...run, ...picks, ...dismissals].map(({ titleId }) => titleId))];
   return {

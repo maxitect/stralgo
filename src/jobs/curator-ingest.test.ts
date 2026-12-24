@@ -231,6 +231,17 @@ describe('curatorIngest', () => {
     expect((await outcomes()).slice(0, 3)).toEqual(['valid', 'duplicate', 'dismissed']);
   });
 
+  it('counts no mark of a viewer who is no longer active as seen', async () => {
+    const title = picksOf('output-valid')[0]!.title;
+    await holdTitle(title);
+    const [gone] = await db.insert(viewers).values({ slug: 'jo', name: 'Jo', active: false, position: 3 }).returning();
+    await db.insert(externalWatches).values({ titleId: imdbId(title), viewerId: gone!.id });
+
+    await run(fixture('output-valid'));
+
+    expect((await outcomes())[0]).toBe('valid');
+  });
+
   it.each([
     ['alex', 'valid'],
     ['sam', 'valid'],

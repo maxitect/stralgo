@@ -313,7 +313,7 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
     });
   };
 
-  // SPEC §6.8 step 3: each pick is judged and scored as a title for the audience it was made for
+  // SPEC §6.8 step 2: each pick is judged and scored as a title for the audience it was made for
   const picksRow = (): Row => {
     const byId = new Map(candidates.map((candidate) => [candidate.imdbId, candidate]));
     const made = input.picks.flatMap(({ titleId, viewerId }) => {
@@ -356,7 +356,8 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
     return { rowId: 'picks', items, offTaste: made.filter((pick) => !kept.has(pick)).map((pick) => pick.item.titleId) };
   };
 
-  const forUs = together ? split(together) : [];
+  // SPEC §6.8: the picks row is filled first, and still comes out after the shared rows
   const picked = picksRow();
+  const forUs = together ? split(together) : [];
   return [...forUs, picked, ...apart.flatMap(split), because(context, placed, date)];
 }

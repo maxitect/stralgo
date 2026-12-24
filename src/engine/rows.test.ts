@@ -323,7 +323,7 @@ describe('curator picks', () => {
   const obscure = { rating: { averageRating: 4, voteCount: 10 } };
   const item = (rows: Row[], n: number) => rows.flatMap((row) => row.items).find((one) => one.titleId === id(n));
 
-  // A full row of each type, all better than any pick, so that For Us does not take the picks in these tests
+  // A full row of each type, all better than any pick, so that the shared rows are full without the picks
   const better = Array.from({ length: 2 * params.row_size }, (_, index) =>
     title(1001 + index, { type: index % 2 ? 'series' : 'movie' }),
   );
@@ -357,10 +357,35 @@ describe('curator picks', () => {
     expect(ids(rows, 'picks')).toEqual([id(1), id(2), id(3)]);
   });
 
-  it('does not repeat a title of a shared row', () => {
-    const rows = assembleRows(input({ candidates: [title(1), ...weaker], ...run([pick(1)]) }), today);
-    expect(ids(rows, 'for-us-movie')).toContain(id(1));
+  it.each([
+    ['Alex and Sam', 2, rowIds('us', 'alex', 'sam')],
+    ['Alex alone', 1, rowIds('alex')],
+  ])('puts a pick that tops the score in the picks row and in no other, for %s', (_, count, order) => {
+    const rows = assembleRows(
+      input({
+        viewers: household({ 1: 1 }, { 1: 1 }).slice(0, count),
+        candidates: [title(1, { rating: { averageRating: 9.5, voteCount: 900_000 } }), ...pool],
+        ...run([pick(1)]),
+      }),
+      today,
+    );
+    expect(rows.map((row) => row.rowId)).toEqual([...order, 'because']);
+    expect(rows.filter((row) => row.items.some((one) => one.titleId === id(1))).map((row) => row.rowId)).toEqual(['picks']);
+    // The first row takes the next titles instead
+    expect(rows.find((row) => row.rowId.endsWith('-movie'))!.items).toHaveLength(params.row_size);
+  });
+
+  it('leaves a pick the median rule removes to the other rows', () => {
+    const low = title(1, { rating: { averageRating: 6.05, voteCount: 50_000 } });
+    const rows = assembleRows(input({ candidates: [low, title(2)], ...run([pick(1)]) }), today);
     expect(ids(rows, 'picks')).toEqual([]);
+    expect(ids(rows, 'for-us-movie')).toContain(id(1));
+  });
+
+  it('leaves the other rows as they are with no pick to show', () => {
+    // A pick that no candidate matches puts nothing in the picks row, so nothing is taken from the rest
+    const given = input({ viewers: household(), candidates: pool });
+    expect(assembleRows({ ...given, ...run([pick(1)]) }, today)).toEqual(assembleRows(given, today));
   });
 
   it('gives a pick the curator sentence in whichever row holds it', () => {
@@ -467,10 +492,11 @@ describe('curator picks', () => {
     expect(found.toSorted()).toEqual(picks.map((one) => one.titleId));
   });
 
-  it('can be left with no title when the shared rows take every pick', () => {
+  it('keeps its picks when the shared rows have room for every one', () => {
     const picks = Array.from({ length: 18 }, (_, index) => pick(index + 1));
-    const given = input({ candidates: picks.map((_, index) => title(index + 1)), ...run(picks) });
-    expect(ids(assembleRows(given, today), 'picks')).toEqual([]);
+    const candidates = [...picks.map((_, index) => title(index + 1)), ...weaker];
+    const rows = assembleRows(input({ candidates, ...run(picks) }), today);
+    expect(ids(rows, 'picks').toSorted()).toEqual(picks.map((one) => one.titleId));
   });
 
   it('is first and ordered by the lone viewer’s score, whoever a pick names', () => {

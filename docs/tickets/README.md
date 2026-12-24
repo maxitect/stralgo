@@ -85,3 +85,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T042](./T042-open-source-readiness.md) | Open-source readiness: README, licence, attributions, history scan | T040, T041 | | ✔ |
 | [T050](./T050-config-checks.md) | A wrong time zone or language is reported at start-up | T032 | | |
 | [T051](./T051-open-source-last-steps.md) | Open-source readiness, last steps | T041, T042 | | ✔ |
+| [T053](./T053-update-reruns-itself.md) | `update.sh` runs its own new version, and the guides list what is built | T031, T052 | | |

@@ -7,7 +7,7 @@ One Docker Compose project: `app` (the addon), `scheduler` (the daily jobs) and 
 - A machine that stays on, with `git`, `curl`, `openssl`, Docker Engine 25 or later and the Compose plugin 2.24 or later. About 5 GB of free disk and 2 GB of free memory.
 - A hostname with HTTPS in front of the machine, because Stremio clients require it.
 - A TMDB API key: create a free account at themoviedb.org, then Settings > API. Take the API key, not the read access token.
-- A Gemini API key from a billed account ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)), for the title embeddings: the free tier is too small. Embedding 50,000 titles costs about $1.50. Without the key the `embed` job fails; the home board rows still fill, but the Rate pages have no new titles to ask about.
+- A Gemini API key from a billed account ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)), for the title embeddings: the free tier is too small. Embedding 50,000 titles costs about $1.50. The rows hold only titles with an embedding: without the key the `embed` job fails, and on a new instance every row stays empty.
 - An auth key for your Stremio account, from a session that only stralgo uses (below). It gives full access to the account: keep it as you would a password.
 
 ### Getting a Stremio auth key
@@ -73,6 +73,7 @@ Run the block once, before the first start: the database keeps the password it w
 | `STREMIO_AUTH_KEY` | Uncomment, and paste the auth key ([from a session of its own](#getting-a-stremio-auth-key)) |
 | `TMDB_API_KEY` | Uncomment, and paste the TMDB key |
 | `GEMINI_API_KEY` | Uncomment, and paste the Gemini key |
+| `ANTHROPIC_API_KEY` | Only for the curator, which is optional and billed: see [Enabling the curator](#enabling-the-curator) |
 
 `DATABASE_URL`, `PORT`, `CONFIG_PATH` and `POSTGRES_PORT` are for development: the compose file sets what the containers need.
 
@@ -173,7 +174,10 @@ They are at `https://<host>/<token>/admin/`, with the same token as the addon. T
 - **Label** (two or more viewers): say who watched each title of the library. A guess is filled in; correct it. The guess uses the title embeddings and your earlier labels: without either it is every viewer.
 - **Rate**: one page per viewer, `https://<host>/<token>/admin/rate/<slug>`, asking what they thought of titles. It is optional. The next `rebuild` uses the answers.
 - **Rows**: today's rows, with the score and the reason of each title.
+- **People**: name each viewer's favourite actors, directors and creators, and see who the engine has learned they like. Only the people you name change the rows.
+- **Stats**: week by week, how many newly started titles a row had shown first.
 - **Dossier**: a short description of each viewer's taste, which you can correct. `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft` writes the first versions from your labelled history.
+- **Dismiss**: mark a title as not for one viewer or for everyone together, or as seen elsewhere, and undo it.
 
 Your labels and answers are in the database, so the [weekly dumps](#backups) hold them. To copy them out as CSV files, into `exports/` in the repository:
 
@@ -229,11 +233,12 @@ Times are in the `timezone` of `config.json`.
 | Daily 05:45 | `ratings` |
 | Daily 06:15 | `rebuild` |
 | Sunday 06:00 | `expand tmdb_discover tmdb_trending people`, then `embed` |
+| Sunday 06:30 | `curator`, only when it is [enabled](#enabling-the-curator) with the runtime `api` |
 | Sunday 07:00 | `backup` |
 
 A failed job stops the jobs after it and is logged; the scheduler carries on. When the scheduler starts, it runs whatever was missed while it was stopped. A failed job is not repeated until its next time.
 
-To move a time, set it in `config.json` under the name of the job that starts the chain, as `HH:MM`, then restart the scheduler. `expand` and `backup` move the Sunday runs, which stay on Sunday:
+To move a time, set it in `config.json` under the name of the job that starts the chain, as `HH:MM`, then restart the scheduler. `expand`, `curator` and `backup` move the Sunday runs, which stay on Sunday:
 
 ```json
 "schedule": { "sync": "03:00", "rebuild": "04:00", "expand": "04:30" }
@@ -249,7 +254,7 @@ No cron job or timer is needed on the machine.
 
 The curator is optional. Once a week an agent with web search reads a brief about your household and proposes titles. The brief holds watch history, so it leaves your machine for whichever provider runs the agent. The chain is `curator-brief`, the agent, `curator-ingest`, then `rebuild` if the ingest succeeded. An agent that fails, runs out of time or returns nothing changes nothing: last week's picks stay.
 
-Set `curator.enabled` to `true` in `config.json`, then pick a runtime with `curator.runtime`. The brief needs a taste dossier for each viewer: draft them once with `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft`, and correct them on the Dossiers page.
+Set `curator.enabled` to `true` in `config.json`, then pick a runtime with `curator.runtime`. The brief needs a taste dossier for each viewer: draft them once with `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft`, and correct them on the Dossier page.
 
 Turning the curator on or off adds or removes the _This Week's Picks_ row, which changes the manifest. `app` builds the manifest when it starts, and a plain `up -d` does not notice a change to `config.json` alone, so recreate the two containers, then upgrade or reinstall the addon as under [When an update adds or removes a row](#when-an-update-adds-or-removes-a-row):
 
@@ -294,7 +299,7 @@ The contract is the two jobs: `curator-brief` prints the brief, and `curator-ing
 ./deploy/update.sh
 ```
 
-It pulls the code, builds the image, migrates the database, runs `rebuild`, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If `rebuild` fails, as it does on a fresh install with nothing to rank, the update warns and goes on. If Docker needs root, keep `git` running as yourself:
+It pulls the code, carries on with the `update.sh` it has just pulled, builds the image, migrates the database, runs `rebuild`, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If `rebuild` fails, as it does on a fresh install with nothing to rank, the update warns and goes on. If Docker needs root, keep `git` running as yourself:
 
 ```sh
 DOCKER='sudo docker' ./deploy/update.sh
@@ -302,7 +307,9 @@ DOCKER='sudo docker' ./deploy/update.sh
 
 ### When an update adds or removes a row
 
-Stremio keeps the manifest the addon was installed with, so it goes on asking for the old rows, and a row that no longer exists is empty. `update.sh` has already filled the new rows. In every profile that has the addon, uninstall it and install the address again (see "Installing the addon"). In the web client, **Upgrade** in the addon's details does the same and keeps the addon's place in the list. The web client can reuse a manifest it read in the last 75 minutes, so if **Upgrade** is missing or the old rows come back, wait and try again.
+Stremio keeps the manifest the addon was installed with, so it goes on asking for the old rows, and a row that no longer exists is empty. `update.sh` has already filled the new rows, with one exception. An older `update.sh` ran to the end as it was before the pull, so the update that brings you past it can skip a newer step and leave new rows empty. After that one update, run `./deploy/update.sh` a second time.
+
+In every profile that has the addon, uninstall it and install the address again (see "Installing the addon"). In the web client, **Upgrade** in the addon's details does the same and keeps the addon's place in the list. The web client can reuse a manifest it read in the last 75 minutes, so if **Upgrade** is missing or the old rows come back, wait and try again.
 
 ## Runbook
 

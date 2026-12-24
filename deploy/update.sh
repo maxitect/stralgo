@@ -3,7 +3,7 @@
 # Where Docker needs root, keep git as yourself: DOCKER='sudo docker' ./deploy/update.sh
 set -eu
 
-cd "$(dirname "$0")/.."
+CDPATH='' cd "$(dirname "$0")/.."
 
 compose() {
   if [ -f deploy/local/compose.override.yaml ]; then
@@ -19,7 +19,15 @@ check='fetch("http://127.0.0.1:8080/health", { signal: AbortSignal.timeout(15000
   .then(async (r) => process.exit(r.status === 200 && (await r.json()).status === "ok" ? 0 : 1))
   .catch(() => process.exit(1))'
 
-git pull --ff-only
+# The pull can replace this script while the shell still runs the old copy, so carry on with the one now on disk, once.
+# `exec` keeps the process id, so a value left over in the environment never passes for this run's
+if [ "${STRALGO_PULLED-}" != "$$" ]; then
+  git pull --ff-only
+  STRALGO_PULLED=$$
+  export STRALGO_PULLED
+  exec sh deploy/update.sh "$@"
+fi
+
 compose build
 compose run --rm app job migrate
 # Rows that are new in this version stay empty until a run holds them. A fresh install has nothing to rank yet

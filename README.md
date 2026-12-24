@@ -15,13 +15,17 @@ _A screenshot of the rows will go here._
 | Daily sync of the Stremio library, TMDB details, IMDb ratings, catalogue growth, title embeddings, weekly database backup | Built |
 | Catalog addon: a film row and a series row for each viewer, the same pair for everyone together with two or more viewers, and _Because You Watched_ | Built |
 | The engine that ranks those rows: taste match, scores, eligibility, diversity, freshness | Built |
-| Admin pages: label who watched what, rate titles, and read and correct each viewer's taste dossier | Built. The rows use the labels and the ratings |
+| Admin pages: label who watched what (two or more viewers), rate titles, and read and correct each viewer's taste dossier | Built. The rows use the labels and the ratings |
+| Admin pages: dismiss a title or mark it seen elsewhere, and name favourite actors, directors and creators | Built. The rows use both |
 | Admin page that shows today's rows with every score and reason | Built |
+| Stats page: how many newly started titles a row had shown first | Built |
 | Backtest against three baselines | Built |
 | The weekly AI curator: the dossiers and the brief it reads | Built |
 | The curator's weekly research run and the ingest of its picks | Built, optional |
 | _This Week's Picks_, the row that shows them | Built, with the curator enabled |
-| Automatic audience for new titles, dismissing a title, stats, monitor pings | Not built |
+| Automatic audience for new titles | Not built: label them on the Label page |
+| Push-monitor pings from the jobs | Not built: point an HTTP monitor at `/health` |
+| Open-source last steps: a licence, a screenshot, TMDB's logo, a last scan of the history and a test on a clean machine | Not done |
 
 ## Requirements
 
@@ -79,7 +83,7 @@ This is the design. See [what works today](#what-works-today) for what is in pla
 2. **Who watched** ([§4.5](docs/SPEC.md#45-viewers-and-attribution)). A shared account does not record it. You label the existing library once; new titles are attributed automatically or asked about.
 3. **One profile per viewer** ([§5.3](docs/SPEC.md#53-viewer-profile)): the titles they liked, the titles they did not, grouped by text embedding ([§4.6](docs/SPEC.md#46-embeddings)).
 4. **Eligibility** ([§6.1](docs/SPEC.md#61-eligibility)). Out: anything already watched, dismissed, not yet watchable at home, or poorly rated on IMDb.
-5. **Score** ([§6.2](docs/SPEC.md#62-taste-match) to [§6.4](docs/SPEC.md#64-viewer-score)): mostly closeness to what the viewer liked, then IMDb quality, freshness, the watchlist and the curator's picks.
+5. **Score** ([§6.2](docs/SPEC.md#62-taste-match) to [§6.4](docs/SPEC.md#64-viewer-score)): mostly closeness to what the viewer liked, then IMDb quality, favourite people, freshness, the watchlist and the curator's picks.
 6. **Shared first** ([§6.5](docs/SPEC.md#65-shared-score)). The household's score starts from the lowest viewer's, so a title one person would dislike does not top the shared row.
 7. **Rows that change** ([§6.6](docs/SPEC.md#66-staying-fresh) to [§6.9](docs/SPEC.md#69-reasons)). Titles shown and ignored sink and rest, rows are diversified, and each title carries a reason.
 8. **A weekly curator** ([§7](docs/SPEC.md#7-ai-curator)), optional: an AI agent with web search proposes new titles, and the engine still decides.
@@ -93,7 +97,7 @@ There is no telemetry. The running instance talks to these services:
 | Service | What it receives | Why |
 |---|---|---|
 | Stremio API (`api.strem.io`) | Your auth key | To read the library. Nothing is written to the account |
-| TMDB (`api.themoviedb.org`) | Your TMDB key and the ids of titles and people, the titles in your library included, with your language and region | Title details and candidates. TMDB can infer what is in the library |
+| TMDB (`api.themoviedb.org`) | Your TMDB key, the ids of titles and people, the titles in your library included, and the names of the titles the curator proposes, with your language and region | Title details and candidates. TMDB can infer what is in the library |
 | IMDb datasets (`datasets.imdbws.com`) | Nothing but the download request | Ratings |
 | Gemini API (`generativelanguage.googleapis.com`) | Your Gemini key and a text of public catalogue facts per title, such as its name, year, genres, overview and cast. Nothing about viewers or history | Embeddings |
 | Metahub (`images.metahub.space`) | Title ids, from the Stremio client or your browser | Posters |

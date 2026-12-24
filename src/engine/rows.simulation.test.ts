@@ -58,7 +58,7 @@ const input = (slugs: string[], n: number, impressions: RowsInput['impressions']
     id: index + 1,
     slug,
     taste,
-    clusters: { movie: clusters, series: clusters },
+    clusters: { movie: clusters, series: clusters, mixed: clusters },
     people: new Map(),
   })),
   // Watched again as the days pass, so that the row is there on every one of them
@@ -75,7 +75,8 @@ const input = (slugs: string[], n: number, impressions: RowsInput['impressions']
   dismissals: [],
   seenElsewhere: [],
   opinions: [],
-  curatorPicks: new Set(),
+  picks: [],
+  recentPicks: [],
   poolMeans: { movie: 6.3, series: 7 },
   impressions,
 });
@@ -120,7 +121,8 @@ describe.each([[['alex']], [['alex', 'sam']]])('the rows of %j over many days (S
 
   it('keeps every row full, with no title twice', () => {
     for (const { rows, placed } of days) {
-      expect(rows.map((row) => row.items.length)).toEqual(rows.map(() => params.row_size));
+      // No curator here, so the picks row has nothing to hold
+      expect(rows.map((row) => row.items.length)).toEqual(rows.map((row) => (row.rowId === 'picks' ? 0 : params.row_size)));
       expect(rows.at(-1)!.rowId).toBe('because');
       expect(new Set(placed).size).toBe(placed.length);
     }

@@ -37,3 +37,18 @@ export const recommendationItems = pgTable(
     unique().on(table.runId, table.titleId),
   ],
 );
+
+// The current run's picks that the median rule kept out of the picks row (SPEC §7.3), for the Rows page. Such a pick
+// may still be an item of another row, so it cannot be a row of `recommendation_items`
+export const recommendationOffTastePicks = pgTable(
+  'recommendation_off_taste_picks',
+  {
+    runId: integer('run_id')
+      .notNull()
+      .references(() => recommendationRuns.id),
+    titleId: text('title_id')
+      .notNull()
+      .references(() => titles.imdbId),
+  },
+  (table) => [primaryKey({ columns: [table.runId, table.titleId] })],
+);

@@ -20,7 +20,7 @@ _A screenshot of the rows will go here._
 | Backtest against three baselines | Built |
 | The weekly AI curator: the dossiers and the brief it reads | Built |
 | The curator's weekly research run and the ingest of its picks | Built, optional |
-| _This Week's Picks_, the row that shows them | Not built |
+| _This Week's Picks_, the row that shows them | Built, with the curator enabled |
 | Automatic audience for new titles, dismissing a title, stats, monitor pings | Not built |
 
 ## Requirements

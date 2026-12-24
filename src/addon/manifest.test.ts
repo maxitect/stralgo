@@ -41,6 +41,23 @@ describe('manifest', () => {
     expect(rows(await manifest({ viewers: [alex] }))).toEqual([...pair('for-alex', 'For You'), because()]);
   });
 
+  it('lists the picks row after the shared rows, under its configured name, with the curator enabled', async () => {
+    const curator = { enabled: true };
+    const picks = (name: string) => ({ type: 'movie', id: 'picks', name });
+    expect(rows(await manifest({ curator }))).toEqual([
+      ...pair('for-us', 'For Us'),
+      picks("This Week's Picks"),
+      ...pair('for-alex', 'For Alex'),
+      ...pair('for-sam', 'For Sam'),
+      because(),
+    ]);
+    expect(rows(await manifest({ curator, viewers: [alex], rows: { picks: 'Fresh' } }))).toEqual([
+      picks('Fresh'),
+      ...pair('for-alex', 'For You'),
+      because(),
+    ]);
+  });
+
   it('takes its identity and row names from the configuration', async () => {
     const body = await manifest({
       addon: { id: 'org.example.rows', name: 'Example' },

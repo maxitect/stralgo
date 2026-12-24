@@ -5,6 +5,8 @@ import { dismissForUs, dismissForViewer, markSeenElsewhere } from '../db/dismiss
 import { withJobRun } from '../db/job-run.js';
 import { latestRun, latestRunItems } from '../db/latest-run.js';
 import {
+  curatorPicks,
+  curatorRuns,
   currentModel,
   embeddingModels,
   favouritePeople,
@@ -41,7 +43,11 @@ const range = (from: number, type: 'movie' | 'series') =>
   Array.from({ length: 130 }, (_, index) => ({ imdbId: `tt99${from}${String(index).padStart(4, '0')}`, type }));
 const pool = [...range(2, 'movie'), ...range(3, 'series')];
 
-const options = { timezone: 'UTC', now: new Date('2026-06-15T12:00:00Z') };
+const options = {
+  timezone: 'UTC',
+  now: new Date('2026-06-15T12:00:00Z'),
+  curator: { enabled: false, runtime: 'api' as const },
+};
 
 /** A vector at the given angle to the seed's: the smaller, the more similar. */
 const vectorAt = (angle: number) =>
@@ -298,5 +304,84 @@ describe('rebuild', () => {
     // Because You Watched says "watched", so it may name a title that was
     expect(items.filter((item) => item.rowId !== 'because' && item.reason.includes(other.imdbId))).toEqual([]);
     expect(items.some((item) => item.reason === `Because you liked Name ${SEED}`)).toBe(true);
+  });
+
+  describe('with the curator', () => {
+    const enabled = { ...options, curator: { enabled: true, runtime: 'api' as const } };
+    // The two closest to the seed, and one far down. Sam turns all three down, which keeps them from the shared rows
+    // and leaves them to the picks made for Alex
+    const [best, next, offTaste] = [pool[259]!, pool[258]!, pool[5]!];
+
+    async function curatorRun(startedAt: string, status: 'succeeded' | 'failed', picked: typeof pool) {
+      const [run] = await db
+        .insert(curatorRuns)
+        .values({ startedAt: new Date(startedAt), finishedAt: new Date(startedAt), status, failureReason: status === 'failed' ? 'short' : null, raw: '' })
+        .returning();
+      const [first] = await db.select().from(viewers).where(sql`${viewers.slug} = 'alex'`);
+      await db.insert(curatorPicks).values(
+        picked.map(({ imdbId, type }, index) => ({
+          runId: run!.id,
+          position: index + 1,
+          title: imdbId,
+          year: 2015,
+          type,
+          viewerId: first!.id,
+          reason: `Sentence ${imdbId}`,
+          titleId: imdbId,
+          outcome: 'valid' as const,
+        })),
+      );
+    }
+
+    beforeEach(async () => {
+      const [other] = await db.select().from(viewers).where(sql`${viewers.slug} = 'sam'`);
+      await db.insert(titleOpinions).values(
+        [best, next, offTaste].map(({ imdbId }) => ({ titleId: imdbId, viewerId: other!.id, opinion: 'not_interested' as const })),
+      );
+      await curatorRun('2026-06-14T06:30:00Z', 'succeeded', [best, next, offTaste]);
+    });
+
+    it('fills the picks row with the sentences and records the pick it leaves out as off taste', async () => {
+      await rebuild(enabled);
+      const row = (await rowsOf()).get('picks')!;
+      expect(row.map((item) => item.titleId).toSorted()).toEqual([next.imdbId, best.imdbId]);
+      for (const item of row) {
+        expect(item.reason).toBe(`Sentence ${item.titleId}`);
+        expect(item.curator).toBeGreaterThan(0);
+      }
+      expect((await latestRunItems())!.offTaste).toEqual([{ name: `Name ${offTaste.imdbId}` }]);
+    });
+
+    it('keeps the last successful run’s picks after a failed one', async () => {
+      await rebuild(enabled);
+      const before = (await latestRun('picks')).map((item) => item.titleId);
+      await curatorRun('2026-06-15T06:30:00Z', 'failed', [pool[257]!]);
+      await rebuild(enabled);
+      expect((await latestRun('picks')).map((item) => item.titleId)).toEqual(before);
+    });
+
+    it('writes no picks row with the curator disabled', async () => {
+      await rebuild(options);
+      expect((await rowsOf()).has('picks')).toBe(false);
+      expect((await latestRunItems())!.offTaste).toEqual([]);
+    });
+
+    it('writes the other rows as with the curator enabled and no pick stored', async () => {
+      const written = async () =>
+        (await latestRunItems())!.items.map(({ rowId, rank, titleId, reason, score }) => ({
+          rowId,
+          rank,
+          titleId,
+          reason,
+          score: score!.toFixed(9),
+        }));
+      // Stored picks, which a disabled curator must not read
+      await rebuild(options);
+      const disabled = await written();
+      // The stored rows cannot be changed or deleted, but a truncate empties them
+      await db.execute(sql`truncate curator_runs cascade`);
+      await rebuild(enabled);
+      expect(await written()).toEqual(disabled);
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Candidate, eligible } from './eligibility.js';
 import { params } from './params.js';
-import { assembleRows, reason, type Row, type RowItem, type RowsInput, type RowViewer } from './rows.js';
+import { assembleRows, type CuratorPick, curatorSets, reason, type Row, type RowItem, type RowsInput, type RowViewer } from './rows.js';
 
 const today = new Date('2026-06-15T12:00:00Z');
 const id = (n: number) => `tt${String(n).padStart(7, '0')}`;
@@ -28,7 +28,7 @@ const viewer = (n: number, slug: string, tastes: Record<string, number> = {}): R
   id: n,
   slug,
   taste: new Map(Object.entries(tastes).map(([titleId, taste]) => [titleId, { taste, exemplars: [] }])),
-  clusters: { movie: [], series: [] },
+  clusters: { movie: [], series: [], mixed: [] },
   people: new Map(),
 });
 
@@ -41,7 +41,8 @@ const input = (over: Partial<RowsInput>): RowsInput => ({
   dismissals: [],
   seenElsewhere: [],
   opinions: [],
-  curatorPicks: new Set(),
+  picks: [],
+  recentPicks: [],
   poolMeans: { movie: 6.3, series: 7 },
   impressions: [],
   ...over,
@@ -50,7 +51,11 @@ const input = (over: Partial<RowsInput>): RowsInput => ({
 const ids = (rows: Row[], rowId: string) => rows.find((row) => row.rowId === rowId)!.items.map((item) => item.titleId);
 
 const PAIR = ['movie', 'series'];
-const rowIds = (...keys: string[]) => keys.flatMap((key) => PAIR.map((type) => `for-${key}-${type}`));
+const rowIds = (...keys: string[]) => {
+  const pairs = keys.map((key) => PAIR.map((type) => `for-${key}-${type}`));
+  const together = keys[0] === 'us' ? pairs.shift()! : [];
+  return [...together, 'picks', ...pairs.flat()];
+};
 
 /** A pool with more of each type than the rows hold, and random states on some of its titles. */
 function generated(seed: number, slugs: string[]): RowsInput {
@@ -114,7 +119,7 @@ function expectEligible(given: RowsInput, rows: Row[]) {
   for (const { rowId, items } of rows) {
     const viewerIds = serves(given, rowId);
     for (const { titleId } of items) {
-      const context = { ...given, cooling: new Set<string>(), viewerIds };
+      const context = { ...given, cooling: new Set<string>(), curatorPicks: new Set<string>(), viewerIds };
       expect(eligible(candidates.get(titleId)!, context, today)).toEqual({ eligible: true });
       const dismissed = given.dismissals.filter((mark) => mark.titleId === titleId).map((mark) => mark.viewerId);
       for (const viewerId of viewerIds) expect(dismissed).not.toContain(viewerId);
@@ -130,7 +135,7 @@ describe.each([[['alex']], [['alex', 'sam']], [['alex', 'sam', 'kim']]])('the ro
     const given = generated(seed, slugs);
     const rows = assembleRows(given, today);
     expect(rows.map((row) => row.rowId)).toEqual([...rowIds(...keys), 'because']);
-    expect(rows[0]!.items).toHaveLength(params.row_size);
+    expect(rows.find((row) => row.rowId !== 'picks')!.items).toHaveLength(params.row_size);
     expectWellFormed(rows);
     expectAccountedFor(rows);
     for (const { rowId, items } of rows) {
@@ -172,7 +177,7 @@ describe('assembleRows', () => {
       }),
       today,
     );
-    expect(rows.map((row) => row.rowId)).toEqual(['for-alex-movie', 'for-alex-series', 'because']);
+    expect(rows.map((row) => row.rowId)).toEqual(['picks', 'for-alex-movie', 'for-alex-series', 'because']);
     expect(ids(rows, 'for-alex-movie')).toEqual([id(2), id(1)]);
     expect(ids(rows, 'for-alex-series')).toEqual([id(3)]);
   });
@@ -215,8 +220,8 @@ describe('assembleRows', () => {
     const rows = assembleRows(
       input({
         viewers: [
-          { id: 1, slug: 'alex', taste: taste(0.9, 11, 12, 13), clusters: { movie: [], series: [] }, people: new Map() },
-          { id: 2, slug: 'sam', taste: taste(0.1, 21, 11), clusters: { movie: [], series: [] }, people: new Map() },
+          { id: 1, slug: 'alex', taste: taste(0.9, 11, 12, 13), clusters: { movie: [], series: [], mixed: [] }, people: new Map() },
+          { id: 2, slug: 'sam', taste: taste(0.1, 21, 11), clusters: { movie: [], series: [], mixed: [] }, people: new Map() },
         ],
         candidates: [title(1)],
       }),
@@ -236,7 +241,7 @@ const range = (from: number, length: number) => Array.from({ length }, (_, index
 
 const withClusters = (given: RowViewer, ...axes: number[]): RowViewer => {
   const clusters = axes.map((n) => ({ centroid: axis(n) }));
-  return { ...given, clusters: { movie: clusters, series: clusters } };
+  return { ...given, clusters: { movie: clusters, series: clusters, mixed: clusters } };
 };
 
 /** The vectors of `numbers`, which take the four axes in blocks of `block`, best block first. */
@@ -300,6 +305,288 @@ describe('diversified rows', () => {
       expect(ids(rows, rowId)).toHaveLength(params.row_size);
       expect(Math.max(...countsByAxis(vectors, ids(rows, rowId)))).toBeLessThanOrEqual(params.cluster_cap);
     }
+  });
+});
+
+describe('curator picks', () => {
+  const pick = (n: number, viewerId: number | null = null): CuratorPick => ({
+    titleId: id(n),
+    viewerId,
+    reason: `Sentence ${n}`,
+  });
+  const weeksAgo = (weeks: number) => new Date(today.getTime() - weeks * 7 * 86_400_000);
+  /** The current run's picks, made `weeks` ago. */
+  const run = (picks: CuratorPick[], weeks = 0) => ({
+    picks,
+    recentPicks: picks.map((one) => ({ ...one, pickedAt: weeksAgo(weeks) })),
+  });
+  const obscure = { rating: { averageRating: 4, voteCount: 10 } };
+  const item = (rows: Row[], n: number) => rows.flatMap((row) => row.items).find((one) => one.titleId === id(n));
+
+  // A full row of each type, all better than any pick, so that For Us does not take the picks in these tests
+  const better = Array.from({ length: 2 * params.row_size }, (_, index) =>
+    title(1001 + index, { type: index % 2 ? 'series' : 'movie' }),
+  );
+  // More than half of every pool scores below a pick, so that the median rule keeps the picks
+  const weaker = Array.from({ length: 200 }, (_, index) =>
+    title(2001 + index, {
+      type: index % 2 ? 'series' : 'movie',
+      rating: { averageRating: 6.1, voteCount: 50_000 },
+    }),
+  );
+  const pool = [...better, ...weaker];
+  const loved = Object.fromEntries(better.map(({ imdbId }) => [imdbId, 1]));
+  const household = (alex: Record<number, number> = {}, sam: Record<number, number> = {}) => {
+    const tastes = (given: Record<number, number>) => ({
+      ...loved,
+      ...Object.fromEntries(Object.entries(given).map(([n, taste]) => [id(Number(n)), taste])),
+    });
+    return [viewer(1, 'alex', tastes(alex)), viewer(2, 'sam', tastes(sam))];
+  };
+
+  it('orders the row by the score of the audience each pick was made for', () => {
+    // For Sam's eyes 2 beats 1; for Alex's the reverse. 3 is for both, so the lower taste counts
+    const rows = assembleRows(
+      input({
+        viewers: household({ 1: 0.9, 2: 0.1, 3: 0.9 }, { 1: 0.1, 2: 0.6, 3: 0.3 }),
+        candidates: [...pool, title(1), title(2, { type: 'series' }), title(3)],
+        ...run([pick(3), pick(2, 2), pick(1, 1)]),
+      }),
+      today,
+    );
+    expect(ids(rows, 'picks')).toEqual([id(1), id(2), id(3)]);
+  });
+
+  it('does not repeat a title of a shared row', () => {
+    const rows = assembleRows(input({ candidates: [title(1), ...weaker], ...run([pick(1)]) }), today);
+    expect(ids(rows, 'for-us-movie')).toContain(id(1));
+    expect(ids(rows, 'picks')).toEqual([]);
+  });
+
+  it('gives a pick the curator sentence in whichever row holds it', () => {
+    const given = input({ candidates: [title(1)], ...run([pick(1)]) });
+    const rows = assembleRows(given, today);
+    const names = new Map();
+    const { sentences } = curatorSets(given, today);
+    expect(reason('for-us-movie', item(rows, 1)!, names, new Map(), sentences)).toBe('Sentence 1');
+    expect(reason('because', item(rows, 1)!, names, new Map(), sentences)).toBe('Sentence 1');
+  });
+
+  it('exempts a pick from the rating and vote floors, and no other title', () => {
+    const rows = assembleRows(
+      input({ viewers: household(), candidates: [...pool, title(1, obscure), title(2, obscure)], ...run([pick(1)]) }),
+      today,
+    );
+    expect(ids(rows, 'picks')).toEqual([id(1)]);
+    expect(item(rows, 2)).toBeUndefined();
+  });
+
+  it.each([
+    [0, params.w_curator],
+    [3, params.w_curator],
+    [4, 0],
+    [5, 0],
+  ])('scores a pick %i weeks old a curator component of %f', (weeks, expected) => {
+    // One viewer, so that the figure is the component itself
+    const given = input({ viewers: [viewer(1, 'alex')], candidates: [title(1)], ...run([pick(1)], weeks) });
+    const rows = assembleRows(given, today);
+    expect(item(rows, 1)!.breakdown.curator).toBeCloseTo(expected, 10);
+  });
+
+  it('keeps the current run in the row and exempt after the window, when later runs failed', () => {
+    const rows = assembleRows(
+      input({ viewers: household(), candidates: [...pool, title(1, obscure)], ...run([pick(1)], 5) }),
+      today,
+    );
+    expect(ids(rows, 'picks')).toEqual([id(1)]);
+  });
+
+  it('keeps an earlier week’s pick a candidate, exempt and scored, outside the picks row', () => {
+    const rows = assembleRows(
+      input({
+        candidates: [title(1, obscure)],
+        recentPicks: [{ ...pick(1), pickedAt: weeksAgo(1) }],
+      }),
+      today,
+    );
+    expect(ids(rows, 'picks')).toEqual([]);
+    expect(ids(rows, 'for-us-movie')).toEqual([id(1)]);
+    expect(item(rows, 1)!.breakdown.curator).toBeCloseTo(params.w_curator * (1 + params.shared_bonus), 10);
+  });
+
+  it.each([
+    ['already watched', { library: new Map([[id(1), 'watched' as const]]) }],
+    ['seen elsewhere or answered as seen', { seenElsewhere: [{ titleId: id(1) }] }],
+    ['dismissed by the viewer it is for', { dismissals: [{ titleId: id(1), viewerId: 2 }] }],
+  ])('leaves out a pick %s', (_, state) => {
+    const base = input({ viewers: household(), candidates: [...pool, title(1)], ...run([pick(1, 2)]) });
+    expect(ids(assembleRows(base, today), 'picks')).toEqual([id(1)]);
+    const given = { ...base, ...state };
+    expect(ids(assembleRows(given, today), 'picks')).toEqual([]);
+  });
+
+  it('keeps a pick for one viewer that another dismissed', () => {
+    const given = input({
+      viewers: household(),
+      candidates: [...pool, title(1)],
+      dismissals: [{ titleId: id(1), viewerId: 1 }],
+      ...run([pick(1, 2)]),
+    });
+    expect(ids(assembleRows(given, today), 'picks')).toEqual([id(1)]);
+  });
+
+  it('takes "Not for us" from a pick for both, and leaves a pick made for one viewer', () => {
+    const given = input({
+      viewers: household({ 1: 0.9, 2: 0.9 }, { 1: 0.9, 2: 0.9 }),
+      candidates: [...pool, title(1), title(2)],
+      ...run([pick(1), pick(2, 2)]),
+    });
+    expect(ids(assembleRows(given, today), 'picks').toSorted()).toEqual([id(1), id(2)]);
+    const dismissals = [1, 2].map((n) => ({ titleId: id(n), viewerId: null }));
+    expect(ids(assembleRows({ ...given, dismissals }, today), 'picks')).toEqual([id(2)]);
+  });
+
+  it('leaves out a pick that cannot be watched yet', () => {
+    const given = input({
+      viewers: household(),
+      candidates: [...pool, title(1, { releaseDate: '2027-01-01' })],
+      ...run([pick(1)]),
+    });
+    expect(item(assembleRows(given, today), 1)).toBeUndefined();
+    expect(ids(assembleRows(given, today), 'picks')).toEqual([]);
+  });
+
+  it('holds picks and nothing else, with no exploration from the rest of the pool', () => {
+    const picks = Array.from({ length: 18 }, (_, index) => pick(index + 1));
+    const given = input({
+      viewers: household(),
+      candidates: [...pool, ...picks.map((_, index) => title(index + 1, { type: index % 2 ? 'series' : 'movie' }))],
+      ...run(picks),
+    });
+    const found = ids(assembleRows(given, today), 'picks');
+    expect(found.toSorted()).toEqual(picks.map((one) => one.titleId));
+  });
+
+  it('can be left with no title when the shared rows take every pick', () => {
+    const picks = Array.from({ length: 18 }, (_, index) => pick(index + 1));
+    const given = input({ candidates: picks.map((_, index) => title(index + 1)), ...run(picks) });
+    expect(ids(assembleRows(given, today), 'picks')).toEqual([]);
+  });
+
+  it('is first and ordered by the lone viewer’s score, whoever a pick names', () => {
+    const rows = assembleRows(
+      input({
+        viewers: [viewer(1, 'alex', { [id(1)]: 0.2, [id(2)]: 0.9 })],
+        candidates: [title(1, obscure), title(2, obscure), ...weaker],
+        ...run([pick(1), pick(2, 1)]),
+      }),
+      today,
+    );
+    expect(rows[0]!.rowId).toBe('picks');
+    expect(ids(rows, 'picks')).toEqual([id(2), id(1)]);
+  });
+
+  it.each([
+    ['Alex and Sam', 2],
+    ['Alex alone', 1],
+  ])('drops a pick below the median of its audience from the row and keeps it a candidate, for %s', (_, count) => {
+    const viewers = household({ 1: 0.9 }, { 1: 0.9 }).slice(0, count);
+    // 2 is worse than most of the pool
+    const low = title(2, { rating: { averageRating: 6.05, voteCount: 50_000 } });
+    const given = input({
+      viewers,
+      candidates: [...pool, title(1), low],
+      ...run([pick(1), pick(2)], 5),
+      // So that 2 can be placed by itself, and shows that it is still a candidate
+      recentPicks: [],
+    });
+    const rows = assembleRows(given, today);
+    expect(ids(rows, 'picks')).toEqual([id(1)]);
+    expect(rows.find((row) => row.rowId === 'picks')!.offTaste).toEqual([id(2)]);
+    const lone = assembleRows({ ...given, candidates: [low, ...weaker.slice(0, 1)] }, today);
+    expect(lone.filter((row) => row.rowId !== 'picks').flatMap((row) => row.items.map((one) => one.titleId))).toContain(
+      id(2),
+    );
+  });
+
+  it('does not call a pick off taste for having been shown', () => {
+    // Just above the weaker titles, which are more than half of the pool
+    const pickOf = title(1, { rating: { averageRating: 6.2, voteCount: 50_000 } });
+    const impressions = [1, 2, 3, 4, 5].map((ago) => ({
+      titleId: id(1),
+      shownOn: new Date(today.getTime() - ago * 86_400_000).toISOString().slice(0, 10),
+    }));
+    // Picked too long ago to score the curator component, which would hide the margin
+    const given = input({ viewers: household(), candidates: [...pool, pickOf], ...run([pick(1)], 5) });
+    const fresh = item(assembleRows(given, today), 1)!;
+    const shown = assembleRows({ ...given, impressions }, today);
+    expect(ids(shown, 'picks')).toEqual([id(1)]);
+    expect(shown.find((row) => row.rowId === 'picks')!.offTaste).toEqual([]);
+    // The order of the row still counts the decay
+    expect(item(shown, 1)!.total).toBeCloseTo(fresh.total + item(shown, 1)!.breakdown.decay, 10);
+    expect(item(shown, 1)!.breakdown.decay).toBeLessThan(0);
+  });
+
+  /** Twelve films that outscore six series, all picked, in a pool they are all above the median of. */
+  const mixed = (vectors: RowsInput['vectors'], clusters: RowViewer['clusters']['mixed'] = []) => {
+    const films = Array.from({ length: 12 }, (_, index) => title(index + 1));
+    const series = Array.from({ length: 6 }, (_, index) => title(index + 101, { type: 'series' }));
+    const tastes = Object.fromEntries([
+      ...films.map((one, index) => [one.imdbId, 0.9 - index / 100]),
+      ...series.map((one, index) => [one.imdbId, 0.5 - index / 100]),
+    ]);
+    const viewers = [1, 2].map((n) => ({
+      ...viewer(n, `v${n}`, { ...loved, ...tastes }),
+      clusters: { movie: [], series: [], mixed: clusters },
+    }));
+    const picked = [...films, ...series].map((one) => pick(Number(one.imdbId.slice(2))));
+    return input({ viewers, candidates: [...pool, ...films, ...series], vectors, ...run(picked) });
+  };
+
+  it('gives at least three of each type a place in the top of the row', () => {
+    const top = ids(assembleRows(mixed(new Map()), today), 'picks').slice(0, params.cap_top_n);
+    expect(top.filter((titleId) => Number(titleId.slice(2)) > 100)).toHaveLength(params.type_floor);
+  });
+
+  it('caps the row by the viewers’ clusters over both types', () => {
+    // Every film is in one cluster, and so are the series in another
+    const vectors = new Map<string, number[]>([
+      ...Array.from({ length: 12 }, (_, index): [string, number[]] => [id(index + 1), [1, 0, 0]]),
+      ...Array.from({ length: 6 }, (_, index): [string, number[]] => [id(index + 101), [0, 1, 0]]),
+    ]);
+    const clusters = [{ centroid: [1, 0, 0] }, { centroid: [0, 1, 0] }, { centroid: [0, 0, 1] }];
+    const free = [7, 8, 9, 10, 11, 12].map(id);
+    free.forEach((titleId) => vectors.set(titleId, [0, 0, 1]));
+    const top = ids(assembleRows(mixed(vectors, clusters), today), 'picks').slice(0, params.cap_top_n);
+    const axes = [0, 1, 2].map((axis) => top.filter((titleId) => vectors.get(titleId)![axis] === 1).length);
+    // Three clusters cannot fill ten places at three each, so one place goes over, and the films alone would take six
+    expect(axes.toSorted()).toEqual([params.cluster_cap, params.cluster_cap, params.cluster_cap + 1]);
+  });
+
+  it('leaves out a pick in cooldown, which no pick is exempt from', () => {
+    const impressions = Array.from({ length: params.cooldown_after_days }, (_, index) => ({
+      titleId: id(1),
+      shownOn: new Date(today.getTime() - (index + 1) * 86_400_000).toISOString().slice(0, 10),
+    }));
+    const given = input({ viewers: household(), candidates: [...pool, title(1)], ...run([pick(1)]) });
+    expect(ids(assembleRows(given, today), 'picks')).toEqual([id(1)]);
+    expect(ids(assembleRows({ ...given, impressions }, today), 'picks')).toEqual([]);
+  });
+
+  it.each([
+    ['liked', []],
+    ['favourite', []],
+    ['disliked', []],
+    ['not_interested', []],
+    ['interested', [id(1)]],
+    ['skip', [id(1)]],
+  ] as const)('takes an answer of %s by the viewer a pick is for into account', (opinion, expected) => {
+    const run1 = { viewers: household(), candidates: [...pool, title(1)], ...run([pick(1, 2)]) };
+    const answered = (viewerId: number) =>
+      ids(assembleRows(input({ ...run1, opinions: [{ titleId: id(1), viewerId, opinion }] }), today), 'picks');
+    expect(answered(2)).toEqual(expected);
+    // Another viewer's answer says nothing about a pick made for this one
+    expect(answered(1)).toEqual([id(1)]);
   });
 });
 

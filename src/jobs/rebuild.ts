@@ -1,24 +1,43 @@
 import { eq } from 'drizzle-orm';
 import { loadConfig } from '../config.js';
 import { localDate } from '../day.js';
+import { latestPicks, picksSince } from '../db/curator.js';
 import { readDismissals } from '../db/dismissals.js';
 import { readPackedVectors } from '../db/embeddings.js';
 import { getDb } from '../db/index.js';
 import { readCredits, readNames } from '../db/people.js';
 import { loadRowsInputs } from '../db/rows-inputs.js';
-import { recommendationItems, recommendationRuns } from '../db/schema/index.js';
+import { recommendationItems, recommendationOffTastePicks, recommendationRuns } from '../db/schema/index.js';
 import { typeClusters } from '../engine/diversity.js';
 import { eligible } from '../engine/eligibility.js';
 import { engagement } from '../engine/engagement.js';
+import { params } from '../engine/params.js';
 import { peopleAffinity, viewerPeople } from '../engine/people.js';
 import { answer, buildProfile } from '../engine/profile.js';
-import { assembleRows, reason } from '../engine/rows.js';
+import { assembleRows, curatorSets, reason } from '../engine/rows.js';
 import { viewerTaste } from '../engine/score.js';
+
+/** The current run's picks and those still in the window, dated by the day in the time zone. None without a curator. */
+async function readPicks(enabled: boolean, timezone: string, today: Date) {
+  if (!enabled) return { picks: [], recentPicks: [] };
+  // A valid pick always has its title
+  const pick = ({ titleId, viewerId, reason }: Awaited<ReturnType<typeof latestPicks>>[number]) => ({
+    titleId: titleId!,
+    viewerId,
+    reason,
+  });
+  const since = new Date(today.getTime() - params.curator_window_weeks * 7 * 86_400_000);
+  return {
+    picks: (await latestPicks()).map(pick),
+    recentPicks: (await picksSince(since)).map((one) => ({ ...pick(one), pickedAt: localDate(timezone, one.pickedAt) })),
+  };
+}
 
 /** Writes a new recommendation run holding the rows of the day in the configured time zone (SPEC §2.3). */
 export async function rebuild({
   now = new Date(),
   timezone = loadConfig().timezone,
+  curator = loadConfig().curator,
 } = {}) {
   const today = localDate(timezone, now);
   const { inputs, catalogue, poolMeans, favourites, impressions } = await loadRowsInputs();
@@ -33,12 +52,13 @@ export async function rebuild({
     dismissals: await readDismissals(),
     seenElsewhere: inputs.titles.filter((title) => title.seen.length),
     opinions: inputs.titles.flatMap(({ titleId, opinions }) => (opinions ?? []).map((one) => ({ ...one, titleId }))),
-    curatorPicks: new Set<string>(),
+    ...(await readPicks(curator.enabled, timezone, today)),
     poolMeans,
   };
+  const { exempt, sentences } = curatorSets(context, today);
   // Cooldown is left to the assembly: a cooling title keeps its place among the taste percentiles
   const eligibleFor = (viewerIds: number[]) =>
-    catalogue.filter((title) => eligible(title, { ...context, viewerIds, cooling: new Set() }, today).eligible);
+    catalogue.filter((title) => eligible(title, { ...context, curatorPicks: exempt, viewerIds, cooling: new Set() }, today).eligible);
   // Only what some row could hold: the whole catalogue's vectors would not fit in the container with room to spare
   const candidates = eligibleFor([]);
   const vectors = new Map<string, ArrayLike<number>>(
@@ -69,7 +89,10 @@ export async function rebuild({
     return {
       id: viewer.id,
       slug: viewer.slug,
-      clusters: typeClusters(profile.exemplars, (titleId) => types.get(titleId), vectors),
+      clusters: {
+        ...typeClusters(profile.exemplars, (titleId) => types.get(titleId), vectors),
+        mixed: profile.clusters,
+      },
       people: viewerPeople(
         peopleAffinity(
           profile,
@@ -98,7 +121,7 @@ export async function rebuild({
       rowId,
       rank: index + 1,
       titleId: item.titleId,
-      reason: reason(rowId, item, names, personNames),
+      reason: reason(rowId, item, names, personNames, sentences),
       score: item.total,
       ...item.breakdown,
     })),
@@ -107,10 +130,14 @@ export async function rebuild({
   // A run with nothing in it would blank every row. The previous run stays the latest, and the job fails
   if (!placed.length) throw new Error('rebuild: no title to place. Are the ratings and the embeddings loaded?');
 
+  const offTaste = rows.flatMap((row) => row.offTaste ?? []);
   const db = getDb();
   await db.transaction(async (tx) => {
     const [run] = await tx.insert(recommendationRuns).values({ engine: 'hybrid' }).returning();
     await tx.insert(recommendationItems).values(placed.map((item) => ({ ...item, runId: run!.id })));
+    if (offTaste.length) {
+      await tx.insert(recommendationOffTastePicks).values(offTaste.map((titleId) => ({ titleId, runId: run!.id })));
+    }
     await tx.update(recommendationRuns).set({ outcome: 'succeeded' }).where(eq(recommendationRuns.id, run!.id));
   });
 

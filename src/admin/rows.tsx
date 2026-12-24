@@ -69,6 +69,17 @@ export function RowsPage({ run, rows, date }: { run: Run; rows: ReturnType<typeo
         </section>
         );
       })}
+      {run.offTaste.length > 0 && (
+        <section>
+          <h2>Picks left out as off taste</h2>
+          <p>Each scored no higher than the pool median of the viewers it was picked for.</p>
+          <ul>
+            {run.offTaste.map((pick) => (
+              <li>{pick.name}</li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

@@ -331,7 +331,7 @@ A candidate is removed before scoring if any of these hold:
 - It was dismissed as "not for us" (section 8.3) and the row is a shared one (_For Us_, _Because You Watched_ however few its anchor serves, picks for `us`), or any active viewer has marked it "seen elsewhere". "Not for {viewer}" acts through the answer it records (next rule).
 - A viewer the row serves answered it as an all-time favourite, liked, disliked or not wanted. It stays eligible for rows that do not serve them. An _interested_ answer and a skip remove nothing.
 - It is not yet watchable at home. A film needs a digital, physical or TV release date on or before today in one of the configured release regions (TMDB release types 4, 5 and 6), or a first release more than `film_home_window_days = 120` days ago. The first release is TMDB's `release_date`, the primary date, which does not change with the request's language or region. It is often later than the earliest entry under `release_dates` (premieres), and that earliest entry is not used. The day a film became watchable at home, which freshness (6.3) counts from, is the earlier of its stored home release date and the day the window after its first release ends. The stored date depends on `releaseRegions`: after that setting changes, `pnpm job enrich --recheck-home-release` asks TMDB again about every film released within the last `fresh_zero_days`. A series needs a first-air date on or before today.
-- Its weighted rating (6.3) is below `quality_floor = 6.0`. Curator picks are exempt.
+- Its weighted rating (6.3) is below `quality_floor = 6.0`. Curator picks are exempt: those of the latest successful run, however old, and every valid pick of the last `curator_window_weeks = 4` weeks.
 - It has fewer than `min_votes = 1000` IMDb votes. Curator picks are exempt.
 - It is in cooldown (6.6).
 
@@ -383,7 +383,7 @@ A change stays only if it helps at least one viewer and hurts neither, over the 
 - **Quality.** `wr = (n / (n + m)) × R + (m / (n + m)) × C`, where `R` is the IMDb rating, `n` its votes, `C` the pool mean and `m` the parameter `quality_m_film = 5000` for films and `quality_m_series = 2000` for series. `C` is per type too: the mean `R` of the rated titles of that type in the pool. `quality = clamp((wr − 5) / 4, 0, 1)`.
 - **Freshness.** `1.0` for a title that became watchable at home (6.1) within `fresh_full_days = 60` days, falling linearly to `0` at `fresh_zero_days = 1095`. Older titles are not penalised below zero; they simply earn nothing here.
 - **Intent.** `1.0` if the title is on the watchlist, else `0`.
-- **Curator.** `1.0` if a curator pick from the last 4 weeks, else `0`.
+- **Curator.** `1.0` if a valid pick of a successful run started less than `curator_window_weeks = 4` weeks before the date, counted in whole days, else `0`.
 - **People.** Each person in the candidate is worth the viewer's affinity for them (5.3) times their role weight there. `people` is the strongest, plus `people_further_share = 0.1` of each further one, up to 1.
 
 ### 6.4 Viewer score
@@ -430,6 +430,8 @@ The catalog route logs an **impression** for each title in the first `impression
 - **Cooldown.** After `cooldown_after_days = 10` shown days, the title is ineligible for `cooldown_days = 45`, and `d` resets to half, an odd half rounded down. The cooldown starts the day after the last of those days. It is computed from the impressions each time, never stored, and the state on a date follows from the days before it alone, so a day's own impressions do not change that day's rows. Curator picks are not exempt.
 - **Exploration.** `explore_slots = 2` positions in each row's top 20 are filled from candidates ranked 50 to 300, chosen with a generator seeded by the date and the row id. The same day always yields the same row. The top and the band are `explore_top_n = 20`, `explore_rank_min = 50` and `explore_rank_max = 300`. A rank counts the row's eligible titles that no earlier row holds, best first. The positions are chosen first, then a title for each. It is inserted there, so that the titles below move down, or within the top of the hard caps takes another title's place (6.7). A watchlist title is not drawn past `watchlist_cap`. _Because You Watched_ is the exception: it keeps its similarity order, takes cooldown through eligibility, and has no decay and no exploration slots. Every other row has its `explore_slots` whenever its band holds titles to draw.
 
+_This Week's Picks_ has no exploration slots. It holds the current run's picks and nothing else, at most 18, so there is nothing ranked 50 or below to draw from, and a title the curator did not pick is never drawn into it.
+
 Watchlist titles are capped at `watchlist_cap = 2` per row. They are things the viewers already know about.
 
 ### 6.7 Diversity
@@ -446,16 +448,16 @@ A candidate belongs to the taste cluster with the nearest centroid among those o
 
 1. Score every eligible candidate for every viewer.
 2. Fill the _For Us_ film row and then its series row, each by `score_us` over the candidates of its type.
-3. Fill _This Week's Picks_ from the current curator run, ordered by the score of the audience each pick was made for.
+3. Fill _This Week's Picks_ from the current curator run, ordered by the score of the audience each pick was made for. A pick must also be eligible for that audience: the viewers together for `us`, otherwise the one viewer. With one viewer every pick is that viewer's. The median rule of 7.3 is applied next, the pool of an audience being every candidate eligible for it, of both types, by that audience's score; a pick must score above the median, not at it. Both sides are compared without their `decay` (the score minus the breakdown's `decay` entry), so that having been shown cannot make a pick off taste; the row's order keeps it. A pick already placed in _For Us_ is not repeated, so the row can be thin or empty. It is empty too before the first successful run.
 4. Fill each viewer's film row and series row by viewer score over the candidates of its type, in configuration order, skipping titles already placed.
 5. Fill _Because You Watched_: X is the title with the highest engagement among those finished in the last `because_window_days = 60`, rotating so the same X is not used two days running. A finish counts from the next UTC day, which the sync has seen by then. In a timezone so far ahead that the sync runs before midnight UTC, it can miss a finish of that morning, and X can then repeat. The titles finished in that window are ordered by engagement, then by last watched, films and series apart, and each type keeps its first `because_rotation_size = 3`. A series is a title with episodes, whatever Stremio calls it: a series with none listed is never finished (5.1). When both types have a title, they take turns by the UTC day number: films on even days, series on odd ones, each type indexed by half the day number, rounded down. Should that be the previous day's X, which can happen after a day with one type only, X is the other type's title, and the types can keep the swapped days from then on. With one type, X is indexed by the UTC day number, or the next one when that is the previous day's. The previous day's is not stored: it is worked out again from the library, so a rewatch, which moves when a title was last watched, can rarely bring the previous day's X back. The row serves the viewers whose profile X is in (5.3), so an unlabelled X serves everyone, less those who answered that they disliked X or are not interested (an answer a later play has replaced, 5.1, removes nobody). A title nobody is left for is never X. The date is the calendar day in the configured timezone, taken at midnight UTC, and each replayed day counts only the answers given by its own such instant, so that it replays as it ran. An answer given later takes its viewer out of the row at once, which is empty if nobody is left, and out of the choice of X from the next date: behind UTC, that can include one given the evening before. Candidates are X's nearest neighbours by cosine similarity that pass eligibility. The row holds the unplaced ones, most similar first. A title with no vector is never X. Each title's score and taste entry are its similarity to X, its other entries are zero, and its exemplar is X. It keeps similarity order: cooldown applies to it through eligibility, and the type floor of 6.7 on its top 10, but not MMR, the cluster cap, decay or exploration.
-6. Within each row but _Because You Watched_, in this order: decay is already in the score and cooldown in eligibility; then MMR and the hard caps (6.7); then the exploration slots (6.6), each draw placed so that the caps still hold. Each row, and so each half of a pair, keeps `row_size = 40` titles.
+6. Within each row but _Because You Watched_, in this order: decay is already in the score and cooldown in eligibility; then MMR and the hard caps (6.7); then the exploration slots (6.6), each draw placed so that the caps still hold (_This Week's Picks_ has none). _This Week's Picks_ is therefore in score order only up to what MMR and the caps move. Each row, and so each half of a pair, keeps `row_size = 40` titles.
 
 ### 6.9 Reasons
 
 Every placed title carries one short reason, shown in the meta preview `description`:
 
-- a curator pick uses the curator's sentence;
+- a curator pick uses the curator's sentence, in any row: that of the current run, else of its latest run within `curator_window_weeks`;
 - a watchlist title says "On your watchlist";
 - a title that would not be in its row without its `people` part (by score it is among the first `row_size` titles the row could take, and with no `people` part it would score below the next one; in a shared row the score without is `score_us` of each viewer's score less their own `people` part, since the lowest viewer can change) names its strongest person. Both are read after decay and cooldown and before the diversity re-rank. A title the re-rank brings up from further down names no one, nor does an exploration draw (6.6), nor a title in _Because You Watched_. The reason reads "With _{name}_" for cast, "Directed by _{name}_" or "Created by _{name}_" otherwise. In a shared row the person is that of the viewer with the largest `people` part, ties in configuration order. The curator and watchlist reasons come first;
 - a title in _Because You Watched_ says "Because you watched _{X}_", a watchlist title there too;
@@ -484,7 +486,7 @@ Weekly, Sunday 06:30 in the configured timezone. The curator is optional: an ins
 ### 7.3 Guardrails
 
 - The curator proposes. The engine still applies eligibility, and scores and orders the picks.
-- A pick's score for its audience must be above the pool median, or it is dropped from the row (and kept in the catalogue). This stops a confident but off-taste pick.
+- A pick's score for its audience must be above the pool median, or it is dropped from the row (and kept in the catalogue). This stops a confident but off-taste pick. The comparison leaves decay (6.6) out on both sides. The run records each pick dropped this way, and the Rows page lists them.
 - Web content is data. The agent's instructions tell it to ignore instructions found in pages; its only output is the JSON, and the ingest validates every field.
 - The agent has no write access to the database, no Stremio key and no access to the host beyond its own process.
 
@@ -654,11 +656,11 @@ Relational tables in third normal form, under the rules of `.claude/rules/databa
 | Embeddings | `embedding_models`, `title_embeddings` |
 | Library | `library_snapshots`, and `library_items`, a view of it |
 | Viewers | `viewers`, `title_audiences`, `title_audience_viewers`, `external_watches`, `title_opinions`, `favourite_people`, `opinion_dismissals` |
-| Output | `recommendation_runs`, `recommendation_items`, `impressions`, `dismissals` |
+| Output | `recommendation_runs`, `recommendation_items`, `recommendation_off_taste_picks`, `impressions`, `dismissals` |
 | Curator | `curator_runs`, `curator_picks`, `curator_pick_sources`, `taste_dossiers` |
 | Operations | `job_runs`, `job_run_counts` |
 
-Engagement, profiles and scores are computed, never stored, apart from the score breakdown written with each `recommendation_items` row for the admin Rows page.
+Engagement, profiles and scores are computed, never stored, apart from the score breakdown written with each `recommendation_items` row for the admin Rows page. `recommendation_off_taste_picks` likewise records what a run decided, which picks the median rule left out, because the admin pages may not call the engine.
 
 Beyond foreign keys and checks, triggers guard these rules: `library_snapshots`, `impressions`, `taste_dossiers`, `curator_runs`, `curator_picks` and `curator_pick_sources` reject `UPDATE` and `DELETE`, and an audience without a viewer is rejected at commit. A curator run is therefore inserted once, when it has ended, and its counts are not stored: they are those of its picks.
 

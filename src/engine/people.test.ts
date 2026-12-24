@@ -199,7 +199,7 @@ describe('the person a reason names', () => {
     id: n,
     slug,
     taste: new Map(tastes),
-    clusters: { movie: [], series: [] },
+    clusters: { movie: [], series: [], mixed: [] },
     people: viewerPeople(
       peopleAffinity(
         profile([]),
@@ -221,7 +221,8 @@ describe('the person a reason names', () => {
         seenElsewhere: [],
         opinions: [],
         impressions: [],
-        curatorPicks: new Set(),
+        picks: [],
+        recentPicks: [],
         poolMeans: { movie: 6.3 },
         ...over,
       },
@@ -252,7 +253,8 @@ describe('the person a reason names', () => {
 
   it('leaves a curator pick and a watchlist title their own reasons', () => {
     const alex = [viewer(1, 'alex', [made(OUT, DIRECTOR)], [DIRECTOR])];
-    expect(itemIn(rows(alex, { curatorPicks: new Set([OUT]) }), OUT)).not.toHaveProperty('person');
+    const picked = { titleId: OUT, viewerId: 1, reason: 'Picked', pickedAt: today };
+    expect(itemIn(rows(alex, { recentPicks: [picked] }), OUT)).not.toHaveProperty('person');
     expect(itemIn(rows(alex, { library: new Map([[OUT, 'watchlist' as const]]) }), OUT)).not.toHaveProperty('person');
   });
 
@@ -352,7 +354,7 @@ describe('the person a reason names', () => {
         many.map((titleId) => made(titleId, DIRECTOR)),
       ),
     };
-    const items = rows([alex], { candidates: many.map(candidate) })[0]!.items;
+    const items = rows([alex], { candidates: many.map(candidate) }).find((row) => row.rowId === 'for-alex-movie')!.items;
     const drawn = items.filter((item) => many.indexOf(item.titleId) >= params.row_size);
     expect(drawn).toHaveLength(params.explore_slots);
     for (const item of drawn) expect(item).not.toHaveProperty('person');

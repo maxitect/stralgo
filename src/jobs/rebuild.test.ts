@@ -360,6 +360,39 @@ describe('rebuild', () => {
       expect((await latestRun('picks')).map((item) => item.titleId)).toEqual(before);
     });
 
+    /** The title shown, and not opened, on ten days of June: by default those before the run of the 14th. */
+    const rest = (titleId: string, from = 1) =>
+      db.insert(impressions).values(
+        Array.from({ length: params.cooldown_after_days }, (_, day) => ({
+          titleId,
+          rowId: 'for-alex-movie',
+          position: 1,
+          shownOn: `2026-06-${String(day + from).padStart(2, '0')}`,
+        })),
+      );
+    const placedIds = async () => (await latestRunItems())!.items.map((item) => item.titleId);
+
+    it('places a resting title the current run picks, until a newer successful run drops it', async () => {
+      await rest(best.imdbId);
+      await rebuild(enabled);
+      expect((await latestRun('picks')).map((item) => item.titleId)).toContain(best.imdbId);
+      await curatorRun('2026-06-15T06:00:00Z', 'failed', [next]);
+      await rebuild(enabled);
+      expect((await latestRun('picks')).map((item) => item.titleId)).toContain(best.imdbId);
+      await curatorRun('2026-06-15T07:00:00Z', 'succeeded', [next]);
+      await rebuild(enabled);
+      expect(await placedIds()).not.toContain(best.imdbId);
+    });
+
+    it('counts the showings of a pick from the day of the run in the configured time zone', async () => {
+      // The run of 14 June at 06:30 UTC started on the 13th there, so the tenth day shown is the 22nd
+      await rest(best.imdbId, 13);
+      await rebuild({ ...enabled, timezone: 'America/Los_Angeles', now: new Date('2026-06-23T12:00:00Z') });
+      const picks = (await latestRun('picks')).map((item) => item.titleId);
+      expect(picks).toContain(next.imdbId);
+      expect(picks).not.toContain(best.imdbId);
+    });
+
     it('writes no picks row with the curator disabled', async () => {
       await rebuild(options);
       expect((await rowsOf()).has('picks')).toBe(false);

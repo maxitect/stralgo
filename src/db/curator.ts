@@ -3,20 +3,21 @@ import { getDb } from './index.js';
 import { curatorPicks, curatorRuns, titleOpinions, viewers } from './schema/index.js';
 
 /** The valid picks of the latest successful run, in the order the curator gave them. */
-export async function latestPicks(): Promise<(typeof curatorPicks.$inferSelect)[]> {
+export async function latestPicks() {
   const db = getDb();
   const [run] = await db
-    .select({ id: curatorRuns.id })
+    .select({ id: curatorRuns.id, startedAt: curatorRuns.startedAt })
     .from(curatorRuns)
     .where(eq(curatorRuns.status, 'succeeded'))
     .orderBy(desc(curatorRuns.startedAt), desc(curatorRuns.id))
     .limit(1);
   if (!run) return [];
-  return db
+  const picks = await db
     .select()
     .from(curatorPicks)
     .where(and(eq(curatorPicks.runId, run.id), eq(curatorPicks.outcome, 'valid')))
     .orderBy(asc(curatorPicks.position));
+  return picks.map((pick) => ({ ...pick, pickedAt: run.startedAt }));
 }
 
 /** The valid picks of the successful runs started from `since` on, oldest first. A failed run's picks never count. */

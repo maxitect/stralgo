@@ -35,8 +35,8 @@ export type CuratorPick = { titleId: Candidate['imdbId'] } & Pick<
 >;
 
 type Picks = {
-  /** The valid picks of the latest successful curator run. Empty with the curator disabled. */
-  picks: readonly CuratorPick[];
+  /** The valid picks of the latest successful curator run, dated as `recentPicks`. Empty with the curator disabled. */
+  picks: readonly (CuratorPick & { pickedAt: Date })[];
   /** The valid picks of successful runs, oldest first. Those older than `curator_window_weeks` count for nothing. */
   recentPicks: readonly (CuratorPick & { pickedAt: Date })[];
 };
@@ -122,13 +122,21 @@ function shared(items: readonly Scored[]): Scored {
   };
 }
 
-/** The titles cooling on the date, and what each shown title loses (SPEC §6.6). */
-function rotation(shown: RowsInput['impressions'], date: Date) {
+/**
+ * The titles cooling on the date, and what each shown title loses (SPEC §6.6). A pick of the current curator run
+ * counts only the days from the day of that run on.
+ */
+function rotation({ impressions, picks }: Pick<RowsInput, 'impressions' | 'picks'>, date: Date) {
+  const pickedOn = new Map(picks.map(({ titleId, pickedAt }) => [titleId, pickedAt.toISOString().slice(0, 10)]));
   const cooling = new Set<string>();
   const decays = new Map<string, number>();
   // An opened title is in the library, so eligibility removes it and its open day needs no care here
-  for (const [titleId, ofTitle] of Map.groupBy(shown, (impression) => impression.titleId)) {
-    const { d, coolingUntil } = rotationState(shownDays(ofTitle), date);
+  for (const [titleId, ofTitle] of Map.groupBy(impressions, (impression) => impression.titleId)) {
+    const from = pickedOn.get(titleId) ?? '';
+    const { d, coolingUntil } = rotationState(
+      shownDays(ofTitle).filter((day) => day >= from),
+      date,
+    );
     if (coolingUntil !== undefined) cooling.add(titleId);
     decays.set(titleId, decay(d));
   }
@@ -249,7 +257,7 @@ export function reason(
  */
 export function assembleRows(input: RowsInput, date: Date): Row[] {
   const { viewers: household, candidates } = input;
-  const { cooling, decays } = rotation(input.impressions, date);
+  const { cooling, decays } = rotation(input, date);
   const curator = curatorSets(input, date);
   const context = { ...input, cooling, curatorPicks: curator.exempt };
   const scored = new Map(

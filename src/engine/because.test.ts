@@ -71,6 +71,17 @@ const airing = (n: number, nextAir: Date) =>
     },
   );
 
+/** A series finished at the end of its third season, which makes it committed. */
+const committed = (n: number, days: number) =>
+  title(n, ago(days, { stremioType: 'series', videoId: `${id(n)}:3:2`, flaggedWatched: 0 }), {
+    episodes: [1, 2].map((episodeNumber) => ({
+      titleId: id(n),
+      seasonNumber: 3,
+      episodeNumber,
+      airDate: '2020-01-01',
+    })),
+  });
+
 const answered = ({ id: viewerId }: typeof alex, opinion: NonNullable<Title['opinions']>[number]['opinion']) => ({
   viewerId,
   opinion,
@@ -122,13 +133,75 @@ describe('pickAnchor', () => {
     expect(new Set(anchors)).toEqual(new Set([id(1), id(2), id(3)]));
   });
 
+  const films = [title(1, ago(2)), title(2, ago(3)), title(3, ago(4)), title(4, ago(5))];
+  const shows = [committed(11, 2), committed(12, 3), committed(13, 4), committed(14, 5)];
+  const isShow = (titleId: string) => shows.some((show) => show.titleId === titleId);
+  const days = [0, 1, 2, 3, 4, 5];
+
+  it('gives films and series turns, each its own three best, though the series are better engaged', () => {
+    const anchors = days.map((day) => anchorId([...films, ...shows], later(day))!);
+
+    anchors.slice(1).forEach((anchor, day) => expect(isShow(anchor)).not.toBe(isShow(anchors[day]!)));
+    expect(anchors.toSorted()).toEqual([1, 2, 3, 11, 12, 13].map(id));
+  });
+
+  it('gives each of two films and two series its turn', () => {
+    const anchors = days.slice(0, 4).map((day) => anchorId([...films.slice(0, 2), ...shows.slice(0, 2)], later(day))!);
+
+    expect(anchors.toSorted()).toEqual([1, 2, 11, 12].map(id));
+  });
+
+  it('never takes a series with no episodes listed', () => {
+    const unlisted = { ...committed(11, 2), episodes: [] };
+
+    for (const day of days) expect(anchorId([unlisted], later(day))).toBeUndefined();
+  });
+
+  it.each([
+    ['films', films],
+    ['series', shows],
+  ])('rotates over %s alone by the day number', (_, titles) => {
+    for (const day of days) {
+      const dayNumber = Math.floor(later(day).getTime() / DAY_MS);
+
+      expect(anchorId(titles, later(day))).toBe(titles[dayNumber % params.because_rotation_size]!.titleId);
+    }
+  });
+
+  it('takes a title with episodes for a series, whatever Stremio calls it', () => {
+    const listed = title(5, ago(30), {
+      episodes: [{ titleId: id(5), seasonNumber: 1, episodeNumber: 1, airDate: '2020-01-01' }],
+    });
+    const anchors = days.map((day) => anchorId([...films, listed], later(day)));
+
+    expect(anchors.filter((anchor) => anchor === id(5))).toHaveLength(days.length / 2);
+  });
+
+  it('does not repeat when one type runs out, or comes in, overnight', () => {
+    for (let offset = 0; offset < 8; offset++) {
+      const leaving = committed(11, params.because_window_days - offset);
+      const entering = committed(11, -offset);
+      for (const [show, others] of [
+        [leaving, films.slice(0, 2)],
+        [entering, films.slice(0, 2)],
+        [title(1, ago(params.because_window_days - offset)), shows.slice(0, 2)],
+        [title(1, ago(-offset)), shows.slice(0, 2)],
+      ] as const) {
+        const titles = [show, ...others.filter(({ titleId }) => titleId !== show.titleId)];
+        for (let day = offset - 1; day <= offset + 2; day++) {
+          expect(anchorId(titles, later(day + 1))).not.toBe(anchorId(titles, later(day)));
+        }
+      }
+    }
+  });
+
   it('gives consecutive days different anchors, and one date one anchor, for any library', () => {
     const dayOf = (date: Date) => Math.floor(date.getTime() / DAY_MS);
     for (let seed = 1; seed <= 100; seed++) {
       const next = random(seed);
       // Finishes from 85 days back to 14 ahead, so that titles enter and leave the window
       const titles = Array.from({ length: 2 + next(8) }, (_, n) =>
-        title(n, ago(next(100) - 14, { timesWatched: 1 + next(2) })),
+        next(2) ? committed(n, next(100) - 14) : title(n, ago(next(100) - 14, { timesWatched: 1 + next(2) })),
       );
       for (let day = 0; day < 30; day++) {
         const anchor = anchorId(titles, later(day));

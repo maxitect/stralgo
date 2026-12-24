@@ -14,6 +14,9 @@ const finishedKinds: ReadonlySet<ReturnType<typeof engagement>['kind']> = new Se
   'committed',
 ]);
 
+// Whatever Stremio calls it: a series with no episodes listed is never finished
+const isSeries = ({ episodes }: Pick<Title, 'episodes'>) => episodes.length > 0;
+
 const rejections: ReadonlySet<string> = new Set(['disliked', 'not_interested']);
 
 /**
@@ -70,12 +73,28 @@ export function pickAnchor<
 
   let anchor: T | undefined;
   for (let day = Math.min(...days.keys()); day <= today; day++) {
-    const top = (days.get(day) ?? [])
-      .sort((a, b) => b.value - a.value || b.finished - a.finished || a.title.titleId.localeCompare(b.title.titleId))
-      .slice(0, params.because_rotation_size);
-    const index = day % top.length;
-    const pick = top[index]?.title;
-    anchor = pick && pick === anchor ? top[(index + 1) % top.length]!.title : pick;
+    const ranked = (days.get(day) ?? []).sort(
+      (a, b) => b.value - a.value || b.finished - a.finished || a.title.titleId.localeCompare(b.title.titleId),
+    );
+    const [films, series] = [false, true].map((wanted) =>
+      ranked
+        .filter(({ title }) => isSeries(title) === wanted)
+        .slice(0, params.because_rotation_size)
+        .map(({ title }) => title),
+    ) as [T[], T[]];
+
+    if (films.length && series.length) {
+      // Each type has every other day, so its own rotation moves on every second day
+      const turns = day % 2 ? [series, films] : [films, series];
+      const [first, other] = turns.map((top) => top[Math.floor(day / 2) % top.length]);
+      // Starts after a day with one type, whose anchor ignores the parity. The turns can then stay swapped
+      anchor = first === anchor ? other : first;
+    } else {
+      const top = films.length ? films : series;
+      const index = day % top.length;
+      const pick = top[index];
+      anchor = pick && pick === anchor ? top[(index + 1) % top.length] : pick;
+    }
   }
   return anchor;
 }

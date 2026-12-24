@@ -316,10 +316,10 @@ describe('curator picks', () => {
   });
   const weeksAgo = (weeks: number) => new Date(today.getTime() - weeks * 7 * 86_400_000);
   /** The current run's picks, made `weeks` ago. */
-  const run = (picks: CuratorPick[], weeks = 0) => ({
-    picks,
-    recentPicks: picks.map((one) => ({ ...one, pickedAt: weeksAgo(weeks) })),
-  });
+  const run = (picks: CuratorPick[], weeks = 0) => {
+    const dated = picks.map((one) => ({ ...one, pickedAt: weeksAgo(weeks) }));
+    return { picks: dated, recentPicks: dated };
+  };
   const obscure = { rating: { averageRating: 4, voteCount: 10 } };
   const item = (rows: Row[], n: number) => rows.flatMap((row) => row.items).find((one) => one.titleId === id(n));
 
@@ -615,14 +615,40 @@ describe('curator picks', () => {
     expect(axes.toSorted()).toEqual([params.cluster_cap, params.cluster_cap, params.cluster_cap + 1]);
   });
 
-  it('leaves out a pick in cooldown, which no pick is exempt from', () => {
-    const impressions = Array.from({ length: params.cooldown_after_days }, (_, index) => ({
+  const later = (days: number) => new Date(today.getTime() + days * 86_400_000);
+  const resting = (slugs: number) => ({
+    viewers: slugs === 1 ? [household()[0]!] : household(),
+    candidates: [...pool, title(1)],
+    impressions: shownFor(params.cooldown_after_days),
+  });
+
+  it.each([1, 2])('makes a resting title the current run picks eligible, with no decay, for %i viewers', (slugs) => {
+    const given = input({ ...resting(slugs), ...run([pick(1)]) });
+    const rows = assembleRows(given, today);
+    expect(ids(rows, 'picks')).toEqual([id(1)]);
+    expect(item(rows, 1)!.breakdown.decay).toBeCloseTo(0, 10);
+    const without = assembleRows(input(resting(slugs)), today);
+    expect(without.flatMap((row) => row.items.map((one) => one.titleId))).not.toContain(id(1));
+  });
+
+  it('rests a pick on its own showings from the day of the run', () => {
+    const own = Array.from({ length: params.cooldown_after_days }, (_, index) => ({
       titleId: id(1),
-      shownOn: new Date(today.getTime() - (index + 1) * 86_400_000).toISOString().slice(0, 10),
+      shownOn: later(index).toISOString().slice(0, 10),
     }));
-    const given = input({ viewers: household(), candidates: [...pool, title(1)], ...run([pick(1)]) });
-    expect(ids(assembleRows(given, today), 'picks')).toEqual([id(1)]);
-    expect(ids(assembleRows({ ...given, impressions }, today), 'picks')).toEqual([]);
+    const given = input({ ...resting(2), ...run([pick(1)]) });
+    const shown = { ...given, impressions: [...given.impressions, ...own] };
+    const last = params.cooldown_after_days - 1;
+    expect(ids(assembleRows(shown, later(last)), 'picks')).toEqual([id(1)]);
+    expect(ids(assembleRows(shown, later(last + 1)), 'picks')).toEqual([]);
+  });
+
+  it('counts the whole history again once a newer run without the title is current', () => {
+    const before = run([pick(1)]).recentPicks;
+    const newer = run([pick(2001)]).picks;
+    const given = input({ ...resting(2), picks: newer, recentPicks: [...before, ...newer] });
+    const rows = assembleRows(given, today);
+    expect(rows.flatMap((row) => row.items.map((one) => one.titleId))).not.toContain(id(1));
   });
 
   it.each([

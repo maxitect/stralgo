@@ -26,10 +26,14 @@ async function readPicks(enabled: boolean, timezone: string, today: Date) {
     viewerId,
     reason,
   });
+  const dated = (one: Awaited<ReturnType<typeof latestPicks>>[number]) => ({
+    ...pick(one),
+    pickedAt: localDate(timezone, one.pickedAt),
+  });
   const since = new Date(today.getTime() - params.curator_window_weeks * 7 * 86_400_000);
   return {
-    picks: (await latestPicks()).map(pick),
-    recentPicks: (await picksSince(since)).map((one) => ({ ...pick(one), pickedAt: localDate(timezone, one.pickedAt) })),
+    picks: (await latestPicks()).map(dated),
+    recentPicks: (await picksSince(since)).map(dated),
   };
 }
 

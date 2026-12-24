@@ -40,6 +40,7 @@ const input = (over: Partial<RowsInput>): RowsInput => ({
   library: new Map(),
   dismissals: [],
   seenElsewhere: [],
+  never: new Map(),
   opinions: [],
   picks: [],
   recentPicks: [],
@@ -458,6 +459,40 @@ describe('curator picks', () => {
       ...run([pick(1, 2)]),
     });
     expect(ids(assembleRows(given, today), 'picks')).toEqual([id(1)]);
+  });
+
+  it('takes a title one viewer said `never` to from their rows, the shared rows and the picks for them and `us`', () => {
+    const refused = [1, 2, 3];
+    const tastes = Object.fromEntries(refused.map((n) => [n, 0.99]));
+    const given = input({
+      viewers: household(tastes, tastes),
+      candidates: [...pool, ...refused.map((n) => title(n))],
+      ...run([pick(1), pick(2, 1), pick(3, 2)]),
+    });
+    const before = assembleRows(given, today);
+    expect(ids(before, 'picks').toSorted()).toEqual(refused.map(id));
+    const never = new Map([[1, new Set(refused.map(id))]]);
+    const rows = assembleRows({ ...given, never }, today);
+    // Sam's own pick and own rows keep theirs
+    expect(ids(rows, 'picks')).toEqual([id(3)]);
+    for (const rowId of ['for-us-movie', 'for-alex-movie']) {
+      for (const n of refused) expect(ids(rows, rowId)).not.toContain(id(n));
+    }
+    expect(ids(rows, 'for-sam-movie')).toEqual(expect.arrayContaining([id(1), id(2)]));
+  });
+
+  it('takes a `never` title from every row of a lone viewer, a curator pick and a watchlist title included', () => {
+    const given = input({
+      viewers: [household({ 1: 0.99, 2: 0.99 })[0]!],
+      candidates: [...pool, title(1), title(2)],
+      library: new Map([[id(2), 'watchlist' as const]]),
+      ...run([pick(1, 1)]),
+    });
+    const placed = (rows: Row[]) => rows.flatMap((row) => row.items.map((one) => one.titleId));
+    expect(placed(assembleRows(given, today))).toEqual(expect.arrayContaining([id(1), id(2)]));
+    const rows = assembleRows({ ...given, never: new Map([[1, new Set([id(1), id(2)])]]) }, today);
+    expect(placed(rows)).not.toContain(id(1));
+    expect(placed(rows)).not.toContain(id(2));
   });
 
   it('takes "Not for us" from a pick for both, and leaves a pick made for one viewer', () => {

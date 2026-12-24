@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { concepts } from './concepts.js';
+import { params } from './params.js';
+import { conceptTitles, neverTitles, orderConcepts, orderPeople } from './tastes.js';
+
+const [alex, sam] = [1, 2];
+
+describe('the concepts', () => {
+  it('have distinct slugs and names, and something to be found by', () => {
+    for (const key of ['slug', 'name'] as const) expect(new Set(concepts.map((one) => one[key])).size).toBe(concepts.length);
+    for (const { slug, genres, keywords } of concepts) {
+      expect(slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+      expect(genres.length + keywords.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('take a title with any of their genres or keywords, once', () => {
+    const horror = concepts.filter((one) => one.slug === 'horror');
+    const found = conceptTitles(horror, {
+      genres: [
+        { titleId: 'tt1', genreId: 27 },
+        { titleId: 'tt2', genreId: 18 },
+      ],
+      keywords: [
+        { titleId: 'tt1', name: 'slasher' },
+        { titleId: 'tt3', name: 'haunted house' },
+      ],
+    });
+    expect(found).toEqual(new Map([['horror', new Set(['tt1', 'tt3'])]]));
+  });
+});
+
+describe('neverTitles', () => {
+  const person = 7;
+  const credit = (titleId: string, role: 'cast' | 'director' | 'creator', billingOrder: number | null = null) => ({
+    titleId,
+    personId: person,
+    role,
+    billingOrder,
+  });
+  const credits = [
+    credit('tt1', 'cast', 0),
+    credit('tt2', 'director'),
+    credit('tt3', 'creator'),
+    credit('tt4', 'cast', params.guest_billing_order),
+  ];
+
+  it('takes a person’s parts, direction and creations, but no guest spot, for the viewer who said it', () => {
+    const found = neverTitles([{ viewerId: alex, personId: person }], [], credits, new Map());
+    expect(found).toEqual(new Map([[alex, new Set(['tt1', 'tt2', 'tt3'])]]));
+  });
+
+  it('joins a viewer’s concepts and people', () => {
+    const found = neverTitles(
+      [{ viewerId: alex, personId: person }],
+      [
+        { viewerId: alex, concept: 'horror' },
+        { viewerId: sam, concept: 'horror' },
+        { viewerId: sam, concept: 'gone' },
+      ],
+      credits,
+      new Map([['horror', new Set(['tt9'])]]),
+    );
+    expect(found.get(alex)).toEqual(new Set(['tt1', 'tt2', 'tt3', 'tt9']));
+    expect(found.get(sam)).toEqual(new Set(['tt9']));
+  });
+});
+
+describe('the order of the cards', () => {
+  it('asks about those who recur first, then those with most titles, a comedian every third', () => {
+    expect(orderPeople([9, 8], [1, 9, 2, 3, 4, 5], [50, 2, 51])).toEqual([9, 8, 1, 2, 50, 3, 4, 51, 5]);
+  });
+
+  it('runs on when either list ends, and repeats no one', () => {
+    expect(orderPeople([], [1], [1, 2, 3])).toEqual([1, 2, 3]);
+    expect(orderPeople([], [1, 2, 3], [])).toEqual([1, 2, 3]);
+  });
+
+  it('asks about the concepts of most rated titles, then the largest, and no empty one', () => {
+    const byConcept = new Map([
+      ['small', new Set(['a'])],
+      ['large', new Set(['b', 'c', 'd'])],
+      ['rated', new Set(['r', 'e'])],
+      ['empty', new Set<string>()],
+    ]);
+    expect(orderConcepts(byConcept, new Set(['r'])).map(({ slug }) => slug)).toEqual(['rated', 'large', 'small']);
+  });
+});

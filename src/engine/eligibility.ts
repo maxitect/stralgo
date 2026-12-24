@@ -21,6 +21,8 @@ export type Context = {
   dismissals: readonly (Mark & { viewerId: ViewerId | null })[];
   seenElsewhere: readonly Mark[];
   opinions: readonly Pick<typeof titleOpinions.$inferSelect, 'titleId' | 'viewerId' | 'opinion'>[];
+  /** The titles each viewer's `never` answers name, by `neverTitles`. */
+  never: ReadonlyMap<ViewerId, ReadonlySet<string>>;
   curatorPicks: ReadonlySet<string>;
   /** The titles in cooldown on the date, by `rotationState`. */
   cooling: ReadonlySet<string>;
@@ -45,6 +47,7 @@ const rules = {
       ({ titleId, viewerId }) =>
         titleId === imdbId && (viewerId === null ? viewerIds.length > 1 : viewerIds.includes(viewerId)),
     ),
+  never: ({ imdbId }, { viewerIds, never }) => viewerIds.some((viewerId) => never.get(viewerId)?.has(imdbId)),
   not_watchable: (candidate, _, date) => {
     const since = watchableDate(candidate);
     return since === null || since > date.toISOString().slice(0, 10);

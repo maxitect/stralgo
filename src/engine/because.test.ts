@@ -391,6 +391,7 @@ describe('the Because You Watched row', () => {
     library: new Map([[id(900), 'watched']]),
     dismissals: [],
     seenElsewhere: [],
+    never: new Map(),
     opinions: [],
     picks: [],
     recentPicks: [],
@@ -574,5 +575,54 @@ describe('the Because You Watched row', () => {
       'for-sam-series': [],
       because: [],
     });
+  });
+});
+
+describe('a `never` in Because You Watched', () => {
+  const anchor = title(900, {}, { vector: at(0) });
+  const viewer = ({ id: viewerId, slug }: typeof alex): RowViewer => ({
+    id: viewerId,
+    slug,
+    // Nothing to anyone's taste, and too few rows to hold them all
+    taste: new Map(),
+    clusters: { movie: [], series: [], mixed: [] },
+    people: new Map(),
+  });
+  const given = (viewers: (typeof alex)[], never: RowsInput['never']): RowsInput => ({
+    viewers: viewers.map(viewer),
+    candidates: [...Array.from({ length: 200 }, (_, index) => index + 1), 900].map((n) => ({
+      imdbId: id(n),
+      type: 'movie' as const,
+      releaseDate: '2015-01-01',
+      homeReleaseDate: null,
+      rating: { averageRating: 8, voteCount: 50_000 },
+    })),
+    titles: [anchor],
+    vectors: new Map([
+      ...Array.from({ length: 200 }, (_, index) => [id(index + 1), at((200 - index) / 200)] as const),
+      [id(900), at(0)],
+    ]),
+    library: new Map([[id(900), 'watched']]),
+    dismissals: [],
+    seenElsewhere: [],
+    never,
+    opinions: [],
+    picks: [],
+    recentPicks: [],
+    poolMeans: { movie: 6.3 },
+    impressions: [],
+  });
+  const ids = (rows: ReturnType<typeof assembleRows>) => rows.at(-1)!.items.map((item) => item.titleId);
+  it('holds for any viewer’s, whomever the anchor serves, and with one viewer', () => {
+    const forAlex = { ...anchor, audience: { viewerIds: [alex.id], source: 'manual' as const } };
+    const both = given([alex, sam], new Map());
+    // The closest title that no earlier row holds
+    const closest = ids(assembleRows({ ...both, titles: [forAlex] }, today))[0]!;
+    const refused = { ...both, never: new Map([[sam.id, new Set([closest])]]) };
+    expect(ids(assembleRows({ ...refused, titles: [forAlex] }, today))).not.toContain(closest);
+    expect(ids(assembleRows(refused, today))).not.toContain(closest);
+    const alone = given([alex], new Map());
+    const own = ids(assembleRows(alone, today))[0]!;
+    expect(ids(assembleRows({ ...alone, never: new Map([[alex.id, new Set([own])]]) }, today))).not.toContain(own);
   });
 });

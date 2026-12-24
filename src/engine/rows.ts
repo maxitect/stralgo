@@ -199,7 +199,9 @@ function because(input: RowsInput & Pick<Context, 'cooling' | 'curatorPicks'>, p
   const types = new Map<string, Type>();
   const pool = input.candidates.flatMap((candidate) => {
     const vector = input.vectors.get(candidate.imdbId);
-    if (!vector || forUs.has(candidate.imdbId) || !eligible(candidate, context, date).eligible) return [];
+    // The row is a shared one, so a `never` of any viewer holds for it, whomever the anchor serves
+    const refused = forUs.has(candidate.imdbId) || input.viewers.some(({ id }) => input.never.get(id)?.has(candidate.imdbId));
+    if (!vector || refused || !eligible(candidate, context, date).eligible) return [];
     types.set(candidate.imdbId, candidate.type);
     return [{ titleId: candidate.imdbId, vector }];
   });

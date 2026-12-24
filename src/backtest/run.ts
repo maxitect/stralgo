@@ -74,6 +74,8 @@ function eligibilityContext(data: Data, viewerId: number, visible: ProfileInputs
       ),
     ),
     dismissals: [],
+    // No taste is read: the backtest ranks from the history alone
+    never: new Map(),
     seenElsewhere: visible.titles.filter((title) => title.seen.length),
     opinions: visible.titles.flatMap(({ titleId, opinions = [] }) => opinions.map((one) => ({ ...one, titleId }))),
     curatorPicks: new Set(),

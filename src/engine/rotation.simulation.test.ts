@@ -32,6 +32,7 @@ const input = (slugs: string[], impressions: RowsInput['impressions'] = []): Row
   library: new Map(),
   dismissals: [],
   seenElsewhere: [],
+  never: new Map(),
   opinions: [],
   picks: [],
   recentPicks: [],

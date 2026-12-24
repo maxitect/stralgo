@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { configSchema } from '../config.js';
 import { addDossierVersion, readDossiers } from '../db/dossiers.js';
-import { viewers } from '../db/schema/index.js';
+import { curatorRuns, viewers } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
@@ -150,7 +150,14 @@ describe('POST /admin/dossier', () => {
   it('sees no edit in a curator text that only its line ends and outer space tell apart', async () => {
     const page = await household([alex]);
     const [{ viewerId }] = (await readDossiers()) as [Awaited<ReturnType<typeof readDossiers>>[number]];
-    await addDossierVersion({ viewerId, body: '\nOne\r\nTwo\n', note: '', source: 'curator' });
+    // A curator version names its run and says what changed
+    const at = new Date();
+    const [run] = await db
+      .insert(curatorRuns)
+      .values({ startedAt: at, finishedAt: at, status: 'succeeded', raw: '' })
+      .returning();
+    const body = '\nOne\r\nTwo\n';
+    await addDossierVersion({ viewerId, body, note: 'Revised.', source: 'curator', curatorRunId: run!.id });
     await page.post({ base: '2', body: 'One\r\nTwo\r\n' });
 
     expect((await stored()).map(({ version }) => version)).toEqual([2, 1]);

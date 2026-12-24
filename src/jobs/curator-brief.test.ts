@@ -118,6 +118,9 @@ const linesOf = (markdown: string, heading: string) =>
     .split('\n')
     .filter((line) => line.startsWith('- '));
 
+const linesAndNotes = (brief: string) =>
+  brief.split('\n## Picked or dismissed')[1]!.trim().split('\n').slice(1).filter(Boolean);
+
 describe('buildBrief', () => {
   it('matches the golden file for two viewers', () => {
     expect(buildBrief(input(), today)).toBe(golden('brief.md'));
@@ -176,6 +179,38 @@ describe('buildBrief', () => {
     expect(recent).toContain(id(3));
     expect(recent).not.toContain(id(2));
     expect(recent).not.toContain(id(4));
+  });
+
+  it('lists the latest dismissals up to the cap, says how many more there are, and keeps every pick', () => {
+    const cap = params.curator_brief_dismissed;
+    // All on one day, a minute apart, the highest number the latest
+    const dismissed = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        titleId: id(200 + index),
+        date: new Date(daysAgo(1).getTime() + index * 60_000),
+      }));
+    const picks = Array.from({ length: cap + 5 }, (_, index) => ({ titleId: id(400 + index), date: daysAgo(80) }));
+    const old = { titleId: id(1), date: daysAgo(13 * 7) };
+    const recent = (count: number) =>
+      linesAndNotes(
+        buildBrief(
+          input({
+            picks,
+            dismissals: [...dismissed(count), old],
+            titles: [...input().titles, ...[...dismissed(count), ...picks].map(({ titleId }) => title(Number(titleId.slice(4))))],
+          }),
+          today,
+        ),
+      );
+
+    expect(recent(cap).filter((line) => !line.startsWith('- '))).toEqual([]);
+    const cut = recent(cap + 15);
+    expect(cut[0]).toBe(`The ${cap} latest dismissals. 15 more are not listed, and a pick of one may be refused.`);
+    expect(cut.filter((line) => line.includes(': picked '))).toHaveLength(cap + 5);
+    const listed = cut.filter((line) => line.includes(': dismissed '));
+    expect(listed).toHaveLength(cap);
+    expect(listed.join('\n')).not.toContain(id(214));
+    expect(listed.join('\n')).toContain(id(215));
   });
 
   it('differs only in the header between two regions', () => {

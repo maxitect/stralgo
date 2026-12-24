@@ -1,0 +1,131 @@
+{
+  "picks": [
+    {
+      "title": "Amber Junction",
+      "year": 2025,
+      "type": "movie",
+      "audience": "us",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/1"
+      ]
+    },
+    {
+      "title": "The Winter Clerk",
+      "year": 2025,
+      "type": "movie",
+      "audience": "alex",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/2"
+      ]
+    },
+    {
+      "title": "Saltmarsh Choir",
+      "year": 2025,
+      "type": "series",
+      "audience": "sam",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/3"
+      ]
+    },
+    {
+      "title": "A Borrowed Comet",
+      "year": 2025,
+      "type": "movie",
+      "audience": "us",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/4"
+      ]
+    },
+    {
+      "title": "The Lantern Office",
+      "year": 2025,
+      "type": "movie",
+      "audience": "alex",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/5"
+      ]
+    },
+    {
+      "title": "Red Kite Road",
+      "year": 2025,
+      "type": "series",
+      "audience": "sam",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/6"
+      ]
+    },
+    {
+      "title": "Slow Harvest",
+      "year": 2025,
+      "type": "movie",
+      "audience": "us",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/7"
+      ]
+    },
+    {
+      "title": "Nowhere Film 1",
+      "year": 2025,
+      "type": "movie",
+      "audience": "alex",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/8"
+      ]
+    },
+    {
+      "title": "Nowhere Film 2",
+      "year": 2025,
+      "type": "series",
+      "audience": "sam",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/9"
+      ]
+    },
+    {
+      "title": "Nowhere Film 3",
+      "year": 2025,
+      "type": "movie",
+      "audience": "us",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/10"
+      ]
+    },
+    {
+      "title": "Nowhere Film 4",
+      "year": 2025,
+      "type": "movie",
+      "audience": "alex",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/11"
+      ]
+    },
+    {
+      "title": "Nowhere Film 5",
+      "year": 2025,
+      "type": "series",
+      "audience": "sam",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/12"
+      ]
+    }
+  ],
+  "dossier_updates": [
+    {
+      "subject": "us",
+      "body": "Never to be stored.",
+      "note": "From a failed run."
+    }
+  ]
+}

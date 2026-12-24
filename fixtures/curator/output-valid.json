@@ -1,0 +1,131 @@
+{
+  "picks": [
+    {
+      "title": "Harbour Lights",
+      "year": 2025,
+      "type": "movie",
+      "audience": "us",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/1"
+      ]
+    },
+    {
+      "title": "The Paper Orchard",
+      "year": 2025,
+      "type": "movie",
+      "audience": "alex",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/2"
+      ]
+    },
+    {
+      "title": "Northern Ledger",
+      "year": 2025,
+      "type": "series",
+      "audience": "sam",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/3"
+      ]
+    },
+    {
+      "title": "A Quiet Meridian",
+      "year": 2025,
+      "type": "movie",
+      "audience": "us",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/4"
+      ]
+    },
+    {
+      "title": "Salt and Signal",
+      "year": 2025,
+      "type": "movie",
+      "audience": "alex",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/5"
+      ]
+    },
+    {
+      "title": "The Last Cartographer",
+      "year": 2025,
+      "type": "series",
+      "audience": "sam",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/6"
+      ]
+    },
+    {
+      "title": "Glass Allotment",
+      "year": 2025,
+      "type": "movie",
+      "audience": "us",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/7"
+      ]
+    },
+    {
+      "title": "Evening Ferry",
+      "year": 2025,
+      "type": "movie",
+      "audience": "alex",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/8"
+      ]
+    },
+    {
+      "title": "The Tin Observatory",
+      "year": 2025,
+      "type": "series",
+      "audience": "sam",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/9"
+      ]
+    },
+    {
+      "title": "Low Water",
+      "year": 2025,
+      "type": "movie",
+      "audience": "us",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/10"
+      ]
+    },
+    {
+      "title": "Field Notes",
+      "year": 2025,
+      "type": "movie",
+      "audience": "alex",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/11"
+      ]
+    },
+    {
+      "title": "The Copper Season",
+      "year": 2025,
+      "type": "series",
+      "audience": "sam",
+      "reason": "You will enjoy this invented title, much like the ones you finish.",
+      "sources": [
+        "https://example.com/review/12"
+      ]
+    }
+  ],
+  "dossier_updates": [
+    {
+      "subject": "us",
+      "body": "Enjoys slow mysteries with a dry sense of humour.",
+      "note": "Added slow mysteries."
+    }
+  ]
+}

@@ -29,6 +29,10 @@ const MAX_FAILED_SHARE = 0.1;
 
 type Pending = { titleId: string; document: string; documentHash: string; stored: boolean };
 type Named = { titleId: string; name: string };
+/** The pool, or a transaction to join. */
+type Db = Pick<ReturnType<typeof getDb>, 'select' | 'insert'>;
+
+const hashOf = (document: string) => createHash('sha256').update(document).digest('hex');
 
 const namesByTitle = (rows: Named[]) => {
   const names = new Map<string, string[]>();
@@ -37,8 +41,7 @@ const namesByTitle = (rows: Named[]) => {
 };
 
 /** The document of each given title (SPEC §4.6). */
-async function readDocuments(ids: string[]) {
-  const db = getDb();
+async function readDocuments(ids: string[], db: Db = getDb()) {
   const rows = await db
     .select({
       imdbId: titles.imdbId,
@@ -101,8 +104,8 @@ async function readDocuments(ids: string[]) {
   }));
 }
 
-async function storedHashes(ids: string[]) {
-  const rows = await getDb()
+async function storedHashes(ids: string[], db: Db = getDb()) {
+  const rows = await db
     .select({ titleId: titleEmbeddings.titleId, documentHash: titleEmbeddings.documentHash })
     .from(titleEmbeddings)
     .where(and(eq(titleEmbeddings.modelId, currentModel.id), inArray(titleEmbeddings.titleId, ids)));
@@ -110,8 +113,8 @@ async function storedHashes(ids: string[]) {
 }
 
 /** One statement a batch, so that what has been paid for is kept when a later batch or the process fails. */
-async function save(batch: Pending[], vectors: number[][]) {
-  await getDb()
+async function save(batch: Pending[], vectors: number[][], db: Db = getDb()) {
+  await db
     .insert(titleEmbeddings)
     .values(
       batch.map(({ titleId, documentHash }, index) => ({
@@ -129,6 +132,21 @@ async function save(batch: Pending[], vectors: number[][]) {
         embeddedAt: sql`now()`,
       },
     });
+}
+
+/** The documents of these titles that have no vector yet, or one made from another document. */
+export async function pendingDocuments(db: Db, ids: string[]): Promise<Pending[]> {
+  const hashes = await storedHashes(ids, db);
+  return (await readDocuments(ids, db))
+    .map(({ titleId, document }) => ({ titleId, document, documentHash: hashOf(document), stored: hashes.has(titleId) }))
+    .filter(({ titleId, documentHash }) => hashes.get(titleId) !== documentHash);
+}
+
+/** Stores vectors fetched for `pending` through `db`, so that they commit or roll back with their titles. */
+export async function saveVectors(db: Db, pending: Pending[], vectors: number[][]) {
+  if (!pending.length) return;
+  await db.insert(embeddingModels).values(currentModel).onConflictDoNothing();
+  await save(pending, vectors, db);
 }
 
 /**
@@ -185,7 +203,7 @@ async function embedTitles(client: typeof embedDocuments, apiKey: string) {
     const chunk = ids.slice(start, start + CHUNK_SIZE);
     const hashes = await storedHashes(chunk);
     for (const { titleId, document } of await readDocuments(chunk)) {
-      const documentHash = createHash('sha256').update(document).digest('hex');
+      const documentHash = hashOf(document);
       const stored = hashes.get(titleId);
       if (stored === documentHash) counts.unchanged += 1;
       else pending.push({ titleId, document, documentHash, stored: stored !== undefined });

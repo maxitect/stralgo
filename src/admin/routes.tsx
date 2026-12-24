@@ -36,11 +36,6 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
   const rows = householdRows(config);
   const runDate = new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeStyle: 'short', timeZone: config.timezone });
   const dismissForm = dismissSchema(config.viewers.map(({ slug }) => slug));
-  const time = new Intl.DateTimeFormat(config.language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: config.timezone,
-  });
   const viewerBySlug = async (slug: string) => (await activeViewers()).find((viewer) => viewer.slug === slug);
   // When each answer was last taken back: a request that was still on its way must not bring it back. Kept only
   // until a restart, which outlasts any request
@@ -139,7 +134,7 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
       return c.redirect(q ? `people?${new URLSearchParams({ q })}#p${person}` : 'people', 303);
     })
     .get('/admin/dismiss', async (c) =>
-      c.render(<DismissPage {...await dismissEntries(config, dismissSearchSchema.parse(c.req.query('q') ?? ''))} date={time} />),
+      c.render(<DismissPage {...await dismissEntries(config, dismissSearchSchema.parse(c.req.query('q') ?? ''))} date={runDate} />),
     )
     .post('/admin/dismiss', async (c) => {
       const parsed = dismissForm.safeParse(await c.req.parseBody({ all: true }));

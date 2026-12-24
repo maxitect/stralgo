@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { hasPlayed } from '../engine/engagement.js';
 import { readAudiences } from './audiences.js';
 import { getDb } from './index.js';
@@ -95,6 +95,19 @@ export async function undoSeenElsewhere(titleId: string, at: Date) {
     .where(and(eq(externalWatches.titleId, titleId), eq(externalWatches.createdAt, at), eq(externalWatches.fromDismiss, true)));
 }
 
+/**
+ * The "not for us" dismissals, oldest first: of the given titles, or all. None names a viewer, so each holds only for
+ * what serves the viewers together (SPEC §6.1).
+ */
+export async function readDismissals(titleIds?: string[]) {
+  const rows = await getDb()
+    .select()
+    .from(dismissals)
+    .where(titleIds && inArray(dismissals.titleId, titleIds))
+    .orderBy(asc(dismissals.createdAt), asc(dismissals.titleId));
+  return rows.map(({ titleId, createdAt }) => ({ titleId, viewerId: null, dismissedAt: createdAt }));
+}
+
 /** What can still be undone, the latest first. */
 export async function recentActions(limit: number) {
   const db = getDb();
@@ -132,7 +145,7 @@ export async function readDismissState(titleIds: string[]) {
     .select()
     .from(titleOpinions)
     .where(and(inArray(titleOpinions.titleId, titleIds), ne(titleOpinions.opinion, 'skip')));
-  const forUs = await db.select().from(dismissals).where(inArray(dismissals.titleId, titleIds));
+  const forUs = await readDismissals(titleIds);
   const seen = await db.select().from(externalWatches).where(inArray(externalWatches.titleId, titleIds));
   return { answers, forUs: new Set(forUs.map(({ titleId }) => titleId)), seen };
 }

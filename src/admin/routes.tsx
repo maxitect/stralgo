@@ -17,6 +17,8 @@ import { Layout } from './layout.js';
 import { lists, rateAnswers, rateQuestions } from './rate-questions.js';
 import { answerSchema, RatePage } from './rate.js';
 import { RowsPage } from './rows.js';
+import { StatsPage } from './stats-page.js';
+import { conversionStats } from './stats.js';
 
 /** The admin pages (SPEC §8.3). Mount below the token guard. */
 export function adminRoutes(config: z.infer<typeof configSchema>) {
@@ -66,6 +68,11 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
       );
     })
     .get('/admin/rows', async (c) => c.render(<RowsPage run={await latestRunItems()} rows={rows} date={runDate} />))
+    .get('/admin/stats', async (c) => {
+      // A week is a calendar day, so it is formatted as the UTC day it was parsed as
+      const date = new Intl.DateTimeFormat(config.language, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+      return c.render(<StatsPage {...await conversionStats(config.timezone, new Date())} rows={rows} date={date} />);
+    })
     .get('/admin/rate/:viewer', async (c) => {
       const viewer = await viewerBySlug(c.req.param('viewer'));
       if (!viewer) return c.body(null, 404);

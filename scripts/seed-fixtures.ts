@@ -1,5 +1,6 @@
 // Loads the synthetic Stremio library into `titles` and `library_snapshots`, with synthetic related titles, rated, for
-// `rebuild` to rank and episodes for its series, and gives every title a synthetic vector. Running it again changes nothing.
+// `rebuild` to rank and episodes for its series, and gives every title a synthetic vector. A few impressions give the
+// Stats page something to count. Running it again changes nothing.
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { closeDb, getDb } from '../src/db/index.js';
@@ -7,6 +8,7 @@ import {
   currentModel,
   embeddingModels,
   imdbRatings,
+  impressions,
   libraryItems,
   librarySnapshots,
   seriesEpisodes,
@@ -74,6 +76,24 @@ const embeddings = [...items.map((item) => item._id), ...related.map((title) => 
   documentHash: 'synthetic',
 }));
 
+// SPEC §9.3: rows shown before a fixture play, after one, and with no play at all, for the Stats page
+const shown = (
+  [
+    ['tt9900003', 'for-alex-movie', '2026-12-16'],
+    ['tt9900003', 'for-us-movie', '2026-12-17'],
+    ['tt9900006', 'for-us-movie', '2026-12-14'],
+    ['tt9900018', 'for-us-series', '2026-12-18'],
+    ['tt9900015', 'for-us-series', '2026-12-10'],
+    ['tt9910001', 'for-us-movie', '2026-12-14'],
+  ] as const
+).map(([titleId, rowId, shownOn]) => ({
+  titleId,
+  rowId,
+  position: 1,
+  shownOn,
+  createdAt: new Date(`${shownOn}T12:00:00Z`),
+}));
+
 await getDb().transaction(async (tx) => {
   await tx
     .insert(titles)
@@ -93,6 +113,7 @@ await getDb().transaction(async (tx) => {
   await tx.insert(seriesEpisodes).values(episodes).onConflictDoNothing();
   await tx.insert(embeddingModels).values(currentModel).onConflictDoNothing();
   await tx.insert(titleEmbeddings).values(embeddings).onConflictDoNothing();
+  await tx.insert(impressions).values(shown).onConflictDoNothing();
 });
 await closeDb();
-console.log(`Seeded ${items.length} library items, ${related.length} related titles, ${episodes.length} episodes and ${embeddings.length} vectors`);
+console.log(`Seeded ${items.length} library items, ${related.length} related titles, ${episodes.length} episodes, ${embeddings.length} vectors and ${shown.length} impressions`);

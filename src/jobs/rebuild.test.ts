@@ -365,5 +365,23 @@ describe('rebuild', () => {
       expect((await rowsOf()).has('picks')).toBe(false);
       expect((await latestRunItems())!.offTaste).toEqual([]);
     });
+
+    it('writes the other rows as with the curator enabled and no pick stored', async () => {
+      const written = async () =>
+        (await latestRunItems())!.items.map(({ rowId, rank, titleId, reason, score }) => ({
+          rowId,
+          rank,
+          titleId,
+          reason,
+          score: score!.toFixed(9),
+        }));
+      // Stored picks, which a disabled curator must not read
+      await rebuild(options);
+      const disabled = await written();
+      // The stored rows cannot be changed or deleted, but a truncate empties them
+      await db.execute(sql`truncate curator_runs cascade`);
+      await rebuild(enabled);
+      expect(await written()).toEqual(disabled);
+    });
   });
 });

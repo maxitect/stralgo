@@ -145,6 +145,18 @@ describe('pickAnchor', () => {
     expect(anchors.toSorted()).toEqual([1, 2, 3, 11, 12, 13].map(id));
   });
 
+  it('gives each of two films and two series its turn', () => {
+    const anchors = days.slice(0, 4).map((day) => anchorId([...films.slice(0, 2), ...shows.slice(0, 2)], later(day))!);
+
+    expect(anchors.toSorted()).toEqual([1, 2, 11, 12].map(id));
+  });
+
+  it('never takes a series with no episodes listed', () => {
+    const unlisted = { ...committed(11, 2), episodes: [] };
+
+    for (const day of days) expect(anchorId([unlisted], later(day))).toBeUndefined();
+  });
+
   it.each([
     ['films', films],
     ['series', shows],

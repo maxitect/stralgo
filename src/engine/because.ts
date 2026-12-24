@@ -14,8 +14,8 @@ const finishedKinds: ReadonlySet<ReturnType<typeof engagement>['kind']> = new Se
   'committed',
 ]);
 
-const isSeries = ({ item, episodes }: Pick<Title, 'item' | 'episodes'>) =>
-  item?.stremioType === 'series' || episodes.length > 0;
+// Whatever Stremio calls it: a series with no episodes listed is never finished
+const isSeries = ({ episodes }: Pick<Title, 'episodes'>) => episodes.length > 0;
 
 const rejections: ReadonlySet<string> = new Set(['disliked', 'not_interested']);
 
@@ -87,7 +87,7 @@ export function pickAnchor<
       // Each type has every other day, so its own rotation moves on every second day
       const turns = day % 2 ? [series, films] : [films, series];
       const [first, other] = turns.map((top) => top[Math.floor(day / 2) % top.length]);
-      // Possible only where the day before had one type: the parity is not taken from it
+      // Starts after a day with one type, whose anchor ignores the parity. The turns can then stay swapped
       anchor = first === anchor ? other : first;
     } else {
       const top = films.length ? films : series;

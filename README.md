@@ -97,7 +97,7 @@ There is no telemetry. The running instance talks to these services:
 | Service | What it receives | Why |
 |---|---|---|
 | Stremio API (`api.strem.io`) | Your auth key | To read the library. Nothing is written to the account |
-| TMDB (`api.themoviedb.org`) | Your TMDB key the ids of titles and people, the titles in your library included, and the names of the titles the curator proposes, with your language and region | Title details and candidates. TMDB can infer what is in the library |
+| TMDB (`api.themoviedb.org`) | Your TMDB key, the ids of titles and people, the titles in your library included, and the names of the titles the curator proposes, with your language and region | Title details and candidates. TMDB can infer what is in the library |
 | IMDb datasets (`datasets.imdbws.com`) | Nothing but the download request | Ratings |
 | Gemini API (`generativelanguage.googleapis.com`) | Your Gemini key and a text of public catalogue facts per title, such as its name, year, genres, overview and cast. Nothing about viewers or history | Embeddings |
 | Metahub (`images.metahub.space`) | Title ids, from the Stremio client or your browser | Posters |

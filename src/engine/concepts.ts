@@ -31,7 +31,8 @@ export const concepts = [
   concept('history', 'History and period drama', [36], ['historical drama', 'period drama', 'costume drama', 'historical fiction', 'jidaigeki']),
   concept('horror', 'Horror', [27], [
     'horror', 'supernatural horror', 'psychological horror', 'body horror', 'folk horror', 'gothic horror',
-    'survival horror', 'horror anthology', 'slasher', 'zombie', 'zombie apocalypse', 'haunted house', 'demonic possession',
+    'survival horror', 'cosmic horror', 'religious horror', 'teen horror', 'sci-fi horror', 'horror anthology', 'slasher',
+    'zombie', 'zombie apocalypse', 'haunted house', 'demonic possession', 'vampire hunter (slayer)', 'terror',
   ]),
   concept('mystery', 'Mystery', [9648]),
   concept('romance', 'Romance', [10749], [

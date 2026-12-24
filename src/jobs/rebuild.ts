@@ -20,15 +20,12 @@ import { viewerTaste } from '../engine/score.js';
 /** The current run's picks and those still in the window, dated by the day in the time zone. None without a curator. */
 async function readPicks(enabled: boolean, timezone: string, today: Date) {
   if (!enabled) return { picks: [], recentPicks: [] };
-  // A valid pick always has its title
-  const pick = ({ titleId, viewerId, reason }: Awaited<ReturnType<typeof latestPicks>>[number]) => ({
+  const dated = ({ titleId, viewerId, reason, pickedAt }: Awaited<ReturnType<typeof latestPicks>>[number]) => ({
+    // A valid pick always has its title
     titleId: titleId!,
     viewerId,
     reason,
-  });
-  const dated = (one: Awaited<ReturnType<typeof latestPicks>>[number]) => ({
-    ...pick(one),
-    pickedAt: localDate(timezone, one.pickedAt),
+    pickedAt: localDate(timezone, pickedAt),
   });
   const since = new Date(today.getTime() - params.curator_window_weeks * 7 * 86_400_000);
   return {

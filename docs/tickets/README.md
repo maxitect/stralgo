@@ -61,6 +61,7 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T049](./T049-because-alternates-types.md) | Because You Watched alternates between films and series | T030 | | |
 | [T045](./T045-people-affinity.md) | People: learned and named favourites in the score | T016, T020, T027 | ✔ | |
 | [T031](./T031-rebuild-on-engine-and-tuning.md) | `rebuild` on the real engine, reasons, and tuning to the exit criterion | T023, T028, T029, T030, T045 | | ✔ |
+| [T054](./T054-slower-decay.md) | A title shown once no longer leaves the front of its row | T029, T031 | | |
 
 ## M4: AI curator
 

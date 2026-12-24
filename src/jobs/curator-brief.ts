@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { dayIn, localDate } from '../day.js';
 import { picksSince, turnedDownAnswers } from '../db/curator.js';
+import { readDismissals } from '../db/dismissals.js';
 import { dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { getDb } from '../db/index.js';
 import { latestSucceededRun } from '../db/latest-run.js';
@@ -13,8 +14,8 @@ import { params } from '../engine/params.js';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
 
 type Title = Pick<typeof titles.$inferSelect, 'imdbId' | 'name' | 'type' | 'releaseDate'>;
-/** A title and the date it was picked or dismissed. */
-type Dated = { titleId: Title['imdbId']; date: Date };
+/** A title and the date it was picked or dismissed, the latter for the viewers together alone or not. */
+type Dated = { titleId: Title['imdbId']; date: Date; forUs?: boolean };
 
 export type BriefInput = {
   config: Pick<ReturnType<typeof loadConfig>, 'region' | 'language' | 'timezone'>;
@@ -121,13 +122,14 @@ export function composeBrief(input: BriefInput, today: Date) {
   const inWindow = ({ date }: Dated) => within(local(date), today, params.curator_brief_weeks * 7);
   // An evening on the Rate page can turn down hundreds of titles. Picks are few, and all of them stay
   const dismissals = input.dismissals
-    .filter(inWindow)
+    // One viewer shares no row, so "not for us" says nothing
+    .filter((dismissal) => inWindow(dismissal) && (shared || !dismissal.forUs))
     .sort((a, b) => b.date.getTime() - a.date.getTime() || a.titleId.localeCompare(b.titleId));
   const listed = dismissals.slice(0, params.curator_brief_dismissed);
   const unlisted = dismissals.length - listed.length;
   const recent = [
     ...input.picks.filter(inWindow).map((pick) => ({ ...pick, verb: 'picked' })),
-    ...listed.map((dismissal) => ({ ...dismissal, verb: 'dismissed' })),
+    ...listed.map((dismissal) => ({ ...dismissal, verb: dismissal.forUs ? 'dismissed for us' : 'dismissed' })),
   ]
     .map((one) => ({ ...one, date: local(one.date) }))
     .sort((a, b) => b.date.getTime() - a.date.getTime() || a.titleId.localeCompare(b.titleId) || a.verb.localeCompare(b.verb))
@@ -190,11 +192,15 @@ async function loadBriefInput(date: string | undefined): Promise<BriefInput> {
   const picks = (await picksSince(since)).flatMap(({ titleId, pickedAt }): Dated[] =>
     titleId ? [{ titleId, date: pickedAt }] : [],
   );
-  // One line for a title, at the latest answer
-  const dismissals: Dated[] = [
-    ...new Map((await turnedDownAnswers()).map(({ titleId, answeredAt }) => [titleId, { titleId, date: answeredAt }]))
-      .values(),
-  ];
+  // One line for a title, at the latest date. A viewer's answer says more than "not for us"
+  const turnedDown = new Map<string, Dated>(
+    (await readDismissals()).map(({ titleId, dismissedAt }) => [titleId, { titleId, date: dismissedAt, forUs: true }]),
+  );
+  for (const { titleId, answeredAt } of await turnedDownAnswers()) {
+    const held = turnedDown.get(titleId);
+    turnedDown.set(titleId, { titleId, date: held && held.date > answeredAt ? held.date : answeredAt });
+  }
+  const dismissals = [...turnedDown.values()];
 
   const titleIds = [...new Set([...profiles.titles, ...run, ...picks, ...dismissals].map(({ titleId }) => titleId))];
   return {

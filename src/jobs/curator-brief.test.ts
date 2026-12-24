@@ -168,6 +168,14 @@ describe('buildBrief', () => {
     expect(exemplars.join('\n')).not.toContain(id(21));
   });
 
+  it('says a "not for us" is for us alone, and leaves it out with one viewer', () => {
+    const forUs = [{ titleId: id(8), date: daysAgo(3), forUs: true }];
+    expect(linesOf(buildBrief(input({ dismissals: forUs }), today), 'Picked or dismissed').join('\n')).toContain(
+      `${id(8)}): dismissed for us `,
+    );
+    expect(linesOf(buildBrief({ ...single(), dismissals: forUs }, today), 'Picked or dismissed').join('\n')).not.toContain(id(8));
+  });
+
   it('keeps picks and dismissals of 11 and 12 weeks and leaves out 13', () => {
     const weeks = (n: number, count: number) => [{ titleId: id(n), date: daysAgo(count * 7) }];
     const brief = buildBrief(

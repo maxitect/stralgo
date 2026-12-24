@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, sql, TransactionRollbackError } from 'd
 import type { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { picksSince, turnedDownAnswers } from '../db/curator.js';
+import { readDismissals } from '../db/dismissals.js';
 import { addDossierVersion, lockDossier } from '../db/dossiers.js';
 import { getDb } from '../db/index.js';
 import {
@@ -70,7 +71,7 @@ function parseOutput(input: string, schema: ReturnType<typeof curatorOutputSchem
 
 /**
  * The given titles the household already knows: in the library beyond a watchlist entry, marked as seen, or answered
- * as liked. And who turned each one down on the Rate page.
+ * as liked. And who turned each one down: a viewer by their answer, or with no viewer, "not for us".
  */
 async function known(ids: string[], now: Date) {
   const db = getDb();
@@ -97,7 +98,7 @@ async function known(ids: string[], now: Date) {
     );
   return {
     engaged: new Set([...inLibrary, ...[...seenElsewhere, ...liked].map((row) => row.titleId)]),
-    turnedDown: await turnedDownAnswers(ids),
+    turnedDown: [...(await turnedDownAnswers(ids)), ...(await readDismissals(ids))],
   };
 }
 
@@ -137,7 +138,7 @@ async function resolvePicks(
 }
 
 /** SPEC §7.2 step 4. A title given twice counts once, at its first place. */
-async function validate(output: Output, found: (Resolved | undefined)[], dismissed: ReadonlySet<string>, now: Date) {
+async function validate(output: Output, found: (Resolved | undefined)[], now: Date) {
   const ids = found.flatMap((title) => (title ? [title.imdbId] : []));
   const { engaged, turnedDown } = await known(ids, now);
   const since = new Date(now.getTime() - params.curator_brief_weeks * 7 * DAY_MS);
@@ -155,9 +156,8 @@ async function validate(output: Output, found: (Resolved | undefined)[], dismiss
       ? 'duplicate'
       : engaged.has(imdbId)
         ? 'engaged'
-        : // A viewer's own answer counts for their picks, and for the shared ones (SPEC §7.2)
-          dismissed.has(imdbId) ||
-            turnedDown.some((mark) => mark.titleId === imdbId && (viewerId === null || mark.viewerId === viewerId))
+        : // A viewer's own answer counts for their picks and the shared ones, "not for us" for the shared ones (SPEC §7.2)
+          turnedDown.some((mark) => mark.titleId === imdbId && (viewerId === null || mark.viewerId === viewerId))
           ? 'dismissed'
           : repeated.has(imdbId)
             ? 'repeated'
@@ -343,7 +343,7 @@ async function store(
  * SPEC §7.2 steps 3 to 5: parses the curator's output, checks every pick and stores the survivors. A failed run is
  * recorded with its picks and their outcomes, changes nothing else, and throws.
  */
-async function ingest(input: string, clients: Clients, now: Date, dismissed: ReadonlySet<string>) {
+async function ingest(input: string, clients: Clients, now: Date) {
   const begun = performance.now();
   // Postgres holds no NUL in a text
   const raw = input.slice(0, MAX_INPUT_CHARS).replaceAll('\0', '');
@@ -371,7 +371,7 @@ async function ingest(input: string, clients: Clients, now: Date, dismissed: Rea
     };
     const request = { apiKey, language, region };
     const failed: number[] = [];
-    checked = await validate(output, await resolvePicks(output.picks, api, request, failed), dismissed, now);
+    checked = await validate(output, await resolvePicks(output.picks, api, request, failed), now);
     requireEnoughPicks(checked, failed);
     const details = await fetchMissing(checked, api, request, releaseRegions, failed);
     requireEnoughPicks(checked, failed);
@@ -399,14 +399,12 @@ export async function curatorIngest(
   input: string,
   clients: Clients = { tmdb, embed: embedDocuments },
   now = new Date(),
-  // The titles the household dismissed, which T037 supplies
-  dismissed: ReadonlySet<string> = new Set(),
 ) {
   // The lock lasts as long as this transaction, which writes nothing itself
   return getDb().transaction(async (tx) => {
     const { rows } = await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext('stralgo.curator-ingest')) as locked`);
     if (!rows[0]?.locked) throw new Error('Another curator-ingest is running');
-    return ingest(input, clients, now, dismissed);
+    return ingest(input, clients, now);
   });
 }
 

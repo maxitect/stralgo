@@ -19,7 +19,8 @@ _A screenshot of the rows will go here._
 | Backtest against three baselines | Built |
 | The engine that replaces the placeholder: taste match, scores, eligibility, diversity, freshness | Partly built, not yet driving the rows |
 | The weekly AI curator: the dossiers and the brief it reads | Built |
-| The curator's research run, its picks and _This Week's Picks_ | Not built |
+| The curator's weekly research run and the ingest of its picks | Built, optional |
+| _This Week's Picks_, the row that shows them | Not built |
 | A row per viewer and _Because You Watched_ | Not built |
 | Automatic audience for new titles, dismissing a title, stats, monitor pings | Not built |
 
@@ -98,7 +99,7 @@ There is no telemetry. The running instance talks to these services:
 | Gemini API (`generativelanguage.googleapis.com`) | Your Gemini key and a text of public catalogue facts per title, such as its name, year, genres, overview and cast. Nothing about viewers or history | Embeddings |
 | Metahub (`images.metahub.space`) | Title ids, from the Stremio client or your browser | Posters |
 
-The weekly curator, once built, will also send a brief with each viewer's taste and recent watches to the Claude API ([SPEC §7.2](docs/SPEC.md#72-run)). It is optional: `config.example.json` has it on, and `"curator": { "enabled": false }` in your `config.json` turns it off.
+The weekly curator also sends a brief with each viewer's taste and recent watches to the Claude API, billed to your key ([SPEC §7.2](docs/SPEC.md#72-run)). It is optional and does not run without `ANTHROPIC_API_KEY`: `config.example.json` has it on, and `"curator": { "enabled": false }` in your `config.json` turns it off.
 
 Your history stays in your database and its backups. The addon token in the address is the only thing that protects the rows and the admin pages; `/health` is open and names no title or viewer.
 

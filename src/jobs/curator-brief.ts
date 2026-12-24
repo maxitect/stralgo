@@ -211,12 +211,18 @@ async function loadBriefInput(date: string | undefined): Promise<BriefInput> {
   };
 }
 
-/** Prints the brief, and nothing else, on standard output. The counts are logged to standard error (SPEC §10.5). */
-export async function curatorBrief(date?: string) {
+/** The brief from the database, its counts logged to standard error. The caller decides where the text goes. */
+export async function loadBrief(date?: string) {
   const input = await loadBriefInput(date);
   const { markdown, counts } = composeBrief(input, new Date(date ?? dayIn(input.config.timezone, new Date())));
-  process.stdout.write(markdown);
   const listed = Object.entries(counts).map(([name, count]) => `${count} ${name}`);
   console.error(`curator-brief: ${listed.join(', ')}; ${markdown.length} characters, limit ${params.curator_brief_max_chars}`);
-  return { rowsRead: Object.values(counts).reduce((total, count) => total + count, 0) };
+  return { markdown, rowsRead: Object.values(counts).reduce((total, count) => total + count, 0) };
+}
+
+/** Prints the brief, and nothing else, on standard output (SPEC §10.5). */
+export async function curatorBrief(date?: string) {
+  const { markdown, rowsRead } = await loadBrief(date);
+  process.stdout.write(markdown);
+  return { rowsRead };
 }

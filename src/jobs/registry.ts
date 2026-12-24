@@ -1,6 +1,7 @@
 import { withJobRun } from '../db/job-run.js';
 import { migrateDb } from '../db/migrate.js';
 import { backup } from './backup.js';
+import { assertCuratorApi, briefStep, curator, ingestStep } from './curator.js';
 import { curatorBrief, parseBriefArgs } from './curator-brief.js';
 import { curatorIngestFromStdin } from './curator-ingest.js';
 import { dossierDraft } from './dossier-draft.js';
@@ -35,6 +36,11 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   'curator-brief': async (args) => {
     const date = parseBriefArgs(args);
     await withJobRun('curator-brief', () => curatorBrief(date));
+  },
+  // Refused before `job_runs`: a run that never started must not count as the week's
+  curator: async () => {
+    assertCuratorApi();
+    await withJobRun('curator', () => curator({ brief: briefStep, ingest: ingestStep, rebuild: () => jobs.rebuild!([]) }));
   },
   enrich: async (args) => {
     const recheck = parseEnrichArgs(args);

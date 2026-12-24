@@ -26,7 +26,7 @@ describe('configSchema', () => {
         picks: "This Week's Picks",
         because: 'Because You Watched',
       },
-      curator: { enabled: false },
+      curator: { enabled: false, runtime: 'api' },
       schedule: {},
     });
   });

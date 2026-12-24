@@ -114,4 +114,9 @@ export const params = {
   curator_brief_dismissed: 60,
   // SPEC §7.2: a curator run with fewer valid picks fails
   curator_min_picks: 8,
+  // SPEC §7.2 step 2, the limits of one curator run
+  curator_max_searches: 15,
+  curator_max_tokens: 32_000,
+  curator_max_continuations: 5,
+  curator_timeout_minutes: 20,
 } as const;

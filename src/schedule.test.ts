@@ -10,7 +10,8 @@ const db = useTestDb();
 
 // 10:00 in London: both of today's times have passed, at 05:30 and 06:15 UTC
 const NOW = new Date('2026-12-23T10:00:00Z');
-const london = { timezone: 'Europe/London', schedule: {} };
+const curatorOff = { enabled: false, runtime: 'api' } as const;
+const london = { timezone: 'Europe/London', schedule: {}, curator: curatorOff };
 
 const ran: string[] = [];
 const fakeJobs = (failing?: string) =>
@@ -30,7 +31,7 @@ const fakeJobs = (failing?: string) =>
 const DAILY = ['sync', 'enrich', 'expand tmdb_related', 'embed'];
 const WEEKLY = 'expand tmdb_discover tmdb_trending people';
 const SUNDAY = [WEEKLY, 'embed'];
-const [DAILY_CHAIN, RATINGS_CHAIN, REBUILD_CHAIN, WEEKLY_CHAIN, BACKUP_CHAIN] = schedule;
+const [DAILY_CHAIN, RATINGS_CHAIN, REBUILD_CHAIN, WEEKLY_CHAIN, CURATOR_CHAIN, BACKUP_CHAIN] = schedule;
 const at = (time: string) => ({ at: time });
 
 const record = (jobName: string, startedAt: string, outcome: 'running' | 'succeeded' | 'failed' = 'succeeded') =>
@@ -55,25 +56,26 @@ beforeEach(() => {
 });
 
 describe('the table', () => {
-  it('holds the 05:30 chain, ratings at 05:45, rebuild at 06:15, and on Sundays expand at 06:00 and backup at 07:00', () => {
+  it('holds the 05:30 chain, ratings at 05:45, rebuild at 06:15, and on Sundays expand at 06:00 curator at 06:30 and backup at 07:00', () => {
     expect(schedule).toEqual([
       { at: '05:30', jobs: DAILY },
       { at: '05:45', jobs: ['ratings'] },
       { at: '06:15', jobs: ['rebuild'] },
       { at: '06:00', weekday: 'SUN', jobs: SUNDAY },
+      { at: '06:30', weekday: 'SUN', once: true, jobs: ['curator'] },
       { at: '07:00', weekday: 'SUN', jobs: ['backup'] },
     ]);
     for (const entry of schedule.flatMap((chain) => chain.jobs)) expect(registry).toHaveProperty(entry.split(' ')[0]!);
   });
 
   it('takes a chain time from the configuration', () => {
-    expect(scheduleWith({ rebuild: '07:00' }).map((chain) => chain.at)).toEqual(['05:30', '05:45', '07:00', '06:00', '07:00']);
-    expect(scheduleWith({ expand: '03:00' }).map((chain) => chain.at)).toEqual(['05:30', '05:45', '06:15', '03:00', '07:00']);
-    expect(scheduleWith({ backup: '08:00' }).map((chain) => chain.at)).toEqual(['05:30', '05:45', '06:15', '06:00', '08:00']);
+    expect(scheduleWith({ rebuild: '07:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '07:00', '06:00', '07:00']);
+    expect(scheduleWith({ expand: '03:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '06:15', '03:00', '07:00']);
+    expect(scheduleWith({ backup: '08:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '06:15', '06:00', '08:00']);
   });
 
   it('rejects a time for a job that starts no chain', () => {
-    expect(() => scheduleWith({ enrich: '07:00' })).toThrow('schedule.enrich starts no chain');
+    expect(() => scheduleWith({ enrich: '07:00' }, curatorOff)).toThrow('schedule.enrich starts no chain');
   });
 
   it('rejects a time that is not HH:MM', () => {
@@ -147,6 +149,61 @@ describe('a chain', () => {
     const run = chainQueue(fakeJobs());
     await Promise.all([run(daily!), run(rebuild!), run(daily!), run(rebuild!)]);
     expect(ran).toEqual([...DAILY, 'rebuild']);
+  });
+});
+
+describe('the curator', () => {
+  const config = (curator: object, timezone = 'Europe/London') =>
+    configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB', timezone, curator });
+  const curatorChain = (curator: object, times = {}) =>
+    scheduleWith(times, config(curator).curator).filter((chain) => chain.jobs.includes('curator'));
+
+  it.each([
+    ['Europe/London', '2026-12-27T06:30:00.000Z'],
+    ['America/New_York', '2026-12-27T11:30:00.000Z'],
+  ])('runs on Sunday at 06:30 in %s', (timezone, first) => {
+    const [chain] = curatorChain({ enabled: true });
+    expect(nextRun(chain!, timezone, NOW).toISOString()).toBe(first);
+  });
+
+  it.each([
+    ['the runtime left out', { enabled: true }, 1],
+    ['the runtime api', { enabled: true, runtime: 'api' }, 1],
+    ['the runtime host', { enabled: true, runtime: 'host' }, 0],
+    ['the curator off', { enabled: false, runtime: 'api' }, 0],
+    ['no curator field', {}, 0],
+  ])('is scheduled as configured with %s', (_case, curator, entries) => {
+    expect(curatorChain(curator)).toHaveLength(entries);
+  });
+
+  it('takes its time from the configuration, also when it is not scheduled', () => {
+    expect(curatorChain({ enabled: true }, { curator: '08:15' })[0]).toMatchObject({ at: '08:15', weekday: 'SUN' });
+    expect(curatorChain({ enabled: false }, { curator: '08:15' })).toEqual([]);
+  });
+
+  const enabled = { ...london, curator: { enabled: true, runtime: 'api' } as const };
+  const startEnabled = async (now = NOW) => {
+    const scheduler = await startScheduler(enabled, fakeJobs('curator'), now);
+    await scheduler.caughtUp;
+    scheduler.stop();
+    return ran.filter((job) => job === 'curator').length;
+  };
+
+  it('waits for its next Sunday when it has never run, while the other missed chains run', async () => {
+    expect(await startEnabled()).toBe(0);
+    expect(ran).toContain('rebuild');
+  });
+
+  it('runs at start-up when it has run before and its Sunday was missed', async () => {
+    await record('curator', '2026-12-13T06:30:01Z');
+    expect(await startEnabled()).toBe(1);
+  });
+
+  // 2026-12-20 is the Sunday before NOW. A run that may have been paid for is not repeated
+  it.each(['succeeded', 'failed', 'running'] as const)('is not run again after a %s run of that week', async (outcome) => {
+    await record(CURATOR_CHAIN!.jobs[0]!, '2026-12-20T06:30:01Z', outcome);
+    expect(await startEnabled()).toBe(0);
+    expect(await startEnabled(new Date('2026-12-26T23:00:00Z'))).toBe(0);
   });
 });
 

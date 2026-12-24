@@ -13,21 +13,30 @@ import {
   undoSeenElsewhere,
 } from '../db/dismissals.js';
 import { activeViewers, isLibraryTitle, readLabels, writeLabel } from '../db/labels.js';
-import { addFavourite, isKnownPerson, removeFavourite } from '../db/people.js';
+import { isKnownPerson } from '../db/people.js';
 import { countOpinions, deleteOpinion, isKnownTitle, writeOpinion } from '../db/opinions.js';
 import { libraryCounts } from '../db/library-counts.js';
+import {
+  countTastes,
+  deleteConceptTaste,
+  deletePersonTaste,
+  writeConceptTaste,
+  writePersonTaste,
+} from '../db/tastes.js';
 import { dossierRoutes } from './dossier.js';
 import { dismissEntries } from './dismiss-entries.js';
 import { DismissPage, dismissSchema, searchSchema as dismissSearchSchema } from './dismiss.js';
 import { labelEntries } from './label-entries.js';
 import { LabelPage, labelSchema } from './label.js';
 import { peopleEntries } from './people-entries.js';
-import { PeoplePage, personSchema, searchSchema } from './people.js';
+import { PeoplePage } from './people.js';
 import { Layout } from './layout.js';
 import { lists, rateAnswers, rateQuestions } from './rate-questions.js';
 import { answerSchema, RatePage } from './rate.js';
 import { RowsPage } from './rows.js';
 import { StatsPage } from './stats-page.js';
+import { lists as tasteLists, tasteAnswers, tasteQuestions, tasteSearch } from './tastes-questions.js';
+import { searchSchema as tasteSearchSchema, tasteSchema, TastesPage } from './tastes.js';
 import { conversionStats } from './stats.js';
 
 /** The admin pages (SPEC §8.3). Mount below the token guard. */
@@ -40,6 +49,17 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
   // When each answer was last taken back: a request that was still on its way must not bring it back. Kept only
   // until a restart, which outlasts any request
   const undone = new Map<string, number>();
+  // One answer of the Rate or Tastes page, or with no `write` its undoing, tapped at `at` on the phone
+  const save = async (key: string, at: number, write: ((at: Date) => Promise<unknown>) | null, remove: (at: Date) => Promise<unknown>) => {
+    // A phone's clock running ahead must not outrank later answers
+    const tapped = new Date(Math.min(at, Date.now()));
+    if (!write) {
+      undone.set(key, Math.max(tapped.getTime(), undone.get(key) ?? 0));
+      await remove(tapped);
+    } else if (tapped.getTime() > (undone.get(key) ?? 0)) {
+      await write(tapped);
+    }
+  };
   const admin = new Hono()
     .use(
       '/admin/*',
@@ -63,6 +83,12 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
           {viewers.map((viewer) => (
             <dd>
               <a href={`rate/${viewer.slug}`}>{viewer.name}'s page</a>
+            </dd>
+          ))}
+          <dt>Say what you like</dt>
+          {viewers.map((viewer) => (
+            <dd>
+              <a href={`tastes/${viewer.slug}`}>{viewer.name}'s tastes</a>
             </dd>
           ))}
           <dt>Library titles</dt>
@@ -108,31 +134,64 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
       if (!viewer || !parsed.success || !(await isKnownTitle(parsed.data.title))) return c.body(null, 400);
       const { title: titleId, opinion, at } = parsed.data;
       const key = { titleId, viewerId: viewer.id };
-      // A phone's clock running ahead must not outrank later answers
-      const updatedAt = new Date(Math.min(at, Date.now()));
-      const undoKey = `${viewer.id}:${titleId}`;
-      if (!opinion) {
-        undone.set(undoKey, Math.max(updatedAt.getTime(), undone.get(undoKey) ?? 0));
-        await deleteOpinion(key, updatedAt);
-      } else if (updatedAt.getTime() > (undone.get(undoKey) ?? 0)) {
-        await writeOpinion({ ...key, opinion, updatedAt });
-      }
+      await save(
+        `${viewer.id}:${titleId}`,
+        at,
+        opinion && ((updatedAt) => writeOpinion({ ...key, opinion, updatedAt })),
+        (updatedAt) => deleteOpinion(key, updatedAt),
+      );
       return c.json({ answered: await countOpinions(viewer.id) });
     })
-    .get('/admin/people', async (c) => {
-      const query = searchSchema.safeParse(c.req.query('q'));
-      if (!query.success) return c.body(null, 400);
-      return c.render(<PeoplePage {...await peopleEntries(query.data, new Date())} />);
+    .get('/admin/tastes/:viewer', async (c) => {
+      const viewer = await viewerBySlug(c.req.param('viewer'));
+      if (!viewer) return c.body(null, 404);
+      const first = await tasteQuestions(viewer.id, 'people', [], new Date());
+      return c.html(<TastesPage name={viewer.name} initial={{ slug: viewer.slug, now: Date.now(), ...first }} />);
     })
-    .post('/admin/people', async (c) => {
-      const parsed = personSchema.safeParse(await c.req.parseBody());
-      const viewer = parsed.success ? await viewerBySlug(parsed.data.viewer) : undefined;
-      if (!parsed.success || !viewer || !(await isKnownPerson(parsed.data.person))) return c.body(null, 400);
-      const { person, action, q } = parsed.data;
-      await (action === 'add' ? addFavourite : removeFavourite)({ viewerId: viewer.id, personId: person });
-      // Back to the same search, by a relative address: the token is never written out
-      return c.redirect(q ? `people?${new URLSearchParams({ q })}#p${person}` : 'people', 303);
+    .get('/admin/tastes/:viewer/questions', async (c) => {
+      const viewer = await viewerBySlug(c.req.param('viewer'));
+      if (!viewer) return c.body(null, 404);
+      const list = tasteLists.find((one) => one === c.req.query('list'));
+      if (!list) return c.body(null, 400);
+      const held = (c.req.query('held') ?? '').split(',').filter(Boolean);
+      return c.json(await tasteQuestions(viewer.id, list, held, new Date()));
     })
+    .get('/admin/tastes/:viewer/answers', async (c) => {
+      const viewer = await viewerBySlug(c.req.param('viewer'));
+      return viewer ? c.json(await tasteAnswers(viewer.id)) : c.body(null, 404);
+    })
+    .get('/admin/tastes/:viewer/search', async (c) => {
+      const viewer = await viewerBySlug(c.req.param('viewer'));
+      if (!viewer) return c.body(null, 404);
+      const query = tasteSearchSchema.safeParse(c.req.query('q'));
+      return query.success ? c.json(await tasteSearch(viewer.id, query.data.trim())) : c.body(null, 400);
+    })
+    .post('/admin/tastes/:viewer', async (c) => {
+      const viewer = await viewerBySlug(c.req.param('viewer'));
+      const parsed = tasteSchema.safeParse(await c.req.json().catch(() => null));
+      if (!viewer || !parsed.success) return c.body(null, 400);
+      const { subject, answer, at } = parsed.data;
+      if ('personId' in subject) {
+        if (!(await isKnownPerson(subject.personId))) return c.body(null, 400);
+        const key = { viewerId: viewer.id, ...subject };
+        await save(
+          `${viewer.id}:p${subject.personId}`,
+          at,
+          answer && ((answeredAt) => writePersonTaste({ ...key, answer, answeredAt })),
+          (answeredAt) => deletePersonTaste(key, answeredAt),
+        );
+      } else {
+        const key = { viewerId: viewer.id, ...subject };
+        await save(
+          `${viewer.id}:c:${subject.concept}`,
+          at,
+          answer && ((answeredAt) => writeConceptTaste({ ...key, answer, answeredAt })),
+          (answeredAt) => deleteConceptTaste(key, answeredAt),
+        );
+      }
+      return c.json({ answered: await countTastes(viewer.id) });
+    })
+    .get('/admin/people', async (c) => c.render(<PeoplePage {...await peopleEntries(new Date())} />))
     .get('/admin/dismiss', async (c) =>
       c.render(<DismissPage {...await dismissEntries(config, dismissSearchSchema.parse(c.req.query('q') ?? ''))} date={runDate} />),
     )

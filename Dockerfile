@@ -31,8 +31,8 @@ COPY --from=build /app/dist ./dist
 COPY src/db/migrations ./dist/db/migrations
 # The curator job reads its prompt
 COPY curator/prompt.md ./curator/
-# Nor the Rate page's script
-COPY src/admin/rate.client.js ./dist/admin/
+# Nor the scripts of the Rate and Tastes pages
+COPY src/admin/*.client.js ./dist/admin/
 USER node
 EXPOSE 8080
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

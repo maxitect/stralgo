@@ -41,7 +41,7 @@ export const params = {
   quality_floor: 6,
   min_votes: 1000,
   // SPEC §6.2, taste match
-  like_neighbours: 5,
+  like_neighbours: 10,
   dislike_neighbours: 3,
   dislike_threshold_percentile: 0.9,
   anti_weight: 0.5,

@@ -390,7 +390,7 @@ Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_int
 | 0.20 | 4, 377 | 2, 1593 |
 | 0.30 | 4, 398 | 1, 1614 |
 
-They helped neither viewer at any weight and worsened both medians, so `learned_affinity_scale = 0`. Named favourites need the weight. Of 60 sampled people named one at a time, at `w_people = 0.2` on the joined engine, those with a title in the viewer's own film and series rows went from 4 to 42 for `viewer-1` and from 1 to 35 for `viewer-2`, and the reason named the person for 111 of 120 and 93 of 107 of those titles. One viewer's favourite barely moves _For Us_ (5 to 5, 1 to 3), which follows the lowest viewer; when both viewers name the person it goes from 5 to 39 and from 1 to 31.
+They helped neither viewer at any weight and worsened both medians, so `learned_affinity_scale = 0`. Named favourites need the weight. Of 60 sampled people named one at a time, at `w_people = 0.2` on the joined engine, those with a title in the viewer's own film and series rows went from 4 to 41 for `viewer-1` and from 2 to 35 for `viewer-2`, and the reason named the person for 113 of 120 and 91 of 105 of those titles. One viewer's favourite barely moves _For Us_ (5 to 4, 1 to 4), which follows the lowest viewer; when both viewers name the person it goes from 5 to 38 and from 1 to 29.
 
 The score breakdown holds what each term adds, so its entries sum to the score and `decay` is zero or below.
 

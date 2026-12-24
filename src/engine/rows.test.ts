@@ -42,6 +42,7 @@ const input = (over: Partial<RowsInput>): RowsInput => ({
   opinions: [],
   curatorPicks: new Set(),
   poolMeans: { movie: 6.3, series: 7 },
+  impressions: [],
   ...over,
 });
 
@@ -91,8 +92,9 @@ function expectWellFormed(rows: Row[]) {
   expect(new Set(placed).size).toBe(placed.length);
   for (const { items } of rows) {
     expect(items.length).toBeLessThanOrEqual(params.row_size);
-    const totals = items.map((item) => item.total);
-    expect(totals).toEqual(totals.toSorted((a, b) => b - a));
+    // In score order but for the titles explored into the top
+    const ahead = items.filter((item, index) => items.slice(index + 1).some((later) => later.total > item.total));
+    expect(ahead.length).toBeLessThanOrEqual(params.explore_slots);
   }
 }
 
@@ -111,7 +113,8 @@ function expectEligible(given: RowsInput, rows: Row[]) {
   for (const { rowId, items } of rows) {
     const viewerIds = serves(given, rowId);
     for (const { titleId } of items) {
-      expect(eligible(candidates.get(titleId)!, { ...given, viewerIds }, today)).toEqual({ eligible: true });
+      const context = { ...given, cooling: new Set<string>(), viewerIds };
+      expect(eligible(candidates.get(titleId)!, context, today)).toEqual({ eligible: true });
       const dismissed = given.dismissals.filter((mark) => mark.titleId === titleId).map((mark) => mark.viewerId);
       for (const viewerId of viewerIds) expect(dismissed).not.toContain(viewerId);
     }

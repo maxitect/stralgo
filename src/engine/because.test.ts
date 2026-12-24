@@ -320,6 +320,7 @@ describe('the Because You Watched row', () => {
     opinions: [],
     curatorPicks: new Set(),
     poolMeans: { movie: 6.3 },
+    impressions: [],
     ...over,
   });
   const row = (given: RowsInput) => assembleRows(given, today).at(-1)!;
@@ -347,11 +348,12 @@ describe('the Because You Watched row', () => {
     ]);
     expect(rowId).toBe('because');
     expect(found).toHaveLength(params.row_size);
-    expect(found[0]).toBe(id(197));
+    // An earlier row can explore a close title, so the first is the closest that none holds
+    expect(found[0]).toBe(films.map((n) => id(200 - n)).find((titleId) => titleId !== id(0) && !earlier.has(titleId)));
     for (const n of liked) expect(earlier).toContain(id(n));
     expect(found).not.toContain(id(900));
     expect(found.filter((titleId) => earlier.has(titleId))).toEqual([]);
-    const context = { ...given, viewerIds: viewers.map((one) => one.id) };
+    const context = { ...given, cooling: new Set<string>(), viewerIds: viewers.map((one) => one.id) };
     for (const titleId of found) {
       expect(eligible(candidates.find((one) => one.imdbId === titleId)!, context, today).eligible).toBe(true);
     }

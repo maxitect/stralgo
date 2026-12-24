@@ -22,6 +22,7 @@ const context = (over: Partial<Context> = {}): Context => ({
   seenElsewhere: [],
   opinions: [],
   curatorPicks: new Set(),
+  cooling: new Set(),
   poolMeans: { movie: 6.3, series: 7 },
   ...over,
 });
@@ -40,6 +41,7 @@ const cases: [RuleName, Candidate, Partial<Context>][] = [
   ['not_watchable', film({ releaseDate: daysAgo(30) }), {}],
   ['quality_floor', film({ rating: { averageRating: 4, voteCount: 50_000 } }), {}],
   ['min_votes', film({ rating: { averageRating: 8, voteCount: params.min_votes - 1 } }), {}],
+  ['cooldown', film(), { cooling: new Set(['tt0000001']) }],
 ];
 
 describe('eligible', () => {

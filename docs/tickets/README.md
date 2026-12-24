@@ -89,3 +89,6 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T051](./T051-open-source-last-steps.md) | Open-source readiness, last steps | T041, T042 | | ✔ |
 | [T053](./T053-update-reruns-itself.md) | `update.sh` runs its own new version, and the guides list what is built | T031, T052 | | |
 | [T056](./T056-readme-screenshot-and-logo.md) | README: a screenshot of the rows and TMDB's logo | T042 | | |
+| [T057](./T057-tastes-page.md) | Tastes page: people, genres and concepts, with a Never that removes titles | T037, T045, T046, T055 | ✔ | |
+| [T058](./T058-tastes-in-the-score.md) | Tastes in the score: love and less | T057 | | |
+| [T059](./T059-universes-and-studios.md) | Tastes: universes, studios and channels | T057, T058 | ✔ | |

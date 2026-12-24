@@ -719,7 +719,7 @@ One compose project, the same for every household:
 - **Memory:** the engine is sized to run with `app` and `scheduler` at 768 MB each and `db` at 1 GB. The committed compose file sets these as limits; an override can change them.
 - **Backups:** the weekly `backup` job writes a gzipped `pg_dump` (the client in the image has the server's major version) to the mounted `deploy/backups/` directory, mode 600, without the vectors (section 10.4), checks that the dump is complete and only then keeps the 8 newest. A one-shot `backup-init` service hands the directory to the image's unprivileged user. `BACKUP_DIR` names the directory inside the container, `/backups` by default. The database is the only state.
 - **Monitoring:** `/health` for an HTTP monitor. Each scheduled job can ping a push-style monitor URL on success (Uptime Kuma, Healthchecks and similar).
-- **Updates:** `deploy/update.sh` pulls, builds, migrates, restarts and checks `/health`.
+- **Updates:** `deploy/update.sh` pulls, continues with the script it has just pulled, builds, migrates, runs `rebuild`, restarts and checks `/health`.
 - **First start:** `app` applies pending migrations before it listens, and `scheduler` waits for it to be healthy, so `docker compose up -d` is the only step.
 - **Failure mode:** if the instance is unreachable, its rows are missing from Stremio and everything else in Stremio works.
 

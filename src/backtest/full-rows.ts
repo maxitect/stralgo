@@ -135,7 +135,15 @@ const KIND = {
  * For each variant and group of rows, how often each held out title stands in a first 20, with the places counted
  * and those a watchlist title or a title of a loved person takes.
  */
-export function rowCounts(data: FullData, variants: readonly Variant[], viewer: Viewer, phase: Phase, date: Date) {
+export function rowCounts(
+  data: FullData,
+  variants: readonly Variant[],
+  viewer: Viewer,
+  phase: Phase,
+  date: Date,
+  // The rows of a variant and quarter are the same whoever they are counted for
+  made = new Map<string, Row[][]>(),
+) {
   const held: { titleId: string; kind: (typeof KINDS)[number] }[] = [];
   const counts = variants.map(() =>
     Object.fromEntries(GROUPS.map((group) => [group, { at: new Map<number, number>(), places: 0, watchlist: 0, loved: 0 }])),
@@ -159,7 +167,9 @@ export function rowCounts(data: FullData, variants: readonly Variant[], viewer: 
         ).map((one) => one.personId),
       );
       const theirs = new Set(data.credits.filter((c) => lovedPeople.has(c.personId)).map((c) => c.titleId));
-      for (const rows of variantRows(data, visible, variant, date)) {
+      const key = `${v}:${fold}`;
+      if (!made.has(key)) made.set(key, variantRows(data, visible, variant, date));
+      for (const rows of made.get(key)!) {
         for (const { rowId, items } of rows) {
           const group: Group | undefined =
             rowId === 'because' ? 'because' : rowId.startsWith('for-us-') ? 'for us' : rowId.startsWith(`for-${viewer.slug}-`) ? 'own' : undefined;
@@ -181,8 +191,9 @@ export function rowCounts(data: FullData, variants: readonly Variant[], viewer: 
 
 /** The rows of each variant against the first: held out titles per 20 places, by the viewer's answer. */
 export function rowTable(data: FullData, title: string, variants: readonly Variant[], phase: Phase, date: Date): string {
+  const made = new Map<string, Row[][]>();
   const blocks = data.inputs.viewers.flatMap((viewer, i) => {
-    const { held, counts } = rowCounts(data, variants, viewer, phase, date);
+    const { held, counts } = rowCounts(data, variants, viewer, phase, date, made);
     return GROUPS.flatMap((group) => {
       const base = counts[0]![group];
       if (!base.places) return [];

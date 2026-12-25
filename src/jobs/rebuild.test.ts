@@ -194,6 +194,45 @@ describe('rebuild', () => {
     expect(placed).toHaveLength(2);
   });
 
+  it('scores what the viewers said `less` to lower, for a concept and a person', async () => {
+    await db.insert(genres).values({ id: 27, name: 'Horror' });
+    await db.insert(people).values({ id: 1, name: 'Robin' });
+    const [ofPerson, ofConcept] = [pool[128]!.imdbId, pool[129]!.imdbId];
+    await db.insert(titleGenres).values({ titleId: ofConcept, genreId: 27 });
+    await db.insert(titlePeople).values({ titleId: ofPerson, personId: 1, role: 'director' });
+    const scores = async () => {
+      await rebuild(options);
+      // Because You Watched is in order of similarity, so its score is no viewer's
+      const items = (await latestRunItems())!.items.filter((item) => item.rowId !== 'because');
+      return [ofPerson, ofConcept].map((titleId) => items.find((item) => item.titleId === titleId)?.score ?? -Infinity);
+    };
+    const before = await scores();
+    expect(before.every(Number.isFinite)).toBe(true);
+    const household = await db.select().from(viewers);
+    await db.insert(conceptTastes).values(household.map(({ id }) => ({ viewerId: id, concept: 'horror', answer: 'less' as const })));
+    await db.insert(personTastes).values(household.map(({ id }) => ({ viewerId: id, personId: 1, answer: 'less' as const })));
+    const after = await scores();
+    after.forEach((score, index) => expect(score).toBeLessThan(before[index]!));
+  });
+
+  it('names a loved concept in the reason of a title that owes it its place', async () => {
+    const [worst] = pool;
+    await db.update(imdbRatings).set({ averageRating: 7 }).where(sql`${imdbRatings.imdbId} = ${worst!.imdbId}`);
+    await db.insert(genres).values({ id: 27, name: 'Horror' });
+    await db.insert(titleGenres).values({ titleId: worst!.imdbId, genreId: 27 });
+    const household = await db.select().from(viewers);
+    await db.insert(conceptTastes).values(household.map(({ id }) => ({ viewerId: id, concept: 'horror', answer: 'love' as const })));
+    const weight = params.w_concept;
+    Object.assign(params, { w_concept: 1 });
+    try {
+      await rebuild(options);
+    } finally {
+      Object.assign(params, { w_concept: weight });
+    }
+    const item = (await latestRunItems())!.items.find((found) => found.titleId === worst!.imdbId)!;
+    expect(item.reason).toBe('Because you love Horror');
+  });
+
   it('leaves a title out while it cools after being shown', async () => {
     await rebuild(options);
     const [shown] = await latestRun('for-us-movie');

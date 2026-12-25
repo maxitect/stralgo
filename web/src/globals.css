@@ -153,11 +153,10 @@
   --tabs-height: 4rem;
 }
 
-/* A page of answers fits one screen, so that they stay under the thumb */
+/* A page of answers fits one screen, so that they stay under the thumb. What cannot fit scrolls, and never overlaps */
 @media (max-width: 899px) {
   body:has([data-deck]) {
-    height: 100dvh;
-    min-height: 42rem;
+    min-height: max(100dvh, 42rem);
   }
 }
 @media (min-width: 900px) {

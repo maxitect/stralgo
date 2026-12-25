@@ -88,7 +88,9 @@ describe('rate page', () => {
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(response.headers.get('referrer-policy')).toBe('same-origin');
-      expect(response.headers.get('content-security-policy')).toContain("default-src 'none'");
+      const policy = response.headers.get('content-security-policy');
+      expect(policy).toContain("default-src 'none'");
+      expect(policy).toContain("img-src 'self' data: https://images.metahub.space https://live.metahub.space;");
       const html = await response.text();
       expect(html).not.toMatch(/\b(Alex|Sam)\b/);
       expect(html).not.toContain(token);

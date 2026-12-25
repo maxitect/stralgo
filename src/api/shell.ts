@@ -29,13 +29,14 @@ function assets() {
   }
 }
 
-// Posters are the one thing that comes from another host. The nonce is for the style that locks the scroll of a sheet
+// Posters are the one thing that comes from another host, whose first address redirects to the second for many titles.
+// The nonce is for the style that locks the scroll of a sheet
 const policy = (nonce: string) =>
   [
     "default-src 'none'",
     "script-src 'self'",
     `style-src 'self' 'nonce-${nonce}'`,
-    "img-src 'self' data: https://images.metahub.space",
+    "img-src 'self' data: https://images.metahub.space https://live.metahub.space",
     "font-src 'self'",
     "connect-src 'self'",
     "form-action 'self'",

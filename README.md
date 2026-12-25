@@ -107,7 +107,7 @@ There is no telemetry. The running instance talks to these services:
 | TMDB (`api.themoviedb.org`) | Your TMDB key, the ids of titles and people, the titles in your library included, and the names of the titles the curator proposes, with your language and region | Title details and candidates. TMDB can infer what is in the library |
 | IMDb datasets (`datasets.imdbws.com`) | Nothing but the download request | Ratings |
 | Gemini API (`generativelanguage.googleapis.com`) | Your Gemini key and a text of public catalogue facts per title, such as its name, year, genres, overview and cast. Nothing about viewers or history | Embeddings |
-| Metahub (`images.metahub.space`) | Title ids, from the Stremio client or your browser | Posters |
+| Metahub (`images.metahub.space`, `live.metahub.space`) | Title ids, from the Stremio client or your browser | Posters |
 
 The weekly curator also sends a brief with each viewer's taste and recent watches to the Claude API, billed to your key ([SPEC §7.2](docs/SPEC.md#72-run)). It is optional and does not run without `ANTHROPIC_API_KEY`: `config.example.json` has it on, and `"curator": { "enabled": false }` in your `config.json` turns it off.
 

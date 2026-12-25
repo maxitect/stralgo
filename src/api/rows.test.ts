@@ -73,9 +73,28 @@ describe('the Rows page', () => {
         ),
       ),
     );
+    // What the stored parts leave of the score
+    expect(us!.items[0]!.parts.find(({ name }) => name === 'concept')!.value).toBeCloseTo(0.065, 10);
     expect(us!.anchored).toBe(false);
     expect(because).toMatchObject({ anchored: true, items: [{ score: 0.5, parts: [] }] });
     expect(JSON.stringify(rows)).not.toContain('Old reason');
+  });
+
+  it('shows no concept part where the stored parts make up the score, and none for a run without scores', async () => {
+    const [run] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' }).returning();
+    // Their sum in floating point is not quite the score
+    const whole = { taste: 0.1, quality: 0.2, freshness: 0, people: null, decay: 0, score: 0.3 };
+    await db.insert(recommendationItems).values([
+      { ...item('for-us-movie', 1, 'tt9900001'), ...whole, runId: run!.id },
+      {
+        ...item('for-us-movie', 2, 'tt9900002'),
+        ...{ score: null, taste: null, quality: null, freshness: null, intent: null, curator: null, people: null, decay: null },
+        runId: run!.id,
+      },
+    ]);
+    const { rows } = (await page())!;
+    const concept = rows[0]!.items.map(({ parts }) => parts.find(({ name }) => name === 'concept')!.value);
+    expect(concept).toEqual([0, null]);
   });
 
   it('lists the picks the latest run left out as off taste, beside the picks row under its own name', async () => {

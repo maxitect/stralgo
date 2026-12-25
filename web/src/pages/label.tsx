@@ -40,7 +40,11 @@ function Question({ entry, viewers, busy, save, later }: QuestionProps) {
   const [seen, setSeen] = useState(false);
   const { heading, tap } = useShown(entry.titleId);
   return (
-    <section aria-label="To label" className="flex flex-col gap-3 min-[900px]:sticky min-[900px]:top-4">
+    // In a wide window it stays in sight, and scrolls by itself where the window is too low for it
+    <section
+      aria-label="To label"
+      className="flex flex-col gap-3 min-[900px]:sticky min-[900px]:top-2.5 min-[900px]:-m-1.5 min-[900px]:max-h-[calc(100dvh-1.25rem)] min-[900px]:overflow-y-auto min-[900px]:p-1.5"
+    >
       <div className="flex items-end gap-4">
         <Poster src={entry.poster} name="" className="aspect-2/3 w-32 shrink-0 object-cover min-[900px]:w-48" />
         <div className="min-w-0">
@@ -114,7 +118,11 @@ export function LabelPage() {
           <Notice bad={said.bad}>{said.text}</Notice>
         </div>
       )}
-      {failed && <Loading failed retry={reload} />}
+      {failed && (
+        <div className="contents min-[900px]:col-span-full min-[900px]:flex min-[900px]:flex-col min-[900px]:gap-5">
+          <Loading failed retry={reload} />
+        </div>
+      )}
       {next && (
         <Question
           key={next.titleId}

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Sent } from '@/lib/api';
 import { createDeck, type DeckCard } from './deck';
 import { createOutbox, outboxStatus } from './outbox';
 import { createTapGuard } from './use-tap';
@@ -19,11 +20,11 @@ class Phone {
   keys = () => [...this.kept.keys()];
 }
 
-type Sent = Record<string, unknown>;
+type Body = Record<string, unknown>;
 
 /** A server that answers as the API does, or not at all. */
 function server(cards: DeckCard[] = []) {
-  const sent: [string, Sent][] = [];
+  const sent: [string, Body][] = [];
   const state = { online: true, status: 200, answered: 0 };
   const fetcher = (async (path: string, init?: RequestInit) => {
     if (!state.online) throw new TypeError('offline');
@@ -31,7 +32,7 @@ function server(cards: DeckCard[] = []) {
     if (state.status === 401 || state.status === 403) return new Response(null, { status: state.status });
     if (init?.method === 'POST') {
       if (state.status !== 200) return new Response(null, { status: state.status });
-      sent.push([path, JSON.parse(init.body as string) as Sent]);
+      sent.push([path, JSON.parse(init.body as string) as Body]);
       return Response.json({ answered: ++state.answered });
     }
     if (path.endsWith('/answers')) return Response.json([{ ...cards[2], opinion: 'skip' }]);
@@ -122,6 +123,38 @@ describe('the deck', () => {
     expect(deck.card()?.id).toBe('tt1');
     expect(sent.at(-1)?.[1]).toMatchObject({ title: 'tt1', opinion: null });
     expect(sent[1]![1].at as number).toBeGreaterThan(sent[0]![1].at as number);
+  });
+
+  it('takes back an answer the server already has, and lets one it refuses go', async () => {
+    const { fetcher, sent } = server(cards);
+    const deck = open(new Phone(), fetcher);
+    deck.start();
+    await settle();
+    deck.answer('liked');
+    let reply: Sent<unknown> = { ok: false, error: 'No answer', refused: false };
+    deck.drop('tt2', () => Promise.resolve(reply));
+    expect(deck.card()?.id).toBe('tt3');
+
+    deck.undo();
+    await settle();
+    expect(deck.undoError()).toBe('No answer');
+    expect(deck.card()?.id).toBe('tt3');
+    reply = { ok: true, data: undefined };
+    deck.undo();
+    await settle();
+    expect(deck.undoError()).toBeUndefined();
+    expect(deck.card()?.id).toBe('tt2');
+
+    deck.drop('tt2', () => Promise.resolve(reply));
+    reply = { ok: false, error: 'Too late', refused: true };
+    deck.undo();
+    await settle();
+    expect(deck.undoError()).toBe('Too late');
+    // The answer before it can still be taken back
+    deck.undo();
+    await settle();
+    expect(deck.card()?.id).toBe('tt1');
+    expect(sent.at(-1)?.[1]).toMatchObject({ title: 'tt1', opinion: null });
   });
 
   it('lists an answer that is not saved yet, as it stands on the phone', async () => {

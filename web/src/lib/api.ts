@@ -17,7 +17,8 @@ export async function getJson<T>(path: string): Promise<T> {
   return answer<T>(response);
 }
 
-export type Sent<T> = { ok: true; data: T } | { ok: false; error: string };
+/** `refused` when the server said no, so that sending the same again changes nothing. */
+export type Sent<T> = { ok: true; data: T } | { ok: false; error: string; refused: boolean };
 
 /** Sends a form to the API. A refusal comes back as the sentence to show. A session that is over leads to signing in. */
 export async function postJson<T = void>(path: string, body: unknown = {}): Promise<Sent<T>> {
@@ -31,8 +32,8 @@ export async function postJson<T = void>(path: string, body: unknown = {}): Prom
     const said = (await response.json().catch(() => null)) as z.infer<typeof errorSchema> | null;
     // A wrong password is a 401 too, but one that says so
     if (response.status === 401 && !said) location.assign(signInAddress());
-    return { ok: false, error: said?.error ?? 'That did not work. Try again.' };
+    return { ok: false, error: said?.error ?? 'That did not work. Try again.', refused: response.status < 500 };
   } catch {
-    return { ok: false, error: 'The server did not answer. Try again.' };
+    return { ok: false, error: 'The server did not answer. Try again.', refused: false };
   }
 }

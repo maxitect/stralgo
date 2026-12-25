@@ -1,5 +1,6 @@
 import type { rateCardSchema, rateLists } from '@schema/rate';
 import type { z } from 'zod';
+import { Notice } from '@/components/notice';
 import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
 import { Answers } from '../deck/answers-sheet';
@@ -71,6 +72,7 @@ export default function RatePage({ slug }: { slug: string }) {
         posters={card && <Poster key={card.id} src={card.poster} name={card.name} className="absolute inset-0 size-full" />}
       />
       <Dock>
+        {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}
         {group('I’ve seen it', 'seen', SEEN, 'grid grid-cols-3 gap-2')}
         {!card?.played && group('I haven’t seen it', 'unseen', UNSEEN, 'grid grid-cols-2 gap-2')}
         {card?.played && deck.list() === 'library' && <NotWatched key={card.id} slug={slug} card={card} deck={deck} />}

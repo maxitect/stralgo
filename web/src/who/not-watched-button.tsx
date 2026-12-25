@@ -24,7 +24,7 @@ export function NotWatched<Card extends DeckCard>({ slug, card, deck }: Props<Ca
     if (!sent.ok) return setFailed(sent.error);
     if (sent.data.others) return setOthers(sent.data.others);
     setOthers(undefined);
-    deck.drop(card.id, async () => (await undoNotWatched(slug, card.id)).ok);
+    deck.drop(card.id, () => undoNotWatched(slug, card.id));
   }
 
   const asked = others && whoQuestion(card.name, { viewers: others, known: [] });

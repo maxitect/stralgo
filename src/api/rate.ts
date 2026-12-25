@@ -1,19 +1,27 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
+import type { configSchema } from '../config.js';
+import { localDate } from '../day.js';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
 import { countOpinions, deleteOpinion, isKnownTitle, writeOpinion } from '../db/opinions.js';
 import { removeViewer } from '../db/who.js';
-import { rateAnswers, rateQuestions } from './rate-questions.js';
-import { rateAnswerSchema, type rateCardSchema, rateLists, type rateQuestionsSchema } from './schema/rate.js';
+import { rateAnswers, rateQuestions, rateSearch } from './rate-questions.js';
+import {
+  rateAnswerSchema,
+  type rateCardSchema,
+  rateLists,
+  type rateQuestionsSchema,
+  rateSearchQuerySchema,
+} from './schema/rate.js';
 import { notWatchedSchema, type notWatchedReplySchema, whoUndoSchema } from './schema/who.js';
 import type { Save } from './undo.js';
 import { playedTitles } from './who-questions.js';
 import type { UndoStore } from './who-undo.js';
 
 /** The Rate page's data (SPEC §8.3), under `/api/rate`. */
-export const rateApi = (save: Save, undos: UndoStore) =>
+export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof configSchema>) =>
   new Hono<AccessEnv>()
     .get('/:viewer/questions', async (c) => {
       const list = rateLists.find((one) => one === c.req.query('list'));
@@ -23,6 +31,13 @@ export const rateApi = (save: Save, undos: UndoStore) =>
       return c.json({ now: Date.now(), ...found } satisfies z.infer<typeof rateQuestionsSchema>);
     })
     .get('/:viewer/answers', async (c) => c.json((await rateAnswers(c.var.viewer.id)) satisfies z.infer<typeof rateCardSchema>[]))
+    .get('/:viewer/search', async (c) => {
+      const query = rateSearchQuerySchema.safeParse(c.req.query('q'));
+      if (!query.success) return c.body(null, 400);
+      const today = localDate(config.timezone, new Date());
+      const found = await rateSearch(c.var.viewer.id, query.data.trim(), today);
+      return c.json(found satisfies z.infer<typeof rateCardSchema>[]);
+    })
     .post('/:viewer', async (c) => {
       const { viewer } = c.var;
       const parsed = rateAnswerSchema.safeParse(await c.req.json().catch(() => null));

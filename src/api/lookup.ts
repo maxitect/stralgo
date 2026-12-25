@@ -1,0 +1,141 @@
+import { Hono } from 'hono';
+import type { z } from 'zod';
+import type { AccessEnv } from '../auth/access.js';
+import type { configSchema } from '../config.js';
+import { localDate } from '../day.js';
+import { requestJob } from '../db/job-requests.js';
+import { createAddition, createLookup, readAddition, readLookup, titleByTmdbId } from '../db/lookups.js';
+import { readViewerOpinions } from '../db/opinions.js';
+import { isKnownPerson } from '../db/people.js';
+import { readViewerPersonTastes } from '../db/tastes.js';
+import { params } from '../engine/params.js';
+import { errorMessage } from '../error-message.js';
+import {
+  type additionReplySchema,
+  lookupAnswerSchema,
+  type lookupReplySchema,
+  lookupSchema,
+  type startedSchema,
+} from './schema/lookup.js';
+import { whyNot } from './why-not.js';
+
+// A lookup takes seconds. Past this the page stops asking: the process died, or no scheduler runs
+const WAIT_MS = 60_000;
+const IMAGE = 'https://image.tmdb.org/t/p/w185';
+const LIMITED = 'That is a lot of lookups. Wait a minute, then try again.';
+const NO_LOOKUP = 'The lookup could not be started. Try again.';
+const soon = `Your rows follow a while after your last answer, about ${params.answers_rebuild_wait_minutes} minutes.`;
+
+const MESSAGES = {
+  adding: 'Adding it…',
+  waiting: 'Not added yet: it will be when the server is free. Look in Your answers later.',
+  no_imdb_id: 'TMDB gives this one no IMDb id, so it cannot be stored.',
+  gone: 'TMDB no longer has this one.',
+  failed: 'Could not add it. Try again.',
+};
+
+const described = ({ type, year, department, known }: NonNullable<Awaited<ReturnType<typeof readLookup>>>['results'][number]) =>
+  [
+    type ? (type === 'series' ? 'Series' : 'Film') : department,
+    year,
+    known.map((title) => (title.year ? `${title.name} (${title.year})` : title.name)).join(', '),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+/** The id in a path, or nothing that matches a row. */
+const idOf = (text: string) => (/^\d{1,9}$/.test(text) ? Number(text) : 0);
+
+/** Lookups at TMDB for a page (SPEC §8.3), under `/api/lookup`. The scheduler does the asking. */
+export function lookupApi(config: z.infer<typeof configSchema>) {
+  const today = () => localDate(config.timezone, new Date());
+
+  /** A request the scheduler never hears of would wait for ever, so this one is not swallowed. */
+  const ask = (job: 'lookup' | 'add', id: number) =>
+    requestJob(job, String(id)).then(
+      () => true,
+      (error: unknown) => {
+        console.error(`Cannot ask for a ${job}: ${errorMessage(error)}`);
+        return false;
+      },
+    );
+
+  /** What of the results the catalogue holds, with the viewer's answer and why it cannot be recommended. */
+  async function held(found: NonNullable<Awaited<ReturnType<typeof readLookup>>>, viewerId: number) {
+    if (found.subject === 'person') {
+      const answers = new Map((await readViewerPersonTastes(viewerId)).map((one) => [one.personId, one.answer]));
+      return Promise.all(
+        found.results.map(async ({ tmdbId }) =>
+          (await isKnownPerson(tmdbId)) ? { id: `p${tmdbId}`, answer: answers.get(tmdbId) } : {},
+        ),
+      );
+    }
+    const ids = await Promise.all(found.results.map(({ tmdbId, type }) => titleByTmdbId(type!, tmdbId)));
+    const notes = await whyNot(ids.filter((id) => id !== undefined), viewerId, today());
+    const answers = new Map((await readViewerOpinions(viewerId)).map((one) => [one.titleId, one.opinion]));
+    return ids.map((id) => (id ? { id, answer: answers.get(id), note: notes.get(id) } : {}));
+  }
+
+  return new Hono<AccessEnv>()
+    .post('/:viewer', async (c) => {
+      const parsed = lookupSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      const id = await createLookup({ ...parsed.data, userId: c.var.principal.userId, viewerId: c.var.viewer.id });
+      if (id === 'limited') return c.json({ error: LIMITED }, 429);
+      if (!(await ask('lookup', id))) return c.json({ error: NO_LOOKUP }, 503);
+      return c.json({ id } satisfies z.infer<typeof startedSchema>, 202);
+    })
+    .get('/:viewer/:id', async (c) => {
+      const found = await readLookup(idOf(c.req.param('id')), c.var.viewer.id);
+      if (!found) return c.body(null, 404);
+      const reply = (state: z.infer<typeof lookupReplySchema>['state'], results: z.infer<typeof lookupReplySchema>['results'] = []) =>
+        c.json({ state, results } satisfies z.infer<typeof lookupReplySchema>);
+      if (!found.finishedAt) {
+        return reply(Date.now() - found.requestedAt.getTime() > WAIT_MS ? 'failed' : 'searching');
+      }
+      if (found.failed) return reply('failed');
+      if (!found.results.length) return reply('none');
+      const known = await held(found, c.var.viewer.id);
+      return reply(
+        'found',
+        found.results.map((result, i) => ({
+          position: result.position,
+          name: result.name,
+          about: described(result),
+          image: result.imagePath ? `${IMAGE}${result.imagePath}` : undefined,
+          ...known[i],
+        })),
+      );
+    })
+    .post('/:viewer/additions', async (c) => {
+      const parsed = lookupAnswerSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      const { lookup, position, answer, at } = parsed.data;
+      const id = await createAddition(c.var.principal.userId, c.var.viewer.id, {
+        lookupId: lookup,
+        position,
+        answer,
+        answeredAt: new Date(Math.min(at, Date.now())),
+      });
+      if (id === 'limited') return c.json({ error: LIMITED }, 429);
+      if (id === 'unknown') return c.body(null, 400);
+      if (!(await ask('add', id))) return c.json({ error: NO_LOOKUP }, 503);
+      return c.json({ id } satisfies z.infer<typeof startedSchema>, 202);
+    })
+    .get('/:viewer/additions/:id', async (c) => {
+      const found = await readAddition(idOf(c.req.param('id')), c.var.viewer.id);
+      if (!found) return c.body(null, 404);
+      const { outcome, titleId, requestedAt, startedAt, taste: answered } = found.addition;
+      const late = Date.now() - requestedAt.getTime() > WAIT_MS;
+      const state = outcome ?? (late ? (startedAt ? 'failed' : 'waiting') : 'adding');
+      let message: string;
+      if (state !== 'added') message = MESSAGES[state];
+      else if (titleId) {
+        const note = (await whyNot([titleId], c.var.viewer.id, today())).get(titleId);
+        message = [`Added. ${soon} It counts for your taste once it is prepared, usually within minutes.`, note].filter(Boolean).join(' ');
+      } else {
+        message = [`Added. ${soon}`, answered === 'love' && 'Their films and series are being brought in.'].filter(Boolean).join(' ');
+      }
+      return c.json({ state, message } satisfies z.infer<typeof additionReplySchema>);
+    });
+}

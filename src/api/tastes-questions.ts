@@ -13,6 +13,7 @@ import {
   readViewerPersonTastes,
 } from '../db/tastes.js';
 import { conceptNames, concepts, entityKey, parseEntityKey } from '../engine/concepts.js';
+import { folded, searchEntities } from '../db/title-search.js';
 import { params } from '../engine/params.js';
 import { conceptTitles, orderConcepts, orderPeople } from '../engine/tastes.js';
 import { universes } from '../engine/universes.js';
@@ -212,9 +213,28 @@ export async function tasteAnswers(viewerId: number) {
     });
 }
 
-/** The people whose name holds `query`, each with the viewer's own answer where they gave one. */
-export async function tasteSearch(viewerId: number, query: string) {
+const holds = (name: string, query: string) => folded(name).includes(folded(query));
+
+/** The concepts whose name holds `query`, or the universes, studios and channels. */
+async function searchSets(viewerId: number, query: string, list: 'concepts' | 'studios') {
+  if (list === 'concepts') return concepts.filter((one) => holds(one.name, query)).map((one) => one.slug);
+  const found = await Promise.all(
+    (['studio', 'channel'] as const).map(async (kind) =>
+      (await searchEntities(kind, query, RESULTS)).map((id) => entityKey(kind, id)),
+    ),
+  );
+  return [...universes.filter((one) => holds(one.name, query)).map((one) => one.slug), ...found.flat()];
+}
+
+/** What a tab holds under a name like `query`, each with the viewer's own answer where they gave one. */
+export async function tasteSearch(viewerId: number, query: string, list: (typeof tasteLists)[number]) {
   if (!query) return [];
+  if (list !== 'people') {
+    const keys = (await searchSets(viewerId, query, list)).slice(0, RESULTS);
+    if (!keys.length) return [];
+    const answered = new Map((await readViewerConceptTastes(viewerId)).map((one) => [`c:${one.concept}`, one.answer]));
+    return (await setCards(viewerId, keys)).map((card) => ({ ...card, answer: answered.get(card.id) }));
+  }
   const found = await searchPeople(query, RESULTS);
   const answers = new Map((await readViewerPersonTastes(viewerId)).map((one) => [one.personId, one.answer]));
   const cards = await personCards(found.map((person) => person.personId));

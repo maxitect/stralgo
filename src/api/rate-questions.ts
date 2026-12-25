@@ -3,11 +3,13 @@ import { readAudiences } from '../db/audiences.js';
 import { readVectors } from '../db/embeddings.js';
 import { readLibrary } from '../db/labels.js';
 import { countOpinions, readOpinions, readQuestionPool, readTitleCards, readViewerOpinions } from '../db/opinions.js';
+import { searchTitles } from '../db/title-search.js';
 import { engagement, hasPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { pickQuestions, questionRegions, type PoolTitle } from '../engine/questions.js';
 import { isImdbId } from '../jobs/library-row.js';
 import type { rateLists } from './schema/rate.js';
+import { whyNot } from './why-not.js';
 
 // The page holds these ready, and asks for more while it still has some
 const batch = 24;
@@ -97,4 +99,17 @@ export async function rateAnswers(viewerId: number) {
   const played = new Set((await readLibrary()).flatMap(({ item }) => (hasPlayed(item) ? [item.titleId] : [])));
   const found = await cards(answers.map(({ titleId }) => ({ titleId, played: played.has(titleId) })));
   return found.map((card, i) => ({ ...card, opinion: answers[i]!.opinion }));
+}
+
+const RESULTS = 20;
+
+/** The titles whose name holds `query`, each with the viewer's own answer and why it cannot be recommended. */
+export async function rateSearch(viewerId: number, query: string, today: Date) {
+  if (!query) return [];
+  const ids = (await searchTitles(query, RESULTS)).filter(isImdbId);
+  const answers = new Map((await readViewerOpinions(viewerId)).map((one) => [one.titleId, one.opinion]));
+  const played = new Set((await readLibrary()).flatMap(({ item }) => (hasPlayed(item) ? [item.titleId] : [])));
+  const notes = await whyNot(ids, viewerId, today);
+  const found = await cards(ids.map((titleId) => ({ titleId, played: played.has(titleId) })));
+  return found.map((card) => ({ ...card, opinion: answers.get(card.id), note: notes.get(card.id) }));
 }

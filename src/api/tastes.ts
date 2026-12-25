@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import { parseEntityKey } from '../engine/concepts.js';
-import { rebuildAfterAnswers } from '../db/job-requests.js';
+import { bringAfterLove, rebuildAfterAnswers } from '../db/job-requests.js';
 import { isKnownPerson } from '../db/people.js';
 import {
   countTastes,
@@ -35,8 +35,10 @@ export const tastesApi = (save: Save) =>
     .get('/:viewer/answers', async (c) => c.json((await tasteAnswers(c.var.viewer.id)) satisfies z.infer<typeof tasteCardSchema>[]))
     .get('/:viewer/search', async (c) => {
       const query = tasteSearchQuerySchema.safeParse(c.req.query('q'));
-      if (!query.success) return c.body(null, 400);
-      return c.json((await tasteSearch(c.var.viewer.id, query.data.trim())) satisfies z.infer<typeof tasteCardSchema>[]);
+      const list = tasteLists.find((one) => one === (c.req.query('list') ?? 'people'));
+      if (!query.success || !list) return c.body(null, 400);
+      const found = await tasteSearch(c.var.viewer.id, query.data.trim(), list);
+      return c.json(found satisfies z.infer<typeof tasteCardSchema>[]);
     })
     .post('/:viewer', async (c) => {
       const { viewer } = c.var;
@@ -52,6 +54,7 @@ export const tastesApi = (save: Save) =>
           answer && ((answeredAt) => writePersonTaste({ ...key, answer, answeredAt })),
           (answeredAt) => deletePersonTaste(key, answeredAt),
         );
+        if (answer === 'love') await bringAfterLove(subject.personId);
       } else {
         const entity = parseEntityKey(subject.concept);
         if (entity && !(await isKnownEntity(entity))) return c.body(null, 400);

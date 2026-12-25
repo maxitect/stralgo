@@ -34,6 +34,7 @@ function server(cards: DeckCard[] = []) {
       sent.push([path, JSON.parse(init.body as string) as Sent]);
       return Response.json({ answered: ++state.answered });
     }
+    if (path.endsWith('/answers')) return Response.json([{ ...cards[2], opinion: 'skip' }]);
     const held = new URL(path, 'http://x').searchParams.get('held')?.split(',') ?? [];
     return Response.json({ now: Date.now(), answered: state.answered, questions: cards.filter(({ id }) => !held.includes(id)) });
   }) as typeof fetch;
@@ -77,6 +78,18 @@ describe('the deck', () => {
     expect(phone.keys()).toEqual([]);
   });
 
+  it('is not ready for an answer until it knows the server’s time', async () => {
+    const { fetcher, state } = server(cards);
+    state.online = false;
+    const deck = open(new Phone(), fetcher);
+    deck.start();
+    await settle();
+    expect(deck.ready()).toBe(false);
+    state.online = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(deck.ready()).toBe(true);
+  });
+
   it('retries by itself', async () => {
     const phone = new Phone();
     const { fetcher, sent, state } = server(cards);
@@ -109,6 +122,19 @@ describe('the deck', () => {
     expect(deck.card()?.id).toBe('tt1');
     expect(sent.at(-1)?.[1]).toMatchObject({ title: 'tt1', opinion: null });
     expect(sent[1]![1].at as number).toBeGreaterThan(sent[0]![1].at as number);
+  });
+
+  it('lists an answer that is not saved yet, as it stands on the phone', async () => {
+    const { fetcher, state } = server(cards);
+    const deck = open(new Phone(), fetcher);
+    deck.start();
+    await settle();
+    state.status = 500;
+    deck.answer('liked');
+    deck.answer('disliked');
+    const found = await deck.listed('answers', 'opinion');
+
+    expect(found.map(({ id, current }) => `${id} ${current}`)).toEqual(['tt2 disliked', 'tt1 liked', 'tt3 skip']);
   });
 
   it('drops an answer the server will never take, says so, and goes on', async () => {
@@ -169,6 +195,17 @@ describe('answers left by the pages before', () => {
       ['/api/tastes/alex', { subject: 'c:drama', answer: 'love', at: 3000 }],
     ]);
     expect(phone.keys()).toEqual(['rate:sam:4000-abc']);
+  });
+
+  it('are sent although one of them cannot be read', async () => {
+    const phone = new Phone();
+    phone.storage().setItem('rate:alex:1-abc', '{');
+    old(phone, 'rate', 'alex', 'tt1', 'liked', 2000);
+    old(phone, 'rate', 'alex', 'tt2', 'liked', 1000);
+    const { fetcher, sent } = server();
+    await createOutbox({ kind: 'rate', slug: 'alex', storage: phone.storage, fetcher, onChange: () => {} }).pump();
+
+    expect(sent.map(([, body]) => body.title)).toEqual(['tt2', 'tt1']);
   });
 
   it('are not asked about again', async () => {

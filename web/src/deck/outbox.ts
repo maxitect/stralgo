@@ -52,12 +52,17 @@ export function createOutbox({ kind, slug, storage, fetcher, onChange, onStored,
   try {
     const held = storage();
     for (const key of Object.keys(held)) {
-      if (key.startsWith(prefix)) entries.push({ ...(JSON.parse(held.getItem(key)!) as Entry), key });
+      if (!key.startsWith(prefix)) continue;
+      try {
+        entries.push({ ...(JSON.parse(held.getItem(key)!) as Entry), key });
+      } catch {
+        // One that cannot be read must not hold back the others
+      }
     }
-    entries.sort((a, b) => a.at - b.at);
   } catch {
     // Without storage, answers are held in memory alone
   }
+  entries.sort((a, b) => a.at - b.at);
 
   function forget() {
     const { key } = entries.shift()!;

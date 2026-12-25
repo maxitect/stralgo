@@ -131,6 +131,8 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     waiting: () => (listOf(current).end ? 'end' : listOf(current).failures ? 'offline' : 'loading'),
     /** How many answers the viewer has given, once the server has said. */
     count: () => (stored === undefined ? undefined : stored + outbox.entries.reduce((sum, { delta }) => sum + delta, 0)),
+    /** The server's time is known, so an answer can be given. */
+    ready: () => offset !== undefined,
     canUndo: () => undoable.length > 0,
     choose,
     answer(opinion: string) {
@@ -164,10 +166,18 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       const cards = await request<(Card & Partial<Record<typeof field, string>>)[]>(fetcher, `/api/${kind}/${slug}/${path}`);
       // What was not saved then, or is not now, is newer than what the server sent
       const unsaved = new Map([...before, ...outbox.entries].map(({ title, opinion }) => [title, opinion]));
-      return cards.map((card) => ({
+      const listed = cards.map((card) => ({
         ...card,
         current: unsaved.has(card.id) ? (unsaved.get(card.id) ?? undefined) : card[field],
       }));
+      if (path !== 'answers') return listed;
+      // The server's list lacks a card whose first answer is not saved yet
+      const sent = new Set(cards.map(({ id }) => id));
+      const missing = undoable.flatMap(({ card }) => {
+        const opinion = unsaved.get(card.id);
+        return opinion && !sent.has(card.id) ? [{ ...card, current: opinion }] : [];
+      });
+      return [...missing.reverse(), ...listed];
     },
     /** A page left open goes stale: another phone may have answered. The title on screen stays. */
     refresh() {

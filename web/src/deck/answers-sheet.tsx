@@ -1,14 +1,8 @@
 import { useState } from 'react';
 import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import type { Deck, DeckCard, Listed } from './deck';
-
-export type Row<Card> = {
-  card: Listed<Card>;
-  poster?: string;
-  about: string;
-};
 
 type Props<Card extends DeckCard> = {
   deck: Deck<Card>;
@@ -72,13 +66,16 @@ export function CardList<Card extends DeckCard>({
   );
 }
 
+/** A sheet and the button that opens it, where the focus returns when it closes. */
 export const DeckSheet = ({
+  trigger,
   open,
   onOpenChange,
   title,
   description,
   children,
 }: {
+  trigger: React.ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -86,6 +83,7 @@ export const DeckSheet = ({
   children: React.ReactNode;
 }) => (
   <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetTrigger asChild>{trigger}</SheetTrigger>
     <SheetContent
       side="bottom"
       className="max-h-[85dvh] overflow-y-auto rounded-t-lg bg-popover px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] min-[900px]:inset-y-0 min-[900px]:right-0 min-[900px]:left-auto min-[900px]:max-h-none min-[900px]:w-105 min-[900px]:rounded-none min-[900px]:border-l"
@@ -103,8 +101,9 @@ export const DeckSheet = ({
 export function Answers<Card extends DeckCard>(props: Props<Card> & { field: 'opinion' | 'answer' }) {
   const [open, setOpen] = useState(false);
   const [cards, setCards] = useState<Listed<Card>[] | 'loading' | 'failed'>('loading');
-  const show = () => {
-    setOpen(true);
+  const show = (opening: boolean) => {
+    setOpen(opening);
+    if (!opening) return;
     setCards('loading');
     props.deck.listed('answers', props.field).then(
       (found) => setCards(found.filter(({ current }) => current)),
@@ -112,13 +111,18 @@ export function Answers<Card extends DeckCard>(props: Props<Card> & { field: 'op
     );
   };
   return (
-    <>
-      <Button variant="quiet" onClick={show}>
-        Your answers
-      </Button>
-      <DeckSheet open={open} onOpenChange={setOpen} title="Your answers" description="Change any of them.">
-        <CardList {...props} cards={cards} onChange={setCards} empty="No answers yet." />
-      </DeckSheet>
-    </>
+    <DeckSheet
+      trigger={
+        <Button variant="quiet" disabled={!props.deck.ready()}>
+          Your answers
+        </Button>
+      }
+      open={open}
+      onOpenChange={show}
+      title="Your answers"
+      description="Change any of them."
+    >
+      <CardList {...props} cards={cards} onChange={setCards} empty="No answers yet." />
+    </DeckSheet>
   );
 }

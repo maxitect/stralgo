@@ -44,29 +44,34 @@ function FindPerson({ deck }: { deck: Deck<TasteCard> }) {
     deck.listed(`search?q=${encodeURIComponent(query)}`, 'answer').then(setCards, () => setCards('failed'));
   };
   return (
-    <>
-      <Button variant="quiet" onClick={() => setOpen(true)}>
-        Find a person
-      </Button>
-      <DeckSheet open={open} onOpenChange={setOpen} title="Find a person" description="Actor, director or creator.">
-        <form onSubmit={search} className="flex gap-2">
-          <Input type="search" name="q" maxLength={100} aria-label="Name of an actor, director or creator" />
-          <Button type="submit" className="shrink-0">
-            Search
-          </Button>
-        </form>
-        {cards && (
-          <CardList
-            deck={deck}
-            cards={cards}
-            onChange={setCards}
-            labels={LABELS}
-            describe={describe}
-            empty="No one by that name. Only the people of titles in the catalogue are listed."
-          />
-        )}
-      </DeckSheet>
-    </>
+    <DeckSheet
+      trigger={
+        <Button variant="quiet" disabled={!deck.ready()}>
+          Find a person
+        </Button>
+      }
+      open={open}
+      onOpenChange={setOpen}
+      title="Find a person"
+      description="Actor, director or creator."
+    >
+      <form onSubmit={search} className="flex gap-2">
+        <Input type="search" name="q" maxLength={100} aria-label="Name of an actor, director or creator" />
+        <Button type="submit" className="shrink-0">
+          Search
+        </Button>
+      </form>
+      {cards && (
+        <CardList
+          deck={deck}
+          cards={cards}
+          onChange={setCards}
+          labels={LABELS}
+          describe={describe}
+          empty="No one by that name. Only the people of titles in the catalogue are listed."
+        />
+      )}
+    </DeckSheet>
   );
 }
 

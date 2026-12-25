@@ -1,3 +1,6 @@
+# The front end is its own package, so that a production install of the root leaves React out
+packages:
+  - web
 allowBuilds:
   esbuild: true
   # CPU inference uses the binaries in the package; these scripts fetch GPU extras and check versions

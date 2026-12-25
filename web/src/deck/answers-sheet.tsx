@@ -1,0 +1,124 @@
+import { useState } from 'react';
+import { Poster } from '@/components/poster';
+import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import type { Deck, DeckCard, Listed } from './deck';
+
+export type Row<Card> = {
+  card: Listed<Card>;
+  poster?: string;
+  about: string;
+};
+
+type Props<Card extends DeckCard> = {
+  deck: Deck<Card>;
+  labels: Record<string, string>;
+  /** Whether a card can be given an answer. */
+  allows?: (card: Card, answer: string) => boolean;
+  describe: (card: Card) => { poster?: string; about: string };
+};
+
+/** A list of cards, each with its answer to change. */
+export function CardList<Card extends DeckCard>({
+  deck,
+  cards,
+  labels,
+  allows,
+  describe,
+  empty,
+  onChange,
+}: Props<Card> & { cards: Listed<Card>[] | 'loading' | 'failed'; empty: string; onChange: (cards: Listed<Card>[]) => void }) {
+  if (cards === 'loading') return <p className="text-muted-foreground">Loading…</p>;
+  if (cards === 'failed') return <p role="alert">Can’t load this. Close it and try again.</p>;
+  if (!cards.length) return <p className="text-muted-foreground">{empty}</p>;
+  return (
+    <ul>
+      {cards.map((card) => {
+        const { poster, about } = describe(card);
+        const set = (answer: string) => {
+          deck.set(card, answer);
+          onChange(cards.map((one) => (one.id === card.id ? { ...one, current: answer } : one)));
+        };
+        return (
+          <li key={card.id} className="flex items-center gap-3 border-b py-3">
+            {poster && <Poster src={poster} name="" className="h-18 w-12 shrink-0" />}
+            <span className="min-w-0 flex-1">
+              <b className="font-semibold">{card.name}</b>
+              <span className="block text-sm text-muted-foreground">{about}</span>
+            </span>
+            <select
+              aria-label={card.name}
+              value={card.current ?? ''}
+              onChange={(event) => set(event.target.value)}
+              className="min-h-11 max-w-[50%] shrink-0 rounded-md border border-input bg-card px-2"
+            >
+              {!card.current && (
+                <option value="" disabled>
+                  Not asked yet
+                </option>
+              )}
+              {Object.entries(labels)
+                .filter(([value]) => value === card.current || !allows || allows(card, value))
+                .map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+            </select>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export const DeckSheet = ({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}) => (
+  <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetContent
+      side="bottom"
+      className="max-h-[85dvh] overflow-y-auto rounded-t-lg bg-popover px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] min-[900px]:inset-y-0 min-[900px]:right-0 min-[900px]:left-auto min-[900px]:max-h-none min-[900px]:w-105 min-[900px]:rounded-none min-[900px]:border-l"
+    >
+      <SheetHeader className="px-0 pb-0">
+        <SheetTitle>{title}</SheetTitle>
+        <SheetDescription>{description}</SheetDescription>
+      </SheetHeader>
+      {children}
+    </SheetContent>
+  </Sheet>
+);
+
+/** The button that opens the viewer's own answers, the latest first. */
+export function Answers<Card extends DeckCard>(props: Props<Card> & { field: 'opinion' | 'answer' }) {
+  const [open, setOpen] = useState(false);
+  const [cards, setCards] = useState<Listed<Card>[] | 'loading' | 'failed'>('loading');
+  const show = () => {
+    setOpen(true);
+    setCards('loading');
+    props.deck.listed('answers', props.field).then(
+      (found) => setCards(found.filter(({ current }) => current)),
+      () => setCards('failed'),
+    );
+  };
+  return (
+    <>
+      <Button variant="quiet" onClick={show}>
+        Your answers
+      </Button>
+      <DeckSheet open={open} onOpenChange={setOpen} title="Your answers" description="Change any of them.">
+        <CardList {...props} cards={cards} onChange={setCards} empty="No answers yet." />
+      </DeckSheet>
+    </>
+  );
+}

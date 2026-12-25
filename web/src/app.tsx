@@ -1,0 +1,48 @@
+import { Loading } from '@/components/load';
+import { currentViewer, type Session } from '@/components/session';
+import { Page, Shell } from '@/components/shell';
+import { useLoad } from '@/lib/use-load';
+import { AccountsPage } from './pages/accounts';
+import { HomePage } from './pages/home';
+import { MorePage } from './pages/more';
+import { PickViewerPage } from './pages/pick-viewer';
+import RatePage from './pages/rate';
+import { InvitePage, SetupPage, SignInPage } from './pages/sign-in';
+import TastesPage from './pages/tastes';
+
+/** The pages seen without a session, by address. */
+const BARE: Record<string, () => React.ReactNode> = { '/sign-in': SignInPage, '/setup': SetupPage, '/invite': InvitePage };
+
+/** The page an address names, for whoever is signed in. Its route and access rule are in `src/`. */
+function SignedIn({ path }: { path: string }) {
+  const { data: session, failed, reload } = useLoad<Session>('/api/session');
+  if (!session) {
+    return (
+      <Page>
+        <Loading failed={failed} retry={reload} />
+      </Page>
+    );
+  }
+  const viewer = currentViewer(session, path);
+  const [, base, slug] = path.split('/');
+  const page = () => {
+    if (path === '/more') return <MorePage session={session} />;
+    if (path === '/accounts') return <AccountsPage />;
+    if (base === 'rate' || base === 'tastes') {
+      if (!slug) return <PickViewerPage session={session} base={base} />;
+      return base === 'rate' ? <RatePage slug={slug} /> : <TastesPage slug={slug} />;
+    }
+    return <HomePage session={session} viewer={viewer} />;
+  };
+  return (
+    <Shell session={session} viewer={viewer} path={path}>
+      {page()}
+    </Shell>
+  );
+}
+
+export function App() {
+  const path = location.pathname.replace(/(?<=.)\/$/, '');
+  const Bare = BARE[path];
+  return Bare ? <Bare /> : <SignedIn path={path} />;
+}

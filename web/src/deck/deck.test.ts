@@ -1,0 +1,208 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDeck, type DeckCard } from './deck';
+import { createOutbox, outboxStatus } from './outbox';
+import { createTapGuard } from './use-tap';
+
+class Phone {
+  private kept = new Map<string, string>();
+  storage = () => {
+    const kept = this.kept;
+    return new Proxy(
+      {
+        getItem: (key: string) => kept.get(key) ?? null,
+        setItem: (key: string, value: string) => void kept.set(key, value),
+        removeItem: (key: string) => void kept.delete(key),
+      },
+      { ownKeys: () => [...kept.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) },
+    ) as unknown as Storage;
+  };
+  keys = () => [...this.kept.keys()];
+}
+
+type Sent = Record<string, unknown>;
+
+/** A server that answers as the API does, or not at all. */
+function server(cards: DeckCard[] = []) {
+  const sent: [string, Sent][] = [];
+  const state = { online: true, status: 200, answered: 0 };
+  const fetcher = (async (path: string, init?: RequestInit) => {
+    if (!state.online) throw new TypeError('offline');
+    // A session that is over, or another viewer's, refuses the reads too
+    if (state.status === 401 || state.status === 403) return new Response(null, { status: state.status });
+    if (init?.method === 'POST') {
+      if (state.status !== 200) return new Response(null, { status: state.status });
+      sent.push([path, JSON.parse(init.body as string) as Sent]);
+      return Response.json({ answered: ++state.answered });
+    }
+    const held = new URL(path, 'http://x').searchParams.get('held')?.split(',') ?? [];
+    return Response.json({ now: Date.now(), answered: state.answered, questions: cards.filter(({ id }) => !held.includes(id)) });
+  }) as typeof fetch;
+  return { fetcher, sent, state };
+}
+
+const cards = ['tt1', 'tt2', 'tt3'].map((id) => ({ id, name: `Film ${id}` }));
+const open = (phone: Phone, fetcher: typeof fetch, slug = 'alex') =>
+  createDeck({ kind: 'rate', slug, lists: ['discover'], storage: phone.storage, fetcher });
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+beforeEach(() => void vi.useFakeTimers({ now: 1_000_000 }));
+afterEach(() => void vi.useRealTimers());
+
+describe('the deck', () => {
+  it('keeps answers given offline and sends them in order once back, after a reload too', async () => {
+    const phone = new Phone();
+    const { fetcher, sent, state } = server(cards);
+    const before = open(phone, fetcher);
+    before.start();
+    await settle();
+
+    state.online = false;
+    before.answer('liked');
+    before.answer('disliked');
+    await settle();
+    expect(phone.keys()).toHaveLength(2);
+    expect(outboxStatus(before.outbox).text).toBe('2 answers not saved yet. Trying again.');
+    before.stop();
+
+    state.online = true;
+    const after = open(phone, fetcher);
+    after.start();
+    await settle();
+
+    expect(sent.map(([path, body]) => `${path} ${String(body.title)} ${String(body.opinion)}`)).toEqual([
+      '/api/rate/alex tt1 liked',
+      '/api/rate/alex tt2 disliked',
+    ]);
+    expect(sent.map(([, body]) => body.at as number)).toEqual([...sent.map(([, body]) => body.at as number)].sort());
+    expect(phone.keys()).toEqual([]);
+  });
+
+  it('retries by itself', async () => {
+    const phone = new Phone();
+    const { fetcher, sent, state } = server(cards);
+    const deck = open(phone, fetcher);
+    deck.start();
+    await settle();
+    state.online = false;
+    deck.answer('liked');
+    await settle();
+    state.online = true;
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(sent).toHaveLength(1);
+    expect(outboxStatus(deck.outbox).text).toBe('');
+  });
+
+  it('takes the last answer back, which is sent as no answer, and shows its card again', async () => {
+    const { fetcher, sent } = server(cards);
+    const deck = open(new Phone(), fetcher);
+    deck.start();
+    await settle();
+
+    deck.answer('liked');
+    await settle();
+    expect(deck.card()?.id).toBe('tt2');
+    expect(deck.count()).toBe(1);
+    deck.undo();
+    await settle();
+
+    expect(deck.card()?.id).toBe('tt1');
+    expect(sent.at(-1)?.[1]).toMatchObject({ title: 'tt1', opinion: null });
+    expect(sent[1]![1].at as number).toBeGreaterThan(sent[0]![1].at as number);
+  });
+
+  it('drops an answer the server will never take, says so, and goes on', async () => {
+    const phone = new Phone();
+    const { fetcher, state } = server(cards);
+    const deck = open(phone, fetcher);
+    deck.start();
+    await settle();
+    state.status = 400;
+    deck.answer('liked');
+    await settle();
+
+    expect(phone.keys()).toEqual([]);
+    expect(outboxStatus(deck.outbox).text).toBe('Could not save Film tt1. Answer again from a fresh page.');
+  });
+
+  it.each([
+    [401, 'Signed out. Sign in to save 1 answer.', 'signIn'],
+    [403, 'Not signed in as this viewer. 1 answer waiting.', 'signIn'],
+    [404, 'This address no longer works. 1 answer not saved. Open the new address on this phone.', 'retry'],
+  ])('keeps the answer on a %i', async (status, text, action) => {
+    const phone = new Phone();
+    const { fetcher, state } = server(cards);
+    const deck = open(phone, fetcher);
+    deck.start();
+    await settle();
+    state.status = status;
+    deck.answer('liked');
+    await settle();
+
+    expect(phone.keys()).toHaveLength(1);
+    expect(outboxStatus(deck.outbox)).toEqual({ text, action });
+  });
+});
+
+describe('answers left by the pages before', () => {
+  // As `deck.client.js` wrote them, on the version with the token in the address and on the one with accounts
+  const old = (phone: Phone, kind: string, slug: string, title: string, opinion: string, at: number) =>
+    phone.storage().setItem(
+      `${kind}:${slug}:${at}-abc`,
+      JSON.stringify({ title, name: title, opinion, at, delta: 1, key: `${kind}:${slug}:${at}-abc` }),
+    );
+
+  it('are sent by the viewer’s own page alone, each as what it was', async () => {
+    const phone = new Phone();
+    old(phone, 'rate', 'alex', 'tt1', 'liked', 2000);
+    old(phone, 'rate', 'alex', 'tt2', 'not_interested', 1000);
+    old(phone, 'tastes', 'alex', 'c:drama', 'love', 3000);
+    old(phone, 'rate', 'sam', 'tt3', 'favourite', 4000);
+    const { fetcher, sent } = server();
+    for (const kind of ['rate', 'tastes'] as const) {
+      await createOutbox({ kind, slug: 'alex', storage: phone.storage, fetcher, onChange: () => {} }).pump();
+    }
+
+    expect(sent).toEqual([
+      ['/api/rate/alex', { title: 'tt2', opinion: 'not_interested', at: 1000 }],
+      ['/api/rate/alex', { title: 'tt1', opinion: 'liked', at: 2000 }],
+      ['/api/tastes/alex', { subject: 'c:drama', answer: 'love', at: 3000 }],
+    ]);
+    expect(phone.keys()).toEqual(['rate:sam:4000-abc']);
+  });
+
+  it('are not asked about again', async () => {
+    const phone = new Phone();
+    old(phone, 'rate', 'alex', 'tt1', 'liked', 2000);
+    const { fetcher, state } = server(cards);
+    state.status = 500;
+    const deck = open(phone, fetcher);
+    deck.start();
+    await settle();
+
+    expect(deck.card()?.id).toBe('tt2');
+  });
+});
+
+describe('a tap', () => {
+  const tap = { detail: 1, timeStamp: 1000 };
+
+  it('is dropped when it comes too soon after the last', () => {
+    const guard = createTapGuard(() => 'tt1');
+    const button = {};
+    expect(guard.allow(button, tap)).toBe(true);
+    expect(guard.allow(button, { ...tap, timeStamp: 1349 })).toBe(false);
+    expect(guard.allow(button, { ...tap, timeStamp: 1350 })).toBe(true);
+  });
+
+  it('answers the card that was there when the finger went down, or none', () => {
+    let shown = 'tt1';
+    const guard = createTapGuard(() => shown);
+    const button = {};
+    guard.down(button);
+    shown = 'tt2';
+    expect(guard.allow(button, tap)).toBe(false);
+    // A key press has no finger
+    expect(guard.allow(button, { detail: 0, timeStamp: 2000 })).toBe(true);
+  });
+});

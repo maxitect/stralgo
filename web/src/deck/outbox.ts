@@ -1,0 +1,146 @@
+import { type Fetch, request, RequestError } from './request';
+
+const RETRY_LIMIT_MS = 15000;
+
+/** What each kind of answer is sent as. The storage prefix is the kind, so it must not change. */
+const KINDS = {
+  rate: { subject: 'title', field: 'opinion' },
+  tastes: { subject: 'subject', field: 'answer' },
+} as const;
+
+export type Kind = keyof typeof KINDS;
+
+/**
+ * An answer kept on the phone until the server has it. The shape is that of the pages before this one, whose entries
+ * may still be waiting: `title` is whatever the card is about, and `opinion` the answer, on both pages.
+ */
+export type Entry = { title: string; name: string; opinion: string | null; at: number; delta: number; key: string };
+
+export type Outbox = ReturnType<typeof createOutbox>;
+
+type Options = {
+  kind: Kind;
+  slug: string;
+  storage: () => Storage;
+  fetcher: Fetch;
+  /** After each change of what `state` says. */
+  onChange: () => void;
+  /** The server stored one, and holds this many answers. */
+  onStored?: (answered: number) => void;
+  onRefused?: (title: string) => void;
+};
+
+export const retryDelay = (failures: number) => Math.min(1000 * 2 ** (failures - 1), RETRY_LIMIT_MS);
+
+/** One viewer's unsaved answers, sent in order, each until the server has it (SPEC §8.3). */
+export function createOutbox({ kind, slug, storage, fetcher, onChange, onStored, onRefused }: Options) {
+  const prefix = `${kind}:${slug}:`;
+  const { subject, field } = KINDS[kind];
+  const entries: Entry[] = [];
+  const state = {
+    failures: 0,
+    lost: false,
+    // 401: the session is over. 403: whoever signed in since is not this page's viewer. The answers wait
+    shutOut: 0,
+    refused: [] as string[],
+    /** An answer is held in memory alone. */
+    unstored: false,
+  };
+  let sending = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const held = storage();
+    for (const key of Object.keys(held)) {
+      if (key.startsWith(prefix)) entries.push({ ...(JSON.parse(held.getItem(key)!) as Entry), key });
+    }
+    entries.sort((a, b) => a.at - b.at);
+  } catch {
+    // Without storage, answers are held in memory alone
+  }
+
+  function forget() {
+    const { key } = entries.shift()!;
+    try {
+      storage().removeItem(key);
+    } catch {
+      // Sent again after a reload, which changes nothing
+    }
+  }
+
+  async function pump() {
+    if (sending) return;
+    sending = true;
+    clearTimeout(retry);
+    while (entries.length) {
+      const { title, name, opinion, at } = entries[0]!;
+      try {
+        const reply = await request<{ answered: number }>(fetcher, `/api/${kind}/${slug}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ [subject]: title, [field]: opinion, at }),
+          keepalive: true,
+        });
+        forget();
+        state.failures = 0;
+        state.lost = false;
+        state.shutOut = 0;
+        onStored?.(reply.answered);
+      } catch (error) {
+        const status = error instanceof RequestError ? error.status : 0;
+        // The server will never take this one, so it must not hold up the rest
+        if (status === 400) {
+          state.refused.push(name);
+          forget();
+          onRefused?.(title);
+          continue;
+        }
+        state.lost = status === 404;
+        state.shutOut = status === 401 || status === 403 ? status : 0;
+        state.failures += 1;
+        retry = setTimeout(pump, retryDelay(state.failures));
+        break;
+      } finally {
+        onChange();
+      }
+    }
+    sending = false;
+  }
+
+  return {
+    entries: entries as readonly Entry[],
+    state,
+    pump,
+    add(answer: Omit<Entry, 'key'>) {
+      const entry = { ...answer, key: `${prefix}${answer.at}-${Math.random().toString(36).slice(2)}` };
+      try {
+        storage().setItem(entry.key, JSON.stringify(entry));
+      } catch {
+        state.unstored = true;
+      }
+      entries.push(entry);
+      onChange();
+      void pump();
+    },
+    stop: () => clearTimeout(retry),
+  };
+}
+
+/** What the page says about the answers that are not saved, or nothing. */
+export function outboxStatus({ entries, state }: Pick<Outbox, 'entries' | 'state'>) {
+  const count = entries.length;
+  const answers = count === 1 ? '1 answer' : `${count} answers`;
+  let text = '';
+  if (state.shutOut === 401) text = count ? `Signed out. Sign in to save ${answers}.` : 'Signed out. Sign in to go on.';
+  else if (state.shutOut === 403)
+    text = count ? `Not signed in as this viewer. ${answers} waiting.` : 'Not signed in as this viewer.';
+  else if (state.lost && count)
+    text = `This address no longer works. ${answers} not saved. Open the new address on this phone.`;
+  else if (state.failures && count) text = `${answers} not saved yet. Trying again.`;
+  else if (count > 5) text = `Saving ${answers}…`;
+  if (state.refused.length) text += ` Could not save ${state.refused.join(', ')}. Answer again from a fresh page.`;
+  return {
+    text: text.trim(),
+    action: state.shutOut ? ('signIn' as const) : state.failures && count ? ('retry' as const) : undefined,
+  };
+}

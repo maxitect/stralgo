@@ -2,15 +2,18 @@ FROM node:26.15.1-slim AS base
 RUN npm install --global pnpm@12.9.1
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY web/package.json ./web/
 
 FROM base AS build
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
+COPY web ./web
 RUN pnpm build
 
 FROM base AS prod-deps
-RUN pnpm install --frozen-lockfile --prod
+# The server's packages alone: the front end arrives built
+RUN pnpm install --frozen-lockfile --prod --filter stralgo
 
 FROM node:26.15.1-slim
 # pg_dump and psql for the backup job and a restore, from the PostgreSQL project's repository: the major
@@ -31,8 +34,6 @@ COPY --from=build /app/dist ./dist
 COPY src/db/migrations ./dist/db/migrations
 # The curator and dossier-refresh jobs read their prompts
 COPY curator/prompt.md curator/dossier-prompt.md ./curator/
-# Nor the scripts of the Rate and Tastes pages
-COPY src/admin/*.client.js ./dist/admin/
 USER node
 EXPOSE 8080
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

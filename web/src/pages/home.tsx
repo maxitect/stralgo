@@ -1,0 +1,74 @@
+import type { householdSchema, summarySchema } from '@schema/session';
+import type { z } from 'zod';
+import { Loading } from '@/components/load';
+import { RowLink } from '@/components/row-link';
+import type { Session, Viewer } from '@/components/session';
+import { Page } from '@/components/shell';
+import { useLoad } from '@/lib/use-load';
+import { Waiting } from '../deck/waiting';
+
+type Props = { session: Session; viewer: Viewer | undefined };
+
+function ViewerTasks({ viewer }: { viewer: Viewer }) {
+  const { data, failed, reload } = useLoad<z.infer<typeof summarySchema>>(`/api/summary/${viewer.slug}`);
+  if (!data) return <Loading failed={failed} retry={reload} />;
+  return (
+    <ul className="flex flex-col gap-2.5">
+      <RowLink
+        href={`/rate/${viewer.slug}`}
+        title="Rate titles"
+        about={`${data.rated} rated. Your answers shape your next rows.`}
+      />
+      <RowLink
+        href={`/tastes/${viewer.slug}`}
+        title="Set your tastes"
+        about={`${data.tastes} answered. “Never” keeps a genre out of your rows.`}
+      />
+      <RowLink
+        href="/dossier"
+        title="Read your dossier"
+        about={data.dossier ? `Updated ${data.dossier}.` : 'No draft yet.'}
+      />
+    </ul>
+  );
+}
+
+function HouseholdTasks({ session }: { session: Session }) {
+  const { data, failed, reload } = useLoad<z.infer<typeof householdSchema>>('/api/household');
+  if (!data) return <Loading failed={failed} retry={reload} />;
+  return (
+    <section className="flex flex-col gap-2.5">
+      <h2>The household</h2>
+      <ul className="flex flex-col gap-2.5">
+        {session.labelled && (
+          <RowLink
+            href="/label"
+            title="Say who watched what"
+            about={`${data.queued} waiting. ${data.labelledByHand} labelled by hand.`}
+          />
+        )}
+        <RowLink href="/accounts" title="Accounts" about="People, invites and whose pages you answer." />
+      </ul>
+      <p className="text-sm text-muted-foreground">{data.library} titles in the library.</p>
+    </section>
+  );
+}
+
+export function HomePage({ session, viewer }: Props) {
+  return (
+    <Page>
+      {viewer && <Waiting slug={viewer.slug} />}
+      {/* T067 puts "Who watched this?" here, above what is left to do */}
+      <section className="flex flex-col gap-2.5">
+        <h1>Left for you to do</h1>
+        {/* T064 puts "Finish setting up" first in this list */}
+        {viewer ? (
+          <ViewerTasks key={viewer.slug} viewer={viewer} />
+        ) : (
+          <p className="text-muted-foreground">You answer for no viewer yet.</p>
+        )}
+      </section>
+      {session.isAdmin && viewer?.slug === (session.viewer ?? viewer?.slug) && <HouseholdTasks session={session} />}
+    </Page>
+  );
+}

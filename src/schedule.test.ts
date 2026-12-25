@@ -304,6 +304,12 @@ describe('the dossier refresh', () => {
     expect(chainsOf(true, { 'dossier-refresh': '04:00' })[0]).toMatchObject({ at: '04:00', weekday: 'SUN' });
   });
 
+  it('that fails leaves the curator its chain', async () => {
+    const run = chainQueue(fakeJobs('dossier-refresh'));
+    await Promise.all([run(chainsOf(true)[0]!), run(CURATOR_CHAIN!)]);
+    expect(ran).toEqual(['dossier-refresh', 'curator']);
+  });
+
   const on = { ...london, dossierRefresh: { enabled: true } };
 
   it('is not run by a start of the scheduler, although its Sunday was missed and it has run before', async () => {

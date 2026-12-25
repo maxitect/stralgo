@@ -4,6 +4,7 @@ import { conceptTitles } from '../engine/tastes.js';
 import { getDb } from './index.js';
 import {
   companies,
+  currentModel,
   companyTastes,
   conceptTastes,
   imdbRatings,
@@ -14,7 +15,9 @@ import {
   personTastes,
   titleCompanies,
   titleGenres,
+  titleImdbGenres,
   titleKeywords,
+  titleEmbeddings,
   titleNetworks,
   titles,
   viewers,
@@ -180,19 +183,38 @@ export async function readStatedTastes() {
   };
 }
 
-/** The genres, keywords and film series of the catalogue's titles, those the concepts and universes name alone. */
+/** What the catalogue's titles carry of what the concepts and universes name (SPEC §8.3). */
 export async function readConceptTags(named: readonly (typeof listed)[number][]) {
   const db = getDb();
   const all = <T>(pick: (one: (typeof listed)[number]) => readonly T[]) => [...new Set(named.flatMap(pick))];
+  const loose = all((one) => one.loose);
+  const looseImdb = all((one) => one.looseImdb);
   return {
-    genres: await db.select().from(titleGenres).where(inArray(titleGenres.genreId, all((one) => one.genres))),
+    genres: await db
+      .select()
+      .from(titleGenres)
+      .where(
+        inArray(
+          titleGenres.genreId,
+          all((one) => [...one.genres, ...(one.within?.genres ?? []), ...(one.without?.genres ?? [])]),
+        ),
+      ),
+    imdbGenres: await db
+      .select()
+      .from(titleImdbGenres)
+      .where(
+        inArray(
+          titleImdbGenres.genre,
+          all((one) => [...one.imdb, ...one.together, ...one.looseImdb, ...(one.within?.imdb ?? [])]),
+        ),
+      ),
     keywords: await db
       .select({ titleId: titleKeywords.titleId, keywordId: titleKeywords.keywordId, name: keywords.name })
       .from(titleKeywords)
       .innerJoin(keywords, eq(keywords.id, titleKeywords.keywordId))
       .where(
         or(
-          inArray(keywords.name, all((one) => one.keywords)),
+          inArray(keywords.name, all((one) => [...one.keywords, ...one.loose, ...(one.without?.keywords ?? [])])),
           inArray(titleKeywords.keywordId, all((one) => one.keywordIds)),
         ),
       ),
@@ -200,6 +222,26 @@ export async function readConceptTags(named: readonly (typeof listed)[number][])
       .select({ titleId: titles.imdbId, collectionId: titles.collectionId })
       .from(titles)
       .where(inArray(titles.collectionId, all((one) => one.collections))),
+    // Only a title with a loose mark is judged by its overview
+    overviews: await db
+      .select({ titleId: titles.imdbId, overview: titles.overview })
+      .from(titles)
+      .where(
+        or(
+          inArray(
+            titles.imdbId,
+            db
+              .select({ id: titleKeywords.titleId })
+              .from(titleKeywords)
+              .innerJoin(keywords, eq(keywords.id, titleKeywords.keywordId))
+              .where(inArray(keywords.name, loose)),
+          ),
+          inArray(
+            titles.imdbId,
+            db.select({ id: titleImdbGenres.titleId }).from(titleImdbGenres).where(inArray(titleImdbGenres.genre, looseImdb)),
+          ),
+        ),
+      ),
   };
 }
 
@@ -255,6 +297,24 @@ export async function readEntityNames(kind: 'studio' | 'channel', ids: number[])
   const table = kind === 'studio' ? companies : networks;
   const found = await getDb().select().from(table).where(inArray(table.id, ids));
   return new Map(found.map((one) => [one.id, one.name]));
+}
+
+/**
+ * Up to `limit` of the `candidates` most like the whole of `members`: those nearest to the mean of its vectors
+ * (SPEC §8.3). One with no vector is left out.
+ */
+export async function readTypical(members: string[], candidates: string[], limit: number): Promise<string[]> {
+  if (!candidates.length) return [];
+  const ofModel = eq(titleEmbeddings.modelId, currentModel.id);
+  const mean = sql`(select avg(${titleEmbeddings.embedding}) from ${titleEmbeddings}
+    where ${ofModel} and ${inArray(titleEmbeddings.titleId, members)})`;
+  const found = await getDb()
+    .select({ titleId: titleEmbeddings.titleId })
+    .from(titleEmbeddings)
+    .where(and(ofModel, inArray(titleEmbeddings.titleId, candidates)))
+    .orderBy(sql`${titleEmbeddings.embedding} <=> ${mean}`, asc(titleEmbeddings.titleId))
+    .limit(limit);
+  return found.map((one) => one.titleId);
 }
 
 /** Each title's type and IMDb votes. */

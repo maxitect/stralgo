@@ -1,41 +1,80 @@
-import type { conceptTastes, personTastes, titleGenres, titleKeywords, titlePeople, keywords, titles } from '../db/schema/index.js';
-import type { concepts } from './concepts.js';
-import type { universes } from './universes.js';
+import type {
+  conceptTastes,
+  keywords,
+  personTastes,
+  titleGenres,
+  titleImdbGenres,
+  titleKeywords,
+  titlePeople,
+  titles,
+} from '../db/schema/index.js';
+import type { Listed } from './listed.js';
 import { params } from './params.js';
 import { isGuest } from './people.js';
 
 type ViewerId = (typeof personTastes.$inferSelect)['viewerId'];
 type PersonId = (typeof personTastes.$inferSelect)['personId'];
 type Slug = (typeof conceptTastes.$inferSelect)['concept'];
-type Concept = (typeof concepts)[number] | (typeof universes)[number];
 type Credit = Pick<typeof titlePeople.$inferSelect, 'titleId' | 'personId' | 'role' | 'billingOrder'>;
 
-/** The genres, keywords and film series the titles carry, of those a concept or universe names. */
+/** What the titles carry of what the concepts and universes name. Overviews are needed only where `loose` marks are. */
 export type ConceptTags = {
   genres: readonly (typeof titleGenres.$inferSelect)[];
+  imdbGenres: readonly (typeof titleImdbGenres.$inferSelect)[];
   keywords: readonly (typeof titleKeywords.$inferSelect & Pick<typeof keywords.$inferSelect, 'name'>)[];
   collections: readonly (Pick<typeof titles.$inferSelect, 'collectionId'> & { titleId: string })[];
+  overviews: readonly (Pick<typeof titles.$inferSelect, 'overview'> & { titleId: string })[];
 };
 
-/** The titles of each concept and universe, by slug. */
-export function conceptTitles(list: readonly Concept[], tags: ConceptTags): Map<Slug, Set<string>> {
-  const byGenre = Map.groupBy(tags.genres, ({ genreId }) => genreId);
-  const byKeyword = Map.groupBy(tags.keywords, ({ name }) => name);
-  const byKeywordId = Map.groupBy(tags.keywords, ({ keywordId }) => keywordId);
-  const byCollection = Map.groupBy(tags.collections, ({ collectionId }) => collectionId);
-  return new Map(
-    list.map((concept) => [
-      concept.slug,
-      new Set(
-        [
-          ...concept.genres.flatMap((id) => byGenre.get(id) ?? []),
-          ...concept.keywords.flatMap((name) => byKeyword.get(name) ?? []),
-          ...concept.keywordIds.flatMap((id) => byKeywordId.get(id) ?? []),
-          ...concept.collections.flatMap((id) => byCollection.get(id) ?? []),
-        ].map(({ titleId }) => titleId),
-      ),
-    ]),
-  );
+/**
+ * The titles about each concept and universe, by slug (SPEC §8.3). A title is a member through a telling mark, or
+ * through enough loose ones.
+ */
+export function conceptTitles(list: readonly Listed[], tags: ConceptTags): Map<Slug, Set<string>> {
+  const titlesBy = <T extends { titleId: string }, K>(rows: readonly T[], key: (row: T) => K) => {
+    const groups = Map.groupBy(rows, key);
+    return (keys: readonly NonNullable<K>[]) =>
+      new Set(keys.flatMap((one) => groups.get(one) ?? []).map(({ titleId }) => titleId));
+  };
+  const ofGenres = titlesBy(tags.genres, ({ genreId }) => genreId);
+  const ofImdb = titlesBy(tags.imdbGenres, ({ genre }) => genre);
+  const ofKeywords = titlesBy(tags.keywords, ({ name }) => name);
+  const ofKeywordIds = titlesBy(tags.keywords, ({ keywordId }) => keywordId);
+  const ofCollections = titlesBy(tags.collections, ({ collectionId }) => collectionId);
+  const overviews = new Map(tags.overviews.map(({ titleId, overview }) => [titleId, overview ?? '']));
+
+  const members = (concept: Listed) => {
+    const found = new Set([
+      ...ofGenres(concept.genres),
+      ...ofImdb(concept.imdb),
+      ...ofKeywords(concept.keywords),
+      ...ofKeywordIds(concept.keywordIds),
+      ...ofCollections(concept.collections),
+    ]);
+    const [first, ...others] = concept.together.map((genre) => ofImdb([genre]));
+    for (const titleId of first ?? []) if (others.every((one) => one.has(titleId))) found.add(titleId);
+
+    const evidence = new Map<string, number>();
+    for (const marked of [...concept.loose.map((name) => ofKeywords([name])), ...concept.looseImdb.map((genre) => ofImdb([genre]))]) {
+      for (const titleId of marked) evidence.set(titleId, (evidence.get(titleId) ?? 0) + 1);
+    }
+    const needed = concept.strict ? params.concept_min_evidence_strict : params.concept_min_evidence;
+    for (const [titleId, marks] of evidence) {
+      const borneOut = concept.about?.test(overviews.get(titleId) ?? '') ? 1 : 0;
+      if (marks + borneOut >= needed) found.add(titleId);
+    }
+
+    if (concept.within) {
+      const within = new Set([...ofGenres(concept.within.genres ?? []), ...ofImdb(concept.within.imdb ?? [])]);
+      for (const titleId of found) if (!within.has(titleId)) found.delete(titleId);
+    }
+    if (concept.without) {
+      const without = [...ofGenres(concept.without.genres ?? []), ...ofKeywords(concept.without.keywords ?? [])];
+      for (const titleId of without) found.delete(titleId);
+    }
+    return found;
+  };
+  return new Map(list.map((concept) => [concept.slug, members(concept)]));
 }
 
 /**

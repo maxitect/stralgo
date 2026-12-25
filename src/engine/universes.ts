@@ -1,18 +1,12 @@
+import { listedSet, type Marks } from './listed.js';
+
 // SPEC §8.3: fictional universes the Tastes page asks about, each found by TMDB's collections, keywords or both,
 // since one can span several film series and television. Ids are TMDB's, checked against it on 25 December 2026.
 // Film series alone have collections, so a universe's series are found by keyword. A keyword is left out where TMDB
 // gives it to titles of other universes and it finds nothing the collections miss.
 
-type Parts = { collections?: readonly number[]; keywordIds?: readonly number[] };
-
-const universe = (slug: string, name: string, { collections = [], keywordIds = [] }: Parts) => ({
-  slug,
-  name,
-  genres: [] as readonly number[],
-  keywords: [] as readonly string[],
-  keywordIds,
-  collections,
-});
+const universe = (slug: string, name: string, parts: Pick<Marks, 'collections' | 'keywordIds'>) =>
+  listedSet(slug, name, parts);
 
 export const universes = [
   universe('marvel', 'Marvel Cinematic Universe', { keywordIds: [180547], collections: [86311, 131292, 131295, 131296, 284433] }),

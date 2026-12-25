@@ -210,18 +210,20 @@ Four tabs: **Home** (who watched what you played, and what is left to do), **Rat
 - **Rows** (admin): today's rows as posters with their reasons. Tap a title for its score.
 - **People** (admin): see who the engine has learned each viewer likes.
 - **Tastes**: at `/tastes/<viewer>`, each viewer says which people, genres and concepts they love or never want. _Never_ removes titles from every row that serves them.
-- **Stats** (admin): week by week, how many newly started titles a row had shown first.
+- **Would you watch these?**: at `/verdicts/<viewer>`, under _More_, each viewer judges the titles of today's rows. It measures the rows and changes none.
+- **Stats** (admin): week by week, how many newly started titles a row had shown first, and the share of verdicts that are yes.
 - **Dossier**: a short description of each viewer's taste, which you can correct, with notes that only people write and, when [switched on](#refreshing-the-dossiers), a button that rewrites it from the answers. `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft` writes the first versions from your labelled history.
 - **Not for me**: take a title out of your rows, and as the admin also out of everyone's or mark it seen elsewhere. Each action can be undone.
 
 A tab left open on one of these pages across an update must be reloaded.
 
-Your labels and answers are in the database, so the [weekly dumps](#backups) hold them. To copy them out as CSV files, into `exports/` in the repository:
+Your labels, answers and verdicts are in the database, so the [weekly dumps](#backups) hold them. To copy them out as CSV files, into `exports/` in the repository:
 
 ```sh
 mkdir -p exports
 docker compose -f deploy/compose.yaml run --rm --no-deps --user root -v "$PWD/exports:/app/.private/labels" scheduler job labels:export
 docker compose -f deploy/compose.yaml run --rm --no-deps --user root -v "$PWD/exports:/app/.private/labels" scheduler job opinions:export
+docker compose -f deploy/compose.yaml run --rm --no-deps --user root -v "$PWD/exports:/app/.private/labels" scheduler job verdicts:export
 ```
 
 With one viewer there are no labels, and the first export says so. The files are personal data: git ignores `exports/`, but delete them when you are done. On Linux they belong to root, so reading, copying or deleting them needs `sudo`. To load one into another instance, copy it into `exports/` there and name it:
@@ -230,7 +232,7 @@ With one viewer there are no labels, and the first export says so. The files are
 docker compose -f deploy/compose.yaml run --rm --no-deps --user root -v "$PWD/exports:/app/.private/labels" scheduler job labels:import .private/labels/<file>.csv
 ```
 
-A file of answers loads with `job opinions:import` in the same way.
+A file of answers loads with `job opinions:import` in the same way, and one of verdicts with `job verdicts:import`.
 
 ## Settings for your machine
 

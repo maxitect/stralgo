@@ -27,6 +27,7 @@ The pages that teach the engine a household's taste exist, but a newcomer must r
 - Every step can be skipped and picked up later, by each viewer on their own phone. The home page shows what is left for each viewer, and why it helps.
 - The state of the first jobs, from `job_runs`: what is running, what is done, what failed and what to do about it. The flow starts with whatever the library already allows.
 - **Apply now.** A request for a `rebuild`, stored in the database and picked up by the scheduler, so that a new household sees its rows without a command or a wait until morning. One request at a time, never beside another job.
+- **Answers reach the rows by themselves.** Once a viewer has stopped answering for a while (ratings, tastes, who watched, _Not for me_), a `rebuild` is requested the same way, so that nobody waits for the next morning. The wait is a parameter, a run of answers gives one rebuild, and none runs inside the hours of the daily chain.
 - **Dossiers drafted from the answers.** The draft uses ratings and tastes as well as the history, in plain prose, without raw keywords, and says how much it rests on. A dossier still at its first draft can be drafted again from the page; one that a person or the curator wrote is never replaced.
 - `deploy/README.md` and the README become shorter: install, open the page, follow it.
 
@@ -53,7 +54,7 @@ The pages that teach the engine a household's taste exist, but a newcomer must r
 - [ ] **AC2**: Skipping is safe.
   - _Verify (browser):_ with every step skipped the rows are served, and each step can be opened again later.
 - [ ] **AC3**: Apply now is safe.
-  - _Verify (unit):_ two requests give one run; a request during another job waits; a failed run is shown, and the last good rows stay.
+  - _Verify (unit):_ two requests give one run; a request during another job waits; a failed run is shown, and the last good rows stay. A run of answers gives one rebuild after the wait, and no answer gives none.
 - [ ] **AC4**: Drafts use the answers and respect edits.
   - _Verify (unit):_ a loved, a less and a never answer and a disliked title appear in the draft; no raw keyword does; a `manual` or `curator` version is never replaced.
 - [ ] **AC5**: A stranger can do it.

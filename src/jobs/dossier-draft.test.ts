@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeManualAudience } from '../db/audiences.js';
 import { addDossierVersion, readDossiers, type readTitleFacts } from '../db/dossiers.js';
 import {
+  curatorRuns,
   genres,
   librarySnapshots,
   tasteDossiers,
   titleCountries,
   titleGenres,
+  titleOpinions,
   titles,
   viewers,
 } from '../db/schema/index.js';
@@ -91,7 +93,7 @@ const facts = (
         name: name(Number(titleId.slice(4))),
         year: '2020',
         genres: ['Drama'],
-        keywords: [],
+        keywords: ['raw keyword'],
         people: [],
         countries: ['GB'],
       },
@@ -123,7 +125,9 @@ describe('draftDossiers', () => {
     expect(mine!.body).toContain('Liked most: Title 1 (2020), ');
     expect(mine!.body).toContain('Started and dropped early: Title 4 (2020).');
     expect(mine!.body).toContain('Did not take to: Title 5 (2020).');
-    expect(mine!.body).toContain('Genres: Drama. Countries: United Kingdom.');
+    expect(mine!.body).toContain('which share the genre Drama; the country United Kingdom.');
+    expect(mine!.body).not.toContain('raw keyword');
+    expect(mine!.body).toContain('It rests on 6 titles watched, 0 ratings and 0 answers about people and kinds of title. That is little');
     // Sam's alone, and the one only saved to the library
     expect(namesIn(mine!.body)).not.toContain(3);
     expect(namesIn(mine!.body)).not.toContain(7);
@@ -175,8 +179,56 @@ describe('draftDossiers', () => {
     const [mine] = bodies({ viewers: [alex], titles: apart });
 
     // Four titles in three clusters: one pair, and two of one title
-    const groups = mine!.body.split('\n\n').filter((paragraph) => paragraph.startsWith('- Around'));
+    const groups = mine!.body.split('\n\n').filter((paragraph) => paragraph.startsWith('Around'));
     expect(groups.map((group) => namesIn(group).length)).toEqual([2]);
+  });
+
+  describe('with answers', () => {
+    const at = daysAgo(1);
+    const said = (viewerId: number, opinion: 'favourite' | 'liked' | 'disliked' | 'not_interested' | 'interested') => ({
+      viewerId,
+      opinion,
+      updatedAt: at,
+    });
+    const answered: ProfileInputs = {
+      viewers: [alex, sam],
+      titles: [
+        ...household([alex.id, sam.id]),
+        title(8, [alex.id], watched, { opinions: [said(alex.id, 'disliked'), said(sam.id, 'liked')] }),
+        title(9, [alex.id], watched, { opinions: [said(alex.id, 'favourite'), said(sam.id, 'liked')] }),
+        { titleId: id(10), snapshots: [], episodes: [], seen: [], vector: [1, 0], opinions: [said(alex.id, 'not_interested')] },
+      ],
+    };
+    const tastes = {
+      people: [{ viewerId: alex.id, personId: 5, name: 'Robin Vale', answer: 'love' as const, answeredAt: at }],
+      concepts: [
+        { viewerId: alex.id, concept: 'horror', answer: 'never' as const, answeredAt: at },
+        { viewerId: alex.id, concept: 'romance', answer: 'less' as const, answeredAt: at },
+        { viewerId: sam.id, concept: 'romance', answer: 'love' as const, answeredAt: at },
+      ],
+    };
+    const [mine, sams, shared] = draftDossiers(answered, facts(answered), today, tastes).map(({ body }) => body);
+
+    it('names a loved, a less and a never answer and a disliked title, and no raw keyword', () => {
+      expect(mine).toContain('Never: horror.');
+      expect(mine).toContain('Only rarely: romance.');
+      expect(mine).toContain('Loves: Robin Vale.');
+      expect(mine).toContain('All-time favourites: Title 9 (2020).');
+      expect(mine).toContain('Said they did not like: Title 8 (2020).');
+      expect(mine).toContain('Does not want to watch: Title 10 (2020).');
+      expect(mine).toContain('3 ratings and 3 answers about people and kinds of title');
+      expect(mine).not.toContain('raw keyword');
+      expect(mine).not.toContain('Liked most: Title 8');
+      expect(sams).not.toContain('Never: horror');
+    });
+
+    it('keeps one viewer’s answer apart from what the household likes', () => {
+      expect(shared).toContain('Never, for at least one of them: horror.');
+      expect(shared).toContain('Each of them said they liked: Title 9 (2020).');
+      expect(shared).toContain('At least one of them did not like: Title 8 (2020).');
+      expect(shared).not.toContain('All of them love');
+      expect(shared).not.toContain('Robin Vale');
+    });
   });
 
   it('keeps every draft within the length cap', () => {
@@ -253,6 +305,42 @@ describe('dossierDraft', () => {
     expect(await dossierDraft(today)).toMatchObject({ rowsWritten: 2, rowsSkipped: 1 });
 
     expect((await readDossiers()).filter((row) => row.viewerId === alexes!.viewerId)).toEqual([alexes]);
+  });
+
+  describe('asked for again', () => {
+    const only = async () => {
+      await ensureViewers({ viewers: [alex] });
+      return (await db.select().from(viewers))[0]!.id;
+    };
+
+    it('writes a new draft over a draft once the answers say something else, and none when they do not', async () => {
+      const viewerId = await only();
+      await dossierDraft(today, 'alex');
+      expect(await dossierDraft(today, 'alex')).toMatchObject({ rowsWritten: 0 });
+      await db.insert(titleOpinions).values({ titleId: names[0]!, viewerId, opinion: 'disliked', updatedAt: daysAgo(1) });
+      expect(await dossierDraft(today, 'alex')).toMatchObject({ rowsWritten: 1 });
+
+      const written = await rows();
+      expect(written.map(({ version, source }) => [version, source])).toEqual([[1, 'draft'], [2, 'draft']]);
+      expect(written[1]!.body).toContain(`Said they did not like: Name ${names[0]}.`);
+    });
+
+    it.each(['manual', 'curator', 'refresh'] as const)('never replaces a %s version', async (source) => {
+      const viewerId = await only();
+      await dossierDraft(today, 'alex');
+      const [run] = await db.insert(curatorRuns).values({ status: 'succeeded', raw: '{}', startedAt: today, finishedAt: today }).returning();
+      const curatorRunId = source === 'curator' ? run!.id : null;
+      await addDossierVersion({ viewerId, body: 'Not a draft', note: 'changed', source, curatorRunId });
+      await db.insert(titleOpinions).values({ titleId: names[0]!, viewerId, opinion: 'disliked', updatedAt: daysAgo(1) });
+
+      expect(await dossierDraft(today, 'alex')).toMatchObject({ rowsWritten: 0 });
+      expect((await rows()).map((row) => row.source)).toEqual(['draft', source]);
+    });
+
+    it('refuses a subject that is not one', async () => {
+      await only();
+      await expect(dossierDraft(today, 'us')).rejects.toThrow('no such viewer');
+    });
   });
 
   it('does not add a draft to a subject that has a version', async () => {

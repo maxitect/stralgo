@@ -157,6 +157,17 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
     body: { json: { viewer: 'alex' } },
     expected: ['401', '204', '403', editor === '303' ? '204' : editor],
   },
+  { route: 'GET /start', path: '/start', expected: signedIn('/start', '200') },
+  { route: 'GET /api/start', path: '/api/start', expected: ['401', '200', '200', '200'] },
+  { route: 'POST /api/start/put-away', path: '/api/start/put-away', body: { json: { away: true } }, expected: ['401', '204', '204', '204'] },
+  { route: 'POST /api/start/apply', path: '/api/start/apply', expected: ['401', '204', '204', '204'] },
+  { route: 'POST /api/start/retry', path: '/api/start/retry', expected: ['401', '403', '403', '204'] },
+  {
+    route: 'POST /api/dossier/draft',
+    path: '/api/dossier/draft',
+    body: { json: { viewer: 'alex' } },
+    expected: ['401', '204', '403', editor === '303' ? '204' : editor],
+  },
   { route: 'GET /api/dismiss', path: '/api/dismiss', expected: ['401', '200', '200', '200'] },
   {
     route: 'POST /api/dismiss',

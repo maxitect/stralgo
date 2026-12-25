@@ -1,8 +1,9 @@
 import { Cron } from 'croner';
 import type { z } from 'zod';
 import type { configSchema } from './config.js';
-import { claimRequest, finishRequest, hasWaitingRequest } from './db/job-requests.js';
+import { claimRequest, finishRequest, hasWaitingRequest, type RebuildHold } from './db/job-requests.js';
 import { chainRanSince } from './db/job-run.js';
+import { params } from './engine/params.js';
 import { errorMessage } from './error-message.js';
 
 /**
@@ -90,9 +91,23 @@ export function chainQueue(jobs: Jobs): (chain: Chain) => Promise<void> {
   };
 }
 
+/**
+ * Which requested rebuilds must not start at the time: none close before a chain is due, so that no chain waits for
+ * one, and none from answers in the time after it, while the jobs may still be running (SPEC §10.4).
+ */
+export function rebuildHold(chains: readonly Chain[], timezone: string, now: Date): RebuildHold {
+  const minutes = (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000;
+  if (chains.some((chain) => minutes(now, nextRun(chain, timezone, now)) <= params.rebuild_hold_before_minutes)) {
+    return 'all';
+  }
+  return chains.some((chain) => minutes(lastDue(chain, timezone, now), now) < params.rebuild_hold_after_minutes)
+    ? 'answers'
+    : 'none';
+}
+
 /** Runs the oldest job a page asked for. One at a time, so that a chain due meanwhile goes before the next. */
-async function runRequest(jobs: Jobs): Promise<void> {
-  const request = await claimRequest();
+async function runRequest(jobs: Jobs, hold: RebuildHold): Promise<void> {
+  const request = await claimRequest(new Date(), hold);
   if (!request) return;
   try {
     const job = Object.hasOwn(jobs, request.jobName) ? jobs[request.jobName] : undefined;
@@ -120,8 +135,9 @@ export async function startScheduler(
   now = new Date(),
   pollMs = REQUEST_POLL_MS,
 ) {
-  const run = chainQueue({ ...jobs, [REQUEST_JOB]: () => runRequest(jobs) });
   const chains = scheduleWith(times, curator, dossierRefresh?.enabled);
+  const hold = () => rebuildHold(chains, timezone, new Date());
+  const run = chainQueue({ ...jobs, [REQUEST_JOB]: () => runRequest(jobs, hold()) });
   const crons = chains.map((chain) => cron(chain, timezone, () => void run(chain)));
   const caughtUp: Promise<void>[] = [];
   for (const [index, chain] of chains.entries()) {
@@ -137,7 +153,7 @@ export async function startScheduler(
   const requested: Chain = { at: '', jobs: [REQUEST_JOB] };
   // Looks first, so that an idle poll adds nothing to the queue
   const poll = setInterval(() => {
-    hasWaitingRequest()
+    hasWaitingRequest(new Date(), hold())
       .then((waiting) => (waiting ? run(requested) : undefined))
       .catch((error: unknown) => console.error(`schedule: cannot read the requested jobs: ${errorMessage(error)}`));
   }, pollMs);

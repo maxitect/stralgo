@@ -160,6 +160,16 @@ export const params = {
   curator_max_tokens: 32_000,
   curator_max_continuations: 5,
   curator_timeout_minutes: 20,
+  // SPEC §10.4: the quiet after the last answer before the rows are rebuilt, and around a scheduled chain the time in
+  // which a requested rebuild does not start. Before it, none starts at all; after it, none that answers asked for
+  answers_rebuild_wait_minutes: 30,
+  rebuild_hold_before_minutes: 30,
+  rebuild_hold_after_minutes: 60,
+  // SPEC §10.4: Apply now is refused for this long after the rows were made
+  apply_gap_minutes: 5,
+  // SPEC §8.3, setup: the ratings and the labelled titles after which a step counts as done
+  setup_ratings_enough: 25,
+  setup_labels_enough: 20,
   // SPEC §5.3, people: the liked titles a person needs, with one franchise counting as one
   people_min_titles: 2,
   people_franchise_shared_cast: 3,

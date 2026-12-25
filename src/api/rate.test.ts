@@ -90,7 +90,7 @@ describe('rate page', () => {
       expect(response.headers.get('referrer-policy')).toBe('same-origin');
       expect(response.headers.get('content-security-policy')).toContain("default-src 'none'");
       const html = await response.text();
-      expect(html).not.toMatch(/Alex|Sam/);
+      expect(html).not.toMatch(/\b(Alex|Sam)\b/);
       expect(html).not.toContain(token);
       for (const notice of NOTICES) expect(html).toContain(notice);
     }

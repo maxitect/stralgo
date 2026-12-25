@@ -29,7 +29,7 @@ type Props = { session: Session; viewer: Viewer | undefined; path: string; child
 /** The header, the line saying whose pages these are, and the tabs. */
 export function Shell({ session, viewer, path, children }: Props) {
   const tabs = [
-    { name: 'Home', href: '/', Icon: House, here: path === '/' },
+    { name: 'Home', href: '/', Icon: House, here: path === '/' || path === '/start' },
     { name: 'Rate', href: viewer ? `/rate/${viewer.slug}` : '/rate', Icon: Star, here: path.startsWith('/rate') },
     { name: 'Tastes', href: viewer ? `/tastes/${viewer.slug}` : '/tastes', Icon: Heart, here: path.startsWith('/tastes') },
     { name: 'More', href: '/more', Icon: Ellipsis, here: UNDER_MORE.includes(path) || path.startsWith('/verdicts') },

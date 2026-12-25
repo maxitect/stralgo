@@ -89,7 +89,7 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
         throw error;
       }
       await startSession(c, user.data);
-      return go(c, '/accounts');
+      return go(c, '/start');
     })
     .post('/sign-in', async (c) => {
       const parsed = signInSchema.safeParse(await body(c));

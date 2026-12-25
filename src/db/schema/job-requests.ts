@@ -10,6 +10,8 @@ export const jobRequests = pgTable(
     // The job's one argument, empty when it takes none
     argument: text('argument').notNull().default(''),
     requestedAt: timestamp('requested_at', { withTimezone: true }).notNull().defaultNow(),
+    // The request stands for answers still coming in, and waits until they stop. Null: as soon as the scheduler is free
+    notBefore: timestamp('not_before', { withTimezone: true }),
     startedAt: timestamp('started_at', { withTimezone: true }),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
   },

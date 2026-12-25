@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
+import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { activeViewers, isLibraryTitle, readLabels, writeLabel } from '../db/labels.js';
 import { labelEntries } from './label-entries.js';
 import { type labelPageSchema, labelSchema } from './schema/label.js';
@@ -40,6 +41,7 @@ export function labelApi(config: z.infer<typeof configSchema>) {
         : (await readLabels([title])).get(title)?.viewerIds;
       if (!viewerIds) return c.body(null, 400);
       await writeLabel(title, viewerIds, seen ? viewerIds : []);
+      await rebuildAfterAnswers();
       return c.body(null, 204);
     });
 }

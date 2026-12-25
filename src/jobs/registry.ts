@@ -21,8 +21,6 @@ import { exportVerdicts, importVerdicts } from './verdicts.js';
 
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
-  // Run once per environment, not scheduled
-  'dossier-draft': () => dossierDraft(),
   'curator-ingest': curatorIngestFromStdin,
   embed: () => embed(),
   ratings: () => ratings(),
@@ -41,6 +39,10 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   'opinions:import': importOpinions,
   'verdicts:export': () => exportVerdicts(),
   'verdicts:import': importVerdicts,
+  // Not scheduled: run by hand, or asked for on the Dossier page with a viewer's slug or `us`
+  'dossier-draft': async ([subject]) => {
+    await withJobRun('dossier-draft', () => dossierDraft(new Date(), subject));
+  },
   'curator-brief': async (args) => {
     const date = parseBriefArgs(args);
     await withJobRun('curator-brief', () => curatorBrief(date));

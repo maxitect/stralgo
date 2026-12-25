@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import { errorMessage } from '../error-message.js';
 import { getDb } from './index.js';
 import { jobRunCounter, jobRunCounts, jobRuns } from './schema/index.js';
@@ -64,3 +64,11 @@ export async function chainRanSince(
   }
   return true;
 }
+
+/** The latest run of each of the jobs that has run at all. */
+export const latestJobRuns = (jobNames: string[]) =>
+  getDb()
+    .selectDistinctOn([jobRuns.jobName], { jobName: jobRuns.jobName, outcome: jobRuns.outcome })
+    .from(jobRuns)
+    .where(inArray(jobRuns.jobName, jobNames))
+    .orderBy(jobRuns.jobName, desc(jobRuns.startedAt), desc(jobRuns.id));

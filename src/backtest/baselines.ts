@@ -1,5 +1,5 @@
 import type { poolMeans } from '../db/pool-means.js';
-import type { imdbRatings, titlePeople, titleRelated, titles } from '../db/schema/index.js';
+import type { conceptTastes, imdbRatings, personTastes, titlePeople, titleRelated, titles } from '../db/schema/index.js';
 import type { Context } from '../engine/eligibility.js';
 import { isWatched, rankNaive } from '../engine/naive.js';
 import type { buildProfile, ProfileInputs } from '../engine/profile.js';
@@ -19,6 +19,13 @@ export type RankerInput = {
   links: (typeof titleRelated.$inferSelect)[];
   /** Who is in each title of the catalogue. It says nothing of any viewer */
   credits: (typeof titlePeople.$inferSelect)[];
+  /** What the viewer said of people and concepts */
+  tastes?: {
+    loved: Pick<typeof personTastes.$inferSelect, 'personId'>[];
+    less: Pick<typeof personTastes.$inferSelect, 'personId'>[];
+    concepts: Pick<typeof conceptTastes.$inferSelect, 'concept' | 'answer'>[];
+    byConcept: ReadonlyMap<string, ReadonlySet<string>>;
+  };
   titles: Pick<typeof titles.$inferSelect, 'imdbId' | 'type' | 'name' | 'releaseDate' | 'homeReleaseDate'>[];
   /** The engagement kind of each library title on the cutoff date */
   library: Context['library'];

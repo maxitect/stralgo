@@ -7,8 +7,7 @@ import { engagement, hasPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { pickQuestions, questionRegions, type PoolTitle } from '../engine/questions.js';
 import { isImdbId } from '../jobs/library-row.js';
-
-export const lists = ['discover', 'library'] as const;
+import type { rateLists } from './schema/rate.js';
 
 // The page holds these ready, and asks for more while it still has some
 const batch = 24;
@@ -87,7 +86,7 @@ async function fromLibrary(viewerId: number, held: string[], today: Date) {
 }
 
 /** The next titles for one list of one viewer, and how many answers they have given. */
-export async function rateQuestions(viewerId: number, list: (typeof lists)[number], held: string[], today: Date) {
+export async function rateQuestions(viewerId: number, list: (typeof rateLists)[number], held: string[], today: Date) {
   const entries = list === 'discover' ? await discover(viewerId, held) : await fromLibrary(viewerId, held, today);
   return { answered: await countOpinions(viewerId), questions: await cards(entries) };
 }

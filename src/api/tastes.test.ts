@@ -1,6 +1,7 @@
 import { asc } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
+import { NOTICES } from './notices.js';
 import { configSchema } from '../config.js';
 import {
   conceptTastes,
@@ -30,10 +31,10 @@ async function app(configured = [alex, sam]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
   await ensureViewers(config);
   const hono = signedInApp({ token, config });
-  const base = `/tastes`;
+  const base = `/api/tastes`;
   return {
     get: (path: string) => hono.request(`${base}/${path}`),
-    index: () => hono.request('/'),
+    page: (path: string) => hono.request(path),
     post: (slug: string, body: unknown) =>
       hono.request(`${base}/${slug}`, {
         method: 'POST',
@@ -91,27 +92,25 @@ beforeEach(async () => {
 });
 
 describe('tastes page', () => {
-  it('gives each viewer a page that names them and holds neither the token nor another viewer', async () => {
-    const { get, index } = await app();
-    for (const { slug, name } of [alex, sam]) {
-      const response = await get(slug);
+  it('gives each viewer a page that names neither a viewer nor the token', async () => {
+    const { page } = await app();
+    for (const { slug } of [alex, sam]) {
+      const response = await page(`/tastes/${slug}`);
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(response.headers.get('referrer-policy')).toBe('same-origin');
       const html = await response.text();
-      expect(html).toContain(`<h1>${name}&#39;s tastes</h1>`);
-      expect(html).not.toContain(slug === 'alex' ? 'Sam' : 'Alex');
+      expect(html).not.toMatch(/Alex|Sam|Robin/);
       expect(html).not.toContain(token);
-      expect(html).toContain('Robin \\u003cInvented>');
-      expect(html).toContain('Information courtesy of IMDb');
+      for (const notice of NOTICES) expect(html).toContain(notice);
     }
-    expect(await (await index()).text()).toContain('href="tastes/alex"');
   });
 
   it('is not found for an unknown or inactive viewer', async () => {
-    const { get, post } = await app([alex]);
-    expect((await get('alex')).status).toBe(200);
-    for (const path of ['sam', 'nobody', 'sam/answers', 'sam/search?q=a', 'sam/questions?list=people']) {
+    const { get, post, page } = await app([alex]);
+    expect((await page('/tastes/alex')).status).toBe(200);
+    expect((await page('/tastes/sam')).status).toBe(404);
+    for (const path of ['sam/answers', 'nobody/answers', 'sam/search?q=a', 'sam/questions?list=people']) {
       expect((await get(path)).status).toBe(404);
     }
     expect((await post('nobody', answer(person, 'love'))).status).toBe(404);

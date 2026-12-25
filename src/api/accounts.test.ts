@@ -30,7 +30,13 @@ const appWith = (setupCode?: string) => createApp({ token, config, authSecret, s
 type App = ReturnType<typeof createApp>;
 
 const post = (app: App, path: string, fields: Record<string, string>, headers: Record<string, string> = {}) =>
-  app.request(path, { method: 'POST', headers: { 'sec-fetch-site': 'same-origin', ...headers }, body: new URLSearchParams(fields) });
+  app.request(`/api${path}`, {
+    method: 'POST',
+    headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(fields),
+  });
+/** Where a form that worked says to go. */
+const to = async (response: Response) => `${response.status} ${((await response.json()) as { next: string }).next}`;
 
 const cookieOf = (response: Response) =>
   response.headers
@@ -65,7 +71,6 @@ describe('the first account (AC1)', () => {
       expect(`${response.status} ${response.headers.get('location')}`).toBe('303 /setup');
     }
     const html = await (await app.request('/setup')).text();
-    expect(html).toContain('One-time code');
     expect(html).not.toContain('Alex');
     expect(html).not.toContain(code);
   });
@@ -87,7 +92,7 @@ describe('the first account (AC1)', () => {
     const app = appWith(code);
     const response = await post(app, '/setup', { ...first, code: code.replaceAll('-', '').toUpperCase() });
 
-    expect(`${response.status} ${response.headers.get('location')}`).toBe('303 /accounts');
+    expect(await to(response)).toBe('200 /accounts');
     expect((await app.request('/rows', { headers: { cookie: cookieOf(response) } })).status).toBe(200);
     expect(await listAccounts()).toMatchObject([{ username: 'boss', role: 'admin', viewerId: null }]);
   });
@@ -106,7 +111,7 @@ describe('the first account (AC1)', () => {
     const app = appWith(code);
     const responses = await Promise.all(['one', 'two'].map((username) => post(app, '/setup', { ...first, username })));
 
-    expect(responses.map(({ status }) => status).sort()).toEqual([303, 404]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 404]);
     expect(await listAccounts()).toHaveLength(1);
     expect(await db.select().from(credentials)).toHaveLength(1);
   });
@@ -117,7 +122,7 @@ describe('the first account (AC1)', () => {
     const app = appWith(after);
 
     expect((await post(app, '/setup', { ...first, code: before })).status).toBe(403);
-    expect((await post(app, '/setup', { ...first, code: after })).status).toBe(303);
+    expect((await post(app, '/setup', { ...first, code: after })).status).toBe(200);
   });
 
   it('shows what a user name and a password need', async () => {
@@ -134,7 +139,8 @@ describe('registration (AC2)', () => {
     const cookie = await sessionCookie('boss');
     const response = await post(app, '/accounts/invite', { viewer }, { cookie, origin: 'https://home.example' });
     expect(response.status).toBe(200);
-    return /value="https:\/\/home\.example\/invite#([\w-]+)"/.exec(await response.text())![1]!;
+    const { url } = (await response.json()) as { url: string };
+    return /^https:\/\/home\.example\/invite#([\w-]+)$/.exec(url)![1]!;
   };
   const accept = (app: App, code: string, username: string, more: Record<string, string> = {}) =>
     post(app, '/invite', { code, username, password, ...more });
@@ -167,7 +173,7 @@ describe('registration (AC2)', () => {
     // What the form sends beyond its fields changes nothing
     const response = await accept(app, code, 'Alex', { viewer: 'sam', viewerId: String(ids.get('sam')), role: 'admin' });
 
-    expect(`${response.status} ${response.headers.get('location')}`).toBe('303 /');
+    expect(await to(response)).toBe('200 /');
     expect((await app.request('/rate/alex', { headers: { cookie: cookieOf(response) } })).status).toBe(200);
     expect((await app.request('/rate/sam', { headers: { cookie: cookieOf(response) } })).status).toBe(403);
     expect((await listAccounts())[1]).toMatchObject({ username: 'alex', role: 'user', viewerId: ids.get('alex') });
@@ -183,7 +189,7 @@ describe('registration (AC2)', () => {
     const code = await invite(app);
     const responses = await Promise.all(['one', 'two'].map((username) => accept(app, code, username)));
 
-    expect(responses.map(({ status }) => status).sort()).toEqual([303, 400]);
+    expect(responses.map(({ status }) => status).sort()).toEqual([200, 400]);
     expect(await listAccounts()).toHaveLength(2);
   });
 
@@ -202,7 +208,7 @@ describe('registration (AC2)', () => {
     const app = appWith();
     const code = await invite(app);
     expect(await (await accept(app, code, 'boss')).text()).toContain('That user name is taken');
-    expect((await accept(app, code, 'alex')).status).toBe(303);
+    expect((await accept(app, code, 'alex')).status).toBe(200);
   });
 
   it('tells nobody without an invite which user names exist', async () => {
@@ -243,16 +249,16 @@ describe('the admin’s page of accounts', () => {
 
   it('creates an account for a viewer, drops their invite, sets a new password and removes it', async () => {
     await saveInvite('0'.repeat(64), ids.get('sam')!, new Date(Date.now() + 1000));
-    expect((await asAdmin('/accounts', { viewer: 'sam', username: 'Sam', password })).status).toBe(303);
+    expect((await asAdmin('/accounts', { viewer: 'sam', username: 'Sam', password })).status).toBe(204);
     expect(await db.select().from(invites)).toEqual([]);
     const theirs = await sessionCookie('sam');
 
-    expect((await asAdmin('/accounts/password', { id: await idOf('sam'), password: 'another long one' })).status).toBe(303);
+    expect((await asAdmin('/accounts/password', { id: await idOf('sam'), password: 'another long one' })).status).toBe(204);
     expect((await app.request('/', { headers: { cookie: theirs } })).status).toBe(303);
     expect((await signIn(app, 'sam', password, { 'x-forwarded-for': caller() })).status).toBe(401);
-    expect((await signIn(app, 'sam', 'another long one', { 'x-forwarded-for': caller() })).status).toBe(303);
+    expect((await signIn(app, 'sam', 'another long one', { 'x-forwarded-for': caller() })).status).toBe(200);
 
-    expect((await asAdmin('/accounts/remove', { id: await idOf('sam') })).status).toBe(303);
+    expect((await asAdmin('/accounts/remove', { id: await idOf('sam') })).status).toBe(204);
     expect((await listAccounts()).map(({ username }) => username)).toEqual(['boss']);
     expect(await db.select().from(sessions)).toHaveLength(1);
   });
@@ -267,10 +273,10 @@ describe('the admin’s page of accounts', () => {
   it('sets which viewer the admin is, if no account has them', async () => {
     await createAccount('sam', 'user', ids.get('sam'));
     expect((await asAdmin('/accounts/viewer', { viewer: 'sam' })).status).toBe(400);
-    expect((await asAdmin('/accounts/viewer', { viewer: 'alex' })).status).toBe(303);
-    expect((await asAdmin('/accounts/viewer', { viewer: 'alex' })).status).toBe(303);
+    expect((await asAdmin('/accounts/viewer', { viewer: 'alex' })).status).toBe(204);
+    expect((await asAdmin('/accounts/viewer', { viewer: 'alex' })).status).toBe(204);
     expect((await listAccounts())[0]!.viewerId).toBe(ids.get('alex'));
-    expect((await asAdmin('/accounts/viewer', { viewer: '' })).status).toBe(303);
+    expect((await asAdmin('/accounts/viewer', { viewer: '' })).status).toBe(204);
     expect((await listAccounts())[0]!.viewerId).toBeNull();
   });
 
@@ -281,7 +287,7 @@ describe('the admin’s page of accounts', () => {
 
     expect((await app.request('/', { headers: { cookie } })).status).toBe(303);
     expect((await signIn(app, 'boss', password, { 'x-forwarded-for': caller() })).status).toBe(401);
-    expect((await signIn(app, 'boss', 'a brand new password', { 'x-forwarded-for': caller() })).status).toBe(303);
+    expect((await signIn(app, 'boss', 'a brand new password', { 'x-forwarded-for': caller() })).status).toBe(200);
     expect(lines.join('\n')).not.toContain('a brand new password');
   });
 });
@@ -317,8 +323,8 @@ describe('the usual attacks (AC6)', () => {
       }
     }
     // A browser with no `Sec-Fetch-Site` says where it is from
-    const own = await app.request('/sign-out', { method: 'POST', headers: { cookie, origin: 'http://localhost' } });
-    expect(own.status).toBe(303);
+    const own = await app.request('/api/sign-out', { method: 'POST', headers: { cookie, origin: 'http://localhost' } });
+    expect(own.status).toBe(200);
   });
 
   it('limits sign-in attempts, whatever a caller puts in front of the proxy’s address', async () => {
@@ -331,19 +337,19 @@ describe('the usual attacks (AC6)', () => {
       expect(refused.status).toBe(429);
       expect(refused.headers.getSetCookie()).toEqual([]);
     }
-    expect((await signIn(app, 'boss', password, { 'x-forwarded-for': caller() })).status).toBe(303);
+    expect((await signIn(app, 'boss', password, { 'x-forwarded-for': caller() })).status).toBe(200);
   });
 
   it('checks few passwords at once, from however many addresses', async () => {
     const answers = await Promise.all(Array.from({ length: 20 }, () => signIn(app, 'boss', 'wrong password', { 'x-forwarded-for': caller() })));
     expect(answers.filter(({ status }) => status === 401)).toHaveLength(3);
     expect(answers.filter(({ status }) => status === 429)).toHaveLength(17);
-    expect((await signIn(app, 'boss', password, { 'x-forwarded-for': caller() })).status).toBe(303);
+    expect((await signIn(app, 'boss', password, { 'x-forwarded-for': caller() })).status).toBe(200);
   });
 
   it('reads no large body, with a length or without one', async () => {
     const large = 'x'.repeat(300 * 1024);
-    for (const path of ['/sign-in', '/invite']) {
+    for (const path of ['/api/sign-in', '/api/invite']) {
       const send = (body: string | ReadableStream, headers: Record<string, string>) =>
         app.request(path, { method: 'POST', headers: { 'sec-fetch-site': 'same-origin', ...headers }, body, duplex: 'half' } as RequestInit);
       expect((await send(large, { 'content-length': String(large.length) })).status).toBe(413);
@@ -411,28 +417,28 @@ describe('the usual attacks (AC6)', () => {
 
   it.each(['//evil.example', 'https://evil.example', '/\\evil.example', `/\t/evil.example`])('goes home, not to %j', async (next) => {
     const response = await signIn(app, 'boss', password, { 'x-forwarded-for': caller() }, next);
-    expect(`${response.status} ${response.headers.get('location')}`).toBe('303 /');
+    expect(await to(response)).toBe('200 /');
   });
 
   it('goes to the page that was asked for', async () => {
     const response = await signIn(app, 'boss', password, { 'x-forwarded-for': caller() }, '/rows');
-    expect(response.headers.get('location')).toBe('/rows');
+    expect(await to(response)).toBe('200 /rows');
   });
 
   it('keeps a long session, renewed by use, in a cookie no script and no other site can use', async () => {
     const flags = async (url: string) => {
       const response = await app.request(url, {
         method: 'POST',
-        headers: { 'sec-fetch-site': 'same-origin', 'x-forwarded-for': caller() },
-        body: new URLSearchParams({ username: 'boss', password }),
+        headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'x-forwarded-for': caller() },
+        body: JSON.stringify({ username: 'boss', password }),
       });
       return response.headers.get('set-cookie')!.replace(/=[^;]+;/, '=<value>;');
     };
-    expect(await flags('https://home.example/sign-in')).toBe(
+    expect(await flags('https://home.example/api/sign-in')).toBe(
       '__Secure-stralgo.session_token=<value>; Max-Age=7776000; Path=/; HttpOnly; Secure; SameSite=Lax',
     );
     // Behind a proxy that asks the app as localhost, too
-    expect(await flags('http://localhost/sign-in')).toContain('Secure');
+    expect(await flags('http://localhost/api/sign-in')).toContain('Secure');
 
     const local = await post(app, '/sign-in', { username: 'boss', password });
     expect(local.headers.get('set-cookie')).not.toContain('Secure');
@@ -452,8 +458,8 @@ describe('the usual attacks (AC6)', () => {
     const [{ token: session } = { token: '' }] = await db.select().from(sessions).where(eq(sessions.userId, (await db.select().from(users))[0]!.id));
     const log = lines.join('\n');
 
-    expect(response.status).toBe(303);
-    expect(log).toContain('POST /sign-in 303');
+    expect(response.status).toBe(200);
+    expect(log).toContain('POST /api/sign-in 200');
     expect(log).toContain('GET /<token>/admin/rate/alex 303');
     for (const secret of [password, 'a wrong guess here', session, token, 'secret-code', cookieOf(response)]) {
       expect(log).not.toContain(secret);
@@ -508,7 +514,7 @@ describe('an old page address (AC5)', () => {
     expect(second.headers.get('location')).toBe('/sign-in?next=%2Frate%2Falex');
     const proxied = { 'x-forwarded-for': caller() };
     const signed = await signIn(app, 'boss', password, proxied, '/rate/alex');
-    expect(signed.headers.get('location')).toBe('/rate/alex');
+    expect(await to(signed)).toBe('200 /rate/alex');
     expect((await app.request('/rate/alex', { headers: { ...proxied, cookie: cookieOf(signed) } })).status).toBe(200);
   });
 });

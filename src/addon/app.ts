@@ -3,6 +3,8 @@ import { bodyLimit } from 'hono/body-limit';
 import { timeout } from 'hono/timeout';
 import type { z } from 'zod';
 import { adminRoutes } from '../admin/routes.js';
+import { apiRoutes } from '../api/index.js';
+import { pageRoutes } from '../api/pages.js';
 import { access, type AccessEnv, safeNext } from '../auth/access.js';
 import { createAuth } from '../auth/auth.js';
 import { MAX_BODY } from '../auth/limits.js';
@@ -97,7 +99,9 @@ export function createApp({ token, config, authSecret, setupCode }: Options) {
         c.header('Cache-Control', 'no-store');
         return c.json(await health());
       })
-      .route('/', adminRoutes(config, authFor, setupCode))
+      .route('/', pageRoutes(config))
+      .route('/api', apiRoutes(config, authFor, setupCode))
+      .route('/', adminRoutes(config))
       .get('/:old/admin', oldPageAddress(token))
       .get('/:old/admin/*', oldPageAddress(token))
       // Everything registered from here on needs the token as its first path segment

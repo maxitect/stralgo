@@ -1,0 +1,31 @@
+import { type Context, Hono } from 'hono';
+import type { z } from 'zod';
+import { type AccessEnv, viewersFor } from '../auth/access.js';
+import type { configSchema } from '../config.js';
+import { hasAccounts } from '../db/accounts.js';
+import { builtAssets, shell } from './shell.js';
+
+/** The addresses of the front end. Who may open each is decided by `access`, which goes in front. */
+export function pageRoutes(config: z.infer<typeof configSchema>) {
+  const page = shell(config.addon.name, config.language);
+  // A viewer's pages under `/rate` and `/tastes`: their own, or the only other the caller may open. With several, the
+  // page lists them
+  const ownPages = (base: 'rate' | 'tastes') => async (c: Context<AccessEnv>) => {
+    const viewers = await viewersFor(c.var.principal);
+    const own = viewers.find(({ id }) => id === c.var.principal.viewerId) ?? (viewers.length === 1 ? viewers[0] : undefined);
+    return own ? c.redirect(`/${base}/${own.slug}`, 303) : page(c);
+  };
+
+  return new Hono<AccessEnv>()
+    .get('/assets/*', builtAssets)
+    .get('/', page)
+    .get('/more', page)
+    .get('/accounts', page)
+    .get('/rate', ownPages('rate'))
+    .get('/tastes', ownPages('tastes'))
+    .get('/rate/:viewer', page)
+    .get('/tastes/:viewer', page)
+    .get('/setup', async (c) => ((await hasAccounts()) ? c.body(null, 404) : page(c)))
+    .get('/sign-in', async (c) => ((await hasAccounts()) ? page(c) : c.redirect('/setup', 303)))
+    .get('/invite', page);
+}

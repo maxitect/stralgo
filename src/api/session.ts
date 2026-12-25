@@ -1,0 +1,42 @@
+import { Hono } from 'hono';
+import type { z } from 'zod';
+import { type AccessEnv, viewersFor } from '../auth/access.js';
+import type { configSchema } from '../config.js';
+import { dossierSubjects, readDossiers } from '../db/dossiers.js';
+import { activeViewers } from '../db/labels.js';
+import { libraryCounts } from '../db/library-counts.js';
+import { countOpinions } from '../db/opinions.js';
+import { countTastes } from '../db/tastes.js';
+import type { householdSchema, sessionSchema, summarySchema } from './schema/session.js';
+
+/** Who is signed in, and what the home page lists (SPEC §8.3), under `/api`. */
+export function sessionApi(config: z.infer<typeof configSchema>) {
+  const day = new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeZone: config.timezone });
+  return new Hono<AccessEnv>()
+    .get('/session', async (c) => {
+      const { principal } = c.var;
+      const active = await activeViewers();
+      const mine = await viewersFor(principal);
+      return c.json({
+        username: principal.username,
+        isAdmin: principal.isAdmin,
+        viewer: active.find(({ id }) => id === principal.viewerId)?.slug ?? null,
+        viewers: mine.map(({ id, slug, name }) => ({ slug, name, colour: active.findIndex((one) => one.id === id) + 1 })),
+        labelled: config.viewers.length > 1,
+      } satisfies z.infer<typeof sessionSchema>);
+    })
+    .get('/summary/:viewer', async (c) => {
+      const { viewer } = c.var;
+      const subject = dossierSubjects(await activeViewers()).find(({ viewerId }) => viewerId === viewer.id);
+      const current = (await readDossiers()).find((version) => version.viewerId === subject?.viewerId);
+      return c.json({
+        rated: await countOpinions(viewer.id),
+        tastes: await countTastes(viewer.id),
+        dossier: current ? day.format(current.createdAt) : null,
+      } satisfies z.infer<typeof summarySchema>);
+    })
+    .get('/household', async (c) => {
+      const { library, manual, queued } = await libraryCounts();
+      return c.json({ library, labelledByHand: manual, queued } satisfies z.infer<typeof householdSchema>);
+    });
+}

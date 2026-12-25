@@ -1,12 +1,12 @@
 import type { PropsWithChildren } from 'hono/jsx';
+import { NOTICES } from '../api/notices.js';
 
-/** The notices TMDB and IMDb ask for wherever their data is shown (SPEC §10.9). */
-export const Footer = () => (
+const Footer = () => (
   <footer>
     <p>
-      <small>This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.</small>
+      <small>{NOTICES[0]}</small>
       <br />
-      <small>Information courtesy of IMDb (https://www.imdb.com). Used with permission.</small>
+      <small>{NOTICES[1]}</small>
     </p>
   </footer>
 );
@@ -24,6 +24,12 @@ export const Layout = ({ title, labelled, admin, children }: PropsWithChildren<{
     <body>
       <nav>
         <a href="/">{title}</a>
+        {' · '}
+        <a href="/rate">Rate</a>
+        {' · '}
+        <a href="/tastes">Tastes</a>
+        {' · '}
+        <a href="/more">More</a>
         {' · '}
         {admin && (
           <>

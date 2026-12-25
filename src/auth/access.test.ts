@@ -61,28 +61,29 @@ const at = Date.now();
 
 /** What alex's pages answer: `admin` is what the admin gets, `200` or `403`. */
 const viewerCases = (admin: string): Case[] => {
-  const page = (route: string, path: string, data = true): Case => ({
-    route,
-    path,
-    expected: theirs(data ? '401' : signIn(path.split('?')[0]!), admin),
-  });
+  const page = (route: string, path: string): Case => ({ route, path, expected: theirs(signIn(path), admin) });
+  const data = (route: string, path: string): Case => ({ route, path, expected: theirs('401', admin) });
   return [
-    page('GET /rate/:viewer', '/rate/alex', false),
-    page('GET /rate/:viewer/questions', '/rate/alex/questions?list=discover'),
-    page('GET /rate/:viewer/answers', '/rate/alex/answers'),
-    { route: 'POST /rate/:viewer', path: '/rate/alex', body: { json: { title, opinion: 'liked', at } }, expected: theirs('401', admin) },
-    page('GET /tastes/:viewer', '/tastes/alex', false),
-    page('GET /tastes/:viewer/questions', '/tastes/alex/questions?list=concepts'),
-    page('GET /tastes/:viewer/answers', '/tastes/alex/answers'),
-    page('GET /tastes/:viewer/search', '/tastes/alex/search?q=a'),
-    {
-      route: 'POST /tastes/:viewer',
-      path: '/tastes/alex',
-      body: { json: { subject: 'c:drama', answer: 'love', at } },
-      expected: theirs('401', admin),
-    },
+    page('GET /rate/:viewer', '/rate/alex'),
+    page('GET /tastes/:viewer', '/tastes/alex'),
+    data('GET /api/summary/:viewer', '/api/summary/alex'),
+    data('GET /api/rate/:viewer/questions', '/api/rate/alex/questions?list=discover'),
+    data('GET /api/rate/:viewer/answers', '/api/rate/alex/answers'),
+    { ...data('POST /api/rate/:viewer', '/api/rate/alex'), body: { json: { title, opinion: 'liked', at } } },
+    data('GET /api/tastes/:viewer/questions', '/api/tastes/alex/questions?list=concepts'),
+    data('GET /api/tastes/:viewer/answers', '/api/tastes/alex/answers'),
+    data('GET /api/tastes/:viewer/search', '/api/tastes/alex/search?q=a'),
+    { ...data('POST /api/tastes/:viewer', '/api/tastes/alex'), body: { json: { subject: 'c:drama', answer: 'love', at } } },
   ];
 };
+
+/** A write of the API that only the admin may send, answered with `status` for an empty form. */
+const accounts = (path: string, status: string): Case => ({
+  route: `POST /api/accounts${path}`,
+  path: `/api/accounts${path}`,
+  body: { json: path === '/viewer' ? { viewer: '' } : {} },
+  expected: ['401', '403', '403', status],
+});
 
 /** `editor`: what saving alex's dossier and "Not for Alex" answer the admin. */
 const cases = (editor: string, adminOwnPages = '200'): Case[] => [
@@ -92,15 +93,27 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
     // Each viewer is sent to their own page; the admin picks, unless they are a viewer too
     expected: [signIn(`/${base}`), `303 /${base}/alex`, `303 /${base}/sam`, adminOwnPages === '200' ? '200' : `303 /${base}/${adminOwnPages}`],
   })),
+  { route: 'GET /assets/*', path: '/assets/none.js', expected: all('404') },
   { route: 'GET /setup', path: '/setup', expected: all('404') },
-  { route: 'POST /setup', path: '/setup', body: { code: 'x' }, expected: all('404') },
   { route: 'GET /sign-in', path: '/sign-in', expected: all('200') },
-  { route: 'POST /sign-in', path: '/sign-in', body: { username: 'alex', password: 'wrong password' }, expected: all('401') },
   { route: 'GET /invite', path: '/invite', expected: all('200') },
-  { route: 'POST /invite', path: '/invite', body: { code: 'x' }, expected: all('400') },
-  { route: 'POST /sign-out', path: '/sign-out', body: {}, expected: signedIn('/', '303 /sign-in') },
-  { route: 'POST /sign-out-everywhere', path: '/sign-out-everywhere', body: {}, expected: signedIn('/', '303 /sign-in') },
+  { route: 'POST /api/setup', path: '/api/setup', body: { json: { code: 'x' } }, expected: all('404') },
+  { route: 'POST /api/sign-in', path: '/api/sign-in', body: { json: { username: 'alex', password: 'wrong password' } }, expected: all('401') },
+  { route: 'POST /api/invite', path: '/api/invite', body: { json: { code: 'x' } }, expected: all('400') },
+  { route: 'POST /api/sign-out', path: '/api/sign-out', body: { json: {} }, expected: ['401', '200', '200', '200'] },
+  { route: 'POST /api/sign-out-everywhere', path: '/api/sign-out-everywhere', body: { json: {} }, expected: ['401', '200', '200', '200'] },
+  { route: 'GET /api/session', path: '/api/session', expected: ['401', '200', '200', '200'] },
+  { route: 'GET /api/household', path: '/api/household', expected: ['401', '403', '403', '200'] },
+  { route: 'GET /api/accounts', path: '/api/accounts', expected: ['401', '403', '403', '200'] },
+  // Empty forms: a 400 is the form's own answer, so the caller got that far
+  accounts('', '400'),
+  accounts('/invite', '400'),
+  accounts('/password', '400'),
+  accounts('/remove', '400'),
+  accounts('/viewer', '204'),
   { route: 'GET /', path: '/', expected: signedIn('/', '200') },
+  { route: 'GET /more', path: '/more', expected: signedIn('/more', '200') },
+  { route: 'GET /accounts', path: '/accounts', expected: household_('/accounts', '200') },
   { route: 'GET /dossier', path: '/dossier', expected: signedIn('/dossier', '200') },
   {
     route: 'POST /dossier',
@@ -132,13 +145,6 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'GET /people', path: '/people', expected: household_('/people', '200') },
   { route: 'GET /label', path: '/label', expected: household_('/label', '200') },
   { route: 'POST /label', path: '/label', body: { title, everyone: 'yes' }, expected: household_('/label', '303 label') },
-  { route: 'GET /accounts', path: '/accounts', expected: household_('/accounts', '200') },
-  // Empty forms: a 400 is the form's own answer, so the caller got that far
-  { route: 'POST /accounts', path: '/accounts', body: {}, expected: household_('/accounts', '400') },
-  { route: 'POST /accounts/invite', path: '/accounts/invite', body: {}, expected: household_('/accounts', '400') },
-  { route: 'POST /accounts/password', path: '/accounts/password', body: {}, expected: household_('/accounts', '400') },
-  { route: 'POST /accounts/remove', path: '/accounts/remove', body: {}, expected: household_('/accounts', '400') },
-  { route: 'POST /accounts/viewer', path: '/accounts/viewer', body: { viewer: '' }, expected: household_('/accounts', '303 /accounts') },
 ];
 
 let attempts = 0;
@@ -151,7 +157,7 @@ async function answer(app: ReturnType<typeof createApp>, who: Who, { route, path
     headers: {
       'sec-fetch-site': 'same-origin',
       // Each attempt from its own address, so that the sign-in limit plays no part
-      ...(route === 'POST /sign-in' && { 'x-forwarded-for': `10.0.0.${++attempts}` }),
+      ...(route === 'POST /api/sign-in' && { 'x-forwarded-for': `10.0.0.${++attempts}` }),
       ...(who !== 'nobody' && { cookie: await sessionCookie(username) }),
       ...(json && { 'content-type': 'application/json' }),
       ...headers,
@@ -267,11 +273,15 @@ describe('what a page shows', () => {
 
   it('is a viewer’s own alone', async () => {
     const { page } = await two();
-    const home = await page('alex', '/');
-    expect(home).toContain('rate/alex');
-    expect(home).not.toContain('Sam');
-    expect(home).not.toContain('Library titles');
-    expect(home).not.toContain('/accounts');
+    // The front end learns whose pages are the caller's from here alone
+    const session = JSON.parse(await page('alex', '/api/session'));
+    expect(session).toEqual({
+      username: 'alex',
+      isAdmin: false,
+      viewer: 'alex',
+      viewers: [{ slug: 'alex', name: 'Alex', colour: 1 }],
+      labelled: true,
+    });
 
     const dossier = await page('alex', '/dossier');
     expect(dossier).toContain('Dossier of Alex');

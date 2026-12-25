@@ -1,6 +1,7 @@
 import { asc } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
+import { NOTICES } from './notices.js';
 import { configSchema } from '../config.js';
 import { writeManualAudience } from '../db/audiences.js';
 import {
@@ -29,10 +30,10 @@ async function app(configured = [alex, sam]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
   await ensureViewers(config);
   const hono = signedInApp({ token, config });
-  const base = `/rate`;
+  const base = `/api/rate`;
   return {
     get: (path: string) => hono.request(`${base}/${path}`),
-    index: () => hono.request('/'),
+    page: (path: string) => hono.request(path),
     post: (slug: string, body: unknown) =>
       hono.request(`${base}/${slug}`, {
         method: 'POST',
@@ -80,28 +81,26 @@ beforeEach(async () => {
 });
 
 describe('rate page', () => {
-  it('gives each viewer a page that names them and holds neither the token nor another viewer', async () => {
-    const { get, index } = await app();
-    for (const { slug, name } of [alex, sam]) {
-      const response = await get(slug);
+  it('gives each viewer a page that names neither a viewer nor the token', async () => {
+    const { page } = await app();
+    for (const { slug } of [alex, sam]) {
+      const response = await page(`/rate/${slug}`);
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(response.headers.get('referrer-policy')).toBe('same-origin');
+      expect(response.headers.get('content-security-policy')).toContain("default-src 'none'");
       const html = await response.text();
-      expect(html).toContain(`<h1>${name}&#39;s answers</h1>`);
-      expect(html).not.toContain(slug === 'alex' ? 'Sam' : 'Alex');
+      expect(html).not.toMatch(/Alex|Sam/);
       expect(html).not.toContain(token);
-      expect(html).toContain('not endorsed, certified, or otherwise approved by TMDB');
-      expect(html).toContain('Information courtesy of IMDb');
-      expect(html).toContain('First \\u003cFilm>');
+      for (const notice of NOTICES) expect(html).toContain(notice);
     }
-    expect(await (await index()).text()).toContain('href="rate/alex"');
   });
 
   it('is not found for an unknown or inactive viewer', async () => {
-    const { get } = await app([alex]);
-    expect((await get('alex')).status).toBe(200);
-    for (const path of ['sam', 'nobody', 'sam/answers', 'sam/questions?list=discover']) {
+    const { get, page } = await app([alex]);
+    expect((await page('/rate/alex')).status).toBe(200);
+    expect((await page('/rate/sam')).status).toBe(404);
+    for (const path of ['sam/answers', 'sam/questions?list=discover', 'nobody/answers']) {
       expect((await get(path)).status).toBe(404);
     }
   });

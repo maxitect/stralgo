@@ -11,8 +11,7 @@ import {
 import { conceptNames, concepts } from '../engine/concepts.js';
 import { conceptTitles, orderConcepts, orderPeople } from '../engine/tastes.js';
 import { loadLearnedPeople } from '../jobs/learned-people.js';
-
-export const lists = ['people', 'concepts'] as const;
+import type { tasteLists } from './schema/tastes.js';
 
 // The page holds these ready, and asks for more while it still has some
 const batch = 24;
@@ -79,7 +78,7 @@ async function people(viewerId: number, held: ReadonlySet<string>, today: Date) 
 }
 
 /** The next cards for one tab of one viewer, and how many answers they have given. */
-export async function tasteQuestions(viewerId: number, list: (typeof lists)[number], held: string[], today: Date) {
+export async function tasteQuestions(viewerId: number, list: (typeof tasteLists)[number], held: string[], today: Date) {
   const holding = new Set(held);
   let questions;
   if (list === 'people') {

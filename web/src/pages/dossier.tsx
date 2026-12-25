@@ -34,10 +34,16 @@ function useHash() {
   return hash.slice(1);
 }
 
-type FormProps = { subject: Subject; limits: Data['limits']; saved: (missed: number | null) => Promise<unknown> };
+type FormProps = {
+  subject: Subject;
+  limits: Data['limits'];
+  /** Called as a save is sent, and with its outcome once it is stored. */
+  sending: () => void;
+  saved: (missed: number | null) => Promise<unknown>;
+};
 
 /** The current version, to correct. What it was filled from stays the base of the edit, however long it is open. */
-function Edit({ subject, limits, saved }: FormProps) {
+function Edit({ subject, limits, sending, saved }: FormProps) {
   const [from] = useState(subject.versions[0]!);
   const [notes, setNotes] = useState(from.notes);
   const [body, setBody] = useState(from.body);
@@ -47,6 +53,7 @@ function Edit({ subject, limits, saved }: FormProps) {
   const save = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
+    sending();
     const sent = await postJson<z.infer<typeof dossierSavedSchema>>('/api/dossier', {
       viewer: subject.slug,
       base: from.version,
@@ -132,12 +139,66 @@ function Refresh({ subject, refresh, reload }: { subject: Subject; refresh: Data
   );
 }
 
+type DossierProps = { subject: Subject; data: Data; shown: boolean; reload: () => Promise<boolean> };
+
+/** One dossier. It stays in the page while another is shown, so that an edit not yet saved is still there after. */
+function Dossier({ subject, data, shown, reload }: DossierProps) {
+  // Counts the saves, so that the form is filled again after one and not otherwise
+  const [filled, setFilled] = useState(0);
+  const [result, setResult] = useState<{ missed: number | null }>();
+  const saved = async (missed: number | null) => {
+    // Without the new version at hand, filling the form again would bring the old text back
+    if (await reload()) setFilled((count) => count + 1);
+    setResult({ missed });
+  };
+  if (!subject.versions.length) {
+    return (
+      <p hidden={!shown}>
+        No draft yet. Run the <code>dossier-draft</code> job.
+      </p>
+    );
+  }
+  return (
+    <div className={shown ? 'contents' : 'hidden'}>
+      {result && (
+        <Notice bad={result.missed !== null}>
+          {result.missed === null
+            ? 'Saved.'
+            : `Version ${result.missed} was saved while you were editing. Your change is saved too, and is now the current one. What you did not change is as in version ${result.missed}, which is in the history below: copy over what yours should keep.`}
+        </Notice>
+      )}
+      <div className="grid items-start gap-5 min-[900px]:grid-cols-2">
+        <Edit
+          key={filled}
+          subject={subject}
+          limits={data.limits}
+          sending={() => setResult(undefined)}
+          saved={saved}
+        />
+        <div className="flex min-w-0 flex-col gap-5">
+          <Refresh subject={subject} refresh={data.refresh} reload={reload} />
+          <section>
+            <h2>History</h2>
+            {subject.versions.map((version) => (
+              <details key={version.version} className="border-b">
+                <summary className="flex min-h-11 cursor-pointer items-center py-1">
+                  Version {version.version} · {version.source} · {version.when}
+                  {version.note && ` · ${version.note}`}
+                </summary>
+                {version.notes && <p className="pb-2 break-words whitespace-pre-wrap">Notes: {version.notes}</p>}
+                <p className="pb-3 break-words whitespace-pre-wrap">{version.body}</p>
+              </details>
+            ))}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DossierPage({ session, viewer }: { session: Session; viewer: Viewer | undefined }) {
   const { data, failed, reload } = useLoad<Data>('/api/dossier');
   const hash = useHash();
-  // Counts the saves, so that the form is filled again after one and not otherwise
-  const [filled, setFilled] = useState(0);
-  const [result, setResult] = useState<{ slug: string; missed: number | null }>();
   if (!data) {
     return (
       <Page>
@@ -160,11 +221,6 @@ export function DossierPage({ session, viewer }: { session: Session; viewer: Vie
   const others = subjects.filter(
     ({ slug }) => slug !== subject?.slug && (!viewer || slug === viewer.slug || !slug),
   );
-  const saved = async (missed: number | null) => {
-    await reload();
-    setResult({ slug: subject!.slug, missed });
-    setFilled((count) => count + 1);
-  };
 
   return (
     <Page wide>
@@ -179,39 +235,10 @@ export function DossierPage({ session, viewer }: { session: Session; viewer: Vie
         </p>
       )}
       {!subject && !subjects.length && <p className="text-muted-foreground">Every viewer’s dossier is on their own account.</p>}
-      {subject && result?.slug === subject.slug && (
-        <Notice bad={result.missed !== null}>
-          {result.missed === null
-            ? 'Saved.'
-            : `Version ${result.missed} was saved while you were editing. Your change is saved too, and is now the current one. What you did not change is as in version ${result.missed}, which is in the history below: copy over what yours should keep.`}
-        </Notice>
-      )}
-      {subject &&
-        (subject.versions.length ? (
-          <div className="grid items-start gap-5 min-[900px]:grid-cols-2">
-            <Edit key={`${subject.slug}:${filled}`} subject={subject} limits={data.limits} saved={saved} />
-            <div className="flex min-w-0 flex-col gap-5">
-              <Refresh key={subject.slug} subject={subject} refresh={data.refresh} reload={reload} />
-              <section>
-                <h2>History</h2>
-                {subject.versions.map((version) => (
-                  <details key={version.version} className="border-b">
-                    <summary className="flex min-h-11 cursor-pointer items-center py-1">
-                      Version {version.version} · {version.source} · {version.when}
-                      {version.note && ` · ${version.note}`}
-                    </summary>
-                    {version.notes && <p className="pb-2 break-words whitespace-pre-wrap">Notes: {version.notes}</p>}
-                    <p className="pb-3 break-words whitespace-pre-wrap">{version.body}</p>
-                  </details>
-                ))}
-              </section>
-            </div>
-          </div>
-        ) : (
-          <p>
-            No draft yet. Run the <code>dossier-draft</code> job.
-          </p>
-        ))}
+      {failed && <Loading failed retry={reload} />}
+      {subjects.map((one) => (
+        <Dossier key={one.slug} subject={one} data={data} shown={one === subject} reload={reload} />
+      ))}
     </Page>
   );
 }

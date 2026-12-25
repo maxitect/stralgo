@@ -91,7 +91,7 @@ export function composeBrief(input: BriefInput, today: Date) {
     if (!body && viewerId !== null) throw new Error(`No taste dossier for ${slug}`);
     // What only people write stands first (SPEC §7.4)
     const notes = current?.householdNotes?.trim();
-    const text = notes ? `The household's own notes, which come before all else:\n${notes}\n\n${body}` : body;
+    const text = notes ? `The household's own notes, which come before all else and stay out of a revised dossier:\n${notes}\n\n${body}` : body;
     return body ? [{ subject: viewerId === null ? 'us' : slug, body: withoutHeadings(text!) }] : [];
   });
 

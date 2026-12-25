@@ -441,7 +441,7 @@ describe('household notes in the brief', () => {
 
     expect(withNotes('  ')).toBe(buildBrief(plain, today));
     expect(withNotes('## Only together')).toContain(
-      `The household's own notes, which come before all else:\n\\## Only together\n\n${first!.body.split('\n', 1)[0]}`,
+      `The household's own notes, which come before all else and stay out of a revised dossier:\n\\## Only together\n\n${first!.body.split('\n', 1)[0]}`,
     );
   });
 });

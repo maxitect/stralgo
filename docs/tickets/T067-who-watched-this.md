@@ -28,6 +28,7 @@ A shared account does not record who watched. T023 tried to work it out from tas
 - **What is already known is used.** A viewer who rated a title as seen has watched it, wherever that was, so the question names them and asks about the others only. A rating never settles the audience alone: it may be from before Stremio.
 - **The likeliest answer is highlighted, and nothing more.** It comes from the household's own labels: how often each audience watched at that time of the week (weekday daytime, weekday evening, weekend), with everyone as the answer until there are enough. It never writes a label.
 - `SPEC §5.4` is replaced by this rule, and §4.5, §9.4 (check 2) and §10.4 follow: no automatic label, no `attribute` job, no confidence threshold. Code, parameters and columns that serve only automatic labels go, unless a merged migration holds them, in which case the report says what a later migration can drop. T041's AC4 follows the new check 2.
+- **"I didn't watch this."** The Rate page's library list offers only _seen_ answers and a skip for a title that was played, so a viewer whose label is wrong is pushed into a false one. A new answer there takes that viewer out of the title's audience, leaves no rating, and does not ask them again. If nobody would be left, it asks who did watch it.
 - The Label page stays, for corrections and for the first pass over a library.
 
 **Out**
@@ -53,5 +54,7 @@ A shared account does not record who watched. T023 tried to work it out from tas
   - _Verify (db):_ on a copy of the real library, how often it is right, leave-one-out, beside always answering everyone, as ratios.
 - [ ] **AC4**: Nothing labels by itself.
   - _Verify (code):_ no path writes an audience without a person's answer. _Verify (db):_ the daily chain on seeded data leaves an unlabelled title unlabelled.
-- [ ] **AC5**: Gates and the PLAN §5.3 definition of done pass.
+- [ ] **AC5**: Nobody has to claim a watch that did not happen.
+  - _Verify (browser):_ on the library list, "I didn't watch this" removes the viewer from the audience and any rating of theirs, can be undone, and leaves the other viewer's label and rating alone. With one viewer it marks nothing as watched by them and stores no empty audience.
+- [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
   - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

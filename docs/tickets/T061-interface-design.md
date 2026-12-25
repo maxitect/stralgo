@@ -24,14 +24,14 @@ The admin pages were specified as functional and plain, and each carries its own
 **In**
 
 - Clickable mock-ups in `docs/design/`, as static HTML that opens from the disk, with synthetic titles and the viewers Alex and Sam.
-- Screens: home, Rate, Tastes, Rows, one form page (Dossier), one list page (Dismiss) and the guided setup of T064. Also the empty, loading, error and offline states.
+- Screens: home, Rate, Tastes, Rows, one form page (Dossier), one list page (Dismiss) and the guided setup of T064. Signing in, creating the admin, accepting an invite and managing accounts (T066). Also the empty, loading, error and offline states.
 - Phone first at 390 px, then desktop. Light and dark.
 - The navigation: what belongs to one viewer, what belongs to the household, and how a viewer gets to their own pages and stays there.
 - A short guide: colours, type, spacing, the shadcn/ui components used, and how posters, answers and progress look. Written as tokens that T062 can take over.
 
 **Out**
 
-- Code of the app. A logo or a new name. Accounts and logins.
+- Code of the app. A logo or a new name.
 
 ## Notes
 

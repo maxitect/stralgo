@@ -23,7 +23,7 @@ The pages that teach the engine a household's taste exist, but a newcomer must r
 
 **In**
 
-- A flow, opened from the home page until it is finished or put away: the household as configured; who watched what (Label, two or more viewers); rate some titles; set tastes; read the dossiers; see the first rows.
+- A flow, opened from the home page until it is finished or put away: the admin account and the other people (T066); the household as configured; who watched what (Label, two or more viewers); rate some titles; set tastes; read the dossiers; see the first rows.
 - Every step can be skipped and picked up later, by each viewer on their own phone. The home page shows what is left for each viewer, and why it helps.
 - The state of the first jobs, from `job_runs`: what is running, what is done, what failed and what to do about it. The flow starts with whatever the library already allows.
 - **Apply now.** A request for a `rebuild`, stored in the database and picked up by the scheduler, so that a new household sees its rows without a command or a wait until morning. One request at a time, never beside another job.
@@ -32,7 +32,7 @@ The pages that teach the engine a household's taste exist, but a newcomer must r
 
 **Out**
 
-- Editing `config.json` or `.env` in the browser. Viewers, region and row names stay in the file, and API keys never reach a page. Accounts. Installing the addon in Stremio, beyond a clear explanation and a link.
+- Editing `config.json` or `.env` in the browser. Viewers, region and row names stay in the file, and API keys never reach a page. Installing the addon in Stremio, beyond a clear explanation and a link.
 
 ## Notes
 

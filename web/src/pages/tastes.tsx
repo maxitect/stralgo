@@ -88,7 +88,7 @@ export default function TastesPage({ slug }: { slug: string }) {
         about={
           <>
             {about}
-            {count === undefined ? '' : ` · ${count} answered`}
+            {card && count !== undefined ? ` · ${count} answered` : ''}
             {card && card.titles.length > 0 && <span className="block truncate">{card.titles.join(', ')}</span>}
           </>
         }

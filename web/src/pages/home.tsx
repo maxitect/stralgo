@@ -68,7 +68,7 @@ export function HomePage({ session, viewer }: Props) {
           <p className="text-muted-foreground">You answer for no viewer yet.</p>
         )}
       </section>
-      {session.isAdmin && viewer?.slug === (session.viewer ?? viewer?.slug) && <HouseholdTasks session={session} />}
+      {session.isAdmin && <HouseholdTasks session={session} />}
     </Page>
   );
 }

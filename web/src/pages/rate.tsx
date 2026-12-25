@@ -66,7 +66,7 @@ export default function RatePage({ slug }: { slug: string }) {
         outbox={deck.outbox}
         heading={heading}
         title={title}
-        about={`${about}${count === undefined ? '' : ` · ${count} answered`}`}
+        about={`${about}${card && count !== undefined ? ` · ${count} answered` : ''}`}
         posters={card && <Poster key={card.id} src={card.poster} name={card.name} className="absolute inset-0 size-full" />}
       />
       <Dock>

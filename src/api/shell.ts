@@ -15,18 +15,18 @@ const manifestSchema = z.record(
   z.object({ file: z.string(), css: z.array(z.string()).default([]), isEntry: z.boolean().default(false) }),
 );
 
-let entry: { file: string; css: string[] } | undefined;
-
-/** The script and styles of the front end, or nothing while it is not built. */
+/**
+ * The script and styles of the front end, or nothing while it is not built. Read for each page, so that a rebuild
+ * under a running server is picked up.
+ */
 function assets() {
   try {
-    entry ??= Object.values(manifestSchema.parse(JSON.parse(readFileSync(`${built}.vite/manifest.json`, 'utf8')))).find(
-      ({ isEntry }) => isEntry,
-    );
+    const manifest = manifestSchema.parse(JSON.parse(readFileSync(`${built}.vite/manifest.json`, 'utf8')));
+    return Object.values(manifest).find(({ isEntry }) => isEntry);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return undefined;
   }
-  return entry;
 }
 
 // Posters are the one thing that comes from another host. The nonce is for the style that locks the scroll of a sheet

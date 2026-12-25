@@ -102,8 +102,9 @@ function DossierPage({ subjects, versions, date, missed, refused, refresh, statu
             <h2>{name}</h2>
             {missed?.viewer === slug && (
               <p role="alert">
-                Someone else saved version {missed.version} while you were editing. Yours is saved too, and is now the
-                current one. Theirs is in the history below: copy over what yours should keep.
+                Version {missed.version} was saved while you were editing. Your change is saved too, and is now the
+                current one. What you did not change is as in version {missed.version}, which is in the history below: copy over
+                what yours should keep.
               </p>
             )}
             {retry && (

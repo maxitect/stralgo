@@ -119,7 +119,7 @@ describe('POST /admin/dossier', () => {
     expect((await stored()).map(({ body }) => body).slice(0, 2).sort()).toEqual(['First', 'Second']);
     const locations = responses.map((response) => response.headers.get('location'));
     expect(locations).toContain('dossier?viewer=alex&missed=2#viewer-alex');
-    expect(await page.get('?viewer=alex&missed=2')).toContain('Someone else saved version 2');
+    expect(await page.get('?viewer=alex&missed=2')).toContain('Version 2 was saved while you were editing');
   });
 
   it('writes nothing for an unchanged body, so that it cannot undo a later save', async () => {

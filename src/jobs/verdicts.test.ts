@@ -73,6 +73,16 @@ describe('verdicts export and import', () => {
     expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining('2 lines read, 0 written'));
   });
 
+  it('adds nothing to the database it came from, whose runs have times to the microsecond', async () => {
+    const [run] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' }).returning();
+    await db.execute(sql`update recommendation_runs set created_at = '2026-03-02T06:00:00.123789Z'`);
+    await db.insert(recommendationItems).values({ runId: run!.id, rowId: 'picks', rank: 1, titleId: film, reason: 'Because' });
+    const [viewer] = await db.select().from(viewers);
+    await db.insert(verdicts).values({ viewerId: viewer!.id, titleId: film, runId: run!.id, verdict: 'yes', answeredAt: new Date(first) });
+    await importVerdicts([await exported()]);
+    expect(await readVerdictHistory()).toMatchObject([{ runId: run!.id }]);
+  });
+
   it('skips a title this database does not hold, with a count', async () => {
     await importVerdicts([await file(header, `tt9999999,sam,${runAt},because,no,${first}`)]);
     expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining('0 written, 1 for titles not in this database'));

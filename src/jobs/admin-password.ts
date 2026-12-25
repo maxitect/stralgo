@@ -8,9 +8,10 @@ import { loadAuthSecret } from '../env.js';
 /** One line from the terminal, not shown as it is typed, or from whatever is piped in. */
 async function readPassword(prompt: string): Promise<string> {
   const terminal = process.stdin.isTTY;
-  if (terminal) process.stdout.write(prompt);
   const hidden = new Writable({ write: (_chunk, _encoding, done) => done() });
   const lines = createInterface({ input: process.stdin, output: hidden, terminal });
+  // After the interface has taken the terminal's echo away, so that nothing typed at the prompt is shown
+  if (terminal) process.stdout.write(prompt);
   try {
     for await (const line of lines) return line;
     return '';

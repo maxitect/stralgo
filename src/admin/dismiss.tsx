@@ -126,25 +126,25 @@ function TitleEntry({ entry, viewers, household, query }: EntryProps) {
           )}
         </div>
         {household && (
-        <div class="buttons">
-          {single ? (
-            <button name="everyone" value="yes" class={marked(seen.length > 0)}>
-              Seen elsewhere
-            </button>
-          ) : (
-            <>
-              <span>Seen elsewhere:</span>
-              {viewers.map((viewer) => (
-                <button name="only" value={viewer.slug} class={marked(entry.seenBy.includes(viewer.id))}>
-                  {viewer.name}
-                </button>
-              ))}
-              <button name="everyone" value="yes" class={marked(seen.length === viewers.length)}>
-                Everyone
+          <div class="buttons">
+            {single ? (
+              <button name="everyone" value="yes" class={marked(seen.length > 0)}>
+                Seen elsewhere
               </button>
-            </>
-          )}
-        </div>
+            ) : (
+              <>
+                <span>Seen elsewhere:</span>
+                {viewers.map((viewer) => (
+                  <button name="only" value={viewer.slug} class={marked(entry.seenBy.includes(viewer.id))}>
+                    {viewer.name}
+                  </button>
+                ))}
+                <button name="everyone" value="yes" class={marked(seen.length === viewers.length)}>
+                  Everyone
+                </button>
+              </>
+            )}
+          </div>
         )}
         {household && viewers.length > 2 && (
           <div class="buttons">

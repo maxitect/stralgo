@@ -5,7 +5,9 @@ import { readDismissState, recentActions, replaceable } from '../db/dismissals.j
 import { activeViewers } from '../db/labels.js';
 import { latestRun } from '../db/latest-run.js';
 import { readTitleCards } from '../db/opinions.js';
+import { titleType } from '../db/schema/index.js';
 import { searchTitles } from '../db/title-search.js';
+import { splitRowId } from '../engine/rows.js';
 
 const RESULTS = 30;
 const RECENT = 30;
@@ -25,20 +27,20 @@ export async function dismissEntries(config: z.infer<typeof configSchema>, query
   const mineIds = new Set(mine.map(({ id }) => id));
   // Another viewer's rows are theirs
   const others = new Set(
-    household
-      ? []
-      : householdRows({ ...config, viewers: viewers.filter(({ id }) => !mineIds.has(id)) })
-          .map((row) => row.id)
-          .filter((id) => viewers.some(({ slug, id: viewerId }) => !mineIds.has(viewerId) && id.startsWith(`for-${slug}-`))),
+    viewers
+      .filter(({ id }) => !household && !mineIds.has(id))
+      .flatMap(({ slug }) => titleType.enumValues.map((type) => splitRowId(`for-${slug}`, type))),
   );
   const found = query ? await searchTitles(query, RESULTS + 1) : [];
   const rows = query
     ? []
     : await Promise.all(
-        householdRows(config).filter((row) => !others.has(row.id)).map(async (row) => ({
-          heading: rowHeading(row),
-          titleIds: (await latestRun(row.id)).map(({ titleId }) => titleId),
-        })),
+        householdRows(config)
+          .filter((row) => !others.has(row.id))
+          .map(async (row) => ({
+            heading: rowHeading(row),
+            titleIds: (await latestRun(row.id)).map(({ titleId }) => titleId),
+          })),
       );
   const sections = query ? [{ heading: 'Found', titleIds: found.slice(0, RESULTS) }] : rows;
   const shown = sections.flatMap(({ titleIds }) => titleIds);
@@ -66,13 +68,12 @@ export async function dismissEntries(config: z.infer<typeof configSchema>, query
       .filter(({ titleIds }) => titleIds.length)
       .map(({ heading, titleIds }) => ({ heading, entries: titleIds.map(entry) })),
     recent: recent
-      .filter((action) => household || (action.action === 'not' && action.viewerIds.every((id) => mineIds.has(id))))
-      // A "Not for" of a viewer who now answers for themselves is theirs to take back
-      .filter((action) => action.action !== 'not' || action.viewerIds.every((id) => mineIds.has(id)))
+      // A "Not for" is its viewer's to take back, the rest the household's
+      .filter((action) => (action.action === 'not' ? action.viewerIds.every((id) => mineIds.has(id)) : household))
       .map((action) => ({
-      ...action,
-      ...cards.get(action.titleId)!,
-      by: viewers.filter(({ id }) => action.viewerIds.includes(id)),
-    })),
+        ...action,
+        ...cards.get(action.titleId)!,
+        by: viewers.filter(({ id }) => action.viewerIds.includes(id)),
+      })),
   };
 }

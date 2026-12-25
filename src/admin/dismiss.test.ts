@@ -5,7 +5,7 @@ import { asc } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
-import { writeManualAudience, writeProposedAudience } from '../db/audiences.js';
+import { writeManualAudience } from '../db/audiences.js';
 import { dismissForViewer, undoForViewer } from '../db/dismissals.js';
 import { writeLabel } from '../db/labels.js';
 import { deleteOpinion, writeOpinion } from '../db/opinions.js';
@@ -21,7 +21,7 @@ import {
   titles,
   viewers,
 } from '../db/schema/index.js';
-import { useTestDb } from '../db/test-db.js';
+import { proposeAudience, useTestDb } from '../db/test-db.js';
 import { rowHeading } from './dismiss-entries.js';
 import { searchTitles } from '../db/title-search.js';
 import { ensureViewers } from '../db/viewers.js';
@@ -119,7 +119,7 @@ describe('actions', () => {
 
   it('takes a guessed audience for no label', async () => {
     const page = await app();
-    await writeProposedAudience(played, [await idOf('sam')], 'guess');
+    await proposeAudience(played, [await idOf('sam')], 'guess');
     await page.post({ title: played, not: 'alex' });
     expect((await stored()).answers).toEqual([`${played} alex disliked`]);
   });

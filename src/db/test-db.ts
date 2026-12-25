@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { getTableName, is, sql } from 'drizzle-orm';
+import { eq, getTableName, is, sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { PgTable } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
@@ -68,3 +68,11 @@ export function useTestDb(): ReturnType<typeof getDb> {
 
   return db;
 }
+
+/** An audience of a source the app no longer writes, which the schema still allows. */
+export const proposeAudience = (titleId: string, viewerIds: number[], source: 'guess' | 'auto', confidence: number | null = null) =>
+  getDb().transaction(async (tx) => {
+    await tx.delete(schema.titleAudiences).where(eq(schema.titleAudiences.titleId, titleId));
+    await tx.insert(schema.titleAudiences).values({ titleId, source, confidence });
+    await tx.insert(schema.titleAudienceViewers).values(viewerIds.map((viewerId) => ({ titleId, viewerId })));
+  });

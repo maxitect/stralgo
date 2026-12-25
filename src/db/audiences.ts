@@ -40,36 +40,32 @@ export async function readAudiences(
   return audiences;
 }
 
-async function replaceAudience(titleId: string, viewerIds: number[], source: Source, confidence: number | null, db: Db = getDb()) {
+/** Replaces the title's audience with the household's answer. Nothing else writes one (SPEC §4.5). */
+export async function writeManualAudience(titleId: string, viewerIds: number[], db: Db = getDb()) {
   if (!viewerIds.length) throw new Error('An audience needs at least one viewer');
   const active = await activeViewerIds(db);
   if (active.length === 1) return;
   if (!viewerIds.every((id) => active.includes(id))) throw new Error('An audience holds active viewers only');
 
   await db.transaction(async (tx) => {
-    // Concurrent writes to one title take turns, so a manual audience cannot land between the check and the delete
+    // Concurrent writes to one title take turns
     await tx.select({ id: titles.imdbId }).from(titles).where(eq(titles.imdbId, titleId)).for('no key update');
-    if (source !== 'manual') {
-      const [manual] = await tx
-        .select({ titleId: titleAudiences.titleId })
-        .from(titleAudiences)
-        .where(and(eq(titleAudiences.titleId, titleId), eq(titleAudiences.source, 'manual')));
-      if (manual) return;
-    }
     await tx.delete(titleAudiences).where(eq(titleAudiences.titleId, titleId));
-    await tx.insert(titleAudiences).values({ titleId, source, confidence });
+    await tx.insert(titleAudiences).values({ titleId, source: 'manual' });
     await tx.insert(titleAudienceViewers).values([...new Set(viewerIds)].map((viewerId) => ({ titleId, viewerId })));
   });
 }
 
-/** Replaces the title's audience with the household's answer. */
-export const writeManualAudience = (titleId: string, viewerIds: number[], db?: Db) =>
-  replaceAudience(titleId, viewerIds, 'manual', null, db);
+/** When the household last answered for the title, in milliseconds. Undefined with no manual audience. */
+export async function decidedAt(titleId: string, db: Pick<Db, 'select'> = getDb()): Promise<number | undefined> {
+  const [row] = await db
+    .select({ at: titleAudiences.decidedAt })
+    .from(titleAudiences)
+    .where(and(eq(titleAudiences.titleId, titleId), eq(titleAudiences.source, 'manual')));
+  return row?.at.getTime();
+}
 
-/** Replaces the title's audience with a guess or an automatic label. A manual audience is left as it is. */
-export const writeProposedAudience = (
-  titleId: string,
-  viewerIds: number[],
-  source: Exclude<Source, 'manual'>,
-  confidence: number | null = null,
-) => replaceAudience(titleId, viewerIds, source, confidence);
+/** Takes an answer back: the title has no audience again. */
+export async function deleteAudience(titleId: string, db: Pick<ReturnType<typeof getDb>, 'delete'> = getDb()) {
+  await db.delete(titleAudiences).where(eq(titleAudiences.titleId, titleId));
+}

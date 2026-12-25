@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
-import { writeManualAudience, writeProposedAudience } from '../db/audiences.js';
+import { writeManualAudience } from '../db/audiences.js';
 import { addDossierVersion } from '../db/dossiers.js';
 import { activeViewers } from '../db/labels.js';
 import { writeOpinion } from '../db/opinions.js';
 import { librarySnapshots, titles } from '../db/schema/index.js';
-import { useTestDb } from '../db/test-db.js';
+import { proposeAudience, useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { householdSchema, sessionSchema, summarySchema } from './schema/session.js';
 
@@ -51,8 +51,8 @@ beforeEach(async () => {
   );
   const viewerIds = (await activeViewers()).map(({ id }) => id);
   await writeManualAudience(ids[0]!, viewerIds);
-  await writeProposedAudience(ids[1]!, viewerIds, 'guess');
-  await writeProposedAudience(ids[2]!, viewerIds, 'auto', 0.9);
+  await proposeAudience(ids[1]!, viewerIds, 'guess');
+  await proposeAudience(ids[2]!, viewerIds, 'auto', 0.9);
 });
 
 describe('the home page’s data', () => {

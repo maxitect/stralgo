@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<script src="app.js"></script>
+</head>
+<body>
+<main class="home" data-empty="Nothing to ask." data-empty-why="New questions appear here after you watch something.">
+  <section class="question">
+    <div id="saved" role="status"></div>
+    <div id="q" class="question" aria-live="polite"></div>
+  </section>
+  <section class="left">
+    <h2>Left for you to do</h2>
+    <a class="task" href="setup.html"><b>Finish setting up</b><span class="muted">3 steps left for you. Each can wait.</span></a>
+    <a class="task" href="rate.html"><b>Rate titles</b><span class="muted">34 rated. Your answers shape your next rows.</span></a>
+    <a class="task" href="tastes.html"><b>Set your tastes</b><span class="muted">9 answered. Never keeps a genre out of your rows.</span></a>
+    <a class="task" href="dossier.html"><b>Read your dossier</b><span class="muted">Updated on Sunday.</span></a>
+  </section>
+</main>
+<script>
+/* global document, mock, app, location */
+app.shell({ tab: 'Home' });
+const me = 'Alex';
+const viewers = app.viewers;
+const names = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
+const all = viewers.length === 2 ? names(viewers) : 'Everyone';
+// At most three questions in one visit
+const queue = [
+  { id: 'aquarium', when: 'on Tuesday evening' },
+  { id: 'harbour', when: 'on Sunday', seen: 'Sam' },
+  { id: 'salt', when: 'last week' },
+];
+const history = [];
+let at = 0;
+let step = app.params.get('step') === 'how' ? 'how' : 'who';
+let saved = step === 'how' && viewers.length > 1 ? `Saved: ${names(viewers)} watched it.` : '';
+if (saved) history.push([0, 'who']);
+const q = document.getElementById('q');
+const dots = () => `<div class="dots" role="img" aria-label="Question ${at + 1} of ${queue.length}">${queue.map((_, i) => `<i class="${i <= at ? 'on' : ''}"></i>`).join('')}</div>`;
+const stage = (item, heading, text) => `${dots()}<div class="stage"><div class="art">${mock.poster(item.id)}</div><div><h1 tabindex="-1">${heading}</h1><p class="muted">${text}</p></div></div>`;
+const answer = (label, to, extra = '') => `<button class="btn ${extra}" data-to="${to}" data-say="${label}">${label}</button>`;
+const guess = (label, to) => `<button class="btn guess" data-to="${to}" data-say="${label}"><span class="chip">Our guess</span>${label}<small>Likeliest on a weekday evening</small></button>`;
+
+const who = (item) => {
+  const t = mock.titles[item.id];
+  const facts = `${t.kind}, ${t.year}. Played ${item.when}.`;
+  if (item.seen && viewers.length === 2) {
+    return `${stage(item, `Did you watch ${t.name} with ${item.seen}?`, `${facts} ${item.seen} has rated it as seen, so we only ask about you.`)}
+    <div class="answers"><button class="btn" data-to="how" data-say="${names(viewers)}">Yes, both of us</button><button class="btn" data-to="next" data-say="${item.seen}">No, only ${item.seen}</button></div>
+    <div class="row-actions"><button class="quiet" data-to="later">Ask me later</button></div>`;
+  }
+  const buttons = viewers.map((v) => answer(v, v === me ? 'how' : 'next')).join('');
+  const more = viewers.length > 2 ? `<details class="wide"><summary>More than one of you, not everyone</summary><fieldset class="panel"><legend class="sr">Who watched?</legend>${viewers.map((v) => `<label class="check"><input type="checkbox" value="${v}">${v}</label>`).join('')}<button class="btn" id="combo">Save</button></fieldset></details>` : '';
+  return `${stage(item, `Who watched ${t.name}?`, facts)}
+    <div class="answers who ${viewers.length > 2 ? 'three' : ''}">${guess(all, 'how')}${buttons}${more}</div>
+    <div class="row-actions"><button class="quiet" data-to="later">Ask me later</button></div>`;
+};
+const how = (item) => `${stage(item, 'How did you like it?', `${mock.titles[item.id].name}. ${viewers.length > 1 ? 'Anyone else who watched is asked on their own Home.' : `Played ${item.when}.`}`)}
+  <div class="answers">${['All-time favourite', 'Liked it', "Didn't like it"].map((a) => `<button class="btn" data-to="next" data-say="${a}">${a}</button>`).join('')}</div>
+  <div class="row-actions"><button class="quiet" data-to="next" data-say="skipped">Skip</button>${viewers.length === 1 ? '<button class="quiet" data-to="next" data-say="not watched">I didn’t watch this</button>' : ''}</div>`;
+
+const show = (focus) => {
+  document.getElementById('saved').innerHTML = saved ? `<div class="alert"><span>${saved}</span><button class="quiet" id="undo">Undo</button></div>` : '';
+  if (at >= queue.length) q.innerHTML = '<h1 tabindex="-1">That’s all for now.</h1><p class="muted">New questions appear here after you watch something.</p>';
+  else q.innerHTML = viewers.length === 1 || step === 'how' ? how(queue[at]) : who(queue[at]);
+  if (focus) q.querySelector('h1').focus();
+};
+const move = (to, say) => {
+  history.push([at, step]);
+  if (step === 'who' && viewers.length > 1) saved = to === 'later' ? 'Put off. It comes back later.' : `Saved: ${say} watched it.`;
+  else saved = say === 'skipped' ? 'Skipped.' : `Saved: ${say}.`;
+  if (to === 'how') step = 'how';
+  else {
+    at += 1;
+    step = 'who';
+  }
+  show(true);
+};
+document.querySelector('main').addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.id === 'undo') {
+    [at, step] = history.pop();
+    saved = '';
+    show(true);
+  } else if (button.id === 'combo') {
+    const chosen = [...q.querySelectorAll('input:checked')].map((box) => box.value);
+    if (chosen.length) move(chosen.includes(me) ? 'how' : 'next', names(chosen));
+  } else if (button.dataset.to) move(button.dataset.to, button.dataset.say);
+});
+if (!app.params.get('state') || app.params.get('state') === 'offline') {
+  show(false);
+  if (app.params.has('combo')) q.querySelector('details').open = true;
+}
+</script>
+</body>
+</html>

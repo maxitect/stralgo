@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>More</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<script src="app.js"></script>
+</head>
+<body>
+<main class="page narrow">
+  <h1>More</h1>
+  <section aria-labelledby="yours">
+    <h2 id="yours">Yours</h2>
+    <ul class="list">
+      <li><a class="task grow" href="dossier.html"><b>Your dossier</b><span class="muted">What the curator is told about you</span></a></li>
+      <li><a class="task grow" href="dismiss.html"><b>Not for me</b><span class="muted">Take a title out of your rows</span></a></li>
+      <li><a class="task grow" href="verdicts.html"><b>Would you watch these?</b><span class="muted">Say how good today’s rows are</span></a></li>
+    </ul>
+  </section>
+  <section aria-labelledby="ours" id="household">
+    <h2 id="ours">The household</h2>
+    <ul class="list">
+      <li><a class="task grow" href="home.html"><b>Who watched what</b><span class="muted">Correct or finish the labels</span></a></li>
+      <li><a class="task grow" href="rows.html"><b>Rows</b><span class="muted">What is on the TV today, and why</span></a></li>
+      <li><a class="task grow" href="rows.html?view=stats"><b>Stats</b><span class="muted">How often the rows are opened</span></a></li>
+      <li><a class="task grow" href="dossier.html?whose=ours"><b>Shared dossier</b><span class="muted">What you enjoy together</span></a></li>
+      <li><a class="task grow" href="accounts.html"><b>Accounts</b><span class="muted">People, invites and passwords</span></a></li>
+    </ul>
+  </section>
+  <section class="panel">
+    <button class="btn">Sign out</button>
+    <button class="quiet">Sign out on every device</button>
+  </section>
+</main>
+<script>
+/* global document, mock, app, location */
+app.shell({ tab: 'More' });
+if (!app.admin) document.getElementById('household')?.remove();
+</script>
+</body>
+</html>

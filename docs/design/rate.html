@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rate</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<script src="app.js"></script>
+</head>
+<body>
+<main class="rate" data-empty="You have rated everything we had to ask." data-empty-why="More titles arrive as the catalogue grows.">
+  <div class="seg" role="group" aria-label="Which titles"><button data-list="discover" aria-pressed="true">Discover</button><button data-list="library" aria-pressed="false">From the library</button></div>
+  <section class="card" id="card" aria-live="polite"></section>
+  <section class="dock" id="dock"></section>
+</main>
+<div class="sheet" id="answers" role="dialog" aria-label="Your answers" hidden>
+  <div class="row-actions"><h2>Your answers</h2><button class="quiet" data-close>Close</button></div>
+  <ul class="list">
+    <li><span class="art" data-poster="comets"></span><span class="grow"><b>Paper Comets</b><br><span class="muted">Liked it</span></span><button class="quiet">Change<span class="sr"> Paper Comets</span></button></li>
+    <li><span class="art" data-poster="orchard"></span><span class="grow"><b>The Quiet Orchard</b><br><span class="muted">Wouldn't watch it</span></span><button class="quiet">Change<span class="sr"> The Quiet Orchard</span></button></li>
+    <li><span class="art" data-poster="harbour"></span><span class="grow"><b>Harbour Nine</b><br><span class="muted">All-time favourite</span></span><button class="quiet">Change<span class="sr"> Harbour Nine</span></button></li>
+  </ul>
+</div>
+<script>
+/* global document, mock, app, location */
+app.shell({ tab: 'Rate' });
+const queues = { discover: ['ledger', 'orchard', 'comets'], library: ['harbour', 'aquarium', 'salt'] };
+let list = app.params.get('list') === 'library' ? 'library' : 'discover';
+let gone = app.params.has('gone');
+let at = 0;
+const card = document.getElementById('card');
+const dock = document.getElementById('dock');
+const group = (heading, id, buttons, grid) => `<h2 id="${id}">${heading}</h2><div class="${grid}" role="group" aria-labelledby="${id}">${buttons.map((b) => `<button class="btn">${b}</button>`).join('')}</div>`;
+const show = () => {
+  const id = queues[list][at % 3];
+  const t = mock.titles[id];
+  const played = list === 'library';
+  for (const b of document.querySelectorAll('[data-list]')) b.setAttribute('aria-pressed', String(b.dataset.list === list));
+  card.innerHTML = `<div class="art">${mock.poster(id)}</div><div><h1>${t.name}</h1><p class="muted">${t.kind}, ${t.year}. ${t.genres}.${played ? ' Played on Sunday.' : ''} ${34 + at} answered.</p></div>`;
+  const seen = group("I've seen it", 'seen', ['All-time favourite', 'Liked it', "Didn't like it"], 'grid3');
+  const rest = played
+    ? '<button class="btn" id="not-watched">I didn’t watch this</button>'
+    : group("I haven't seen it", 'unseen', ["I'd watch it", "Wouldn't watch it"], 'grid2');
+  dock.innerHTML = gone
+    ? `<div class="alert" role="status"><span>Removed: you did not watch ${t.name}.</span><button class="quiet" id="undo">Undo</button></div>${app.viewers.length > 1 ? `<h2 id="then">Then who did watch it?</h2><div class="grid2" role="group" aria-labelledby="then">${app.viewers.slice(1).map((v) => `<button class="btn">${v}</button>`).join('')}<button class="btn">Ask me later</button></div>` : '<button class="btn" data-skip>Next title</button>'}`
+    : `${seen}${rest}<div class="row-actions"><button class="quiet" id="undo">Undo</button><button class="quiet" id="open">Your answers</button><button class="quiet" data-skip>Don't know it, skip</button></div>`;
+  const open = document.getElementById('open');
+  if (open) app.sheet(open, document.getElementById('answers'));
+};
+document.querySelector('.seg')?.addEventListener('click', (event) => {
+  if (!event.target.dataset.list) return;
+  list = event.target.dataset.list;
+  gone = false;
+  show();
+});
+dock?.addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button || button.id === 'open') return;
+  if (button.id === 'not-watched') gone = true;
+  else if (button.id === 'undo') {
+    at = gone ? at : Math.max(0, at - 1);
+    gone = false;
+  } else {
+    at += 1;
+    gone = false;
+  }
+  show();
+});
+if (!app.params.get('state') || app.params.get('state') === 'offline') show();
+</script>
+</body>
+</html>

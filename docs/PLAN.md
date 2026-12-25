@@ -89,7 +89,7 @@ Each phase lists its goal, deliverables and exit criteria.
 
 ### M2: Knowledge base and viewers
 
-**Goal.** A catalogue large enough to recommend from, a vector for every title, and every library title attributed to an audience.
+**Goal.** A catalogue large enough to recommend from, a vector for every title, and every library title given an audience by the household.
 
 **Order:**
 
@@ -108,7 +108,7 @@ Each phase lists its goal, deliverables and exit criteria.
 - The pool holds at least 20,000 embedded titles with IMDb ratings.
 - Every library title has an audience.
 - With one viewer configured, the fixture database goes from sync to profiles with no labelling step and no error.
-- Leave-one-out attribution on the manual labels: automatic labels (confidence at or above 0.75) are correct at least 90% of the time, and cover at least half the titles.
+- Nothing labels a title by itself: the home page asks (`SPEC §5.4`).
 
 ### M3: Engine
 

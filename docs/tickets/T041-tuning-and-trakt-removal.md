@@ -61,7 +61,7 @@ Every parameter so far was tuned against the backtest alone. Four weeks of real 
 - [ ] **AC3**: `SPEC §9.3` holds in production.
   - _Verify (host):_ the Stats page's trailing four-week measure is at least one in three; the report quotes the two counts.
 - [ ] **AC4**: `SPEC §9.4` checks 1, 2 and 3 pass in production.
-  - _Verify (host):_ after the next `sync` and `rebuild`, a query for the title from human step 3 in the latest run's rows returns 0. Every library title first seen in the last 28 days received an audience within one day. At least one title has entered cooldown, and no title in the impression history was shown again inside `cooldown_days`, apart from a pick of the curator run then current (`SPEC §6.6`). Each result is reported as a count.
+  - _Verify (host):_ after the next `sync` and `rebuild`, a query for the title from human step 3 in the latest run's rows returns 0. Every library title first played in the last 28 days either has an audience a person gave or is asked about on the home page: none has any other. At least one title has entered cooldown, and no title in the impression history was shown again inside `cooldown_days`, apart from a pick of the curator run then current (`SPEC §6.6`). Each result is reported as a count.
 - [ ] **AC5**: `SPEC §9.4` checks 4 and 5 pass in production.
   - _Verify (human):_ the user confirms step 4. _Verify (host):_ `docker compose run --rm -e TMDB_API_KEY=invalid app job enrich` exits non-zero and writes a failed `job_runs` row; the first row's catalog returns the same ids before and after, shown as two equal checksums.
 - [ ] **AC6**: On the maintainer's account, the Trakt addons are gone and ours remains.

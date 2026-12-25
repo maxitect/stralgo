@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home, direction B</title>
+<link rel="stylesheet" href="../shared/fonts.css">
+<link rel="stylesheet" href="theme.css">
+<script src="../shared/mock.js"></script>
+</head>
+<body>
+<header class="top"><span class="brand">Stralgo</span><button class="menu">Menu</button>
+<nav class="scope" aria-label="Whose pages"><a href="home.html" aria-current="true">Alex's pages</a><a href="#household">Household</a></nav></header>
+<nav class="sections" aria-label="Alex's pages"><a href="home.html" aria-current="page">To answer</a><a href="rate.html">Rate</a><a href="#tastes">Tastes</a><a href="#dossier">Dossier</a></nav>
+<main class="home">
+  <section>
+    <div class="section-head"><h1>Who watched these?</h1><span class="muted">3 of 7</span></div>
+    <ul class="list" id="list"></ul>
+    <button class="quiet">Show 3 more</button>
+  </section>
+  <section class="left">
+    <h2>Also waiting for you</h2>
+    <a href="rate.html"><b>Rate titles</b><span class="muted">16 more and your rows change</span><span class="count">34/50</span></a>
+    <a href="#tastes"><b>Tastes</b><span class="muted">Genres not answered</span><span class="count">12</span></a>
+    <a href="#dossier"><b>Dossier</b><span class="muted">Updated on Sunday</span><span class="count">Read</span></a>
+  </section>
+</main>
+<script>
+/* global document, mock */
+const queue = [['aquarium', 'on Tuesday evening'], ['harbour', 'on Sunday'], ['salt', 'last week']];
+const state = queue.map(() => 'who');
+const list = document.getElementById('list');
+const info = (id, when) => `<div class="art">${mock.poster(id)}</div><div><h2>${mock.titles[id].name}</h2><p class="muted">${mock.titles[id].kind}, ${mock.titles[id].year}. ${mock.titles[id].genres}. Played ${when}.</p></div>`;
+const render = () => {
+  list.innerHTML = queue.map(([id, when], i) => {
+    if (state[i] === 'done') return `<li class="item done"><span>${mock.titles[id].name}: saved</span><button class="quiet" data-i="${i}" data-to="who">Undo</button></li>`;
+    const how = state[i] === 'how';
+    return `<li class="item">${info(id, when)}<div class="choices" role="group" aria-label="${how ? 'How did you like it?' : 'Who watched?'}">${how
+      ? ['Favourite', 'Liked it', "Didn't like it"].map((a) => `<button class="btn" data-i="${i}" data-to="done">${a}</button>`).join('')
+      : `<button class="btn" data-i="${i}" data-to="how">Alex</button><button class="btn" data-i="${i}" data-to="how">Sam</button><button class="btn likely" data-i="${i}" data-to="how">Both<small>likeliest</small></button>`}</div></li>`;
+  }).join('');
+};
+list.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  state[b.dataset.i] = b.dataset.to;
+  render();
+});
+render();
+</script>
+</body>
+</html>

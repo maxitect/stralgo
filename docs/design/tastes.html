@@ -21,10 +21,18 @@
       <button class="btn">Less of this<small>rarely, surprise me</small></button>
       <button class="btn">Never<small>keep it out</small></button>
     </div>
-    <p class="muted" id="never"></p>
-    <div class="row-actions"><button class="quiet" id="undo">Undo</button><button class="quiet" id="open">Find a person</button><button class="quiet">Don't know</button></div>
+    <div class="row-actions"><p class="muted" id="never"></p><button class="quiet" id="open">Find a person</button></div>
+    <div class="row-actions"><button class="quiet" id="undo">Undo</button><button class="quiet" id="open-answers">Your answers</button><button class="quiet">Don't know</button></div>
   </section>
 </main>
+<div class="sheet" id="answers" role="dialog" aria-label="Your answers" hidden>
+  <div class="row-actions"><h2>Your answers</h2><button class="quiet" data-close>Close</button></div>
+  <ul class="list">
+    <li><span class="grow"><b>Road films</b><br><span class="muted">Love it</span></span><button class="quiet">Change<span class="sr"> Road films</span></button></li>
+    <li><span class="grow"><b>Musicals</b><br><span class="muted">Less of this</span></span><button class="quiet">Change<span class="sr"> Musicals</span></button></li>
+    <li><span class="grow"><b>Theo Orme</b><br><span class="muted">Fine</span></span><button class="quiet">Change<span class="sr"> Theo Orme</span></button></li>
+  </ul>
+</div>
 <div class="sheet" id="search" role="dialog" aria-label="Find a person" hidden>
   <div class="row-actions"><h2>Find a person</h2><button class="quiet" data-close>Close</button></div>
   <label class="field">Actor, director or creator<input type="search" maxlength="100" value="Or"></label>
@@ -44,7 +52,8 @@ const show = () => {
   const [name, about, ids] = cards[kind][at % 2];
   for (const b of document.querySelectorAll('[data-kind]')) b.setAttribute('aria-pressed', String(b.dataset.kind === kind));
   card.innerHTML = `<div class="fan">${ids.map((id) => `<div class="art">${mock.poster(id)}</div>`).join('')}</div><div><h1>${name}</h1><p class="muted">${about} ${9 + at} answered.</p></div>`;
-  document.getElementById('never').textContent = kind === 'people' ? 'Never keeps their films and series out of your rows.' : 'Never keeps a genre out of your rows.';
+  document.getElementById('open').hidden = kind !== 'people';
+  document.getElementById('never').textContent = kind === 'people' ? '“Never” keeps their films and series out of your rows.' : '“Never” keeps a genre out of your rows.';
 };
 document.querySelector('.seg')?.addEventListener('click', (event) => {
   if (!event.target.dataset.kind) return;
@@ -53,12 +62,13 @@ document.querySelector('.seg')?.addEventListener('click', (event) => {
 });
 document.querySelector('.dock')?.addEventListener('click', (event) => {
   const button = event.target.closest('button');
-  if (!button || button.id === 'open') return;
+  if (!button || button.id.startsWith('open')) return;
   at = button.id === 'undo' ? Math.max(0, at - 1) : at + 1;
   show();
 });
 if (!app.params.get('state') || app.params.get('state') === 'offline') {
   app.sheet(document.getElementById('open'), document.getElementById('search'));
+  app.sheet(document.getElementById('open-answers'), document.getElementById('answers'));
   show();
 }
 </script>

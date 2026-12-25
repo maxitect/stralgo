@@ -39,13 +39,13 @@ const show = () => {
   const t = mock.titles[id];
   const played = list === 'library';
   for (const b of document.querySelectorAll('[data-list]')) b.setAttribute('aria-pressed', String(b.dataset.list === list));
-  card.innerHTML = `<div class="art">${mock.poster(id)}</div><div><h1>${t.name}</h1><p class="muted">${t.kind}, ${t.year}. ${t.genres}.${played ? ' Played on Sunday.' : ''} ${34 + at} answered.</p></div>`;
+  card.innerHTML = `<div class="art">${mock.poster(id)}</div><div><h1 tabindex="-1">${t.name}</h1><p class="muted">${t.kind}, ${t.year}. ${t.genres}.${played ? ' Played on Sunday.' : ''} ${34 + at} answered.</p></div>`;
   const seen = group("I've seen it", 'seen', ['All-time favourite', 'Liked it', "Didn't like it"], 'grid3');
   const rest = played
     ? '<button class="btn" id="not-watched">I didn’t watch this</button>'
     : group("I haven't seen it", 'unseen', ["I'd watch it", "Wouldn't watch it"], 'grid2');
   dock.innerHTML = gone
-    ? `<div class="alert" role="status"><span>Removed: you did not watch ${t.name}.</span><button class="quiet" id="undo">Undo</button></div>${app.viewers.length > 1 ? `<h2 id="then">Then who did watch it?</h2><div class="grid2" role="group" aria-labelledby="then">${app.viewers.slice(1).map((v) => `<button class="btn">${v}</button>`).join('')}<button class="btn">Ask me later</button></div>` : '<button class="btn" data-skip>Next title</button>'}`
+    ? `<div class="alert" role="status"><span>Removed: you did not watch ${t.name}.</span><button class="quiet" id="undo">Undo</button></div>${app.viewers.length > 1 ? `<h2 id="then">Then who did watch it?</h2><div class="grid2" role="group" aria-labelledby="then">${app.viewers.filter((v) => v !== app.me).map((v) => `<button class="btn">${v}</button>`).join('')}<button class="btn">Ask me later</button></div>` : '<button class="btn" data-skip>Next title</button>'}`
     : `${seen}${rest}<div class="row-actions"><button class="quiet" id="undo">Undo</button><button class="quiet" id="open">Your answers</button><button class="quiet" data-skip>Don't know it, skip</button></div>`;
   const open = document.getElementById('open');
   if (open) app.sheet(open, document.getElementById('answers'));
@@ -68,6 +68,7 @@ dock?.addEventListener('click', (event) => {
     gone = false;
   }
   show();
+  card.querySelector('h1').focus();
 });
 if (!app.params.get('state') || app.params.get('state') === 'offline') show();
 </script>

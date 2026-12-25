@@ -38,10 +38,12 @@ export function WhoButtons({
   const combined = current && isCombination(viewers, current);
   const [ticked, setTicked] = useState<string[]>(combined ? current : []);
   const [open, setOpen] = useState(Boolean(combined));
-  const guessed = audienceChoices(viewers).findIndex(({ slugs }) => guess && sameAudience(slugs, guess));
+  const isGuess = (slugs: string[]) => Boolean(guess && sameAudience(slugs, guess));
+  // The guess comes first for the eye and so for the keyboard
+  const choices = audienceChoices(viewers).sort((a, b) => Number(isGuess(b.slugs)) - Number(isGuess(a.slugs)));
   return (
     <div role="group" aria-label={group} className="grid grid-cols-2 gap-2">
-      {audienceChoices(viewers).map(({ label, slugs }, index) => (
+      {choices.map(({ label, slugs }) => (
         <Button
           key={label}
           variant="answer"
@@ -49,11 +51,11 @@ export function WhoButtons({
           aria-pressed={current ? sameAudience(current, slugs) : undefined}
           className={cn(
             'aria-pressed:border-2 aria-pressed:border-foreground aria-pressed:bg-secondary',
-            index === guessed && 'relative order-first col-span-2 mt-2 min-h-16 border-2 border-dashed border-primary text-lg',
+            isGuess(slugs) && 'relative col-span-2 mt-2 min-h-16 border-2 border-dashed border-primary text-lg',
           )}
           {...tap(() => choose(slugs))}
         >
-          {index === guessed && (
+          {isGuess(slugs) && (
             <span className="absolute -top-2.5 left-4 bg-background px-2 text-xs font-bold text-primary">Our guess</span>
           )}
           {label}

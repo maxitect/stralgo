@@ -44,6 +44,7 @@ The engine was tuned part by part, mostly before anyone had rated a title. There
 - Rated titles are mostly well known, which favours the votes baseline: report bands of similar votes too.
 - Work on a copy of the real library with the newest exports imported. Reports hold counts and ratios only.
 - No paid call is needed.
+- Ratings, labels and verdicts have an export; tastes have none. Without them, sample taste answers as T058 did, and say so.
 
 ## Human steps
 

@@ -1,5 +1,5 @@
 import { Ellipsis, Heart, House, Star } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import { type CSSProperties, type ReactNode, useSyncExternalStore } from 'react';
 import { cn } from '@/lib/utils';
 import { Notice } from './notice';
 import { backToYours, type Session, type Viewer } from './session';
@@ -7,7 +7,7 @@ import { backToYours, type Session, type Viewer } from './session';
 const brand = () => document.title;
 
 const Top = ({ children }: { children?: ReactNode }) => (
-  <header className="flex items-center justify-between gap-4 px-4 py-3">
+  <header className="flex items-center justify-between gap-4 px-4 py-3 min-[900px]:mx-auto min-[900px]:h-20 min-[900px]:w-full min-[900px]:max-w-6xl min-[900px]:shrink-0 min-[900px]:px-8">
     <span className="text-lg font-extrabold">{brand()}</span>
     {children}
   </header>
@@ -17,17 +17,25 @@ const Top = ({ children }: { children?: ReactNode }) => (
 export const Bare = ({ children }: { children: ReactNode }) => (
   <>
     <Top />
-    <main className="mx-auto flex w-full max-w-[30rem] flex-col gap-5 px-4 pb-4">{children}</main>
+    <main className="mx-auto flex w-full max-w-[30rem] flex-col gap-5 px-4 pb-4 min-[900px]:my-auto">{children}</main>
   </>
 );
 
 // The pages with no tab of their own are reached from More
 const UNDER_MORE = ['/more', '/accounts', '/people', '/label', '/rows', '/stats', '/dossier', '/dismiss'];
 
+const wideWindow = matchMedia('(min-width: 900px)');
+const watchWindow = (changed: () => void) => {
+  wideWindow.addEventListener('change', changed);
+  return () => wideWindow.removeEventListener('change', changed);
+};
+
 type Props = { session: Session; viewer: Viewer | undefined; path: string; children: ReactNode };
 
 /** The header, the line saying whose pages these are, and the tabs. */
 export function Shell({ session, viewer, path, children }: Props) {
+  // The tabs are above the page in a wide window and below it on a phone, and the keyboard meets them there too
+  const above = useSyncExternalStore(watchWindow, () => wideWindow.matches);
   const tabs = [
     { name: 'Home', href: '/', Icon: House, here: path === '/' || path === '/start' },
     { name: 'Rate', href: viewer ? `/rate/${viewer.slug}` : '/rate', Icon: Star, here: path.startsWith('/rate') },
@@ -35,6 +43,28 @@ export function Shell({ session, viewer, path, children }: Props) {
     { name: 'More', href: '/more', Icon: Ellipsis, here: UNDER_MORE.includes(path) || path.startsWith('/verdicts') },
   ];
   const colour = `var(--viewer-${(((viewer?.colour ?? 1) - 1) % 4) + 1})`;
+  const nav = (
+    <nav
+      data-tabs
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-card pb-[env(safe-area-inset-bottom,0px)] min-[900px]:absolute min-[900px]:top-4 min-[900px]:bottom-auto min-[900px]:left-1/2 min-[900px]:w-md min-[900px]:-translate-x-1/2 min-[900px]:overflow-hidden min-[900px]:rounded-lg min-[900px]:border min-[900px]:pb-0"
+    >
+      {tabs.map(({ name, href, Icon, here }) => (
+        <a
+          key={name}
+          href={href}
+          aria-current={here ? 'page' : undefined}
+          className={cn(
+            'flex h-16 flex-col items-center justify-center gap-0.5 text-[0.8rem] text-muted-foreground min-[900px]:h-12 min-[900px]:flex-row min-[900px]:gap-2 min-[900px]:text-[0.95rem]',
+            here && 'font-bold text-foreground shadow-[inset_0_3px_0_var(--viewer)]',
+          )}
+        >
+          <Icon aria-hidden="true" className="size-6" />
+          {name}
+        </a>
+      ))}
+    </nav>
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col" style={{ '--viewer': colour } as CSSProperties}>
       <Top>
@@ -50,6 +80,7 @@ export function Shell({ session, viewer, path, children }: Props) {
           </span>
         )}
       </Top>
+      {above && nav}
       {viewer && viewer.slug !== session.viewer && (
         <div className="mx-auto w-full max-w-[30rem] px-4 pb-2">
           <Notice
@@ -68,33 +99,27 @@ export function Shell({ session, viewer, path, children }: Props) {
         </div>
       )}
       {children}
-      <nav
-        data-tabs
-        aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-card pb-[env(safe-area-inset-bottom,0px)] min-[900px]:absolute min-[900px]:top-2 min-[900px]:bottom-auto min-[900px]:left-1/2 min-[900px]:w-md min-[900px]:-translate-x-1/2 min-[900px]:overflow-hidden min-[900px]:rounded-lg min-[900px]:border min-[900px]:pb-0"
-      >
-        {tabs.map(({ name, href, Icon, here }) => (
-          <a
-            key={name}
-            href={href}
-            aria-current={here ? 'page' : undefined}
-            className={cn(
-              'flex h-16 flex-col items-center justify-center gap-0.5 text-[0.8rem] text-muted-foreground min-[900px]:h-12 min-[900px]:flex-row min-[900px]:gap-2 min-[900px]:text-[0.95rem]',
-              here && 'font-bold text-foreground shadow-[inset_0_3px_0_var(--viewer)]',
-            )}
-          >
-            <Icon aria-hidden="true" className="size-6" />
-            {name}
-          </a>
-        ))}
-      </nav>
+      {!above && nav}
     </div>
   );
 }
 
+type PageProps = {
+  children: ReactNode;
+  /** In a wide window: room for two columns. Without it the column stays as narrow as on a phone. */
+  wide?: boolean;
+  className?: string;
+};
+
 /** A plain page: one column, two panels wide on a desktop where it asks for them. */
-export const Page = ({ children, wide }: { children: ReactNode; wide?: boolean }) => (
-  <main className={cn('mx-auto flex w-full max-w-[30rem] flex-col gap-5 px-4 pb-4', wide && 'min-[900px]:max-w-4xl')}>
+export const Page = ({ children, wide, className }: PageProps) => (
+  <main
+    className={cn(
+      'mx-auto flex w-full max-w-[30rem] flex-col gap-5 px-4 pb-4 min-[900px]:px-8 min-[900px]:pt-2 min-[900px]:pb-8',
+      wide && 'min-[900px]:max-w-4xl',
+      className,
+    )}
+  >
     {children}
   </main>
 );

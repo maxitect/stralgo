@@ -389,7 +389,7 @@ A change stays only if it helps at least one viewer and hurts neither, over the 
 - **Intent.** `1.0` if the title is on the watchlist, else `0`.
 - **Curator.** `1.0` if a valid pick of a successful run started less than `curator_window_weeks = 4` weeks before the date, counted in whole days, else `0`.
 - **People.** Each person in the candidate is worth the viewer's affinity for them (5.3) times their role weight there, so below 0 for a _less_. The liked side is the strongest of those above 0, plus `people_further_share = 0.1` of each further one, up to 1; the _less_ side is the same over those below 0. `people` is the first less the second, from −1 to 1.
-- **Concept.** `loved_concept_value = 0.4` if the candidate matches a concept the viewer answered _love_ for (8.3), less `1.0` if it matches one they answered _less_ for, so from −1 to 1. A concept matches as for _never_ (6.1). Further matches add nothing, so that a title of several loved concepts does not outweigh taste; a title of a loved and a _less_ concept gets both, and is still held back (6.6).
+- **Concept.** `loved_concept_value = 1.0` if the candidate matches a concept the viewer answered _love_ for (8.3), less `1.0` if it matches one they answered _less_ for, so from −1 to 1. A concept matches as for _never_ (6.1). Further matches add nothing, so that a title of several loved concepts does not outweigh taste; on a title of a loved and a _less_ concept the two cancel.
 
 ### 6.4 Viewer score
 
@@ -399,7 +399,7 @@ score(v, c) = w_taste × taste + w_quality × quality + w_fresh × freshness
             + w_concept × concept − decay(c)
 ```
 
-Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_intent = 0.10`, `w_curator = 0.05`, `w_people = 0.20`, `w_concept = 0.05`. `decay` is defined in 6.6.
+Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_intent = 0.10`, `w_curator = 0.05`, `w_people = 0.20`, `w_concept = 0.01`. `decay` is defined in 6.6.
 
 `w_people` serves named favourites alone, which are a stated wish and are not backtested. Learned people were tried on the labelled library (24 Dec 2026), recall@100 of 15 hidden titles (with the diversity re-rank, `like_neighbours = 5`) and median rank, against none:
 
@@ -414,20 +414,30 @@ Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_int
 
 They helped neither viewer at any weight and worsened both medians, so `learned_affinity_scale = 0`. Named favourites need the weight. Of 60 sampled people named one at a time, at `w_people = 0.2` on the joined engine, those with a title in the viewer's own film and series rows went from 4 to 41 for `viewer-1` and from 2 to 35 for `viewer-2`, and the reason named the person for 113 of 120 and 91 of 105 of those titles. One viewer's favourite barely moves _For Us_ (5 to 4, 1 to 4), which follows the lowest viewer; when both viewers name the person it goes from 5 to 38 and from 1 to 29.
 
-A loved concept is therefore worth 0.02 and a _less_ one takes 0.05. Both were set on 25 December 2026 on the real pool of two viewers, one answer at a time over 24 concepts, by how many of the first 20 titles of a viewer's film and series rows are of the concept (mean before any answer 2.3):
+A loved concept is therefore worth 0.01 and a _less_ one takes 0.01. Both were set on 25 December 2026 on the real pool of two viewers. First, one answer at a time over 24 concepts, by how many of the first 20 titles of a viewer's film and series rows are of the concept (mean before any answer 2.3):
 
 | `concept` part of a title | mean of 20 after | most in one row |
 |---|---|---|
-| _love_ +0.01 | 3.2 | 14 |
-| **_love_ +0.02** | 4.5 | 18 |
-| _love_ +0.03 | 5.7 | 18 |
+| **_love_ +0.01** | 3.2 | 14 |
+| _love_ +0.02 | 4.5 | 18 |
 | _love_ +0.05 | 8.2 | 19 |
+| _less_ −0.005 | 2.0 | 11 |
+| **_less_ −0.01** | 1.7 | 10 |
 | _less_ −0.02 | 1.2 | 8 |
-| **_less_ −0.05** | 0.6 | 3 |
+| _less_ −0.05 | 0.6 | 3 |
 
-No answer made a row of 20 matches that was not one already. The rows at 17 or 18 are drama, half of the catalogue, which held 10 to 14 before. A loved person at `w_people = 0.2` takes a viewer's own rows from 0.1 to 2.9 of 20 titles of theirs on average, 15 at most. A _less_ for one of the 20 people most in a viewer's rows takes their titles there from 25 to 18 for `viewer-1` and from 30 to 12 for `viewer-2`, summed over the 20 answers.
+No answer made a row of 20 matches that was not one already. A loved person at `w_people = 0.2` takes a viewer's own rows from 0.1 to 2.9 of 20 titles of theirs on average, 15 at most. A _less_ for one of the 20 people most in a viewer's rows takes their titles there from 25 to 18 for `viewer-1` and from 30 to 12 for `viewer-2`, summed over the 20 answers.
 
-The backtest has no answers about people or concepts to read, so five sets were sampled from each viewer's visible history (three each of loved and _less_ concepts and people) and scored over three successive windows of 15 hidden titles. Without answers the engine finds 10 of 45 for `viewer-1` and 7 for `viewer-2`. With the likeliest set it finds 11 and 7; over the five, 9 to 11 and 7 to 8. A loved concept at +0.05 lost up to four titles for `viewer-1`, which is why love weighs less than _less_.
+Then, by what they cost. The backtest has no answers about people or concepts to read, so 100 sets were drawn for each viewer from their own ratings: a concept rated better than their average is likely to be loved, one rated worse to get a _less_. Two tests: the finished titles hidden in successive windows of 15 (four for `viewer-1`, three for `viewer-2`), and the titles rated as liked, a quarter held out at a time. The mean change in titles found in the first 100, against no answer:
+
+| answers and weights | viewer-1, hidden (11 of 60) | viewer-2, hidden (7 of 45) | viewer-1, held out (66 of 462) | viewer-2, held out (25 of 149) |
+|---|---|---|---|---|
+| **_love_ +0.01 and _less_ −0.01** | +0.2 | −0.5 | −3.0 | +1.2 |
+| _less_ −0.01 alone | −0.1 | −0.5 | −2.3* | −0.1 |
+| _less_ −0.005 alone | 0.0 | −0.3 | −1.9* | +0.4 |
+| _love_ +0.02 and _less_ −0.05 | −0.1 | −1.0 | −8.8* | −1.1 |
+
+A * marks a loss whose 95% range, over which titles happened to be hidden, leaves out zero. Mixed answers at 0.01 cannot be told from no change. A _less_ alone costs `viewer-1` a little at any weight tried, about 3% of what is found, and more as it grows, since some titles of a concept a viewer wants less of are still ones they liked. A _less_ person costs nothing measurable.
 
 The score breakdown holds what each term adds, so its entries sum to the score and `decay` is zero or below. The stored run has no column for the concept part: it is the score less the stored parts, and the Rows page works it out.
 
@@ -470,7 +480,7 @@ _This Week's Picks_ has no exploration slots. It holds the current run's picks a
 
 Watchlist titles are capped at `watchlist_cap = 2` per row. They are things the viewers already know about.
 
-**Surprise.** A _less_ (8.3) means rarely, not never. A title is _held back_ for a viewer when its `concept` or its `people` part is below 0, and no exploration slot draws a title held back for a viewer the row serves. Past that, _For Us_ and each viewer's rows may each take one held back title at a time, over their film and series rows together, when all of this holds:
+**Surprise.** A _less_ (8.3) means rarely, not never. A title is _held back_ for a viewer when its `concept` or its `people` part is below 0, and no exploration slot draws a title held back for a viewer the row serves. A held back title that still scores among the first of its row is there as any other. Past that, _For Us_ and each viewer's rows may each take one held back title at a time, over their film and series rows together, when all of this holds:
 
 - it is a spell: `surprise_days = 7` days out of every `surprise_period_days = 21`, each audience starting at its own point, seeded by its name, so most weeks there is none;
 - without what _less_ took from it (and without decay) it would be among the first `row_size` titles of its row, and with that it is not. In _For Us_ this is `score_us` of those scores, so the other viewers must rate it as they would any title;
@@ -912,4 +922,4 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | D16 | The pages have accounts, with registration off, and the token opens the addon only | Decided 25 Dec 2026. Stremio's clients send no credentials, so the addon keeps its token. Better Auth inside the app, so that no outside service is needed |
 | D17 | Tuning on real answers (25 Dec 2026: 780 answers from `viewer-1` and 264 from `viewer-2`, skips apart). No value in `params.ts` changed, so the figures before and after are the same. **Answers help `viewer-1`'s opinion order. For `viewer-2` it is not shown.** Liked over disliked, on the held out quarter, profile without and with the answers: 0.60 and 0.75 for `viewer-1` (difference +0.15, 95% interval +0.05 to +0.25), 0.66 and 0.63 for `viewer-2` (−0.03, −0.20 to +0.14). With every quarter held out in turn: 0.57 and 0.73 (+0.11 to +0.21), and 0.63 and 0.68 (−0.02 to +0.12). Among titles of similar votes, with the answers: engine 0.70 and 0.63, IMDb votes 0.53 and 0.40. Favourite over liked stays weak: 0.65 for `viewer-1`, against 0.87 for the IMDb weighted rating. **Answers may cost recall.** On the 15 hidden titles `viewer-1` goes from 6 to 3 found (3 lost, none gained) and `viewer-2` stays at 3 (2 lost, 2 gained), which settles nothing. Over three successive windows of 15: from 19 to 10 of 45 for `viewer-1` (11 lost, 2 gained; by chance about 1 time in 44) and from 12 to 7 for `viewer-2` (7 lost, 2 gained; about 1 in 6). So a loss is likely for `viewer-1` and open for `viewer-2`. The cause is not known: with the likes alone, or the dislikes alone, `viewer-1` also found fewer over those windows (before the re-rank: 16 without answers, 11 and 12). **How many answers matter**, a random share of them scored on the rest, 40 draws: for `viewer-1` 25 raise liked over disliked by 0.03 (0.02 to 0.04), 50 by 0.05, 100 by 0.08, and about 585 by 0.16. For `viewer-2` no number of answers up to 198 raises it beyond its interval (25: +0.01, −0.01 to +0.03; 198: +0.05, −0.02 to +0.12). **Tried**, one at a time unless shown, on three of the four quarters of the answers: `like_neighbours` 5, 20, 40; `anti_weight` 0, 0.25, 0.35, 0.4, 1; 0.25 with `dislike_threshold_percentile` 0.95; `dislike_threshold_percentile` 0.5, 0.75, 0.95; `opinion_favourite_weight` 1, 3, 5; `opinion_liked` 0.25, 0.5; `opinion_disliked` −0.4, −1; `opinion_interested` 0, 0.2, 0.7; `opinion_not_interested` 0, −0.2, −0.8; `w_taste` and `w_quality` 0.65 and 0.10, 0.75 and 0, 0.45 and 0.30, 0.35 and 0.40. Only `anti_weight` 0.35 met the rule there: neither viewer's order over all pairs fell, and over the three windows it found 13 of 45 hidden titles against 9, and 11 against 7 (4 gained and none lost for each viewer: beyond the resampled interval, though by chance 1 time in 8). On the fourth quarter, which no choice had seen, it lowered liked over disliked from 0.757 to 0.744 and from 0.744 to 0.743 (both within their intervals), while favourite over liked rose from 0.46 to 0.56 for `viewer-1`. Its recall has no confirmation: the hidden titles are the ones the choice was made on | Every value kept, 25 Dec 2026: a change must lower neither viewer's opinion order. `anti_weight` 0.35 is the one to look at again with more dislikes from `viewer-2` |
 | D18 | The front end | A React app served by the same Hono app, over a JSON API, in place of server-rendered pages. Decided 25 Dec 2026 with the design of `docs/design/`: one image and one container still, and no React or Vite in the runtime image |
-| D19 | Stated tastes in the score (25 Dec 2026). A loved concept adds 0.02 and a _less_ one takes 0.05 (`w_concept = 0.05`, `loved_concept_value = 0.4`); a _less_ person takes `w_people` by their role (6.3, 6.4). A _less_ allows one surprise per audience in one week of three (6.6), from a title over `surprise_min_taste = 0.95` and `surprise_min_rating = 7.0`. In a 45-day replay with every row loaded daily and `less` on horror for both viewers, `viewer-1` got 3 surprise titles over 15 days, none in _For Us_ or for `viewer-2`; with sampled answers each audience got 2 or 3 titles over 14 to 16 days | Decided 25 Dec 2026 |
+| D19 | Stated tastes in the score (25 Dec 2026). A loved concept adds 0.01 and a _less_ one takes 0.01 (`w_concept = 0.01`, `loved_concept_value = 1`), so that answers cost next to no recall; a _less_ person takes `w_people` by their role (6.3, 6.4). A _less_ allows one surprise per audience in one week of three (6.6), from a title over `surprise_min_taste = 0.95` and `surprise_min_rating = 7.0`. A held back title whose score still earns its place shows with its usual reason: in a 45-day replay 0.9 to 1.5 of a row's first 20. In that replay, with every row loaded daily and `less` on horror for both viewers, `viewer-1` got 3 surprise titles over 15 days, none in _For Us_ or for `viewer-2`; with sampled answers each audience got 1 or 2 titles over 7 to 14 days | Decided 25 Dec 2026 |

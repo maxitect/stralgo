@@ -101,7 +101,7 @@ describe('viewerConcepts', () => {
     { concept: 'gore', answer: 'less' as const },
   ];
 
-  it('counts several matches once on each side, and `less` outweighs love', () => {
+  it('counts several matches once on each side', () => {
     const found = viewerConcepts(answers, byConcept);
     const love = params.loved_concept_value;
 

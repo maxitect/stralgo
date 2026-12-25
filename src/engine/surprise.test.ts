@@ -38,7 +38,7 @@ function viewer(n: number, slug: string, { taste = {}, answer }: Over = {}): Row
     taste: new Map(
       candidates.map(({ imdbId }, index) => {
         const given = taste[Number(imdbId.slice(2))];
-        const value = given ?? 0.97 - index / 1000;
+        const value = given ?? 0.97 - index / 10_000;
         return [imdbId, { taste: value, exemplars: [{ titleId: id(LIKED), share: 0.5 }] }];
       }),
     ),
@@ -48,7 +48,9 @@ function viewer(n: number, slug: string, { taste = {}, answer }: Over = {}): Row
   };
 }
 
-const fits = { [HELD]: 1, [SECOND]: 0.99 };
+const fits = { [HELD]: 0.975, [SECOND]: 0.974 };
+// Every ordinary film at one taste
+const all = (taste: number) => Object.fromEntries(plain.map(({ imdbId }) => [Number(imdbId.slice(2)), taste]));
 const alex = (over: Over = {}) => viewer(1, 'alex', { taste: fits, answer: 'less', ...over });
 const sam = (over: Over = {}) => viewer(2, 'sam', { taste: fits, ...over });
 
@@ -127,18 +129,23 @@ describe('a surprise', () => {
   });
 
   it.each([
-    ['is not close enough', input({ viewers: [alex({ taste: { [HELD]: 0.94, [SECOND]: 0.94 } })] })],
+    [
+      'is not close enough',
+      // It would be in the row without the answer, as the others fit less well still
+      input({ viewers: [alex({ taste: { ...all(0.935), [HELD]: 0.94, [SECOND]: 0.94 } })] }),
+    ],
     [
       'is not rated well enough',
+      // So is every other, so that the rating does not put it behind them
       input({
-        candidates: [film(HELD, { rating: { averageRating: 6.8, voteCount: 50_000 } }), ...plain],
+        candidates: candidates.map((one) => ({ ...one, rating: { averageRating: 6.8, voteCount: 50_000 } })),
       }),
     ],
     [
       'would not be in the row without the answer either',
       // Every other film fits better still, so that closeness alone is not enough
       input({
-        viewers: [alex({ taste: { ...Object.fromEntries(plain.map((_, n) => [100 + n, 0.999])), [HELD]: 0.96, [SECOND]: 0.96 } })],
+        viewers: [alex({ taste: { ...all(0.999), [HELD]: 0.96, [SECOND]: 0.96 } })],
       }),
     ],
   ])('passes over a title that %s', (_, given) => {
@@ -200,14 +207,14 @@ describe('a surprise', () => {
 describe('a loved concept in a row', () => {
   const date = days[0]!;
   const loved = (taste: number) => viewer(1, 'alex', { taste: { [HELD]: taste, [SECOND]: 0.1 }, answer: 'love' });
-  // Without the concept, 0.92 falls just short of the line
+  // Without the concept, 0.96 falls just short of the line
   const item = (taste: number) =>
     assembleRows(input({ viewers: [loved(taste)] }), date)
       .flatMap((row) => row.items)
       .find((found) => found.titleId === id(HELD))!;
 
   it('is named where it is what puts the title there', () => {
-    expect(reason('for-alex-movie', item(0.92), names)).toBe('Because you love Horror');
+    expect(reason('for-alex-movie', item(0.96), names)).toBe('Because you love Horror');
   });
 
   it('is not named where taste already explains the title', () => {

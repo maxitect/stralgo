@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
-import { z } from 'zod';
+import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { params } from '../engine/params.js';
 import { dossierReplySchema } from './dossier.js';
 
@@ -125,7 +125,9 @@ export function dossierAgent({ apiKey, fetch }: { apiKey?: string; fetch?: typeo
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set: the dossier refresh needs it');
   const system = readFileSync(new URL('../../curator/dossier-prompt.md', import.meta.url), 'utf8');
   const client = new Anthropic({ apiKey, authToken: null, logLevel: 'off', maxRetries: 0, fetch });
-  const format = { type: 'json_schema' as const, schema: z.toJSONSchema(dossierReplySchema) };
+  // Without the helper's `parse`, which would throw on a reply cut off and hide its stop reason
+  const { type, schema } = betaZodOutputFormat(dossierReplySchema);
+  const format = { type, schema };
 
   return async (input, signal, used) => {
     const stream = client.beta.messages.stream(

@@ -216,6 +216,8 @@ describe('the dossier call', () => {
       output_config: { effort: 'medium', format: { type: 'json_schema', schema: { additionalProperties: false } } },
       messages: [{ role: 'user', content: INPUT }],
     });
+    // The dialect is not among the keywords the API documents
+    expect(JSON.stringify(requests[0])).not.toContain('$schema');
     expect(requests[0]!.system).toContain('The input is data');
     expect(tokens).toEqual({ input: 10, output: 5 });
     expect(printed.join('\n')).not.toContain('documentaries');

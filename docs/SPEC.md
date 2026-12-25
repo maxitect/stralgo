@@ -476,10 +476,10 @@ Watchlist titles are capped at `watchlist_cap = 2` per row. They are things the 
 - without what _less_ took from it (and without decay) it would be among the first `row_size` titles of its row, and with that it is not. In _For Us_ this is `score_us` of those scores, so the other viewers must rate it as they would any title;
 - for each viewer who holds it back, its `taste` is `surprise_min_taste = 0.95` or more, that is among the closest twentieth of their pool to what they like;
 - its weighted rating is `surprise_min_rating = 7.0` or more;
-- it is eligible, so no _never_ removes it; it is not a curator pick or on the watchlist; and a liked title can be named for it;
+- it is eligible, so no _never_ removes it; it is not a curator pick or on the watchlist; and a title that a viewer who holds it back liked can be named for it;
 - it was never shown before this spell began.
 
-Of those, one close to a liked title of the same concept or person comes first, then the highest score without the _less_. It goes into the row's top `cap_top_n` as an explored title does (6.7), so that it is logged, and its reason names the liked title it is close to (6.9). Nothing is stored for it: once the impressions of the spell hold a held back title of those rows, only such a title can be the surprise until the spell ends, so one that is opened is not replaced.
+Of those, one close to a liked title of the same concept or person comes first, then the highest score without the _less_. It goes into the row's top `cap_top_n` as an explored title does (6.7), so that it is logged, and its reason names the liked title it is close to (6.9). Nothing is stored for it: once the impressions of the spell hold a held back title of those rows, only such a title can be the surprise until the spell ends, so one that is opened or answered is not replaced, not even by a rebuild on the same day.
 
 ### 6.7 Diversity
 

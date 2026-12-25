@@ -117,6 +117,15 @@ describe('a surprise', () => {
     expect(surprises(assembleRows(input({ impressions, library }), next))).toEqual([]);
   });
 
+  it('takes no other on the day its title is answered, when the rows are rebuilt', () => {
+    const shownOn = date.toISOString().slice(0, 10);
+    const impressions = [{ titleId: id(HELD), rowId: 'for-alex-movie', shownOn }];
+    const opinions = [{ titleId: id(HELD), viewerId: 1, opinion: 'liked' as const }];
+
+    expect(surprises(assembleRows(input({ impressions }), date))).toMatchObject([{ titleId: id(HELD) }]);
+    expect(surprises(assembleRows(input({ impressions, opinions }), date))).toEqual([]);
+  });
+
   it.each([
     ['is not close enough', input({ viewers: [alex({ taste: { [HELD]: 0.94, [SECOND]: 0.94 } })] })],
     [
@@ -163,6 +172,19 @@ describe('a surprise', () => {
 
     expect(forUs([alex(), sam()])).toMatchObject([{ rowId: 'for-us-movie', titleId: id(HELD), surprise: id(LIKED) }]);
     expect(forUs([alex(), low])).toEqual([]);
+  });
+
+  it('is close to a title that the viewer who holds it back liked', () => {
+    const theirs = 901;
+    const closeTo = (one: RowViewer, titleId: number) => ({
+      ...one,
+      taste: new Map([...one.taste].map(([key, match]) => [key, { ...match, exemplars: [{ titleId: id(titleId), share: 0.5 }] }])),
+    });
+    // Alex liked a film of the concept, but it is Sam who asked for less of it
+    const viewers = [alex({ answer: undefined }), closeTo(sam({ answer: 'less' }), theirs)];
+    const found = surprises(assembleRows(input({ viewers }), shared)).filter((item) => item.rowId.startsWith('for-us-'));
+
+    expect(found).toMatchObject([{ titleId: id(HELD), surprise: id(theirs) }]);
   });
 
   it('is at most one in the shared rows and one in each viewer’s', () => {

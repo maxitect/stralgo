@@ -48,12 +48,16 @@ export function pickSurprise(
 
   const today = dayOf(date.getTime());
   const rowIds = new Set(rankings.map(({ rowId }) => rowId));
+  const ranked = new Set(rankings.flatMap(({ ranking }) => ranking.map(({ titleId }) => titleId)));
   const before = new Set<string>();
   // What these rows have shown of the held titles since the spell began: once there is one, no other takes its turn
   const during = new Set<string>();
   for (const { titleId, rowId, shownOn } of impressions) {
     if (shownOn < since) before.add(titleId);
-    else if (shownOn < today && rowId && rowIds.has(rowId) && heldBack(serves, titleId)) during.add(titleId);
+    // Today counts once its title has left the rows: one opened or answered today is not replaced by a later rebuild
+    else if ((shownOn < today || !ranked.has(titleId)) && rowId && rowIds.has(rowId) && heldBack(serves, titleId)) {
+      during.add(titleId);
+    }
   }
 
   const wellRated = (titleId: string) => {
@@ -68,11 +72,13 @@ export function pickSurprise(
     cutoff === undefined
       ? []
       : ranking.flatMap((item) => {
-          const { titleId, without, exemplars } = item;
-          if (inLine.has(titleId) || without.less < cutoff || !exemplars.length) return [];
+          const { titleId, without } = item;
+          if (inLine.has(titleId) || without.less < cutoff) return [];
           const holders = serves.filter((viewer) => heldBack([viewer], titleId));
+          // Close to what they liked themselves: in a shared row the other viewers' titles say nothing of the exception
+          const exemplars = holders.flatMap((viewer) => viewer.taste.get(titleId)?.exemplars ?? []);
           if (
-            !holders.length ||
+            !exemplars.length ||
             before.has(titleId) ||
             (during.size > 0 && !during.has(titleId)) ||
             curatorPicks.has(titleId) ||

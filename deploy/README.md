@@ -83,34 +83,12 @@ Run the block once, before the first start: the database keeps the password it w
 ```sh
 docker compose -f deploy/compose.yaml up -d
 curl -i http://127.0.0.1:8080/health
+docker compose -f deploy/compose.yaml logs app | grep 'one-time code'
 ```
 
-The first start builds the image and creates the database tables. `/health` answers `200`. The addon's manifest is at `/<token>/manifest.json`, where `<token>` is your `ADDON_TOKEN`:
+The first start builds the image and creates the database tables, and `/health` answers `200`. Put HTTPS in front (below), open `https://<host>/`, type the one-time code and choose the admin's user name and a password of 10 characters or more. **The rest is on the page.** _Finish setting up_ leads through inviting the others, who watched what, rating, tastes, the dossier and the addon, and shows what the first jobs are doing. Every step can be skipped.
 
-```sh
-curl -i http://127.0.0.1:8080/<token>/manifest.json
-```
-
-The scheduler runs every job that has never run as soon as it starts, so the first recommendations appear on their own. The first rows take a few minutes. The catalogue expansion runs after them and can take an hour or more. Follow it with:
-
-```sh
-docker compose -f deploy/compose.yaml logs -f scheduler
-```
-
-If a job failed (a missing key, for example), fix the cause, restart with `up -d`, and run the jobs by hand in this order:
-
-```sh
-docker compose -f deploy/compose.yaml run --rm scheduler job sync
-docker compose -f deploy/compose.yaml run --rm scheduler job enrich
-docker compose -f deploy/compose.yaml run --rm scheduler job expand
-docker compose -f deploy/compose.yaml run --rm scheduler job embed
-docker compose -f deploy/compose.yaml run --rm scheduler job ratings
-docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
-docker compose -f deploy/compose.yaml run --rm scheduler job expand tmdb_discover tmdb_trending people
-docker compose -f deploy/compose.yaml run --rm scheduler job embed
-```
-
-`/health` lists each job's last outcome, and the scheduler's log says why one failed.
+The jobs run by themselves as soon as the scheduler starts. The first rows take a few minutes; the catalogue expansion after them can take an hour or more. If a job failed (a wrong key, for example), the page says which: fix `deploy/.env`, run `up -d`, and use _Run the first jobs again_ on the page. A restart before the first account makes a new code, so read the last line of the log. To see more: `docker compose -f deploy/compose.yaml logs -f scheduler`, or run one job by hand with `docker compose -f deploy/compose.yaml run --rm scheduler job <name>`.
 
 ## HTTPS
 
@@ -172,23 +150,9 @@ To change the token later, see [Rotate the addon token](#rotate-the-addon-token)
 
 ## The pages
 
-They are at `https://<host>/`, and each person signs in with an account. They work on a phone. The addon token does not open them.
+They are at `https://<host>/`, each person signs in with their own account, and they work on a phone. The addon token does not open them. Add a person on **Accounts**: pick their viewer and **Make a link** (it works once, for 7 days, and is shown only then), or create the account yourself. An account sees its own viewer's pages; you see the household's too, and those of viewers who have no account.
 
-### First sign-in
-
-While no account exists, `app` writes a one-time code to its log when it starts:
-
-```sh
-docker compose -f deploy/compose.yaml logs app | grep 'one-time code'
-```
-
-Open `https://<host>/`, type the code and choose a user name and a password of 10 characters or more. This is the admin. A restart before that makes a new code, so read the last line. Then, on **Accounts**, choose which viewer you are under _Your own pages_, if you are one.
-
-### Adding a person
-
-On **Accounts**, pick their viewer and **Make a link**, then send it to them. It works once, for 7 days, and is shown only then. Or create the account yourself and give them the user name and password. An account sees its own viewer's pages; you see the household pages, and those of viewers who have no account.
-
-A link to a page saved before accounts (`https://<host>/<token>/admin/rate/<slug>`) still works: it asks for the sign-in, then opens that page, and answers that were waiting on the phone are sent. Open it on the same phone, in the same browser, signed in as that viewer.
+A link to a page saved before accounts (`https://<host>/<token>/admin/rate/<slug>`) still works: it asks for the sign-in, then opens that page. Open it on the same phone, in the same browser, signed in as that viewer, and answers that were waiting there are sent.
 
 ### A lost password
 
@@ -202,18 +166,9 @@ Changing `AUTH_SECRET` in `deploy/.env` and running `up -d` signs everybody out.
 
 ### What is there
 
-Four tabs: **Home** (who watched what you played, and what is left to do), **Rate**, **Tastes** and **More**, which links the rest. Under `https://<host>/`:
+Four tabs: **Home** (who watched what you played, and what is left to do), **Rate**, **Tastes** and **More**, which links the rest: the setup, _Would you watch these?_, your dossier and _Not for me_, and for the admin who watched what, People, Rows, Stats and Accounts. Each page says what it is for.
 
-- **Who watched this?** (on **Home**): a shared account does not say who watched, so anyone signed in is asked about each new title, with one tap. One answer is marked as a guess; nothing is labelled until somebody taps.
-- **Who watched what** (two or more viewers, admin): say who watched each title of the library, or correct an answer. A guess is set apart; correct it. The guess uses the title embeddings and your earlier labels: without either it is every viewer.
-- **Rate**: one page per viewer, `https://<host>/rate/<slug>`, asking what they thought of titles. It is optional. The next `rebuild` uses the answers.
-- **Rows** (admin): today's rows as posters with their reasons. Tap a title for its score.
-- **People** (admin): see who the engine has learned each viewer likes.
-- **Tastes**: at `/tastes/<viewer>`, each viewer says which people, genres and concepts they love or never want. _Never_ removes titles from every row that serves them.
-- **Would you watch these?**: at `/verdicts/<viewer>`, under _More_, each viewer judges the titles of today's rows. It measures the rows and changes none.
-- **Stats** (admin): week by week, how many newly started titles a row had shown first, and the share of verdicts that are yes.
-- **Dossier**: a short description of each viewer's taste, which you can correct, with notes that only people write and, when [switched on](#refreshing-the-dossiers), a button that rewrites it from the answers. `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft` writes the first versions from your labelled history.
-- **Not for me**: take a title out of your rows, and as the admin also out of everyone's or mark it seen elsewhere. Each action can be undone.
+Your answers reach the rows about half an hour after you stop (never just before or just after a scheduled job), or ask with **Apply now** on the setup page. The **Dossier** page can write a first draft from the answers, at no cost, and draft again until you, the curator or a refresh has written one.
 
 A tab left open on one of these pages across an update must be reloaded.
 
@@ -310,7 +265,7 @@ A version before this one does not know `dossierRefresh` and stops on it: take t
 
 The curator is optional. Once a week an agent with web search reads a brief about your household and proposes titles. The brief holds watch history, so it leaves your machine for whichever provider runs the agent. The chain is `curator-brief`, the agent, `curator-ingest`, then `rebuild` if the ingest succeeded. An agent that fails, runs out of time or returns nothing changes nothing: last week's picks stay.
 
-Set `curator.enabled` to `true` in `config.json`, then pick a runtime with `curator.runtime`. The brief needs a taste dossier for each viewer: draft them once with `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft`, and correct them on the Dossier page.
+Set `curator.enabled` to `true` in `config.json`, then pick a runtime with `curator.runtime`. The brief needs a taste dossier for each viewer: write the first draft on the Dossier page, and correct it there.
 
 Turning the curator on or off adds or removes the _This Week's Picks_ row, which changes the manifest. `app` builds the manifest when it starts, and a plain `up -d` does not notice a change to `config.json` alone, so recreate the two containers, then upgrade or reinstall the addon as under [When an update adds or removes a row](#when-an-update-adds-or-removes-a-row):
 

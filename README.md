@@ -16,6 +16,7 @@ _The app's own pages: today's rows and why a title is in them, with invented tit
 
 | Part | State |
 |---|---|
+| Guided setup on the first visit: what is left for each viewer, the state of the first jobs, _Apply now_, and rows that follow new answers | Built |
 | Daily sync of the Stremio library, TMDB details, IMDb ratings, catalogue growth, title embeddings, weekly database backup | Built |
 | Catalog addon: a film row and a series row for each viewer, the same pair for everyone together with two or more viewers, and _Because You Watched_ | Built |
 | The engine that ranks those rows: taste match, scores, eligibility, diversity, freshness | Built |

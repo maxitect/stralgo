@@ -4,6 +4,7 @@ import { Page, Shell } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
 import { AccountsPage } from './pages/accounts';
 import { DismissPage } from './pages/dismiss';
+import { DossierPage } from './pages/dossier';
 import { HomePage } from './pages/home';
 import { LabelPage } from './pages/label';
 import { MorePage } from './pages/more';
@@ -32,6 +33,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/more') return <MorePage session={session} />;
     if (path === '/accounts') return <AccountsPage />;
     if (path === '/dismiss') return <DismissPage session={session} viewer={viewer} />;
+    if (path === '/dossier') return <DossierPage session={session} viewer={viewer} />;
     if (path === '/label') return <LabelPage />;
     if (path === '/people') return <PeoplePage />;
     if (base === 'rate' || base === 'tastes') {

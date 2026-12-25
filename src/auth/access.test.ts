@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { dismissPageSchema } from '../api/schema/dismiss.js';
+import { dossierPageSchema } from '../api/schema/dossier.js';
 import { configSchema } from '../config.js';
 import { addDossierVersion } from '../db/dossiers.js';
 import { activeViewers } from '../db/labels.js';
@@ -129,25 +130,21 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'GET /more', path: '/more', expected: signedIn('/more', '200') },
   { route: 'GET /accounts', path: '/accounts', expected: household_('/accounts', '200') },
   { route: 'GET /dossier', path: '/dossier', expected: signedIn('/dossier', '200') },
-  {
-    route: 'POST /dossier',
-    path: '/dossier',
-    body: { viewer: 'alex', base: '1', body: 'Likes films.', note: '' },
-    expected: [signIn('/dossier'), '303 dossier#viewer-alex', '403', editor === '303' ? '303 dossier#viewer-alex' : editor],
-  },
-  {
-    route: 'POST /dossier/refresh',
-    path: '/dossier/refresh',
-    body: { viewer: 'alex' },
-    // The redirect of the form that was sent: the refresh is off in this configuration, so nothing is asked for
-    expected: [
-      signIn('/dossier'),
-      '303 ../dossier#viewer-alex',
-      '403',
-      editor === '303' ? '303 ../dossier#viewer-alex' : editor,
-    ],
-  },
   { route: 'GET /dismiss', path: '/dismiss', expected: signedIn('/dismiss', '200') },
+  { route: 'GET /api/dossier', path: '/api/dossier', expected: ['401', '200', '200', '200'] },
+  {
+    route: 'POST /api/dossier',
+    path: '/api/dossier',
+    body: { json: { viewer: 'alex', base: 1, body: 'Likes films.' } },
+    expected: ['401', '200', '403', editor === '303' ? '200' : editor],
+  },
+  {
+    route: 'POST /api/dossier/refresh',
+    path: '/api/dossier/refresh',
+    // The refresh is off in this configuration, so nothing is asked for
+    body: { json: { viewer: 'alex' } },
+    expected: ['401', '204', '403', editor === '303' ? '204' : editor],
+  },
   { route: 'GET /api/dismiss', path: '/api/dismiss', expected: ['401', '200', '200', '200'] },
   {
     route: 'POST /api/dismiss',
@@ -299,8 +296,8 @@ describe('what a page shows', () => {
       labelled: true,
     });
 
-    const dossier = await page('alex', '/dossier');
-    expect(dossier).toContain('Dossier of Alex');
+    const dossier = await page('alex', '/api/dossier');
+    expect(dossierPageSchema.parse(JSON.parse(dossier)).subjects.map(({ slug }) => slug)).toEqual(['alex']);
     expect(dossier).not.toContain('Sam');
     expect(dossier).not.toContain('Together');
 
@@ -315,10 +312,9 @@ describe('what a page shows', () => {
     // Sam has no account, so the admin answers for them, and for nobody else
     expect(dismiss.household).toBe(true);
     expect(dismiss.sections[0]!.entries[0]).toMatchObject({ said: ['Sam: all-time favourite'], notFor: [] });
-    const dossier = await page('boss', '/dossier');
-    expect(dossier).toContain('Dossier of Sam');
-    expect(dossier).toContain('Together');
-    expect(dossier).not.toContain('Dossier of Alex<');
+    const dossier = dossierPageSchema.parse(JSON.parse(await page('boss', '/api/dossier')));
+    // Sam's, and the shared one. Alex's is Alex's
+    expect(dossier.subjects.map(({ slug }) => slug)).toEqual(['sam', '']);
   });
 
   it('writes nothing of another viewer’s on a refused request', async () => {

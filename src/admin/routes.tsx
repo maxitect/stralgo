@@ -5,7 +5,6 @@ import { householdRows } from '../addon/rows.js';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { latestRunItems } from '../db/latest-run.js';
-import { dossierRoutes } from './dossier.js';
 import { Layout } from './layout.js';
 import { RowsPage } from './rows.js';
 import { StatsPage } from './stats-page.js';
@@ -29,6 +28,5 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
       // A week is a calendar day, so it is formatted as the UTC day it was parsed as
       const date = new Intl.DateTimeFormat(config.language, { day: 'numeric', month: 'short', timeZone: 'UTC' });
       return c.render(<StatsPage {...await conversionStats(config.timezone, new Date())} rows={rows} date={date} />);
-    })
-    .route('/', dossierRoutes(config));
+    });
 }

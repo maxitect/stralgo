@@ -16,6 +16,7 @@ const databaseUrl = () => envSchema.pick({ DATABASE_URL: true }).parse(process.e
 
 let shared: ReturnType<typeof createDb> | undefined;
 let requestWrites: ReturnType<typeof createDb> | undefined;
+let signIns: ReturnType<typeof createDb> | undefined;
 
 /** The process's connection pool, opened on first use. */
 export const getDb = () => (shared ??= createDb(databaseUrl()));
@@ -27,8 +28,12 @@ export const getDb = () => (shared ??= createDb(databaseUrl()));
 export const getWriteDb = () =>
   (requestWrites ??= createDb(databaseUrl(), { max: 1, connectionTimeoutMillis: 5_000, statement_timeout: 5_000 }));
 
+/** A small pool for accounts and sessions, so that sign-in traffic cannot take the connections catalog reads need. */
+export const getAuthDb = () =>
+  (signIns ??= createDb(databaseUrl(), { max: 3, connectionTimeoutMillis: 5_000, statement_timeout: 5_000 }));
+
 export async function closeDb(): Promise<void> {
-  const open = [shared, requestWrites];
-  shared = requestWrites = undefined;
+  const open = [shared, requestWrites, signIns];
+  shared = requestWrites = signIns = undefined;
   await Promise.all(open.map((db) => db?.$client.end()));
 }

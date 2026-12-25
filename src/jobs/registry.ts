@@ -17,6 +17,7 @@ import { exportOpinions, importOpinions } from './opinions.js';
 import { ratings } from './ratings.js';
 import { rebuild } from './rebuild.js';
 import { sync } from './sync.js';
+import { exportVerdicts, importVerdicts } from './verdicts.js';
 
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
@@ -38,6 +39,8 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   'labels:import': importLabels,
   'opinions:export': () => exportOpinions(),
   'opinions:import': importOpinions,
+  'verdicts:export': () => exportVerdicts(),
+  'verdicts:import': importVerdicts,
   'curator-brief': async (args) => {
     const date = parseBriefArgs(args);
     await withJobRun('curator-brief', () => curatorBrief(date));

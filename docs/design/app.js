@@ -1,6 +1,6 @@
 /* global document, location, window, URLSearchParams, matchMedia, mock */
 // The mock-ups' shell: theme, header, tab bar, the loading, empty, error and offline states.
-// Address options: theme=light|dark, state=loading|empty|error|offline, role=viewer, viewers=1|2|3, safe=34
+// Address options: theme=light|dark, state=loading|empty|error|offline, role=viewer, viewers=1|2|3, for=kim, safe=34
 (() => {
   const params = new URLSearchParams(location.search);
   const theme = params.get('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -8,13 +8,16 @@
   const safe = Number(params.get('safe'));
   if (safe) document.documentElement.style.setProperty('--safe', `${safe}px`);
 
-  const kept = ['theme', 'role', 'viewers', 'safe'];
+  const kept = ['theme', 'role', 'viewers', 'for', 'safe'];
   const keep = (href) => {
     const [path, query] = href.split('?');
     const next = new URLSearchParams(query);
     for (const key of kept) if (params.has(key) && !next.has(key)) next.set(key, params.get(key));
     return next.size ? `${path}?${next}` : path;
   };
+
+  // The admin answering for a viewer with no account: that viewer's name and colour on every page, until "Back to yours"
+  const other = params.get('for') === 'kim' ? 'Kim' : undefined;
 
   const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   const tabs = [
@@ -35,8 +38,9 @@
     params,
     theme,
     keep,
-    viewers: ['Alex', 'Sam', 'Kim'].slice(0, Number(params.get('viewers') ?? 2)),
-    admin: params.get('role') !== 'viewer',
+    me: other ?? 'Alex',
+    viewers: ['Alex', 'Sam', 'Kim'].slice(0, other ? 3 : Number(params.get('viewers') ?? 2)),
+    admin: params.get('role') !== 'viewer' && !other,
     /** Wraps the page's <main> in the header and, for signed-in pages, the tab bar. */
     shell({ tab, signedIn = true } = {}) {
       const main = document.querySelector('main');
@@ -44,12 +48,9 @@
       shell.className = main.classList.contains('rate') ? 'shell rate-shell' : 'shell';
       if (!signedIn) shell.style.paddingBottom = '1rem';
       main.before(shell);
-      // The admin answering for a viewer with no account: their name and colour, and a way back
-      const other = params.get('for') === 'kim' ? 'Kim' : undefined;
       if (other) shell.style.setProperty('--viewer', 'var(--viewer-3)');
-      const me = other ?? 'Alex';
+      const { me } = window.app;
       shell.innerHTML = `<header class="top"><span class="brand">Stralgo</span>${signedIn ? `<span class="me">${me} <span class="avatar" aria-hidden="true">${me[0]}</span></span>` : ''}</header>`;
-      if (other) main.insertAdjacentHTML('afterbegin', '<div class="alert" role="status"><span>You are answering for Kim.</span><a href="accounts.html">Back to yours</a></div>');
       shell.append(main);
       if (signedIn) {
         shell.insertAdjacentHTML('beforeend', `<nav class="tabs" aria-label="Main">${tabs
@@ -58,15 +59,22 @@
       }
       for (const art of document.querySelectorAll('[data-poster]')) art.innerHTML = mock.poster(art.dataset.poster);
       const state = states[params.get('state')];
-      if (state) {
-        if (params.get('state') === 'offline') main.insertAdjacentHTML('afterbegin', state(main));
-        else {
+      const offline = params.get('state') === 'offline';
+      if (state && !offline) {
+        if (params.get('state') === 'empty' && main.classList.contains('home')) {
+          main.querySelector('.question').innerHTML = `<h1>${main.dataset.empty}</h1><p class="muted">${main.dataset.emptyWhy}</p>`;
+        } else {
           main.className = 'page narrow';
           shell.classList.remove('rate-shell');
           main.innerHTML = state(main);
         }
       }
       for (const link of document.querySelectorAll('a[href]')) link.setAttribute('href', keep(link.getAttribute('href')));
+      const back = new URLSearchParams(params);
+      back.delete('for');
+      back.delete('state');
+      const notices = `${other ? `<div class="alert" role="status"><span>You are answering for ${other}.</span><a class="quiet" href="accounts.html?${back}">Back to yours</a></div>` : ''}${offline ? states.offline() : ''}`;
+      if (notices) main.insertAdjacentHTML('afterbegin', `<div class="notices">${notices}</div>`);
       document.addEventListener('click', (event) => event.target.closest('[data-reload]') && location.assign(location.pathname));
     },
     /** Opens and closes a <div class="sheet">, moving the focus in and back. */

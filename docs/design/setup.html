@@ -46,12 +46,13 @@ const steps = [
   ['Your household', 'Viewers and region, from the configuration file', 'Done', 'accounts.html'],
   ['Who watched what', 'Tells your taste apart from theirs', 'Skipped', 'home.html'],
   ['Rate some titles', 'The quickest way to teach it your taste', 'To do', 'rate.html'],
-  ['Set your tastes', 'Never keeps a genre out of your rows', 'To do', 'tastes.html'],
+  ['Set your tastes', '“Never” keeps a genre out of your rows', 'To do', 'tastes.html'],
   ['Read your dossier', 'What the curator is told about you', 'To do', 'dossier.html'],
 ];
 const list = document.getElementById('steps');
 if (list) {
-  list.innerHTML = steps.filter(([name]) => app.viewers.length > 1 || name !== 'Who watched what').map(([name, why, state, href]) => `<li><span class="grow"><b>${name}</b><br><span class="muted">${why}</span></span><span class="badge">${state}</span><a class="btn" href="${app.keep(href)}" aria-label="Open: ${name}">Open</a>${state === 'To do' ? `<button class="quiet" aria-label="Skip: ${name}">Skip</button>` : ''}</li>`).join('');
+  // Accounts and the configured household are the admin's; the rest is each person's own
+  list.innerHTML = steps.filter(([name, , , href]) => (app.admin || href !== 'accounts.html') && (app.viewers.length > 1 || name !== 'Who watched what')).map(([name, why, state, href]) => `<li><span class="grow"><b>${name}</b><br><span class="muted">${why}</span></span><span class="badge">${state}</span><a class="btn" href="${app.keep(href)}" aria-label="Open: ${name}">Open</a>${state === 'To do' ? `<button class="quiet" aria-label="Skip: ${name}">Skip</button>` : ''}</li>`).join('');
   list.addEventListener('click', (event) => {
     const skip = event.target.closest('button');
     if (!skip) return;

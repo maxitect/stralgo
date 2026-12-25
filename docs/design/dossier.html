@@ -39,6 +39,7 @@
 <script>
 /* global document, mock, app, location */
 app.shell({ tab: 'More' });
+if (app.me !== 'Alex' && document.getElementById('title')) document.getElementById('title').textContent = `${app.me}’s dossier`;
 if (app.params.get('whose') === 'ours' && document.getElementById('title')) {
   document.getElementById('title').textContent = 'Shared dossier';
   document.getElementById('notes').value = 'Films together at weekends. Subtitles are fine.';

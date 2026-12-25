@@ -20,14 +20,14 @@
     <h2>Left for you to do</h2>
     <a class="task" href="setup.html"><b>Finish setting up</b><span class="muted">3 steps left for you. Each can wait.</span></a>
     <a class="task" href="rate.html"><b>Rate titles</b><span class="muted">34 rated. Your answers shape your next rows.</span></a>
-    <a class="task" href="tastes.html"><b>Set your tastes</b><span class="muted">9 answered. Never keeps a genre out of your rows.</span></a>
+    <a class="task" href="tastes.html"><b>Set your tastes</b><span class="muted">9 answered. “Never” keeps a genre out of your rows.</span></a>
     <a class="task" href="dossier.html"><b>Read your dossier</b><span class="muted">Updated on Sunday.</span></a>
   </section>
 </main>
 <script>
 /* global document, mock, app, location */
 app.shell({ tab: 'Home' });
-const me = 'Alex';
+const { me } = app;
 const viewers = app.viewers;
 const names = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 const all = viewers.length === 2 ? names(viewers) : 'Everyone';

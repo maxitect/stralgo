@@ -1,0 +1,192 @@
+import { createOutbox, type Kind, retryDelay } from './outbox';
+import { type Fetch, request, RequestError } from './request';
+
+const REFILL_BELOW = 12;
+
+export type DeckCard = { id: string; name: string };
+
+/** A card of the list of answers, or of a search: with the answer it has, if any. */
+export type Listed<Card> = Card & { current?: string };
+
+type Questions<Card> = { now: number; answered: number; questions: Card[] };
+
+type Options<Card> = {
+  kind: Kind;
+  slug: string;
+  /** The tabs, the first shown first. */
+  lists: readonly string[];
+  storage: () => Storage;
+  fetcher: Fetch;
+  /** What is done once to a card that joins a list, such as loading its poster. */
+  prepare?: (card: Card) => void;
+};
+
+type List<Card> = { queue: Card[]; end?: boolean; loading?: boolean; failures: number };
+
+export type Deck<Card extends DeckCard> = ReturnType<typeof createDeck<Card>>;
+
+/** The cards of a page that asks one viewer about one thing at a time, and their answers (SPEC §8.3). */
+export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, fetcher, prepare }: Options<Card>) {
+  const listeners = new Set<() => void>();
+  let version = 0;
+  const changed = () => {
+    version += 1;
+    for (const listener of listeners) listener();
+  };
+
+  const queues = new Map<string, List<Card>>(lists.map((name) => [name, { queue: [], failures: 0 }]));
+  const listOf = (name: string) => queues.get(name)!;
+  let current = lists[0]!;
+  let stored: number | undefined;
+  const answered = new Set<string>();
+  const undoable: { card: Card; list: string }[] = [];
+  // Times are the server's, so that a phone's wrong clock cannot put an answer out of order
+  let offset: number | undefined;
+  const retries = new Set<ReturnType<typeof setTimeout>>();
+
+  const outbox = createOutbox({
+    kind,
+    slug,
+    storage,
+    fetcher,
+    onChange: changed,
+    onStored: (count) => (stored = count),
+    onRefused: (title) => answered.delete(title),
+  });
+  for (const { title, opinion } of outbox.entries) {
+    if (opinion) answered.add(title);
+    else answered.delete(title);
+  }
+  let lastAt = outbox.entries.at(-1)?.at ?? 0;
+
+  function send({ id, name }: DeckCard, opinion: string | null, delta: number) {
+    lastAt = Math.max(Date.now() + (offset ?? 0), lastAt + 1);
+    outbox.add({ title: id, name, opinion, at: lastAt, delta });
+  }
+
+  async function refill(name: string) {
+    const list = listOf(name);
+    if (list.loading || list.end || list.queue.length >= REFILL_BELOW) return;
+    list.loading = true;
+    // The last word on each title, so that one whose answer is being undone is not held back
+    const unsaved = new Map(outbox.entries.map(({ title, opinion }) => [title, opinion]));
+    const held = [...list.queue.map(({ id }) => id), ...[...unsaved].filter(([, opinion]) => opinion).map(([id]) => id)];
+    try {
+      const reply = await request<Questions<Card>>(
+        fetcher,
+        `/api/${kind}/${slug}/questions?list=${name}&held=${[...new Set(held)].join()}`,
+      );
+      offset ??= reply.now - Date.now();
+      if (!outbox.entries.length || stored === undefined) stored = reply.answered;
+      const queued = new Set(list.queue.map(({ id }) => id));
+      const fresh = reply.questions.filter(({ id }) => !answered.has(id) && !queued.has(id));
+      for (const card of fresh) prepare?.(card);
+      list.queue.push(...fresh);
+      list.end = !fresh.length;
+      list.failures = 0;
+      list.loading = false;
+      outbox.state.shutOut = 0;
+      changed();
+      if (name !== current) void refill(name);
+    } catch (error) {
+      list.failures += 1;
+      const status = error instanceof RequestError ? error.status : 0;
+      outbox.state.lost ||= status === 404;
+      if (status === 401 || status === 403) outbox.state.shutOut = status;
+      const timer = setTimeout(() => {
+        retries.delete(timer);
+        list.loading = false;
+        void refill(name);
+      }, retryDelay(list.failures));
+      retries.add(timer);
+      changed();
+    }
+  }
+
+  function choose(name: string) {
+    current = name;
+    changed();
+    void refill(name);
+  }
+
+  return {
+    outbox,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    version: () => version,
+    start() {
+      changed();
+      for (const name of lists) void refill(name);
+      void outbox.pump();
+    },
+    stop() {
+      outbox.stop();
+      for (const timer of retries) clearTimeout(timer);
+    },
+    list: () => current,
+    card: (): Card | undefined => listOf(current).queue[0],
+    /** Why there is no card. */
+    waiting: () => (listOf(current).end ? 'end' : listOf(current).failures ? 'offline' : 'loading'),
+    /** How many answers the viewer has given, once the server has said. */
+    count: () => (stored === undefined ? undefined : stored + outbox.entries.reduce((sum, { delta }) => sum + delta, 0)),
+    /** The server's time is known, so an answer can be given. */
+    ready: () => offset !== undefined,
+    canUndo: () => undoable.length > 0,
+    choose,
+    answer(opinion: string) {
+      const card = listOf(current).queue.shift();
+      if (!card) return;
+      answered.add(card.id);
+      undoable.push({ card, list: current });
+      send(card, opinion, 1);
+      void refill(current);
+    },
+    undo() {
+      const last = undoable.pop();
+      if (!last) return;
+      answered.delete(last.card.id);
+      listOf(last.list).queue.unshift(last.card);
+      send(last.card, null, -1);
+      choose(last.list);
+    },
+    /** An answer given from a list, where the card may have none yet. */
+    set(card: Listed<Card>, opinion: string) {
+      const delta = card.current ? 0 : 1;
+      answered.add(card.id);
+      for (const list of queues.values()) list.queue = list.queue.filter(({ id }) => id !== card.id);
+      send(card, opinion, delta);
+      void refill(current);
+    },
+    /** The cards of the list of answers or of a search, each with its answer as it stands on this phone. */
+    async listed(path: string, field: 'opinion' | 'answer'): Promise<Listed<Card>[]> {
+      // An answer can be saved while the list is on its way, after the server read it
+      const before = [...outbox.entries];
+      const cards = await request<(Card & Partial<Record<typeof field, string>>)[]>(fetcher, `/api/${kind}/${slug}/${path}`);
+      // What was not saved then, or is not now, is newer than what the server sent
+      const unsaved = new Map([...before, ...outbox.entries].map(({ title, opinion }) => [title, opinion]));
+      const listed = cards.map((card) => ({
+        ...card,
+        current: unsaved.has(card.id) ? (unsaved.get(card.id) ?? undefined) : card[field],
+      }));
+      if (path !== 'answers') return listed;
+      // The server's list lacks a card whose first answer is not saved yet
+      const sent = new Set(cards.map(({ id }) => id));
+      const missing = undoable.flatMap(({ card }) => {
+        const opinion = unsaved.get(card.id);
+        return opinion && !sent.has(card.id) ? [{ ...card, current: opinion }] : [];
+      });
+      return [...missing.reverse(), ...listed];
+    },
+    /** A page left open goes stale: another phone may have answered. The title on screen stays. */
+    refresh() {
+      for (const list of queues.values()) {
+        list.queue.length = Math.min(list.queue.length, 1);
+        list.end = false;
+      }
+      changed();
+      void refill(current);
+    },
+  };
+}

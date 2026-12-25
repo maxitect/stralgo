@@ -1,6 +1,6 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './addon/app.js';
-import { newSetupCode } from './admin/accounts.js';
+import { newSetupCode } from './api/accounts.js';
 import { loadConfig } from './config.js';
 import { hasAccounts } from './db/accounts.js';
 import { closeDb } from './db/index.js';

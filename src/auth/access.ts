@@ -22,7 +22,7 @@ export type AccessEnv = {
 };
 
 type Rule = {
-  /** `viewer`: the pages of the viewer named in the path's second segment. */
+  /** `viewer`: of the viewer named by the path's `:viewer` segment. */
   access: 'public' | 'signedIn' | 'viewer' | 'admin';
   /** Read by a script: a missing session is answered 401, not with the sign-in page. */
   data?: true;
@@ -32,6 +32,8 @@ const open: Rule = { access: 'public' };
 const signedIn: Rule = { access: 'signedIn' };
 const adminOnly: Rule = { access: 'admin' };
 const viewer: Rule = { access: 'viewer' };
+const signedInData: Rule = { access: 'signedIn', data: true };
+const adminData: Rule = { access: 'admin', data: true };
 const viewerData: Rule = { access: 'viewer', data: true };
 
 /**
@@ -39,26 +41,18 @@ const viewerData: Rule = { access: 'viewer', data: true };
  * to everyone.
  */
 export const rules: Record<string, Rule> = {
+  'GET /assets/*': open,
   'GET /setup': open,
-  'POST /setup': open,
   'GET /sign-in': open,
-  'POST /sign-in': open,
   'GET /invite': open,
-  'POST /invite': open,
-  'POST /sign-out': signedIn,
-  'POST /sign-out-everywhere': signedIn,
   'GET /': signedIn,
+  'GET /more': signedIn,
   'GET /rate': signedIn,
   'GET /tastes': signedIn,
   'GET /rate/:viewer': viewer,
-  'GET /rate/:viewer/questions': viewerData,
-  'GET /rate/:viewer/answers': viewerData,
-  'POST /rate/:viewer': viewerData,
   'GET /tastes/:viewer': viewer,
-  'GET /tastes/:viewer/questions': viewerData,
-  'GET /tastes/:viewer/answers': viewerData,
-  'GET /tastes/:viewer/search': viewerData,
-  'POST /tastes/:viewer': viewerData,
+  'GET /accounts': adminOnly,
+
   'GET /dossier': signedIn,
   'POST /dossier': signedIn,
   'POST /dossier/refresh': signedIn,
@@ -69,12 +63,28 @@ export const rules: Record<string, Rule> = {
   'GET /people': adminOnly,
   'GET /label': adminOnly,
   'POST /label': adminOnly,
-  'GET /accounts': adminOnly,
-  'POST /accounts': adminOnly,
-  'POST /accounts/invite': adminOnly,
-  'POST /accounts/password': adminOnly,
-  'POST /accounts/remove': adminOnly,
-  'POST /accounts/viewer': adminOnly,
+
+  'POST /api/setup': open,
+  'POST /api/sign-in': open,
+  'POST /api/invite': open,
+  'POST /api/sign-out': signedInData,
+  'POST /api/sign-out-everywhere': signedInData,
+  'GET /api/session': signedInData,
+  'GET /api/summary/:viewer': viewerData,
+  'GET /api/household': adminData,
+  'GET /api/rate/:viewer/questions': viewerData,
+  'GET /api/rate/:viewer/answers': viewerData,
+  'POST /api/rate/:viewer': viewerData,
+  'GET /api/tastes/:viewer/questions': viewerData,
+  'GET /api/tastes/:viewer/answers': viewerData,
+  'GET /api/tastes/:viewer/search': viewerData,
+  'POST /api/tastes/:viewer': viewerData,
+  'GET /api/accounts': adminData,
+  'POST /api/accounts': adminData,
+  'POST /api/accounts/invite': adminData,
+  'POST /api/accounts/password': adminData,
+  'POST /api/accounts/remove': adminData,
+  'POST /api/accounts/viewer': adminData,
 };
 
 /** Their own viewer's pages, and for the admin those of a viewer who has no account. */
@@ -164,13 +174,14 @@ export const access =
       if (!(await hasAccounts())) return c.redirect('/setup', 303);
       const { pathname, search } = new URL(c.req.url);
       // After a form, back to the page it was on
-      const after = reading ? `${pathname}${search}` : pathname.replace(/^\/sign-out.*$/, '/').replace(/^\/(accounts|dossier)\/.*$/, '/$1');
+      const after = reading ? `${pathname}${search}` : pathname.replace(/^\/dossier\/.*$/, '/dossier');
       return c.redirect(`/sign-in?${new URLSearchParams({ next: safeNext(after) })}`, 303);
     }
     c.set('principal', principal);
     if (rule.access === 'admin' && !principal.isAdmin) return c.text('Only the admin can open this.', 403);
     if (rule.access === 'viewer') {
-      const slug = c.req.path.split('/')[2];
+      // Not a route parameter yet: no handler of the route has been reached
+      const slug = c.req.path.split('/')[route.path.split('/').indexOf(':viewer')];
       const found = (await activeViewers()).find((one) => one.slug === slug);
       if (!found) return c.body(null, 404);
       if (!canActFor(principal, found.id, await claimedViewerIds())) {

@@ -1,0 +1,97 @@
+import { Ellipsis, Heart, House, Star } from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
+import { cn } from '@/lib/utils';
+import { Notice } from './notice';
+import { backToYours, type Session, type Viewer } from './session';
+
+const brand = () => document.title;
+
+const Top = ({ children }: { children?: ReactNode }) => (
+  <header className="flex items-center justify-between gap-4 px-4 py-3">
+    <span className="text-lg font-extrabold">{brand()}</span>
+    {children}
+  </header>
+);
+
+/** A page seen without a session. */
+export const Bare = ({ children }: { children: ReactNode }) => (
+  <>
+    <Top />
+    <main className="mx-auto flex w-full max-w-[30rem] flex-col gap-5 px-4 pb-4">{children}</main>
+  </>
+);
+
+type Props = { session: Session; viewer: Viewer | undefined; path: string; children: ReactNode };
+
+/** The header, the line saying whose pages these are, and the tabs. */
+export function Shell({ session, viewer, path, children }: Props) {
+  const tabs = [
+    { name: 'Home', href: '/', Icon: House, here: path === '/' },
+    { name: 'Rate', href: viewer ? `/rate/${viewer.slug}` : '/rate', Icon: Star, here: path.startsWith('/rate') },
+    { name: 'Tastes', href: viewer ? `/tastes/${viewer.slug}` : '/tastes', Icon: Heart, here: path.startsWith('/tastes') },
+    { name: 'More', href: '/more', Icon: Ellipsis, here: path === '/more' || path === '/accounts' },
+  ];
+  const colour = `var(--viewer-${(((viewer?.colour ?? 1) - 1) % 4) + 1})`;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" style={{ '--viewer': colour } as CSSProperties}>
+      <Top>
+        {viewer && (
+          <span className="flex items-center gap-2 font-semibold">
+            {viewer.name}
+            <span
+              aria-hidden="true"
+              className="grid size-9 place-items-center rounded-full bg-viewer font-extrabold text-viewer-foreground"
+            >
+              {viewer.name.slice(0, 1)}
+            </span>
+          </span>
+        )}
+      </Top>
+      {viewer && viewer.slug !== session.viewer && (
+        <div className="mx-auto w-full max-w-[30rem] px-4 pb-2">
+          <Notice
+            action={
+              <a
+                href="/accounts"
+                onClick={backToYours}
+                className="inline-flex min-h-11 shrink-0 items-center underline underline-offset-3"
+              >
+                Back to yours
+              </a>
+            }
+          >
+            You are answering for {viewer.name}.
+          </Notice>
+        </div>
+      )}
+      {children}
+      <nav
+        data-tabs
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-card pb-[env(safe-area-inset-bottom,0px)] min-[900px]:absolute min-[900px]:top-2 min-[900px]:bottom-auto min-[900px]:left-1/2 min-[900px]:w-md min-[900px]:-translate-x-1/2 min-[900px]:overflow-hidden min-[900px]:rounded-lg min-[900px]:border min-[900px]:pb-0"
+      >
+        {tabs.map(({ name, href, Icon, here }) => (
+          <a
+            key={name}
+            href={href}
+            aria-current={here ? 'page' : undefined}
+            className={cn(
+              'flex h-16 flex-col items-center justify-center gap-0.5 text-[0.8rem] text-muted-foreground min-[900px]:h-12 min-[900px]:flex-row min-[900px]:gap-2 min-[900px]:text-[0.95rem]',
+              here && 'font-bold text-foreground shadow-[inset_0_3px_0_var(--viewer)]',
+            )}
+          >
+            <Icon aria-hidden="true" className="size-6" />
+            {name}
+          </a>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+/** A plain page: one column, two panels wide on a desktop where it asks for them. */
+export const Page = ({ children, wide }: { children: ReactNode; wide?: boolean }) => (
+  <main className={cn('mx-auto flex w-full max-w-[30rem] flex-col gap-5 px-4 pb-4', wide && 'min-[900px]:max-w-4xl')}>
+    {children}
+  </main>
+);

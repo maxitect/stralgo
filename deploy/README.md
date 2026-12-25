@@ -202,7 +202,7 @@ Changing `AUTH_SECRET` in `deploy/.env` and running `up -d` signs everybody out.
 
 ### What is there
 
-Under `https://<host>/`:
+Four tabs: **Home** (what is left to do), **Rate**, **Tastes** and **More**, which links the rest. Under `https://<host>/`:
 
 - **Label** (two or more viewers): say who watched each title of the library. A guess is filled in; correct it. The guess uses the title embeddings and your earlier labels: without either it is every viewer.
 - **Rate**: one page per viewer, `https://<host>/rate/<slug>`, asking what they thought of titles. It is optional. The next `rebuild` uses the answers.

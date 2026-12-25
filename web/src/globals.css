@@ -1,0 +1,171 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource-variable/bricolage-grotesque';
+
+/* The theme follows the device */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/* docs/design/tokens.css */
+:root {
+  --radius: 1rem;
+  --background: #f5f3f8;
+  --foreground: #201a2e;
+  --card: #ffffff;
+  --card-foreground: #201a2e;
+  --popover: #ffffff;
+  --popover-foreground: #201a2e;
+  --primary: #4a2fb5;
+  --primary-foreground: #ffffff;
+  --secondary: #e9e5f1;
+  --secondary-foreground: #201a2e;
+  --muted: #e9e5f1;
+  --muted-foreground: #565068;
+  --accent: #e9e5f1;
+  --accent-foreground: #201a2e;
+  --destructive: #a6172b;
+  --destructive-foreground: #ffffff;
+  --border: #d7d1e3;
+  --input: #817994;
+  --ring: #4a2fb5;
+  /* One per viewer, in configuration order, repeating after the fourth. Never tied to a name. */
+  --viewer-1: #0b6b69;
+  --viewer-2: #9d2f63;
+  --viewer-3: #7a4b00;
+  --viewer-4: #2456a6;
+  --viewer-foreground: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #17131f;
+    --foreground: #f1eef8;
+    --card: #221d2e;
+    --card-foreground: #f1eef8;
+    --popover: #221d2e;
+    --popover-foreground: #f1eef8;
+    --primary: #b8a6ff;
+    --primary-foreground: #1b1035;
+    --secondary: #302941;
+    --secondary-foreground: #f1eef8;
+    --muted: #302941;
+    --muted-foreground: #b5adc8;
+    --accent: #302941;
+    --accent-foreground: #f1eef8;
+    --destructive: #ff9a9a;
+    --destructive-foreground: #2b0508;
+    --border: #3b334f;
+    --input: #7d7396;
+    --ring: #b8a6ff;
+    --viewer-1: #5fd0c9;
+    --viewer-2: #ff9cc4;
+    --viewer-3: #ffc56b;
+    --viewer-4: #9cc1ff;
+    --viewer-foreground: #120d1c;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-viewer-1: var(--viewer-1);
+  --color-viewer-2: var(--viewer-2);
+  --color-viewer-3: var(--viewer-3);
+  --color-viewer-4: var(--viewer-4);
+  --color-viewer-foreground: var(--viewer-foreground);
+  --color-viewer: var(--viewer);
+  --font-sans: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 0.25rem);
+}
+
+@layer base {
+  :root {
+    --viewer: var(--viewer-1);
+    color-scheme: light dark;
+  }
+  * {
+    border-color: var(--border);
+  }
+  html {
+    touch-action: manipulation;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    line-height: 1.4;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  #root {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  h1 {
+    font-size: 1.75rem;
+    line-height: 1.1;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  h2 {
+    font-size: 1.15rem;
+    font-weight: 650;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+  /* The TMDB and IMDb notices (SPEC §10.9), above the tab bar */
+  body > footer {
+    padding: 0.5rem 1rem;
+    text-align: center;
+    font-size: 0.7rem;
+    line-height: 1.25;
+    color: var(--muted-foreground);
+  }
+  body:has(nav[data-tabs]) > footer {
+    padding-bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom, 0px) + 0.75rem);
+  }
+}
+
+:root {
+  --tabs-height: 4rem;
+}
+
+/* A page of answers fits one screen, so that they stay under the thumb */
+@media (max-width: 899px) {
+  body:has([data-deck]) {
+    height: 100dvh;
+    min-height: 42rem;
+  }
+}
+@media (min-width: 900px) {
+  body:has([data-deck]) {
+    height: 100dvh;
+    min-height: 40rem;
+  }
+  body:has(nav[data-tabs]) > footer {
+    padding-bottom: 0.75rem;
+  }
+}

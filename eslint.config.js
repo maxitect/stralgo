@@ -7,25 +7,23 @@ export default defineConfig(
   js.configs.recommended,
   tseslint.configs.recommended,
   {
-    // Served to the browser as it is
-    files: ['src/**/*.client.js'],
-    languageOptions: {
-      // Put into the page one after another, so that a name declared in one is global to the next
-      sourceType: 'script',
-      globals: Object.fromEntries(
-        [
-          'AbortController',
-          'URLSearchParams',
-          'Image',
-          'addEventListener',
-          'clearTimeout',
-          'document',
-          'fetch',
-          'localStorage',
-          'location',
-          'setTimeout',
-        ].map((name) => [name, 'readonly']),
-      ),
+    // The front end takes types from the server's side, and no code but the rules a form repeats
+    files: ['web/src/**/*.{ts,tsx}'],
+    ignores: ['web/src/**/*.test.ts'],
+    rules: {
+      '@typescript-eslint/no-import-type-side-effects': 'error',
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^@schema/|/src/(?!auth/limits)',
+              allowTypeImports: true,
+              message: 'web/ takes only `import type` from src/.',
+            },
+          ],
+        },
+      ],
     },
   },
   {
@@ -43,8 +41,8 @@ export default defineConfig(
               message: 'src/engine/ is pure: only `import type` from src/db/.',
             },
             {
-              regex: '^(\\./)*\\.\\./(.*/)?(sources|jobs|addon|admin)(/|$)',
-              message: 'src/engine/ is pure: no source, job, addon or admin imports.',
+              regex: '^(\\./)*\\.\\./(.*/)?(sources|jobs|addon|admin|api|auth)(/|$)',
+              message: 'src/engine/ is pure: no source, job, addon, admin, API or account imports.',
             },
             { regex: '^@?hono(/|$)', message: 'src/engine/ is pure: no Hono imports.' },
           ],

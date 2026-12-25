@@ -1,5 +1,13 @@
+# The front end is its own package, so that a production install of the root leaves React out
+packages:
+  - web
 allowBuilds:
   esbuild: true
   # CPU inference uses the binaries in the package; these scripts fetch GPU extras and check versions
   onnxruntime-node: false
   protobufjs: false
+# Better Auth's optional peers for its React client, which the server does not import. Without this a production
+# install would take React from the front end's package
+overrides:
+  'better-auth>react': '-'
+  'better-auth>react-dom': '-'

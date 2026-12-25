@@ -1,0 +1,30 @@
+import type { sessionSchema } from '@schema/session';
+import type { z } from 'zod';
+
+export type Session = z.infer<typeof sessionSchema>;
+export type Viewer = Session['viewers'][number];
+
+// The viewer the admin is answering for, until "Back to yours". A slug, and nothing about the session
+const KEY = 'answering-for';
+
+/** Without storage, or with it full, a page that names no viewer is the caller's own. */
+function kept<T>(use: (storage: Storage) => T): T | undefined {
+  try {
+    return use(sessionStorage);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whose pages these are: the address's viewer, else the one being answered for, else the caller's own. */
+export function currentViewer(session: Session, path: string): Viewer | undefined {
+  const find = (slug: string | null | undefined) => session.viewers.find((one) => one.slug === slug);
+  const named = find(/^\/(?:rate|tastes)\/([^/]+)/.exec(path)?.[1]);
+  if (named) {
+    if (named.slug === session.viewer) backToYours();
+    else kept((storage) => storage.setItem(KEY, named.slug));
+  }
+  return named ?? find(kept((storage) => storage.getItem(KEY))) ?? find(session.viewer);
+}
+
+export const backToYours = () => kept((storage) => storage.removeItem(KEY));

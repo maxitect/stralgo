@@ -53,7 +53,7 @@ async function app(configured: (typeof alex)[]) {
   const path = `/label`;
   return {
     get: () => hono.request(path),
-    index: () => hono.request('/'),
+    index: () => hono.request('/rows'),
     post: (fields: [string, string][], at = path) =>
       hono.request(at, { method: 'POST', body: new URLSearchParams(fields) }),
   };

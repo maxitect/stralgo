@@ -1,0 +1,77 @@
+import type { nextSchema } from '@schema/accounts';
+import { useState } from 'react';
+import type { z } from 'zod';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { RowLink } from '@/components/row-link';
+import { Notice } from '@/components/notice';
+import { backToYours, type Session } from '@/components/session';
+import { Page } from '@/components/shell';
+import { postJson } from '@/lib/api';
+
+export function MorePage({ session }: { session: Session }) {
+  const [error, setError] = useState<string>();
+  const signOut = async (path: 'sign-out' | 'sign-out-everywhere') => {
+    const sent = await postJson<z.infer<typeof nextSchema>>(`/api/${path}`);
+    if (!sent.ok) return setError(`You may still be signed in. ${sent.error}`);
+    backToYours();
+    location.assign(sent.data.next);
+  };
+  return (
+    <Page>
+      <h1>More</h1>
+      <section className="flex flex-col gap-2.5">
+        <h2>Yours</h2>
+        <ul className="flex flex-col gap-2.5">
+          <RowLink href="/dossier" title="Your dossier" about="What the curator is told about you" />
+          <RowLink href="/dismiss" title="Not for me" about="Take a title out of your rows" />
+        </ul>
+      </section>
+      {session.isAdmin && (
+        <section className="flex flex-col gap-2.5">
+          <h2>The household</h2>
+          <ul className="flex flex-col gap-2.5">
+            {session.labelled && <RowLink href="/label" title="Who watched what" about="Correct or finish the labels" />}
+            <RowLink href="/people" title="People" about="Who each viewer keeps coming back to" />
+            <RowLink href="/rows" title="Rows" about="What is on the TV today, and why" />
+            <RowLink href="/stats" title="Stats" about="How often the rows are opened" />
+            <RowLink href="/dossier#shared" title="Shared dossier" about="What you enjoy together" />
+            <RowLink href="/accounts" title="Accounts" about="People, invites and passwords" />
+          </ul>
+        </section>
+      )}
+      <section className="flex flex-col gap-2 rounded-lg border bg-card p-4">
+        <p className="text-sm text-muted-foreground">Signed in as {session.username}.</p>
+        {error && <Notice bad>{error}</Notice>}
+        <Button variant="answer" onClick={() => void signOut('sign-out')}>
+          Sign out
+        </Button>
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button variant="quiet">Sign out on every device</Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Sign out on every device?</AlertDialogTitle>
+              <AlertDialogDescription>Every phone and computer signed in as you has to sign in again.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Stay signed in</AlertDialogCancel>
+              <AlertDialogAction onClick={() => void signOut('sign-out-everywhere')}>Sign out everywhere</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </section>
+    </Page>
+  );
+}

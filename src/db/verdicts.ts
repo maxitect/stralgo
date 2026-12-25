@@ -1,0 +1,84 @@
+import { and, asc, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
+import { getDb } from './index.js';
+import { imdbRatings, recommendationItems, titles, verdicts } from './schema/index.js';
+
+/** Adds one verdict, or its undoing. The same one sent again adds nothing. */
+export async function addVerdict(row: typeof verdicts.$inferInsert): Promise<boolean> {
+  const written = await getDb().insert(verdicts).values(row).onConflictDoNothing().returning({ id: verdicts.id });
+  return written.length > 0;
+}
+
+// Of a viewer's rows on one title in one run, the one tapped last counts
+const latestKey = [verdicts.viewerId, verdicts.titleId, verdicts.runAt] as const;
+const latestFirst = [...latestKey.map((column) => asc(column)), desc(verdicts.answeredAt), desc(verdicts.id)];
+
+/** The viewer's standing verdicts, or undoings, of the run or tapped since the time. */
+export const readRecentVerdicts = (viewerId: number, runId: number, since: Date) =>
+  getDb()
+    .selectDistinctOn([...latestKey], {
+      titleId: verdicts.titleId,
+      runId: verdicts.runId,
+      verdict: verdicts.verdict,
+      answeredAt: verdicts.answeredAt,
+    })
+    .from(verdicts)
+    .where(and(eq(verdicts.viewerId, viewerId), or(eq(verdicts.runId, runId), gte(verdicts.answeredAt, since))))
+    .orderBy(...latestFirst);
+
+/** The run's items in the given rows, with what a card shows of each. */
+export const readRunCards = (runId: number, rowIds: string[]) =>
+  getDb()
+    .select({
+      titleId: recommendationItems.titleId,
+      rowId: recommendationItems.rowId,
+      reason: recommendationItems.reason,
+      name: titles.name,
+      type: titles.type,
+      releaseDate: titles.releaseDate,
+      rating: imdbRatings.averageRating,
+    })
+    .from(recommendationItems)
+    .innerJoin(titles, eq(titles.imdbId, recommendationItems.titleId))
+    .leftJoin(imdbRatings, eq(imdbRatings.imdbId, recommendationItems.titleId))
+    .where(and(eq(recommendationItems.runId, runId), inArray(recommendationItems.rowId, rowIds)));
+
+export async function isRunItem(runId: number, titleId: string, rowIds: string[]): Promise<boolean> {
+  const found = await getDb()
+    .select({ rank: recommendationItems.rank })
+    .from(recommendationItems)
+    .where(
+      and(eq(recommendationItems.runId, runId), eq(recommendationItems.titleId, titleId), inArray(recommendationItems.rowId, rowIds)),
+    );
+  return found.length > 0;
+}
+
+/** Every row of the history, for the export. */
+export const readVerdictHistory = () =>
+  getDb().select().from(verdicts).orderBy(asc(verdicts.answeredAt), asc(verdicts.id));
+
+/** Each viewer's verdict on each title and run that was not taken back. */
+export async function readStandingVerdicts() {
+  const rows = await getDb()
+    .selectDistinctOn([...latestKey])
+    .from(verdicts)
+    .orderBy(...latestFirst);
+  return rows.flatMap((row) => (row.verdict ? [{ ...row, verdict: row.verdict }] : []));
+}
+
+/** Per week of the run and per row, the standing verdicts of everyone, from the Monday given on (SPEC §9.5). */
+export async function weeklyVerdicts(timeZone: string, since: string) {
+  const { rows } = await getDb().execute<{ week: string; row_id: string; verdicts: number; yes: number; unknown: number }>(sql`
+    select date_trunc('week', run_at at time zone ${timeZone})::date::text as week, row_id,
+      count(*)::int as verdicts,
+      count(*) filter (where verdict = 'yes')::int as yes,
+      count(*) filter (where verdict = 'unknown')::int as unknown
+    from (
+      select distinct on (viewer_id, title_id, run_at) run_at, row_id, verdict
+      from ${verdicts}
+      order by viewer_id, title_id, run_at, answered_at desc, id desc
+    ) latest
+    where verdict is not null and run_at at time zone ${timeZone} >= ${since}::timestamp
+    group by 1, 2
+    order by 1 desc, 2`);
+  return rows.map(({ row_id: rowId, ...rest }) => ({ rowId, ...rest }));
+}

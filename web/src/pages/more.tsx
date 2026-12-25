@@ -15,11 +15,11 @@ import {
 import { Button } from '@/components/ui/button';
 import { RowLink } from '@/components/row-link';
 import { Notice } from '@/components/notice';
-import { backToYours, type Session } from '@/components/session';
+import { backToYours, type Session, type Viewer } from '@/components/session';
 import { Page } from '@/components/shell';
 import { postJson } from '@/lib/api';
 
-export function MorePage({ session }: { session: Session }) {
+export function MorePage({ session, viewer }: { session: Session; viewer: Viewer | undefined }) {
   const [error, setError] = useState<string>();
   const signOut = async (path: 'sign-out' | 'sign-out-everywhere') => {
     const sent = await postJson<z.infer<typeof nextSchema>>(`/api/${path}`);
@@ -33,6 +33,11 @@ export function MorePage({ session }: { session: Session }) {
       <section className="flex flex-col gap-2.5">
         <h2>Yours</h2>
         <ul className="flex flex-col gap-2.5">
+          <RowLink
+            href={viewer ? `/verdicts/${viewer.slug}` : '/verdicts'}
+            title="Would you watch these?"
+            about="Judge today’s rows, one title at a time"
+          />
           <RowLink href="/dossier" title="Your dossier" about="What the curator is told about you" />
           <RowLink href="/dismiss" title="Not for me" about="Take a title out of your rows" />
         </ul>

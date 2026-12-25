@@ -276,3 +276,21 @@ describe('a tap', () => {
     expect(guard.allow(button, { detail: 0, timeStamp: 2000 })).toBe(true);
   });
 });
+
+describe('the deck of verdicts', () => {
+  it('sends the card with its run, and takes a verdict back with none', async () => {
+    const phone = new Phone();
+    const { fetcher, sent } = server([{ id: '3:tt1', name: 'Film 1' }]);
+    const deck = createDeck({ kind: 'verdicts', slug: 'alex', lists: ['today'], storage: phone.storage, fetcher });
+    deck.start();
+    await settle();
+    deck.answer('yes');
+    await settle();
+    deck.undo();
+    await settle();
+    expect(sent).toEqual([
+      ['/api/verdicts/alex', expect.objectContaining({ card: '3:tt1', verdict: 'yes' })],
+      ['/api/verdicts/alex', expect.objectContaining({ card: '3:tt1', verdict: null })],
+    ]);
+  });
+});

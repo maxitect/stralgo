@@ -19,7 +19,7 @@ function kept<T>(use: (storage: Storage) => T): T | undefined {
 /** Whose pages these are: the address's viewer, else the one being answered for, else the caller's own. */
 export function currentViewer(session: Session, path: string): Viewer | undefined {
   const find = (slug: string | null | undefined) => session.viewers.find((one) => one.slug === slug);
-  const named = find(/^\/(?:rate|tastes)\/([^/]+)/.exec(path)?.[1]);
+  const named = find(/^\/(?:rate|tastes|verdicts)\/([^/]+)/.exec(path)?.[1]);
   if (named) {
     if (named.slug === session.viewer) backToYours();
     else kept((storage) => storage.setItem(KEY, named.slug));

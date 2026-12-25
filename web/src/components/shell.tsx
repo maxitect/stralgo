@@ -32,7 +32,7 @@ export function Shell({ session, viewer, path, children }: Props) {
     { name: 'Home', href: '/', Icon: House, here: path === '/' },
     { name: 'Rate', href: viewer ? `/rate/${viewer.slug}` : '/rate', Icon: Star, here: path.startsWith('/rate') },
     { name: 'Tastes', href: viewer ? `/tastes/${viewer.slug}` : '/tastes', Icon: Heart, here: path.startsWith('/tastes') },
-    { name: 'More', href: '/more', Icon: Ellipsis, here: UNDER_MORE.includes(path) },
+    { name: 'More', href: '/more', Icon: Ellipsis, here: UNDER_MORE.includes(path) || path.startsWith('/verdicts') },
   ];
   const colour = `var(--viewer-${(((viewer?.colour ?? 1) - 1) % 4) + 1})`;
   return (

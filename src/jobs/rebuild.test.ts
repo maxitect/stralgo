@@ -24,6 +24,7 @@ import {
   titleEmbeddings,
   titleOpinions,
   titles,
+  verdicts,
   viewers,
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
@@ -121,6 +122,31 @@ describe('rebuild', () => {
     }
     expect(rows.get('for-alex-movie')![0]!.reason).toBe(`Because you liked Name ${SEED}`);
     expect(await db.select().from(recommendationRuns)).toMatchObject([{ engine: 'hybrid', outcome: 'succeeded' }]);
+  });
+
+  it('writes the same rows whatever the verdicts on the last ones', async () => {
+    const written = async () => {
+      await rebuild(options);
+      const { run, items } = (await latestRunItems())!;
+      // The scores may differ in the last digit from one rebuild to the next, verdicts or not
+      return { runId: run.id, rows: items.map(({ rowId, rank, titleId, reason }) => ({ rowId, rank, titleId, reason })) };
+    };
+    const before = await written();
+    const household = await db.select().from(viewers);
+    await db.insert(verdicts).values(
+      household.flatMap(({ id: viewerId }) =>
+        before.rows.map(({ titleId, rank }) => ({
+          viewerId,
+          titleId,
+          runId: before.runId,
+          verdict: rank % 2 ? ('no' as const) : ('yes' as const),
+          answeredAt: options.now,
+        })),
+      ),
+    );
+    const after = await written();
+    expect(after.runId).not.toBe(before.runId);
+    expect(after.rows).toEqual(before.rows);
   });
 
   it('writes Because You Watched last, named after the title watched', async () => {

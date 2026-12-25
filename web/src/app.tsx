@@ -15,6 +15,7 @@ import { RowsPage } from './pages/rows';
 import { InvitePage, SetupPage, SignInPage } from './pages/sign-in';
 import { StatsPage } from './pages/stats';
 import TastesPage from './pages/tastes';
+import VerdictsPage from './pages/verdicts';
 
 /** The pages seen without a session, by address. */
 const BARE: Record<string, () => React.ReactNode> = { '/sign-in': SignInPage, '/setup': SetupPage, '/invite': InvitePage };
@@ -32,7 +33,7 @@ function SignedIn({ path }: { path: string }) {
   const viewer = currentViewer(session, path);
   const [, base, slug] = path.split('/');
   const page = () => {
-    if (path === '/more') return <MorePage session={session} />;
+    if (path === '/more') return <MorePage session={session} viewer={viewer} />;
     if (path === '/accounts') return <AccountsPage />;
     if (path === '/dismiss') return <DismissPage session={session} viewer={viewer} />;
     if (path === '/dossier') return <DossierPage session={session} viewer={viewer} />;
@@ -44,6 +45,7 @@ function SignedIn({ path }: { path: string }) {
       if (!slug) return <PickViewerPage session={session} base={base} />;
       return base === 'rate' ? <RatePage slug={slug} /> : <TastesPage slug={slug} />;
     }
+    if (base === 'verdicts') return slug ? <VerdictsPage slug={slug} /> : <PickViewerPage session={session} base={base} />;
     return <HomePage session={session} viewer={viewer} />;
   };
   return (

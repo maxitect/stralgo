@@ -14,6 +14,7 @@ import { sessionApi } from './session.js';
 import { statsApi } from './stats.js';
 import { tastesApi } from './tastes.js';
 import { answerSaver } from './undo.js';
+import { verdictsApi, verdictStatsApi } from './verdicts.js';
 import { whoApi } from './who.js';
 import { undoStore } from './who-undo.js';
 
@@ -31,7 +32,9 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/dossier', dossierApi(config))
     .route('/people', peopleApi())
     .route('/rows', rowsApi(config))
-    .route('/stats', statsApi(config));
+    .route('/stats', statsApi(config))
+    .route('/verdicts', verdictsApi(config))
+    .route('/verdict-stats', verdictStatsApi(config));
   // One viewer has nothing to label (SPEC §4.5): the route does not exist
   return config.viewers.length > 1 ? api.route('/label', labelApi(config)) : api;
 }

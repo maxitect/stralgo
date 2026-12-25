@@ -26,7 +26,8 @@ function SignedIn({ path }: { path: string }) {
   const { data: session, failed, reload } = useLoad<Session>('/api/session');
   if (!session) {
     return (
-      <Page>
+      // No header yet: in a wide window the page starts where it would under one
+      <Page className="min-[900px]:pt-20">
         <Loading failed={failed} retry={reload} />
       </Page>
     );

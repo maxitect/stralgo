@@ -242,3 +242,17 @@ describe('the figures', () => {
     expect(await hono.stats()).toEqual({ shareFrom: 10, weeks: [] });
   });
 });
+
+describe('the Stats page', () => {
+  it('shows a share from ten verdicts on, and the number alone below', async () => {
+    await ensureViewers(configSchema.parse({ viewers: [alex], region: 'GB' }));
+    const config = configSchema.parse({ viewers: [alex], region: 'GB' });
+    const hono = signedInApp({ token, config });
+    const post = await app([alex]);
+    const runId = await run({ 'for-alex-movie': Array.from({ length: 10 }, (_, index) => index + 1), picks: [11] });
+    for (let n = 1; n <= 11; n++) await post.post('alex', `${runId}:${id(n)}`, n <= 7 || n === 11 ? 'yes' : 'no');
+    const html = await (await hono.request('/stats')).text();
+    expect(html).toContain('For You (films): 70% yes, 10 verdicts');
+    expect(html).toContain('This Week&#39;s Picks: 1 verdict');
+  });
+});

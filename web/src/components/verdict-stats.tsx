@@ -7,7 +7,7 @@ type Stats = z.infer<typeof verdictStatsSchema>;
 
 const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-/** The share of yes per row and week (SPEC §9.4). It reads its own figures, so any page can hold it. */
+/** The share of yes per row and week (SPEC §9.5). It reads its own figures, so any page can hold it. */
 export function VerdictStats() {
   const { data, failed, reload } = useLoad<Stats>('/api/verdict-stats');
   return (

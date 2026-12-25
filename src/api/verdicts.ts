@@ -21,7 +21,7 @@ type Config = z.infer<typeof configSchema>;
 
 // A few screens ahead: the page asks again before it runs out
 const CARDS = 20;
-// SPEC §9.4
+// SPEC §9.5
 const SHARE_FROM = 10;
 const WEEKS = 12;
 
@@ -82,8 +82,8 @@ export const verdictsApi = (config: Config) =>
       return c.json({ answered });
     });
 
-/** The verdicts of the last weeks by row, for the Stats page, under `/api/verdict-stats` (SPEC §9.4). */
-export function verdictStatsApi(config: Config) {
+/** The verdicts of the last weeks by week and row (SPEC §9.5). */
+export async function verdictStats(config: Config, now: Date): Promise<z.infer<typeof verdictStatsSchema>> {
   // The picks keep their name in the figures after the curator is switched off
   const rows = householdRows({ ...config, curator: { ...config.curator, enabled: true } });
   // The two rows of a pair share a name, so the type tells them apart
@@ -95,16 +95,18 @@ export function verdictStatsApi(config: Config) {
   };
   const order = (rowId: string) => rows.findIndex((row) => row.id === rowId);
 
-  return new Hono<AccessEnv>().get('/', async (c) => {
-    const monday = new Date(`${dayIn(config.timezone, new Date())}T00:00:00Z`);
-    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7) - 7 * (WEEKS - 1));
-    const found = await weeklyVerdicts(config.timezone, monday.toISOString().slice(0, 10));
-    const weeks = [...Map.groupBy(found, ({ week }) => week)].map(([week, ofWeek]) => ({
-      week,
-      rows: ofWeek
-        .toSorted((a, b) => order(a.rowId) - order(b.rowId))
-        .map(({ rowId, verdicts, yes, unknown }) => ({ rowId, name: name(rowId), verdicts, yes, unknown })),
-    }));
-    return c.json({ shareFrom: SHARE_FROM, weeks } satisfies z.infer<typeof verdictStatsSchema>);
-  });
+  const monday = new Date(`${dayIn(config.timezone, now)}T00:00:00Z`);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7) - 7 * (WEEKS - 1));
+  const found = await weeklyVerdicts(config.timezone, monday.toISOString().slice(0, 10));
+  const weeks = [...Map.groupBy(found, ({ week }) => week)].map(([week, ofWeek]) => ({
+    week,
+    rows: ofWeek
+      .toSorted((a, b) => order(a.rowId) - order(b.rowId))
+      .map(({ rowId, verdicts, yes, unknown }) => ({ rowId, name: name(rowId), verdicts, yes, unknown })),
+  }));
+  return { shareFrom: SHARE_FROM, weeks };
 }
+
+/** The same figures for the Stats page, under `/api/verdict-stats`. */
+export const verdictStatsApi = (config: Config) =>
+  new Hono<AccessEnv>().get('/', async (c) => c.json(await verdictStats(config, new Date())));

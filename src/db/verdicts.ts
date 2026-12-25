@@ -65,7 +65,7 @@ export async function readStandingVerdicts() {
   return rows.flatMap((row) => (row.verdict ? [{ ...row, verdict: row.verdict }] : []));
 }
 
-/** Per week of the run and per row, the standing verdicts of everyone, from the Monday given on (SPEC §9.4). */
+/** Per week of the run and per row, the standing verdicts of everyone, from the Monday given on (SPEC §9.5). */
 export async function weeklyVerdicts(timeZone: string, since: string) {
   const { rows } = await getDb().execute<{ week: string; row_id: string; verdicts: number; yes: number; unknown: number }>(sql`
     select date_trunc('week', run_at at time zone ${timeZone})::date::text as week, row_id,

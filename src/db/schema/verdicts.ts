@@ -9,7 +9,7 @@ export const verdict = pgEnum('verdict', ['yes', 'maybe', 'no', 'unknown']);
 // Milliseconds, so that a time survives the trip through JavaScript and an export
 const time = (name: string) => timestamp(name, { withTimezone: true, precision: 3 });
 
-// SPEC §9.4: would the viewer watch a title of a run's rows. History is only added to
+// SPEC §9.5: would the viewer watch a title of a run's rows. History is only added to
 export const verdicts = pgTable(
   'verdicts',
   {

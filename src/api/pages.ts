@@ -16,7 +16,7 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     return own ? c.redirect(`/${base}/${own.slug}`, 303) : page(c);
   };
 
-  return new Hono<AccessEnv>()
+  const pages = new Hono<AccessEnv>()
     .get('/assets/*', builtAssets)
     .get('/', page)
     .get('/more', page)
@@ -29,4 +29,6 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/setup', async (c) => ((await hasAccounts()) ? c.body(null, 404) : page(c)))
     .get('/sign-in', async (c) => ((await hasAccounts()) ? page(c) : c.redirect('/setup', 303)))
     .get('/invite', page);
+  // One viewer has nothing to label (SPEC §4.5): the page does not exist
+  return config.viewers.length > 1 ? pages.get('/label', page) : pages;
 }

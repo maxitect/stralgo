@@ -13,13 +13,11 @@ import {
   undoForViewer,
   undoSeenElsewhere,
 } from '../db/dismissals.js';
-import { activeViewers, isLibraryTitle, readLabels, writeLabel } from '../db/labels.js';
+import { activeViewers } from '../db/labels.js';
 import { isKnownTitle } from '../db/opinions.js';
 import { dossierRoutes } from './dossier.js';
 import { dismissEntries } from './dismiss-entries.js';
 import { DismissPage, dismissSchema, searchSchema as dismissSearchSchema } from './dismiss.js';
-import { labelEntries } from './label-entries.js';
-import { LabelPage, labelSchema } from './label.js';
 import { Layout } from './layout.js';
 import { RowsPage } from './rows.js';
 import { StatsPage } from './stats-page.js';
@@ -27,15 +25,14 @@ import { conversionStats } from './stats.js';
 
 /** The pages still built here (SPEC §8.3). Who may call each is decided by `access`, which goes in front. */
 export function adminRoutes(config: z.infer<typeof configSchema>) {
-  const labelled = config.viewers.length > 1;
   const rows = householdRows(config);
   const runDate = new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeStyle: 'short', timeZone: config.timezone });
   const dismissForm = dismissSchema(config.viewers.map(({ slug }) => slug));
-  const admin = new Hono<AccessEnv>()
+  return new Hono<AccessEnv>()
     .use(
       '*',
       jsxRenderer(({ children }, c) => (
-        <Layout title={config.addon.name} labelled={labelled} admin={c.var.principal?.isAdmin ?? false}>
+        <Layout title={config.addon.name} labelled={config.viewers.length > 1} admin={c.var.principal?.isAdmin ?? false}>
           {children}
         </Layout>
       )),
@@ -83,22 +80,4 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
       return c.redirect(`dismiss${search}#${at ? 'recent' : `t-${title}`}`, 303);
     })
     .route('/', dossierRoutes(config));
-  // One viewer has nothing to label (SPEC §4.5): the routes do not exist
-  if (!labelled) return admin;
-
-  const form = labelSchema(config.viewers.map(({ slug }) => slug));
-  const date = new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeZone: config.timezone });
-  return admin
-    .get('/label', async (c) => c.render(<LabelPage {...await labelEntries(new Date())} date={date} />))
-    .post('/label', async (c) => {
-      const parsed = form.safeParse(await c.req.parseBody({ all: true }));
-      if (!parsed.success || !(await isLibraryTitle(parsed.data.title))) return c.body(null, 400);
-      const { title, slugs, keep, seen, at } = parsed.data;
-      const viewerIds = keep
-        ? (await readLabels([title])).get(title)?.viewerIds
-        : (await activeViewers()).filter(({ slug }) => slugs.includes(slug)).map(({ id }) => id);
-      if (!viewerIds) return c.body(null, 400);
-      await writeLabel(title, viewerIds, seen ? viewerIds : []);
-      return c.redirect(at ? `label#${at}` : 'label', 303);
-    });
 }

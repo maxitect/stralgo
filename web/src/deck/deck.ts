@@ -182,11 +182,18 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       });
     },
     /** An answer given from a list, where the card may have none yet. */
-    set(card: Listed<Card>, opinion: string) {
+    set(card: Listed<DeckCard>, opinion: string) {
       const delta = card.current ? 0 : 1;
       answered.add(card.id);
       for (const list of queues.values()) list.queue = list.queue.filter(({ id }) => id !== card.id);
       send(card, opinion, delta);
+      void refill(current);
+    },
+    /** Removes an answer from a list. What was answered stays, and may be asked about again. */
+    takeBack(card: DeckCard) {
+      answered.delete(card.id);
+      for (const list of queues.values()) list.end = false;
+      send(card, null, -1);
       void refill(current);
     },
     /** The cards of the list of answers or of a search, each with its answer as it stands on this phone. */

@@ -35,27 +35,37 @@ export const DeckMain = ({ children, several, className }: DeckProps) => (
   </main>
 );
 
-type ListsProps = { label: string; lists: Record<string, string>; current: string; choose: (name: string) => void };
+type ListsProps = {
+  label: string;
+  lists: Record<string, string>;
+  current: string;
+  choose: (name: string) => void;
+  /** Stands beside the tabs, taking no height from the card. */
+  children?: ReactNode;
+};
 
-export const Lists = ({ label, lists, current, choose }: ListsProps) => (
-  <ToggleGroup
-    type="single"
-    aria-label={label}
-    value={current}
-    onValueChange={(name) => name && choose(name)}
-    spacing={1}
-    className="grid w-full auto-cols-fr grid-flow-col rounded-lg bg-secondary p-1 min-[900px]:relative min-[900px]:z-10 min-[900px]:col-start-2 min-[900px]:row-start-3 min-[900px]:has-[~[data-empty]]:col-start-1"
-  >
-    {Object.entries(lists).map(([name, text]) => (
-      <ToggleGroupItem
-        key={name}
-        value={name}
-        className="h-auto min-h-11 w-full rounded-md font-semibold leading-tight whitespace-normal hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground"
-      >
-        {text}
-      </ToggleGroupItem>
-    ))}
-  </ToggleGroup>
+export const Lists = ({ label, lists, current, choose, children }: ListsProps) => (
+  <div className="flex items-stretch gap-1.5 min-[900px]:relative min-[900px]:z-10 min-[900px]:col-start-2 min-[900px]:row-start-3 min-[900px]:has-[~[data-empty]]:col-start-1">
+    <ToggleGroup
+      type="single"
+      aria-label={label}
+      value={current}
+      onValueChange={(name) => name && choose(name)}
+      spacing={1}
+      className="grid min-w-0 flex-1 auto-cols-fr grid-flow-col rounded-lg bg-secondary p-1"
+    >
+      {Object.entries(lists).map(([name, text]) => (
+        <ToggleGroupItem
+          key={name}
+          value={name}
+          className="h-auto min-h-11 w-full min-w-0 rounded-md px-0.5 font-semibold leading-tight whitespace-normal hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground"
+        >
+          {text}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+    {children}
+  </div>
 );
 
 /** One poster, as large as the room for it. In a wide window it is cut to its frame, so that the corners are round. */

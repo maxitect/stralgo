@@ -4,6 +4,7 @@ import { Notice } from '@/components/notice';
 import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
 import { Answers } from '../deck/answers-sheet';
+import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Lists, ONE_POSTER } from '../deck/layout';
 import { preload } from '../deck/preload';
 import { useDeck } from '../deck/use-deck';
@@ -25,6 +26,10 @@ const allows = (card: RateCard, answer: string) => !(card.played && answer in UN
 
 const facts = (card: RateCard) =>
   [card.type === 'series' ? 'Series' : 'Film', card.year, card.genres.join(', ')].filter(Boolean).join(' · ');
+
+// A title one has seen is not recommended, and the search says so
+const note = (card: RateCard & { current?: string }) =>
+  card.current && card.current in SEEN ? 'Seen, so it is not recommended. It still shapes what you get.' : card.note;
 
 const WAITING = {
   end: ['You have rated everything we had to ask.', 'More titles arrive as the catalogue grows.'],
@@ -63,7 +68,21 @@ export default function RatePage({ slug }: { slug: string }) {
 
   return (
     <DeckMain>
-      <Lists label="Which titles" lists={TABS} current={deck.list()} choose={deck.choose} />
+      <Lists label="Which titles" lists={TABS} current={deck.list()} choose={deck.choose}>
+        <Find
+          deck={deck}
+          slug={slug}
+          title="Search films and series"
+          field="Name of a film or series"
+          answerField="opinion"
+          path={(query) => `search?q=${encodeURIComponent(query)}`}
+          labels={LABELS}
+          allows={allows}
+          describe={(one) => ({ poster: one.poster, about: [facts(one), note(one)].filter(Boolean).join(' · ') })}
+          empty="Nothing by that name in the catalogue."
+          lookup={{ subject: 'title', labels: { ...SEEN, ...UNSEEN } }}
+        />
+      </Lists>
       <Card
         outbox={deck.outbox}
         empty={!card}

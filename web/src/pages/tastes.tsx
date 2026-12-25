@@ -1,11 +1,9 @@
 import type { tasteCardSchema, tasteLists } from '@schema/tastes';
-import { type FormEvent, useState } from 'react';
 import type { z } from 'zod';
 import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Answers, CardList, DeckSheet } from '../deck/answers-sheet';
-import type { Deck, Listed } from '../deck/deck';
+import { Answers } from '../deck/answers-sheet';
+import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Lists } from '../deck/layout';
 import { preload } from '../deck/preload';
 import { useDeck } from '../deck/use-deck';
@@ -39,51 +37,22 @@ const WAITING = {
   loading: ['Loading…', ' '],
 } as const;
 
+const SEARCHES = {
+  concepts: { title: 'Search genres and concepts', field: 'Name of a genre or concept', empty: 'No genre or concept by that name.' },
+  people: {
+    title: 'Search people',
+    field: 'Name of an actor, director or creator',
+    empty: 'No one by that name in the catalogue.',
+  },
+  studios: {
+    title: 'Search universes and studios',
+    field: 'Name of a universe, studio or channel',
+    empty: 'Nothing by that name in the catalogue.',
+  },
+};
+
 // Universes, studios and channels are filled in over several days, so an empty tab is not the last word
 const NONE_YET = ['Nothing to ask about for now.', 'More appear as the catalogue fills in. Your answers are in the list.'] as const;
-
-/** The search for a person who was not asked about. */
-function FindPerson({ deck }: { deck: Deck<TasteCard> }) {
-  const [open, setOpen] = useState(false);
-  const [cards, setCards] = useState<Listed<TasteCard>[] | 'loading' | 'failed'>();
-  const search = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const query = String(new FormData(event.currentTarget).get('q') ?? '').trim();
-    if (!query) return;
-    setCards('loading');
-    deck.listed(`search?q=${encodeURIComponent(query)}`, 'answer').then(setCards, () => setCards('failed'));
-  };
-  return (
-    <DeckSheet
-      trigger={
-        <Button variant="quiet" disabled={!deck.ready()}>
-          Find a person
-        </Button>
-      }
-      open={open}
-      onOpenChange={setOpen}
-      title="Find a person"
-      description="Actor, director or creator."
-    >
-      <form onSubmit={search} className="flex gap-2">
-        <Input type="search" name="q" maxLength={100} aria-label="Name of an actor, director or creator" />
-        <Button type="submit" className="shrink-0">
-          Search
-        </Button>
-      </form>
-      {cards && (
-        <CardList
-          deck={deck}
-          cards={cards}
-          onChange={setCards}
-          labels={LABELS}
-          describe={describe}
-          empty="No one by that name. Only the people of titles in the catalogue are listed."
-        />
-      )}
-    </DeckSheet>
-  );
-}
 
 export default function TastesPage({ slug }: { slug: string }) {
   const deck = useDeck<TasteCard>({ kind: 'tastes', slug, lists: LISTS, prepare: (card) => preload(card, card.posters) });
@@ -96,11 +65,23 @@ export default function TastesPage({ slug }: { slug: string }) {
     : waiting === 'end' && deck.list() === 'studios'
       ? NONE_YET
       : WAITING[waiting!];
-  const people = deck.list() === 'people';
+  const list = deck.list() as (typeof LISTS)[number];
 
   return (
     <DeckMain several>
-      <Lists label="Ask about" lists={TABS} current={deck.list()} choose={deck.choose} />
+      <Lists label="Ask about" lists={TABS} current={deck.list()} choose={deck.choose}>
+        <Find
+          key={list}
+          deck={deck}
+          slug={slug}
+          {...SEARCHES[list]}
+          answerField="answer"
+          path={(query) => `search?list=${list}&q=${encodeURIComponent(query)}`}
+          labels={LABELS}
+          describe={describe}
+          lookup={list === 'people' ? { subject: 'person', labels: Object.fromEntries(ANSWERS.map(({ value, label }) => [value, label])) } : undefined}
+        />
+      </Lists>
       <Card
         outbox={deck.outbox}
         empty={!card}
@@ -145,12 +126,7 @@ export default function TastesPage({ slug }: { slug: string }) {
             </Button>
           ))}
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">
-            “Never” keeps {NEVER[deck.list() as keyof typeof NEVER]} out of your rows.
-          </p>
-          {people && <FindPerson deck={deck} />}
-        </div>
+        <p className="text-sm text-muted-foreground">“Never” keeps {NEVER[list]} out of your rows.</p>
         <div className="flex justify-between">
           <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
             Undo

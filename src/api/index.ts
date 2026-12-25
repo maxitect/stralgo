@@ -8,13 +8,17 @@ import { rateApi } from './rate.js';
 import { sessionApi } from './session.js';
 import { tastesApi } from './tastes.js';
 import { answerSaver } from './undo.js';
+import { whoApi } from './who.js';
+import { undoStore } from './who-undo.js';
 
 /** The JSON the front end reads and writes. Who may call each route is decided by `access`, which goes in front. */
 export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor, setupCode: string | undefined) {
   const save = answerSaver();
+  const undos = undoStore();
   return new Hono<AccessEnv>()
     .route('/', sessionApi(config))
     .route('/', accountsApi(authFor, setupCode))
-    .route('/rate', rateApi(save))
+    .route('/rate', rateApi(save, undos))
+    .route('/who', whoApi(config, undos))
     .route('/tastes', tastesApi(save));
 }

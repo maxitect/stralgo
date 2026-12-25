@@ -74,6 +74,14 @@ const viewerCases = (admin: string): Case[] => {
     data('GET /api/tastes/:viewer/answers', '/api/tastes/alex/answers'),
     data('GET /api/tastes/:viewer/search', '/api/tastes/alex/search?q=a'),
     { ...data('POST /api/tastes/:viewer', '/api/tastes/alex'), body: { json: { subject: 'c:drama', answer: 'love', at } } },
+    data('GET /api/who/:viewer', '/api/who/alex'),
+    // An empty form and nothing to undo: these are the routes' own answers, so the caller got that far
+    ...(['', '/undo'] as const).map((path): Case => ({
+      route: `POST /api/rate/:viewer/not-watched${path}`,
+      path: `/api/rate/alex/not-watched${path}`,
+      body: { json: {} },
+      expected: ['401', '400', '403', admin === '200' ? '400' : admin],
+    })),
   ];
 };
 
@@ -104,6 +112,10 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'POST /api/sign-out-everywhere', path: '/api/sign-out-everywhere', body: { json: {} }, expected: ['401', '200', '200', '200'] },
   { route: 'GET /api/session', path: '/api/session', expected: ['401', '200', '200', '200'] },
   { route: 'GET /api/household', path: '/api/household', expected: ['401', '403', '403', '200'] },
+  // The household's question: anyone signed in. An empty form is the route's own 400
+  { route: 'GET /api/who', path: '/api/who', expected: ['401', '200', '200', '200'] },
+  { route: 'POST /api/who', path: '/api/who', body: { json: {} }, expected: ['401', '400', '400', '400'] },
+  { route: 'POST /api/who/undo', path: '/api/who/undo', body: { json: {} }, expected: ['401', '400', '400', '400'] },
   { route: 'GET /api/accounts', path: '/api/accounts', expected: ['401', '403', '403', '200'] },
   // Empty forms: a 400 is the form's own answer, so the caller got that far
   accounts('', '400'),

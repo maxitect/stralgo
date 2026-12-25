@@ -1,0 +1,20 @@
+import type { Undo } from '../db/who.js';
+
+/**
+ * What can still be taken back, by who did it. Kept until a restart, after which a label is corrected on the
+ * Label page.
+ */
+export function undoStore() {
+  const kept = new Map<string, Undo>();
+  return {
+    keep: (key: string, undo: Undo) => void kept.set(key, undo),
+    /** Runs the undo, once. False when there is none, or what it would take back has changed. */
+    async take(key: string) {
+      const undo = kept.get(key);
+      kept.delete(key);
+      return undo ? undo() : false;
+    },
+  };
+}
+
+export type UndoStore = ReturnType<typeof undoStore>;

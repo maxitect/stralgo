@@ -1,13 +1,18 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
+import { activeViewers } from '../db/labels.js';
 import { countOpinions, deleteOpinion, isKnownTitle, writeOpinion } from '../db/opinions.js';
+import { removeViewer } from '../db/who.js';
 import { rateAnswers, rateQuestions } from './rate-questions.js';
 import { rateAnswerSchema, type rateCardSchema, rateLists, type rateQuestionsSchema } from './schema/rate.js';
+import { notWatchedSchema, type notWatchedReplySchema, whoUndoSchema } from './schema/who.js';
 import type { Save } from './undo.js';
+import { playedTitles } from './who-questions.js';
+import type { UndoStore } from './who-undo.js';
 
 /** The Rate page's data (SPEC §8.3), under `/api/rate`. */
-export const rateApi = (save: Save) =>
+export const rateApi = (save: Save, undos: UndoStore) =>
   new Hono<AccessEnv>()
     .get('/:viewer/questions', async (c) => {
       const list = rateLists.find((one) => one === c.req.query('list'));
@@ -30,4 +35,24 @@ export const rateApi = (save: Save) =>
         (updatedAt) => deleteOpinion(key, updatedAt),
       );
       return c.json({ answered: await countOpinions(viewer.id) });
+    })
+    .post('/:viewer/not-watched', async (c) => {
+      const { viewer } = c.var;
+      const parsed = notWatchedSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      const titleId = parsed.data.title;
+      if (!(await playedTitles()).some((item) => item.titleId === titleId)) return c.body(null, 400);
+      const active = await activeViewers();
+      const instead = parsed.data.viewers && active.filter(({ slug }) => parsed.data.viewers!.includes(slug)).map(({ id }) => id);
+      const result = await removeViewer(titleId, viewer.id, instead, new Date());
+      if (result.undo) undos.keep(`not:${viewer.id}:${titleId}`, result.undo);
+      return c.json({
+        others: result.others && active.filter(({ id }) => result.others.includes(id)).map(({ slug, name }) => ({ slug, name })),
+      } satisfies z.infer<typeof notWatchedReplySchema>);
+    })
+    .post('/:viewer/not-watched/undo', async (c) => {
+      const parsed = whoUndoSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      const undone = await undos.take(`not:${c.var.viewer.id}:${parsed.data.title}`);
+      return undone ? c.body(null, 204) : c.json({ error: 'That can no longer be undone.' }, 409);
     });

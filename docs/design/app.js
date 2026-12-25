@@ -73,8 +73,8 @@
       const back = new URLSearchParams(params);
       back.delete('for');
       back.delete('state');
-      const notices = `${other ? `<div class="alert" role="status"><span>You are answering for ${other}.</span><a class="quiet" href="accounts.html?${back}">Back to yours</a></div>` : ''}${offline ? states.offline() : ''}`;
-      if (notices) main.insertAdjacentHTML('afterbegin', `<div class="notices">${notices}</div>`);
+      if (other) main.insertAdjacentHTML('beforebegin', `<div class="whose"><div class="alert" role="status"><span>You are answering for ${other}.</span><a class="quiet" href="accounts.html?${back}">Back to yours</a></div></div>`);
+      if (offline) main.insertAdjacentHTML('afterbegin', `<div class="notices">${states.offline()}</div>`);
       document.addEventListener('click', (event) => event.target.closest('[data-reload]') && location.assign(keep(location.pathname)));
     },
     /** Opens and closes a <div class="sheet">, moving the focus in and back. */

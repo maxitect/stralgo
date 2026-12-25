@@ -4,6 +4,7 @@ export * from './dismissals.js';
 export * from './dossiers.js';
 export * from './embeddings.js';
 export * from './impressions.js';
+export * from './job-requests.js';
 export * from './job-runs.js';
 export * from './library.js';
 export * from './metadata.js';

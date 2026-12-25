@@ -117,6 +117,20 @@ export const params = {
   // SPEC §7.4: the longest dossier a version may hold, and its one-line note
   dossier_max_chars: 8000,
   dossier_note_max_chars: 200,
+  // What only people write on a dossier
+  dossier_notes_max_chars: 2000,
+  // SPEC §7.4, the weekly refresh. The changed answers that call for one, and the bounds of one call
+  dossier_refresh_min_changes: 20,
+  dossier_refresh_max_input_chars: 200_000,
+  dossier_refresh_max_tokens: 16_000,
+  dossier_refresh_timeout_minutes: 5,
+  // The latest texts a person wrote that go with the input
+  dossier_refresh_remarks: 3,
+  // The titles one point rests on, and the points of one list
+  dossier_refresh_point_min_titles: 2,
+  dossier_refresh_point_max_titles: 6,
+  dossier_refresh_max_points: 8,
+  dossier_refresh_point_max_chars: 300,
   // SPEC §7.4, the draft: how many titles a list names, how many a taste group is described by, how many of a
   // group's titles must share a genre, keyword, person or country, and how many of each are named
   dossier_draft_titles: 10,

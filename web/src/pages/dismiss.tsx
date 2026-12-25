@@ -154,6 +154,7 @@ export function DismissPage({ session, viewer }: { session: Session; viewer: Vie
         <Loading failed={failed} retry={reload} />
       ) : (
         <>
+          {failed && <Loading failed retry={reload} />}
           {!data.sections.length && (
             <p className="text-muted-foreground">
               {data.query

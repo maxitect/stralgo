@@ -109,6 +109,7 @@ export function LabelPage() {
         before that.
       </p>
       {said && <Notice bad={said.bad}>{said.text}</Notice>}
+      {failed && <Loading failed retry={reload} />}
       {next && (
         <Question
           key={next.titleId}

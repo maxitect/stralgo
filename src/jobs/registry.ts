@@ -1,3 +1,4 @@
+import { loadConfig } from '../config.js';
 import { withJobRun } from '../db/job-run.js';
 import { migrateDb } from '../db/migrate.js';
 import { adminPassword } from './admin-password.js';
@@ -6,6 +7,8 @@ import { assertCuratorApi, briefStep, curator, ingestStep } from './curator.js';
 import { curatorBrief, parseBriefArgs } from './curator-brief.js';
 import { curatorIngestFromStdin } from './curator-ingest.js';
 import { dossierDraft } from './dossier-draft.js';
+import { dossierRefresh, parseRefreshArgs } from './dossier-refresh.js';
+import { refreshState } from './dossier-state.js';
 import { embed } from './embed.js';
 import { enrich, parseEnrichArgs } from './enrich.js';
 import { expand, parseSources } from './expand.js';
@@ -43,6 +46,16 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   curator: async () => {
     assertCuratorApi();
     await withJobRun('curator', () => curator({ brief: briefStep, ingest: ingestStep, rebuild: () => jobs.rebuild!([]) }));
+  },
+  // Switched off or without a key, nothing runs and nothing is recorded (SPEC §7.4)
+  'dossier-refresh': async (args) => {
+    const subject = parseRefreshArgs(args);
+    const state = refreshState(loadConfig());
+    if (state !== 'on') {
+      console.log(`dossier-refresh: ${state === 'off' ? 'switched off' : 'ANTHROPIC_API_KEY is not set'}, nothing is sent`);
+      return;
+    }
+    await withJobRun('dossier-refresh', () => dossierRefresh(subject));
   },
   enrich: async (args) => {
     const recheck = parseEnrichArgs(args);

@@ -3,7 +3,7 @@ import { check, integer, pgEnum, pgTable, text, timestamp, unique } from 'drizzl
 import { curatorRuns } from './curator.js';
 import { viewers } from './viewers.js';
 
-export const dossierSource = pgEnum('dossier_source', ['draft', 'manual', 'curator']);
+export const dossierSource = pgEnum('dossier_source', ['draft', 'manual', 'curator', 'refresh']);
 
 // SPEC §7.4. Append-only: a trigger rejects UPDATE and DELETE
 export const tasteDossiers = pgTable(
@@ -15,6 +15,8 @@ export const tasteDossiers = pgTable(
     version: integer('version').notNull(),
     body: text('body').notNull(),
     note: text('note').notNull(),
+    // What only people write ("only together"). Each version carries it on, and no job changes it
+    householdNotes: text('household_notes').notNull().default(''),
     source: dossierSource('source').notNull(),
     // The run that wrote a `curator` version
     curatorRunId: integer('curator_run_id').references(() => curatorRuns.id),
@@ -29,5 +31,26 @@ export const tasteDossiers = pgTable(
     // A hand edit may go without a note
     check('taste_dossiers_note_check', sql`${table.source} <> 'curator' or ${table.note} ~ '[^[:space:]]'`),
     check('taste_dossiers_run_check', sql`(${table.source} = 'curator') = (${table.curatorRunId} is not null)`),
+  ],
+);
+
+// One paid attempt of the `dossier-refresh` job on one subject. It is written before the call, so that a run that dies
+// is not paid for again the same day
+export const dossierRefreshes = pgTable(
+  'dossier_refreshes',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    // Null for the shared dossier
+    viewerId: integer('viewer_id').references(() => viewers.id),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    // Why no version was saved
+    error: text('error'),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+  },
+  (table) => [
+    check('dossier_refreshes_finished_check', sql`${table.error} is null or ${table.finishedAt} is not null`),
+    check('dossier_refreshes_tokens_check', sql`${table.inputTokens} >= 0 and ${table.outputTokens} >= 0`),
   ],
 );

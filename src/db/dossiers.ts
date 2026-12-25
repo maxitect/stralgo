@@ -37,33 +37,46 @@ export const lockDossier = (tx: Pick<ReturnType<typeof getDb>, 'execute'>, viewe
 
 /**
  * Appends a version and returns its number. Writers to one subject take turns, so two at once get two numbers.
- * Nothing is written or returned for a draft of a subject that has a version, nor for a manual text that is already
- * the latest, such as a second tap on Save.
+ * A body or household notes left out are the latest version's. Nothing is written or returned for a draft of a subject
+ * that has a version, nor for a manual text and notes that are already the latest, such as a second tap on Save, nor
+ * when `base` is given and is no longer the latest version.
  */
 export async function addDossierVersion(
   {
     viewerId,
     body,
     note,
+    householdNotes,
     source,
     curatorRunId,
-  }: Pick<Version, 'viewerId' | 'body' | 'note' | 'source'> & Partial<Pick<Version, 'curatorRunId'>>,
+    base,
+  }: Pick<Version, 'viewerId' | 'note' | 'source'> &
+    Partial<Pick<Version, 'body' | 'householdNotes' | 'curatorRunId'>> & { base?: Version['version'] },
   db: Db = getDb(),
 ): Promise<number | undefined> {
-  if (!body || body.length > params.dossier_max_chars) {
+  if (body !== undefined && (!body || body.length > params.dossier_max_chars)) {
     throw new Error(`A dossier holds 1 to ${params.dossier_max_chars} characters`);
+  }
+  if (householdNotes !== undefined && householdNotes.length > params.dossier_notes_max_chars) {
+    throw new Error(`Household notes hold up to ${params.dossier_notes_max_chars} characters`);
   }
   return db.transaction(async (tx) => {
     await lockDossier(tx, viewerId);
     const [latest] = await tx
-      .select({ version: tasteDossiers.version, body: tasteDossiers.body })
+      .select({ version: tasteDossiers.version, body: tasteDossiers.body, householdNotes: tasteDossiers.householdNotes })
       .from(tasteDossiers)
       .where(viewerId === null ? isNull(tasteDossiers.viewerId) : eq(tasteDossiers.viewerId, viewerId))
       .orderBy(desc(tasteDossiers.version))
       .limit(1);
-    if (latest && (source === 'draft' || (source === 'manual' && latest.body === body))) return undefined;
+    if (base !== undefined && (latest?.version ?? 0) !== base) return undefined;
+    const next = { body: body ?? latest?.body, householdNotes: householdNotes ?? latest?.householdNotes ?? '' };
+    if (next.body === undefined) throw new Error('The first version of a dossier needs a body');
+    const unchanged = latest && next.body === latest.body && next.householdNotes === latest.householdNotes;
+    if (latest && (source === 'draft' || (source === 'manual' && unchanged))) return undefined;
     const version = (latest?.version ?? 0) + 1;
-    await tx.insert(tasteDossiers).values({ viewerId, version, body, note, source, curatorRunId });
+    await tx
+      .insert(tasteDossiers)
+      .values({ viewerId, version, body: next.body, householdNotes: next.householdNotes, note, source, curatorRunId });
     return version;
   });
 }

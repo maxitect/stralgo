@@ -9,5 +9,6 @@
   "timezone": "Europe/London",
   "addon": { "id": "community.stralgo", "name": "Stralgo" },
   "rows": { "shared": "For Us", "viewer": "For {name}", "single": "For You", "picks": "This Week's Picks", "because": "Because You Watched" },
-  "curator": { "enabled": true, "runtime": "api" }
+  "curator": { "enabled": true, "runtime": "api" },
+  "dossierRefresh": { "enabled": false }
 }

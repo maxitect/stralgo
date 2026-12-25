@@ -23,6 +23,7 @@ import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { curatorOutputSchema } from '../sources/curator.js';
+import { refreshState } from './dossier-state.js';
 import { embedDocuments } from '../sources/embeddings.js';
 import {
   fetchExternalIds,
@@ -320,6 +321,8 @@ async function store(
       .values(ids.map((titleId) => ({ titleId, source: 'curator' as const })))
       .onConflictDoNothing();
     const runId = await record(tx, run(), checked);
+    // While the refresh is on, that job alone rewrites dossiers (SPEC §7.4)
+    if (updates?.length && refreshState(loadConfig()) === 'on') return ['the refresh job owns the dossiers'];
     return reviseDossiers(tx, updates ?? [], runId, last?.finishedAt);
   };
 

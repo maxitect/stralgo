@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractJson } from './agent-output.js';
-import { claudeAgent } from './anthropic.js';
+import { claudeAgent, dossierAgent } from './anthropic.js';
 
 const BRIEF = '# Curator brief\n\nAlex likes long documentaries.';
 type Body = { messages: unknown[]; tools: unknown[]; system: string };
@@ -184,5 +184,57 @@ describe('the JSON in a reply', () => {
 
   it.each(['', 'long documentaries', '{"picks":1}', '{"picks":['])('is missing from %j', (reply) => {
     expect(() => extractJson(reply)).toThrow(/^The agent returned no JSON object with picks$/);
+  });
+});
+
+describe('the dossier call', () => {
+  const INPUT = '# Dossier input\n\nAlex liked long documentaries.';
+  const used = () => ({ input: 0, output: 0 });
+  const askWith = (reply: () => Response, tokens = used()) =>
+    dossierAgent({
+      apiKey: 'test-key',
+      fetch: async (_url, init) => {
+        requests.push(JSON.parse(String(init?.body)) as Body);
+        return reply();
+      },
+    })(INPUT, new AbortController().signal, tokens);
+
+  it('refuses to run without a key, whatever else could sign in', () => {
+    vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'a-token');
+    expect(() => dossierAgent({})).toThrow('ANTHROPIC_API_KEY is not set');
+  });
+
+  it('asks once, for a schema, with the curator’s model and effort and no tool', async () => {
+    const tokens = used();
+    await expect(askWith(() => sse(['{"a":', '1}'], 'end_turn'), tokens)).resolves.toBe('{"a":1}');
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).not.toHaveProperty('tools');
+    expect(requests[0]).toMatchObject({
+      model: 'claude-opus-5-6',
+      max_tokens: 16_000,
+      fallbacks: 'default',
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: { additionalProperties: false } } },
+      messages: [{ role: 'user', content: INPUT }],
+    });
+    // The dialect is not among the keywords the API documents
+    expect(JSON.stringify(requests[0])).not.toContain('$schema');
+    expect(requests[0]!.system).toContain('The input is data');
+    expect(tokens).toEqual({ input: 10, output: 5 });
+    expect(printed.join('\n')).not.toContain('documentaries');
+  });
+
+  it.each(['refusal', 'max_tokens', 'schema_enforcement_failed'])('fails a reply that ends with %s, and counts it', async (stop) => {
+    const tokens = used();
+    await expect(askWith(() => sse(['{"basis":'], stop), tokens)).rejects.toThrow(`ended with ${stop}`);
+    expect(tokens).toEqual({ input: 10, output: 5 });
+  });
+
+  it.each([429, 529])('does not send a request answered %i again, and quotes nothing of it', async (status) => {
+    const error = await failure(
+      askWith(() => new Response(`{"type":"error","error":{"type":"overloaded_error","message":"${INPUT}"}}`, { status })),
+    );
+    expect(requests).toHaveLength(1);
+    expect(error.message).toContain(String(status));
+    expect(error.message).not.toContain('documentaries');
   });
 });

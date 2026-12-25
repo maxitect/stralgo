@@ -210,7 +210,7 @@ Under `https://<host>/`:
 - **People**: see who the engine has learned each viewer likes.
 - **Tastes**: at `/tastes/<viewer>`, each viewer says which people, genres and concepts they love or never want. _Never_ removes titles from every row that serves them.
 - **Stats**: week by week, how many newly started titles a row had shown first.
-- **Dossier**: a short description of each viewer's taste, which you can correct. `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft` writes the first versions from your labelled history.
+- **Dossier**: a short description of each viewer's taste, which you can correct, with notes that only people write and, when [switched on](#refreshing-the-dossiers), a button that rewrites it from the answers. `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft` writes the first versions from your labelled history.
 - **Dismiss**: mark a title as not for one viewer or for everyone together, or as seen elsewhere, and undo it.
 
 Your labels and answers are in the database, so the [weekly dumps](#backups) hold them. To copy them out as CSV files, into `exports/` in the repository:
@@ -266,13 +266,14 @@ Times are in the `timezone` of `config.json`.
 | Daily 05:30 | `sync`, then `enrich`, then `expand tmdb_related`, then `embed` |
 | Daily 05:45 | `ratings` |
 | Daily 06:15 | `rebuild` |
+| Sunday 05:00 | `dossier-refresh`, only when it is [switched on](#refreshing-the-dossiers). A missed one is not made up |
 | Sunday 06:00 | `expand tmdb_discover tmdb_trending people`, then `embed` |
 | Sunday 06:30 | `curator`, only when it is [enabled](#enabling-the-curator) with the runtime `api` |
 | Sunday 07:00 | `backup` |
 
 A failed job stops the jobs after it and is logged; the scheduler carries on. When the scheduler starts, it runs whatever was missed while it was stopped. A failed job is not repeated until its next time.
 
-To move a time, set it in `config.json` under the name of the job that starts the chain, as `HH:MM`, then restart the scheduler. `expand`, `curator` and `backup` move the Sunday runs, which stay on Sunday:
+To move a time, set it in `config.json` under the name of the job that starts the chain, as `HH:MM`, then restart the scheduler. `expand`, `dossier-refresh`, `curator` and `backup` move the Sunday runs, which stay on Sunday:
 
 ```json
 "schedule": { "sync": "03:00", "rebuild": "04:00", "expand": "04:30" }
@@ -283,6 +284,22 @@ docker compose -f deploy/compose.yaml restart scheduler
 ```
 
 No cron job or timer is needed on the machine.
+
+## Refreshing the dossiers
+
+Optional, billed and off by default. A Claude API call reads **every answer** of a viewer, what they said about people, genres and themes, what was watched, the dossier and your notes, and writes the dossier afresh ([SPEC §7.4](../docs/SPEC.md#74-taste-dossier)). All of that leaves your machine under the viewer's slug.
+
+1. Put `ANTHROPIC_API_KEY` in `deploy/.env`, as for [the curator](#enabling-the-curator).
+2. Add to `config.json`: `"dossierRefresh": { "enabled": true }`.
+3. Recreate the two containers: `docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler`.
+
+Then the _Dossier_ page can ask for a refresh, which the scheduler starts within a few minutes, and on Sunday at 05:00 each dossier whose answers changed by 20 or more is refreshed. Each dossier is one request, so a household of two makes at most three, and a dossier is paid for at most once a day. As a guide, with about a thousand answers a request is 30,000 to 70,000 characters and costs well under US$0.50; 16,000 output tokens bounds each. The log gives the tokens of each. While it is on, the curator no longer revises dossiers. To run it by hand, with a viewer's slug or `us` for the shared dossier:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm scheduler job dossier-refresh us
+```
+
+A version before this one does not know `dossierRefresh` and stops on it: take the line out before going back.
 
 ## Enabling the curator
 

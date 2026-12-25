@@ -1,6 +1,7 @@
 import { Cron } from 'croner';
 import type { z } from 'zod';
 import type { configSchema } from './config.js';
+import { claimRequest, finishRequest, hasWaitingRequest } from './db/job-requests.js';
 import { chainRanSince } from './db/job-run.js';
 import { errorMessage } from './error-message.js';
 
@@ -8,7 +9,14 @@ import { errorMessage } from './error-message.js';
  * SPEC §10.4. A chain runs its jobs in order at its time in the configured timezone, daily unless it names a weekday.
  * A job is written with its arguments, and recorded in `job_runs` under that text.
  */
-export const schedule: readonly { at: string; weekday?: 'SUN'; once?: true; jobs: readonly string[] }[] = [
+export const schedule: readonly {
+  at: string;
+  weekday?: 'SUN';
+  once?: true;
+  /** A missed run is not made up at start-up. */
+  noCatchUp?: true;
+  jobs: readonly string[];
+}[] = [
   { at: '05:30', jobs: ['sync', 'enrich', 'expand tmdb_related', 'embed'] },
   // A chain of its own: a bad download from IMDb stops no other job
   { at: '05:45', jobs: ['ratings'] },
@@ -19,7 +27,14 @@ export const schedule: readonly { at: string; weekday?: 'SUN'; once?: true; jobs
   // and the first ever is never a catch-up
   { at: '06:30', weekday: 'SUN', once: true, jobs: ['curator'] },
   { at: '07:00', weekday: 'SUN', jobs: ['backup'] },
+  // Only with `dossierRefresh.enabled`. A chain of its own and early, so that neither a failure nor a slow reply
+  // reaches the curator's. Paid, so a start-up never runs it
+  { at: '05:00', weekday: 'SUN', noCatchUp: true, jobs: ['dossier-refresh'] },
 ];
+
+// How often the scheduler looks for a job a page asked for, and the job that runs one of them
+const REQUEST_POLL_MS = 15_000;
+const REQUEST_JOB = 'requested';
 
 type Chain = (typeof schedule)[number];
 type Curator = z.infer<typeof configSchema>['curator'];
@@ -28,7 +43,7 @@ type Jobs = Record<string, (args: string[]) => Promise<void>>;
 const headOf = (chain: Chain) => chain.jobs[0]!.split(' ')[0]!;
 
 /** The table with the configuration's times. A time is keyed by the name of the job that starts the chain. */
-export function scheduleWith(times: Record<string, string>, curator: Curator): Chain[] {
+export function scheduleWith(times: Record<string, string>, curator: Curator, refresh = false): Chain[] {
   const heads = schedule.map(headOf);
   const unknown = Object.keys(times).filter((name) => !heads.includes(name));
   if (unknown.length) {
@@ -37,6 +52,7 @@ export function scheduleWith(times: Record<string, string>, curator: Curator): C
   const scheduled = curator.enabled && curator.runtime === 'api';
   return schedule
     .filter((chain) => scheduled || headOf(chain) !== 'curator')
+    .filter((chain) => refresh || headOf(chain) !== 'dossier-refresh')
     .map((chain) => ({ ...chain, at: times[headOf(chain)] ?? chain.at }));
 }
 
@@ -74,30 +90,62 @@ export function chainQueue(jobs: Jobs): (chain: Chain) => Promise<void> {
   };
 }
 
+/** Runs the oldest job a page asked for. One at a time, so that a chain due meanwhile goes before the next. */
+async function runRequest(jobs: Jobs): Promise<void> {
+  const request = await claimRequest();
+  if (!request) return;
+  try {
+    const job = Object.hasOwn(jobs, request.jobName) ? jobs[request.jobName] : undefined;
+    if (!job) throw new Error(`Unknown job: ${request.jobName}`);
+    await job(request.argument ? [request.argument] : []);
+  } finally {
+    await finishRequest(request.id);
+  }
+}
+
 /**
  * Schedules every chain, and runs at once those whose last due time passed without a run. A `once` chain that has never
- * run waits for its time: turning it on must not pay for a run at once.
+ * run waits for its time: turning it on must not pay for a run at once. It also runs the jobs that pages ask for, in
+ * the same queue, so that none runs beside a chain.
  */
 export async function startScheduler(
-  { timezone, schedule: times, curator }: Pick<z.infer<typeof configSchema>, 'timezone' | 'schedule' | 'curator'>,
+  {
+    timezone,
+    schedule: times,
+    curator,
+    dossierRefresh,
+  }: Pick<z.infer<typeof configSchema>, 'timezone' | 'schedule' | 'curator'> &
+    Partial<Pick<z.infer<typeof configSchema>, 'dossierRefresh'>>,
   jobs: Jobs,
   now = new Date(),
+  pollMs = REQUEST_POLL_MS,
 ) {
-  const run = chainQueue(jobs);
-  const chains = scheduleWith(times, curator);
+  const run = chainQueue({ ...jobs, [REQUEST_JOB]: () => runRequest(jobs) });
+  const chains = scheduleWith(times, curator, dossierRefresh?.enabled);
   const crons = chains.map((chain) => cron(chain, timezone, () => void run(chain)));
   const caughtUp: Promise<void>[] = [];
   for (const [index, chain] of chains.entries()) {
     const label = chain.jobs.join(', ');
     const when = chain.weekday ? `${chain.weekday} ${chain.at}` : chain.at;
     console.log(`schedule: ${label} at ${when} ${timezone}, next run ${crons[index]!.nextRun()!.toISOString()}`);
+    if (chain.noCatchUp) continue;
     if (await chainRanSince(chain.jobs, lastDue(chain, timezone, now), chain.once)) continue;
     if (chain.once && !(await chainRanSince(chain.jobs, new Date(0), true))) continue;
     console.log(`schedule: ${label} missed its last run, running now`);
     caughtUp.push(run(chain));
   }
+  const requested: Chain = { at: '', jobs: [REQUEST_JOB] };
+  // Looks first, so that an idle poll adds nothing to the queue
+  const poll = setInterval(() => {
+    hasWaitingRequest()
+      .then((waiting) => (waiting ? run(requested) : undefined))
+      .catch((error: unknown) => console.error(`schedule: cannot read the requested jobs: ${errorMessage(error)}`));
+  }, pollMs);
   return {
     caughtUp: Promise.all(caughtUp).then(() => {}),
-    stop: () => crons.forEach((cron) => cron.stop()),
+    stop: () => {
+      clearInterval(poll);
+      crons.forEach((cron) => cron.stop());
+    },
   };
 }

@@ -25,7 +25,8 @@ export type BriefInput = {
   /** Every title any list below names. */
   titles: readonly Title[];
   /** The current dossier of each subject. The shared one has no viewer. */
-  dossiers: readonly Pick<typeof tasteDossiers.$inferSelect, 'viewerId' | 'body'>[];
+  dossiers: readonly (Pick<typeof tasteDossiers.$inferSelect, 'viewerId' | 'body'> &
+    Partial<Pick<typeof tasteDossiers.$inferSelect, 'householdNotes'>>)[];
   /** The items of the latest successful recommendation run. */
   run: readonly Pick<typeof recommendationItems.$inferSelect, 'rowId' | 'rank' | 'titleId'>[];
   picks: readonly Dated[];
@@ -85,9 +86,13 @@ export function composeBrief(input: BriefInput, today: Date) {
 
   // A viewer must have a dossier, the household need not
   const dossiers = dossierSubjects([...viewers]).flatMap(({ viewerId, slug }) => {
-    const body = input.dossiers.find((one) => one.viewerId === viewerId)?.body.trim();
+    const current = input.dossiers.find((one) => one.viewerId === viewerId);
+    const body = current?.body.trim();
     if (!body && viewerId !== null) throw new Error(`No taste dossier for ${slug}`);
-    return body ? [{ subject: viewerId === null ? 'us' : slug, body: withoutHeadings(body) }] : [];
+    // What only people write stands first (SPEC §7.4)
+    const notes = current?.householdNotes?.trim();
+    const text = notes ? `The household's own notes, which come before all else and stay out of a revised dossier:\n${notes}\n\n${body}` : body;
+    return body ? [{ subject: viewerId === null ? 'us' : slug, body: withoutHeadings(text!) }] : [];
   });
 
   const audienceOf = ({ audience }: ProfileInputs['titles'][number]) => {

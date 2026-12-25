@@ -71,6 +71,8 @@ export const configSchema = z
         runtime: z.enum(['api', 'host']).default('api'),
       })
       .prefault({}),
+    // The weekly rewrite of the dossiers is paid for, so it is off until asked for (SPEC §7.4)
+    dossierRefresh: z.strictObject({ enabled: z.boolean().default(false) }).prefault({}),
     schedule: z.record(name, time).default({}),
   })
   .transform((config) => ({ ...config, releaseRegions: config.releaseRegions ?? [config.region] }));

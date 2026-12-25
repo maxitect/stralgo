@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Accounts</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<script src="app.js"></script>
+</head>
+<body>
+<main class="page" data-empty="Only you so far." data-empty-why="Invite the others so that each can answer for themselves.">
+  <h1>Accounts</h1>
+  <div class="two">
+    <section class="panel" aria-labelledby="people"><h2 id="people">People</h2>
+      <ul class="list">
+        <li><span class="grow"><b>alex</b><br><span class="muted">Viewer Alex. Admin. You.</span></span></li>
+        <li><span class="grow"><b>sam</b><br><span class="muted">Viewer Sam</span></span><button class="quiet">New password<span class="sr"> for sam</span></button></li>
+        <li><span class="grow"><b>Kim</b><br><span class="muted">A viewer with no account</span></span><a class="quiet" href="rate.html?for=kim">Answer for Kim</a></li>
+      </ul>
+    </section>
+    <section class="panel" aria-labelledby="add"><h2 id="add">Add a person</h2>
+      <label class="field">Which viewer<select style="font:inherit;color:inherit;background:var(--card);border:1px solid var(--input);border-radius:.75rem;min-height:3rem;padding:0 .8rem"><option>Kim</option><option>No viewer</option></select></label>
+      <button class="btn primary" id="invite">Make an invite link</button>
+      <div id="link" role="status"></div>
+      <details><summary>Or create the account yourself</summary>
+        <form class="panel" onsubmit="return false"><label class="field">User name<input type="text" autocomplete="off"></label><label class="field">Password<input type="password" autocomplete="new-password"></label><button class="btn">Create account</button></form>
+      </details>
+    </section>
+  </div>
+</main>
+<script>
+/* global document, mock, app, location */
+app.shell({ tab: 'More' });
+document.getElementById('invite')?.addEventListener('click', () => {
+  document.getElementById('link').innerHTML = '<div class="alert"><span><b>Send this to Kim.</b> It works once, for 7 days.<br><code>https://your-address/invite/…</code></span><button class="quiet">Copy</button></div>';
+});
+</script>
+</body>
+</html>

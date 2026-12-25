@@ -30,9 +30,9 @@ td,th{vertical-align:top;padding-right:.75rem}
 <p><a href="tokens.css">tokens.css</a> holds them in shadcn/ui's CSS variable form, <code>:root</code> and <code>.dark</code>. The theme follows the device.</p>
 <div class="swatches" id="swatches"></div>
 <ul>
-<li><code>--primary</code> marks the one action of a form, the focus ring and the dashed edge of a guess.</li>
-<li><code>--viewer-1</code> to <code>--viewer-4</code> say whose page this is: avatar, active tab, progress dots. Viewers take them in configuration order. Set <code>--viewer</code> to the signed-in one. Colour never carries meaning alone: the name is always beside it.</li>
-<li><code>--border</code> only separates. <code>--input</code> edges anything you can type into or tick (at least 3:1 against its surface).</li>
+<li><code>--primary</code> marks the one action of a form, a ticked box, and the dashed edge and label of a guess. <code>--ring</code> is the focus ring.</li>
+<li><code>--viewer-1</code> to <code>--viewer-4</code> say whose page this is: avatar, active tab, progress dots. Viewers take them in configuration order. Set <code>--viewer</code> to the one whose page it is. Colour never carries meaning alone: the name is always beside it.</li>
+<li><code>--border</code> separates, and edges cards and buttons, whose label is what identifies them. <code>--input</code> edges anything you can type into or tick (at least 3:1 against its surface).</li>
 <li><code>--destructive</code> is for failures.</li>
 </ul>
 
@@ -42,19 +42,21 @@ td,th{vertical-align:top;padding-right:.75rem}
 <thead><tr><th scope="col">Use</th><th scope="col">Size, weight, line height</th></tr></thead>
 <tbody>
 <tr><td>Question or title (<code>h1</code>)</td><td>1.75rem, 700, 1.1. 2.5rem on the desktop Home</td></tr>
+<tr><td>Title on an answering card (Rate, Tastes, Would you watch these)</td><td>1.45rem, 700, 1.1</td></tr>
 <tr><td>Section (<code>h2</code>)</td><td>1.15rem, 650, 1.4</td></tr>
 <tr><td>Body and buttons</td><td>1rem, 400 and 650, 1.4</td></tr>
 <tr><td>Facts and help</td><td>0.9rem, 400, muted</td></tr>
-<tr><td>Smallest (tab names, badges)</td><td>0.75rem, 500 to 700</td></tr>
+<tr><td>Tab names</td><td>0.8rem on a phone, 0.95rem on a desktop, 400, and 700 for the current one</td></tr>
+<tr><td>Smallest (badges, help inside a button, reasons in Rows)</td><td>0.75rem, 400 to 700</td></tr>
 </tbody>
 </table>
 <p>Sentence case everywhere. No label in capitals.</p>
 
 <h2>Spacing and shape</h2>
 <ul>
-<li>Tailwind's 4px scale. 1rem page margin, 1.5rem between sections, 0.5 to 0.6rem between answers.</li>
+<li>Tailwind's 4px scale. 1rem page margin, 1.25 to 1.5rem between sections, 0.5 to 0.6rem between answers.</li>
 <li>Radius: <code>--radius: 1rem</code>; inner corners 0.75rem.</li>
-<li>Targets are at least 44px high; answers 52px. Answers are at the bottom of the screen on a phone.</li>
+<li>Targets are at least 44px high; answers 52px, and 44px in lists. Answers are at the bottom of the screen on a phone.</li>
 <li>Phone first at 390px in one column (30rem at most). From 900px, two columns, and the tab bar moves to the top.</li>
 <li>The tab bar is fixed. Every page reserves <code>4rem + env(safe-area-inset-bottom) + 1rem</code> below its content, and the viewport meta has <code>viewport-fit=cover</code>. Add <code>?safe=34</code> to a mock-up to see it.</li>
 </ul>
@@ -69,7 +71,7 @@ td,th{vertical-align:top;padding-right:.75rem}
 <tr><td>More: The household</td><td>Who watched what (Label), Rows, Stats, Shared dossier, Accounts</td><td>Admin only. Others do not see the group at all</td></tr>
 </tbody>
 </table>
-<p>There is no viewer switch. The avatar and name at the top say whose pages these are on every screen. The admin answers for a viewer with no account from Accounts; that page then shows the other viewer's name and colour at the top with a way back. Tabs are links, so Back works, and the address holds no token (SPEC §10.5).</p>
+<p>There is no viewer switch. The avatar and name at the top say whose pages these are on every screen. The admin answers for a viewer with no account from Accounts. Every page then shows that viewer's name and colour, and a line with "Back to yours", until the admin takes it; the tabs do not leave it. Guided setup shows the account and household steps to the admin only. Tabs are links, so Back works, and the address holds no token (SPEC §10.5).</p>
 
 <h2>Posters</h2>
 <ul>
@@ -82,7 +84,7 @@ td,th{vertical-align:top;padding-right:.75rem}
 <ul>
 <li>No answer looks chosen before a tap: every answer is the same outline button. The focus ring shows for the keyboard only (<code>:focus-visible</code>).</li>
 <li>A guess (Home) is first and full width, with a dashed edge, the words "Our guess" and why. It stores nothing.</li>
-<li>One tap saves, the next question takes its place, and a line says what was saved, with Undo. Focus moves to the new heading, and the region is announced.</li>
+<li>One tap saves, the next question takes its place, and the region is announced. Home says in a line what was saved, with Undo; Rate, Tastes and Would you watch these keep Undo under the answers. When the buttons are replaced too (Home, Rate), focus moves to the new heading.</li>
 <li>Rate: "I've seen it" (All-time favourite, Liked it, Didn't like it) and "I haven't seen it" (I'd watch it, Wouldn't watch it). "Wouldn't watch it" is the new wording for <code>not_interested</code>, which "Don't want to" let people read as "seen, not again".</li>
 <li>A played library title offers the seen answers, "I didn't watch this" and skip. If nobody is left in its audience, ask who did.</li>
 <li>Tastes: Love it, Fine, Less of this ("rarely, surprise me"), Never ("keep it out"), Don't know.</li>
@@ -118,7 +120,7 @@ td,th{vertical-align:top;padding-right:.75rem}
 </table>
 
 <h2>Empty, loading, error, offline</h2>
-<p><a href="states.html">All of them</a>. Loading keeps the shape of the page. Empty says why and what to do. Error says what happened, that saved answers are safe, and offers Try again. Offline keeps the page usable and counts the unsent answers.</p>
+<p><a href="states.html">All of them</a>. Loading keeps the shape of the page: the mock-ups draw one skeleton for all, the app draws each page's own. Home with nothing to ask still lists what is left to do. Empty says why and what to do. Error says what happened, that saved answers are safe, and offers Try again. Offline keeps the page usable and counts the unsent answers.</p>
 
 <h2>Pages not drawn</h2>
 <ul>

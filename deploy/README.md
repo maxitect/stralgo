@@ -293,7 +293,7 @@ Optional, billed and off by default. A Claude API call reads **every answer** of
 2. Add to `config.json`: `"dossierRefresh": { "enabled": true }`.
 3. Recreate the two containers: `docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler`.
 
-Then the _Dossier_ page can ask for a refresh, which the scheduler starts within a few minutes, and on Sunday at 05:00 each dossier whose answers changed by 20 or more is refreshed. Each dossier is one request, so a household of two makes at most three, and a dossier is paid for at most once a day. As a guide, with about a thousand answers a request is 30,000 to 65,000 characters and costs well under US$0.50; 16,000 output tokens bounds each. The log gives the tokens of each. While it is on, the curator no longer revises dossiers. To run it by hand, with a viewer's slug or `us` for the shared dossier:
+Then the _Dossier_ page can ask for a refresh, which the scheduler starts within a few minutes, and on Sunday at 05:00 each dossier whose answers changed by 20 or more is refreshed. Each dossier is one request, so a household of two makes at most three, and a dossier is paid for at most once a day. As a guide, with about a thousand answers a request is 30,000 to 70,000 characters and costs well under US$0.50; 16,000 output tokens bounds each. The log gives the tokens of each. While it is on, the curator no longer revises dossiers. To run it by hand, with a viewer's slug or `us` for the shared dossier:
 
 ```sh
 docker compose -f deploy/compose.yaml run --rm scheduler job dossier-refresh us

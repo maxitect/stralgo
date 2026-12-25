@@ -24,6 +24,15 @@ export type DossierData = {
 /** What the evidence says of a title: only the first two, and for a household only if they agree, support a point. */
 export type Side = 'liked' | 'against' | 'wanted' | 'differ' | 'unsure';
 
+/** The list of the reply where a title may stand as evidence. The job checks it, so the input says it. */
+const sideMarks: Record<Side, string> = {
+  liked: 'works',
+  against: 'fails',
+  differ: 'exceptions',
+  wanted: 'guesses',
+  unsure: 'guesses',
+};
+
 const ANSWERS: [Opinion, string][] = [
   ['favourite', 'all-time favourite'],
   ['liked', 'liked it'],
@@ -182,7 +191,7 @@ export function composeDossierInput(data: DossierData, viewerId: number | null, 
         listed.set(titleId, entry);
       }
       const genres = card.genres.length ? `; ${card.genres.join(', ')}` : '';
-      return `${entry.ref} | ${name} (${card.year ?? 'year unknown'}, ${card.type}${genres})`;
+      return `${entry.ref} ${sideMarks[entry.side]} | ${name} (${card.year ?? 'year unknown'}, ${card.type}${genres})`;
     };
     const capped = <Item,>(items: Item[], cap: number, render: (item: Item) => string) => [
       ...items.slice(0, cap).map(render),

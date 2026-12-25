@@ -67,7 +67,7 @@ const reply = (parts: object = {}) =>
   });
 
 /** References follow the order of the input, so the stand-in finds its titles by name. */
-const refOf = (input: string, n: number) => new RegExp(`^(t\\d+) \\| ${film(n)} \\(`, 'm').exec(input)![1]!;
+const refOf = (input: string, n: number) => new RegExp(`^(t\\d+) \\w+ \\| ${film(n)} \\(`, 'm').exec(input)![1]!;
 const good = () =>
   vi.fn<DossierAgent>(async (input, _signal, used) => {
     used.input += 100;
@@ -144,7 +144,7 @@ describe('the input', () => {
     expect(input).not.toContain(film(7));
     expect(input).toMatch(/### liked it\n[^#]*Invented Film 1/);
     expect(input).toMatch(/### didn't like it\n[^#]*Invented Film 3/);
-    expect(input).toMatch(/### want to watch\nt\d+ \| Invented Film 6/);
+    expect(input).toMatch(/### want to watch\nt\d+ \w+ \| Invented Film 6/);
     expect(input).toContain('who watched is not confirmed');
     expect(input).toContain('love, people: Ada Invented');
     expect(input).toContain('Alex note');
@@ -159,8 +159,21 @@ describe('the input', () => {
     const input = await inputOf('us');
     expect(input).toContain('Subject: the shared taste of alex and sam');
     expect(input).toMatch(/### alex: liked it; sam: liked it\n[^#]*Invented Film 1/);
-    expect(input).toMatch(/### alex: liked it; sam: didn't like it\nt\d+ \| Invented Film 5/);
-    expect(input).toMatch(/### sam: don't know it\nt\d+ \| Invented Film 7/);
+    expect(input).toMatch(/### alex: liked it; sam: didn't like it\nt\d+ \w+ \| Invented Film 5/);
+    expect(input).toMatch(/### sam: don't know it\nt\d+ \w+ \| Invented Film 7/);
+  });
+
+  it('says of each title where the check will let it stand', async () => {
+    const ids = await household();
+    // Liked by one viewer alone, which the shared dossier may not call evidence
+    await writeOpinion({ titleId: id(8), viewerId: ids.get('alex')!, opinion: 'liked', updatedAt: NOW });
+    const marks = (input: string) =>
+      Object.fromEntries([...input.matchAll(/^t\d+ (\w+) \| Invented Film (\d)/gm)].map(([, mark, n]) => [n, mark]));
+
+    expect(marks(await inputOf('us'))).toEqual({
+      1: 'works', 2: 'works', 3: 'fails', 4: 'fails', 5: 'exceptions', 6: 'guesses', 7: 'guesses', 8: 'guesses',
+    });
+    expect(marks(await inputOf('alex'))).toMatchObject({ 3: 'fails', 5: 'works', 6: 'guesses', 8: 'works' });
   });
 
   it('works with one viewer, who has no shared dossier', async () => {
@@ -275,6 +288,22 @@ describe('a bad answer', () => {
     const ids = await household([alex]);
     await dossierFor(ids.get('alex')!);
     await expect(dossierRefresh('alex', { agent: () => new Promise(() => {}), now: NOW, timeoutMs: 20 })).rejects.toThrow('more than');
+  });
+
+  it('counts what a call used before it was ended for taking too long', async () => {
+    const ids = await household([alex]);
+    await dossierFor(ids.get('alex')!);
+    const slow: DossierAgent = (_input, signal, used) =>
+      new Promise((_, reject) => {
+        signal.addEventListener('abort', () =>
+          setTimeout(() => {
+            used.input += 100;
+            reject(new Error('stopped'));
+          }, 5),
+        );
+      });
+    await expect(dossierRefresh('alex', { agent: slow, now: NOW, timeoutMs: 20 })).rejects.toThrow('more than');
+    expect(await db.select().from(dossierRefreshes)).toMatchObject([{ inputTokens: 100 }]);
   });
 
   it('for one subject does not stop the others', async () => {

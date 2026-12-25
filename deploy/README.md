@@ -205,14 +205,16 @@ Changing `AUTH_SECRET` in `deploy/.env` and running `up -d` signs everybody out.
 Four tabs: **Home** (who watched what you played, and what is left to do), **Rate**, **Tastes** and **More**, which links the rest. Under `https://<host>/`:
 
 - **Who watched this?** (on **Home**): a shared account does not say who watched, so anyone signed in is asked about each new title, with one tap. One answer is marked as a guess; nothing is labelled until somebody taps.
-- **Label** (two or more viewers): say who watched each title of the library, or correct an answer. A guess is filled in; correct it. The guess uses the title embeddings and your earlier labels: without either it is every viewer.
+- **Who watched what** (two or more viewers, admin): say who watched each title of the library, or correct an answer. A guess is set apart; correct it. The guess uses the title embeddings and your earlier labels: without either it is every viewer.
 - **Rate**: one page per viewer, `https://<host>/rate/<slug>`, asking what they thought of titles. It is optional. The next `rebuild` uses the answers.
-- **Rows**: today's rows, with the score and the reason of each title.
-- **People**: see who the engine has learned each viewer likes.
+- **Rows** (admin): today's rows as posters with their reasons. Tap a title for its score.
+- **People** (admin): see who the engine has learned each viewer likes.
 - **Tastes**: at `/tastes/<viewer>`, each viewer says which people, genres and concepts they love or never want. _Never_ removes titles from every row that serves them.
-- **Stats**: week by week, how many newly started titles a row had shown first.
+- **Stats** (admin): week by week, how many newly started titles a row had shown first.
 - **Dossier**: a short description of each viewer's taste, which you can correct, with notes that only people write and, when [switched on](#refreshing-the-dossiers), a button that rewrites it from the answers. `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft` writes the first versions from your labelled history.
-- **Dismiss**: mark a title as not for one viewer or for everyone together, or as seen elsewhere, and undo it.
+- **Not for me**: take a title out of your rows, and as the admin also out of everyone's or mark it seen elsewhere. Each action can be undone.
+
+A tab left open on one of these pages across an update must be reloaded.
 
 Your labels and answers are in the database, so the [weekly dumps](#backups) hold them. To copy them out as CSV files, into `exports/` in the repository:
 

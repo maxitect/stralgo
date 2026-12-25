@@ -16,7 +16,7 @@ stralgo is an open-source, self-hosted recommendation engine for a household's S
 
 - **Runtime:** Node.js LTS, TypeScript (strict), pnpm
 - **HTTP:** Hono
-- **Front end:** React 19, Vite, Tailwind 4 and shadcn/ui in `web/`, its own pnpm package. Pages not yet moved there are `hono/jsx` in `src/admin/`
+- **Front end:** React 19, Vite, Tailwind 4 and shadcn/ui in `web/`, its own pnpm package. Every page is one of its pages
 - **Database:** PostgreSQL 19 with pgvector. Docker locally and in production. Drizzle ORM with drizzle-kit
 - **Validation:** Zod 4
 - **Testing:** Vitest
@@ -47,7 +47,7 @@ Scripts are added by the tickets that need them. If one is missing, add it to `p
 
 ## Architecture rules
 
-- **The engine is pure.** `src/engine/` imports nothing from `src/db/`, `src/sources/`, `src/jobs/`, `src/addon/`, `src/admin/`, `src/api/`, `src/auth/` or Hono, except row types from `src/db/` through `import type`. Functions take rows and a date and return values. The current date is always a parameter, never `new Date()` inside the engine.
+- **The engine is pure.** `src/engine/` imports nothing from `src/db/`, `src/sources/`, `src/jobs/`, `src/addon/`, `src/api/`, `src/auth/` or Hono, except row types from `src/db/` through `import type`. Functions take rows and a date and return values. The current date is always a parameter, never `new Date()` inside the engine.
 - **Parameters are data.** Every tunable lives in `src/engine/params.ts` and is listed in `docs/SPEC.md`. Never inline a threshold or weight.
 - **Jobs write, the addon reads.** Request handlers read the latest recommendation run. They never call Stremio, TMDB, IMDb, an embedding API or the engine. The only writes on a request path are impressions from the catalog route (non-fatal) and admin actions.
 - **Parse at the boundary.** Each client in `src/sources/` exports Zod schemas and returns parsed values. Nothing outside `src/sources/` sees an unparsed upstream response.
@@ -70,7 +70,7 @@ The design is in `docs/design/` (guide, tokens, mock-ups). Where a new page goes
 | Types | `import type` from `@schema/<area>` and `z.infer`. Lint refuses a value import from `src/`, but for `src/auth/limits.ts` |
 | Tests | the route beside it in `src/api/*.test.ts`, with `signedInApp`; logic that needs no DOM beside it in `web/src/**/*.test.ts` |
 
-- A page that moves here from `src/admin/` takes its old address, and its route, page and form schema leave `src/admin/`. `web/src/pages/more.tsx` links every page that has no tab.
+- `web/src/pages/more.tsx` links every page that has no tab, and `web/src/components/shell.tsx` marks _More_ as current on them.
 - `src/api/index.ts`, `src/api/pages.ts`, `src/auth/access.ts` and `web/src/app.tsx` take a line or two per page. When two branches meet there, keep both.
 - The content security policy (`src/api/shell.ts`) allows no inline script or style and no other host but the posters'. A poster carries `referrerPolicy="no-referrer"`.
 - The shell writes the TMDB and IMDb notices under every page (SPEC §10.9).

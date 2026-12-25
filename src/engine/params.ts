@@ -11,7 +11,7 @@ export const params = {
   w_intent: 0.1,
   w_curator: 0.05,
   w_people: 0.2,
-  w_concept: 0.1,
+  w_concept: 0.05,
   // SPEC §6.3: how long a pick scores the curator component and is exempt from the floors
   curator_window_weeks: 4,
   // SPEC §6.5
@@ -174,6 +174,8 @@ export const params = {
   named_person_affinity: 1,
   // SPEC §5.3: the affinity for a person the viewer answered `less` for
   less_person_affinity: -1,
+  // SPEC §6.3: what a loved concept is worth, against 1 for a `less` one
+  loved_concept_value: 0.4,
   // SPEC §6.6, the surprise: the days of each period it may show, how close the title must be among the viewer's
   // pool, and how well rated
   surprise_period_days: 21,

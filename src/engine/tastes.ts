@@ -64,9 +64,9 @@ export function neverTitles(
 type ConceptAnswer = Pick<typeof conceptTastes.$inferSelect, 'concept' | 'answer'>;
 
 /**
- * The `concept` component of each title one viewer's `love` or `less` answers name (SPEC §6.3): 1 with any loved
- * concept, less 1 with any `less` one, so that further matches add nothing and one of each cancel. `loved` is the
- * first loved one in the order of the answers, and `less` lists those that count against the title.
+ * The `concept` component of each title one viewer's `love` or `less` answers name (SPEC §6.3):
+ * `loved_concept_value` with any loved concept, less 1 with any `less` one, so that further matches add nothing.
+ * `loved` is the first loved one in the order of the answers, and `less` lists those that count against the title.
  */
 export function viewerConcepts(answers: readonly ConceptAnswer[], byConcept: ReadonlyMap<Slug, ReadonlySet<string>>) {
   const found = new Map<string, { value: number; loved?: Slug; less: Slug[] }>();
@@ -77,7 +77,7 @@ export function viewerConcepts(answers: readonly ConceptAnswer[], byConcept: Rea
       if (!part) found.set(titleId, (part = { value: 0, less: [] }));
       if (answer === 'love') part.loved ??= concept;
       else part.less.push(concept);
-      part.value = (part.loved ? 1 : 0) - (part.less.length ? 1 : 0);
+      part.value = (part.loved ? params.loved_concept_value : 0) - (part.less.length ? 1 : 0);
     }
   }
   return found;

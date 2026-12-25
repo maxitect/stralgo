@@ -23,7 +23,8 @@ const film = (n: number, over: Partial<Candidate> = {}): Candidate => ({
   ...over,
 });
 
-// Sixty ordinary films for the line, and two of a `less` concept that fit better than any of them
+// Sixty ordinary films for the line, and two of a `less` concept that fit better than any of them, by less than
+// the answer takes
 const plain = Array.from({ length: 60 }, (_, index) => film(100 + index));
 const candidates = [film(HELD), film(SECOND), ...plain];
 const horror = new Map([['horror', new Set([id(HELD), id(SECOND), id(LIKED)])]]);
@@ -37,7 +38,7 @@ function viewer(n: number, slug: string, { taste = {}, answer }: Over = {}): Row
     taste: new Map(
       candidates.map(({ imdbId }, index) => {
         const given = taste[Number(imdbId.slice(2))];
-        const value = given ?? 0.9 - index / 1000;
+        const value = given ?? 0.97 - index / 1000;
         return [imdbId, { taste: value, exemplars: [{ titleId: id(LIKED), share: 0.5 }] }];
       }),
     ),
@@ -124,7 +125,13 @@ describe('a surprise', () => {
         candidates: [film(HELD, { rating: { averageRating: 6.8, voteCount: 50_000 } }), ...plain],
       }),
     ],
-    ['would not be in the row without the answer either', input({ viewers: [alex({ taste: { [HELD]: 0.8, [SECOND]: 0.8 } })] })],
+    [
+      'would not be in the row without the answer either',
+      // Every other film fits better still, so that closeness alone is not enough
+      input({
+        viewers: [alex({ taste: { ...Object.fromEntries(plain.map((_, n) => [100 + n, 0.999])), [HELD]: 0.96, [SECOND]: 0.96 } })],
+      }),
+    ],
   ])('passes over a title that %s', (_, given) => {
     expect(surprises(assembleRows(given, date))).toEqual([]);
   });
@@ -171,13 +178,14 @@ describe('a surprise', () => {
 describe('a loved concept in a row', () => {
   const date = days[0]!;
   const loved = (taste: number) => viewer(1, 'alex', { taste: { [HELD]: taste, [SECOND]: 0.1 }, answer: 'love' });
+  // Without the concept, 0.92 falls just short of the line
   const item = (taste: number) =>
     assembleRows(input({ viewers: [loved(taste)] }), date)
       .flatMap((row) => row.items)
       .find((found) => found.titleId === id(HELD))!;
 
   it('is named where it is what puts the title there', () => {
-    expect(reason('for-alex-movie', item(0.8), names)).toBe('Because you love Horror');
+    expect(reason('for-alex-movie', item(0.92), names)).toBe('Because you love Horror');
   });
 
   it('is not named where taste already explains the title', () => {

@@ -101,12 +101,13 @@ describe('viewerConcepts', () => {
     { concept: 'gore', answer: 'less' as const },
   ];
 
-  it('counts several matches once, and lets one of each cancel', () => {
+  it('counts several matches once on each side, and `less` outweighs love', () => {
     const found = viewerConcepts(answers, byConcept);
+    const love = params.loved_concept_value;
 
-    expect(found.get('loved')).toEqual({ value: 1, loved: 'heist', less: [] });
+    expect(found.get('loved')).toEqual({ value: love, loved: 'heist', less: [] });
     expect(found.get('held')).toEqual({ value: -1, less: ['horror', 'gore'] });
-    expect(found.get('both')).toEqual({ value: 0, loved: 'heist', less: ['horror'] });
+    expect(found.get('both')).toEqual({ value: love - 1, loved: 'heist', less: ['horror'] });
   });
 
   it('reads `love` and `less` alone', () => {

@@ -432,3 +432,16 @@ describe('buildBrief, what was said about people and concepts', () => {
     expect(section(buildBrief(input(), today))).toBe('None.');
   });
 });
+
+describe('household notes in the brief', () => {
+  it('stand first in the dossier, cannot pass for a section, and change nothing when empty', () => {
+    const plain = input();
+    const [first, ...rest] = plain.dossiers;
+    const withNotes = (householdNotes: string) => buildBrief(input({ dossiers: [{ ...first!, householdNotes }, ...rest] }), today);
+
+    expect(withNotes('  ')).toBe(buildBrief(plain, today));
+    expect(withNotes('## Only together')).toContain(
+      `The household's own notes, which come before all else:\n\\## Only together\n\n${first!.body.split('\n', 1)[0]}`,
+    );
+  });
+});

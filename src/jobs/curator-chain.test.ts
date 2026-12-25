@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -11,7 +11,9 @@ import {
   titleEmbeddings,
   titles as titleRows,
   titleSources,
+  viewers,
 } from '../db/schema/index.js';
+import { addDossierVersion, readDossiers } from '../db/dossiers.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import type { CuratorAgent } from '../sources/anthropic.js';
@@ -120,5 +122,29 @@ describe('the chain with the real ingest', () => {
 
     expect(await db.select().from(curatorRuns)).toMatchObject([{ status: 'failed' }]);
     expect(await rebuilds()).toBe(0);
+  });
+});
+
+describe('with the dossier refresh', () => {
+  it.each([
+    ['on, leaves the dossiers to that job', true, 'draft'],
+    ['off, revises them as before', false, 'curator'],
+  ])('%s', async (_, enabled, source) => {
+    const path = `${process.env.TMPDIR ?? '/tmp'}/curator-refresh-${process.pid}-${enabled}.json`;
+    const config = JSON.parse(read('../config.example.json')) as object;
+    writeFileSync(path, JSON.stringify({ ...config, dossierRefresh: { enabled } }));
+    vi.stubEnv('CONFIG_PATH', path);
+    vi.stubEnv('ANTHROPIC_API_KEY', 'synthetic-key');
+    const [viewer] = await db.select().from(viewers);
+    await addDossierVersion({ viewerId: viewer!.id, body: 'Draft', householdNotes: 'Only together', note: '', source: 'draft' });
+    const revised = {
+      ...(JSON.parse(output) as object),
+      dossier_updates: [{ subject: viewer!.slug, body: 'Revised', note: 'Revised.' }],
+    };
+
+    await chain(async () => JSON.stringify(revised));
+
+    expect(await pickCount()).toBeGreaterThan(0);
+    expect((await readDossiers())[0]).toMatchObject({ source, householdNotes: 'Only together' });
   });
 });

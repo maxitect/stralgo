@@ -27,6 +27,7 @@ describe('configSchema', () => {
         because: 'Because You Watched',
       },
       curator: { enabled: false, runtime: 'api' },
+      dossierRefresh: { enabled: false },
       schedule: {},
     });
   });

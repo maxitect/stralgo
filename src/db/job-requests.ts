@@ -11,7 +11,7 @@ export type RebuildHold = 'all' | 'answers' | 'none';
 
 /**
  * Asks the scheduler to run a job. One that already waits with the same argument stands for both. With `notBefore`
- * it waits until then, and asking again moves the time; one asked for without it is never put off.
+ * it waits until then, and asking again moves the time and its turn; one asked for without it is never put off.
  */
 export async function requestJob(
   jobName: Request['jobName'],
@@ -24,7 +24,10 @@ export async function requestJob(
     .onConflictDoUpdate({
       target: [jobRequests.jobName, jobRequests.argument],
       targetWhere: isNull(jobRequests.startedAt),
-      set: { notBefore: sql`case when ${jobRequests.notBefore} is null then null else excluded.not_before end` },
+      set: {
+        notBefore: sql`case when ${jobRequests.notBefore} is null then null else excluded.not_before end`,
+        requestedAt: sql`case when ${jobRequests.notBefore} is null then ${jobRequests.requestedAt} else excluded.requested_at end`,
+      },
     });
 }
 

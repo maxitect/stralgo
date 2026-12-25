@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
+import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
 import { countOpinions, deleteOpinion, isKnownTitle, writeOpinion } from '../db/opinions.js';
 import { removeViewer } from '../db/who.js';
@@ -34,6 +35,8 @@ export const rateApi = (save: Save, undos: UndoStore) =>
         opinion && ((updatedAt) => writeOpinion({ ...key, opinion, updatedAt })),
         (updatedAt) => deleteOpinion(key, updatedAt),
       );
+      // A skip changes no row
+      if (opinion !== 'skip') await rebuildAfterAnswers();
       return c.json({ answered: await countOpinions(viewer.id) });
     })
     .post('/:viewer/not-watched', async (c) => {
@@ -45,7 +48,10 @@ export const rateApi = (save: Save, undos: UndoStore) =>
       const active = await activeViewers();
       const instead = parsed.data.viewers && active.filter(({ slug }) => parsed.data.viewers!.includes(slug)).map(({ id }) => id);
       const result = await removeViewer(titleId, viewer.id, instead, new Date());
-      if (result.undo) undos.keep(`not:${viewer.id}:${titleId}`, result.undo);
+      if (result.undo) {
+        undos.keep(`not:${viewer.id}:${titleId}`, result.undo);
+        await rebuildAfterAnswers();
+      }
       return c.json({
         others: result.others && active.filter(({ id }) => result.others.includes(id)).map(({ slug, name }) => ({ slug, name })),
       } satisfies z.infer<typeof notWatchedReplySchema>);
@@ -54,5 +60,6 @@ export const rateApi = (save: Save, undos: UndoStore) =>
       const parsed = whoUndoSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
       const undone = await undos.take(`not:${c.var.viewer.id}:${parsed.data.title}`);
+      if (undone) await rebuildAfterAnswers();
       return undone ? c.body(null, 204) : c.json({ error: 'That can no longer be undone.' }, 409);
     });

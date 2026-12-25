@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
+import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { isKnownPerson } from '../db/people.js';
 import {
   countTastes,
@@ -58,5 +59,7 @@ export const tastesApi = (save: Save) =>
           (answeredAt) => deleteConceptTaste(key, answeredAt),
         );
       }
+      // A skip changes no row
+      if (answer !== 'skip') await rebuildAfterAnswers();
       return c.json({ answered: await countTastes(viewer.id) });
     });

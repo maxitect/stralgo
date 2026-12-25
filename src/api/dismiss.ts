@@ -10,6 +10,7 @@ import {
   undoForViewer,
   undoSeenElsewhere,
 } from '../db/dismissals.js';
+import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
 import { isKnownTitle } from '../db/opinions.js';
 import { dismissEntries } from './dismiss-entries.js';
@@ -53,6 +54,7 @@ export function dismissApi(config: z.infer<typeof configSchema>) {
         if (!viewerIds.length) return c.body(null, 400);
         await markSeenElsewhere(title, viewerIds, now);
       }
+      await rebuildAfterAnswers();
       return c.body(null, 204);
     });
 }

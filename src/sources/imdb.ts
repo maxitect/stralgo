@@ -11,6 +11,11 @@ import { z } from 'zod';
 const RATINGS_URL = 'https://datasets.imdbws.com/title.ratings.tsv.gz';
 const HEADER = 'tconst\taverageRating\tnumVotes';
 const TIMEOUT_MS = 300_000;
+const BASICS_URL = 'https://datasets.imdbws.com/title.basics.tsv.gz';
+const BASICS_HEADER =
+  'tconst\ttitleType\tprimaryTitle\toriginalTitle\tisAdult\tstartYear\tendYear\truntimeMinutes\tgenres';
+// Some thirty times the size of the ratings
+const BASICS_TIMEOUT_MS = 1_800_000;
 
 export const ratingSchema = z.object({
   tconst: z.string().regex(/^tt\d+$/),
@@ -18,18 +23,26 @@ export const ratingSchema = z.object({
   numVotes: z.coerce.number().int().positive(),
 });
 
+const genresSchema = z.object({
+  tconst: ratingSchema.shape.tconst,
+  genres: z
+    .string()
+    .regex(/^(\\N|[A-Za-z-]+(,[A-Za-z-]+)*)$/)
+    .transform((list) => (list === '\\N' ? [] : list.split(','))),
+});
+
 /**
- * The gzipped ratings dataset, as a stream of a temporary file. The download is finished first, so that its timeout
+ * A gzipped IMDb dataset, as a stream of a temporary file. The download is finished first, so that its timeout
  * does not count the time a slow reader takes.
  */
-export async function fetchRatings(): Promise<Readable> {
-  const response = await fetch(RATINGS_URL, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+async function fetchDataset(url: string, label: string, timeout: number): Promise<Readable> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(timeout) });
   if (!response.ok || !response.body) {
-    throw new Error(`IMDb ratings dataset returned HTTP ${response.status}`);
+    throw new Error(`IMDb ${label} dataset returned HTTP ${response.status}`);
   }
   const directory = await mkdtemp(join(tmpdir(), 'stralgo-imdb-'));
   try {
-    const path = join(directory, 'title.ratings.tsv.gz');
+    const path = join(directory, 'dataset.tsv.gz');
     await pipeline(Readable.fromWeb(response.body as ReadableStream), createWriteStream(path));
     // The open handle outlives the directory, so nothing is left behind however the read ends
     return (await open(path)).createReadStream();
@@ -38,16 +51,19 @@ export async function fetchRatings(): Promise<Readable> {
   }
 }
 
-function parseRow(line: string, number: number): z.infer<typeof ratingSchema> {
-  const [tconst, averageRating, numVotes] = line.split('\t');
-  const row = ratingSchema.safeParse({ tconst, averageRating, numVotes });
-  if (row.success) return row.data;
-  const issues = row.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
-  throw new Error(`IMDb ratings line ${number}: ${issues.join('; ')}`);
+export const fetchRatings = () => fetchDataset(RATINGS_URL, 'ratings', TIMEOUT_MS);
+
+export const fetchBasics = () => fetchDataset(BASICS_URL, 'basics', BASICS_TIMEOUT_MS);
+
+function parseRow<T>(schema: z.ZodType<T>, row: unknown, label: string, number: number): T {
+  const parsed = schema.safeParse(row);
+  if (parsed.success) return parsed.data;
+  const issues = parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
+  throw new Error(`IMDb ${label} line ${number}: ${issues.join('; ')}`);
 }
 
-/** Reads the gzipped dataset row by row, holding one chunk at a time. */
-export async function* readRatings(gzipped: Readable): AsyncGenerator<z.infer<typeof ratingSchema>> {
+/** Reads a gzipped dataset line by line after its header, holding one chunk at a time. */
+async function* readLines(gzipped: Readable, expected: string, label: string) {
   const tsv = createGunzip();
   // A failure upstream destroys `tsv`, so the loop below throws it
   const done = pipeline(gzipped, tsv);
@@ -62,13 +78,29 @@ export async function* readRatings(gzipped: Readable): AsyncGenerator<z.infer<ty
     for (const line of lines) {
       if (header === undefined) {
         header = line;
-        if (header !== HEADER) throw new Error('Unrecognised IMDb ratings header');
+        if (header !== expected) throw new Error(`Unrecognised IMDb ${label} header`);
       } else {
-        yield parseRow(line, ++number);
+        yield { line, number: ++number };
       }
     }
   }
-  if (header === undefined) throw new Error('Unrecognised IMDb ratings header');
-  if (rest) yield parseRow(rest, number + 1);
+  if (header === undefined) throw new Error(`Unrecognised IMDb ${label} header`);
+  if (rest) yield { line: rest, number: number + 1 };
   await done;
+}
+
+export async function* readRatings(gzipped: Readable): AsyncGenerator<z.infer<typeof ratingSchema>> {
+  for await (const { line, number } of readLines(gzipped, HEADER, 'ratings')) {
+    const [tconst, averageRating, numVotes] = line.split('\t');
+    yield parseRow(ratingSchema, { tconst, averageRating, numVotes }, 'ratings', number);
+  }
+}
+
+/** The genres of the titles in `wanted`. The dataset holds millions of others, which are passed over unparsed. */
+export async function* readGenres(gzipped: Readable, wanted: ReadonlySet<string>) {
+  for await (const { line, number } of readLines(gzipped, BASICS_HEADER, 'basics')) {
+    const tconst = line.slice(0, line.indexOf('\t'));
+    if (!wanted.has(tconst)) continue;
+    yield parseRow(genresSchema, { tconst, genres: line.slice(line.lastIndexOf('\t') + 1) }, 'basics', number);
+  }
 }

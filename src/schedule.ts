@@ -23,6 +23,8 @@ export const schedule: readonly {
   { at: '05:30', jobs: ['sync', 'enrich', 'expand tmdb_related', 'embed'] },
   // A chain of its own: a bad download from IMDb stops no other job
   { at: '05:45', jobs: ['ratings'] },
+  // As above, and a much larger file
+  { at: '05:50', jobs: ['imdb-genres'] },
   { at: '06:15', jobs: ['rebuild'] },
   // After the first rows, so that its long first run does not hold them up
   { at: '06:00', weekday: 'SUN', jobs: ['expand tmdb_discover tmdb_trending people', 'embed'] },

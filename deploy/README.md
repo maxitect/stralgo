@@ -225,6 +225,7 @@ Times are in the `timezone` of `config.json`.
 |---|---|
 | Daily 05:30 | `sync`, then `enrich`, then `expand tmdb_related`, then `embed` |
 | Daily 05:45 | `ratings` |
+| Daily 05:50 | `imdb-genres`: a download of about 230 MB, to a temporary file |
 | Daily 06:15 | `rebuild` |
 | Daily 09:00 | `backfill`. A missed one is not made up |
 | Sunday 05:00 | `dossier-refresh`, only when it is [switched on](#refreshing-the-dossiers). A missed one is not made up |

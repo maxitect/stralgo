@@ -32,7 +32,7 @@ const fakeJobs = (failing?: string) =>
 const DAILY = ['sync', 'enrich', 'expand tmdb_related', 'embed'];
 const WEEKLY = 'expand tmdb_discover tmdb_trending people';
 const SUNDAY = [WEEKLY, 'embed'];
-const [DAILY_CHAIN, RATINGS_CHAIN, REBUILD_CHAIN, WEEKLY_CHAIN, CURATOR_CHAIN, BACKUP_CHAIN] = schedule;
+const [DAILY_CHAIN, RATINGS_CHAIN, , REBUILD_CHAIN, WEEKLY_CHAIN, CURATOR_CHAIN, BACKUP_CHAIN] = schedule;
 const at = (time: string) => ({ at: time });
 
 const record = (jobName: string, startedAt: string, outcome: 'running' | 'succeeded' | 'failed' = 'succeeded') =>
@@ -57,10 +57,11 @@ beforeEach(() => {
 });
 
 describe('the table', () => {
-  it('holds the 05:30 chain, ratings at 05:45, rebuild at 06:15, and on Sundays expand at 06:00 curator at 06:30 and backup at 07:00', () => {
+  it('holds the 05:30 chain, ratings at 05:45, IMDb genres at 05:50, rebuild at 06:15, and on Sundays expand at 06:00 curator at 06:30 and backup at 07:00', () => {
     expect(schedule).toEqual([
       { at: '05:30', jobs: DAILY },
       { at: '05:45', jobs: ['ratings'] },
+      { at: '05:50', jobs: ['imdb-genres'] },
       { at: '06:15', jobs: ['rebuild'] },
       { at: '06:00', weekday: 'SUN', jobs: SUNDAY },
       { at: '06:30', weekday: 'SUN', once: true, jobs: ['curator'] },
@@ -72,9 +73,9 @@ describe('the table', () => {
   });
 
   it('takes a chain time from the configuration', () => {
-    expect(scheduleWith({ rebuild: '07:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '07:00', '06:00', '07:00', '09:00']);
-    expect(scheduleWith({ expand: '03:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '06:15', '03:00', '07:00', '09:00']);
-    expect(scheduleWith({ backup: '08:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '06:15', '06:00', '08:00', '09:00']);
+    expect(scheduleWith({ rebuild: '07:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '07:00', '06:00', '07:00', '09:00']);
+    expect(scheduleWith({ expand: '03:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '06:15', '03:00', '07:00', '09:00']);
+    expect(scheduleWith({ backup: '08:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '06:15', '06:00', '08:00', '09:00']);
   });
 
   it('rejects a time for a job that starts no chain', () => {
@@ -214,6 +215,7 @@ describe('start-up', () => {
   const succeeded = async (day: string) => {
     for (const name of DAILY) await record(name, `${day}T05:30:01Z`);
     await record('ratings', `${day}T05:45:01Z`);
+    await record('imdb-genres', `${day}T05:50:01Z`);
     await record('rebuild', `${day}T06:15:01Z`);
     // The Sunday before both days
     for (const name of SUNDAY) await record(name, '2026-12-20T06:00:01Z');
@@ -223,12 +225,12 @@ describe('start-up', () => {
   it('runs a chain missed while stopped once', async () => {
     await succeeded('2026-12-22');
     await start();
-    expect(ran).toEqual([...DAILY, 'ratings', 'rebuild']);
+    expect(ran).toEqual([...DAILY, 'ratings', 'imdb-genres', 'rebuild']);
   });
 
   it('runs every chain of a new instance', async () => {
     await start();
-    expect(ran).toEqual([...DAILY, 'ratings', 'rebuild', ...SUNDAY, 'backup']);
+    expect(ran).toEqual([...DAILY, 'ratings', 'imdb-genres', 'rebuild', ...SUNDAY, 'backup']);
   });
 
   it('runs nothing when the last due runs are recorded', async () => {
@@ -245,9 +247,9 @@ describe('start-up', () => {
   });
 
   it.each([
-    ['the daily expand', 'expand tmdb_related', '2026-12-20T06:00:01Z', [...DAILY, 'ratings', 'rebuild', ...SUNDAY, 'backup']],
-    ['the Sunday expand', SUNDAY, '2026-12-23T05:30:01Z', [...DAILY, 'ratings', 'rebuild', 'backup']],
-    ['an expand from before it took sources', 'expand', '2026-12-23T05:30:01Z', [...DAILY, 'ratings', 'rebuild', ...SUNDAY, 'backup']],
+    ['the daily expand', 'expand tmdb_related', '2026-12-20T06:00:01Z', [...DAILY, 'ratings', 'imdb-genres', 'rebuild', ...SUNDAY, 'backup']],
+    ['the Sunday expand', SUNDAY, '2026-12-23T05:30:01Z', [...DAILY, 'ratings', 'imdb-genres', 'rebuild', 'backup']],
+    ['an expand from before it took sources', 'expand', '2026-12-23T05:30:01Z', [...DAILY, 'ratings', 'imdb-genres', 'rebuild', ...SUNDAY, 'backup']],
   ])('does not count %s as the other one', async (_case, job, startedAt, expected) => {
     for (const name of [job].flat()) await record(name, startedAt);
     await start();
@@ -261,6 +263,7 @@ describe('start-up', () => {
     await record('sync', '2026-12-23T05:30:01Z');
     if (outcome) await record('enrich', '2026-12-23T05:31:00Z', outcome);
     await record('ratings', '2026-12-23T05:45:01Z');
+    await record('imdb-genres', '2026-12-23T05:50:01Z');
     await record('rebuild', '2026-12-23T06:15:01Z');
     for (const name of SUNDAY) await record(name, '2026-12-20T06:00:01Z');
     await record('backup', '2026-12-20T07:00:01Z');
@@ -286,6 +289,7 @@ describe('start-up', () => {
   it('leaves a failed chain until its next time', async () => {
     await record('sync', '2026-12-23T05:30:01Z', 'failed');
     await record('ratings', '2026-12-23T05:45:01Z');
+    await record('imdb-genres', '2026-12-23T05:50:01Z');
     await record('rebuild', '2026-12-23T06:15:01Z');
     for (const name of SUNDAY) await record(name, '2026-12-20T06:00:01Z');
     await record('backup', '2026-12-20T07:00:01Z');

@@ -13,6 +13,7 @@ import { refreshState } from './dossier-state.js';
 import { embed } from './embed.js';
 import { enrich, parseEnrichArgs } from './enrich.js';
 import { expand, parseSources } from './expand.js';
+import { imdbGenres } from './imdb-genres.js';
 import { exportLabels, importLabels } from './labels.js';
 import { exportOpinions, importOpinions } from './opinions.js';
 import { ratings } from './ratings.js';
@@ -24,6 +25,7 @@ const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
   'curator-ingest': curatorIngestFromStdin,
   embed: () => embed(),
+  'imdb-genres': () => imdbGenres(),
   ratings: () => ratings(),
   rebuild,
   sync,

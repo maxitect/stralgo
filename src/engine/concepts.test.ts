@@ -1,0 +1,74 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { concepts } from './concepts.js';
+import { conceptTitles, type ConceptTags } from './tastes.js';
+
+// Public titles and what is publicly said of them, as TMDB and IMDb tag them
+const fixture = (name: string): unknown => JSON.parse(readFileSync(`fixtures/concepts/${name}.json`, 'utf8'));
+const titles = z.array(z.tuple([z.string(), z.enum(['movie', 'series']), z.string()]));
+const testSet = z.record(z.string(), z.object({ belongs: titles, not: titles })).parse(fixture('test-set'));
+const facts = z
+  .array(
+    z.object({
+      titleId: z.string(),
+      name: z.string(),
+      collectionId: z.number().nullable(),
+      overview: z.string().nullable(),
+      genres: z.array(z.number()),
+      imdbGenres: z.array(z.string()),
+      keywords: z.array(z.tuple([z.number(), z.string()])),
+    }),
+  )
+  .parse(fixture('facts'));
+
+const tags: ConceptTags = {
+  genres: facts.flatMap(({ titleId, genres }) => genres.map((genreId) => ({ titleId, genreId }))),
+  imdbGenres: facts.flatMap(({ titleId, imdbGenres }) => imdbGenres.map((genre) => ({ titleId, genre }))),
+  keywords: facts.flatMap(({ titleId, keywords }) => keywords.map(([keywordId, name]) => ({ titleId, keywordId, name }))),
+  collections: facts,
+  texts: facts,
+};
+const members = conceptTitles(concepts, tags);
+
+const results = Object.entries(testSet).map(([slug, { belongs, not }]) => {
+  const found = members.get(slug as (typeof concepts)[number]['slug'])!;
+  const missed = belongs.filter(([id]) => !found.has(id));
+  const wrong = not.filter(([id]) => found.has(id));
+  return { slug, belongs, missed, wrong, right: belongs.length - missed.length };
+});
+const names = (list: z.infer<typeof titles>) => list.map(([, , name]) => name);
+const total = (pick: (one: (typeof results)[number]) => number) => results.reduce((sum, one) => sum + pick(one), 0);
+const taken = (one: (typeof results)[number]) => one.right + one.wrong.length;
+
+describe('the test set of concepts', () => {
+  it('covers every concept, with recorded facts of every title', () => {
+    expect(Object.keys(testSet).sort()).toEqual(concepts.map(({ slug }) => slug).sort());
+    const recorded = new Set(facts.map(({ titleId }) => titleId));
+    const listed = Object.values(testSet).flatMap(({ belongs, not }) => [...belongs, ...not]);
+    expect(listed.filter(([id]) => !recorded.has(id))).toEqual([]);
+  });
+
+  it('is taken in rightly: nine of ten for the list, and eight of ten for each concept', () => {
+    expect(total((one) => one.right) / total(taken)).toBeGreaterThanOrEqual(0.9);
+    const under = results.filter((one) => one.right / taken(one) < 0.8);
+    expect(under.map(({ slug, wrong }) => [slug, names(wrong)])).toEqual([]);
+  });
+
+  it('is found: eight of ten of what clearly belongs, concept by concept', () => {
+    expect(total((one) => one.right) / total((one) => one.belongs.length)).toBeGreaterThanOrEqual(0.8);
+    const under = results.filter((one) => one.right / one.belongs.length < 0.8);
+    expect(under.map(({ slug, missed }) => [slug, names(missed)])).toEqual([]);
+  });
+
+  it.each(['movie', 'series'])('finds nine of ten horror titles of type %s', (type) => {
+    const { belongs, missed } = results.find(({ slug }) => slug === 'horror')!;
+    const ofType = (list: z.infer<typeof titles>) => list.filter((one) => one[1] === type);
+    expect(1 - ofType(missed).length / ofType(belongs).length, names(ofType(missed)).join()).toBeGreaterThanOrEqual(0.9);
+  });
+
+  it('does not put Sherlock under doctors and hospitals', () => {
+    expect(testSet.medical!.not.map(([, , name]) => name)).toContain('Sherlock (2010)');
+    expect(results.find(({ slug }) => slug === 'medical')!.wrong.map(([, , name]) => name)).not.toContain('Sherlock (2010)');
+  });
+});

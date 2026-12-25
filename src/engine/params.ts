@@ -184,6 +184,11 @@ export const params = {
   named_person_affinity: 1,
   // SPEC §5.3: the affinity for a person the viewer answered `less` for
   less_person_affinity: -1,
+  // SPEC §8.3: how many loose marks, a name or overview that bears them out among them, make a title about a concept
+  concept_min_evidence: 2,
+  concept_min_evidence_strict: 3,
+  // SPEC §8.3: how many of a set's most voted titles its examples are picked from
+  taste_example_pool: 40,
   // SPEC §6.3: what a loved concept is worth, against 1 for a `less` one
   loved_concept_value: 1,
   // SPEC §6.6, the surprise: the days of each period it may show, how close the title must be among the viewer's

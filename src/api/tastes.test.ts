@@ -8,6 +8,10 @@ import {
   companies,
   companyTastes,
   conceptTastes,
+  currentModel,
+  embeddingModels,
+  imdbRatings,
+  titleEmbeddings,
   genres,
   keywords,
   networks,
@@ -85,7 +89,7 @@ beforeEach(async () => {
     { id: 27, name: 'Horror' },
     { id: 35, name: 'Comedy' },
   ]);
-  await db.insert(keywords).values({ id: 1, name: 'slasher' });
+  await db.insert(keywords).values({ id: 1, name: 'supernatural horror' });
   await db.insert(titleGenres).values([
     { titleId: first, genreId: 27 },
     { titleId: third, genreId: 35 },
@@ -143,7 +147,6 @@ describe('tastes page', () => {
     expect(concepts.questions.map(({ id, meta }) => `${id}: ${meta}`)).toEqual([
       'c:horror: 1 film · 1 series',
       'c:comedy: 1 film · 0 series',
-      'c:gore: 0 films · 1 series',
     ]);
     const held = await questions(await get(`alex/questions?list=people&held=${person},x,p99999999999`));
     expect(held.questions.map(({ id }) => id)).not.toContain(person);
@@ -218,6 +221,48 @@ describe('tastes page', () => {
     ]);
     expect(await cards(await get('alex/search?q=%20'))).toEqual([]);
     for (const query of ['%00', 'a'.repeat(101)]) expect((await get(`alex/search?q=${query}`)).status).toBe(400);
+  });
+});
+
+describe('the examples on a card', () => {
+  const films = ['tt9900101', 'tt9900102', 'tt9900103', 'tt9900104', 'tt9900105'];
+  const vector = (x: number, y: number) => Array.from({ length: currentModel.dimension }, (_, i) => [x, y][i] ?? 0);
+  const shown = (card: Card | undefined) => card!.posters.map((url) => films.find((id) => url.includes(id)) ?? url);
+
+  beforeEach(async () => {
+    const names = ['Odd One', 'Typical', 'Also Typical', 'Typical', 'Nearly Typical'];
+    await db.insert(titles).values(films.map((imdbId, i) => ({ imdbId, name: names[i]!, type: 'movie' as const })));
+    // Most voted first
+    await db.insert(imdbRatings).values(films.map((imdbId, i) => ({ imdbId, averageRating: 7, voteCount: 9000 - i })));
+    await db.insert(genres).values({ id: 53, name: 'Thriller' });
+    await db.insert(titleGenres).values(films.map((titleId) => ({ titleId, genreId: 53 })));
+    await db.insert(embeddingModels).values(currentModel);
+    const vectors = [vector(0, 1), vector(1, 0), vector(1, 0.1), vector(1, 0.05), vector(1, 0.5)];
+    await db.insert(titleEmbeddings).values(
+      films.map((titleId, i) => ({ titleId, modelId: currentModel.id, embedding: vectors[i]!, documentHash: 'hash' })),
+    );
+  });
+
+  it('are the most typical for a concept, one of each name', async () => {
+    const { get } = await app();
+    const { questions: cards } = await questions(await get('alex/questions?list=concepts'));
+    expect(shown(cards.find(({ id }) => id === 'c:thriller'))).toEqual(['tt9900105', 'tt9900103', 'tt9900104']);
+  });
+
+  it('are the best known for a studio, those of its own before co-productions', async () => {
+    const [studio, partner] = [8101, 8102];
+    await db.insert(companies).values([
+      { id: studio, name: 'Invented Studio' },
+      { id: partner, name: 'Partner' },
+    ]);
+    await db.insert(titleCompanies).values([
+      ...films.map((titleId) => ({ titleId, companyId: studio })),
+      { titleId: films[0]!, companyId: partner },
+    ]);
+    const { get, post } = await app();
+    await post('alex', answer(`c:studio-${studio}`, 'love'));
+    const [card] = await cards(await get('alex/answers'));
+    expect(shown(card)).toEqual(['tt9900102', 'tt9900103', 'tt9900105']);
   });
 });
 

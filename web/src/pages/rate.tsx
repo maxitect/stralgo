@@ -4,7 +4,7 @@ import { Notice } from '@/components/notice';
 import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
 import { Answers } from '../deck/answers-sheet';
-import { Card, DeckMain, Dock, Lists } from '../deck/layout';
+import { Card, DeckMain, Dock, Lists, ONE_POSTER } from '../deck/layout';
 import { preload } from '../deck/preload';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
@@ -70,7 +70,7 @@ export default function RatePage({ slug }: { slug: string }) {
         heading={heading}
         title={title}
         about={`${about}${card && count !== undefined ? ` · ${count} answered` : ''}`}
-        posters={card && <Poster key={card.id} src={card.poster} name={card.name} className="absolute inset-0 size-full" />}
+        posters={card && <Poster key={card.id} src={card.poster} name={card.name} className={ONE_POSTER} />}
       />
       <Dock>
         {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}

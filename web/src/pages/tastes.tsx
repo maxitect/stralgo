@@ -110,7 +110,11 @@ export default function TastesPage({ slug }: { slug: string }) {
           <>
             {about}
             {card && count !== undefined ? ` · ${count} answered` : ''}
-            {card && card.titles.length > 0 && <span className="block truncate min-[900px]:line-clamp-3 min-[900px]:whitespace-normal">{card.titles.join(', ')}</span>}
+            {card && card.titles.length > 0 && (
+              <span className="block truncate min-[900px]:line-clamp-2 min-[900px]:whitespace-normal">
+                {card.titles.join(', ')}
+              </span>
+            )}
           </>
         }
         posters={
@@ -120,7 +124,7 @@ export default function TastesPage({ slug }: { slug: string }) {
                 key={source}
                 src={source}
                 name={card.titles[index] ?? ''}
-                className="aspect-2/3 max-h-full w-[28%] object-cover min-[900px]:w-[min(20rem,(100%-1.25rem)/3)]"
+                className="aspect-2/3 max-h-full w-[28%] object-cover min-[900px]:w-[calc((100%-1.25rem)/3)]"
               />
             ))}
           </div>

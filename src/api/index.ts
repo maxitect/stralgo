@@ -11,6 +11,7 @@ import { peopleApi } from './people.js';
 import { rateApi } from './rate.js';
 import { rowsApi } from './rows.js';
 import { sessionApi } from './session.js';
+import { startApi } from './start.js';
 import { statsApi } from './stats.js';
 import { tastesApi } from './tastes.js';
 import { answerSaver } from './undo.js';
@@ -28,6 +29,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/rate', rateApi(save, undos))
     .route('/who', whoApi(config, undos))
     .route('/tastes', tastesApi(save))
+    .route('/start', startApi(config))
     .route('/dismiss', dismissApi(config))
     .route('/dossier', dossierApi(config))
     .route('/people', peopleApi())

@@ -38,6 +38,7 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
             title="Would you watch these?"
             about="Judge today’s rows, one title at a time"
           />
+          <RowLink href="/start" title="Setup" about="What is left to do, and the state of the first jobs" />
           <RowLink href="/dossier" title="Your dossier" about="What the curator is told about you" />
           <RowLink href="/dismiss" title="Not for me" about="Take a title out of your rows" />
         </ul>

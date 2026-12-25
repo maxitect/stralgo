@@ -20,6 +20,7 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/assets/*', builtAssets)
     .get('/', page)
     .get('/more', page)
+    .get('/start', page)
     .get('/accounts', page)
     .get('/dismiss', page)
     .get('/dossier', page)

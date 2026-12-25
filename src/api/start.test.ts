@@ -1,0 +1,168 @@
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../addon/app.js';
+import { authSecret, createAccount, sessionCookie, signedInApp } from '../auth/test-session.js';
+import { configSchema } from '../config.js';
+import { addDossierVersion } from '../db/dossiers.js';
+import {
+  currentModel,
+  embeddingModels,
+  jobRequests,
+  jobRuns,
+  recommendationItems,
+  recommendationRuns,
+  titleEmbeddings,
+  titleOpinions,
+  titles,
+  users,
+  viewers,
+} from '../db/schema/index.js';
+import { useTestDb } from '../db/test-db.js';
+import { ensureViewers } from '../db/viewers.js';
+import { params } from '../engine/params.js';
+import { startSchema } from './schema/start.js';
+
+const db = useTestDb();
+
+const token = 'a'.repeat(64);
+const alex = { slug: 'alex', name: 'Alex' };
+const sam = { slug: 'sam', name: 'Sam' };
+
+beforeEach(async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+});
+
+async function app(configured = [alex, sam]) {
+  const config = configSchema.parse({ viewers: configured, region: 'GB' });
+  await ensureViewers(config);
+  const hono = signedInApp({ token, config });
+  const send = (path: string, body?: unknown) =>
+    hono.request(`/api/start${path}`, {
+      ...(body !== undefined && {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    });
+  const read = async () => startSchema.parse(await (await send('')).json());
+  return { config, send, read };
+}
+
+const states = (steps: { id: string; state: string }[]) => steps.map(({ id, state }) => `${id} ${state}`);
+const requested = async () =>
+  (await db.select().from(jobRequests).orderBy(jobRequests.id)).map(({ jobName, argument }) => `${jobName} ${argument}`.trim());
+
+const run = (jobName: string, outcome: 'succeeded' | 'failed', error: string | null = null) =>
+  db.insert(jobRuns).values({ jobName, outcome, error, finishedAt: new Date() });
+
+describe('on a new instance', () => {
+  it('lists every step, none done, and each job as waiting', async () => {
+    const { read } = await app();
+    const data = await read();
+
+    expect(states(data.household)).toEqual(['account done', 'people todo', 'household done', 'labels later']);
+    expect(data.viewers.map(({ slug, mine, steps }) => [slug, mine, states(steps)])).toEqual([
+      ['alex', true, ['rate:alex later', 'tastes:alex todo', 'dossier:alex todo']],
+      ['sam', true, ['rate:sam later', 'tastes:sam todo', 'dossier:sam todo']],
+    ]);
+    expect(data.jobs.map(({ state }) => state)).toEqual(Array(5).fill('waiting'));
+    expect(data).toMatchObject({ titles: 0, retry: false, putAway: false, apply: { waiting: false, running: false } });
+  });
+
+  it('has no step about other people or labels with one viewer', async () => {
+    const { read } = await app([alex]);
+    const data = await read();
+
+    expect(states(data.household)).toEqual(['account done', 'household done']);
+    expect(data.viewers).toHaveLength(1);
+  });
+
+  it('says what failed without the error, to the admin and to a viewer', async () => {
+    const { config, send, read } = await app();
+    await run('sync', 'failed', 'connect ECONNREFUSED 10.9.8.7:443 key=abc');
+    const data = await read();
+    expect(data.jobs[0]).toMatchObject({ state: 'failed', help: expect.stringContaining('Stremio key') });
+    expect(await (await send('')).text()).not.toMatch(/10\.9\.8\.7|key=abc/);
+    expect(data.retry).toBe(true);
+
+    const [viewer] = await db.select().from(viewers).where(eq(viewers.slug, 'sam'));
+    await createAccount('sam', 'user', viewer!.id);
+    const hono = createApp({ token, config, authSecret });
+    const response = await hono.request('/api/start', { headers: { cookie: await sessionCookie('sam') } });
+    const text = await response.text();
+    const theirs = startSchema.parse(JSON.parse(text));
+    expect(text).not.toMatch(/10\.9\.8\.7|key=abc|deploy\/.env/);
+    expect(theirs.jobs[0]!.help).toBe('Ask whoever runs this to look.');
+    expect(theirs.household).toEqual([]);
+    expect(theirs.viewers.map(({ slug }) => slug)).toEqual(['sam']);
+  });
+
+  it('asks for the first jobs again in their order, while there are no rows', async () => {
+    const { send } = await app();
+    expect((await send('/retry', {})).status).toBe(204);
+    expect(await requested()).toEqual(['sync', 'enrich', 'expand tmdb_related', 'embed', 'ratings', 'rebuild']);
+  });
+});
+
+describe('Apply now', () => {
+  it('makes one request of two', async () => {
+    const { send, read } = await app();
+    expect((await send('/apply', {})).status).toBe(204);
+    await send('/apply', {});
+
+    expect(await requested()).toEqual(['rebuild']);
+    expect((await read()).apply.waiting).toBe(true);
+  });
+});
+
+describe('a household that has done it all', () => {
+  it('has every step done', async () => {
+    const { read, send } = await app();
+    const ids = (await db.select().from(viewers)).map(({ id }) => id);
+    await db.insert(titles).values(
+      Array.from({ length: params.setup_ratings_enough }, (_, n) => ({
+        imdbId: `tt99000${n + 10}`,
+        name: `Film ${n}`,
+        type: 'movie' as const,
+      })),
+    );
+    await db.insert(embeddingModels).values(currentModel).onConflictDoNothing();
+    await db.insert(titleEmbeddings).values({
+      titleId: 'tt9900010',
+      modelId: currentModel.id,
+      embedding: Array(currentModel.dimension).fill(0.1),
+      documentHash: 'x',
+    });
+    const all = await db.select().from(titles);
+    for (const viewerId of ids) {
+      await db
+        .insert(titleOpinions)
+        .values(all.map(({ imdbId }) => ({ titleId: imdbId, viewerId, opinion: 'liked' as const })));
+      await addDossierVersion({ viewerId, body: 'Likes films.', note: '', source: 'manual' });
+    }
+    const [made] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' }).returning();
+    await db.insert(recommendationItems).values({ runId: made!.id, rowId: 'because', rank: 1, titleId: 'tt9900010', reason: 'x' });
+
+    const data = await read();
+    for (const { steps } of data.viewers) {
+      expect(steps.filter(({ state }) => state !== 'done').map(({ id }) => id.split(':')[0])).toEqual(['tastes']);
+    }
+    expect(data.titles).toBe(1);
+    expect((await send('/retry', {})).status).toBe(409);
+  });
+});
+
+describe('putting setup away', () => {
+  it('is kept for the account, can be taken back, and goes with the account', async () => {
+    const { send, read } = await app();
+    await send('/put-away', { away: true });
+    await send('/put-away', { away: true });
+    expect((await read()).putAway).toBe(true);
+    await send('/put-away', { away: false });
+    expect((await read()).putAway).toBe(false);
+    await send('/put-away', { away: true });
+    await db.delete(users);
+    const { rows } = await db.execute('select count(*)::int as n from setup_put_away');
+    expect(rows[0]).toEqual({ n: 0 });
+  });
+});

@@ -6,6 +6,7 @@ import type { Session, Viewer } from '@/components/session';
 import { Page } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
 import { Waiting } from '../deck/waiting';
+import { SetupLink } from './setup-link';
 import { WhoQuestions } from '../who/questions';
 
 type Props = { session: Session; viewer: Viewer | undefined };
@@ -62,7 +63,7 @@ export function HomePage({ session, viewer }: Props) {
       <WhoQuestions key={viewer?.slug ?? ''} slug={viewer?.slug} />
       <section className="flex flex-col gap-2.5">
         <h1>Left for you to do</h1>
-        {/* T064 puts "Finish setting up" first in this list */}
+        <SetupLink session={session} />
         {viewer ? (
           <ViewerTasks key={viewer.slug} viewer={viewer} />
         ) : (

@@ -12,6 +12,7 @@ const facts = z
   .array(
     z.object({
       titleId: z.string(),
+      name: z.string(),
       collectionId: z.number().nullable(),
       overview: z.string().nullable(),
       genres: z.array(z.number()),
@@ -26,7 +27,7 @@ const tags: ConceptTags = {
   imdbGenres: facts.flatMap(({ titleId, imdbGenres }) => imdbGenres.map((genre) => ({ titleId, genre }))),
   keywords: facts.flatMap(({ titleId, keywords }) => keywords.map(([keywordId, name]) => ({ titleId, keywordId, name }))),
   collections: facts,
-  overviews: facts,
+  texts: facts,
 };
 const members = conceptTitles(concepts, tags);
 

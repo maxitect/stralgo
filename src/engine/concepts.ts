@@ -16,7 +16,8 @@ export const concepts = [
     keywords: ['treasure hunt'],
     loose: ['adventure', 'quest', 'expedition', 'pirate'],
     looseImdb: ['Adventure'],
-    about: /\b(adventur|quest|expedition|treasure|voyage|journey|pirate)/i,
+    // "The adventures of" opens the overview of many a cartoon
+    about: /\b(adventure\b|adventurers?\b|quest|expedition|treasure|voyage|pirate|explorers?\b|lost (city|world)|uncharted)/i,
   }),
   concept('animation', 'Animation', { genres: [16] }),
   concept('comedy', 'Comedy', { genres: [35] }),
@@ -62,7 +63,6 @@ export const concepts = [
     ],
     loose: ['slasher', 'zombie', 'zombie apocalypse', 'haunted house', 'demonic possession', 'terror'],
     about: /\b(horror|terrif|terror|demon|haunt|evil|gruesome|nightmar|undead|zombie|killer)/i,
-    without: { keywords: ['horror spoof', 'horror parody', 'horror for children'] },
   }),
   concept('mystery', 'Mystery', { genres: [9648] }),
   concept('romance', 'Romance', {
@@ -91,10 +91,12 @@ export const concepts = [
     genres: [10402],
     imdb: ['Music'],
     loose: ['musician', 'rock band', 'concert', 'singer', 'hip-hop', 'rapper', 'composer', 'music', 'jazz'],
+    // IMDb gives the genre to talk shows with a band
+    without: { genres: [10767] },
     about: /\b(music|band\b|singer|song|rapper|rap\b|composer|drummer|jazz|concert|rock star|pop star)/i,
   }),
   concept('reality', 'Reality television', { genres: [10764], imdb: ['Reality-TV'], keywords: ['reality competition'] }),
-  concept('talk-shows', 'Talk shows', { genres: [10767] }),
+  concept('talk-shows', 'Talk shows', { genres: [10767], imdb: ['Talk-Show'] }),
   concept('soaps', 'Soaps and telenovelas', { genres: [10766], keywords: ['soap opera', 'telenovela'] }),
   concept('news', 'News and current affairs', { genres: [10763] }),
   // TMDB's genre 10768 is war and politics together
@@ -122,13 +124,20 @@ export const concepts = [
   }),
   concept('mockumentary', 'Mockumentaries', { keywords: ['mockumentary'] }),
   concept('true-crime', 'True crime', {
-    loose: ['true crime', 'based on true story'],
-    within: { genres: [99, 80], imdb: ['Documentary'] },
-    about: /\b(true (story|crime)|real[- ]life|documentar|actual|infamous|chronicl|investigat|convict)/i,
+    keywords: ['true crime'],
+    // A crime in a life story, and a documentary on a crime
+    together: [
+      { genres: [80], imdb: ['Biography', 'Crime'] },
+      { genres: [99], imdb: ['Crime'] },
+    ],
+    loose: ['based on true story', 'based on real person', 'miscarriage of justice'],
+    within: { genres: [99, 80], imdb: ['Documentary', 'Crime'] },
+    about: /\b(murder|killer|killings?\b|robber|kidnap|fraud|convict|crimes?\b|criminal|infamous|notorious)/i,
   }),
   concept('zombies', 'Zombies', {
-    loose: ['zombie', 'zombie apocalypse', 'undead'],
-    about: /\b(zombie|undead|infect|outbreak|virus|the dead\b|flesh)/i,
+    loose: ['zombie', 'zombie apocalypse'],
+    besideImdb: ['Horror'],
+    about: /\b(zombie|undead|living dead|infected)/i,
   }),
   concept('superheroes', 'Superheroes', {
     keywords: ['superhero', 'superhero team', 'teen superhero'],
@@ -145,10 +154,12 @@ export const concepts = [
   concept('musicals', 'Musicals', { imdb: ['Musical'], keywords: ['musical'] }),
   concept('vampires', 'Vampires and werewolves', {
     loose: ['vampire', 'werewolf', 'vampire hunter (slayer)', 'vampirism', 'dracula'],
-    about: /\b(vampir|werewol|blood|dracula|wolf|undead|immortal)/i,
+    besideImdb: ['Horror'],
+    about: /\b(vampir|werewol|dracula|nosferatu|lycan)/i,
   }),
   concept('supernatural', 'Ghosts and the supernatural', {
     loose: ['supernatural', 'ghost', 'paranormal', 'paranormal phenomena', 'exorcism', 'paranormal investigation'],
+    besideImdb: ['Horror'],
     about: /\b(ghost|spirit|paranormal|supernatural|haunt|demon|the dead\b|dead people|possess|afterlife)/i,
     without: notSuperhero,
   }),
@@ -159,14 +170,18 @@ export const concepts = [
   concept('monsters', 'Monsters and creatures', {
     keywords: ['giant monster', 'kaiju', 'creature feature'],
     loose: ['monster', 'creature', 'dinosaur', 'sea monster', 'mythical creature'],
+    besideImdb: ['Horror'],
     about: /\b(monster|creature|dinosaur|beast|kaiju|prehistoric)/i,
     without: { genres: [16] },
   }),
   concept('serial-killers', 'Serial killers', { keywords: ['serial killer'] }),
-  concept('gore', 'Gory horror', {
-    keywords: ['gore', 'splatter horror', 'torture porn', 'blood and gore'],
-    loose: ['torture', 'body horror', 'sadism', 'torture chamber'],
-    about: /\b(tortur|mutilat|gruesome|flesh|sadist|butcher|cannibal|massacr|dismember)/i,
+  concept('gore', 'Slashers and gory horror', {
+    keywords: ['gore', 'slasher', 'splatter horror', 'torture porn', 'blood and gore'],
+    loose: [
+      'torture', 'body horror', 'sadism', 'torture chamber', 'chainsaw', 'decapitation', 'dismemberment', 'cannibalism',
+      'massacre', 'bloodbath',
+    ],
+    about: /\b(tortur|mutilat|gruesome|flesh|sadist|butcher|cannibal|massacr|dismember|chainsaw)/i,
     within: horrorGenres,
   }),
   concept('spies', 'Spies', {
@@ -184,7 +199,7 @@ export const concepts = [
     keywords: ['police procedural', 'police detective', 'buddy cop'],
     loose: ['police', 'detective', 'police officer', 'cop', 'rookie cop', 'homicide detective', 'police corruption'],
     about: /\b(polic|detective|cops?\b|officer|sheriff|inspector|precinct|homicide|investigat|lapd|nypd|law enforcement)/i,
-    without: { genres: [16], keywords: ['superhero'] },
+    without: notSuperhero,
   }),
   concept('courtroom', 'Lawyers and courtrooms', {
     keywords: ['courtroom drama', 'legal drama'],
@@ -198,11 +213,11 @@ export const concepts = [
       'medical drama', 'medical', 'medical student', 'medical resident', 'medical school', 'emergency room',
       'surgical operation', 'paramedic',
     ],
-    // A hospital is where many a scene is set, so it is no mark at all, and two of the others are not enough
+    // A hospital is where many a scene is set, and a doctor in many a story, so two of these are not enough
     strict: true,
-    loose: ['doctor', 'nurse', 'surgeon', 'medicine'],
+    loose: ['doctor', 'nurse', 'surgeon', 'medicine', 'hospital', 'ambulance'],
     about: /\b(hospital|surgeon|surgery|nurse|medical|medic|patients?|physician|midwi|clinic|paramedic)/i,
-    without: notSuperhero,
+    without: { genres: [27], keywords: ['superhero'] },
   }),
   concept('prison', 'Prison', {
     keywords: ['prison escape', 'prison life', 'prison drama', "women's prison"],
@@ -216,14 +231,17 @@ export const concepts = [
   }),
   concept('survival', 'Survival and disaster', {
     keywords: ['disaster movie', 'survival thriller', 'wilderness survival'],
-    loose: ['survival', 'disaster', 'stranded', 'struggle for survival', 'natural disaster'],
-    about: /\b(surviv|disaster|stranded|shipwreck|storm|tsunami|tornado|crash|wilderness|alive|catastroph)/i,
+    loose: [
+      'survival', 'disaster', 'stranded', 'struggle for survival', 'natural disaster', 'survivor', 'plane crash',
+      'airplane crash', 'deserted island', 'shipwreck', 'wilderness',
+    ],
+    about: /\b(surviv|disaster|stranded|shipwreck|storm|tsunami|tornado|trapped|alive|catastroph)/i,
     without: { keywords: ['superhero', 'zombie'] },
   }),
   concept('apocalypse', 'Apocalypse and dystopia', {
     keywords: ['post-apocalyptic future'],
     loose: ['dystopia', 'apocalypse', 'end of the world', 'post-apocalyptic', 'zombie apocalypse'],
-    about: /\b(apocal|dystop|wasteland|end of the world|collapse|civili[sz]ation|futur|society|extinct|outbreak|survivors)/i,
+    about: /\b(apocal|dystop|wasteland|end of the world|collapse|civili[sz]ation|futur|society|extinct|outbreak|survivors|totalitarian|machines)/i,
     without: notSuperhero,
   }),
   concept('space', 'Space', {
@@ -278,7 +296,10 @@ export const concepts = [
     within: { genres: [10764], imdb: ['Game-Show'] },
   }),
   concept('school', 'School and teenagers', {
-    loose: ['high school', 'school life', 'teen drama', 'teen comedy', 'teen movie', 'school', 'teenager'],
+    loose: [
+      'high school', 'school life', 'teen drama', 'teen comedy', 'teen movie', 'school', 'teenager',
+      'high school student', 'teen angst', 'boarding school', 'private school', 'catholic school',
+    ],
     about: /\b(school|teen|student|class(mate|room)?\b|college|senior year|freshman|campus|adolescen)/i,
     without: notSuperhero,
   }),
@@ -290,21 +311,39 @@ export const concepts = [
   }),
   concept('christmas', 'Christmas', {
     loose: ['christmas', 'santa claus'],
-    about: /\b(christmas|santa|holiday|xmas|yuletide|north pole)/i,
+    about: /\b(christmas|santa\b|holiday|xmas|yuletide|north pole|festive|advent\b|nutcracker)/i,
   }),
   concept('biography', 'Life stories', { imdb: ['Biography'], keywords: ['biography', 'biographical drama', 'biographical'] }),
-  concept('true-story', 'Based on a true story', { keywords: ['based on true story'] }),
+  concept('true-story', 'Based on a true story', {
+    imdb: ['Biography'],
+    keywords: ['based on true story', 'based on real person', 'based on memoir or autobiography', 'biography'],
+    // A documentary is not based on a story
+    without: { genres: [99] },
+  }),
   concept('video-games', 'From video games', { keywords: ['based on video game'] }),
   concept('romcom', 'Romantic comedies', {
     keywords: ['romcom'],
-    // TMDB calls many a drama a romance too, and IMDb many a sitcom a comedy and a romance
-    together: { genres: [10749], imdb: ['Comedy'] },
+    // Both call it both, and it is no drama besides
+    together: [{ genres: [10749, 35], imdb: ['Comedy', 'Romance'], without: [18] }],
+    loose: [
+      'opposites attract', 'enemies to lovers', 'friends to lovers', 'pretend relationship', 'fake relationship',
+      'in love with best friend', 'friends in love', 'falling in love', 'new love', 'lovesickness', 'dating',
+      'love at first sight', 'unlikely romance', 'workplace romance', 'office romance', 'teenage romance',
+      'screwball comedy', 'romantic', 'lighthearted', "valentine's day",
+    ],
+    about: /\b(falls? (madly )?in love|falling (for|in love)|falls? for|romance|love life|soulmate|crush|lovesick|dating)\b/i,
+    within: { genres: [35], imdb: ['Comedy'] },
   }),
   concept('dark-comedy', 'Dark comedy', { keywords: ['dark comedy', 'black comedy'] }),
   concept('satire', 'Satire and spoofs', { keywords: ['satire', 'social satire', 'political satire', 'parody', 'spoof'] }),
   concept('slapstick', 'Slapstick', {
-    keywords: ['slapstick comedy', 'slapstick'],
-    loose: ['stupidity', 'clumsiness', 'pratfall'],
+    // Within comedy, silent films are slapstick
+    keywords: ['slapstick comedy', 'slapstick', 'silent film', 'madcap comedy', 'gag comedy'],
+    loose: [
+      'stupidity', 'clumsiness', 'clumsy', 'clumsy fellow', 'pratfall', 'misunderstanding', 'social misfit', 'prank',
+      'bumbling detective', 'anarchic comedy', 'spoof',
+    ],
+    about: /\b(clums|bumbling|inept|incompetent|hapless|accident-prone|dimwit|mishaps?|pranks?|antics|hijinks)/i,
     within: { genres: [35] },
   }),
   concept('sitcom', 'Sitcoms', { keywords: ['sitcom'] }),

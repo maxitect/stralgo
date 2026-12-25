@@ -8,14 +8,21 @@
       ["tt0103064","movie","Terminator 2: Judgment Day (1991)"],
       ["tt0172495","movie","Gladiator (2000)"],
       ["tt0285331","series","24 (2001)"],
-      ["tt9288030","series","Reacher (2022)"]
+      ["tt9288030","series","Reacher (2022)"],
+      ["tt0111257","movie","Speed (1994)"],
+      ["tt1899353","movie","The Raid (2011)"],
+      ["tt0084967","series","The A-Team (1983)"]
     ],
     "not": [
       ["tt1504320","movie","The King's Speech (2010)"],
       ["tt0335266","movie","Lost in Translation (2003)"],
       ["tt0211915","movie","Amélie (2001)"],
       ["tt4786824","series","The Crown (2016)"],
-      ["tt5687612","series","Fleabag (2016)"]
+      ["tt5687612","series","Fleabag (2016)"],
+      ["tt0125439","movie","Notting Hill (1999)"],
+      ["tt0050083","movie","12 Angry Men (1957)"],
+      ["tt0386676","series","The Office (2005)"],
+      ["tt1606375","series","Downton Abbey (2010)"]
     ]
   },
   "adventure": {
@@ -29,7 +36,11 @@
       ["tt0454876","movie","Life of Pi (2012)"],
       ["tt0368891","movie","National Treasure (2004)"],
       ["tt11737520","series","ONE PIECE (2023)"],
-      ["tt2375692","series","Black Sails (2014)"]
+      ["tt2375692","series","Black Sails (2014)"],
+      ["tt1212428","movie","The Lost City of Z (2016)"],
+      ["tt0388629","series","One Piece (1999)"],
+      ["tt10293938","series","Outer Banks (2020)"],
+      ["tt9174578","series","Around the World in 80 Days (2021)"]
     ],
     "not": [
       ["tt1285016","movie","The Social Network (2010)"],
@@ -37,7 +48,11 @@
       ["tt2582802","movie","Whiplash (2014)"],
       ["tt1798709","movie","Her (2013)"],
       ["tt0386676","series","The Office (2005)"],
-      ["tt7660850","series","Succession (2018)"]
+      ["tt7660850","series","Succession (2018)"],
+      ["tt7653254","movie","Marriage Story (2019)"],
+      ["tt1895587","movie","Spotlight (2015)"],
+      ["tt0108778","series","Friends (1994)"],
+      ["tt10048342","series","The Queen's Gambit (2020)"]
     ]
   },
   "animation": {
@@ -50,13 +65,17 @@
       ["tt4633694","movie","Spider-Man: Into the Spider-Verse (2018)"],
       ["tt0096697","series","The Simpsons (1989)"],
       ["tt2861424","series","Rick and Morty (2013)"],
-      ["tt11126994","series","Arcane (2021)"]
+      ["tt11126994","series","Arcane (2021)"],
+      ["tt0126029","movie","Shrek (2001)"]
     ],
     "not": [
       ["tt0499549","movie","Avatar (2009)"],
       ["tt3040964","movie","The Jungle Book (2016)"],
       ["tt0096438","movie","Who Framed Roger Rabbit (1988)"],
-      ["tt4574334","series","Stranger Things (2016)"]
+      ["tt4574334","series","Stranger Things (2016)"],
+      ["tt0068646","movie","The Godfather (1972)"],
+      ["tt1109624","movie","Paddington (2014)"],
+      ["tt0903747","series","Breaking Bad (2008)"]
     ]
   },
   "comedy": {
@@ -77,7 +96,8 @@
       ["tt0068646","movie","The Godfather (1972)"],
       ["tt0114369","movie","Se7en (1995)"],
       ["tt7366338","series","Chernobyl (2019)"],
-      ["tt0903747","series","Breaking Bad (2008)"]
+      ["tt0903747","series","Breaking Bad (2008)"],
+      ["tt0306414","series","The Wire (2002)"]
     ]
   },
   "crime": {
@@ -90,13 +110,18 @@
       ["tt0317248","movie","City of God (2002)"],
       ["tt0306414","series","The Wire (2002)"],
       ["tt0903747","series","Breaking Bad (2008)"],
-      ["tt2707408","series","Narcos (2015)"]
+      ["tt2707408","series","Narcos (2015)"],
+      ["tt0116282","movie","Fargo (1996)"],
+      ["tt5290382","series","Mindhunter (2017)"],
+      ["tt5071412","series","Ozark (2017)"]
     ],
     "not": [
       ["tt0114709","movie","Toy Story (1995)"],
       ["tt0816692","movie","Interstellar (2014)"],
       ["tt0125439","movie","Notting Hill (1999)"],
-      ["tt0108778","series","Friends (1994)"]
+      ["tt0108778","series","Friends (1994)"],
+      ["tt3783958","movie","La La Land (2016)"],
+      ["tt0266543","movie","Finding Nemo (2003)"]
     ]
   },
   "documentary": {
@@ -114,7 +139,8 @@
     "not": [
       ["tt0088258","movie","This Is Spinal Tap (1984)"],
       ["tt1285016","movie","The Social Network (2010)"],
-      ["tt0386676","series","The Office (2005)"]
+      ["tt0386676","series","The Office (2005)"],
+      ["tt0120338","movie","Titanic (1997)"]
     ]
   },
   "drama": {
@@ -126,13 +152,18 @@
       ["tt0050083","movie","12 Angry Men (1957)"],
       ["tt0804503","series","Mad Men (2007)"],
       ["tt7660850","series","Succession (2018)"],
-      ["tt5555260","series","This Is Us (2016)"]
+      ["tt5555260","series","This Is Us (2016)"],
+      ["tt4975722","movie","Moonlight (2016)"],
+      ["tt4786824","series","The Crown (2016)"]
     ],
     "not": [
       ["tt0080339","movie","Airplane! (1980)"],
       ["tt0365748","movie","Shaun of the Dead (2004)"],
       ["tt0114709","movie","Toy Story (1995)"],
-      ["tt0182576","series","Family Guy (1999)"]
+      ["tt0182576","series","Family Guy (1999)"],
+      ["tt0102059","movie","Hot Shots! (1991)"],
+      ["tt0096697","series","The Simpsons (1989)"],
+      ["tt0380136","series","QI (2003)"]
     ]
   },
   "family": {
@@ -144,7 +175,10 @@
       ["tt0317705","movie","The Incredibles (2004)"],
       ["tt0083866","movie","E.T. the Extra-Terrestrial (1982)"],
       ["tt7678620","series","Bluey (2018)"],
-      ["tt0074028","series","The Muppet Show (1976)"]
+      ["tt0074028","series","The Muppet Show (1976)"],
+      ["tt0112431","movie","Babe (1995)"],
+      ["tt0058331","movie","Mary Poppins (1964)"],
+      ["tt0417299","series","Avatar: The Last Airbender (2005)"]
     ],
     "not": [
       ["tt0110912","movie","Pulp Fiction (1994)"],
@@ -152,7 +186,9 @@
       ["tt1431045","movie","Deadpool (2016)"],
       ["tt0070047","movie","The Exorcist (1973)"],
       ["tt0121955","series","South Park (1997)"],
-      ["tt0944947","series","Game of Thrones (2011)"]
+      ["tt0944947","series","Game of Thrones (2011)"],
+      ["tt0387564","movie","Saw (2004)"],
+      ["tt8772296","series","Euphoria (2019)"]
     ]
   },
   "childrens": {
@@ -168,7 +204,8 @@
       ["tt0182576","series","Family Guy (1999)"],
       ["tt0121955","series","South Park (1997)"],
       ["tt2861424","series","Rick and Morty (2013)"],
-      ["tt4574334","series","Stranger Things (2016)"]
+      ["tt4574334","series","Stranger Things (2016)"],
+      ["tt3398228","series","BoJack Horseman (2014)"]
     ]
   },
   "fantasy": {
@@ -184,14 +221,19 @@
       ["tt5180504","series","The Witcher (2019)"],
       ["tt5607976","series","His Dark Materials (2019)"],
       ["tt7462410","series","The Wheel of Time (2021)"],
-      ["tt11198330","series","House of the Dragon (2022)"]
+      ["tt11198330","series","House of the Dragon (2022)"],
+      ["tt1199099","series","Merlin (2008)"],
+      ["tt1843230","series","Once Upon a Time (2011)"]
     ],
     "not": [
       ["tt0816692","movie","Interstellar (2014)"],
       ["tt0095016","movie","Die Hard (1988)"],
       ["tt0120815","movie","Saving Private Ryan (1998)"],
       ["tt0903747","series","Breaking Bad (2008)"],
-      ["tt3230854","series","The Expanse (2015)"]
+      ["tt3230854","series","The Expanse (2015)"],
+      ["tt0113277","movie","Heat (1995)"],
+      ["tt0070034","movie","Enter the Dragon (1973)"],
+      ["tt0141842","series","The Sopranos (1999)"]
     ]
   },
   "science-fiction": {
@@ -209,14 +251,21 @@
       ["tt3230854","series","The Expanse (2015)"],
       ["tt0475784","series","Westworld (2016)"],
       ["tt11280740","series","Severance (2022)"],
-      ["tt5753856","series","Dark (2017)"]
+      ["tt5753856","series","Dark (2017)"],
+      ["tt0407362","series","Battlestar Galactica (2004)"],
+      ["tt0092455","series","Star Trek: The Next Generation (1987)"]
     ],
     "not": [
       ["tt0414387","movie","Pride & Prejudice (2005)"],
       ["tt0120737","movie","The Lord of the Rings: The Fellowship of the Ring (2001)"],
       ["tt1454468","movie","Gravity (2013)"],
       ["tt0944947","series","Game of Thrones (2011)"],
-      ["tt4786824","series","The Crown (2016)"]
+      ["tt4786824","series","The Crown (2016)"],
+      ["tt0332280","movie","The Notebook (2004)"],
+      ["tt0112384","movie","Apollo 13 (1995)"],
+      ["tt4846340","movie","Hidden Figures (2016)"],
+      ["tt1606375","series","Downton Abbey (2010)"],
+      ["tt3006802","series","Outlander (2014)"]
     ]
   },
   "history": {
@@ -234,14 +283,20 @@
       ["tt0384766","series","Rome (2005)"],
       ["tt2306299","series","Vikings (2013)"],
       ["tt3556920","series","Wolf Hall (2015)"],
-      ["tt8740790","series","Bridgerton (2020)"]
+      ["tt8740790","series","Bridgerton (2020)"],
+      ["tt0072684","movie","Barry Lyndon (1975)"],
+      ["tt0127536","movie","Elizabeth (1998)"]
     ],
     "not": [
       ["tt0133093","movie","The Matrix (1999)"],
       ["tt0377092","movie","Mean Girls (2004)"],
       ["tt0499549","movie","Avatar (2009)"],
       ["tt0944947","series","Game of Thrones (2011)"],
-      ["tt0108778","series","Friends (1994)"]
+      ["tt0108778","series","Friends (1994)"],
+      ["tt0829482","movie","Superbad (2007)"],
+      ["tt5052448","movie","Get Out (2017)"],
+      ["tt2575988","series","Silicon Valley (2014)"],
+      ["tt1475582","series","Sherlock (2010)"]
     ]
   },
   "horror": {
@@ -294,7 +349,24 @@
       ["tt15567174","series","The Fall of the House of Usher (2023)"],
       ["tt8068860","series","Servant (2019)"],
       ["tt9764386","series","30 Coins (2020)"],
-      ["tt13365348","series","Archive 81 (2022)"]
+      ["tt13365348","series","Archive 81 (2022)"],
+      ["tt0092991","movie","Evil Dead II (1987)"],
+      ["tt5700672","movie","Train to Busan (2016)"],
+      ["tt10638522","movie","Talk to Me (2023)"],
+      ["tt15791034","movie","Barbarian (2022)"],
+      ["tt0084787","movie","The Thing (1982)"],
+      ["tt15474916","movie","Smile (2022)"],
+      ["tt0103919","movie","Candyman (1992)"],
+      ["tt0289043","movie","28 Days Later (2002)"],
+      ["tt5040012","movie","Nosferatu (2024)"],
+      ["tt0074285","movie","Carrie (1976)"],
+      ["tt0075005","movie","The Omen (1976)"],
+      ["tt0178868","movie","Ringu (1998)"],
+      ["tt4667888","series","Slasher (2016)"],
+      ["tt0096708","series","Tales from the Crypt (1989)"],
+      ["tt7814574","series","Junji Ito Collection (2018)"],
+      ["tt0448190","series","Masters of Horror (2005)"],
+      ["tt2309295","series","Hemlock Grove (2013)"]
     ],
     "not": [
       ["tt0175142","movie","Scary Movie (2000)"],
@@ -305,7 +377,18 @@
       ["tt0063950","series","Scooby-Doo, Where Are You! (1969)"],
       ["tt0386676","series","The Office (2005)"],
       ["tt1475582","series","Sherlock (2010)"],
-      ["tt4179452","series","The Last Kingdom (2015)"]
+      ["tt4179452","series","The Last Kingdom (2015)"],
+      ["tt0837562","movie","Hotel Transylvania (2012)"],
+      ["tt0112642","movie","Casper (1995)"],
+      ["tt0087332","movie","Ghostbusters (1984)"],
+      ["tt1099212","movie","Twilight (2008)"],
+      ["tt1051904","movie","Goosebumps (2015)"],
+      ["tt3416742","movie","What We Do in the Shadows (2014)"],
+      ["tt11379026","series","Ghosts (2021)"],
+      ["tt3501584","series","iZombie (2015)"],
+      ["tt1405406","series","The Vampire Diaries (2009)"],
+      ["tt13443470","series","Wednesday (2022)"],
+      ["tt0238784","series","Gilmore Girls (2000)"]
     ]
   },
   "mystery": {
@@ -319,13 +402,15 @@
       ["tt1475582","series","Sherlock (2010)"],
       ["tt0098936","series","Twin Peaks (1990)"],
       ["tt2249364","series","Broadchurch (2013)"],
-      ["tt0411008","series","Lost (2004)"]
+      ["tt0411008","series","Lost (2004)"],
+      ["tt2356777","series","True Detective (2014)"]
     ],
     "not": [
       ["tt0114709","movie","Toy Story (1995)"],
       ["tt0172495","movie","Gladiator (2000)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0795176","series","Planet Earth (2006)"]
+      ["tt0795176","series","Planet Earth (2006)"],
+      ["tt2442560","series","Peaky Blinders (2013)"]
     ]
   },
   "romance": {
@@ -340,14 +425,20 @@
       ["tt9059760","series","Normal People (2020)"],
       ["tt3006802","series","Outlander (2014)"],
       ["tt8740790","series","Bridgerton (2020)"],
-      ["tt16283804","series","One Day (2024)"]
+      ["tt16283804","series","One Day (2024)"],
+      ["tt10638036","series","Heartstopper (2022)"],
+      ["tt10850932","series","Crash Landing on You (2019)"]
     ],
     "not": [
       ["tt0095016","movie","Die Hard (1988)"],
       ["tt0114369","movie","Se7en (1995)"],
       ["tt0084787","movie","The Thing (1982)"],
       ["tt0903747","series","Breaking Bad (2008)"],
-      ["tt7366338","series","Chernobyl (2019)"]
+      ["tt7366338","series","Chernobyl (2019)"],
+      ["tt0120815","movie","Saving Private Ryan (1998)"],
+      ["tt1285016","movie","The Social Network (2010)"],
+      ["tt0073195","movie","Jaws (1975)"],
+      ["tt0185906","series","Band of Brothers (2001)"]
     ]
   },
   "thriller": {
@@ -361,14 +452,23 @@
       ["tt7335184","series","You (2018)"],
       ["tt5290382","series","MINDHUNTER (2017)"],
       ["tt5071412","series","Ozark (2017)"],
-      ["tt1399664","series","The Night Manager (2016)"]
+      ["tt1399664","series","The Night Manager (2016)"],
+      ["tt0443706","movie","Zodiac (2007)"],
+      ["tt1796960","series","Homeland (2011)"],
+      ["tt0285331","series","24 (2001)"],
+      ["tt7493974","series","Bodyguard (2018)"],
+      ["tt7016936","series","Killing Eve (2018)"]
     ],
     "not": [
       ["tt0114709","movie","Toy Story (1995)"],
       ["tt0125439","movie","Notting Hill (1999)"],
       ["tt0795421","movie","Mamma Mia! (2008)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt7678620","series","Bluey (2018)"]
+      ["tt7678620","series","Bluey (2018)"],
+      ["tt1109624","movie","Paddington (2014)"],
+      ["tt4925292","movie","Lady Bird (2017)"],
+      ["tt1877368","series","The Great British Bake Off (2010)"],
+      ["tt10986410","series","Ted Lasso (2020)"]
     ]
   },
   "war": {
@@ -383,7 +483,10 @@
       ["tt2119532","movie","Hacksaw Ridge (2016)"],
       ["tt0185906","series","Band of Brothers (2001)"],
       ["tt0374463","series","The Pacific (2010)"],
-      ["tt0995832","series","Generation Kill (2008)"]
+      ["tt0995832","series","Generation Kill (2008)"],
+      ["tt0068098","series","M*A*S*H (1972)"],
+      ["tt1883092","series","Generation War (2013)"],
+      ["tt2640044","series","Masters of the Air (2024)"]
     ],
     "not": [
       ["tt0109830","movie","Forrest Gump (1994)"],
@@ -392,7 +495,14 @@
       ["tt1285016","movie","The Social Network (2010)"],
       ["tt3498820","movie","Captain America: Civil War (2016)"],
       ["tt0386676","series","The Office (2005)"],
-      ["tt0364845","series","NCIS (2003)"]
+      ["tt0364845","series","NCIS (2003)"],
+      ["tt0120338","movie","Titanic (1997)"],
+      ["tt1843866","movie","Captain America: The Winter Soldier (2014)"],
+      ["tt0075148","movie","Rocky (1976)"],
+      ["tt0944947","series","Game of Thrones (2011)"],
+      ["tt2442560","series","Peaky Blinders (2013)"],
+      ["tt1475582","series","Sherlock (2010)"],
+      ["tt0060028","series","Star Trek (1966)"]
     ]
   },
   "western": {
@@ -405,13 +515,18 @@
       ["tt2404435","movie","The Magnificent Seven (2016)"],
       ["tt0348914","series","Deadwood (2004)"],
       ["tt5516154","series","Godless (2017)"],
-      ["tt13991232","series","1883 (2021)"]
+      ["tt13991232","series","1883 (2021)"],
+      ["tt0052451","series","Bonanza (1959)"],
+      ["tt1699748","series","Hell on Wheels (2011)"]
     ],
     "not": [
       ["tt0088763","movie","Back to the Future (1985)"],
       ["tt0114709","movie","Toy Story (1995)"],
       ["tt0388795","movie","Brokeback Mountain (2005)"],
-      ["tt0108778","series","Friends (1994)"]
+      ["tt0108778","series","Friends (1994)"],
+      ["tt0064665","movie","Midnight Cowboy (1969)"],
+      ["tt8111088","series","The Mandalorian (2019)"],
+      ["tt0903747","series","Breaking Bad (2008)"]
     ]
   },
   "music": {
@@ -423,13 +538,21 @@
       ["tt0088258","movie","This Is Spinal Tap (1984)"],
       ["tt0298203","movie","8 Mile (2002)"],
       ["tt2281375","series","Nashville (2012)"],
-      ["tt8749198","series","Daisy Jones & the Six (2023)"]
+      ["tt8749198","series","Daisy Jones & the Six (2023)"],
+      ["tt0181875","movie","Almost Famous (2000)"],
+      ["tt0332379","movie","School of Rock (2003)"],
+      ["tt0358273","movie","Walk the Line (2005)"],
+      ["tt3228904","series","Empire (2015)"],
+      ["tt1279972","series","Treme (2010)"],
+      ["tt1327801","series","Glee (2009)"]
     ],
     "not": [
       ["tt0120338","movie","Titanic (1997)"],
       ["tt0110912","movie","Pulp Fiction (1994)"],
       ["tt2015381","movie","Guardians of the Galaxy (2014)"],
-      ["tt4574334","series","Stranger Things (2016)"]
+      ["tt4574334","series","Stranger Things (2016)"],
+      ["tt0108778","series","Friends (1994)"],
+      ["tt0903747","series","Breaking Bad (2008)"]
     ]
   },
   "reality": {
@@ -438,11 +561,15 @@
       ["tt0239195","series","Survivor (2000)"],
       ["tt1877368","series","The Great British Bake Off (2010)"],
       ["tt1353056","series","RuPaul's Drag Race (2009)"],
-      ["tt15557874","series","The Traitors (2023)"]
+      ["tt15557874","series","The Traitors (2023)"],
+      ["tt15791630","series","The Kardashians (2022)"],
+      ["tt7259746","series","Queer Eye (2018)"]
     ],
     "not": [
       ["tt0386676","series","The Office (2005)"],
-      ["tt3314218","series","UnREAL (2015)"]
+      ["tt3314218","series","UnREAL (2015)"],
+      ["tt0795176","series","Planet Earth (2006)"],
+      ["tt0115147","series","The Daily Show (1996)"]
     ]
   },
   "talk-shows": {
@@ -451,11 +578,23 @@
       ["tt0924651","series","The Graham Norton Show (2007)"],
       ["tt3530232","series","Last Week Tonight with John Oliver (2014)"],
       ["tt0115147","series","The Daily Show (1996)"],
-      ["tt0320037","series","Jimmy Kimmel Live! (2003)"]
+      ["tt0320037","series","Jimmy Kimmel Live! (2003)"],
+      ["tt0106052","series","Late Night with Conan O'Brien (1993)"],
+      ["tt0123366","series","The View (1997)"],
+      ["tt0350448","series","Real Time with Bill Maher (2003)"],
+      ["tt6556992","series","Hot Ones (2015)"],
+      ["tt3697842","series","The Late Show with Stephen Colbert (2015)"],
+      ["tt0458254","series","The Colbert Report (2005)"]
     ],
     "not": [
       ["tt0106004","series","Frasier (1993)"],
-      ["tt0103466","series","The Larry Sanders Show (1992)"]
+      ["tt0103466","series","The Larry Sanders Show (1992)"],
+      ["tt0496424","series","30 Rock (2006)"],
+      ["tt7203552","series","The Morning Show (2019)"],
+      ["tt0072562","series","Saturday Night Live (1975)"],
+      ["tt1442550","series","Shark Tank (2009)"],
+      ["tt1628033","series","Top Gear (2002)"],
+      ["tt1870479","series","The Newsroom (2012)"]
     ]
   },
   "soaps": {
@@ -471,7 +610,9 @@
     "not": [
       ["tt0386676","series","The Office (2005)"],
       ["tt0903747","series","Breaking Bad (2008)"],
-      ["tt4574334","series","Stranger Things (2016)"]
+      ["tt4574334","series","Stranger Things (2016)"],
+      ["tt0412142","series","House (2004)"],
+      ["tt0108778","series","Friends (1994)"]
     ]
   },
   "news": {
@@ -499,14 +640,25 @@
       ["tt1856010","series","House of Cards (2013)"],
       ["tt1759761","series","Veep (2012)"],
       ["tt1526318","series","Borgen (2010)"],
-      ["tt0459159","series","The Thick of It (2005)"]
+      ["tt0459159","series","The Thick of It (2005)"],
+      ["tt5296406","series","Designated Survivor (2016)"],
+      ["tt17491088","series","The Diplomat (2023)"],
+      ["tt3501074","series","Madam Secretary (2014)"],
+      ["tt1837576","series","Scandal (2012)"]
     ],
     "not": [
       ["tt0095016","movie","Die Hard (1988)"],
       ["tt0314331","movie","Love Actually (2003)"],
       ["tt0371746","movie","Iron Man (2008)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0386676","series","The Office (2005)"]
+      ["tt0386676","series","The Office (2005)"],
+      ["tt0116629","movie","Independence Day (1996)"],
+      ["tt0118571","movie","Air Force One (1997)"],
+      ["tt0109830","movie","Forrest Gump (1994)"],
+      ["tt0285331","series","24 (2001)"],
+      ["tt0455275","series","Prison Break (2005)"],
+      ["tt0944947","series","Game of Thrones (2011)"],
+      ["tt1796960","series","Homeland (2011)"]
     ]
   },
   "heist": {
@@ -521,14 +673,22 @@
       ["tt0105236","movie","Reservoir Dogs (1992)"],
       ["tt6468322","series","Money Heist (2017)"],
       ["tt15438246","series","Kaleidoscope (2023)"],
-      ["tt2531336","series","Lupin (2021)"]
+      ["tt2531336","series","Lupin (2021)"],
+      ["tt0317740","movie","The Italian Job (2003)"],
+      ["tt1259528","movie","Den of Thieves (2018)"],
+      ["tt1103987","series","Leverage (2008)"],
+      ["tt16288804","series","Berlin (2023)"]
     ],
     "not": [
       ["tt0468569","movie","The Dark Knight (2008)"],
       ["tt0095016","movie","Die Hard (1988)"],
       ["tt0114709","movie","Toy Story (1995)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0096697","series","The Simpsons (1989)"]
+      ["tt0096697","series","The Simpsons (1989)"],
+      ["tt0435761","movie","Toy Story 3 (2010)"],
+      ["tt2015381","movie","Guardians of the Galaxy (2014)"],
+      ["tt0903747","series","Breaking Bad (2008)"],
+      ["tt2442560","series","Peaky Blinders (2013)"]
     ]
   },
   "time-travel": {
@@ -546,14 +706,23 @@
       ["tt7520794","series","Russian Doll (2019)"],
       ["tt5753856","series","Dark (2017)"],
       ["tt0096684","series","Quantum Leap (1989)"],
-      ["tt3006802","series","Outlander (2014)"]
+      ["tt3006802","series","Outlander (2014)"],
+      ["tt0114746","movie","Twelve Monkeys (1995)"],
+      ["tt5511582","series","Timeless (2016)"]
     ],
     "not": [
       ["tt4154756","movie","Avengers: Infinity War (2018)"],
       ["tt0133093","movie","The Matrix (1999)"],
       ["tt0241527","movie","Harry Potter and the Philosopher's Stone (2001)"],
       ["tt0096697","series","The Simpsons (1989)"],
-      ["tt0182576","series","Family Guy (1999)"]
+      ["tt0182576","series","Family Guy (1999)"],
+      ["tt0304141","movie","Harry Potter and the Prisoner of Azkaban (2004)"],
+      ["tt4154796","movie","Avengers: Endgame (2019)"],
+      ["tt0796366","movie","Star Trek (2009)"],
+      ["tt0816692","movie","Interstellar (2014)"],
+      ["tt0411008","series","Lost (2004)"],
+      ["tt0813715","series","Heroes (2006)"],
+      ["tt1312171","series","The Umbrella Academy (2019)"]
     ]
   },
   "whodunnit": {
@@ -567,14 +736,19 @@
       ["tt0118401","series","Midsomer Murders (1997)"],
       ["tt1888075","series","Death in Paradise (2011)"],
       ["tt11691774","series","Only Murders in the Building (2021)"],
-      ["tt0086765","series","Murder, She Wrote (1984)"]
+      ["tt0086765","series","Murder, She Wrote (1984)"],
+      ["tt0071877","movie","Murder on the Orient Express (1974)"],
+      ["tt13640696","movie","See How They Run (2022)"],
+      ["tt0094525","series","Agatha Christie's Poirot (1989)"]
     ],
     "not": [
       ["tt0114369","movie","Se7en (1995)"],
       ["tt0102926","movie","The Silence of the Lambs (1991)"],
       ["tt0095016","movie","Die Hard (1988)"],
       ["tt0903747","series","Breaking Bad (2008)"],
-      ["tt0773262","series","Dexter (2006)"]
+      ["tt0773262","series","Dexter (2006)"],
+      ["tt0117571","movie","Scream (1996)"],
+      ["tt0099685","movie","Goodfellas (1990)"]
     ]
   },
   "mockumentary": {
@@ -587,13 +761,20 @@
       ["tt1266020","series","Parks and Recreation (2009)"],
       ["tt1442437","series","Modern Family (2009)"],
       ["tt7908628","series","What We Do in the Shadows (2019)"],
-      ["tt14218830","series","Abbott Elementary (2021)"]
+      ["tt14218830","series","Abbott Elementary (2021)"],
+      ["tt0443453","movie","Borat (2006)"],
+      ["tt0118111","movie","Waiting for Guffman (1996)"],
+      ["tt0290978","series","The Office (2001)"]
     ],
     "not": [
       ["tt1060277","movie","Cloverfield (2008)"],
       ["tt0185937","movie","The Blair Witch Project (1999)"],
       ["tt0829482","movie","Superbad (2007)"],
-      ["tt0108778","series","Friends (1994)"]
+      ["tt0108778","series","Friends (1994)"],
+      ["tt7775622","movie","Free Solo (2018)"],
+      ["tt1136608","movie","District 9 (2009)"],
+      ["tt0496424","series","30 Rock (2006)"],
+      ["tt0795176","series","Planet Earth (2006)"]
     ]
   },
   "true-crime": {
@@ -602,7 +783,27 @@
       ["tt4299972","series","The Jinx (2015)"],
       ["tt2788432","series","American Crime Story (2016)"],
       ["tt0388644","series","The Staircase (2004)"],
-      ["tt11823076","series","Tiger King (2020)"]
+      ["tt11823076","series","Tiger King (2020)"],
+      ["tt0443706","movie","Zodiac (2007)"],
+      ["tt0061809","movie","In Cold Blood (1967)"],
+      ["tt0340855","movie","Monster (2003)"],
+      ["tt0096257","movie","The Thin Blue Line (1988)"],
+      ["tt2481498","movie","Extremely Wicked, Shockingly Evil and Vile (2019)"],
+      ["tt7137906","series","When They See Us (2019)"],
+      ["tt1100089","movie","Foxcatcher (2014)"],
+      ["tt5580036","movie","I, Tonya (2017)"],
+      ["tt0072890","movie","Dog Day Afternoon (1975)"],
+      ["tt0061418","movie","Bonnie and Clyde (1967)"],
+      ["tt0824747","movie","Changeling (2008)"],
+      ["tt0353969","movie","Memories of Murder (2003)"],
+      ["tt0379725","movie","Capote (2005)"],
+      ["tt8682948","series","The Act (2019)"],
+      ["tt5290382","series","Mindhunter (2017)"],
+      ["tt7985576","series","The Serpent (2021)"],
+      ["tt4301160","series","Black Bird (2022)"],
+      ["tt14586350","series","Love & Death (2023)"],
+      ["tt6792200","series","The Keepers (2017)"],
+      ["tt1998372","series","Under the Banner of Heaven (2022)"]
     ],
     "not": [
       ["tt0114369","movie","Se7en (1995)"],
@@ -610,7 +811,20 @@
       ["tt0116282","movie","Fargo (1996)"],
       ["tt1475582","series","Sherlock (2010)"],
       ["tt0903747","series","Breaking Bad (2008)"],
-      ["tt2802850","series","Fargo (2014)"]
+      ["tt2802850","series","Fargo (2014)"],
+      ["tt0264464","movie","Catch Me If You Can (2002)"],
+      ["tt0099685","movie","Goodfellas (1990)"],
+      ["tt11691774","series","Only Murders in the Building (2021)"],
+      ["tt2356777","series","True Detective (2014)"],
+      ["tt0247082","series","CSI: Crime Scene Investigation (2000)"],
+      ["tt0113277","movie","Heat (1995)"],
+      ["tt4846340","movie","Hidden Figures (2016)"],
+      ["tt0112384","movie","Apollo 13 (1995)"],
+      ["tt8946378","movie","Knives Out (2019)"],
+      ["tt1392214","movie","Prisoners (2013)"],
+      ["tt2249364","series","Broadchurch (2013)"],
+      ["tt0773262","series","Dexter (2006)"],
+      ["tt3032476","series","Better Call Saul (2015)"]
     ]
   },
   "zombies": {
@@ -628,14 +842,18 @@
       ["tt3843168","series","Z Nation (2014)"],
       ["tt14169960","series","All of Us Are Dead (2022)"],
       ["tt6611916","series","Kingdom (2019)"],
-      ["tt3581920","series","The Last of Us (2023)"]
+      ["tt3581920","series","The Last of Us (2023)"],
+      ["tt5580540","series","Santa Clarita Diet (2017)"]
     ],
     "not": [
       ["tt0120616","movie","The Mummy (1999)"],
       ["tt0325980","movie","Pirates of the Caribbean: The Curse of the Black Pearl (2003)"],
       ["tt0417741","movie","Harry Potter and the Half-Blood Prince (2009)"],
       ["tt0944947","series","Game of Thrones (2011)"],
-      ["tt0118276","series","Buffy the Vampire Slayer (1997)"]
+      ["tt0118276","series","Buffy the Vampire Slayer (1997)"],
+      ["tt0480249","movie","I Am Legend (2007)"],
+      ["tt0107120","movie","Hocus Pocus (1993)"],
+      ["tt4574334","series","Stranger Things (2016)"]
     ]
   },
   "superheroes": {
@@ -650,14 +868,22 @@
       ["tt1190634","series","The Boys (2019)"],
       ["tt3107288","series","The Flash (2014)"],
       ["tt6741278","series","INVINCIBLE (2021)"],
-      ["tt1312171","series","The Umbrella Academy (2019)"]
+      ["tt1312171","series","The Umbrella Academy (2019)"],
+      ["tt0120903","movie","X-Men (2000)"],
+      ["tt3322312","series","Daredevil (2015)"],
+      ["tt5626028","series","My Hero Academia (2016)"],
+      ["tt0279600","series","Smallville (2001)"]
     ],
     "not": [
       ["tt0133093","movie","The Matrix (1999)"],
       ["tt2911666","movie","John Wick (2014)"],
       ["tt0074285","movie","Carrie (1976)"],
       ["tt4574334","series","Stranger Things (2016)"],
-      ["tt0460681","series","Supernatural (2005)"]
+      ["tt0460681","series","Supernatural (2005)"],
+      ["tt2562232","movie","Birdman or (The Unexpected Virtue of Ignorance) (2014)"],
+      ["tt2872732","movie","Lucy (2014)"],
+      ["tt0158552","series","Charmed (1998)"],
+      ["tt0057733","series","Bewitched (1964)"]
     ]
   },
   "stand-up": {
@@ -666,13 +892,19 @@
       ["tt8465676","movie","Hannah Gadsby: Nanette (2018)"],
       ["tt10810424","movie","Dave Chappelle: Sticks & Stones (2019)"],
       ["tt8271714","movie","John Mulaney: Kid Gorgeous at Radio City (2018)"],
-      ["tt0092948","movie","Eddie Murphy Raw (1987)"]
+      ["tt0092948","movie","Eddie Murphy Raw (1987)"],
+      ["tt15523010","movie","Dave Chappelle: The Closer (2021)"],
+      ["tt5066574","movie","Ali Wong: Baby Cobra (2016)"],
+      ["tt0429378","series","Live at the Apollo (2004)"],
+      ["tt0497480","series","Comedy Central Presents (1998)"]
     ],
     "not": [
       ["tt0085794","movie","The King of Comedy (1982)"],
       ["tt7286456","movie","Joker (2019)"],
       ["tt0098904","series","Seinfeld (1989)"],
-      ["tt5788792","series","The Marvelous Mrs. Maisel (2017)"]
+      ["tt5788792","series","The Marvelous Mrs. Maisel (2017)"],
+      ["tt5462602","movie","The Big Sick (2017)"],
+      ["tt1492966","series","Louie (2010)"]
     ]
   },
   "anime": {
@@ -687,13 +919,18 @@
       ["tt0409591","series","Naruto (2002)"],
       ["tt1355642","series","Fullmetal Alchemist: Brotherhood (2009)"],
       ["tt9335498","series","Demon Slayer: Kimetsu no Yaiba (2019)"],
-      ["tt0213338","series","Cowboy Bebop (1998)"]
+      ["tt0213338","series","Cowboy Bebop (1998)"],
+      ["tt0156887","movie","Perfect Blue (1998)"]
     ],
     "not": [
       ["tt0114709","movie","Toy Story (1995)"],
       ["tt0441773","movie","Kung Fu Panda (2008)"],
       ["tt0417299","series","Avatar: The Last Airbender (2005)"],
-      ["tt0096697","series","The Simpsons (1989)"]
+      ["tt0096697","series","The Simpsons (1989)"],
+      ["tt0437086","movie","Alita: Battle Angel (2019)"],
+      ["tt2245084","movie","Big Hero 6 (2014)"],
+      ["tt1267295","series","Cowboy Bebop (2021)"],
+      ["tt11737520","series","One Piece (2023)"]
     ]
   },
   "musicals": {
@@ -706,12 +943,19 @@
       ["tt0795421","movie","Mamma Mia! (2008)"],
       ["tt0059742","movie","The Sound of Music (1965)"],
       ["tt0045152","movie","Singin' in the Rain (1952)"],
-      ["tt1327801","series","Glee (2009)"]
+      ["tt1327801","series","Glee (2009)"],
+      ["tt0055614","movie","West Side Story (1961)"],
+      ["tt4094300","series","Crazy Ex-Girlfriend (2015)"],
+      ["tt10183988","series","Julie and the Phantoms (2020)"]
     ],
     "not": [
       ["tt2582802","movie","Whiplash (2014)"],
       ["tt1727824","movie","Bohemian Rhapsody (2018)"],
-      ["tt0108778","series","Friends (1994)"]
+      ["tt0108778","series","Friends (1994)"],
+      ["tt2562232","movie","Birdman or (The Unexpected Virtue of Ignorance) (2014)"],
+      ["tt0118276","series","Buffy the Vampire Slayer (1997)"],
+      ["tt2281375","series","Nashville (2012)"],
+      ["tt3228904","series","Empire (2015)"]
     ]
   },
   "vampires": {
@@ -726,14 +970,41 @@
       ["tt0844441","series","True Blood (2008)"],
       ["tt1405406","series","The Vampire Diaries (2009)"],
       ["tt7908628","series","What We Do in the Shadows (2019)"],
-      ["tt1567432","series","Teen Wolf (2011)"]
+      ["tt1567432","series","Teen Wolf (2011)"],
+      ["tt0103874","movie","Bram Stoker's Dracula (1992)"],
+      ["tt5040012","movie","Nosferatu (2024)"],
+      ["tt0093437","movie","The Lost Boys (1987)"],
+      ["tt0118276","series","Buffy the Vampire Slayer (1997)"],
+      ["tt6517102","series","Castlevania (2017)"],
+      ["tt0089175","movie","Fright Night (1985)"],
+      ["tt0093605","movie","Near Dark (1987)"],
+      ["tt1714915","movie","Only Lovers Left Alive (2013)"],
+      ["tt0389722","movie","30 Days of Night (2007)"],
+      ["tt27489557","movie","Abigail (2024)"],
+      ["tt0780653","movie","The Wolfman (2010)"],
+      ["tt0280609","movie","Dog Soldiers (2002)"],
+      ["tt0210070","movie","Ginger Snaps (2000)"],
+      ["tt11358390","movie","Renfield (2023)"],
+      ["tt0162065","series","Angel (1999)"],
+      ["tt2632424","series","The Originals (2013)"],
+      ["tt1349938","series","Being Human (2008)"],
+      ["tt13315156","series","First Kill (2022)"],
+      ["tt9139220","series","Dracula (2020)"],
+      ["tt0495212","series","Hellsing Ultimate (2006)"]
     ],
     "not": [
       ["tt0304141","movie","Harry Potter and the Prisoner of Azkaban (2004)"],
       ["tt0993846","movie","The Wolf of Wall Street (2013)"],
       ["tt0099348","movie","Dances with Wolves (1990)"],
       ["tt4574334","series","Stranger Things (2016)"],
-      ["tt0096697","series","The Simpsons (1989)"]
+      ["tt0096697","series","The Simpsons (1989)"],
+      ["tt5052448","movie","Get Out (2017)"],
+      ["tt0944947","series","Game of Thrones (2011)"],
+      ["tt0460681","series","Supernatural (2005)"],
+      ["tt0450259","movie","Blood Diamond (2006)"],
+      ["tt5198068","movie","Wolfwalkers (2020)"],
+      ["tt0101272","movie","The Addams Family (1991)"],
+      ["tt0158552","series","Charmed (1998)"]
     ]
   },
   "supernatural": {
@@ -750,13 +1021,45 @@
       ["tt0460644","series","Ghost Whisperer (2005)"],
       ["tt0106179","series","The X-Files (1993)"],
       ["tt0412175","series","Medium (2005)"],
-      ["tt9055008","series","Evil (2019)"]
+      ["tt9055008","series","Evil (2019)"],
+      ["tt1179904","movie","Paranormal Activity (2007)"],
+      ["tt1591095","movie","Insidious (2010)"],
+      ["tt0094721","movie","Beetlejuice (1988)"],
+      ["tt11379026","series","Ghosts (2021)"],
+      ["tt0298130","movie","The Ring (2002)"],
+      ["tt1596365","movie","The Woman in Black (2012)"],
+      ["tt2554274","movie","Crimson Peak (2015)"],
+      ["tt6265828","movie","A Ghost Story (2017)"],
+      ["tt0099653","movie","Ghost (1990)"],
+      ["tt0464141","movie","The Orphanage (2007)"],
+      ["tt0078767","movie","The Amityville Horror (1979)"],
+      ["tt2388715","movie","Oculus (2014)"],
+      ["tt0112642","movie","Casper (1995)"],
+      ["tt10970552","series","The Haunting of Bly Manor (2020)"],
+      ["tt1349938","series","Being Human (2008)"],
+      ["tt13802576","series","Lockwood & Co. (2023)"],
+      ["tt21057450","series","School Spirits (2023)"],
+      ["tt10875696","series","Marianne (2019)"]
     ],
     "not": [
       ["tt0133093","movie","The Matrix (1999)"],
       ["tt0241527","movie","Harry Potter and the Philosopher's Stone (2001)"],
       ["tt0078346","movie","Superman (1978)"],
-      ["tt1190634","series","The Boys (2019)"]
+      ["tt1190634","series","The Boys (2019)"],
+      ["tt0116477","movie","Hamlet (1996)"],
+      ["tt0076759","movie","Star Wars (1977)"],
+      ["tt0110357","movie","The Lion King (1994)"],
+      ["tt0172495","movie","Gladiator (2000)"],
+      ["tt1475582","series","Sherlock (2010)"],
+      ["tt0248654","series","Six Feet Under (2001)"],
+      ["tt0903747","series","Breaking Bad (2008)"],
+      ["tt0162346","movie","Ghost World (2001)"],
+      ["tt0166813","movie","Spirit: Stallion of the Cimarron (2002)"],
+      ["tt0111161","movie","The Shawshank Redemption (1994)"],
+      ["tt0073195","movie","Jaws (1975)"],
+      ["tt0450278","movie","Hostel (2005)"],
+      ["tt0346314","series","Ghost in the Shell: Stand Alone Complex (2002)"],
+      ["tt5290382","series","Mindhunter (2017)"]
     ]
   },
   "magic": {
@@ -772,13 +1075,23 @@
       ["tt7569592","series","Chilling Adventures of Sabrina (2018)"],
       ["tt1199099","series","Merlin (2008)"],
       ["tt0158552","series","Charmed (1998)"],
-      ["tt2177461","series","A Discovery of Witches (2018)"]
+      ["tt2177461","series","A Discovery of Witches (2018)"],
+      ["tt0097814","movie","Kiki's Delivery Service (1989)"],
+      ["tt3183660","movie","Fantastic Beasts and Where to Find Them (2016)"],
+      ["tt0115341","series","Sabrina the Teenage Witch (1996)"],
+      ["tt5180504","series","The Witcher (2019)"]
     ],
     "not": [
       ["tt0120338","movie","Titanic (1997)"],
       ["tt0133093","movie","The Matrix (1999)"],
       ["tt1670345","movie","Now You See Me (2013)"],
-      ["tt0108778","series","Friends (1994)"]
+      ["tt0108778","series","Friends (1994)"],
+      ["tt0126029","movie","Shrek (2001)"],
+      ["tt0114709","movie","Toy Story (1995)"],
+      ["tt0029583","movie","Snow White and the Seven Dwarfs (1937)"],
+      ["tt1915581","movie","Magic Mike (2012)"],
+      ["tt0411008","series","Lost (2004)"],
+      ["tt4574334","series","Stranger Things (2016)"]
     ]
   },
   "monsters": {
@@ -793,13 +1106,36 @@
       ["tt1060277","movie","Cloverfield (2008)"],
       ["tt4574334","series","Stranger Things (2016)"],
       ["tt0808096","series","Primeval (2007)"],
-      ["tt17220216","series","Monarch: Legacy of Monsters (2023)"]
+      ["tt17220216","series","Monarch: Legacy of Monsters (2023)"],
+      ["tt0021884","movie","Frankenstein (1931)"],
+      ["tt11612120","series","Sweet Home (2020)"],
+      ["tt0060038","series","Ultraman (1966)"],
+      ["tt5580390","movie","The Shape of Water (2017)"],
+      ["tt0884328","movie","The Mist (2007)"],
+      ["tt0046876","movie","Creature from the Black Lagoon (1954)"],
+      ["tt0118615","movie","Anaconda (1997)"],
+      ["tt0078748","movie","Alien (1979)"],
+      ["tt2222042","movie","Love and Monsters (2020)"],
+      ["tt0073195","movie","Jaws (1975)"],
+      ["tt4779682","movie","The Meg (2018)"],
+      ["tt3731562","movie","Kong: Skull Island (2017)"]
     ],
     "not": [
       ["tt0198781","movie","Monsters, Inc. (2001)"],
       ["tt0340855","movie","Monster (2003)"],
       ["tt0126029","movie","Shrek (2001)"],
-      ["tt0101414","movie","Beauty and the Beast (1991)"]
+      ["tt0101414","movie","Beauty and the Beast (1991)"],
+      ["tt0285742","movie","Monster's Ball (2001)"],
+      ["tt0892782","movie","Monsters vs. Aliens (2009)"],
+      ["tt0434706","series","Monster (2004)"],
+      ["tt0108778","series","Friends (1994)"],
+      ["tt4209788","movie","Molly's Game (2017)"],
+      ["tt1559547","movie","Beautiful Creatures (2013)"],
+      ["tt0117571","movie","Scream (1996)"],
+      ["tt0369735","movie","Monster-in-Law (2005)"],
+      ["tt0110005","movie","Heavenly Creatures (1994)"],
+      ["tt5290382","series","Mindhunter (2017)"],
+      ["tt1830617","series","Grimm (2011)"]
     ]
   },
   "serial-killers": {
@@ -812,14 +1148,24 @@
       ["tt0773262","series","Dexter (2006)"],
       ["tt5290382","series","MINDHUNTER (2017)"],
       ["tt2294189","series","The Fall (2013)"],
-      ["tt2243973","series","Hannibal (2013)"]
+      ["tt2243973","series","Hannibal (2013)"],
+      ["tt0340855","movie","Monster (2003)"],
+      ["tt0077651","movie","Halloween (1978)"],
+      ["tt7335184","series","You (2018)"],
+      ["tt0452046","series","Criminal Minds (2005)"]
     ],
     "not": [
       ["tt0266697","movie","Kill Bill: Vol. 1 (2003)"],
       ["tt2911666","movie","John Wick (2014)"],
       ["tt8946378","movie","Knives Out (2019)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0903747","series","Breaking Bad (2008)"]
+      ["tt0903747","series","Breaking Bad (2008)"],
+      ["tt0401792","movie","Sin City (2005)"],
+      ["tt0181689","movie","Minority Report (2002)"],
+      ["tt0110912","movie","Pulp Fiction (1994)"],
+      ["tt1475582","series","Sherlock (2010)"],
+      ["tt1219024","series","Castle (2009)"],
+      ["tt0306414","series","The Wire (2002)"]
     ]
   },
   "gore": {
@@ -830,7 +1176,23 @@
       ["tt1467304","movie","The Human Centipede (First Sequence) (2009)"],
       ["tt1288558","movie","Evil Dead (2013)"],
       ["tt10403420","movie","Terrifier 2 (2022)"],
-      ["tt0072271","movie","The Texas Chain Saw Massacre (1974)"]
+      ["tt0072271","movie","The Texas Chain Saw Massacre (1974)"],
+      ["tt0103873","movie","Braindead (1992)"],
+      ["tt0078935","movie","Cannibal Holocaust (1980)"],
+      ["tt4189022","series","Ash vs Evil Dead (2015)"],
+      ["tt0770762","series","Happy Tree Friends (1999)"],
+      ["tt0480489","series","Elfen Lied (2004)"],
+      ["tt4667888","series","Slasher (2016)"],
+      ["tt0498353","movie","Hostel: Part II (2007)"],
+      ["tt0432348","movie","Saw II (2005)"],
+      ["tt0454841","movie","The Hills Have Eyes (2006)"],
+      ["tt0080761","movie","Friday the 13th (1980)"],
+      ["tt4281724","movie","Terrifier (2018)"],
+      ["tt0856288","movie","Inside (2007)"],
+      ["tt0844479","movie","The Collector (2009)"],
+      ["tt0295700","movie","Wrong Turn (2003)"],
+      ["tt0089885","movie","Re-Animator (1985)"],
+      ["tt13560574","movie","X (2022)"]
     ],
     "not": [
       ["tt1790885","movie","Zero Dark Thirty (2012)"],
@@ -839,7 +1201,15 @@
       ["tt0381061","movie","Casino Royale (2006)"],
       ["tt0117571","movie","Scream (1996)"],
       ["tt0285331","series","24 (2001)"],
-      ["tt1796960","series","Homeland (2011)"]
+      ["tt1796960","series","Homeland (2011)"],
+      ["tt0335345","movie","The Passion of the Christ (2004)"],
+      ["tt0944947","series","Game of Thrones (2011)"],
+      ["tt0167404","movie","The Sixth Sense (1999)"],
+      ["tt0230600","movie","The Others (2001)"],
+      ["tt0108052","movie","Schindler's List (1993)"],
+      ["tt0416449","movie","300 (2007)"],
+      ["tt0185937","movie","The Blair Witch Project (1999)"],
+      ["tt6644200","movie","A Quiet Place (2018)"]
     ]
   },
   "spies": {
@@ -856,14 +1226,23 @@
       ["tt1796960","series","Homeland (2011)"],
       ["tt0160904","series","Spooks (2002)"],
       ["tt0285333","series","Alias (2001)"],
-      ["tt1399664","series","The Night Manager (2016)"]
+      ["tt1399664","series","The Night Manager (2016)"],
+      ["tt2406566","movie","Atomic Blonde (2017)"],
+      ["tt1024648","movie","Argo (2012)"],
+      ["tt7016936","series","Killing Eve (2018)"],
+      ["tt0934814","series","Chuck (2007)"]
     ],
     "not": [
       ["tt0468569","movie","The Dark Knight (2008)"],
       ["tt0371746","movie","Iron Man (2008)"],
       ["tt0095016","movie","Die Hard (1988)"],
       ["tt0106179","series","The X-Files (1993)"],
-      ["tt0182576","series","Family Guy (1999)"]
+      ["tt0182576","series","Family Guy (1999)"],
+      ["tt1843866","movie","Captain America: The Winter Soldier (2014)"],
+      ["tt0212338","movie","Meet the Parents (2000)"],
+      ["tt0361748","movie","Inglourious Basterds (2009)"],
+      ["tt0944947","series","Game of Thrones (2011)"],
+      ["tt0903747","series","Breaking Bad (2008)"]
     ]
   },
   "gangsters": {
@@ -879,7 +1258,13 @@
       ["tt0141842","series","The Sopranos (1999)"],
       ["tt2442560","series","Peaky Blinders (2013)"],
       ["tt0979432","series","Boardwalk Empire (2010)"],
-      ["tt2049116","series","Gomorrah (2014)"]
+      ["tt2049116","series","Gomorrah (2014)"],
+      ["tt0087843","movie","Once Upon a Time in America (1984)"],
+      ["tt0119008","movie","Donnie Brasco (1997)"],
+      ["tt0765429","movie","American Gangster (2007)"],
+      ["tt2707408","series","Narcos (2015)"],
+      ["tt7661390","series","Gangs of London (2020)"],
+      ["tt16358384","series","Tulsa King (2022)"]
     ],
     "not": [
       ["tt0095016","movie","Die Hard (1988)"],
@@ -887,7 +1272,13 @@
       ["tt0435761","movie","Toy Story 3 (2010)"],
       ["tt0099785","movie","Home Alone (1990)"],
       ["tt0096697","series","The Simpsons (1989)"],
-      ["tt0108778","series","Friends (1994)"]
+      ["tt0108778","series","Friends (1994)"],
+      ["tt0468569","movie","The Dark Knight (2008)"],
+      ["tt0053291","movie","Some Like It Hot (1959)"],
+      ["tt0287978","movie","Daredevil (2003)"],
+      ["tt3322312","series","Daredevil (2015)"],
+      ["tt1475582","series","Sherlock (2010)"],
+      ["tt5290382","series","Mindhunter (2017)"]
     ]
   },
   "police": {
@@ -905,7 +1296,16 @@
       ["tt2356777","series","True Detective (2014)"],
       ["tt2467372","series","Brooklyn Nine-Nine (2013)"],
       ["tt0286486","series","The Shield (2002)"],
-      ["tt2249364","series","Broadchurch (2013)"]
+      ["tt2249364","series","Broadchurch (2013)"],
+      ["tt0113277","movie","Heat (1995)"],
+      ["tt0086960","movie","Beverly Hills Cop (1984)"],
+      ["tt0067116","movie","The French Connection (1971)"],
+      ["tt0093409","movie","Lethal Weapon (1987)"],
+      ["tt0098844","series","Law & Order (1990)"],
+      ["tt0106079","series","NYPD Blue (1993)"],
+      ["tt0247082","series","CSI: Crime Scene Investigation (2000)"],
+      ["tt3502248","series","Bosch (2014)"],
+      ["tt3428912","series","Happy Valley (2014)"]
     ],
     "not": [
       ["tt0468569","movie","The Dark Knight (2008)"],
@@ -915,7 +1315,11 @@
       ["tt0110912","movie","Pulp Fiction (1994)"],
       ["tt4574334","series","Stranger Things (2016)"],
       ["tt0903747","series","Breaking Bad (2008)"],
-      ["tt1520211","series","The Walking Dead (2010)"]
+      ["tt1520211","series","The Walking Dead (2010)"],
+      ["tt7286456","movie","Joker (2019)"],
+      ["tt0103074","movie","Thelma & Louise (1991)"],
+      ["tt0080455","movie","The Blues Brothers (1980)"],
+      ["tt0410975","series","Desperate Housewives (2004)"]
     ]
   },
   "courtroom": {
@@ -932,14 +1336,27 @@
       ["tt3032476","series","Better Call Saul (2015)"],
       ["tt0098844","series","Law & Order (1990)"],
       ["tt0118254","series","Ally McBeal (1997)"],
-      ["tt3205802","series","How to Get Away with Murder (2014)"]
+      ["tt3205802","series","How to Get Away with Murder (2014)"],
+      ["tt0107818","movie","Philadelphia (1993)"],
+      ["tt0117381","movie","Primal Fear (1996)"],
+      ["tt1070874","movie","The Trial of the Chicago 7 (2020)"],
+      ["tt0195685","movie","Erin Brockovich (2000)"],
+      ["tt0079417","movie","Kramer vs. Kramer (1979)"],
+      ["tt0402711","series","Boston Legal (2004)"],
+      ["tt13833978","series","The Lincoln Lawyer (2022)"],
+      ["tt0050051","series","Perry Mason (1957)"]
     ],
     "not": [
       ["tt0468569","movie","The Dark Knight (2008)"],
       ["tt0119528","movie","Liar Liar (1997)"],
       ["tt0111161","movie","The Shawshank Redemption (1994)"],
       ["tt0903747","series","Breaking Bad (2008)"],
-      ["tt0108778","series","Friends (1994)"]
+      ["tt0108778","series","Friends (1994)"],
+      ["tt0107290","movie","Jurassic Park (1993)"],
+      ["tt0458352","movie","The Devil Wears Prada (2006)"],
+      ["tt0460649","series","How I Met Your Mother (2005)"],
+      ["tt5071412","series","Ozark (2017)"],
+      ["tt0159206","series","Sex and the City (1998)"]
     ]
   },
   "medical": {
@@ -955,7 +1372,26 @@
       ["tt1983079","series","Call the Midwife (2012)"],
       ["tt4655480","series","Chicago Med (2015)"],
       ["tt6483832","series","The Resident (2018)"],
-      ["tt2937900","series","The Knick (2014)"]
+      ["tt2937900","series","The Knick (2014)"],
+      ["tt2053463","movie","Side Effects (2013)"],
+      ["tt0163988","movie","Bringing Out the Dead (1999)"],
+      ["tt0251160","movie","John Q (2002)"],
+      ["tt7817340","series","New Amsterdam (2018)"],
+      ["tt0096555","series","Casualty (1986)"],
+      ["tt31938062","series","The Pitt (2025)"],
+      ["tt0083483","series","St. Elsewhere (1982)"],
+      ["tt0972412","series","Private Practice (2007)"],
+      ["tt0108724","series","Chicago Hope (1994)"],
+      ["tt0361217","series","Nip/Tuck (2003)"],
+      ["tt1190689","series","Nurse Jackie (2009)"],
+      ["tt4452630","series","Code Black (2015)"],
+      ["tt0184122","series","Holby City (1999)"],
+      ["tt0408381","series","Doc Martin (2004)"],
+      ["tt1319735","series","Royal Pains (2009)"],
+      ["tt10936342","series","Transplant (2020)"],
+      ["tt0116259","movie","Extreme Measures (1996)"],
+      ["tt0066026","movie","MASH (1970)"],
+      ["tt0077355","movie","Coma (1978)"]
     ],
     "not": [
       ["tt1211837","movie","Doctor Strange (2016)"],
@@ -969,7 +1405,23 @@
       ["tt0106004","series","Frasier (1993)"],
       ["tt0411008","series","Lost (2004)"],
       ["tt0903747","series","Breaking Bad (2008)"],
-      ["tt2861424","series","Rick and Morty (2013)"]
+      ["tt2861424","series","Rick and Morty (2013)"],
+      ["tt0082495","movie","Halloween II (1981)"],
+      ["tt0266697","movie","Kill Bill: Vol. 1 (2003)"],
+      ["tt0468569","movie","The Dark Knight (2008)"],
+      ["tt0405159","movie","Million Dollar Baby (2004)"],
+      ["tt5052448","movie","Get Out (2017)"],
+      ["tt2582846","movie","The Fault in Our Stars (2014)"],
+      ["tt1520211","series","The Walking Dead (2010)"],
+      ["tt2243973","series","Hannibal (2013)"],
+      ["tt4574334","series","Stranger Things (2016)"],
+      ["tt0073486","movie","One Flew Over the Cuckoo's Nest (1975)"],
+      ["tt0059113","movie","Doctor Zhivago (1965)"],
+      ["tt0167404","movie","The Sixth Sense (1999)"],
+      ["tt0116209","movie","The English Patient (1996)"],
+      ["tt7286456","movie","Joker (2019)"],
+      ["tt0460627","series","Bones (2005)"],
+      ["tt0410975","series","Desperate Housewives (2004)"]
     ]
   },
   "prison": {
@@ -985,7 +1437,10 @@
       ["tt0455275","series","Prison Break (2005)"],
       ["tt2372162","series","Orange Is the New Black (2013)"],
       ["tt2433738","series","Wentworth (2013)"],
-      ["tt13138834","series","Time (2021)"]
+      ["tt13138834","series","Time (2021)"],
+      ["tt1172570","movie","Bronson (2008)"],
+      ["tt0057115","movie","The Great Escape (1963)"],
+      ["tt6866266","series","Escape at Dannemora (2018)"]
     ],
     "not": [
       ["tt1345836","movie","The Dark Knight Rises (2012)"],
@@ -994,7 +1449,12 @@
       ["tt0435761","movie","Toy Story 3 (2010)"],
       ["tt0110912","movie","Pulp Fiction (1994)"],
       ["tt0903747","series","Breaking Bad (2008)"],
-      ["tt0096697","series","The Simpsons (1989)"]
+      ["tt0096697","series","The Simpsons (1989)"],
+      ["tt0299658","movie","Chicago (2002)"],
+      ["tt4468740","movie","Paddington 2 (2017)"],
+      ["tt0118880","movie","Con Air (1997)"],
+      ["tt2741602","series","The Blacklist (2013)"],
+      ["tt0367279","series","Arrested Development (2003)"]
     ]
   },
   "revenge": {
@@ -1009,14 +1469,26 @@
       ["tt0936501","movie","Taken (2008)"],
       ["tt1837642","series","Revenge (2011)"],
       ["tt21344706","series","The Glory (2022)"],
-      ["tt14403178","series","BEEF (2023)"]
+      ["tt14403178","series","BEEF (2023)"],
+      ["tt0071402","movie","Death Wish (1974)"],
+      ["tt0245844","movie","The Count of Monte Cristo (2002)"],
+      ["tt2359024","movie","Blue Ruin (2013)"],
+      ["tt29547746","series","The Count of Monte Cristo (2024)"],
+      ["tt10233448","series","Vinland Saga (2019)"],
+      ["tt13309742","series","Blue Eye Samurai (2023)"]
     ],
     "not": [
       ["tt0330373","movie","Harry Potter and the Goblet of Fire (2005)"],
       ["tt0114709","movie","Toy Story (1995)"],
       ["tt0120338","movie","Titanic (1997)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0386676","series","The Office (2005)"]
+      ["tt0386676","series","The Office (2005)"],
+      ["tt0377092","movie","Mean Girls (2004)"],
+      ["tt0266543","movie","Finding Nemo (2003)"],
+      ["tt0110357","movie","The Lion King (1994)"],
+      ["tt0796366","movie","Star Trek (2009)"],
+      ["tt1475582","series","Sherlock (2010)"],
+      ["tt1856010","series","House of Cards (2013)"]
     ]
   },
   "survival": {
@@ -1032,14 +1504,45 @@
       ["tt2017038","movie","All Is Lost (2013)"],
       ["tt4803766","series","Alone (2015)"],
       ["tt11041332","series","Yellowjackets (2021)"],
-      ["tt0411008","series","Lost (2004)"]
+      ["tt0411008","series","Lost (2004)"],
+      ["tt0106246","movie","Alive (1993)"],
+      ["tt0120338","movie","Titanic (1997)"],
+      ["tt2126355","movie","San Andreas (2015)"],
+      ["tt0069113","movie","The Poseidon Adventure (1972)"],
+      ["tt1601913","movie","The Grey (2012)"],
+      ["tt0883772","series","Man vs. Wild (2006)"],
+      ["tt2661044","series","The 100 (2014)"],
+      ["tt8633062","series","The Wilds (2020)"],
+      ["tt10919420","series","Squid Game (2021)"],
+      ["tt0319262","movie","The Day After Tomorrow (2004)"],
+      ["tt7737786","movie","Greenland (2020)"],
+      ["tt2719848","movie","Everest (2015)"],
+      ["tt0072308","movie","The Towering Inferno (1974)"],
+      ["tt0100054","movie","Lord of the Flies (1990)"],
+      ["tt6306064","movie","Adrift (2018)"],
+      ["tt15325794","movie","Fall (2022)"],
+      ["tt3758172","movie","Jungle (2017)"],
+      ["tt6656238","series","The Rain (2018)"],
+      ["tt2708480","series","The Terror (2018)"],
+      ["tt11640018","series","La Brea (2021)"],
+      ["tt3007640","series","Naked and Afraid (2013)"]
     ],
     "not": [
       ["tt2911666","movie","John Wick (2014)"],
       ["tt0114709","movie","Toy Story (1995)"],
       ["tt0110912","movie","Pulp Fiction (1994)"],
       ["tt0386676","series","The Office (2005)"],
-      ["tt0108778","series","Friends (1994)"]
+      ["tt0108778","series","Friends (1994)"],
+      ["tt0108052","movie","Schindler's List (1993)"],
+      ["tt0077651","movie","Halloween (1978)"],
+      ["tt0075148","movie","Rocky (1976)"],
+      ["tt0387564","movie","Saw (2004)"],
+      ["tt2442560","series","Peaky Blinders (2013)"],
+      ["tt0903747","series","Breaking Bad (2008)"],
+      ["tt1907668","movie","Flight (2012)"],
+      ["tt3263904","movie","Sully (2016)"],
+      ["tt0181875","movie","Almost Famous (2000)"],
+      ["tt0137523","movie","Fight Club (1999)"]
     ]
   },
   "apocalypse": {
@@ -1057,7 +1560,16 @@
       ["tt1520211","series","The Walking Dead (2010)"],
       ["tt5834204","series","The Handmaid's Tale (2017)"],
       ["tt14688458","series","Silo (2023)"],
-      ["tt10574236","series","Station Eleven (2021)"]
+      ["tt10574236","series","Station Eleven (2021)"],
+      ["tt0480249","movie","I Am Legend (2007)"],
+      ["tt1190080","movie","2012 (2009)"],
+      ["tt0910970","movie","WALL·E (2008)"],
+      ["tt0133093","movie","The Matrix (1999)"],
+      ["tt11286314","movie","Don't Look Up (2021)"],
+      ["tt0088846","movie","Brazil (1985)"],
+      ["tt2661044","series","The 100 (2014)"],
+      ["tt7949218","series","See (2019)"],
+      ["tt12809988","series","Sweet Tooth (2021)"]
     ],
     "not": [
       ["tt0095016","movie","Die Hard (1988)"],
@@ -1065,7 +1577,14 @@
       ["tt0242653","movie","The Matrix Revolutions (2003)"],
       ["tt4154796","movie","Avengers: Endgame (2019)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0436992","series","Doctor Who (2005)"]
+      ["tt0436992","series","Doctor Who (2005)"],
+      ["tt0116629","movie","Independence Day (1996)"],
+      ["tt0087332","movie","Ghostbusters (1984)"],
+      ["tt4154756","movie","Avengers: Infinity War (2018)"],
+      ["tt0409459","movie","Watchmen (2009)"],
+      ["tt0118276","series","Buffy the Vampire Slayer (1997)"],
+      ["tt0460681","series","Supernatural (2005)"],
+      ["tt1869454","series","Good Omens (2019)"]
     ]
   },
   "space": {
@@ -1082,7 +1601,13 @@
       ["tt0407362","series","Battlestar Galactica (2004)"],
       ["tt0092455","series","Star Trek: The Next Generation (1987)"],
       ["tt7772588","series","For All Mankind (2019)"],
-      ["tt0303461","series","Firefly (2002)"]
+      ["tt0303461","series","Firefly (2002)"],
+      ["tt0796366","movie","Star Trek (2009)"],
+      ["tt0086197","movie","The Right Stuff (1983)"],
+      ["tt8111088","series","The Mandalorian (2019)"],
+      ["tt0094535","series","Red Dwarf (1988)"],
+      ["tt2395695","series","Cosmos: A Spacetime Odyssey (2014)"],
+      ["tt9253284","series","Andor (2022)"]
     ],
     "not": [
       ["tt0499549","movie","Avatar (2009)"],
@@ -1091,7 +1616,15 @@
       ["tt0088763","movie","Back to the Future (1985)"],
       ["tt0120738","movie","Lost in Space (1998)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0386676","series","The Office (2005)"]
+      ["tt0386676","series","The Office (2005)"],
+      ["tt0078346","movie","Superman (1978)"],
+      ["tt0119654","movie","Men in Black (1997)"],
+      ["tt0043686","movie","Forbidden Games (1952)"],
+      ["tt10343028","movie","Armageddon Time (2022)"],
+      ["tt0115082","series","3rd Rock from the Sun (1996)"],
+      ["tt0898266","series","The Big Bang Theory (2007)"],
+      ["tt8690918","series","Resident Alien (2021)"],
+      ["tt0201391","series","Roswell (1999)"]
     ]
   },
   "aliens": {
@@ -1108,7 +1641,14 @@
       ["tt0106179","series","The X-Files (1993)"],
       ["tt8690918","series","Resident Alien (2021)"],
       ["tt0201391","series","Roswell (1999)"],
-      ["tt1307824","series","V (2009)"]
+      ["tt1307824","series","V (2009)"],
+      ["tt0075860","movie","Close Encounters of the Third Kind (1977)"],
+      ["tt0407304","movie","War of the Worlds (2005)"],
+      ["tt1462059","series","Falling Skies (2011)"],
+      ["tt0115082","series","3rd Rock from the Sun (1996)"],
+      ["tt13623632","series","Alien: Earth (2025)"],
+      ["tt4209256","series","Colony (2016)"],
+      ["tt0090390","series","ALF (1986)"]
     ],
     "not": [
       ["tt3659388","movie","The Martian (2015)"],
@@ -1116,7 +1656,15 @@
       ["tt0114709","movie","Toy Story (1995)"],
       ["tt0112384","movie","Apollo 13 (1995)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0096697","series","The Simpsons (1989)"]
+      ["tt0096697","series","The Simpsons (1989)"],
+      ["tt0088247","movie","The Terminator (1984)"],
+      ["tt1454468","movie","Gravity (2013)"],
+      ["tt0770828","movie","Man of Steel (2013)"],
+      ["tt0362227","movie","The Terminal (2004)"],
+      ["tt7772588","series","For All Mankind (2019)"],
+      ["tt0407362","series","Battlestar Galactica (2004)"],
+      ["tt0279600","series","Smallville (2001)"],
+      ["tt14688458","series","Silo (2023)"]
     ]
   },
   "robots": {
@@ -1133,7 +1681,16 @@
       ["tt0475784","series","Westworld (2016)"],
       ["tt4122068","series","Humans (2015)"],
       ["tt0112159","series","Neon Genesis Evangelion (1995)"],
-      ["tt9561862","series","Love, Death & Robots (2019)"]
+      ["tt9561862","series","Love, Death & Robots (2019)"],
+      ["tt1798709","movie","Her (2013)"],
+      ["tt8760708","movie","M3GAN (2022)"],
+      ["tt0103064","movie","Terminator 2: Judgment Day (1991)"],
+      ["tt0407362","series","Battlestar Galactica (2004)"],
+      ["tt9170108","series","Raised by Wolves (2020)"],
+      ["tt0851851","series","Terminator: The Sarah Connor Chronicles (2008)"],
+      ["tt0159172","series","Mobile Suit Gundam (1979)"],
+      ["tt1839578","series","Person of Interest (2011)"],
+      ["tt30444310","series","Murderbot (2025)"]
     ],
     "not": [
       ["tt0076759","movie","Star Wars (1977)"],
@@ -1141,7 +1698,14 @@
       ["tt0114709","movie","Toy Story (1995)"],
       ["tt0095016","movie","Die Hard (1988)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0898266","series","The Big Bang Theory (2007)"]
+      ["tt0898266","series","The Big Bang Theory (2007)"],
+      ["tt0371746","movie","Iron Man (2008)"],
+      ["tt0089927","movie","Rocky IV (1985)"],
+      ["tt2250912","movie","Spider-Man: Homecoming (2017)"],
+      ["tt5232792","series","Lost in Space (2018)"],
+      ["tt0436992","series","Doctor Who (2005)"],
+      ["tt2085059","series","Black Mirror (2011)"],
+      ["tt0083437","series","Knight Rider (1982)"]
     ]
   },
   "martial-arts": {
@@ -1156,14 +1720,27 @@
       ["tt0087538","movie","The Karate Kid (1984)"],
       ["tt7221388","series","Cobra Kai (2018)"],
       ["tt5743796","series","Warrior (2019)"],
-      ["tt3865236","series","Into the Badlands (2015)"]
+      ["tt3865236","series","Into the Badlands (2015)"],
+      ["tt0092675","movie","Bloodsport (1988)"],
+      ["tt0110200","movie","Fist of Legend (1994)"],
+      ["tt0299977","movie","Hero (2002)"],
+      ["tt0068093","series","Kung Fu (1972)"],
+      ["tt6357658","series","Baki (2018)"],
+      ["tt8652642","series","Wu Assassins (2019)"]
     ],
     "not": [
       ["tt0095016","movie","Die Hard (1988)"],
       ["tt0468569","movie","The Dark Knight (2008)"],
       ["tt0172495","movie","Gladiator (2000)"],
       ["tt1392190","movie","Mad Max: Fury Road (2015)"],
-      ["tt0108778","series","Friends (1994)"]
+      ["tt0108778","series","Friends (1994)"],
+      ["tt0133093","movie","The Matrix (1999)"],
+      ["tt0378194","movie","Kill Bill: Vol. 2 (2004)"],
+      ["tt0936501","movie","Taken (2008)"],
+      ["tt0372784","movie","Batman Begins (2005)"],
+      ["tt3322312","series","Daredevil (2015)"],
+      ["tt2193021","series","Arrow (2012)"],
+      ["tt0934814","series","Chuck (2007)"]
     ]
   },
   "samurai": {
@@ -1178,14 +1755,24 @@
       ["tt2788316","series","Shōgun (2024)"],
       ["tt0423731","series","Samurai Champloo (2004)"],
       ["tt0409591","series","Naruto (2002)"],
-      ["tt13309742","series","BLUE EYE SAMURAI (2023)"]
+      ["tt13309742","series","BLUE EYE SAMURAI (2023)"],
+      ["tt0363226","movie","Zatoichi (2003)"],
+      ["tt0351817","movie","The Twilight Samurai (2002)"],
+      ["tt0056443","movie","Sanjuro (1962)"],
+      ["tt0182629","series","Rurouni Kenshin (1996)"],
+      ["tt0278238","series","Samurai Jack (2001)"]
     ],
     "not": [
       ["tt0378194","movie","Kill Bill: Vol. 2 (2004)"],
       ["tt0094625","movie","Akira (1988)"],
       ["tt2911666","movie","John Wick (2014)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0213338","series","Cowboy Bebop (1998)"]
+      ["tt0213338","series","Cowboy Bebop (1998)"],
+      ["tt0062229","movie","Le Samouraï (1967)"],
+      ["tt0165798","movie","Ghost Dog: The Way of the Samurai (1999)"],
+      ["tt0076759","movie","Star Wars (1977)"],
+      ["tt7221388","series","Cobra Kai (2018)"],
+      ["tt1587934","series","American Ninja Warrior (2009)"]
     ]
   },
   "sport": {
@@ -1201,14 +1788,30 @@
       ["tt0758745","series","Friday Night Lights (2006)"],
       ["tt10986410","series","Ted Lasso (2020)"],
       ["tt8420184","series","The Last Dance (2020)"],
-      ["tt8289930","series","Formula 1: Drive to Survive (2019)"]
+      ["tt8289930","series","Formula 1: Drive to Survive (2019)"],
+      ["tt0286499","movie","Bend It Like Beckham (2002)"],
+      ["tt1125849","movie","The Wrestler (2008)"],
+      ["tt0393162","movie","Coach Carter (2005)"],
+      ["tt5580036","movie","I, Tonya (2017)"],
+      ["tt0110057","movie","Hoop Dreams (1994)"],
+      ["tt3398540","series","Haikyu!! (2014)"],
+      ["tt5770786","series","GLOW (2017)"],
+      ["tt0965547","series","Slam Dunk (1993)"],
+      ["tt14674086","series","Welcome to Wrexham (2022)"],
+      ["tt2891574","series","Ballers (2015)"]
     ],
     "not": [
       ["tt0109830","movie","Forrest Gump (1994)"],
       ["tt0295297","movie","Harry Potter and the Chamber of Secrets (2002)"],
       ["tt0095016","movie","Die Hard (1988)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0096697","series","The Simpsons (1989)"]
+      ["tt0096697","series","The Simpsons (1989)"],
+      ["tt0110912","movie","Pulp Fiction (1994)"],
+      ["tt0208092","movie","Snatch (2000)"],
+      ["tt0377092","movie","Mean Girls (2004)"],
+      ["tt1045658","movie","Silver Linings Playbook (2012)"],
+      ["tt0368530","series","One Tree Hill (2003)"],
+      ["tt1327801","series","Glee (2009)"]
     ]
   },
   "food": {
@@ -1223,7 +1826,16 @@
       ["tt14452776","series","The Bear (2022)"],
       ["tt0805418","series","MasterChef (2005)"],
       ["tt1877368","series","The Great British Bake Off (2010)"],
-      ["tt0983514","series","Kitchen Nightmares (2007)"]
+      ["tt0983514","series","Kitchen Nightmares (2007)"],
+      ["tt2503944","movie","Burnt (2015)"],
+      ["tt9764362","movie","The Menu (2022)"],
+      ["tt0115678","movie","Big Night (1996)"],
+      ["tt0092048","movie","Tampopo (1985)"],
+      ["tt1694423","series","MasterChef (2010)"],
+      ["tt0437005","series","Hell's Kitchen (2005)"],
+      ["tt0765425","series","Top Chef (2006)"],
+      ["tt2845786","series","Anthony Bourdain: Parts Unknown (2013)"],
+      ["tt4731072","series","Food Wars! Shokugeki no Soma (2015)"]
     ],
     "not": [
       ["tt0110912","movie","Pulp Fiction (1994)"],
@@ -1232,7 +1844,12 @@
       ["tt0212985","movie","Hannibal (2001)"],
       ["tt0101921","movie","Fried Green Tomatoes (1991)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt2243973","series","Hannibal (2013)"]
+      ["tt2243973","series","Hannibal (2013)"],
+      ["tt0067992","movie","Willy Wonka & the Chocolate Factory (1971)"],
+      ["tt0070723","movie","Soylent Green (1973)"],
+      ["tt1392170","movie","The Hunger Games (2012)"],
+      ["tt1845307","series","2 Broke Girls (2011)"],
+      ["tt1561755","series","Bob's Burgers (2011)"]
     ]
   },
   "nature": {
@@ -1243,7 +1860,10 @@
       ["tt6769208","series","Blue Planet II (2017)"],
       ["tt9253866","series","Our Planet (2019)"],
       ["tt2092588","series","Frozen Planet (2011)"],
-      ["tt1533395","series","Life (2009)"]
+      ["tt1533395","series","Life (2009)"],
+      ["tt0301727","movie","Winged Migration (2001)"],
+      ["tt0393597","movie","Earth (2007)"],
+      ["tt0296310","series","The Blue Planet (2001)"]
     ],
     "not": [
       ["tt0073195","movie","Jaws (1975)"],
@@ -1251,7 +1871,12 @@
       ["tt0106965","movie","Free Willy (1993)"],
       ["tt0427312","movie","Grizzly Man (2005)"],
       ["tt4236770","series","Yellowstone (2018)"],
-      ["tt3250026","series","Zoo (2015)"]
+      ["tt3250026","series","Zoo (2015)"],
+      ["tt1663202","movie","The Revenant (2015)"],
+      ["tt0758758","movie","Into the Wild (2007)"],
+      ["tt7775622","movie","Free Solo (2018)"],
+      ["tt11823076","series","Tiger King (2020)"],
+      ["tt0411008","series","Lost (2004)"]
     ]
   },
   "game-shows": {
@@ -1261,11 +1886,17 @@
       ["tt0072584","series","Wheel of Fortune (1983)"],
       ["tt0211178","series","Who Wants to Be a Millionaire? (1999)"],
       ["tt0177465","series","University Challenge (1962)"],
-      ["tt0068120","series","The Price Is Right (1972)"]
+      ["tt0068120","series","The Price Is Right (1972)"],
+      ["tt1502749","series","The Chase (2009)"]
     ],
     "not": [
       ["tt10919420","series","Squid Game (2021)"],
-      ["tt2085059","series","Black Mirror (2011)"]
+      ["tt2085059","series","Black Mirror (2011)"],
+      ["tt0239195","series","Survivor (2000)"],
+      ["tt0285335","series","The Amazing Race (2001)"],
+      ["tt1010048","movie","Slumdog Millionaire (2008)"],
+      ["tt0110932","movie","Quiz Show (1994)"],
+      ["tt0093894","movie","The Running Man (1987)"]
     ]
   },
   "school": {
@@ -1282,7 +1913,29 @@
       ["tt1327801","series","Glee (2009)"],
       ["tt10638036","series","Heartstopper (2022)"],
       ["tt0193676","series","Freaks and Geeks (1999)"],
-      ["tt10062292","series","Never Have I Ever (2020)"]
+      ["tt10062292","series","Never Have I Ever (2020)"],
+      ["tt1659337","movie","The Perks of Being a Wallflower (2012)"],
+      ["tt4925292","movie","Lady Bird (2017)"],
+      ["tt0475293","movie","High School Musical (2006)"],
+      ["tt1489887","movie","Booksmart (2019)"],
+      ["tt0397442","series","Gossip Girl (2007)"],
+      ["tt5420376","series","Riverdale (2017)"],
+      ["tt0096694","series","Saved by the Bell (1989)"],
+      ["tt0098749","series","Beverly Hills, 90210 (1990)"],
+      ["tt7120662","series","Derry Girls (2018)"],
+      ["tt1220617","series","The Inbetweeners (2008)"],
+      ["tt7134908","series","Elite (2018)"],
+      ["tt0374900","movie","Napoleon Dynamite (2004)"],
+      ["tt1282140","movie","Easy A (2010)"],
+      ["tt0083929","movie","Fast Times at Ridgemont High (1982)"],
+      ["tt0204946","movie","Bring It On (2000)"],
+      ["tt0128445","movie","Rushmore (1998)"],
+      ["tt0126886","movie","Election (1999)"],
+      ["tt1878870","movie","The Edge of Seventeen (2016)"],
+      ["tt0368530","series","One Tree Hill (2003)"],
+      ["tt0118300","series","Dawson's Creek (1998)"],
+      ["tt0840196","series","Skins (2007)"],
+      ["tt1837492","series","13 Reasons Why (2017)"]
     ],
     "not": [
       ["tt0097165","movie","Dead Poets Society (1989)"],
@@ -1291,7 +1944,21 @@
       ["tt0112508","movie","Billy Madison (1995)"],
       ["tt0903747","series","Breaking Bad (2008)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0096697","series","The Simpsons (1989)"]
+      ["tt0096697","series","The Simpsons (1989)"],
+      ["tt0088763","movie","Back to the Future (1985)"],
+      ["tt1099212","movie","Twilight (2008)"],
+      ["tt0145487","movie","Spider-Man (2002)"],
+      ["tt1232829","movie","21 Jump Street (2012)"],
+      ["tt0074285","movie","Carrie (1976)"],
+      ["tt0112792","movie","Dangerous Minds (1995)"],
+      ["tt0118276","series","Buffy the Vampire Slayer (1997)"],
+      ["tt2582802","movie","Whiplash (2014)"],
+      ["tt0250494","movie","Legally Blonde (2001)"],
+      ["tt0119217","movie","Good Will Hunting (1997)"],
+      ["tt0467406","movie","Juno (2007)"],
+      ["tt0898266","series","The Big Bang Theory (2007)"],
+      ["tt1439629","series","Community (2009)"],
+      ["tt4574334","series","Stranger Things (2016)"]
     ]
   },
   "coming-of-age": {
@@ -1307,14 +1974,29 @@
       ["tt10638036","series","Heartstopper (2022)"],
       ["tt0193676","series","Freaks and Geeks (1999)"],
       ["tt0094582","series","The Wonder Years (1988)"],
-      ["tt7767422","series","Sex Education (2019)"]
+      ["tt7767422","series","Sex Education (2019)"],
+      ["tt0053198","movie","The 400 Blows (1959)"],
+      ["tt7014006","movie","Eighth Grade (2018)"],
+      ["tt0467406","movie","Juno (2007)"],
+      ["tt0108872","series","My So-Called Life (1994)"],
+      ["tt5421602","series","Anne with an E (2017)"],
+      ["tt7278862","series","My Brilliant Friend (2018)"],
+      ["tt7120662","series","Derry Girls (2018)"],
+      ["tt13623580","series","Reservation Dogs (2021)"]
     ],
     "not": [
       ["tt0095016","movie","Die Hard (1988)"],
       ["tt0068646","movie","The Godfather (1972)"],
       ["tt1119646","movie","The Hangover (2009)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0386676","series","The Office (2005)"]
+      ["tt0386676","series","The Office (2005)"],
+      ["tt0120338","movie","Titanic (1997)"],
+      ["tt0145487","movie","Spider-Man (2002)"],
+      ["tt0076759","movie","Star Wars (1977)"],
+      ["tt0109830","movie","Forrest Gump (1994)"],
+      ["tt0903747","series","Breaking Bad (2008)"],
+      ["tt0944947","series","Game of Thrones (2011)"],
+      ["tt0212671","series","Malcolm in the Middle (2000)"]
     ]
   },
   "lgbtq": {
@@ -1331,7 +2013,12 @@
       ["tt7562112","series","POSE (2018)"],
       ["tt0262985","series","Queer as Folk (2000)"],
       ["tt0330251","series","The L Word (2004)"],
-      ["tt9140342","series","It's a Sin (2021)"]
+      ["tt9140342","series","It's a Sin (2021)"],
+      ["tt1013753","movie","Milk (2008)"],
+      ["tt1714210","movie","Weekend (2011)"],
+      ["tt1353056","series","RuPaul's Drag Race (2009)"],
+      ["tt15384586","series","Fellow Travelers (2023)"],
+      ["tt14664414","series","Young Royals (2021)"]
     ],
     "not": [
       ["tt0110912","movie","Pulp Fiction (1994)"],
@@ -1340,7 +2027,13 @@
       ["tt0109040","movie","Ace Ventura: Pet Detective (1994)"],
       ["tt0108778","series","Friends (1994)"],
       ["tt0096697","series","The Simpsons (1989)"],
-      ["tt0944947","series","Game of Thrones (2011)"]
+      ["tt0944947","series","Game of Thrones (2011)"],
+      ["tt0377092","movie","Mean Girls (2004)"],
+      ["tt1727824","movie","Bohemian Rhapsody (2018)"],
+      ["tt0449059","movie","Little Miss Sunshine (2006)"],
+      ["tt0119822","movie","As Good as It Gets (1997)"],
+      ["tt1442437","series","Modern Family (2009)"],
+      ["tt2467372","series","Brooklyn Nine-Nine (2013)"]
     ]
   },
   "christmas": {
@@ -1352,7 +2045,24 @@
       ["tt0338348","movie","The Polar Express (2004)"],
       ["tt0314331","movie","Love Actually (2003)"],
       ["tt4729430","movie","Klaus (2019)"],
-      ["tt0104940","movie","The Muppet Christmas Carol (1992)"]
+      ["tt0104940","movie","The Muppet Christmas Carol (1992)"],
+      ["tt0039628","movie","Miracle on 34th Street (1947)"],
+      ["tt0097958","movie","National Lampoon's Christmas Vacation (1989)"],
+      ["tt0307987","movie","Bad Santa (2003)"],
+      ["tt1758589","series","Dash & Lily (2020)"],
+      ["tt17047510","series","The Santa Clauses (2022)"],
+      ["tt10069398","series","Home for Christmas (2019)"],
+      ["tt0085334","movie","A Christmas Story (1983)"],
+      ["tt0170016","movie","How the Grinch Stole Christmas (2000)"],
+      ["tt0107688","movie","The Nightmare Before Christmas (1993)"],
+      ["tt0096061","movie","Scrooged (1988)"],
+      ["tt1430607","movie","Arthur Christmas (2011)"],
+      ["tt12003946","movie","Violent Night (2022)"],
+      ["tt0486583","movie","Fred Claus (2007)"],
+      ["tt8623904","movie","Last Christmas (2019)"],
+      ["tt0047673","movie","White Christmas (1954)"],
+      ["tt0116705","movie","Jingle All the Way (1996)"],
+      ["tt3850590","movie","Krampus (2015)"]
     ],
     "not": [
       ["tt0095016","movie","Die Hard (1988)"],
@@ -1360,7 +2070,16 @@
       ["tt0087363","movie","Gremlins (1984)"],
       ["tt0099487","movie","Edward Scissorhands (1990)"],
       ["tt0241527","movie","Harry Potter and the Philosopher's Stone (2001)"],
-      ["tt0108778","series","Friends (1994)"]
+      ["tt0108778","series","Friends (1994)"],
+      ["tt0120663","movie","Eyes Wide Shut (1999)"],
+      ["tt0119488","movie","L.A. Confidential (1997)"],
+      ["tt0103776","movie","Batman Returns (1992)"],
+      ["tt0436992","series","Doctor Who (2005)"],
+      ["tt1606375","series","Downton Abbey (2010)"],
+      ["tt0093409","movie","Lethal Weapon (1987)"],
+      ["tt2402927","movie","Carol (2015)"],
+      ["tt0373469","movie","Kiss Kiss Bang Bang (2005)"],
+      ["tt0086465","movie","Trading Places (1983)"]
     ]
   },
   "biography": {
@@ -1375,7 +2094,17 @@
       ["tt2980516","movie","The Theory of Everything (2014)"],
       ["tt0081398","movie","Raging Bull (1980)"],
       ["tt4786824","series","The Crown (2016)"],
-      ["tt5673782","series","Genius (2017)"]
+      ["tt5673782","series","Genius (2017)"],
+      ["tt0083987","movie","Gandhi (1982)"],
+      ["tt0350258","movie","Ray (2004)"],
+      ["tt0358273","movie","Walk the Line (2005)"],
+      ["tt0379725","movie","Capote (2005)"],
+      ["tt0120679","movie","Frida (2002)"],
+      ["tt0472027","series","John Adams (2008)"],
+      ["tt2707408","series","Narcos (2015)"],
+      ["tt8420184","series","The Last Dance (2020)"],
+      ["tt13659418","series","Pam & Tommy (2022)"],
+      ["tt15837600","series","Griselda (2024)"]
     ],
     "not": [
       ["tt0109830","movie","Forrest Gump (1994)"],
@@ -1383,7 +2112,15 @@
       ["tt0120338","movie","Titanic (1997)"],
       ["tt0116282","movie","Fargo (1996)"],
       ["tt0903747","series","Breaking Bad (2008)"],
-      ["tt0804503","series","Mad Men (2007)"]
+      ["tt0804503","series","Mad Men (2007)"],
+      ["tt0878804","movie","The Blind Side (2009)"],
+      ["tt5013056","movie","Dunkirk (2017)"],
+      ["tt1457767","movie","The Conjuring (2013)"],
+      ["tt0112573","movie","Braveheart (1995)"],
+      ["tt2442560","series","Peaky Blinders (2013)"],
+      ["tt1606375","series","Downton Abbey (2010)"],
+      ["tt8740790","series","Bridgerton (2020)"],
+      ["tt2306299","series","Vikings (2013)"]
     ]
   },
   "true-story": {
@@ -1398,14 +2135,52 @@
       ["tt0195685","movie","Erin Brockovich (2000)"],
       ["tt7366338","series","Chernobyl (2019)"],
       ["tt0185906","series","Band of Brothers (2001)"],
-      ["tt7137906","series","When They See Us (2019)"]
+      ["tt7137906","series","When They See Us (2019)"],
+      ["tt0108052","movie","Schindler's List (1993)"],
+      ["tt4846340","movie","Hidden Figures (2016)"],
+      ["tt0112384","movie","Apollo 13 (1995)"],
+      ["tt2024544","movie","12 Years a Slave (2013)"],
+      ["tt0993846","movie","The Wolf of Wall Street (2013)"],
+      ["tt1535109","movie","Captain Phillips (2013)"],
+      ["tt7909970","series","Unbelievable (2019)"],
+      ["tt4786824","series","The Crown (2016)"],
+      ["tt9174558","series","Dopesick (2021)"],
+      ["tt2707408","series","Narcos (2015)"],
+      ["tt8740976","series","Inventing Anna (2022)"],
+      ["tt3263904","movie","Sully (2016)"],
+      ["tt1285016","movie","The Social Network (2010)"],
+      ["tt3741834","movie","Lion (2016)"],
+      ["tt2119532","movie","Hacksaw Ridge (2016)"],
+      ["tt1979320","movie","Rush (2013)"],
+      ["tt0253474","movie","The Pianist (2002)"],
+      ["tt1504320","movie","The King's Speech (2010)"],
+      ["tt1210166","movie","Moneyball (2011)"],
+      ["tt0119008","movie","Donnie Brasco (1997)"],
+      ["tt8682948","series","The Act (2019)"],
+      ["tt10166622","series","The Dropout (2022)"],
+      ["tt10244600","series","Winning Time: The Rise of the Lakers Dynasty (2022)"],
+      ["tt0472027","series","John Adams (2008)"],
+      ["tt5618256","series","Manhunt (2017)"]
     ],
     "not": [
       ["tt0116282","movie","Fargo (1996)"],
       ["tt0072271","movie","The Texas Chain Saw Massacre (1974)"],
       ["tt0114709","movie","Toy Story (1995)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt4574334","series","Stranger Things (2016)"]
+      ["tt4574334","series","Stranger Things (2016)"],
+      ["tt0120338","movie","Titanic (1997)"],
+      ["tt0361748","movie","Inglourious Basterds (2009)"],
+      ["tt2802850","series","Fargo (2014)"],
+      ["tt0386676","series","The Office (2005)"],
+      ["tt1606375","series","Downton Abbey (2010)"],
+      ["tt0033467","movie","Citizen Kane (1941)"],
+      ["tt0109830","movie","Forrest Gump (1994)"],
+      ["tt0382625","movie","The Da Vinci Code (2006)"],
+      ["tt0172495","movie","Gladiator (2000)"],
+      ["tt0181875","movie","Almost Famous (2000)"],
+      ["tt0804503","series","Mad Men (2007)"],
+      ["tt2442560","series","Peaky Blinders (2013)"],
+      ["tt1856010","series","House of Cards (2013)"]
     ]
   },
   "video-games": {
@@ -1421,7 +2196,13 @@
       ["tt5180504","series","The Witcher (2019)"],
       ["tt11126994","series","Arcane (2021)"],
       ["tt2934286","series","Halo (2022)"],
-      ["tt12637874","series","Fallout (2024)"]
+      ["tt12637874","series","Fallout (2024)"],
+      ["tt2094766","movie","Assassin's Creed (2016)"],
+      ["tt1464335","movie","Uncharted (2022)"],
+      ["tt4589218","movie","Five Nights at Freddy's (2023)"],
+      ["tt6517102","series","Castlevania (2017)"],
+      ["tt12590266","series","Cyberpunk: Edgerunners (2022)"],
+      ["tt0168366","series","Pokémon (1997)"]
     ],
     "not": [
       ["tt0084827","movie","Tron (1982)"],
@@ -1429,7 +2210,13 @@
       ["tt0086567","movie","WarGames (1983)"],
       ["tt1772341","movie","Wreck-It Ralph (2012)"],
       ["tt10919420","series","Squid Game (2021)"],
-      ["tt2085059","series","Black Mirror (2011)"]
+      ["tt2085059","series","Black Mirror (2011)"],
+      ["tt6264654","movie","Free Guy (2021)"],
+      ["tt0446029","movie","Scott Pilgrim vs. the World (2010)"],
+      ["tt2283362","movie","Jumanji: Welcome to the Jungle (2017)"],
+      ["tt8879940","series","Mythic Quest (2020)"],
+      ["tt2250192","series","Sword Art Online (2012)"],
+      ["tt0898266","series","The Big Bang Theory (2007)"]
     ]
   },
   "romcom": {
@@ -1444,14 +2231,68 @@
       ["tt0108160","movie","Sleepless in Seattle (1993)"],
       ["tt4374208","series","Catastrophe (2015)"],
       ["tt3566726","series","Jane the Virgin (2014)"],
-      ["tt8962124","series","Emily in Paris (2020)"]
+      ["tt8962124","series","Emily in Paris (2020)"],
+      ["tt0128853","movie","You've Got Mail (1998)"],
+      ["tt0243155","movie","Bridget Jones's Diary (2001)"],
+      ["tt0343660","movie","50 First Dates (2004)"],
+      ["tt26047818","movie","Anyone But You (2023)"],
+      ["tt3846674","movie","To All the Boys I've Loved Before (2018)"],
+      ["tt26933824","series","Nobody Wants This (2024)"],
+      ["tt4061080","series","Love (2016)"],
+      ["tt2211129","series","The Mindy Project (2012)"],
+      ["tt1826940","series","New Girl (2011)"],
+      ["tt0114924","movie","While You Were Sleeping (1995)"],
+      ["tt0119738","movie","My Best Friend's Wedding (1997)"],
+      ["tt5304992","movie","Set It Up (2018)"],
+      ["tt14109724","movie","Ticket to Paradise (2022)"],
+      ["tt9484998","movie","Palm Springs (2020)"],
+      ["tt0386588","movie","Hitch (2005)"],
+      ["tt7374948","movie","Always Be My Maybe (2019)"],
+      ["tt0457939","movie","The Holiday (2006)"],
+      ["tt0256415","movie","Sweet Home Alabama (2002)"],
+      ["tt1216492","movie","Leap Year (2010)"],
+      ["tt0313737","movie","Two Weeks Notice (2002)"]
     ],
     "not": [
       ["tt0120338","movie","Titanic (1997)"],
       ["tt0332280","movie","The Notebook (2004)"],
       ["tt0095016","movie","Die Hard (1988)"],
       ["tt0903747","series","Breaking Bad (2008)"],
-      ["tt0386676","series","The Office (2005)"]
+      ["tt0386676","series","The Office (2005)"],
+      ["tt0126029","movie","Shrek (2001)"],
+      ["tt0061722","movie","The Graduate (1967)"],
+      ["tt0109830","movie","Forrest Gump (1994)"],
+      ["tt0335266","movie","Lost in Translation (2003)"],
+      ["tt0829482","movie","Superbad (2007)"],
+      ["tt1431045","movie","Deadpool (2016)"],
+      ["tt0118799","movie","Life Is Beautiful (1997)"],
+      ["tt1798709","movie","Her (2013)"],
+      ["tt0103639","movie","Aladdin (1992)"],
+      ["tt2562232","movie","Birdman or (The Unexpected Virtue of Ignorance) (2014)"],
+      ["tt0163651","movie","American Pie (1999)"],
+      ["tt0099487","movie","Edward Scissorhands (1990)"],
+      ["tt3783958","movie","La La Land (2016)"],
+      ["tt0107048","movie","Groundhog Day (1993)"],
+      ["tt0067185","movie","Harold and Maude (1971)"],
+      ["tt0108778","series","Friends (1994)"],
+      ["tt0285403","series","Scrubs (2001)"],
+      ["tt8740790","series","Bridgerton (2020)"],
+      ["tt1327801","series","Glee (2009)"],
+      ["tt0413573","series","Grey's Anatomy (2005)"],
+      ["tt5687612","series","Fleabag (2016)"],
+      ["tt0238784","series","Gilmore Girls (2000)"],
+      ["tt0272338","movie","Punch-Drunk Love (2002)"],
+      ["tt1748122","movie","Moonrise Kingdom (2012)"],
+      ["tt0211915","movie","Amélie (2001)"],
+      ["tt0093779","movie","The Princess Bride (1987)"],
+      ["tt0396269","movie","Wedding Crashers (2005)"],
+      ["tt0094721","movie","Beetlejuice (1988)"],
+      ["tt1605783","movie","Midnight in Paris (2011)"],
+      ["tt1045658","movie","Silver Linings Playbook (2012)"],
+      ["tt0375063","movie","Sideways (2004)"],
+      ["tt0053604","movie","The Apartment (1960)"],
+      ["tt0094737","movie","Big (1988)"],
+      ["tt0420223","movie","Stranger Than Fiction (2006)"]
     ]
   },
   "dark-comedy": {
@@ -1467,14 +2308,27 @@
       ["tt5348176","series","Barry (2018)"],
       ["tt8064302","series","Dead to Me (2019)"],
       ["tt2674806","series","Inside No. 9 (2014)"],
-      ["tt8398600","series","After Life (2019)"]
+      ["tt8398600","series","After Life (2019)"],
+      ["tt0057012","movie","Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb (1964)"],
+      ["tt0144084","movie","American Psycho (2000)"],
+      ["tt0124198","movie","Very Bad Things (1998)"],
+      ["tt7322224","movie","Triangle of Sadness (2022)"],
+      ["tt0472954","series","It's Always Sunny in Philadelphia (2005)"],
+      ["tt6257970","series","The End of the F***ing World (2017)"],
+      ["tt0439100","series","Weeds (2005)"],
+      ["tt15469618","series","Bad Sisters (2022)"]
     ],
     "not": [
       ["tt0114709","movie","Toy Story (1995)"],
       ["tt0125439","movie","Notting Hill (1999)"],
       ["tt0108052","movie","Schindler's List (1993)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt7678620","series","Bluey (2018)"]
+      ["tt7678620","series","Bluey (2018)"],
+      ["tt1109624","movie","Paddington (2014)"],
+      ["tt0319343","movie","Elf (2003)"],
+      ["tt0468569","movie","The Dark Knight (2008)"],
+      ["tt1442437","series","Modern Family (2009)"],
+      ["tt10986410","series","Ted Lasso (2020)"]
     ]
   },
   "satire": {
@@ -1489,14 +2343,30 @@
       ["tt0102059","movie","Hot Shots! (1991)"],
       ["tt1759761","series","Veep (2012)"],
       ["tt0459159","series","The Thick of It (2005)"],
-      ["tt0121955","series","South Park (1997)"]
+      ["tt0121955","series","South Park (1997)"],
+      ["tt0057012","movie","Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb (1964)"],
+      ["tt0095705","movie","The Naked Gun: From the Files of Police Squad! (1988)"],
+      ["tt0094012","movie","Spaceballs (1987)"],
+      ["tt0071230","movie","Blazing Saddles (1974)"],
+      ["tt0372588","movie","Team America: World Police (2004)"],
+      ["tt7660850","series","Succession (2018)"],
+      ["tt0458254","series","The Colbert Report (2005)"],
+      ["tt0086807","series","Spitting Image (1984)"],
+      ["tt13406094","series","The White Lotus (2021)"],
+      ["tt2575988","series","Silicon Valley (2014)"],
+      ["tt0096697","series","The Simpsons (1989)"]
     ],
     "not": [
       ["tt0120338","movie","Titanic (1997)"],
       ["tt0095016","movie","Die Hard (1988)"],
       ["tt0068646","movie","The Godfather (1972)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0903747","series","Breaking Bad (2008)"]
+      ["tt0903747","series","Breaking Bad (2008)"],
+      ["tt0332280","movie","The Notebook (2004)"],
+      ["tt0137523","movie","Fight Club (1999)"],
+      ["tt1119646","movie","The Hangover (2009)"],
+      ["tt1856010","series","House of Cards (2013)"],
+      ["tt2467372","series","Brooklyn Nine-Nine (2013)"]
     ]
   },
   "slapstick": {
@@ -1509,14 +2379,36 @@
       ["tt0017925","movie","The General (1926)"],
       ["tt0109040","movie","Ace Ventura: Pet Detective (1994)"],
       ["tt0096657","series","Mr. Bean (1990)"],
-      ["tt0072500","series","Fawlty Towers (1975)"]
+      ["tt0072500","series","Fawlty Towers (1975)"],
+      ["tt0453451","movie","Mr. Bean's Holiday (2007)"],
+      ["tt0057413","movie","The Pink Panther (1963)"],
+      ["tt0274166","movie","Johnny English (2003)"],
+      ["tt0383010","movie","The Three Stooges (2012)"],
+      ["tt0015864","movie","The Gold Rush (1925)"],
+      ["tt0014429","movie","Safety Last! (1923)"],
+      ["tt0118689","movie","Bean (1997)"],
+      ["tt0015324","movie","Sherlock Jr. (1924)"],
+      ["tt3385524","movie","Stan & Ollie (2018)"],
+      ["tt0087928","movie","Police Academy (1984)"],
+      ["tt0088286","movie","Top Secret! (1984)"],
+      ["tt0322802","movie","Jackass: The Movie (2002)"],
+      ["tt0477347","movie","Night at the Museum (2006)"],
+      ["tt0063415","movie","The Party (1968)"]
     ],
     "not": [
       ["tt0068646","movie","The Godfather (1972)"],
       ["tt0335266","movie","Lost in Translation (2003)"],
       ["tt8946378","movie","Knives Out (2019)"],
       ["tt0386676","series","The Office (2005)"],
-      ["tt5687612","series","Fleabag (2016)"]
+      ["tt5687612","series","Fleabag (2016)"],
+      ["tt0075686","movie","Annie Hall (1977)"],
+      ["tt0114709","movie","Toy Story (1995)"],
+      ["tt0467406","movie","Juno (2007)"],
+      ["tt1759761","series","Veep (2012)"],
+      ["tt0096697","series","The Simpsons (1989)"],
+      ["tt1655442","movie","The Artist (2011)"],
+      ["tt0017136","movie","Metropolis (1927)"],
+      ["tt0375063","movie","Sideways (2004)"]
     ]
   },
   "sitcom": {
@@ -1530,13 +2422,23 @@
       ["tt0460649","series","How I Met Your Mother (2005)"],
       ["tt0487831","series","The IT Crowd (2006)"],
       ["tt1439629","series","Community (2009)"],
-      ["tt0386676","series","The Office (2005)"]
+      ["tt0386676","series","The Office (2005)"],
+      ["tt0115167","series","Everybody Loves Raymond (1996)"],
+      ["tt0369179","series","Two and a Half Men (2003)"],
+      ["tt0262150","series","Black Books (2000)"]
     ],
     "not": [
       ["tt0903747","series","Breaking Bad (2008)"],
       ["tt0072562","series","Saturday Night Live (1975)"],
       ["tt1475582","series","Sherlock (2010)"],
-      ["tt0413573","series","Grey's Anatomy (2005)"]
+      ["tt0413573","series","Grey's Anatomy (2005)"],
+      ["tt0410975","series","Desperate Housewives (2004)"],
+      ["tt0238784","series","Gilmore Girls (2000)"],
+      ["tt3398228","series","BoJack Horseman (2014)"],
+      ["tt5687612","series","Fleabag (2016)"],
+      ["tt9140560","series","WandaVision (2021)"],
+      ["tt2372162","series","Orange Is the New Black (2013)"],
+      ["tt5348176","series","Barry (2018)"]
     ]
   },
   "sketch": {
@@ -1547,12 +2449,17 @@
       ["tt1981558","series","Key & Peele (2012)"],
       ["tt0353049","series","Chappelle's Show (2003)"],
       ["tt0358856","series","Little Britain (2003)"],
-      ["tt10050772","series","I Think You Should Leave with Tim Robinson (2019)"]
+      ["tt10050772","series","I Think You Should Leave with Tim Robinson (2019)"],
+      ["tt1780441","series","Portlandia (2011)"]
     ],
     "not": [
       ["tt0108778","series","Friends (1994)"],
       ["tt4934214","series","Taskmaster (2015)"],
-      ["tt0386676","series","The Office (2005)"]
+      ["tt0386676","series","The Office (2005)"],
+      ["tt0496424","series","30 Rock (2006)"],
+      ["tt0290978","series","The Office (2001)"],
+      ["tt0387764","series","Peep Show (2003)"],
+      ["tt0485842","series","Studio 60 on the Sunset Strip (2006)"]
     ]
   },
   "adult-animation": {
@@ -1569,7 +2476,12 @@
       ["tt1486217","series","Archer (2009)"],
       ["tt6524350","series","Big Mouth (2017)"],
       ["tt0096697","series","The Simpsons (1989)"],
-      ["tt0397306","series","American Dad! (2005)"]
+      ["tt0397306","series","American Dad! (2005)"],
+      ["tt0068612","movie","Fritz the Cat (1972)"],
+      ["tt0082509","movie","Heavy Metal (1981)"],
+      ["tt0149460","series","Futurama (1999)"],
+      ["tt6741278","series","Invincible (2021)"],
+      ["tt9561862","series","Love, Death & Robots (2019)"]
     ],
     "not": [
       ["tt0114709","movie","Toy Story (1995)"],
@@ -1577,7 +2489,11 @@
       ["tt0110357","movie","The Lion King (1994)"],
       ["tt7678620","series","Bluey (2018)"],
       ["tt0206512","series","SpongeBob SquarePants (1999)"],
-      ["tt0426769","series","Peppa Pig (2004)"]
+      ["tt0426769","series","Peppa Pig (2004)"],
+      ["tt0126029","movie","Shrek (2001)"],
+      ["tt0245429","movie","Spirited Away (2001)"],
+      ["tt0417299","series","Avatar: The Last Airbender (2005)"],
+      ["tt1865718","series","Gravity Falls (2012)"]
     ]
   },
   "black-and-white": {
@@ -1590,7 +2506,15 @@
       ["tt0017925","movie","The General (1926)"],
       ["tt6155172","movie","Roma (2018)"],
       ["tt7984734","movie","The Lighthouse (2019)"],
-      ["tt1655442","movie","The Artist (2011)"]
+      ["tt1655442","movie","The Artist (2011)"],
+      ["tt0027977","movie","Modern Times (1936)"],
+      ["tt0033467","movie","Citizen Kane (1941)"],
+      ["tt0013442","movie","Nosferatu (1922)"],
+      ["tt0021749","movie","City Lights (1931)"],
+      ["tt0010323","movie","The Cabinet of Dr. Caligari (1920)"],
+      ["tt0052520","series","The Twilight Zone (1959)"],
+      ["tt0043208","series","I Love Lucy (1951)"],
+      ["tt0057729","series","The Addams Family (1964)"]
     ],
     "not": [
       ["tt0032138","movie","The Wizard of Oz (1939)"],
@@ -1598,7 +2522,14 @@
       ["tt0401792","movie","Sin City (2005)"],
       ["tt0114709","movie","Toy Story (1995)"],
       ["tt15398776","movie","Oppenheimer (2023)"],
-      ["tt0108778","series","Friends (1994)"]
+      ["tt0108778","series","Friends (1994)"],
+      ["tt0209144","movie","Memento (2000)"],
+      ["tt0120789","movie","Pleasantville (1998)"],
+      ["tt0120586","movie","American History X (1998)"],
+      ["tt0266697","movie","Kill Bill: Vol. 1 (2003)"],
+      ["tt3032476","series","Better Call Saul (2015)"],
+      ["tt9140560","series","WandaVision (2021)"],
+      ["tt0436992","series","Doctor Who (2005)"]
     ]
   },
   "road-trip": {
@@ -1610,13 +2541,26 @@
       ["tt0095953","movie","Rain Man (1988)"],
       ["tt6966692","movie","Green Book (2018)"],
       ["tt0245574","movie","Y Tu Mamá También (2001)"],
-      ["tt0109686","movie","Dumb and Dumber (1994)"]
+      ["tt0109686","movie","Dumb and Dumber (1994)"],
+      ["tt0215129","movie","Road Trip (2000)"],
+      ["tt0093748","movie","Planes, Trains and Automobiles (1987)"],
+      ["tt9770150","movie","Nomadland (2020)"],
+      ["tt1231583","movie","Due Date (2010)"],
+      ["tt14039582","movie","Drive My Car (2021)"]
     ],
     "not": [
       ["tt0095016","movie","Die Hard (1988)"],
       ["tt0111161","movie","The Shawshank Redemption (1994)"],
       ["tt0232500","movie","The Fast and the Furious (2001)"],
-      ["tt0108778","series","Friends (1994)"]
+      ["tt0108778","series","Friends (1994)"],
+      ["tt1392190","movie","Mad Max: Fury Road (2015)"],
+      ["tt0120338","movie","Titanic (1997)"],
+      ["tt3315342","movie","Logan (2017)"],
+      ["tt0109830","movie","Forrest Gump (1994)"],
+      ["tt0067023","movie","Duel (1971)"],
+      ["tt3581920","series","The Last of Us (2023)"],
+      ["tt0460681","series","Supernatural (2005)"],
+      ["tt1520211","series","The Walking Dead (2010)"]
     ]
   }
 }

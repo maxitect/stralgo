@@ -198,7 +198,7 @@ export async function readConceptTags(named: readonly (typeof listed)[number][])
           titleGenres.genreId,
           all((one) => [
             ...one.genres,
-            ...(one.together?.genres ?? []),
+            ...one.together.flatMap(({ genres, without = [] }) => [...genres, ...without]),
             ...(one.within?.genres ?? []),
             ...(one.without?.genres ?? []),
           ]),
@@ -210,7 +210,13 @@ export async function readConceptTags(named: readonly (typeof listed)[number][])
       .where(
         inArray(
           titleImdbGenres.genre,
-          all((one) => [...one.imdb, ...(one.together?.imdb ?? []), ...one.looseImdb, ...(one.within?.imdb ?? [])]),
+          all((one) => [
+            ...one.imdb,
+            ...one.together.flatMap(({ imdb }) => imdb),
+            ...one.looseImdb,
+            ...one.besideImdb,
+            ...(one.within?.imdb ?? []),
+          ]),
         ),
       ),
     keywords: await db
@@ -227,9 +233,9 @@ export async function readConceptTags(named: readonly (typeof listed)[number][])
       .select({ titleId: titles.imdbId, collectionId: titles.collectionId })
       .from(titles)
       .where(inArray(titles.collectionId, all((one) => one.collections))),
-    // Only a title with a loose mark is judged by its overview
-    overviews: await db
-      .select({ titleId: titles.imdbId, overview: titles.overview })
+    // Only a title with a loose mark is judged by its name and overview
+    texts: await db
+      .select({ titleId: titles.imdbId, name: titles.name, overview: titles.overview })
       .from(titles)
       .where(
         or(

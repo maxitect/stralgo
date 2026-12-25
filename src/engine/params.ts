@@ -184,7 +184,7 @@ export const params = {
   named_person_affinity: 1,
   // SPEC §5.3: the affinity for a person the viewer answered `less` for
   less_person_affinity: -1,
-  // SPEC §8.3: how many loose marks, an overview that bears them out among them, make a title about a concept
+  // SPEC §8.3: how many loose marks, a name or overview that bears them out among them, make a title about a concept
   concept_min_evidence: 2,
   concept_min_evidence_strict: 3,
   // SPEC §8.3: how many of a set's most voted titles its examples are picked from

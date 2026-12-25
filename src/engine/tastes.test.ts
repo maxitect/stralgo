@@ -6,7 +6,7 @@ import { universes } from './universes.js';
 
 const [alex, sam] = [1, 2];
 
-const noTags = { genres: [], imdbGenres: [], keywords: [], collections: [], overviews: [] };
+const noTags = { genres: [], imdbGenres: [], keywords: [], collections: [], texts: [] };
 
 describe('the concepts', () => {
   it('have distinct slugs and names, and something to be found by', () => {
@@ -14,7 +14,7 @@ describe('the concepts', () => {
     for (const { slug, genres, imdb, keywords, loose } of concepts) {
       expect(slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
       expect(genres.length + imdb.length + keywords.length + loose.length).toBeGreaterThan(0);
-      
+
     }
   });
 
@@ -35,7 +35,7 @@ describe('the concepts', () => {
     expect(found).toEqual(new Map([['horror', new Set(['tt1', 'tt3', 'tt4'])]]));
   });
 
-  it('take a title with loose marks only where enough of them, or its overview, bear it out', () => {
+  it('take a title with loose marks only where enough of them, its name or its overview, bear it out', () => {
     const prison = concepts.filter((one) => one.slug === 'prison');
     const keyword = (titleId: string, name: string) => ({ titleId, keywordId: 1, name });
     const [found] = conceptTitles(prison, {
@@ -48,15 +48,42 @@ describe('the concepts', () => {
         keyword('tt4', 'prison'),
         keyword('tt4', 'inmate'),
         keyword('tt4', 'superhero'),
+        keyword('tt6', 'prison'),
       ],
-      overviews: [
-        { titleId: 'tt1', overview: 'A family moves to the coast.' },
-        { titleId: 'tt2', overview: 'Two men share a cell in a jail.' },
-        // An overview alone is not enough
-        { titleId: 'tt5', overview: 'A prison.' },
+      texts: [
+        { titleId: 'tt1', name: 'One', overview: 'A family moves to the coast.' },
+        { titleId: 'tt2', name: 'Two', overview: 'Two men share a cell in a jail.' },
+        // An overview or a name alone is not enough
+        { titleId: 'tt5', name: 'Five', overview: 'A prison.' },
+        { titleId: 'tt6', name: 'The Prison', overview: null },
       ],
     }).values();
-    expect(found).toEqual(new Set(['tt2', 'tt3']));
+    expect(found).toEqual(new Set(['tt2', 'tt3', 'tt6']));
+  });
+
+  it('count a genre beside a loose keyword, never on its own', () => {
+    const [found] = conceptTitles(
+      concepts.filter((one) => one.slug === 'monsters'),
+      {
+        ...noTags,
+        imdbGenres: ['tt1', 'tt2'].map((titleId) => ({ titleId, genre: 'Horror' })),
+        keywords: ['tt1', 'tt3'].map((titleId) => ({ titleId, keywordId: 1, name: 'creature' })),
+        texts: [{ titleId: 'tt2', name: 'The Beast', overview: 'A creature.' }],
+      },
+    ).values();
+    expect(found).toEqual(new Set(['tt1']));
+  });
+
+  it('take a title with all of a set of genres, unless it has one the set leaves out', () => {
+    const [found] = conceptTitles(
+      concepts.filter((one) => one.slug === 'romcom'),
+      {
+        ...noTags,
+        genres: ['tt1', 'tt2', 'tt3'].flatMap((titleId) => [10749, 35].map((genreId) => ({ titleId, genreId }))).concat({ titleId: 'tt2', genreId: 18 }),
+        imdbGenres: ['tt1', 'tt2'].flatMap((titleId) => ['Comedy', 'Romance'].map((genre) => ({ titleId, genre }))),
+      },
+    ).values();
+    expect(found).toEqual(new Set(['tt1']));
   });
 
   it('take more where the concept is strict', () => {
@@ -65,7 +92,7 @@ describe('the concepts', () => {
     const [found] = conceptTitles(doctors, {
       ...noTags,
       keywords: ['tt1', 'tt2'].map((titleId) => keyword(titleId, 'doctor')).concat(keyword('tt2', 'nurse')),
-      overviews: ['tt1', 'tt2'].map((titleId) => ({ titleId, overview: 'The patients of a small clinic.' })),
+      texts: ['tt1', 'tt2'].map((titleId) => ({ titleId, name: titleId, overview: 'The patients of a small clinic.' })),
     }).values();
     expect(found).toEqual(new Set(['tt2']));
   });

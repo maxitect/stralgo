@@ -23,7 +23,8 @@ const id = (n: number) => `tt${9900000 + n}`;
 const NOW = new Date('2026-03-04T12:00:00Z');
 
 type Card = { id: string; name: string; type: string; year?: string; rating?: string; reason: string; poster: string };
-type Stats = { shareFrom: number; weeks: { week: string; rows: { rowId: string; name: string; verdicts: number; yes: number; unknown: number }[] }[] };
+type Row = { rowId: string; name: string; verdicts: number; yes: number; unknown: number; share: number | null };
+type Stats = { weeks: { week: string; rows: Row[] }[] };
 
 async function app(configured = [alex, sam]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
@@ -222,37 +223,32 @@ describe('the figures', () => {
     await hono.post('sam', `${runId}:${id(1)}`, 'yes');
     await hono.post('alex', `${runId}:${id(15)}`, 'yes');
 
+    // By hand: alex's twelve with one changed to no (5 yes, 4 no, 2 maybe, 1 don't know) and sam's one yes
     expect(await hono.stats()).toEqual({
-      shareFrom: 10,
       weeks: [
         {
-          week: '2026-03-02',
+          week: 'Mar 2',
           rows: [
-            { rowId: 'for-us-movie', name: 'For Us (films)', verdicts: 13, yes: 6, unknown: 1 },
-            { rowId: 'picks', name: "This Week's Picks", verdicts: 1, yes: 1, unknown: 0 },
+            { rowId: 'for-us-movie', name: 'For Us (films)', verdicts: 13, yes: 6, unknown: 1, share: 6 / 13 },
+            { rowId: 'picks', name: "This Week's Picks", verdicts: 1, yes: 1, unknown: 0, share: null },
           ],
         },
-        { week: '2026-02-23', rows: [{ rowId: 'picks', name: "This Week's Picks", verdicts: 2, yes: 1, unknown: 0 }] },
-      ].map((week) => ({ ...week, rows: expect.arrayContaining(week.rows) })),
+        { week: 'Feb 23', rows: [{ rowId: 'picks', name: "This Week's Picks", verdicts: 2, yes: 1, unknown: 0, share: null }] },
+      ],
     });
+  });
+
+  it('give a share from the tenth verdict on', async () => {
+    const hono = await app([alex]);
+    const runId = await run({ 'for-alex-movie': Array.from({ length: 10 }, (_, index) => index + 1) });
+    for (let n = 1; n <= 9; n++) await hono.post('alex', `${runId}:${id(n)}`, n <= 7 ? 'yes' : 'no');
+    expect((await hono.stats()).weeks[0]!.rows).toMatchObject([{ name: 'For You (films)', verdicts: 9, share: null }]);
+    await hono.post('alex', `${runId}:${id(10)}`, 'no');
+    expect((await hono.stats()).weeks[0]!.rows).toMatchObject([{ verdicts: 10, share: 0.7 }]);
   });
 
   it('are empty with no verdict', async () => {
     const hono = await app([alex]);
-    expect(await hono.stats()).toEqual({ shareFrom: 10, weeks: [] });
-  });
-});
-
-describe('the Stats page', () => {
-  it('shows a share from ten verdicts on, and the number alone below', async () => {
-    await ensureViewers(configSchema.parse({ viewers: [alex], region: 'GB' }));
-    const config = configSchema.parse({ viewers: [alex], region: 'GB' });
-    const hono = signedInApp({ token, config });
-    const post = await app([alex]);
-    const runId = await run({ 'for-alex-movie': Array.from({ length: 10 }, (_, index) => index + 1), picks: [11] });
-    for (let n = 1; n <= 11; n++) await post.post('alex', `${runId}:${id(n)}`, n <= 7 || n === 11 ? 'yes' : 'no');
-    const html = await (await hono.request('/stats')).text();
-    expect(html).toContain('For You (films): 70% yes, 10 verdicts');
-    expect(html).toContain('This Week&#39;s Picks: 1 verdict');
+    expect(await hono.stats()).toEqual({ weeks: [] });
   });
 });

@@ -30,14 +30,20 @@ export const verdictQuestionsSchema = z.object({
 });
 
 export const verdictStatsSchema = z.object({
-  /** Below this many verdicts a row shows their number alone. */
-  shareFrom: z.number(),
-  /** The Mondays that have verdicts, newest first, as `YYYY-MM-DD`. */
+  /** The weeks that have verdicts, newest first, each named by its Monday. */
   weeks: z.array(
     z.object({
       week: z.string(),
       rows: z.array(
-        z.object({ rowId: z.string(), name: z.string(), verdicts: z.number(), yes: z.number(), unknown: z.number() }),
+        z.object({
+          rowId: z.string(),
+          name: z.string(),
+          verdicts: z.number(),
+          yes: z.number(),
+          unknown: z.number(),
+          /** The share of yes, from 0 to 1; null where the verdicts are too few to give one. */
+          share: z.number().nullable(),
+        }),
       ),
     }),
   ),

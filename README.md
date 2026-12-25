@@ -23,6 +23,7 @@ _The rows with the [synthetic data](#quick-start-with-synthetic-data), in Stremi
 | Backtest against three baselines | Built |
 | The weekly AI curator: the dossiers and the brief it reads | Built |
 | The curator's weekly research run and the ingest of its picks | Built, optional |
+| Dossiers rewritten from the answers, on Sundays and on request | Built, optional and billed. Off by default |
 | _This Week's Picks_, the row that shows them | Built, with the curator enabled |
 | Automatic audience for new titles | Not built: label them on the Label page |
 | Push-monitor pings from the jobs | Not built: point an HTTP monitor at `/health` |
@@ -104,6 +105,8 @@ There is no telemetry. The running instance talks to these services:
 | Metahub (`images.metahub.space`) | Title ids, from the Stremio client or your browser | Posters |
 
 The weekly curator also sends a brief with each viewer's taste and recent watches to the Claude API, billed to your key ([SPEC §7.2](docs/SPEC.md#72-run)). It is optional and does not run without `ANTHROPIC_API_KEY`: `config.example.json` has it on, and `"curator": { "enabled": false }` in your `config.json` turns it off.
+
+The dossier refresh, off unless you turn it on (`"dossierRefresh": { "enabled": true }`), sends the Claude API **every answer** of each viewer on titles, people, genres and themes, what was watched, the dossier and your household notes, **under the viewer's slug**, billed to your key ([SPEC §7.4](docs/SPEC.md#74-taste-dossier)). A slug is often a first name: choose it with that in mind.
 
 Your history stays in your database and its backups. The addon token in the address is the only thing that protects the rows, and the pages need an account; `/health` is open and names no title or viewer.
 

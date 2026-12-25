@@ -14,6 +14,7 @@ export function Poster({ src, name, className }: { src: string; name: string; cl
   return (
     <img
       referrerPolicy="no-referrer"
+      loading="lazy"
       src={src}
       alt={name}
       onError={() => setFailed(src)}

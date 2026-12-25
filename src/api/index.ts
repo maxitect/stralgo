@@ -4,8 +4,14 @@ import type { AccessEnv } from '../auth/access.js';
 import type { AuthFor } from '../auth/auth.js';
 import type { configSchema } from '../config.js';
 import { accountsApi } from './accounts.js';
+import { dismissApi } from './dismiss.js';
+import { dossierApi } from './dossier.js';
+import { labelApi } from './label.js';
+import { peopleApi } from './people.js';
 import { rateApi } from './rate.js';
+import { rowsApi } from './rows.js';
 import { sessionApi } from './session.js';
+import { statsApi } from './stats.js';
 import { tastesApi } from './tastes.js';
 import { answerSaver } from './undo.js';
 import { whoApi } from './who.js';
@@ -15,10 +21,17 @@ import { undoStore } from './who-undo.js';
 export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor, setupCode: string | undefined) {
   const save = answerSaver();
   const undos = undoStore();
-  return new Hono<AccessEnv>()
+  const api = new Hono<AccessEnv>()
     .route('/', sessionApi(config))
     .route('/', accountsApi(authFor, setupCode))
     .route('/rate', rateApi(save, undos))
     .route('/who', whoApi(config, undos))
-    .route('/tastes', tastesApi(save));
+    .route('/tastes', tastesApi(save))
+    .route('/dismiss', dismissApi(config))
+    .route('/dossier', dossierApi(config))
+    .route('/people', peopleApi())
+    .route('/rows', rowsApi(config))
+    .route('/stats', statsApi(config));
+  // One viewer has nothing to label (SPEC §4.5): the route does not exist
+  return config.viewers.length > 1 ? api.route('/label', labelApi(config)) : api;
 }

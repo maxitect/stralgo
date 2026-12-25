@@ -8,6 +8,10 @@ A self-hosted recommendation engine for a household's Stremio account. It reads 
 
 _The rows with the [synthetic data](#quick-start-with-synthetic-data), in Stremio's web client used as a guest. Stremio's own rows are emptied, and the invented titles have no posters._
 
+![The Rows page on a phone: a grid of invented titles with drawn posters and a reason under each, and beside it the score breakdown of one of them.](docs/images/pages.png)
+
+_The app's own pages: today's rows and why a title is in them, with invented titles and drawn posters._
+
 ## What works today
 
 | Part | State |
@@ -16,7 +20,7 @@ _The rows with the [synthetic data](#quick-start-with-synthetic-data), in Stremi
 | Catalog addon: a film row and a series row for each viewer, the same pair for everyone together with two or more viewers, and _Because You Watched_ | Built |
 | The engine that ranks those rows: taste match, scores, eligibility, diversity, freshness | Built |
 | Admin pages: label who watched what (two or more viewers), rate titles, and read and correct each viewer's taste dossier | Built. The rows use the labels and the ratings |
-| Admin page to dismiss a title or mark it seen elsewhere | Built. The rows use it |
+| _Not for me_ page: take a title out of the rows or mark it seen elsewhere | Built. The rows use it |
 | Tastes page: each viewer's answers about actors, directors, creators, genres and concepts. _Never_ removes titles | Built. _Less_, and _love_ of a concept, change no score yet |
 | Admin page that shows today's rows with every score and reason | Built |
 | Stats page: how many newly started titles a row had shown first | Built |

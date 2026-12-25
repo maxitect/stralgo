@@ -4,20 +4,21 @@ import { configSchema } from '../config.js';
 import { recommendationItems, recommendationOffTastePicks, recommendationRuns, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
+import { rowsPageSchema } from './schema/rows.js';
 
 const db = useTestDb();
 
 const token = 'b'.repeat(64);
 const config = configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }], region: 'GB' });
 const app = signedInApp({ token, config });
-const page = async () => {
-  const response = await app.request(`/rows`);
+const page = async (hono = app) => {
+  const response = await hono.request('/api/rows');
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('no-store');
   expect(response.headers.get('referrer-policy')).toBe('same-origin');
-  const html = await response.text();
-  expect(html).not.toContain(token);
-  return html;
+  const text = await response.text();
+  expect(text).not.toContain(token);
+  return rowsPageSchema.parse(JSON.parse(text)).run;
 };
 
 const item = (rowId: string, rank: number, titleId: string) => ({
@@ -43,9 +44,10 @@ beforeEach(async () => {
     .values([1, 2, 3].map((n) => ({ imdbId: `tt990000${n}`, name: `Film ${n}`, type: 'movie' as const })));
 });
 
-describe('admin rows page', () => {
+describe('the Rows page', () => {
   it('says that there is no run yet', async () => {
-    expect(await page()).toContain('No run yet');
+    expect((await app.request('/rows')).status).toBe(200);
+    expect(await page()).toBeNull();
   });
 
   it('shows each row of the latest run, in home-board order, with every component', async () => {
@@ -59,22 +61,21 @@ describe('admin rows page', () => {
       { ...item('for-us-movie', 1, 'tt9900002'), runId: runs[1]!.id },
       { ...item('for-sam-movie', 1, 'tt9900003'), runId: runs[1]!.id },
     ]);
-    const html = await page();
-    expect([...html.matchAll(/<h2>([^<]+)<\/h2>/g)].map((match) => match[1])).toEqual([
-      'For Us: films',
-      'For Sam: films',
-      'Because You Watched',
-    ]);
-    for (const component of ['taste', 'quality', 'freshness', 'intent', 'curator', 'people', 'decay']) {
-      expect(html).toContain(`<dt>${component}</dt>`);
-    }
-    expect(html).toContain('<strong>Film 2</strong> · score 0.500');
-    expect(html).toContain('Reason tt9900002');
-    expect(html).toContain('-0.010');
-    const because = html.slice(html.indexOf('Because You Watched'));
-    expect(because).toContain('similarity 0.500');
-    expect(because).not.toContain('<dt>');
-    expect(html).not.toContain('Old reason');
+    const { rows } = (await page())!;
+    expect(rows.map(({ title }) => title)).toEqual(['For Us: films', 'For Sam: films', 'Because You Watched']);
+    const [us, , because] = rows;
+    expect(us!.items).toMatchObject([{ rank: 1, name: 'Film 2', reason: 'Reason tt9900002', score: 0.5 }]);
+    expect(us!.items[0]!.poster).toBe('https://images.metahub.space/poster/medium/tt9900002/img');
+    expect(us!.items[0]!.parts).toEqual(
+      expect.arrayContaining(
+        Object.entries({ taste: 0.25, quality: 0.125, freshness: 0.05, intent: 0, curator: 0, people: 0.02, decay: -0.01 }).map(
+          ([name, value]) => ({ name, value }),
+        ),
+      ),
+    );
+    expect(us!.anchored).toBe(false);
+    expect(because).toMatchObject({ anchored: true, items: [{ score: 0.5, parts: [] }] });
+    expect(JSON.stringify(rows)).not.toContain('Old reason');
   });
 
   it('lists the picks the latest run left out as off taste, beside the picks row under its own name', async () => {
@@ -88,12 +89,10 @@ describe('admin rows page', () => {
       { runId: run!.id, titleId: 'tt9900002' },
     ]);
     const withPicks = signedInApp({ token, config: { ...config, curator: { ...config.curator, enabled: true } } });
-    const html = await (await withPicks.request(`/rows`)).text();
-    expect(html).toContain('<h2>This Week&#39;s Picks</h2>');
-    expect(html).toContain('<dd>0.050</dd>');
-    const leftOut = html.slice(html.indexOf('left out as off taste'));
-    expect(leftOut).toContain('<li>Film 2</li>');
-    expect(leftOut).not.toContain('Film 3');
+    const { rows, offTaste } = (await page(withPicks))!;
+    expect(rows.map(({ title }) => title)).toEqual(['This Week\'s Picks']);
+    expect(rows[0]!.items[0]!.parts).toContainEqual({ name: 'curator', value: 0.05 });
+    expect(offTaste).toEqual(['Film 2']);
   });
 
   it('keeps one record of a pick left out of a run, for a run and a title that exist', async () => {

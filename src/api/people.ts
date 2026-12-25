@@ -1,0 +1,38 @@
+import { Hono } from 'hono';
+import type { z } from 'zod';
+import { type AccessEnv, viewersFor } from '../auth/access.js';
+import { readNames, readTitleNames } from '../db/people.js';
+import { loadLearnedPeople } from '../jobs/learned-people.js';
+import type { peopleSchema } from './schema/people.js';
+
+const STRONGEST = 15;
+const EVIDENCE_TITLES = 4;
+
+/** Each viewer's strongest learned people (SPEC §8.3). */
+async function learnedPeople(today: Date) {
+  const learned = (await loadLearnedPeople(today)).map(({ viewer, people }) => ({
+    viewer,
+    people: people.slice(0, STRONGEST),
+  }));
+  const names = await readNames(learned.flatMap(({ people }) => people.map((person) => person.personId)));
+  const titleNames = await readTitleNames(
+    learned.flatMap(({ people }) => people.flatMap((person) => person.titleIds.slice(0, EVIDENCE_TITLES))),
+  );
+  return learned.map(({ viewer, people }) => ({
+    viewer: { slug: viewer.slug, name: viewer.name },
+    people: people.map(({ personId, titleIds }) => ({
+      name: names.get(personId)!,
+      count: titleIds.length,
+      titles: titleIds.slice(0, EVIDENCE_TITLES).map((titleId) => titleNames.get(titleId)!),
+    })),
+  }));
+}
+
+/** The People page's data, under `/api/people`. */
+export const peopleApi = () =>
+  new Hono<AccessEnv>().get('/', async (c) =>
+    c.json({
+      viewers: (await viewersFor(c.var.principal)).map(({ slug, name }) => ({ slug, name })),
+      learned: await learnedPeople(new Date()),
+    } satisfies z.infer<typeof peopleSchema>),
+  );

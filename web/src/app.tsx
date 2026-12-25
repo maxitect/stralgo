@@ -3,11 +3,17 @@ import { currentViewer, type Session } from '@/components/session';
 import { Page, Shell } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
 import { AccountsPage } from './pages/accounts';
+import { DismissPage } from './pages/dismiss';
+import { DossierPage } from './pages/dossier';
 import { HomePage } from './pages/home';
+import { LabelPage } from './pages/label';
 import { MorePage } from './pages/more';
+import { PeoplePage } from './pages/people';
 import { PickViewerPage } from './pages/pick-viewer';
 import RatePage from './pages/rate';
+import { RowsPage } from './pages/rows';
 import { InvitePage, SetupPage, SignInPage } from './pages/sign-in';
+import { StatsPage } from './pages/stats';
 import TastesPage from './pages/tastes';
 
 /** The pages seen without a session, by address. */
@@ -28,6 +34,12 @@ function SignedIn({ path }: { path: string }) {
   const page = () => {
     if (path === '/more') return <MorePage session={session} />;
     if (path === '/accounts') return <AccountsPage />;
+    if (path === '/dismiss') return <DismissPage session={session} viewer={viewer} />;
+    if (path === '/dossier') return <DossierPage session={session} viewer={viewer} />;
+    if (path === '/rows') return <RowsPage />;
+    if (path === '/stats') return <StatsPage />;
+    if (path === '/label') return <LabelPage />;
+    if (path === '/people') return <PeoplePage />;
     if (base === 'rate' || base === 'tastes') {
       if (!slug) return <PickViewerPage session={session} base={base} />;
       return base === 'rate' ? <RatePage slug={slug} /> : <TastesPage slug={slug} />;

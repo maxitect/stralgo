@@ -52,17 +52,13 @@ export const rules: Record<string, Rule> = {
   'GET /rate/:viewer': viewer,
   'GET /tastes/:viewer': viewer,
   'GET /accounts': adminOnly,
+  'GET /people': adminOnly,
 
   'GET /dossier': signedIn,
-  'POST /dossier': signedIn,
-  'POST /dossier/refresh': signedIn,
   'GET /dismiss': signedIn,
-  'POST /dismiss': signedIn,
   'GET /rows': adminOnly,
   'GET /stats': adminOnly,
-  'GET /people': adminOnly,
   'GET /label': adminOnly,
-  'POST /label': adminOnly,
 
   'POST /api/setup': open,
   'POST /api/sign-in': open,
@@ -72,6 +68,16 @@ export const rules: Record<string, Rule> = {
   'GET /api/session': signedInData,
   'GET /api/summary/:viewer': viewerData,
   'GET /api/household': adminData,
+  'GET /api/people': adminData,
+  'GET /api/rows': adminData,
+  'GET /api/stats': adminData,
+  'GET /api/label': adminData,
+  'GET /api/dossier': signedInData,
+  'POST /api/dossier': signedInData,
+  'POST /api/dossier/refresh': signedInData,
+  'GET /api/dismiss': signedInData,
+  'POST /api/dismiss': signedInData,
+  'POST /api/label': adminData,
   'GET /api/rate/:viewer/questions': viewerData,
   'GET /api/rate/:viewer/answers': viewerData,
   'POST /api/rate/:viewer': viewerData,
@@ -179,9 +185,7 @@ export const access =
       if (rule.data) return c.body(null, 401);
       if (!(await hasAccounts())) return c.redirect('/setup', 303);
       const { pathname, search } = new URL(c.req.url);
-      // After a form, back to the page it was on
-      const after = reading ? `${pathname}${search}` : pathname.replace(/^\/dossier\/.*$/, '/dossier');
-      return c.redirect(`/sign-in?${new URLSearchParams({ next: safeNext(after) })}`, 303);
+      return c.redirect(`/sign-in?${new URLSearchParams({ next: safeNext(`${pathname}${search}`) })}`, 303);
     }
     c.set('principal', principal);
     if (rule.access === 'admin' && !principal.isAdmin) return c.text('Only the admin can open this.', 403);

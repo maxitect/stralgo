@@ -37,9 +37,9 @@ export const lockDossier = (tx: Pick<ReturnType<typeof getDb>, 'execute'>, viewe
 
 /**
  * Appends a version and returns its number. Writers to one subject take turns, so two at once get two numbers.
- * A body or household notes left out are the latest version's. A draft replaces only another draft: nothing is written
- * or returned for one of a subject whose text a person, the curator or the refresh wrote, or that says the same, nor for a manual text and notes that are already the latest, such as a second tap on Save, nor
- * when `base` is given and is no longer the latest version.
+ * A body or household notes left out are the latest version's. A draft replaces only another draft that says something
+ * else. Nothing is written or returned for any other draft, nor for a manual text and notes that are already the
+ * latest, such as a second tap on Save, nor when `base` is given and is no longer the latest version.
  */
 export async function addDossierVersion(
   {

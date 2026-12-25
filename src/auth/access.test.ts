@@ -114,7 +114,7 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
     body: { viewer: 'alex' },
     // The redirect of the form that was sent: the refresh is off in this configuration, so nothing is asked for
     expected: [
-      signIn('/dossier/refresh'),
+      signIn('/dossier'),
       '303 ../dossier#viewer-alex',
       '403',
       editor === '303' ? '303 ../dossier#viewer-alex' : editor,

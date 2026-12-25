@@ -164,7 +164,7 @@ export const access =
       if (!(await hasAccounts())) return c.redirect('/setup', 303);
       const { pathname, search } = new URL(c.req.url);
       // After a form, back to the page it was on
-      const after = reading ? `${pathname}${search}` : pathname.replace(/^\/sign-out.*$/, '/').replace(/^\/accounts\/.*$/, '/accounts');
+      const after = reading ? `${pathname}${search}` : pathname.replace(/^\/sign-out.*$/, '/').replace(/^\/(accounts|dossier)\/.*$/, '/$1');
       return c.redirect(`/sign-in?${new URLSearchParams({ next: safeNext(after) })}`, 303);
     }
     c.set('principal', principal);

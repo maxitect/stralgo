@@ -15,7 +15,8 @@ stralgo is an open-source, self-hosted recommendation engine for a household's S
 ## Tech Stack
 
 - **Runtime:** Node.js LTS, TypeScript (strict), pnpm
-- **HTTP:** Hono, with `hono/jsx` for the admin pages
+- **HTTP:** Hono
+- **Front end:** React 19, Vite, Tailwind 4 and shadcn/ui in `web/`, its own pnpm package. Pages not yet moved there are `hono/jsx` in `src/admin/`
 - **Database:** PostgreSQL 19 with pgvector. Docker locally and in production. Drizzle ORM with drizzle-kit
 - **Validation:** Zod 4
 - **Testing:** Vitest
@@ -26,8 +27,8 @@ Exact versions are pinned in `package.json`. Look up current documentation (Cont
 ## Commands
 
 ```bash
-pnpm dev              # Addon and admin on localhost
-pnpm build            # Compile
+pnpm dev              # Addon and pages on localhost, the front end rebuilt as it changes (reload the page)
+pnpm build            # Compile the server, then the front end into dist/web/
 pnpm lint             # ESLint
 pnpm typecheck        # tsc --noEmit
 pnpm test             # Vitest
@@ -52,6 +53,26 @@ Scripts are added by the tickets that need them. If one is missing, add it to `p
 - **Parse at the boundary.** Each client in `src/sources/` exports Zod schemas and returns parsed values. Nothing outside `src/sources/` sees an unparsed upstream response.
 - **Append-only history.** Never update or delete rows in `library_snapshots`, `impressions`, `curator_runs`, `curator_picks`, `curator_pick_sources` or `taste_dossiers`.
 - **Idempotent jobs.** Running a job twice with no upstream change writes nothing. A failed job leaves the previous data in place and records the failure in `job_runs`.
+
+## The front end
+
+The design is in `docs/design/` (guide, tokens, mock-ups). Where a new page goes:
+
+| What | Where |
+|---|---|
+| Schema of a request or reply | `src/api/schema/<area>.ts`. Imports Zod and pure modules only |
+| API route | `src/api/<area>.ts`, mounted in `src/api/index.ts` under `/api`. It parses the request with the schema and writes the reply as `satisfies z.infer<typeof …>` |
+| Page address | `src/api/pages.ts`: every address answers with the same shell |
+| Who may call either | a rule in `src/auth/access.ts` and a line in `src/auth/access.test.ts`, or it answers 404. A segment named `:viewer` is what a `viewer` rule checks |
+| Page | `web/src/pages/<name>.tsx`, named in `web/src/app.tsx`. A link to another page is a plain `<a>`: every navigation is a page load |
+| Components | `web/src/components/`; shadcn/ui's in `components/ui/`, added with `pnpm dlx shadcn@<version> add <component> -c web` (then pin the versions and keep imports of `cn` from `@/lib/utils`) |
+| Reading and writing | `useLoad` (`web/src/lib/use-load.ts`) and `postJson` (`web/src/lib/api.ts`). Answering one card at a time: `web/src/deck/` |
+| Types | `import type` from `@schema/<area>` and `z.infer`. Lint refuses a value import from `src/`, but for `src/auth/limits.ts` |
+| Tests | the route beside it in `src/api/*.test.ts`, with `signedInApp`; logic that needs no DOM beside it in `web/src/**/*.test.ts` |
+
+- The content security policy (`src/api/shell.ts`) allows no inline script or style and no other host but the posters'. A poster carries `referrerPolicy="no-referrer"`.
+- The shell writes the TMDB and IMDb notices under every page (SPEC §10.9).
+- Browser storage holds answers not yet saved and whose pages the admin is on. Never a session or the token.
 
 ## Type & Schema System
 

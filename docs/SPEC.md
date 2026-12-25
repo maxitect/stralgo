@@ -89,7 +89,6 @@ Services such as Trakt recommend from explicit ratings and a scrobble history. A
 - Explicit star ratings. Each viewer may answer a few questions on their own page (8.3); the answers are optional, and the engine must work with none.
 - Collaborative filtering across other people's histories. An instance knows one household.
 - Fixing or syncing Trakt.
-- A polished web app. The admin pages in section 8 are functional and plain.
 
 ### 2.3 Rows (v1)
 
@@ -544,7 +543,9 @@ The addon's routes sit under one secret path segment. The pages have none: they 
 GET /{token}/manifest.json
 GET /{token}/catalog/{type}/{id}.json
 GET /{token}/catalog/{type}/{id}/skip={n}.json
-GET /, /rate/…, /tastes/…, …     pages and their writes, with a session (8.3)
+GET /, /rate/…, /tastes/…, …     pages, with a session (8.3)
+GET|POST /api/…                  what the pages read and write, as JSON, with a session
+GET /assets/…                    the built scripts, styles and fonts, open to all
 GET /{token}/admin/…            old page addresses: they lead to the same page without the token
 GET /health                      no token; returns status, the latest run's age and each job's last outcome and times
 ```
@@ -562,7 +563,12 @@ GET /health                      no token; returns status, the latest run's age 
 
 ### 8.3 Admin pages
 
-Server-rendered HTML, usable on a phone, behind accounts ([Better Auth](https://better-auth.com) in the app, user name and password, sessions in PostgreSQL, no email and no outside service).
+Usable on a phone, in the design of `docs/design/`, behind accounts ([Better Auth](https://better-auth.com) in the app, user name and password, sessions in PostgreSQL, no email and no outside service).
+
+Home, _Rate_, _Tastes_, _More_ and the screens for signing in and accounts are a React app (`web/`) that reads and writes a JSON API of the same server. Each address answers with one shell, under a content security policy that allows no inline script or style and no host but the posters'; the request and reply shapes are Zod schemas that both sides take their types from. The other pages are server-rendered HTML until they move there.
+
+- **Navigation.** Four tabs: Home, Rate, Tastes and More. A header says whose pages they are. While the admin answers for a viewer with no account, the tabs stay with that viewer until _Back to yours_.
+- **Home** lists what is left to do: rating, tastes and the dossier, and for the admin the household's labels and accounts.
 
 **Accounts.**
 
@@ -575,7 +581,7 @@ Server-rendered HTML, usable on a phone, behind accounts ([Better Auth](https://
 - **Old addresses.** `/{64 hex characters}/admin/…` redirects to the same page without that segment, with no referrer. Any token's shape will do, so a saved link outlives a rotated token. Answers still waiting on a phone are stored by viewer, are sent by that viewer's page once someone who may open it has signed in, and by no other.
 
 - **Label**: the bootstrap labelling pass and the one-tap attribution queue (4.5). An "Already seen before Stremio" checkbox on each title in the labelling pass records a watch outside Stremio, as _Seen elsewhere_ does below. On a title to label it is saved with the audience tapped. Labelled titles stay listed with their audience and engagement kind, so the household can review and correct them; there, a change of the checkbox is saved at once and leaves the audience as it is. The page works out each guess and engagement kind with the engine as it loads, the one exception to request handlers reading stored results. One button per viewer and one for everyone; with three or more viewers, a checkbox form covers the other combinations.
-- **Rate**: one page per viewer at `/rate/{slug}`, by viewer slug; an unknown or inactive viewer gives 404. The page names its viewer, holds no other viewer's answers and has no switch. For a title the viewer answers _seen: all-time favourite_, _seen: liked it_, _seen: didn't like it_, _never seen: want to watch_, _never seen: don't want to_, or _skip_ (they do not know it). `title_opinions` keeps the latest answer per title and viewer, a skip included, so that the title is not asked again. The answers shape the viewer's profile (5.1) and rows (6.1).
+- **Rate**: one page per viewer at `/rate/{slug}`, by viewer slug; an unknown or inactive viewer gives 404. The page names its viewer, holds no other viewer's answers and has no switch. For a title the viewer answers, under _I've seen it_, _All-time favourite_, _Liked it_ or _Didn't like it_; under _I haven't seen it_, _I'd watch it_ or _Wouldn't watch it_ (stored as `not_interested`); or _Don't know it, skip_. `title_opinions` keeps the latest answer per title and viewer, a skip included, so that the title is not asked again. The answers shape the viewer's profile (5.1) and rows (6.1).
   - One tap answers, and the next title takes its place with no page load. The page holds the next titles and their posters, saves in the background, in order, and fetches more before it runs out. An unsaved answer is shown, retried and kept on the phone until the server has it. The last answers can be undone, and a list lets any be changed. A second tap within 350 ms of the one before is dropped.
   - Each answer carries the time it was tapped, by the server's clock as the page read it when it loaded, and never taken as later than the server's time on arrival. An answer older than the stored one changes nothing, so a page left open cannot overwrite a newer answer. Until the next restart, the app also remembers each undo, so that a late request cannot bring the answer back.
   - Two lists. _Discover_ asks about titles outside the library. _From the library_ asks about library titles whose audience includes the viewer or that nobody has labelled; one that was played is offered only the _seen_ answers and _skip_.
@@ -583,7 +589,7 @@ Server-rendered HTML, usable on a phone, behind accounts ([Better Auth](https://
   - The page calls the pure engine to choose the questions, as the Label page does for its guess. The pool's vectors and regions are cached in the process.
   - `opinions:export` and `opinions:import <file>` carry the answers between databases: a CSV of `imdb_id,viewer,opinion,created_at,updated_at` under `.private/labels/`. An import writes nothing if any line is invalid, replaces only an older answer (so one undone since the export comes back), refuses a time in the future, and skips, with a count, a title the database does not hold.
 - **Rows**: at `/rows`, the latest run's rows with each title's score, breakdown (with `people`) and reason, for debugging. _Because You Watched_ shows only the similarity to its anchor, which is its whole score and compares with no other row's.
-- **Tastes**: one page per viewer at `/tastes/{slug}`, on the pattern of _Rate_: one tap answers, the next card follows, the last answers can be undone, a list lets any be changed, and an unsaved answer is kept and retried as there. An older answer never replaces a newer one. The answers are _love_, _fine_, _less_, _never_ and _don't know_; `person_tastes` and `concept_tastes` keep the latest of each viewer. A _never_ acts on eligibility (6.1) from the next rebuild, a loved person is a named favourite (5.3), and the curator is told (7.2). _Fine_ and _don't know_ only stop the question; _less_, and _love_ of a concept, change no score yet.
+- **Tastes**: one page per viewer at `/tastes/{slug}`, on the pattern of _Rate_: one tap answers, the next card follows, the last answers can be undone, a list lets any be changed, and an unsaved answer is kept and retried as there. An older answer never replaces a newer one. The answers are _love it_, _fine_, _less of this_ (rarely, surprise me), _never_ (keep it out) and _don't know_; `person_tastes` and `concept_tastes` keep the latest of each viewer. A _never_ acts on eligibility (6.1) from the next rebuild, a loved person is a named favourite (5.3), and the curator is told (7.2). _Fine_ and _don't know_ only stop the question; _less_, and _love_ of a concept, change no score yet.
   - _People_ asks first about those who recur in what the viewer liked, by the learned affinity of 5.3, then those with most titles in the catalogue, every `taste_comedy_every = 3`rd a performer known for comedy: one with at least `taste_comedy_min_titles = 3` cast parts in comedies that are not animated, those being `taste_comedy_share = 0.5` of their cast parts or more. Guest spots count nowhere. A search finds a person who was not asked about: it takes at most 100 characters and ignores accents and repeated spaces. Only people of titles in the catalogue are stored.
   - _Genres and concepts_ asks about the list in `src/engine/concepts.ts`, each defined by TMDB genres and keywords, those of most of the titles the viewer answered on _Rate_ first, then the largest. TMDB gives series no horror, thriller or romance genre, and one for science fiction and fantasy, so those name keywords too. A concept with no title is not asked about.
 - **People**: see each viewer's 15 strongest learned people with the liked titles behind them, and follow the link to each viewer's Tastes page, where favourites are named. The page computes the learned list with the pure engine on request, as the Label page does its guess. It never calls TMDB.
@@ -657,10 +663,11 @@ After four weeks in use: at least one in three titles newly started in Stremio h
 
 ### 10.1 Stack
 
-Exact versions are pinned in `package.json` and the `Dockerfile`. Pinned in T001: Node.js 26.15.1 (LTS), pnpm 12.9.1, TypeScript 6.0.3 (typescript-eslint does not support 7 yet), Hono 5.0.5 with `@hono/node-server` 2.1.13, Drizzle ORM 0.45.4 with drizzle-kit 0.31.11 and `pg` 8.23.1, Zod 4.6.7, Vitest 5.1.2, ESLint 10.17.0. Added in T013: croner 11.2.0, for the schedule.
+Exact versions are pinned in `package.json` and the `Dockerfile`. Pinned in T001: Node.js 26.15.1 (LTS), pnpm 12.9.1, TypeScript 6.0.3 (typescript-eslint does not support 7 yet), Hono 5.0.5 with `@hono/node-server` 2.1.13, Drizzle ORM 0.45.4 with drizzle-kit 0.31.11 and `pg` 8.23.1, Zod 4.6.7, Vitest 5.1.2, ESLint 10.17.0. Added in T013: croner 11.2.0, for the schedule. Added in T062: React 19.3.1, Vite 8.4.5, Tailwind CSS 4.3.5, `radix-ui` 1.9.1.
 
 - **Runtime:** Node.js (current LTS), TypeScript (strict), pnpm.
-- **HTTP:** Hono, with `hono/jsx` for the admin pages. The addon protocol is implemented directly; `stremio-addon-sdk` is not a dependency.
+- **Front end:** React, Vite, Tailwind and shadcn/ui in `web/`, built in the image's build stage and served by the same app, compressed beforehand. None of it is in the runtime image.
+- **HTTP:** Hono, with `hono/jsx` for the pages not yet in the front end. The addon protocol is implemented directly; `stremio-addon-sdk` is not a dependency.
 - **Database:** PostgreSQL 19 with pgvector (`pgvector/pgvector:pg19` image). Drizzle ORM and drizzle-kit.
 - **Validation:** Zod 4. Every upstream response (Stremio, TMDB, embedding API, curator output) is parsed by a schema at the boundary.
 - **Tests:** Vitest.
@@ -679,8 +686,10 @@ src/
   engine/                pure: document, engagement, watched, profile, attribution, eligibility, score, diversity, rotation, rows, naive, params
   jobs/                  sync, enrich, ratings, expand, embed, rebuild, curator-brief, curator-ingest, backup
   addon/                 manifest, catalog routes
-  admin/                 pages
+  api/                   the JSON API and the shell of the front end; `schema/` is shared with `web/`
+  admin/                 pages not yet in the front end
   backtest/              harness and baselines
+web/                     the front end, a pnpm package of its own
 curator/                 prompt, output schema, runner script (the schema's code is in src/sources/, which the build holds)
 deploy/                  compose.yaml, update script, example reverse-proxy notes
 deploy/local/            a household's own overrides (git-ignored)
@@ -856,3 +865,4 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | D15 | Lifetime of the Stremio auth key. Fallback when it stops working: the sync fails and records it in `job_runs`, the addon keeps serving the last run, and the user puts a new key in `.env`. No account password is stored | Fallback decided 23 Dec 2026. A key ends with the sign-in session it came from: on 23 Dec 2026 a key copied from a signed-in session died after a sign-out (`Session does not exist`), so a household takes its key from a session of its own (`deploy/README.md`) |
 | D16 | The pages have accounts, with registration off, and the token opens the addon only | Decided 25 Dec 2026. Stremio's clients send no credentials, so the addon keeps its token. Better Auth inside the app, so that no outside service is needed |
 | D17 | Tuning on real answers (25 Dec 2026: 780 answers from `viewer-1` and 264 from `viewer-2`, skips apart). No value in `params.ts` changed, so the figures before and after are the same. **Answers help `viewer-1`'s opinion order. For `viewer-2` it is not shown.** Liked over disliked, on the held out quarter, profile without and with the answers: 0.60 and 0.75 for `viewer-1` (difference +0.15, 95% interval +0.05 to +0.25), 0.66 and 0.63 for `viewer-2` (−0.03, −0.20 to +0.14). With every quarter held out in turn: 0.57 and 0.73 (+0.11 to +0.21), and 0.63 and 0.68 (−0.02 to +0.12). Among titles of similar votes, with the answers: engine 0.70 and 0.63, IMDb votes 0.53 and 0.40. Favourite over liked stays weak: 0.65 for `viewer-1`, against 0.87 for the IMDb weighted rating. **Answers may cost recall.** On the 15 hidden titles `viewer-1` goes from 6 to 3 found (3 lost, none gained) and `viewer-2` stays at 3 (2 lost, 2 gained), which settles nothing. Over three successive windows of 15: from 19 to 10 of 45 for `viewer-1` (11 lost, 2 gained; by chance about 1 time in 44) and from 12 to 7 for `viewer-2` (7 lost, 2 gained; about 1 in 6). So a loss is likely for `viewer-1` and open for `viewer-2`. The cause is not known: with the likes alone, or the dislikes alone, `viewer-1` also found fewer over those windows (before the re-rank: 16 without answers, 11 and 12). **How many answers matter**, a random share of them scored on the rest, 40 draws: for `viewer-1` 25 raise liked over disliked by 0.03 (0.02 to 0.04), 50 by 0.05, 100 by 0.08, and about 585 by 0.16. For `viewer-2` no number of answers up to 198 raises it beyond its interval (25: +0.01, −0.01 to +0.03; 198: +0.05, −0.02 to +0.12). **Tried**, one at a time unless shown, on three of the four quarters of the answers: `like_neighbours` 5, 20, 40; `anti_weight` 0, 0.25, 0.35, 0.4, 1; 0.25 with `dislike_threshold_percentile` 0.95; `dislike_threshold_percentile` 0.5, 0.75, 0.95; `opinion_favourite_weight` 1, 3, 5; `opinion_liked` 0.25, 0.5; `opinion_disliked` −0.4, −1; `opinion_interested` 0, 0.2, 0.7; `opinion_not_interested` 0, −0.2, −0.8; `w_taste` and `w_quality` 0.65 and 0.10, 0.75 and 0, 0.45 and 0.30, 0.35 and 0.40. Only `anti_weight` 0.35 met the rule there: neither viewer's order over all pairs fell, and over the three windows it found 13 of 45 hidden titles against 9, and 11 against 7 (4 gained and none lost for each viewer: beyond the resampled interval, though by chance 1 time in 8). On the fourth quarter, which no choice had seen, it lowered liked over disliked from 0.757 to 0.744 and from 0.744 to 0.743 (both within their intervals), while favourite over liked rose from 0.46 to 0.56 for `viewer-1`. Its recall has no confirmation: the hidden titles are the ones the choice was made on | Every value kept, 25 Dec 2026: a change must lower neither viewer's opinion order. `anti_weight` 0.35 is the one to look at again with more dislikes from `viewer-2` |
+| D18 | The front end | A React app served by the same Hono app, over a JSON API, in place of server-rendered pages. Decided 25 Dec 2026 with the design of `docs/design/`: one image and one container still, and no React or Vite in the runtime image |

@@ -50,7 +50,7 @@ async function jobStates(isAdmin: boolean): Promise<Start['jobs']> {
   });
 }
 
-async function householdSteps(config: Config): Promise<Step[]> {
+async function householdSteps(config: Config, principal: Principal): Promise<Step[]> {
   const viewers = await activeViewers();
   const names = new Intl.ListFormat('en-GB').format(viewers.map(({ name }) => name));
   const step = (id: string, name: string, why: string, state: Step['state'], href: string | null = null) => ({
@@ -60,7 +60,13 @@ async function householdSteps(config: Config): Promise<Step[]> {
     state,
     href,
   });
-  const account = step('account', 'Admin account', 'You are signed in', 'done');
+  const account = step(
+    'account',
+    'Admin account',
+    principal.viewerId === null ? 'You are signed in. If you watch too, say which viewer you are.' : 'You are signed in',
+    'done',
+    '/accounts',
+  );
   const household = step('household', 'Your household', `${names}, in ${config.region}, from config.json`, 'done');
   // SPEC §4.5: one viewer has nobody to invite or to tell apart
   if (viewers.length < 2) return [account, household];
@@ -143,7 +149,8 @@ export function startApi(config: Config) {
       const { principal } = c.var;
       const jobs = await jobStates(principal.isAdmin);
       const titles = (await latestRunItems())?.items.length ?? 0;
-      const waiting = (await waitingRequests('rebuild')).length > 0;
+      // One that waits for the answers to stop leaves Apply now to bring it forward
+      const waiting = (await waitingRequests('rebuild')).some((request) => !request.notBefore);
       return c.json({
         putAway: await isPutAway(principal.userId),
         jobs,
@@ -154,7 +161,7 @@ export function startApi(config: Config) {
           running: jobs.at(-1)!.state === 'running',
           held: rebuildHold(chains, config.timezone, new Date()) === 'all',
         },
-        household: principal.isAdmin ? await householdSteps(config) : [],
+        household: principal.isAdmin ? await householdSteps(config, principal) : [],
         viewers: await viewerSteps(principal),
       } satisfies Start);
     })

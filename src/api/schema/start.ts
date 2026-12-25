@@ -25,6 +25,7 @@ export const startSchema = z.object({
   /** How many titles today's rows hold. 0: there are no rows yet. */
   titles: z.number(),
   apply: z.object({
+    /** Asked for with no wait. */
     waiting: z.boolean(),
     running: z.boolean(),
     /** A scheduled job is about to start, so that a request waits until it has. */

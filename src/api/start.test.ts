@@ -4,6 +4,7 @@ import { createApp } from '../addon/app.js';
 import { authSecret, createAccount, sessionCookie, signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { addDossierVersion } from '../db/dossiers.js';
+import { rebuildAfterAnswers } from '../db/job-requests.js';
 import {
   currentModel,
   embeddingModels,
@@ -105,6 +106,15 @@ describe('on a new instance', () => {
 });
 
 describe('Apply now', () => {
+  it('can bring forward the rebuild that answers asked for', async () => {
+    const { send, read } = await app();
+    await rebuildAfterAnswers();
+    expect((await read()).apply.waiting).toBe(false);
+    await send('/apply', {});
+    expect((await read()).apply.waiting).toBe(true);
+    expect(await requested()).toEqual(['rebuild']);
+  });
+
   it('makes one request of two', async () => {
     const { send, read } = await app();
     expect((await send('/apply', {})).status).toBe(204);

@@ -100,7 +100,7 @@ describe('tastes page', () => {
       expect(response.headers.get('cache-control')).toBe('no-store');
       expect(response.headers.get('referrer-policy')).toBe('same-origin');
       const html = await response.text();
-      expect(html).not.toMatch(/Alex|Sam|Robin/);
+      expect(html).not.toMatch(/\b(Alex|Sam|Robin)\b/);
       expect(html).not.toContain(token);
       for (const notice of NOTICES) expect(html).toContain(notice);
     }

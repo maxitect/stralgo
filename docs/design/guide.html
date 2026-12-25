@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design guide</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<script src="app.js"></script>
+<style>
+main{max-width:44rem;margin:0 auto;padding:1.5rem 1rem 3rem;display:flex;flex-direction:column;gap:.9rem}
+h2{margin-top:1.5rem}
+ul{padding-left:1.25rem}
+td:last-child,th:last-child{text-align:left;font-variant-numeric:normal}
+td,th{vertical-align:top;padding-right:.75rem}
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.5rem}
+.swatches div{border:1px solid var(--input);border-radius:.5rem;overflow:hidden;font-size:.8rem}
+.swatches i{display:block;height:2.5rem}
+.swatches span{display:block;padding:.25rem .5rem;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<h1>Design guide: Front row</h1>
+<p>One question fills the screen, the poster leads, and the answers sit under the thumb. Built for people who watch on a TV and answer on a phone.</p>
+
+<h2>Colours</h2>
+<p><a href="tokens.css">tokens.css</a> holds them in shadcn/ui's CSS variable form, <code>:root</code> and <code>.dark</code>. The theme follows the device.</p>
+<div class="swatches" id="swatches"></div>
+<ul>
+<li><code>--primary</code> marks the one action of a form, the focus ring and the dashed edge of a guess.</li>
+<li><code>--viewer-1</code> to <code>--viewer-4</code> say whose page this is: avatar, active tab, progress dots. Viewers take them in configuration order. Set <code>--viewer</code> to the signed-in one. Colour never carries meaning alone: the name is always beside it.</li>
+<li><code>--border</code> only separates. <code>--input</code> edges anything you can type into or tick (at least 3:1 against its surface).</li>
+<li><code>--destructive</code> is for failures.</li>
+</ul>
+
+<h2>Type</h2>
+<p>Bricolage Grotesque (SIL Open Font Licence) for everything, with the system sans as fallback. T062 serves it from the app, for example through <code>@fontsource-variable/bricolage-grotesque</code>, and nothing loads from another host. The mock-ups inline the Latin subset; a household in another script needs the other subsets.</p>
+<table>
+<thead><tr><th scope="col">Use</th><th scope="col">Size, weight, line height</th></tr></thead>
+<tbody>
+<tr><td>Question or title (<code>h1</code>)</td><td>1.75rem, 700, 1.1. 2.5rem on the desktop Home</td></tr>
+<tr><td>Section (<code>h2</code>)</td><td>1.15rem, 650, 1.4</td></tr>
+<tr><td>Body and buttons</td><td>1rem, 400 and 650, 1.4</td></tr>
+<tr><td>Facts and help</td><td>0.9rem, 400, muted</td></tr>
+<tr><td>Smallest (tab names, badges)</td><td>0.75rem, 500 to 700</td></tr>
+</tbody>
+</table>
+<p>Sentence case everywhere. No label in capitals.</p>
+
+<h2>Spacing and shape</h2>
+<ul>
+<li>Tailwind's 4px scale. 1rem page margin, 1.5rem between sections, 0.5 to 0.6rem between answers.</li>
+<li>Radius: <code>--radius: 1rem</code>; inner corners 0.75rem.</li>
+<li>Targets are at least 44px high; answers 52px. Answers are at the bottom of the screen on a phone.</li>
+<li>Phone first at 390px in one column (30rem at most). From 900px, two columns, and the tab bar moves to the top.</li>
+<li>The tab bar is fixed. Every page reserves <code>4rem + env(safe-area-inset-bottom) + 1rem</code> below its content, and the viewport meta has <code>viewport-fit=cover</code>. Add <code>?safe=34</code> to a mock-up to see it.</li>
+</ul>
+
+<h2>Navigation: whose page is it</h2>
+<table>
+<thead><tr><th scope="col">Tab or group</th><th scope="col">Pages</th><th scope="col">Who sees it</th></tr></thead>
+<tbody>
+<tr><td>Home</td><td>Questions, then what is left to do; guided setup</td><td>Everyone, their own</td></tr>
+<tr><td>Rate, Tastes</td><td>The signed-in viewer's answers</td><td>Everyone, their own</td></tr>
+<tr><td>More: Yours</td><td>Dossier, Not for me, Would you watch these?</td><td>Everyone, their own</td></tr>
+<tr><td>More: The household</td><td>Who watched what (Label), Rows, Stats, Shared dossier, Accounts</td><td>Admin only. Others do not see the group at all</td></tr>
+</tbody>
+</table>
+<p>There is no viewer switch. The avatar and name at the top say whose pages these are on every screen. The admin answers for a viewer with no account from Accounts; that page then shows the other viewer's name and colour at the top with a way back. Tabs are links, so Back works, and the address holds no token (SPEC §10.5).</p>
+
+<h2>Posters</h2>
+<ul>
+<li>2:3, radius 0.75rem, never stretched. The app loads the poster address it stores, with <code>referrerpolicy="no-referrer"</code>. The mock-ups draw theirs.</li>
+<li>Large where recognising the title is the task (Home, Rate, Would you watch these), 3 to 6 columns in Rows, 3rem in lists.</li>
+<li>Alt text is the title. When a poster fails, show the title on <code>--secondary</code>.</li>
+</ul>
+
+<h2>Answers</h2>
+<ul>
+<li>No answer looks chosen before a tap: every answer is the same outline button. The focus ring shows for the keyboard only (<code>:focus-visible</code>).</li>
+<li>A guess (Home) is first and full width, with a dashed edge, the words "Our guess" and why. It stores nothing.</li>
+<li>One tap saves, the next question takes its place, and a line says what was saved, with Undo. Focus moves to the new heading, and the region is announced.</li>
+<li>Rate: "I've seen it" (All-time favourite, Liked it, Didn't like it) and "I haven't seen it" (I'd watch it, Wouldn't watch it). "Wouldn't watch it" is the new wording for <code>not_interested</code>, which "Don't want to" let people read as "seen, not again".</li>
+<li>A played library title offers the seen answers, "I didn't watch this" and skip. If nobody is left in its audience, ask who did.</li>
+<li>Tastes: Love it, Fine, Less of this ("rarely, surprise me"), Never ("keep it out"), Don't know.</li>
+<li>Carried over from today's pages (SPEC §8.3): answers kept on the phone until saved, sent in order, stale ones refused, a second tap within 350ms dropped, and a list to change any answer.</li>
+<li>With three or more viewers, "Who watched?" has Everyone, one button each, and "More than one of you, not everyone", which opens ticks and Save.</li>
+</ul>
+
+<h2>Progress</h2>
+<ul>
+<li>Home shows one question at a time and at most three in a visit, with three dots. The others wait for the next visit.</li>
+<li>Answers are a running count with no finish line. <strong>Placeholder:</strong> "34 rated. Your answers shape your next rows." and any sentence about how many answers make a difference. T060 is measuring that; T064 writes the final wording from its figures.</li>
+<li>Do not say when rows change. "A while after you stop" holds before and after T064.</li>
+<li>Setup steps show Done, Running, Waiting, To do, Skipped or Failed in words.</li>
+</ul>
+
+<h2>Components from shadcn/ui</h2>
+<table>
+<thead><tr><th scope="col">In the mock-up</th><th scope="col">Component</th></tr></thead>
+<tbody>
+<tr><td>Answers, form actions</td><td>Button (outline; default for the one form action; link for Undo and Skip)</td></tr>
+<tr><td>Discover or library, people or genres</td><td>ToggleGroup</td></tr>
+<tr><td>Task cards, panels</td><td>Card</td></tr>
+<tr><td>Saved, offline, failed</td><td>Alert. Sonner for confirmations outside Home</td></tr>
+<tr><td>Why this title, your answers, find a person</td><td>Sheet (bottom on a phone, right on a desktop)</td></tr>
+<tr><td>More than one of you</td><td>Collapsible with Checkbox</td></tr>
+<tr><td>Forms</td><td>Input, Textarea, Label, Select, Checkbox</td></tr>
+<tr><td>Scores, job states, versions</td><td>Table, Badge</td></tr>
+<tr><td>Loading</td><td>Skeleton</td></tr>
+<tr><td>Signing out everywhere, new password</td><td>AlertDialog</td></tr>
+<tr><td>Avatar</td><td>Avatar</td></tr>
+<tr><td>Tab bar</td><td>Not in shadcn/ui: a <code>nav</code> of four links</td></tr>
+</tbody>
+</table>
+
+<h2>Empty, loading, error, offline</h2>
+<p><a href="states.html">All of them</a>. Loading keeps the shape of the page. Empty says why and what to do. Error says what happened, that saved answers are safe, and offers Try again. Offline keeps the page usable and counts the unsent answers.</p>
+
+<h2>Pages not drawn</h2>
+<ul>
+<li>Label (T063): the Home question card for unlabelled titles, then a list of labelled ones with the same buttons, the current label pressed (<code>aria-pressed</code>), and an "Already seen before Stremio" checkbox.</li>
+<li>People (T063): a list per viewer under More, The household, linking to Tastes.</li>
+<li>The footer with the TMDB and IMDb notices (SPEC §10.9) stays on every page that shows their data, above the tab bar. The mock-ups leave it out.</li>
+</ul>
+</main>
+<script>
+/* global document, getComputedStyle */
+document.getElementById('swatches').innerHTML = ['background', 'foreground', 'card', 'primary', 'secondary', 'muted-foreground', 'border', 'input', 'ring', 'destructive', 'viewer-1', 'viewer-2', 'viewer-3', 'viewer-4']
+  .map((name) => `<div><i style="background:var(--${name})"></i><span>--${name}<br>${getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim()}</span></div>`)
+  .join('');
+</script>
+</body>
+</html>

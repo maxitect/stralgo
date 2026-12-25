@@ -4,14 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Interface mock-ups</title>
-<style>:root{color-scheme:light dark}body{font:1rem/1.5 system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem}a{display:inline-block;padding:.5rem 0}</style>
+<style>:root{color-scheme:light dark}body{font:1rem/1.5 system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem}li a{display:inline-block;padding:.35rem 0}</style>
 </head>
 <body>
-<h1>Two directions</h1>
-<p>Add <code>?theme=light</code> or <code>?theme=dark</code> to an address to force a theme.</p>
-<h2>A. Front row: one question at a time</h2>
-<p><a href="direction-a/home.html">Home</a> and <a href="direction-a/rate.html">Rate</a></p>
-<h2>B. The listings: a guide you work down</h2>
-<p><a href="direction-b/home.html">Home</a> and <a href="direction-b/rate.html">Rate</a></p>
+<main>
+<h1>Interface mock-ups</h1>
+<p>Open any page from the disk; they link to each other. <a href="guide.html">The guide</a> has the tokens and components.</p>
+<h2>The chosen direction: Front row</h2>
+<ul>
+<li><a href="home.html">Home</a>, <a href="home.html?step=how">after a tap</a>, <a href="home.html?viewers=1">one viewer</a>, <a href="home.html?viewers=3&amp;combo">three viewers</a></li>
+<li><a href="rate.html">Rate</a>, <a href="rate.html?list=library">from the library</a>, <a href="rate.html?list=library&amp;gone">"I didn't watch this"</a></li>
+<li><a href="tastes.html">Tastes</a>, <a href="tastes.html?kind=people">people</a></li>
+<li><a href="more.html">More</a> (admin), <a href="more.html?role=viewer">More (not admin)</a></li>
+<li><a href="rows.html">Rows</a>, <a href="rows.html?view=stats">Stats</a></li>
+<li><a href="dossier.html">Dossier</a>, <a href="dossier.html?whose=ours">shared dossier</a></li>
+<li><a href="dismiss.html">Not for me</a>, <a href="verdicts.html">Would you watch these?</a></li>
+<li><a href="setup.html">Guided setup</a></li>
+<li><a href="signin.html">Sign in</a>, <a href="first-admin.html">first admin</a>, <a href="invite.html">invite</a>, <a href="accounts.html">accounts</a></li>
+<li><a href="states.html">Empty, loading, error and offline</a></li>
+</ul>
+<p>Add <code>theme=light</code> or <code>theme=dark</code> to an address to force a theme.</p>
+<h2>For comparison: the two directions</h2>
+<p>A, Front row (chosen): <a href="home.html">Home</a> and <a href="rate.html">Rate</a></p>
+<p>B, The listings (rejected): <a href="rejected-direction-b/home.html">Home</a> and <a href="rejected-direction-b/rate.html">Rate</a></p>
+</main>
 </body>
 </html>

@@ -16,6 +16,7 @@ import { peopleAffinity, viewerPeople } from '../engine/people.js';
 import { answer, buildProfile } from '../engine/profile.js';
 import { assembleRows, curatorSets, reason } from '../engine/rows.js';
 import { viewerTaste } from '../engine/score.js';
+import { neverTitles } from '../engine/tastes.js';
 
 /** The current run's picks and those still in the window, dated by the day in the time zone. None without a curator. */
 async function readPicks(enabled: boolean, timezone: string, today: Date) {
@@ -41,7 +42,7 @@ export async function rebuild({
   curator = loadConfig().curator,
 } = {}) {
   const today = localDate(timezone, now);
-  const { inputs, catalogue, poolMeans, favourites, impressions } = await loadRowsInputs();
+  const { inputs, catalogue, poolMeans, favourites, never, impressions } = await loadRowsInputs();
   if (!inputs.viewers.length) throw new Error('No active viewer: nothing to rank for');
 
   const context = {
@@ -51,6 +52,7 @@ export async function rebuild({
       ),
     ),
     dismissals: await readDismissals(),
+    never: neverTitles(never.people, never.concepts, never.credits, never.byConcept),
     seenElsewhere: inputs.titles.filter((title) => title.seen.length),
     opinions: inputs.titles.flatMap(({ titleId, opinions }) => (opinions ?? []).map((one) => ({ ...one, titleId }))),
     ...(await readPicks(curator.enabled, timezone, today)),

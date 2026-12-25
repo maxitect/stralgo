@@ -10,6 +10,8 @@ export default defineConfig(
     // Served to the browser as it is
     files: ['src/**/*.client.js'],
     languageOptions: {
+      // Put into the page one after another, so that a name declared in one is global to the next
+      sourceType: 'script',
       globals: Object.fromEntries(
         [
           'AbortController',

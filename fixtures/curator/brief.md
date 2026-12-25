@@ -17,6 +17,10 @@ Sam likes dry comedies.
 
 Alex and Sam agree on slow mysteries.
 
+## Said about people, genres and themes
+
+None.
+
 ## Watched and dropped in the last 30 days
 
 - The Harbour Line (2024, movie, tt9900001): watched, alex and sam

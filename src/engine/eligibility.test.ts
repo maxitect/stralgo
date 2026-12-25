@@ -20,6 +20,7 @@ const context = (over: Partial<Context> = {}): Context => ({
   library: new Map(),
   dismissals: [],
   seenElsewhere: [],
+  never: new Map(),
   opinions: [],
   curatorPicks: new Set(),
   cooling: new Set(),
@@ -38,6 +39,7 @@ const mine = { titleId, viewerId: alex };
 const cases: [RuleName, Candidate, Partial<Context>][] = [
   ['library', film(), { library: new Map([[titleId, 'watched' as const]]) }],
   ['dismissed', film(), { dismissals: [mine] }],
+  ['never', film(), { never: new Map([[sam, new Set([titleId])]]) }],
   ['not_watchable', film({ releaseDate: daysAgo(30) }), {}],
   ['quality_floor', film({ rating: { averageRating: 4, voteCount: 50_000 } }), {}],
   ['min_votes', film({ rating: { averageRating: 8, voteCount: params.min_votes - 1 } }), {}],

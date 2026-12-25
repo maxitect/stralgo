@@ -129,7 +129,7 @@ describe('backtest', () => {
     for (const report of tables(backtest(withIneligible(viewerCount), { date }))) {
       // f20 has a rating and a date, so no rule removes it, though it is outside the pool
       expect(report.split('\n')[0]).toContain(
-        'hidden removed by library 0, dismissed 0, not_watchable 1, quality_floor 1, min_votes 1',
+        'hidden removed by library 0, dismissed 0, never 0, not_watchable 1, quality_floor 1, min_votes 1',
       );
     }
   });

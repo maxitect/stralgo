@@ -1,29 +1,20 @@
-import { and, asc, countDistinct, desc, eq, ilike, inArray, sql } from 'drizzle-orm';
+import { and, asc, countDistinct, desc, eq, ilike, inArray, ne, notInArray, or, sql } from 'drizzle-orm';
+import { params } from '../engine/params.js';
 import { getDb } from './index.js';
-import { favouritePeople, imdbRatings, people, titlePeople, titles, viewers } from './schema/index.js';
+import { imdbRatings, people, personTastes, titleGenres, titlePeople, titles, viewers } from './schema/index.js';
 
-type Favourite = Pick<typeof favouritePeople.$inferSelect, 'viewerId' | 'personId'>;
-
-/** The favourites of the active viewers. */
+/** The people the active viewers love: their named favourites (SPEC §5.3). */
 export const readFavourites = () =>
   getDb()
-    .select({ viewerId: favouritePeople.viewerId, personId: favouritePeople.personId, name: people.name })
-    .from(favouritePeople)
-    .innerJoin(people, eq(people.id, favouritePeople.personId))
-    .innerJoin(viewers, eq(viewers.id, favouritePeople.viewerId))
-    .where(eq(viewers.active, true))
+    .select({ viewerId: personTastes.viewerId, personId: personTastes.personId, name: people.name })
+    .from(personTastes)
+    .innerJoin(people, eq(people.id, personTastes.personId))
+    .innerJoin(viewers, eq(viewers.id, personTastes.viewerId))
+    .where(and(eq(viewers.active, true), eq(personTastes.answer, 'love')))
     .orderBy(asc(viewers.position), asc(people.name), asc(people.id));
 
-/** Adds a favourite. One already there is left as it is. */
-export async function addFavourite(favourite: Favourite) {
-  await getDb().insert(favouritePeople).values(favourite).onConflictDoNothing();
-}
-
-export async function removeFavourite({ viewerId, personId }: Favourite) {
-  await getDb()
-    .delete(favouritePeople)
-    .where(and(eq(favouritePeople.viewerId, viewerId), eq(favouritePeople.personId, personId)));
-}
+// Guests are left out (SPEC §5.3): a spot on a talk show is not what a person is known for
+const asMoreThanGuest = or(ne(titlePeople.role, 'cast'), sql`coalesce(${titlePeople.billingOrder}, 0) < ${params.guest_billing_order}`);
 
 export async function isKnownPerson(personId: number): Promise<boolean> {
   const found = await getDb().select({ id: people.id }).from(people).where(eq(people.id, personId));
@@ -53,8 +44,8 @@ export async function searchPeople(query: string, limit: number) {
     .limit(limit);
 }
 
-/** Up to `limit` titles of each person, the most voted first: what tells two people of one name apart. */
-export async function readKnownTitles(personIds: number[], limit: number): Promise<Map<number, string[]>> {
+/** Each person's titles, guest spots aside, the most voted first: what tells two people of one name apart. */
+export async function readKnownTitles(personIds: number[]) {
   const found = await getDb()
     .selectDistinct({
       personId: titlePeople.personId,
@@ -65,14 +56,41 @@ export async function readKnownTitles(personIds: number[], limit: number): Promi
     .from(titlePeople)
     .innerJoin(titles, eq(titles.imdbId, titlePeople.titleId))
     .leftJoin(imdbRatings, eq(imdbRatings.imdbId, titles.imdbId))
-    .where(inArray(titlePeople.personId, personIds))
+    .where(and(inArray(titlePeople.personId, personIds), asMoreThanGuest))
     .orderBy(sql`votes desc`, asc(titles.imdbId));
-  return new Map(
-    [...Map.groupBy(found, (row) => row.personId)].map(([personId, rows]) => [
-      personId,
-      rows.slice(0, limit).map((row) => row.name),
-    ]),
-  );
+  return Map.groupBy(found, (row) => row.personId);
+}
+
+/** Those with most titles, guest spots aside, but for the `excluded`. */
+export async function readMostSeenPeople(excluded: number[], limit: number): Promise<number[]> {
+  const found = await getDb()
+    .select({ personId: titlePeople.personId })
+    .from(titlePeople)
+    .where(and(notInArray(titlePeople.personId, excluded), asMoreThanGuest))
+    .groupBy(titlePeople.personId)
+    .orderBy(desc(countDistinct(titlePeople.titleId)), asc(titlePeople.personId))
+    .limit(limit);
+  return found.map(({ personId }) => personId);
+}
+
+// TMDB's genre ids. A voice in a cartoon does not make a comedian
+const COMEDY = 35;
+const ANIMATION = 16;
+
+/** The performers whose parts are mostly in comedy, most such titles first, but for the `excluded`. */
+export async function readComedians(excluded: number[], limit: number): Promise<number[]> {
+  const inGenre = (genreId: number) =>
+    sql<boolean>`exists (select 1 from ${titleGenres} where ${titleGenres.titleId} = ${titlePeople.titleId} and ${titleGenres.genreId} = ${genreId})`;
+  const comedies = sql`count(*) filter (where ${inGenre(COMEDY)} and not ${inGenre(ANIMATION)})`;
+  const found = await getDb()
+    .select({ personId: titlePeople.personId })
+    .from(titlePeople)
+    .where(and(notInArray(titlePeople.personId, excluded), eq(titlePeople.role, 'cast'), asMoreThanGuest))
+    .groupBy(titlePeople.personId)
+    .having(sql`${comedies} >= ${params.taste_comedy_min_titles} and ${comedies} >= ${params.taste_comedy_share}::numeric * count(*)`)
+    .orderBy(sql`${comedies} desc`, asc(titlePeople.personId))
+    .limit(limit);
+  return found.map(({ personId }) => personId);
 }
 
 /** Who is in each of the titles, in what role. */

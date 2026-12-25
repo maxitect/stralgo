@@ -74,6 +74,7 @@ const input = (slugs: string[], n: number, impressions: RowsInput['impressions']
   library: new Map([[ANCHOR, 'watched' as const]]),
   dismissals: [],
   seenElsewhere: [],
+  never: new Map(),
   opinions: [],
   picks: [],
   recentPicks: [],

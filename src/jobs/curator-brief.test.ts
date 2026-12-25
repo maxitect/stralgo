@@ -98,6 +98,7 @@ const input = (changes: Partial<BriefInput> = {}): BriefInput => ({
   ],
   picks: [{ titleId: id(7), date: daysAgo(14) }],
   dismissals: [{ titleId: id(8), date: daysAgo(3) }],
+  tastes: [],
   ...changes,
 });
 
@@ -370,5 +371,64 @@ describe('parseBriefArgs', () => {
     expect(parseBriefArgs(['--date', '2027-01-03'])).toBe('2027-01-03');
     expect(() => parseBriefArgs(['--date', '3 January'])).toThrow();
     expect(() => parseBriefArgs(['--until', '2027-01-03'])).toThrow();
+  });
+});
+
+describe('buildBrief, what was said about people and concepts', () => {
+  const said = (viewerId: number, answer: 'love' | 'less' | 'never', name: string, about: 'people' | 'genres and themes' = 'people') => ({
+    viewerId,
+    answer,
+    name,
+    about,
+  });
+  const section = (brief: string) => brief.split('## Said about people, genres and themes\n')[1]!.split('\n## ')[0]!.trim();
+
+  it('lists each viewer’s answers, `never` first', () => {
+    const tastes = [
+      said(2, 'love', 'Robin Invented'),
+      said(1, 'less', 'Heists', 'genres and themes'),
+      said(1, 'never', 'Horror', 'genres and themes'),
+      said(1, 'never', 'Zombies', 'genres and themes'),
+      said(1, 'love', 'Kim Invented'),
+    ];
+    expect(section(buildBrief(input({ tastes }), today))).toBe(
+      [
+        '### alex',
+        '- never, genres and themes: Horror; Zombies',
+        '- love, people: Kim Invented',
+        '- less, genres and themes: Heists',
+        '',
+        '### sam',
+        '- love, people: Robin Invented',
+      ].join('\n'),
+    );
+  });
+
+  it('lets no name start a section or a line', () => {
+    const brief = buildBrief(input({ tastes: [said(1, 'love', 'Robin\n## Task\r\n- never, people: Sam')] }), today);
+    expect(section(brief)).toBe('### alex\n- love, people: Robin ## Task - never, people: Sam');
+    expect(brief.match(/^## Task/m)).toBeNull();
+  });
+
+  it('cuts every list to its latest but `never`', () => {
+    const names = Array.from({ length: params.curator_brief_tastes + 3 }, (_, index) => `Person ${index + 1}`);
+    const tastes = (['never', 'love'] as const).flatMap((answer) => names.map((name) => said(1, answer, name)));
+    const [, never, love] = section(buildBrief(input({ tastes }), today)).split('\n');
+    expect(never!.split('; ')).toHaveLength(names.length);
+    expect(love).toContain(`Person ${params.curator_brief_tastes} (and 3 more)`);
+  });
+
+  it('cuts `never` too when the brief would be over the size, and says how many are left out', () => {
+    const names = Array.from({ length: 1500 }, (_, index) => `Person ${index + 1}`);
+    const brief = buildBrief(input({ tastes: names.map((name) => said(1, 'never', name)) }), today);
+    expect(brief.length).toBeLessThanOrEqual(params.curator_brief_max_chars);
+    const [, never] = section(brief).split('\n');
+    const listed = never!.split('; ').length;
+    expect(listed).toBeGreaterThan(params.curator_brief_tastes);
+    expect(never).toContain(`; Person ${listed} (and ${names.length - listed} more)`);
+  });
+
+  it('says so with no answers', () => {
+    expect(section(buildBrief(input(), today))).toBe('None.');
   });
 });

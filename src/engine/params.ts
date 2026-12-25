@@ -129,6 +129,7 @@ export const params = {
   curator_brief_weeks: 12,
   curator_brief_max_chars: 12000,
   curator_brief_dismissed: 60,
+  curator_brief_tastes: 20,
   // SPEC §7.2: a curator run with fewer valid picks fails
   curator_min_picks: 8,
   // SPEC §7.2 step 2, the limits of one curator run
@@ -150,4 +151,8 @@ export const params = {
   named_person_affinity: 1,
   // SPEC §6.4: the share of each person after the strongest
   people_further_share: 0.1,
+  // SPEC §8.3, who the Tastes page takes for a performer known for comedy, and how often it asks about one
+  taste_comedy_min_titles: 3,
+  taste_comedy_share: 0.5,
+  taste_comedy_every: 3,
 } as const;

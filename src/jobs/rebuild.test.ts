@@ -6,10 +6,13 @@ import { withJobRun } from '../db/job-run.js';
 import { latestRun, latestRunItems } from '../db/latest-run.js';
 import {
   curatorPicks,
+  conceptTastes,
   curatorRuns,
   currentModel,
+  genres,
+  titleGenres,
   embeddingModels,
-  favouritePeople,
+  personTastes,
   imdbRatings,
   impressions,
   people,
@@ -135,7 +138,7 @@ describe('rebuild', () => {
     await db.insert(people).values({ id: 1, name: 'Robin' });
     await db.insert(titlePeople).values({ titleId: worst!.imdbId, personId: 1, role: 'director' });
     const household = await db.select().from(viewers);
-    await db.insert(favouritePeople).values(household.map(({ id }) => ({ viewerId: id, personId: 1 })));
+    await db.insert(personTastes).values(household.map(({ id }) => ({ viewerId: id, personId: 1 })));
     const weight = params.w_people;
     // Heavy enough that the person alone lifts the title into a row
     Object.assign(params, { w_people: 1 });
@@ -147,6 +150,22 @@ describe('rebuild', () => {
     const item = (await latestRunItems())!.items.find((found) => found.titleId === worst!.imdbId)!;
     expect(item.reason).toBe('Directed by Robin');
     expect(item.people).toBeGreaterThan(0);
+  });
+
+  it('places no title of a concept or a person a viewer said `never` to in the rows that serve them', async () => {
+    await db.insert(genres).values({ id: 27, name: 'Horror' });
+    // The most similar films: without the answers they lead the rows
+    const [byGenre, byPerson] = [pool[129]!.imdbId, pool[128]!.imdbId];
+    await db.insert(titleGenres).values({ titleId: byGenre, genreId: 27 });
+    await db.insert(people).values({ id: 1, name: 'Robin' });
+    await db.insert(titlePeople).values({ titleId: byPerson, personId: 1, role: 'director' });
+    const [first] = await db.select().from(viewers).orderBy(viewers.position);
+    await db.insert(conceptTastes).values({ viewerId: first!.id, concept: 'horror', answer: 'never' });
+    await db.insert(personTastes).values({ viewerId: first!.id, personId: 1, answer: 'never' });
+    await rebuild(options);
+    const placed = (await latestRunItems())!.items.filter((item) => [byGenre, byPerson].includes(item.titleId));
+    expect(placed.map((item) => item.rowId).filter((rowId) => !rowId.startsWith('for-sam-'))).toEqual([]);
+    expect(placed).toHaveLength(2);
   });
 
   it('leaves a title out while it cools after being shown', async () => {

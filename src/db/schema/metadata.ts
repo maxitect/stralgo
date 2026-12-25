@@ -1,6 +1,5 @@
-import { date, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { date, integer, pgEnum, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { titles } from './titles.js';
-import { viewers } from './viewers.js';
 
 export const titleRole = pgEnum('title_role', ['cast', 'director', 'creator']);
 
@@ -54,21 +53,6 @@ export const titlePeople = pgTable(
     billingOrder: integer('billing_order'),
   },
   (table) => [primaryKey({ columns: [table.titleId, table.personId, table.role] })],
-);
-
-// SPEC §5.3: the people a viewer has named
-export const favouritePeople = pgTable(
-  'favourite_people',
-  {
-    viewerId: integer('viewer_id')
-      .notNull()
-      .references(() => viewers.id),
-    personId: integer('person_id')
-      .notNull()
-      .references(() => people.id),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [primaryKey({ columns: [table.viewerId, table.personId] })],
 );
 
 export const titleNetworks = pgTable(

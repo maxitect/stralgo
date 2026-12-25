@@ -174,7 +174,8 @@ They are at `https://<host>/<token>/admin/`, with the same token as the addon. T
 - **Label** (two or more viewers): say who watched each title of the library. A guess is filled in; correct it. The guess uses the title embeddings and your earlier labels: without either it is every viewer.
 - **Rate**: one page per viewer, `https://<host>/<token>/admin/rate/<slug>`, asking what they thought of titles. It is optional. The next `rebuild` uses the answers.
 - **Rows**: today's rows, with the score and the reason of each title.
-- **People**: name each viewer's favourite actors, directors and creators, and see who the engine has learned they like. Only the people you name change the rows.
+- **People**: see who the engine has learned each viewer likes.
+- **Tastes**: at `/<token>/admin/tastes/<viewer>`, each viewer says which people, genres and concepts they love or never want. _Never_ removes titles from every row that serves them.
 - **Stats**: week by week, how many newly started titles a row had shown first.
 - **Dossier**: a short description of each viewer's taste, which you can correct. `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft` writes the first versions from your labelled history.
 - **Dismiss**: mark a title as not for one viewer or for everyone together, or as seen elsewhere, and undo it.

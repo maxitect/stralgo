@@ -39,7 +39,8 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
   let current = lists[0]!;
   let stored: number | undefined;
   const answered = new Set<string>();
-  const undoable: { card: Card; list: string }[] = [];
+  // `revert` takes back an answer that did not go through the outbox, and says whether it could
+  const undoable: { card: Card; list: string; revert?: () => Promise<boolean> }[] = [];
   // Times are the server's, so that a phone's wrong clock cannot put an answer out of order
   let offset: number | undefined;
   const retries = new Set<ReturnType<typeof setTimeout>>();
@@ -143,13 +144,36 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       send(card, opinion, 1);
       void refill(current);
     },
+    /** Takes the card off after an answer the server already has, such as "I didn't watch this". */
+    drop(id: string, revert: () => Promise<boolean>) {
+      const card = listOf(current).queue[0];
+      if (card?.id !== id) return;
+      listOf(current).queue.shift();
+      answered.add(id);
+      undoable.push({ card, list: current, revert });
+      changed();
+      void refill(current);
+    },
     undo() {
       const last = undoable.pop();
       if (!last) return;
-      answered.delete(last.card.id);
-      listOf(last.list).queue.unshift(last.card);
-      send(last.card, null, -1);
-      choose(last.list);
+      const back = () => {
+        answered.delete(last.card.id);
+        listOf(last.list).queue.unshift(last.card);
+        choose(last.list);
+      };
+      if (!last.revert) {
+        send(last.card, null, -1);
+        back();
+        return;
+      }
+      void last.revert().then((reverted) => {
+        if (reverted) back();
+        else {
+          undoable.push(last);
+          changed();
+        }
+      });
     },
     /** An answer given from a list, where the card may have none yet. */
     set(card: Listed<Card>, opinion: string) {

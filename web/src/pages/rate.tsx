@@ -7,6 +7,7 @@ import { Card, DeckMain, Dock, Lists } from '../deck/layout';
 import { preload } from '../deck/preload';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
+import { NotWatched } from '../who/not-watched-button';
 
 type RateCard = z.infer<typeof rateCardSchema>;
 
@@ -72,6 +73,7 @@ export default function RatePage({ slug }: { slug: string }) {
       <Dock>
         {group('I’ve seen it', 'seen', SEEN, 'grid grid-cols-3 gap-2')}
         {!card?.played && group('I haven’t seen it', 'unseen', UNSEEN, 'grid grid-cols-2 gap-2')}
+        {card?.played && deck.list() === 'library' && <NotWatched key={card.id} slug={slug} card={card} deck={deck} />}
         <div className="flex justify-between">
           <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
             Undo

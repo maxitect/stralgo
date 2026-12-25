@@ -165,6 +165,18 @@ Each phase lists its goal, deliverables and exit criteria.
 
 **Exit criteria:** `SPEC §9.3` and all of `SPEC §9.4` pass in production. The repository is ready to be made public.
 
+### M6: Interface and setup
+
+Decided by the maintainer on 25 December 2026. It replaces the plain admin pages.
+
+**Deliverables:**
+
+- **A design** approved before it is built, then **one front end** (React, Vite, Tailwind and shadcn/ui) served by the same app (T061 to T063).
+- **Guided setup** for a new household, with dossiers drafted from its answers (T064).
+- **Verdicts on the rows:** each viewer says whether they would watch what is shown (T065).
+
+**Exit criteria:** someone who has not seen the app gets from `docker compose up` to a filled row by following the pages.
+
 ---
 
 ## 4. Dependency graph
@@ -245,6 +257,7 @@ Several steps cannot be automated: choosing the hostname, creating API keys, ins
 | **E7 Curator** | M4 | Dossiers. Brief generator. Reference runner. Validation and ingest. The row and the candidate source |
 | **E8 Feedback** | M5 | Dismiss and seen elsewhere. Conversions and stats. Tuning on real use |
 | **E9 Operations** | M5 | Job monitoring. Backups and a restore rehearsal. Runbook. Open-source readiness |
+| **E10 Interface** | M6 | Design. Front end. Guided setup |
 
 **Ticket template:** context (with a link to the spec section), scope (in and out), notes, acceptance criteria (each with a verification method). See `tickets/_TEMPLATE.md`.
 

@@ -4,7 +4,7 @@ title: "Tastes in the score: love and less"
 type: feat
 milestone: M5
 epic: E6
-depends_on: [T057]
+depends_on: [T057, T060]
 serial: []
 migrations: false
 own_db: true
@@ -36,6 +36,7 @@ T057 stores what each viewer says about people and concepts, and only `never` an
 ## Notes
 
 - Answers are a stated wish. The backtest guards against harm: no weight merges that lowers recall@100 for a viewer with answers a viewer could plausibly give.
+- T060 sets the other weights first, and its comparison is the one to use here.
 - If the breakdown needs a column, say so in the report and hand the ticket back: it is planned without a migration.
 
 ## Acceptance criteria

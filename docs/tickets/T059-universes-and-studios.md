@@ -35,6 +35,7 @@ The Tastes page asks about people, genres and concepts. Viewers also follow univ
 
 ## Notes
 
+- If T062 has merged, the tab follows its front end and design, not the old pages.
 - Look up TMDB's current fields and rate limits first. TMDB calls are free, and the real backfill runs on the production host after the deploy.
 
 ## Acceptance criteria

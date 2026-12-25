@@ -21,10 +21,11 @@ import { HIDDEN_COUNT, splitHistory } from './split.js';
 
 export const RECALL_K = 100;
 
-// SPEC §6.4, with no curator pick and no decay, the head of the ranking re-ranked as a row is (SPEC §6.7)
-export const byScore =
-  (likeNeighbours?: number, rerank = true) =>
-  ({ profile, vectors, pool, ratings, means, titles, credits, library, tastes, today }: RankerInput) => {
+// SPEC §6.4, with no curator pick and no decay
+export function totalsOf(
+  { profile, vectors, pool, ratings, means, titles, credits, library, tastes, today }: RankerInput,
+  likeNeighbours?: number,
+): Map<string, number> {
     // People are learned from the history before the cutoff alone. What the viewer said of people and concepts is
     // a stated wish, so it holds whenever it was said
     const { loved = [], less = [], concepts = [], byConcept = new Map() } = tastes ?? {};
@@ -34,24 +35,33 @@ export const byScore =
       concepts: viewerConcepts(concepts, byConcept),
     };
     const known = new Map(titles.map((title) => [title.imdbId, title]));
-    const totals = new Map(
+    return new Map(
       [...pool].map((titleId) => {
         const candidate = { ...known.get(titleId)!, rating: ratings.get(titleId) };
         return [titleId, score(viewer, candidate, { library, poolMeans: means }, today).total];
       }),
     );
-    const ranked = [...pool].sort((a, b) => totals.get(b)! - totals.get(a)!);
-    if (!rerank) return ranked;
-    const head = diversify(
-      ranked.slice(0, params.mmr_window).map((titleId) => ({ titleId, total: totals.get(titleId)! })),
-      vectors,
-      profile.clusters,
-      // A row holds one type, so no type floor applies
-      () => 'movie',
-      params.mmr_window,
-    );
-    return [...head.map(({ titleId }) => titleId), ...ranked.slice(head.length)];
-  };
+}
+
+/** The ids best first, the head re-ranked as a row is (SPEC §6.7) unless `rerank` is off. */
+export function ranking(input: RankerInput, ids: Iterable<string>, totals: ReadonlyMap<string, number>, rerank = true) {
+  const ranked = [...ids].sort((a, b) => totals.get(b)! - totals.get(a)!);
+  if (!rerank) return ranked;
+  const head = diversify(
+    ranked.slice(0, params.mmr_window).map((titleId) => ({ titleId, total: totals.get(titleId)! })),
+    input.vectors,
+    input.profile.clusters,
+    // A row holds one type, so no type floor applies
+    () => 'movie',
+    params.mmr_window,
+  );
+  return [...head.map(({ titleId }) => titleId), ...ranked.slice(head.length)];
+}
+
+export const byScore =
+  (likeNeighbours?: number, rerank = true) =>
+  (input: RankerInput) =>
+    ranking(input, input.pool, totalsOf(input, likeNeighbours), rerank);
 
 export const rankers: Ranker[] = [
   { name: 'engine', engine: true, rank: byScore() },

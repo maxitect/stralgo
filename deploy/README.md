@@ -226,6 +226,7 @@ Times are in the `timezone` of `config.json`.
 | Daily 05:30 | `sync`, then `enrich`, then `expand tmdb_related`, then `embed` |
 | Daily 05:45 | `ratings` |
 | Daily 06:15 | `rebuild` |
+| Daily 09:00 | `backfill`. A missed one is not made up |
 | Sunday 05:00 | `dossier-refresh`, only when it is [switched on](#refreshing-the-dossiers). A missed one is not made up |
 | Sunday 06:00 | `expand tmdb_discover tmdb_trending people`, then `embed` |
 | Sunday 06:30 | `curator`, only when it is [enabled](#enabling-the-curator) with the runtime `api` |
@@ -317,6 +318,13 @@ DOCKER='sudo docker' ./deploy/update.sh
 ```
 
 ### When an update adds or removes a row
+
+An update that brings in universes and studios leaves the titles already stored without their film series and production companies. The daily `backfill` job fetches them, 5,000 titles a run at about 30 a second, the library and the most voted first: about 30,000 titles take 6 days. To do them all at once, in about 15 minutes, and have the rows use them:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm scheduler job backfill --all
+docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
+```
 
 Stremio keeps the manifest the addon was installed with, so it goes on asking for the old rows, and a row that no longer exists is empty. `update.sh` has already filled the new rows, with one exception. An older `update.sh` ran to the end as it was before the pull, so the update that brings you past it can skip a newer step and leave new rows empty. After that one update, run `./deploy/update.sh` a second time.
 

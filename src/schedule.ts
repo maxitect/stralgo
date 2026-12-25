@@ -16,6 +16,8 @@ export const schedule: readonly {
   once?: true;
   /** A missed run is not made up at start-up. */
   noCatchUp?: true;
+  /** Work that can wait: no requested rebuild is held back for it. */
+  background?: true;
   jobs: readonly string[];
 }[] = [
   { at: '05:30', jobs: ['sync', 'enrich', 'expand tmdb_related', 'embed'] },
@@ -31,6 +33,8 @@ export const schedule: readonly {
   // Only with `dossierRefresh.enabled`. A chain of its own and early, so that neither a failure nor a slow reply
   // reaches the curator's. Paid, so a start-up never runs it
   { at: '05:00', weekday: 'SUN', noCatchUp: true, jobs: ['dossier-refresh'] },
+  // Fills in what titles stored earlier lack, a batch a day, after every other chain so that it holds none up
+  { at: '09:00', noCatchUp: true, background: true, jobs: ['backfill'] },
 ];
 
 // How often the scheduler looks for a job a page asked for, and the job that runs one of them
@@ -95,7 +99,8 @@ export function chainQueue(jobs: Jobs): (chain: Chain) => Promise<void> {
  * Which requested rebuilds must not start at the time: none close before a chain is due, so that no chain waits for
  * one, and none from answers in the time after it, while the jobs may still be running (SPEC §10.4).
  */
-export function rebuildHold(chains: readonly Chain[], timezone: string, now: Date): RebuildHold {
+export function rebuildHold(all: readonly Chain[], timezone: string, now: Date): RebuildHold {
+  const chains = all.filter((chain) => !chain.background);
   const minutes = (from: Date, to: Date) => (to.getTime() - from.getTime()) / 60_000;
   if (chains.some((chain) => minutes(now, nextRun(chain, timezone, now)) <= params.rebuild_hold_before_minutes)) {
     return 'all';

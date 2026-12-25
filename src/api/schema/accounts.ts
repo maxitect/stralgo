@@ -44,4 +44,5 @@ export const accountsSchema = z.object({
   ),
 });
 
+/** A refusal: the sentence to show. */
 export const errorSchema = z.object({ error: z.string() });

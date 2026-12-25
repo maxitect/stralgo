@@ -1,3 +1,5 @@
+import type { nextSchema } from '@schema/accounts';
+import type { z } from 'zod';
 import { Field, Form, NewPasswordField, UserNameField } from '@/components/fields';
 import { Bare } from '@/components/shell';
 import { Button } from '@/components/ui/button';
@@ -6,7 +8,7 @@ import { MAX_PASSWORD } from '../../../src/auth/limits';
 
 /** Sends the form and follows where the server says to go, with a page load that leaves nothing of this one. */
 const go = async (path: string, fields: Record<string, string>) => {
-  const sent = await postJson<{ next: string }>(path, fields);
+  const sent = await postJson<z.infer<typeof nextSchema>>(path, fields);
   if (!sent.ok) return sent.error;
   location.assign(sent.data.next);
   return undefined;

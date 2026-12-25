@@ -20,6 +20,7 @@ import {
 import { activeViewers } from '../db/labels.js';
 import {
   type accountsSchema,
+  type errorSchema,
   type inviteLinkSchema,
   inviteAcceptSchema,
   newPasswordSchema,
@@ -67,7 +68,7 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
     return (await activeViewers()).find((viewer) => viewer.slug === slug && !claimed.has(viewer.id));
   };
 
-  const refuse = (c: Context, error: string, status: ContentfulStatusCode = 400) => c.json({ error }, status);
+  const refuse = (c: Context, error: string, status: ContentfulStatusCode = 400) => c.json({ error } satisfies z.infer<typeof errorSchema>, status);
   const go = (c: Context, next: string) => c.json({ next } satisfies z.infer<typeof nextSchema>);
   const done = (c: Context) => c.body(null, 204);
 

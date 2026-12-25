@@ -1,3 +1,6 @@
+import type { nextSchema } from '@schema/accounts';
+import { useState } from 'react';
+import type { z } from 'zod';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,16 +14,19 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { RowLink } from '@/components/row-link';
-import type { Session } from '@/components/session';
+import { Notice } from '@/components/notice';
+import { backToYours, type Session } from '@/components/session';
 import { Page } from '@/components/shell';
 import { postJson } from '@/lib/api';
 
-const signOut = async (path: 'sign-out' | 'sign-out-everywhere') => {
-  const sent = await postJson<{ next: string }>(`/api/${path}`);
-  location.assign(sent.ok ? sent.data.next : '/sign-in');
-};
-
 export function MorePage({ session }: { session: Session }) {
+  const [error, setError] = useState<string>();
+  const signOut = async (path: 'sign-out' | 'sign-out-everywhere') => {
+    const sent = await postJson<z.infer<typeof nextSchema>>(`/api/${path}`);
+    if (!sent.ok) return setError(`You may still be signed in. ${sent.error}`);
+    backToYours();
+    location.assign(sent.data.next);
+  };
   return (
     <Page>
       <h1>More</h1>
@@ -46,6 +52,7 @@ export function MorePage({ session }: { session: Session }) {
       )}
       <section className="flex flex-col gap-2 rounded-lg border bg-card p-4">
         <p className="text-sm text-muted-foreground">Signed in as {session.username}.</p>
+        {error && <Notice bad>{error}</Notice>}
         <Button variant="answer" onClick={() => void signOut('sign-out')}>
           Sign out
         </Button>

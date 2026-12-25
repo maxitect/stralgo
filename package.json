@@ -9,7 +9,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "pnpm --filter @stralgo/web build && (pnpm --filter @stralgo/web build --watch & tsx --env-file-if-exists=.env src/index.ts serve)",
+    "dev": "pnpm --filter @stralgo/web build && { pnpm --filter @stralgo/web build --watch & trap \"kill $!\" EXIT; tsx --env-file-if-exists=.env src/index.ts serve; }",
     "build": "tsc -p tsconfig.build.json && pnpm --filter @stralgo/web build",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && pnpm --filter @stralgo/web typecheck",

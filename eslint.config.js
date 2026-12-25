@@ -41,8 +41,8 @@ export default defineConfig(
               message: 'src/engine/ is pure: only `import type` from src/db/.',
             },
             {
-              regex: '^(\\./)*\\.\\./(.*/)?(sources|jobs|addon|admin)(/|$)',
-              message: 'src/engine/ is pure: no source, job, addon or admin imports.',
+              regex: '^(\\./)*\\.\\./(.*/)?(sources|jobs|addon|admin|api|auth)(/|$)',
+              message: 'src/engine/ is pure: no source, job, addon, admin, API or account imports.',
             },
             { regex: '^@?hono(/|$)', message: 'src/engine/ is pure: no Hono imports.' },
           ],

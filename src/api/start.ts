@@ -86,7 +86,7 @@ async function householdSteps(config: Config, principal: Principal): Promise<Ste
     step(
       'labels',
       'Who watched what',
-      'Tells one person’s taste from another’s',
+      'Tells one person’s taste from another’s.',
       !library ? 'later' : labelled ? 'done' : 'todo',
       '/label',
     ),

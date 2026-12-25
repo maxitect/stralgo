@@ -7,7 +7,7 @@ import { builtAssets, shell } from './shell.js';
 
 /** The addresses of the front end. Who may open each is decided by `access`, which goes in front. */
 export function pageRoutes(config: z.infer<typeof configSchema>) {
-  const page = shell(config.addon.name, config.language);
+  const page = shell(config.addon.name);
   // A viewer's pages under `/rate` and `/tastes`: their own, or the only other the caller may open. With several, the
   // page lists them
   const ownPages = (base: 'rate' | 'tastes') => async (c: Context<AccessEnv>) => {

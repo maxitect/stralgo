@@ -9,7 +9,13 @@ import {
   writeConceptTaste,
   writePersonTaste,
 } from '../db/tastes.js';
-import { tasteAnswerSchema, tasteLists, type tasteQuestionsSchema, tasteSearchQuerySchema } from './schema/tastes.js';
+import {
+  tasteAnswerSchema,
+  type tasteCardSchema,
+  tasteLists,
+  type tasteQuestionsSchema,
+  tasteSearchQuerySchema,
+} from './schema/tastes.js';
 import { tasteAnswers, tasteQuestions, tasteSearch } from './tastes-questions.js';
 import type { Save } from './undo.js';
 
@@ -23,10 +29,11 @@ export const tastesApi = (save: Save) =>
       const found = await tasteQuestions(c.var.viewer.id, list, held, new Date());
       return c.json({ now: Date.now(), ...found } satisfies z.infer<typeof tasteQuestionsSchema>);
     })
-    .get('/:viewer/answers', async (c) => c.json(await tasteAnswers(c.var.viewer.id)))
+    .get('/:viewer/answers', async (c) => c.json((await tasteAnswers(c.var.viewer.id)) satisfies z.infer<typeof tasteCardSchema>[]))
     .get('/:viewer/search', async (c) => {
       const query = tasteSearchQuerySchema.safeParse(c.req.query('q'));
-      return query.success ? c.json(await tasteSearch(c.var.viewer.id, query.data.trim())) : c.body(null, 400);
+      if (!query.success) return c.body(null, 400);
+      return c.json((await tasteSearch(c.var.viewer.id, query.data.trim())) satisfies z.infer<typeof tasteCardSchema>[]);
     })
     .post('/:viewer', async (c) => {
       const { viewer } = c.var;

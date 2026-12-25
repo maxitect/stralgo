@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import { countOpinions, deleteOpinion, isKnownTitle, writeOpinion } from '../db/opinions.js';
 import { rateAnswers, rateQuestions } from './rate-questions.js';
-import { rateAnswerSchema, rateLists, type rateQuestionsSchema } from './schema/rate.js';
+import { rateAnswerSchema, type rateCardSchema, rateLists, type rateQuestionsSchema } from './schema/rate.js';
 import type { Save } from './undo.js';
 
 /** The Rate page's data (SPEC §8.3), under `/api/rate`. */
@@ -16,7 +16,7 @@ export const rateApi = (save: Save) =>
       const found = await rateQuestions(c.var.viewer.id, list, held, new Date());
       return c.json({ now: Date.now(), ...found } satisfies z.infer<typeof rateQuestionsSchema>);
     })
-    .get('/:viewer/answers', async (c) => c.json(await rateAnswers(c.var.viewer.id)))
+    .get('/:viewer/answers', async (c) => c.json((await rateAnswers(c.var.viewer.id)) satisfies z.infer<typeof rateCardSchema>[]))
     .post('/:viewer', async (c) => {
       const { viewer } = c.var;
       const parsed = rateAnswerSchema.safeParse(await c.req.json().catch(() => null));

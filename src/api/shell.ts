@@ -44,13 +44,13 @@ const policy = (nonce: string) =>
   ].join('; ');
 
 /** The page every route of the front end answers with. The front end then draws what the address names. */
-export const shell = (title: string, language: string) => (c: Context) => {
+export const shell = (title: string) => (c: Context) => {
   const nonce = randomBytes(16).toString('base64');
   const found = assets();
   c.header('Content-Security-Policy', policy(nonce));
   return c.html(
     html`<!doctype html>
-      <html lang="${language}">
+      <html lang="en">
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />

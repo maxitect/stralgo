@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { matchesToken } from '../addon/token.js';
 import { type AccessEnv, appendCookies, clientIp, isSecure, safeNext, sessionHeaders } from '../auth/access.js';
 import { type AuthFor, CLIENT_IP_HEADER } from '../auth/auth.js';
-import { MAX_PASSWORD, MIN_PASSWORD, USERNAME } from '../auth/limits.js';
+import { MAX_PASSWORD, MAX_SIGNING_IN, MIN_PASSWORD, USERNAME } from '../auth/limits.js';
 import {
   dropInvite,
   hasAccounts,
@@ -27,7 +27,7 @@ const newUser = z.object({
 });
 const signIn = z.object({ username: z.string().max(100), password: z.string().max(MAX_PASSWORD), next: z.string().default('/') });
 const id = z.object({ id: z.string().min(1) });
-const RULES = `A user name is 3 to 30 letters, digits, full stops or underscores, and a password ${MIN_PASSWORD} characters or more.`;
+const RULES = `A user name is 3 to 30 letters, digits, underscores or single full stops between them, and a password ${MIN_PASSWORD} characters or more.`;
 
 /** 64 random bits, in groups that can be typed on a phone. */
 export const newSetupCode = () => randomBytes(8).toString('hex').match(/.{4}/g)!.join('-');
@@ -40,6 +40,7 @@ const form = async (c: Context) => c.req.parseBody();
 /** Signing in and out, the first account, invites and the admin's page of accounts (SPEC §8.3). */
 export function accountRoutes(authFor: AuthFor, setupCode: string | undefined) {
   const library = (c: Context) => authFor(isSecure(c)).auth;
+  let signingIn = 0;
 
   const createUser = (c: Context, { username, password }: z.infer<typeof newUser>, role: 'admin' | 'user', viewerId?: number) =>
     library(c).api.createUser({
@@ -178,7 +179,11 @@ export function accountRoutes(authFor: AuthFor, setupCode: string | undefined) {
       const next = safeNext(parsed.data?.next);
       const wrong = () => c.html(<SignInPage next={next} message="Wrong user name or password." />, 401);
       if (!parsed.success) return wrong();
+      const tooMany = () => c.html(<SignInPage next={next} message="Too many attempts. Wait a minute and try again." />, 429);
+      // From any number of addresses, a flood of attempts must not hold up the addon
+      if (signingIn >= MAX_SIGNING_IN) return tooMany();
       const { auth, origin } = authFor(isSecure(c));
+      signingIn += 1;
       // Through the library's own handler, which is where it limits the attempts
       const response = await auth.handler(
         new Request(`${origin}/api/auth/sign-in/username`, {
@@ -186,10 +191,8 @@ export function accountRoutes(authFor: AuthFor, setupCode: string | undefined) {
           headers: { 'content-type': 'application/json', origin, [CLIENT_IP_HEADER]: clientIp(c) },
           body: JSON.stringify({ username: parsed.data.username, password: parsed.data.password }),
         }),
-      );
-      if (response.status === 429) {
-        return c.html(<SignInPage next={next} message="Too many attempts. Wait a minute and try again." />, 429);
-      }
+      ).finally(() => (signingIn -= 1));
+      if (response.status === 429) return tooMany();
       if (response.status >= 500) throw new Error(`Sign-in failed with status ${response.status}`);
       if (!response.ok) return wrong();
       appendCookies(c, response.headers);

@@ -122,7 +122,7 @@ describe('the first account (AC1)', () => {
 
   it('shows what a user name and a password need', async () => {
     const app = appWith(code);
-    for (const bad of [{ username: 'a' }, { username: 'two words' }, { password: 'short' }]) {
+    for (const bad of [{ username: 'a' }, { username: 'two words' }, { username: '.boss' }, { username: 'boss.' }, { username: 'bo..ss' }, { password: 'short' }]) {
       expect((await post(app, '/setup', { ...first, ...bad })).status).toBe(400);
     }
     expect(await listAccounts()).toEqual([]);
@@ -332,6 +332,23 @@ describe('the usual attacks (AC6)', () => {
       expect(refused.headers.getSetCookie()).toEqual([]);
     }
     expect((await signIn(app, 'boss', password, { 'x-forwarded-for': caller() })).status).toBe(303);
+  });
+
+  it('checks few passwords at once, from however many addresses', async () => {
+    const answers = await Promise.all(Array.from({ length: 20 }, () => signIn(app, 'boss', 'wrong password', { 'x-forwarded-for': caller() })));
+    expect(answers.filter(({ status }) => status === 401)).toHaveLength(3);
+    expect(answers.filter(({ status }) => status === 429)).toHaveLength(17);
+    expect((await signIn(app, 'boss', password, { 'x-forwarded-for': caller() })).status).toBe(303);
+  });
+
+  it('reads no large body, with a length or without one', async () => {
+    const large = 'x'.repeat(300 * 1024);
+    for (const path of ['/sign-in', '/invite']) {
+      const send = (body: string | ReadableStream, headers: Record<string, string>) =>
+        app.request(path, { method: 'POST', headers: { 'sec-fetch-site': 'same-origin', ...headers }, body, duplex: 'half' } as RequestInit);
+      expect((await send(large, { 'content-length': String(large.length) })).status).toBe(413);
+      expect((await send(new Blob([large]).stream(), { 'transfer-encoding': 'chunked' })).status).toBe(413);
+    }
   });
 
   it('keeps a session and a password out of the log when the database fails', async () => {

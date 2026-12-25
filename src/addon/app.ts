@@ -1,9 +1,11 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { timeout } from 'hono/timeout';
 import type { z } from 'zod';
 import { adminRoutes } from '../admin/routes.js';
 import { access, type AccessEnv, safeNext } from '../auth/access.js';
 import { createAuth } from '../auth/auth.js';
+import { MAX_BODY } from '../auth/limits.js';
 import type { configSchema } from '../config.js';
 import { errorMessage } from '../error-message.js';
 import { catalogMetas } from './catalog.js';
@@ -90,6 +92,7 @@ export function createApp({ token, config, authSecret, setupCode }: Options) {
       .use(timeout(10_000))
       // Before every route: it says who may call each page (SPEC §8.3)
       .use(access(authFor))
+      .use(bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.body(null, 413) }))
       .get('/health', async (c) => {
         c.header('Cache-Control', 'no-store');
         return c.json(await health());

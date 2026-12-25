@@ -1,6 +1,6 @@
 import { raw } from 'hono/html';
 import type { PropsWithChildren } from 'hono/jsx';
-import { MAX_PASSWORD, MIN_PASSWORD } from '../auth/limits.js';
+import { MAX_PASSWORD, MIN_PASSWORD, USERNAME } from '../auth/limits.js';
 import { Footer } from './layout.js';
 
 const style = `
@@ -47,8 +47,8 @@ const userName = (value = '') => (
       required
       minlength={3}
       maxlength={30}
-      pattern="[a-zA-Z0-9_.]+"
-      title="Letters, digits, full stops and underscores"
+      pattern={USERNAME.source}
+      title="Letters, digits, underscores and single full stops between them"
       value={value}
     />
   </label>

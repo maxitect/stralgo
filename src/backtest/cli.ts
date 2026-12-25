@@ -5,7 +5,9 @@ import { readStandingVerdicts } from '../db/verdicts.js';
 import { ensureViewers } from '../db/viewers.js';
 import { errorMessage } from '../error-message.js';
 import { comparisonReport, parseSettings, type Side } from './compare.js';
-import { loadBacktestData } from './load.js';
+import { fullReport, SECTIONS } from './full-report.js';
+import { loadBacktestData, loadFullData } from './load.js';
+import { phaseData } from './splits.js';
 import { FOLDS } from './opinion-order.js';
 import { backtest } from './run.js';
 import { verdictReport } from './verdict-order.js';
@@ -14,6 +16,13 @@ function parseFold(value: string): number {
   const fold = Number(value);
   if (!Number.isInteger(fold) || fold < 0 || fold >= FOLDS) throw new Error(`A fold is 0 to ${FOLDS - 1}`);
   return fold;
+}
+
+async function full(named: string[] | undefined, sealed: boolean): Promise<void> {
+  const sections = named ? SECTIONS.filter((section) => named.includes(section)) : SECTIONS;
+  if (named && sections.length !== named.length) throw new Error(`A section is one of ${SECTIONS.join(', ')}`);
+  const phase = sealed ? 'sealed' : 'open';
+  console.log(fullReport(phaseData(await loadFullData(), phase), { phase, date: new Date(), sections }));
 }
 
 async function main(): Promise<void> {
@@ -25,6 +34,11 @@ async function main(): Promise<void> {
       try: { type: 'string', multiple: true },
       fold: { type: 'string', multiple: true },
       seal: { type: 'string' },
+      // The full test of SPEC §9.2, on its own splits. It names no title and no viewer
+      full: { type: 'boolean', default: false },
+      section: { type: 'string', multiple: true },
+      // With --full, the one final run on the sealed quarter
+      sealed: { type: 'boolean', default: false },
     },
   });
   const settings = values.try && parseSettings(values.try);
@@ -42,6 +56,7 @@ async function main(): Promise<void> {
       ];
 
   await ensureViewers(loadConfig());
+  if (values.full) return full(values.section, values.sealed);
   const data = await loadBacktestData();
   const date = new Date();
   if (!settings) {

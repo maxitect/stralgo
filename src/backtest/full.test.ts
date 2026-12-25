@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest';
+import { params } from '../engine/params.js';
+import type { RankerInput } from './baselines.js';
+import { baselines, causes, type FullData, hiddenRanks, noAnswers, orderRanks, parts, type Variant, wrongLabels } from './full.js';
+import { rowCounts, variantRows, withoutQuarter } from './full-rows.js';
+import { foldOf } from './opinion-order.js';
+import { answersHidden, isReserved, phaseData, windows, withVectors } from './splits.js';
+import { answer, day, inputs, viewers } from './test-history.js';
+
+const date = day(70);
+const candidates = Array.from({ length: 120 }, (_, index) => `c${index}`);
+const answered = candidates.slice(0, 80);
+const sealed = answered.filter((id) => foldOf(id) === 1);
+const reserved = answered.filter(isReserved);
+/** One answer on a film of the latest window, one on a film that stays visible. */
+const onFilms = ['f60', 'f02'];
+
+/** 60 finished films and 80 answered candidates of the catalogue. */
+function data(viewerCount: number, opinion: (titleId: string, index: number) => 'liked' | 'disliked'): FullData {
+  const history = inputs(60, viewerCount);
+  const given = (titleId: string, index: number) =>
+    viewers.slice(0, viewerCount).map((viewer) => answer(viewer.id, opinion(titleId, index)));
+  const films = history.titles.map((title, index) => ({
+    ...title,
+    opinions: onFilms.includes(title.titleId) ? given(title.titleId, index) : [],
+  }));
+  const titles = [
+    ...films,
+    ...answered.map((titleId, index) => ({ titleId, snapshots: [], episodes: [], seen: [], opinions: given(titleId, index) })),
+  ];
+  const all = [...history.titles.map((title) => title.titleId), ...candidates];
+  const vector = (index: number) => Float32Array.of(1, (index % 7) / 7, (index % 5) / 5);
+  return {
+    inputs: {
+      ...history,
+      titles: titles.map((title) => ({ ...title, vector: Array.from(vector(all.indexOf(title.titleId))) })),
+    },
+    vectors: new Map(all.map((titleId, index) => [titleId, vector(index)])),
+    ratings: new Map(all.map((titleId, index) => [titleId, { averageRating: 7 + (index % 3) / 10, voteCount: 5000 + index }])),
+    means: { movie: 7, series: 7 },
+    links: [],
+    credits: [],
+    titles: all.map((imdbId) => ({
+      imdbId,
+      type: 'movie' as const,
+      name: `Name of ${imdbId}`,
+      releaseDate: '2015-01-01',
+      homeReleaseDate: null,
+    })),
+    byConcept: new Map(),
+    dismissals: [],
+    never: new Map(),
+  };
+}
+
+const plain = (_: string, index: number) => (index % 3 ? ('liked' as const) : ('disliked' as const));
+const flipped = (matches: (titleId: string) => boolean) => (titleId: string, index: number) =>
+  matches(titleId) ? (plain(titleId, index) === 'liked' ? ('disliked' as const) : ('liked' as const)) : plain(titleId, index);
+
+/** A baseline that records what it is given. */
+function spy() {
+  const seen: RankerInput[] = [];
+  const variant: Variant = { name: 'spy', baseline: (input) => (seen.push(input), [...input.pool]) };
+  return { seen, variant };
+}
+
+const read = ({ profile }: RankerInput) => [...profile.exemplars, ...profile.antiExemplars].map((entry) => entry.titleId);
+
+describe.each([1, 2])('the full test with %i viewers', (viewerCount) => {
+  const open = phaseData(data(viewerCount, plain), 'open');
+  const viewer = open.inputs.viewers[0]!;
+
+  it('has sealed and reserved answers to hide', () => {
+    expect(sealed.length).toBeGreaterThan(5);
+    expect(reserved.length).toBeGreaterThan(1);
+  });
+
+  it('reads no sealed or reserved answer: changing them changes no profile, pool or row', () => {
+    const changed = phaseData(data(viewerCount, flipped(answersHidden('open'))), 'open');
+    expect(changed.inputs).toEqual(open.inputs);
+  });
+
+  it('reads no reserved answer in the sealed run either', () => {
+    const made = phaseData(data(viewerCount, plain), 'sealed');
+    expect(phaseData(data(viewerCount, flipped(isReserved)), 'sealed').inputs).toEqual(made.inputs);
+    expect(made.inputs.titles.some((title) => sealed.includes(title.titleId) && title.opinions?.length)).toBe(true);
+  });
+
+  it('keeps every hidden title and its answer out of the profile of its window', () => {
+    const found = windows(open.inputs, viewer);
+    expect(found).toHaveLength(3);
+    const { seen, variant } = spy();
+    hiddenRanks(open, viewer, variant);
+    found.forEach(({ hidden }, index) => {
+      expect(read(seen[index]!).filter((id) => hidden.includes(id))).toEqual([]);
+      expect(seen[index]!.visible.titles.map((t) => t.titleId).filter((id) => hidden.includes(id))).toEqual([]);
+    });
+    // Each window sees nothing that a later one hid
+    const later = found.slice(0, 2).flatMap((one) => one.hidden);
+    expect(read(seen[2]!).filter((id) => later.includes(id))).toEqual([]);
+  });
+
+  it('gives every ranker and variant the same hidden titles and pool', () => {
+    const variants = [noAnswers, ...causes(open), ...parts.plain, wrongLabels(0.5, 1), ...baselines];
+    const hidden = windows(open.inputs, viewer).flatMap((one) => one.hidden);
+    for (const variant of variants) {
+      const ranks = hiddenRanks(open, viewer, variant);
+      expect(ranks.map((one) => one.titleId)).toEqual(hidden);
+    }
+    const pools = [noAnswers, ...causes(open)].map((variant) => {
+      const { seen, variant: watcher } = spy();
+      hiddenRanks(open, viewer, { ...variant, baseline: watcher.baseline });
+      return seen.map((input) => [...input.pool]);
+    });
+    for (const pool of pools) expect(pool).toEqual(pools[0]);
+  });
+
+  it('keeps each held out answer from the profile that orders it', () => {
+    const { seen, variant } = spy();
+    const { pairs, titles } = orderRanks(open, viewer, [variant, variant], 'open', date);
+    expect(pairs.length).toBeGreaterThan(0);
+    expect(titles.some((id) => answersHidden('open')(id))).toBe(false);
+    [0, 2, 3].forEach((fold, index) => {
+      for (const input of seen.slice(index * 2, index * 2 + 2)) {
+        expect(read(input).filter((id) => answered.includes(id) && foldOf(id) === fold)).toEqual([]);
+        expect([...input.pool].some((id) => foldOf(id) === fold)).toBe(true);
+      }
+    });
+    for (const pair of pairs) expect(pair.scores[0]).toBe(pair.scores[1]);
+  });
+
+  it('keeps each held out answer from the rows that are judged by it', () => {
+    for (const fold of [0, 2, 3]) {
+      const rows = (made: FullData) => variantRows(made, withoutQuarter(made.inputs, fold), { name: 'engine' }, date, 2);
+      const changed = phaseData(data(viewerCount, flipped((id) => foldOf(id) === fold || answersHidden('open')(id))), 'open');
+      expect(rows(changed)).toEqual(rows(open));
+      expect(rows(open)[0]!.flatMap((row) => row.items).length).toBeGreaterThan(0);
+    }
+    const { held, counts } = rowCounts(open, [{ name: 'engine' }, ...baselines.slice(0, 1)], viewer, 'open', date);
+    expect(held.length).toBeGreaterThan(0);
+    expect(counts[0]!.own.places).toBeGreaterThan(0);
+    expect(counts[1]!.own.places).toBeGreaterThan(0);
+  });
+});
+
+it('puts other vectors behind the pool and the profile alike', () => {
+  const made = data(2, plain);
+  const other = withVectors(made, new Map([['f01', Float32Array.of(0, 1, 0)]]));
+  expect(other.inputs.titles.find((title) => title.titleId === 'f01')!.vector).toEqual([0, 1, 0]);
+  expect(other.inputs.titles.find((title) => title.titleId === 'f02')!.vector).toBeUndefined();
+  expect(made.inputs.titles.find((title) => title.titleId === 'f02')!.vector).toBeDefined();
+});
+
+it('leaves the parameters as they were', () => {
+  const before = { ...params };
+  hiddenRanks(data(1, plain), viewers[0]!, { name: 'x', settings: { w_taste: 0 } });
+  expect(params).toEqual(before);
+});

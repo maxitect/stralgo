@@ -1,0 +1,195 @@
+import { params } from '../engine/params.js';
+import { answer, buildProfile } from '../engine/profile.js';
+import {
+  baselines,
+  causes,
+  compareTable,
+  type FullData,
+  hiddenRanks,
+  noAnswers,
+  orderFigures,
+  orderRanks,
+  parts,
+  recallFigures,
+  type Variant,
+  type Viewer,
+  wrongLabels,
+} from './full.js';
+import { rowTable } from './full-rows.js';
+import { type Phase, stripAnswers, windows } from './splits.js';
+import { visibleBefore } from './split.js';
+import { verdictOrderOf } from './verdict-order.js';
+
+export const SECTIONS = ['whole', 'parts', 'causes', 'open', 'labels'] as const;
+export type Section = (typeof SECTIONS)[number];
+
+const engine: Variant = { name: 'engine' };
+const tasted: Variant = { name: 'engine, sampled tastes', draw: 1 };
+const DRAWS = [2, 3, 4, 5];
+const LABEL_SHARES = [0.1, 0.25, 0.5];
+const LABEL_DRAWS = 20;
+
+const inTop = (side: readonly { rank?: number }[]) => side.filter((one) => (one.rank ?? Infinity) <= 100).length;
+
+function perViewer(data: FullData, lines: (viewer: Viewer, label: string) => string[]) {
+  return data.inputs.viewers.flatMap((viewer, i) => lines(viewer, `viewer-${i + 1}`)).join('\n');
+}
+
+function shape(data: FullData, phase: Phase) {
+  return perViewer(data, (viewer, label) => {
+    const given = data.inputs.titles.flatMap((title) => answer(title, viewer.id)?.opinion ?? []);
+    const count = (opinion: string) => given.filter((one) => one === opinion).length;
+    const found = windows(data.inputs, viewer);
+    return [
+      `${label}: ${phase} phase reads ${given.length} answers (favourite ${count('favourite')}, liked ${count('liked')}, ` +
+        `disliked ${count('disliked')}, interested ${count('interested')}, not interested ${count('not_interested')}); ` +
+        `${found.length} windows, ${found.length * 15} hidden titles`,
+    ];
+  });
+}
+
+function whole(data: FullData, date: Date, phase: Phase) {
+  const list = [engine, ...baselines];
+  return [
+    compareTable(data, 'The engine against the baselines, equal eligible pools', list, { phase, date }),
+    rowTable(data, 'The finished rows against rows filled by the baselines', list, phase, date),
+    `### Verdicts\n${perViewer(data, (viewer, label) => {
+      const { counts, yesNo } = verdictOrderOf(data, viewer, [], date);
+      return [`${label}: ${counts.yes + counts.maybe + counts.no} verdicts, ${yesNo.pairs} pairs: cannot tell yet`];
+    })}`,
+  ];
+}
+
+function partTables(data: FullData, date: Date, phase: Phase) {
+  const rows: Variant[] = [
+    ...parts.plain,
+    { name: 'no type floor', settings: { type_floor: 0 } },
+    { name: 'no exploration', settings: { explore_slots: 0 } },
+    { name: 'no watchlist bonus', settings: { w_intent: 0 } },
+  ];
+  const draws = perViewer(data, (viewer, label) =>
+    DRAWS.map((draw) => {
+      const hits = [undefined, ...parts.tasted].map((part) =>
+        inTop(hiddenRanks(data, viewer, { name: 'draw', ...part, draw })),
+      );
+      return `${label}, draw ${draw}: hits with sampled tastes ${hits[0]}, no people ${hits[1]}, no concepts ${hits[2]}`;
+    }),
+  );
+  return [
+    compareTable(data, 'Each part removed', [engine, ...parts.plain], { phase, date }),
+    compareTable(data, 'People and concepts removed, with sampled tastes', [tasted, ...parts.tasted], { phase, date }),
+    ...(phase === 'open' ? [`### Other draws of the tastes\n${draws}`] : []),
+    rowTable(data, 'The rows with a part removed', [engine, ...rows], phase, date),
+    rowTable(data, 'The rows with people or concepts removed, sampled tastes', [tasted, ...parts.tasted], phase, date),
+    `### The watchlist bonus in the recent watches\n${perViewer(data, (viewer, label) => {
+      const items = new Map(data.inputs.titles.flatMap((title) => (title.item ? [[title.titleId, title.item]] : [])));
+      const found = windows(data.inputs, viewer);
+      const before = found.flatMap(({ hidden, cutoff }) =>
+        hidden.filter((id) => (items.get(id)!.ctime?.getTime() ?? Infinity) < cutoff.getTime() - 86_400_000),
+      );
+      return [`${label}: ${before.length} of ${found.length * 15} hidden titles were in the library a day before their cutoff`];
+    })}`,
+  ];
+}
+
+/** What the answers change in the profile of the latest window. */
+function profileShape(data: FullData) {
+  return perViewer(data, (viewer, label) => {
+    const [first] = windows(data.inputs, viewer);
+    if (!first) return [];
+    const { visible, cutoff } = first;
+    const added = new Set(visible.titles.filter((title) => !title.item && answer(title, viewer.id)).map((t) => t.titleId));
+    return [noAnswers.profile!(visible, viewer, cutoff), visible].map((history, i) => {
+      const profile = buildProfile(viewer, history, cutoff);
+      const sum = (entries: { weight: number }[]) => entries.reduce((total, one) => total + one.weight, 0);
+      const unplayed = profile.exemplars.filter((one) => added.has(one.titleId));
+      return (
+        `${label} ${i ? 'with' : 'without'} answers: ${profile.exemplars.length} exemplars of weight ${sum(profile.exemplars).toFixed(1)} ` +
+        `(never played: ${unplayed.length}, weight ${sum(unplayed).toFixed(1)}), ` +
+        `${profile.antiExemplars.length} anti-exemplars of weight ${sum(profile.antiExemplars).toFixed(1)}`
+      );
+    });
+  });
+}
+
+/** The choice of hidden titles and the titles the answers take from the pool, each on its own. */
+function choiceAndPool(data: FullData) {
+  return perViewer(data, (viewer, label) => {
+    const splits = windows(data.inputs, viewer);
+    const all = () => true;
+    const unasked = windows(stripAnswers(data.inputs, all), viewer);
+    const chosen = unasked.map(({ hidden, cutoff }) => ({
+      hidden,
+      cutoff,
+      visible: visibleBefore(data.inputs, viewer, hidden, cutoff),
+    }));
+    const shared = unasked.flatMap((w) => w.hidden).filter((id) => splits.some((s) => s.hidden.includes(id))).length;
+    const pooled = splits.map((split) => ({ ...split, visible: stripAnswers(split.visible, all) }));
+    const cases = [
+      ['hidden chosen with answers, equal pool', splits, noAnswers],
+      ['hidden chosen without answers, equal pool', chosen, noAnswers],
+      ['answered titles back in the pool (no answers)', pooled, engine],
+    ] as const;
+    return [
+      `${label}: ${shared} of ${unasked.length * 15} hidden titles chosen without answers are hidden with them too`,
+      ...cases.slice(0, 2).map(([name, given, none]) => {
+        const { hits, gained, lost, figures } = recallFigures(
+          hiddenRanks(data, viewer, none, given),
+          hiddenRanks(data, viewer, engine, given),
+        );
+        const recall = figures[0]!.difference!;
+        return `  ${name}: hits without ${hits[0]}, with ${hits[1]} (${gained} gained, ${lost} lost); difference ${recall.value.toFixed(3)} (${recall.low.toFixed(3)}..${recall.high.toFixed(3)})`;
+      }),
+      `  ${cases[2][0]}: hits ${inTop(hiddenRanks(data, viewer, engine, pooled))}`,
+    ];
+  });
+}
+
+function causeTables(data: FullData, date: Date, phase: Phase) {
+  const all: Variant = { name: 'all answers' };
+  return [
+    `### What the answers add to the profile (latest window)\n${profileShape(data)}`,
+    compareTable(data, 'Causes of the lost recall', [all, noAnswers, ...causes(data)], { phase, date, order: false }),
+    compareTable(data, 'No answers, with the dislike penalty off', [noAnswers, { ...noAnswers, name: 'no answers, anti_weight 0', settings: { anti_weight: 0 } }], { phase, date, order: false }),
+    `### The hidden titles and the pool\n${choiceAndPool(data)}`,
+  ];
+}
+
+function openFindings(data: FullData, date: Date, phase: Phase) {
+  const weights: Variant[] = [0, 0.05, 0.1].map((w_people) => ({ name: `w_people ${w_people}`, draw: 1, settings: { w_people } }));
+  const anti: Variant[] = [engine, { name: 'anti_weight 0.35', settings: { anti_weight: 0.35 } }];
+  return [
+    compareTable(data, `anti_weight ${params.anti_weight} against 0.35`, anti, { phase, date }),
+    rowTable(data, 'The rows at anti_weight 0.35', anti, phase, date),
+    compareTable(data, `w_people, ${params.w_people} shipped, sampled loved people`, [tasted, ...weights], { phase, date }),
+    rowTable(data, 'The rows by w_people', [tasted, ...weights], phase, date),
+  ];
+}
+
+function labelTable(data: FullData, date: Date, phase: Phase) {
+  const spread = (values: number[]) =>
+    `mean ${(values.reduce((a, b) => a + b, 0) / values.length).toFixed(3)} (${Math.min(...values).toFixed(3)}..${Math.max(...values).toFixed(3)})`;
+  return [
+    `### Wrong audience labels, ${LABEL_DRAWS} draws each\n${perViewer(data, (viewer, label) => {
+      const measure = (variant: Variant) => {
+        const order = orderRanks(data, viewer, [variant], phase, date);
+        return { hits: inTop(hiddenRanks(data, viewer, variant)), liked: orderFigures(data, order, 0)[0]!.base?.value ?? NaN };
+      };
+      const exact = measure(engine);
+      return [
+        `${label}, labels as they are: hits ${exact.hits}, liked/disliked ${exact.liked.toFixed(3)}`,
+        ...LABEL_SHARES.map((share) => {
+          const found = Array.from({ length: LABEL_DRAWS }, (_, draw) => measure(wrongLabels(share, draw + 1)));
+          return `${label}, ${share * 100}% wrong: hits ${spread(found.map((one) => one.hits))}, liked/disliked ${spread(found.map((one) => one.liked))}`;
+        }),
+      ];
+    })}`,
+  ];
+}
+
+const tables = { whole, parts: partTables, causes: causeTables, open: openFindings, labels: labelTable };
+
+/** The sections of the full test (SPEC §9.2), which name no title. `data` is already that of the phase. */
+export function fullReport(data: FullData, { phase, date, sections }: { phase: Phase; date: Date; sections: readonly Section[] }) {
+  return [shape(data, phase), ...sections.flatMap((section) => tables[section](data, date, phase))].join('\n\n');
+}

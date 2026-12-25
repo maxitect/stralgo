@@ -1,10 +1,14 @@
 import { eq } from 'drizzle-orm';
+import { readDismissals } from '../db/dismissals.js';
 import { readPackedVectors } from '../db/embeddings.js';
 import { getDb } from '../db/index.js';
 import { poolMeans } from '../db/pool-means.js';
 import { loadProfileInputs } from '../db/profile-inputs.js';
 import { imdbRatings, titlePeople, titleRelated, titles } from '../db/schema/index.js';
 import { readStatedTastes, readSubjectTitles } from '../db/tastes.js';
+import { concepts } from '../engine/concepts.js';
+import { neverTitles } from '../engine/tastes.js';
+import type { FullData } from './full.js';
 import type { Data } from './run.js';
 
 /** Everything the backtest reads from the database. */
@@ -51,5 +55,24 @@ export async function loadBacktestData(): Promise<Data> {
     links: await db.select().from(titleRelated),
     credits: await db.select().from(titlePeople),
     titles: catalogue,
+  };
+}
+
+/** The same, with what the full test reads besides: every concept's titles, and what is refused or dismissed. */
+export async function loadFullData(): Promise<FullData> {
+  const data = await loadBacktestData();
+  const stated = await readStatedTastes();
+  const refused = {
+    people: stated.people.filter((taste) => taste.answer === 'never'),
+    concepts: stated.concepts.filter((taste) => taste.answer === 'never'),
+  };
+  const byConcept = await readSubjectTitles(
+    new Set([...concepts.map((concept) => concept.slug), ...stated.concepts.map((taste) => taste.concept)]),
+  );
+  return {
+    ...data,
+    byConcept,
+    dismissals: await readDismissals(),
+    never: neverTitles(refused.people, refused.concepts, data.credits, byConcept),
   };
 }

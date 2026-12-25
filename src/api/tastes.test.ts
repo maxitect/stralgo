@@ -1,21 +1,29 @@
-import { asc } from 'drizzle-orm';
+import { asc, inArray } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
 import { NOTICES } from './notices.js';
 import { configSchema } from '../config.js';
 import {
+  collections,
+  companies,
+  companyTastes,
   conceptTastes,
   genres,
   keywords,
+  networks,
+  networkTastes,
   people,
   personTastes,
+  titleCompanies,
   titleGenres,
   titleKeywords,
+  titleNetworks,
   titleOpinions,
   titlePeople,
   titles,
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
+import { params } from '../engine/params.js';
 import { ensureViewers } from '../db/viewers.js';
 
 const db = useTestDb();
@@ -55,6 +63,12 @@ const stored = async () =>
     ),
     ...(await db.select().from(conceptTastes).orderBy(asc(conceptTastes.viewerId))).map(
       (row) => `c:${row.concept} ${row.viewerId} ${row.answer} ${row.answeredAt.getTime()}`,
+    ),
+    ...(await db.select().from(companyTastes).orderBy(asc(companyTastes.viewerId))).map(
+      (row) => `c:studio-${row.companyId} ${row.viewerId} ${row.answer} ${row.answeredAt.getTime()}`,
+    ),
+    ...(await db.select().from(networkTastes).orderBy(asc(networkTastes.viewerId))).map(
+      (row) => `c:channel-${row.networkId} ${row.viewerId} ${row.answer} ${row.answeredAt.getTime()}`,
     ),
   ];
 const answer = (subject: string, value: string | null, at = Date.now()) => ({ subject, answer: value, at });
@@ -204,5 +218,81 @@ describe('tastes page', () => {
     ]);
     expect(await cards(await get('alex/search?q=%20'))).toEqual([]);
     for (const query of ['%00', 'a'.repeat(101)]) expect((await get(`alex/search?q=${query}`)).status).toBe(400);
+  });
+});
+
+describe('universes, studios and channels', () => {
+  const [STUDIO, CHANNEL, SMALL] = [8001, 8002, 8003];
+  const subjects = ['c:star-wars', `c:studio-${STUDIO}`, `c:channel-${CHANNEL}`];
+  const extra = Array.from({ length: params.taste_studio_min_titles }, (_, i) => `tt99001${String(i).padStart(2, '0')}`);
+  const series = Array.from({ length: params.taste_channel_min_titles }, (_, i) => `tt99002${String(i).padStart(2, '0')}`);
+
+  /** A universe, a studio and a channel with enough titles, and a studio with one. */
+  async function fill() {
+    await db.insert(titles).values([
+      ...extra.map((imdbId) => ({ imdbId, name: 'Invented Film', type: 'movie' as const })),
+      ...series.map((imdbId) => ({ imdbId, name: 'Invented Series', type: 'series' as const })),
+    ]);
+    await db.insert(collections).values({ id: 10, name: 'Invented Collection' });
+    await db.update(titles).set({ collectionId: 10 }).where(inArray(titles.imdbId, extra.slice(0, params.taste_universe_min_titles)));
+    await db.insert(companies).values([
+      { id: STUDIO, name: 'Invented Studio' },
+      { id: SMALL, name: 'Small Studio' },
+    ]);
+    await db.insert(titleCompanies).values([
+      ...extra.map((titleId) => ({ titleId, companyId: STUDIO })),
+      { titleId: first, companyId: SMALL },
+    ]);
+    await db.insert(networks).values({ id: CHANNEL, name: 'Invented Channel' });
+    await db.insert(titleNetworks).values(series.map((titleId) => ({ titleId, networkId: CHANNEL })));
+  }
+
+  it('asks about those with enough titles known, a kind at a time, and none where nothing is filled in', async () => {
+    const { get } = await app();
+    const asked = async () => (await questions(await get('alex/questions?list=studios'))).questions;
+    expect(await asked()).toEqual([]);
+    await fill();
+    expect((await asked()).map(({ id, name, meta }) => `${id} ${name}: ${meta}`)).toEqual([
+      'c:star-wars Star Wars: Universe · 3 films',
+      `c:studio-${STUDIO} Invented Studio: Studio · 30 films`,
+      `c:channel-${CHANNEL} Invented Channel: Channel · 30 series`,
+    ]);
+    const concepts = await questions(await get('alex/questions?list=concepts'));
+    expect(concepts.questions.map(({ id }) => id)).not.toContain('c:star-wars');
+  });
+
+  it('stores each answer once, changes it, takes it back, keeps the newer one and asks it no more', async () => {
+    await fill();
+    const { post, get } = await app();
+    for (const subject of subjects) {
+      expect(await (await post('alex', answer(subject, 'love', 1000))).json()).toEqual({ answered: 1 });
+      await post('alex', answer(subject, 'never', 3000));
+      await post('alex', answer(subject, 'love', 2000));
+      await post('alex', answer(subject, null, 2000));
+      expect(await stored()).toEqual([`${subject} 1 never 3000`]);
+      const list = (await questions(await get('alex/questions?list=studios'))).questions.map(({ id }) => id);
+      expect(list).not.toContain(subject);
+      expect(list).toHaveLength(2);
+      expect(await (await post('alex', answer(subject, null, 4000))).json()).toEqual({ answered: 0 });
+      expect(await stored()).toEqual([]);
+    }
+  });
+
+  it('lists the answers with their names, those below the number asked about too', async () => {
+    await fill();
+    const { post, get } = await app();
+    await post('alex', answer(`c:studio-${SMALL}`, 'less', 1000));
+    await post('alex', answer('c:star-wars', 'love', 2000));
+    const list = await cards(await get('alex/answers'));
+    expect(list.map((card) => `${card.name} ${card.answer}`)).toEqual(['Star Wars love', 'Small Studio less']);
+  });
+
+  it('refuses an unknown studio or channel, and writes nothing', async () => {
+    await fill();
+    const { post } = await app();
+    for (const subject of ['c:studio-999999', 'c:channel-999999', 'c:studio-x', `c:channel-${STUDIO}`]) {
+      expect((await post('alex', answer(subject, 'love'))).status).toBe(400);
+    }
+    expect(await stored()).toEqual([]);
   });
 });

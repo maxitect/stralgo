@@ -3,13 +3,18 @@ import { readViewerOpinions } from '../db/opinions.js';
 import { readComedians, readKnownTitles, readMostSeenPeople, readNames, searchPeople } from '../db/people.js';
 import {
   countTastes,
+  readAskedEntities,
   readConceptTags,
+  readEntityNames,
+  readSubjectTitles,
   readTitleSizes,
   readViewerConceptTastes,
   readViewerPersonTastes,
 } from '../db/tastes.js';
-import { conceptNames, concepts } from '../engine/concepts.js';
+import { conceptNames, concepts, entityKey, parseEntityKey } from '../engine/concepts.js';
+import { params } from '../engine/params.js';
 import { conceptTitles, orderConcepts, orderPeople } from '../engine/tastes.js';
+import { universes } from '../engine/universes.js';
 import { loadLearnedPeople } from '../jobs/learned-people.js';
 import type { tasteLists } from './schema/tastes.js';
 
@@ -35,33 +40,101 @@ async function personCards(personIds: number[]) {
   });
 }
 
-/** Every concept of the catalogue, with its card. */
-async function conceptCards(viewerId: number) {
-  const byConcept = conceptTitles(concepts, await readConceptTags(concepts));
+/** The viewer's answers that say something of a title: every one but a skip. */
+const ratedBy = async (viewerId: number) =>
+  new Set((await readViewerOpinions(viewerId)).flatMap(({ titleId, opinion }) => (opinion === 'skip' ? [] : [titleId])));
+
+/** The card of a set of titles: how many of each type are known, and the posters of the most voted. */
+function setCard(
+  key: string,
+  name: string,
+  kind: string | undefined,
+  titleIds: ReadonlySet<string>,
+  sizes: Awaited<ReturnType<typeof readTitleSizes>>,
+  rated: ReadonlySet<string>,
+) {
+  const titles = [...titleIds];
+  const films = titles.filter((titleId) => sizes.get(titleId)!.type === 'movie').length;
+  const series = titles.length - films;
+  const mine = titles.filter((titleId) => rated.has(titleId)).length;
+  return {
+    id: `c:${key}`,
+    name,
+    meta: [
+      kind,
+      // A concept says both counts, a universe, studio or channel only those it has
+      films || !kind ? counted(films, 'film') : '',
+      series || !kind ? counted(series, 'series', 'series') : '',
+      mine ? `you rated ${mine}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    titles: [],
+    posters: titles
+      .sort((a, b) => sizes.get(b)!.votes - sizes.get(a)!.votes || a.localeCompare(b))
+      .slice(0, POSTERS)
+      .map(posterUrl),
+  };
+}
+
+const KINDS = { studio: 'Studio', channel: 'Channel' } as const;
+const universeSlugs = new Set(universes.map(({ slug }) => slug));
+
+/** The cards of the keys, in their order, of those with a name. */
+async function setCards(viewerId: number, keys: string[]) {
+  const byKey = await readSubjectTitles(new Set(keys));
   const sizes = await readTitleSizes();
-  const rated = new Set(
-    (await readViewerOpinions(viewerId)).flatMap(({ titleId, opinion }) => (opinion === 'skip' ? [] : [titleId])),
-  );
-  return orderConcepts(byConcept, rated).map(({ slug, rated: mine }) => {
-    const titles = [...byConcept.get(slug)!];
-    const films = titles.filter((titleId) => sizes.get(titleId)!.type === 'movie').length;
-    return {
-      id: `c:${slug}`,
-      name: conceptNames.get(slug)!,
-      meta: [
-        counted(films, 'film'),
-        counted(titles.length - films, 'series', 'series'),
-        mine ? `you rated ${mine}` : '',
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      titles: [],
-      posters: titles
-        .sort((a, b) => sizes.get(b)!.votes - sizes.get(a)!.votes || a.localeCompare(b))
-        .slice(0, POSTERS)
-        .map(posterUrl),
-    };
+  const rated = await ratedBy(viewerId);
+  const entities = keys.flatMap((key) => parseEntityKey(key) ?? []);
+  const names = new Map(conceptNames);
+  for (const kind of ['studio', 'channel'] as const) {
+    const ids = entities.flatMap((one) => (one.kind === kind ? [one.id] : []));
+    for (const [id, name] of await readEntityNames(kind, ids)) names.set(entityKey(kind, id), name);
+  }
+  return keys.flatMap((key) => {
+    const name = names.get(key);
+    if (!name) return [];
+    const entity = parseEntityKey(key);
+    const kind = entity ? KINDS[entity.kind] : universeSlugs.has(key) ? 'Universe' : undefined;
+    return [setCard(key, name, kind, byKey.get(key) ?? new Set(), sizes, rated)];
   });
+}
+
+/** The concepts of the catalogue not yet taken, those the viewer rated most of first. */
+async function conceptQuestions(viewerId: number, taken: ReadonlySet<string>) {
+  const byConcept = conceptTitles(concepts, await readConceptTags(concepts));
+  return orderConcepts(byConcept, await ratedBy(viewerId))
+    .map(({ slug }) => slug)
+    .filter((slug) => !taken.has(slug))
+    .slice(0, batch);
+}
+
+/**
+ * The universes, studios and channels with enough titles known to be worth asking about, a turn each. Each kind is
+ * in the order of the concepts: those the viewer rated most of, then the largest.
+ */
+async function studioQuestions(viewerId: number, taken: ReadonlySet<string>) {
+  const rated = await ratedBy(viewerId);
+  const ofUniverses = orderConcepts(conceptTitles(universes, await readConceptTags(universes)), rated)
+    .filter(({ slug, size }) => size >= params.taste_universe_min_titles && !taken.has(slug))
+    .map(({ slug }) => slug);
+  const entities = async (kind: 'studio' | 'channel', min: number) => {
+    const excluded = [...taken].flatMap((key) => {
+      const entity = parseEntityKey(key);
+      return entity?.kind === kind ? [entity.id] : [];
+    });
+    const found = await readAskedEntities(kind, { min, rated: [...rated], excluded, limit: batch });
+    return found.map(({ id }) => entityKey(kind, id));
+  };
+  const queues = [
+    ofUniverses,
+    await entities('studio', params.taste_studio_min_titles),
+    await entities('channel', params.taste_channel_min_titles),
+  ];
+  const turns = Math.max(...queues.map((queue) => queue.length));
+  return Array.from({ length: turns }, (_, turn) => queues.flatMap((queue) => queue[turn] ?? []))
+    .flat()
+    .slice(0, batch);
 }
 
 async function people(viewerId: number, held: ReadonlySet<string>, today: Date) {
@@ -84,20 +157,24 @@ export async function tasteQuestions(viewerId: number, list: (typeof tasteLists)
   if (list === 'people') {
     questions = await people(viewerId, holding, today);
   } else {
-    const answered = new Set((await readViewerConceptTastes(viewerId)).map((one) => `c:${one.concept}`));
-    questions = (await conceptCards(viewerId)).filter(({ id }) => !answered.has(id) && !holding.has(id)).slice(0, batch);
+    const taken = new Set([
+      ...(await readViewerConceptTastes(viewerId)).map((one) => one.concept),
+      ...held.map((id) => id.slice(2)),
+    ]);
+    const keys = list === 'concepts' ? await conceptQuestions(viewerId, taken) : await studioQuestions(viewerId, taken);
+    questions = await setCards(viewerId, keys);
   }
   return { answered: await countTastes(viewerId), questions };
 }
 
-/** Every answer of one viewer, the latest first. A concept that has left the list is not shown. */
+/** Every answer of one viewer, the latest first. A concept or universe that has left its list is not shown. */
 export async function tasteAnswers(viewerId: number) {
   const ofPeople = await readViewerPersonTastes(viewerId);
   const ofConcepts = await readViewerConceptTastes(viewerId);
   const cards = new Map(
     [
       ...(await personCards(ofPeople.map((one) => one.personId))),
-      ...(ofConcepts.length ? await conceptCards(viewerId) : []),
+      ...(ofConcepts.length ? await setCards(viewerId, ofConcepts.map((one) => one.concept)) : []),
     ].map((card) => [card.id, card]),
   );
   return [

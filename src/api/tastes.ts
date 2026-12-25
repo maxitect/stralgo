@@ -1,12 +1,14 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
+import { parseEntityKey } from '../engine/concepts.js';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { isKnownPerson } from '../db/people.js';
 import {
   countTastes,
   deleteConceptTaste,
   deletePersonTaste,
+  isKnownEntity,
   writeConceptTaste,
   writePersonTaste,
 } from '../db/tastes.js';
@@ -51,6 +53,8 @@ export const tastesApi = (save: Save) =>
           (answeredAt) => deletePersonTaste(key, answeredAt),
         );
       } else {
+        const entity = parseEntityKey(subject.concept);
+        if (entity && !(await isKnownEntity(entity))) return c.body(null, 400);
         const key = { viewerId: viewer.id, ...subject };
         await save(
           `${viewer.id}:c:${subject.concept}`,

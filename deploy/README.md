@@ -319,7 +319,7 @@ DOCKER='sudo docker' ./deploy/update.sh
 
 ### When an update adds or removes a row
 
-An update that brings in universes and studios leaves the titles already stored without their film series and production companies. The daily `backfill` job fetches them, 5,000 titles a run at about 30 a second, the library and the most voted first: about 30,000 titles take 6 days. To do them all at once, in about 15 minutes, and have the rows use them:
+An update that brings in universes and studios leaves the titles already stored without their film series and production companies. The daily `backfill` job fetches them, 5,000 titles a run at about 30 a second, the library and the most voted first: about 30,000 titles take 6 days. To do them all at once, in about 15 minutes, and have the rows use them (start it away from the times of the other jobs, which ask TMDB too):
 
 ```sh
 docker compose -f deploy/compose.yaml run --rm scheduler job backfill --all

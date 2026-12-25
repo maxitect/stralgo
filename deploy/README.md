@@ -86,7 +86,7 @@ curl -i http://127.0.0.1:8080/health
 docker compose -f deploy/compose.yaml logs app | grep 'one-time code'
 ```
 
-The first start builds the image and creates the database tables, and `/health` answers `200`. Put HTTPS in front (below), open `https://<host>/`, type the one-time code and choose the admin's user name and a password of 10 characters or more. **The rest is on the page.** _Finish setting up_ leads through inviting the others, who watched what, rating, tastes, the dossier and the addon, and shows what the first jobs are doing. Every step can be skipped.
+The first start builds the image and creates the database tables, and `/health` answers `200`. Put HTTPS in front (below), open `https://<host>/`, type the one-time code and choose the admin's user name and a password of 10 characters or more. If you watch too, say which viewer you are on **Accounts**. **The rest is on the page.** _Finish setting up_ leads through inviting the others, who watched what, rating, tastes, the dossier and the addon, and shows what the first jobs are doing. Every step can be skipped.
 
 The jobs run by themselves as soon as the scheduler starts. The first rows take a few minutes; the catalogue expansion after them can take an hour or more. If a job failed (a wrong key, for example), the page says which: fix `deploy/.env`, run `up -d`, and use _Run the first jobs again_ on the page. A restart before the first account makes a new code, so read the last line of the log. To see more: `docker compose -f deploy/compose.yaml logs -f scheduler`, or run one job by hand with `docker compose -f deploy/compose.yaml run --rm scheduler job <name>`.
 
@@ -150,7 +150,7 @@ To change the token later, see [Rotate the addon token](#rotate-the-addon-token)
 
 ## The pages
 
-They are at `https://<host>/`, each person signs in with their own account, and they work on a phone. The addon token does not open them. Add a person on **Accounts**: pick their viewer and **Make a link** (it works once, for 7 days, and is shown only then), or create the account yourself. An account sees its own viewer's pages; you see the household's too, and those of viewers who have no account.
+They are at `https://<host>/`, each person signs in with their own account, and they work on a phone. The addon token does not open them. Add a person on **Accounts**: pick their viewer and **Make an invite link** (it works once, for 7 days, and is shown only then), or create the account yourself. An account sees its own viewer's pages; you see the household's too, and those of viewers who have no account.
 
 A link to a page saved before accounts (`https://<host>/<token>/admin/rate/<slug>`) still works: it asks for the sign-in, then opens that page. Open it on the same phone, in the same browser, signed in as that viewer, and answers that were waiting there are sent.
 

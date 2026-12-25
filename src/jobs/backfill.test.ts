@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { asc, desc, eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { collections, companies, imdbRatings, jobRuns, librarySnapshots, titleCompanies, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { movieProductionSchema, seriesProductionSchema } from '../sources/tmdb.js';
@@ -43,9 +43,14 @@ const lastRun = async () => (await db.select().from(jobRuns).orderBy(desc(jobRun
 const asked = (client: ReturnType<typeof fakeClient>) => client.fetchMovieProduction.mock.calls.map(([id]) => id);
 
 beforeEach(() => {
-  process.env.TMDB_API_KEY = 'test';
+  vi.stubEnv('TMDB_API_KEY', 'dummy-key');
+  vi.stubEnv('CONFIG_PATH', 'config.example.json');
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 describe('backfill', () => {

@@ -84,7 +84,8 @@ The repository is public. One instance serves one household, and the household's
 ## Privacy and secrets
 
 - A watch history is personal data. Real captures from the account go in `.private/` (git-ignored). Committed fixtures are synthetic.
-- Secrets come from the environment through `src/env.ts`. Never log `STREMIO_AUTH_KEY` or `ADDON_TOKEN`; strip the token from request logs.
+- Secrets come from the environment through `src/env.ts`. Never log `STREMIO_AUTH_KEY`, `ADDON_TOKEN` or `AUTH_SECRET`; strip the token from request logs.
+- The token opens the addon only. Every page and write needs a session, and `src/auth/access.ts` says who may call each route: a new one is added there and to the table of `src/auth/access.test.ts`. Never write password hashing or session handling by hand.
 - Never read, store or log the URLs of other installed Stremio addons. Some contain a debrid API key.
 - Never commit `.env`, `config.json`, `deploy/local/`, `.private/` or a database dump.
 

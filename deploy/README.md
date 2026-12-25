@@ -56,15 +56,16 @@ The containers read the file as an unprivileged user, so it must stay readable b
 
 ```sh
 sed -e "s/^ADDON_TOKEN=.*/ADDON_TOKEN=$(openssl rand -hex 32)/" \
+    -e "s/^AUTH_SECRET=.*/AUTH_SECRET=$(openssl rand -hex 32)/" \
     -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" \
     .env.example > deploy/.env
 chmod 600 deploy/.env
 grep ADDON_TOKEN= deploy/.env
 ```
 
-This writes the file with a random token and a random database password, and shows the token.
+This writes the file with a random token, a random `AUTH_SECRET` (it signs the sign-in cookies of the pages) and a random database password, and shows the token.
 
-**Never put an instance online with the token of `.env.example`.** The token is the only thing that protects your instance, and that one, all zeros, is public. If the last command shows zeros, run the block again.
+**Never put an instance online with the token of `.env.example`.** The token is the only thing that protects your rows, and that one, all zeros, is public. If the last command shows zeros, run the block again.
 
 Run the block once, before the first start: the database keeps the password it was created with. Then edit `deploy/.env`:
 
@@ -115,6 +116,8 @@ docker compose -f deploy/compose.yaml run --rm scheduler job embed
 
 `app` listens on `127.0.0.1:8080` only. Put a reverse proxy or a tunnel in front of it. Do not put a login page in front of the addon: Stremio sends no credentials, so the token in the path is the protection.
 
+Sign-in is limited per address, read from the last entry the proxy adds to `X-Forwarded-For`, and the pages need HTTPS: their cookie is `Secure`. Let the proxy pass the `Host` header on, as Caddy and cloudflared do by default.
+
 Whatever you use, keep its access and error logs from recording request paths, or protect those logs like the token itself. `cloudflared` can log the full address of a request that it cannot deliver.
 
 ### Cloudflare Tunnel
@@ -152,7 +155,7 @@ Do this once `https://<host>/health` answers `200` and the first jobs have finis
 https://<host>/<token>/manifest.json
 ```
 
-`<host>` is your hostname and `<token>` is the `ADDON_TOKEN` in `deploy/.env`. The token is the only protection, so do not share the address: anyone who has it can read your recommendations and open the admin pages.
+`<host>` is your hostname and `<token>` is the `ADDON_TOKEN` in `deploy/.env`. The token is the addon's only protection, so do not share the address: anyone who has it can read your recommendations.
 
 In Stremio, signed in to the account whose auth key is in `deploy/.env`:
 
@@ -167,15 +170,45 @@ The home board follows the order of the account's addons, so expect a newly inst
 
 To change the token later, see [Rotate the addon token](#rotate-the-addon-token).
 
-## The admin pages
+## The pages
 
-They are at `https://<host>/<token>/admin/`, with the same token as the addon. They work on a phone.
+They are at `https://<host>/`, and each person signs in with an account. They work on a phone. The addon token does not open them.
+
+### First sign-in
+
+While no account exists, `app` writes a one-time code to its log when it starts:
+
+```sh
+docker compose -f deploy/compose.yaml logs app | grep 'one-time code'
+```
+
+Open `https://<host>/`, type the code and choose a user name and a password of 10 characters or more. This is the admin. A restart before that makes a new code, so read the last line. Then, on **Accounts**, choose which viewer you are under _Your own pages_, if you are one.
+
+### Adding a person
+
+On **Accounts**, pick their viewer and **Make a link**, then send it to them. It works once, for 7 days, and is shown only then. Or create the account yourself and give them the user name and password. An account sees its own viewer's pages; you see the household pages, and those of viewers who have no account.
+
+A link to a page saved before accounts (`https://<host>/<token>/admin/rate/<slug>`) still works: it asks for the sign-in, then opens that page, and answers that were waiting on the phone are sent. Open it on the same phone, in the same browser, signed in as that viewer.
+
+### A lost password
+
+For another person: on **Accounts**, set a new one. It also signs them out everywhere. For the admin, on the server, which also shows the user name:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm scheduler job admin-password
+```
+
+Changing `AUTH_SECRET` in `deploy/.env` and running `up -d` signs everybody out.
+
+### What is there
+
+Under `https://<host>/`:
 
 - **Label** (two or more viewers): say who watched each title of the library. A guess is filled in; correct it. The guess uses the title embeddings and your earlier labels: without either it is every viewer.
-- **Rate**: one page per viewer, `https://<host>/<token>/admin/rate/<slug>`, asking what they thought of titles. It is optional. The next `rebuild` uses the answers.
+- **Rate**: one page per viewer, `https://<host>/rate/<slug>`, asking what they thought of titles. It is optional. The next `rebuild` uses the answers.
 - **Rows**: today's rows, with the score and the reason of each title.
 - **People**: see who the engine has learned each viewer likes.
-- **Tastes**: at `/<token>/admin/tastes/<viewer>`, each viewer says which people, genres and concepts they love or never want. _Never_ removes titles from every row that serves them.
+- **Tastes**: at `/tastes/<viewer>`, each viewer says which people, genres and concepts they love or never want. _Never_ removes titles from every row that serves them.
 - **Stats**: week by week, how many newly started titles a row had shown first.
 - **Dossier**: a short description of each viewer's taste, which you can correct. `docker compose -f deploy/compose.yaml run --rm scheduler job dossier-draft` writes the first versions from your labelled history.
 - **Dismiss**: mark a title as not for one viewer or for everyone together, or as seen elsewhere, and undo it.
@@ -300,7 +333,7 @@ The contract is the two jobs: `curator-brief` prints the brief, and `curator-ing
 ./deploy/update.sh
 ```
 
-It pulls the code, carries on with the `update.sh` it has just pulled, builds the image, migrates the database, runs `rebuild`, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If `rebuild` fails, as it does on a fresh install with nothing to rank, the update warns and goes on. If Docker needs root, keep `git` running as yourself:
+It pulls the code, carries on with the `update.sh` it has just pulled, adds an `AUTH_SECRET` to `deploy/.env` if it has none, builds the image, migrates the database, runs `rebuild`, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If `rebuild` fails, as it does on a fresh install with nothing to rank, the update warns and goes on. If Docker needs root, keep `git` running as yourself:
 
 ```sh
 DOCKER='sudo docker' ./deploy/update.sh
@@ -337,7 +370,7 @@ The first tries can fail while `app` starts. The last answer must be `200`.
 
 ### Rotate the addon token
 
-Do this if the address of the addon may have leaked. The old address stops working at once, and the rows are gone from every device until the addon is installed again.
+Do this if the address of the addon may have leaked, or was shared as a link to a page before the pages had accounts. The old address stops working at once, and the rows are gone from every device until the addon is installed again. Accounts and saved page links are not affected.
 
 ```sh
 sed -i.bak "s/^ADDON_TOKEN=.*/ADDON_TOKEN=$(openssl rand -hex 32)/" deploy/.env && rm deploy/.env.bak

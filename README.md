@@ -70,9 +70,9 @@ curl -i http://localhost:8080/$token/manifest.json
 curl -i http://localhost:8080/$token/catalog/movie/for-us-movie.json
 ```
 
-Both answer `200`, and the second holds a list of `metas`. The admin pages are at `http://localhost:8080/<token>/admin/`. The titles are invented, so no poster loads.
+Both answer `200`, and the second holds a list of `metas`. The pages are at `http://localhost:8080/`: the first visit asks for the one-time code that `pnpm dev` printed. The titles are invented, so no poster loads.
 
-The token of `.env.example` is all zeros and public. It is fine on your own machine and nowhere else: [`deploy/README.md`](deploy/README.md) makes a random one.
+The token and the `AUTH_SECRET` of `.env.example` are all zeros and public. They are fine on your own machine and nowhere else: [`deploy/README.md`](deploy/README.md) makes random ones.
 
 To remove everything again: `docker compose down -v`.
 
@@ -105,11 +105,11 @@ There is no telemetry. The running instance talks to these services:
 
 The weekly curator also sends a brief with each viewer's taste and recent watches to the Claude API, billed to your key ([SPEC §7.2](docs/SPEC.md#72-run)). It is optional and does not run without `ANTHROPIC_API_KEY`: `config.example.json` has it on, and `"curator": { "enabled": false }` in your `config.json` turns it off.
 
-Your history stays in your database and its backups. The addon token in the address is the only thing that protects the rows and the admin pages; `/health` is open and names no title or viewer.
+Your history stays in your database and its backups. The addon token in the address is the only thing that protects the rows, and the pages need an account; `/health` is open and names no title or viewer.
 
 ## Limits
 
-- One household per instance. No accounts, no hosted version, and none planned.
+- One household per instance. No open registration, no hosted version, and none planned.
 - Reading the library uses Stremio's API, which is not an official public API. It can change or stop working without notice.
 - It recommends; it serves no streams, metadata pages or subtitles.
 - Stremio's clients cache the manifest, so a change of rows means reinstalling the addon.

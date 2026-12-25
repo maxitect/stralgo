@@ -83,7 +83,8 @@ Services such as Trakt recommend from explicit ratings and a scrobble history. A
 ### 2.2 Non-goals for v1
 
 - Serving streams, metadata pages or subtitles. Cinemeta and the existing stream addons do that.
-- A hosted service. There are no accounts, no multi-tenancy and no public addon listing; each household runs its own instance with its own keys.
+- A hosted service. There is no open registration, no multi-tenancy and no public addon listing; each household runs its own instance with its own keys. The accounts of 8.3 are the household's own.
+- Sign-in through Google or others, passkeys, a second factor and email.
 - Customising the engine through a user interface. Households configure viewers, region and row names in a file; scoring parameters are code.
 - Explicit star ratings. Each viewer may answer a few questions on their own page (8.3); the answers are optional, and the engine must work with none.
 - Collaborative filtering across other people's histories. An instance knows one household.
@@ -526,21 +527,21 @@ The draft is template prose from the profiles (5.3), with no model call. A viewe
 
 ### 8.1 Routes
 
-All routes sit under one secret path segment:
+The addon's routes sit under one secret path segment. The pages have none: they ask for an account (8.3).
 
 ```
 GET /{token}/manifest.json
 GET /{token}/catalog/{type}/{id}.json
 GET /{token}/catalog/{type}/{id}/skip={n}.json
-GET /{token}/admin/…            admin pages (8.3)
-POST /{token}/admin/…           admin actions (label, rate, dismiss, seen elsewhere)
+GET /, /rate/…, /tastes/…, …     pages and their writes, with a session (8.3)
+GET /{token}/admin/…            old page addresses: they lead to the same page without the token
 GET /health                      no token; returns status, the latest run's age and each job's last outcome and times
 ```
 
-- `token` is 32 random bytes, hex-encoded, from the environment. A wrong or missing token returns 404 with an empty body.
+- `token` is 32 random bytes, hex-encoded, from the environment. It opens the addon's manifest and catalogs and nothing else. A wrong or missing token returns 404 with an empty body.
 - Responses carry `Cache-Control: max-age=900, stale-while-revalidate=3600, stale-if-error=86400` (a catalog with no metas carries `no-store`) and `Access-Control-Allow-Origin: *` (the Stremio web client needs it).
-- Admin and `/health` responses carry `Cache-Control: no-store`. `/health` carries no title, viewer or error text.
-- When the database is down, or gives no answer within 10 seconds, the catalog, the admin pages and `/health` return 500 with an empty body and `Cache-Control: no-store`. A monitor reads any status but 200 as down. A 200 says the app and database answer, not that the jobs succeed: read `jobs` and `latestRunAgeSeconds` for that.
+- Page and `/health` responses carry `Cache-Control: no-store`. `/health` carries no title, viewer or error text.
+- When the database is down, or gives no answer within 10 seconds, the catalog, the pages and `/health` return 500 with an empty body and `Cache-Control: no-store`. A monitor reads any status but 200 as down. A 200 says the app and database answer, not that the jobs succeed: read `jobs` and `latestRunAgeSeconds` for that.
 - The catalog route reads the latest successful recommendation run. If none exists it returns an empty list, never an error. It serves a row only under the type its catalog declares (2.3): an unknown id, or a known id under another type, returns an empty list.
 
 ### 8.2 Manifest and metas
@@ -550,29 +551,39 @@ GET /health                      no token; returns status, the latest run's age 
 
 ### 8.3 Admin pages
 
-Server-rendered HTML, usable on a phone, behind the same token.
+Server-rendered HTML, usable on a phone, behind accounts ([Better Auth](https://better-auth.com) in the app, user name and password, sessions in PostgreSQL, no email and no outside service).
+
+**Accounts.**
+
+- **The first one.** While no account exists, every page leads to `/setup`, one form that creates the admin. It asks for a one-time code of 64 random bits that `serve` writes to its log when it starts with no account; a restart makes a new one. The database allows one admin, so of two requests at once one is it. Once an account exists the form answers 404.
+- **Registration is off.** The admin creates an account for a viewer, or an invite link for one: it makes one account, within 7 days, and a newer link for the viewer replaces it. The code is after `#` in the link, so no server or proxy log sees it, and only its hash is kept.
+- **Who sees what.** An account belongs to at most one viewer, and a viewer to at most one account. A person answers for their own viewer: _Rate_, _Tastes_, their _Dossier_ and _Not for {viewer}_ on _Dismiss_, where no other viewer's answers or rows are shown. The admin also has _Label_, _Rows_, _Stats_, _People_, the shared dossier, _Not for us_, _Seen elsewhere_ and _Accounts_, and can open the pages of a viewer who has no account.
+- **One place decides.** `src/auth/access.ts` names who may call each route. A route it does not name answers 404. With no session a page leads to `/sign-in` and then back to itself, and a request a script makes answers 401; another viewer's page answers 403. After signing in only a path on this server is followed.
+- **Sessions** last 90 days and are renewed by use. The cookie is `HttpOnly`, `SameSite=Lax` and, except on `localhost` with no proxy, `Secure`. A person signs out, or out on every device. A write is refused unless the browser says it comes from a page of this server (`Sec-Fetch-Site`, or `Origin`). Sign-in takes 5 attempts a minute from one address, which is the proxy's last `X-Forwarded-For` entry; a wrong user name and a wrong password look the same.
+- **Lost passwords.** The admin sets a new one for another account, which signs it out, and can remove an account. `job admin-password` sets the admin's own, on the server.
+- **Old addresses.** `/{64 hex characters}/admin/…` redirects to the same page without that segment, with no referrer. Any token's shape will do, so a saved link outlives a rotated token. Answers still waiting on a phone are stored by viewer, are sent by that viewer's page once someone who may open it has signed in, and by no other.
 
 - **Label**: the bootstrap labelling pass and the one-tap attribution queue (4.5). An "Already seen before Stremio" checkbox on each title in the labelling pass records a watch outside Stremio, as _Seen elsewhere_ does below. On a title to label it is saved with the audience tapped. Labelled titles stay listed with their audience and engagement kind, so the household can review and correct them; there, a change of the checkbox is saved at once and leaves the audience as it is. The page works out each guess and engagement kind with the engine as it loads, the one exception to request handlers reading stored results. One button per viewer and one for everyone; with three or more viewers, a checkbox form covers the other combinations.
-- **Rate**: one page per viewer at `/admin/rate/{slug}`, by viewer slug; an unknown or inactive viewer gives 404. The page names its viewer, holds no other viewer's answers and has no switch. One token serves them all, so the pages are not private from each other. For a title the viewer answers _seen: all-time favourite_, _seen: liked it_, _seen: didn't like it_, _never seen: want to watch_, _never seen: don't want to_, or _skip_ (they do not know it). `title_opinions` keeps the latest answer per title and viewer, a skip included, so that the title is not asked again. The answers shape the viewer's profile (5.1) and rows (6.1).
+- **Rate**: one page per viewer at `/rate/{slug}`, by viewer slug; an unknown or inactive viewer gives 404. The page names its viewer, holds no other viewer's answers and has no switch. For a title the viewer answers _seen: all-time favourite_, _seen: liked it_, _seen: didn't like it_, _never seen: want to watch_, _never seen: don't want to_, or _skip_ (they do not know it). `title_opinions` keeps the latest answer per title and viewer, a skip included, so that the title is not asked again. The answers shape the viewer's profile (5.1) and rows (6.1).
   - One tap answers, and the next title takes its place with no page load. The page holds the next titles and their posters, saves in the background, in order, and fetches more before it runs out. An unsaved answer is shown, retried and kept on the phone until the server has it. The last answers can be undone, and a list lets any be changed. A second tap within 350 ms of the one before is dropped.
   - Each answer carries the time it was tapped, by the server's clock as the page read it when it loaded, and never taken as later than the server's time on arrival. An answer older than the stored one changes nothing, so a page left open cannot overwrite a newer answer. Until the next restart, the app also remembers each undo, so that a late request cannot bring the answer back.
   - Two lists. _Discover_ asks about titles outside the library. _From the library_ asks about library titles whose audience includes the viewer or that nobody has labelled; one that was played is offered only the _seen_ answers and _skip_.
   - _Discover_ draws from the `question_pool_size = 3000` titles with the most IMDb votes that are outside the library and have a vector. The pool is cut into `question_spread_count = 40` regions, around centres chosen farthest-first from the title nearest the pool's mean. Each viewer is first asked the most voted title of each region, the same for all. After that the region with the highest `(1 + question_disagreement_weight × disagreement) / (1 + answers of this viewer there)` gives its next title; `disagreement`, from 0 to 1, is half the spread between the viewers' mean answers there (+1 for liked or favourite, +0.5 want to watch, −0.5 don't want to, −1 didn't like), and `question_disagreement_weight = 1`. Every `question_series_every = 4`th question is a series where the region has one, and every `question_favourite_every = 5`th is the unasked title closest to one of the viewer's favourites.
   - The page calls the pure engine to choose the questions, as the Label page does for its guess. The pool's vectors and regions are cached in the process.
   - `opinions:export` and `opinions:import <file>` carry the answers between databases: a CSV of `imdb_id,viewer,opinion,created_at,updated_at` under `.private/labels/`. An import writes nothing if any line is invalid, replaces only an older answer (so one undone since the export comes back), refuses a time in the future, and skips, with a count, a title the database does not hold.
-- **Rows**: at `/admin/rows`, the latest run's rows with each title's score, breakdown (with `people`) and reason, for debugging. _Because You Watched_ shows only the similarity to its anchor, which is its whole score and compares with no other row's.
-- **Tastes**: one page per viewer at `/admin/tastes/{slug}`, on the pattern of _Rate_: one tap answers, the next card follows, the last answers can be undone, a list lets any be changed, and an unsaved answer is kept and retried as there. An older answer never replaces a newer one. The answers are _love_, _fine_, _less_, _never_ and _don't know_; `person_tastes` and `concept_tastes` keep the latest of each viewer. A _never_ acts on eligibility (6.1) from the next rebuild, a loved person is a named favourite (5.3), and the curator is told (7.2). _Fine_ and _don't know_ only stop the question; _less_, and _love_ of a concept, change no score yet.
+- **Rows**: at `/rows`, the latest run's rows with each title's score, breakdown (with `people`) and reason, for debugging. _Because You Watched_ shows only the similarity to its anchor, which is its whole score and compares with no other row's.
+- **Tastes**: one page per viewer at `/tastes/{slug}`, on the pattern of _Rate_: one tap answers, the next card follows, the last answers can be undone, a list lets any be changed, and an unsaved answer is kept and retried as there. An older answer never replaces a newer one. The answers are _love_, _fine_, _less_, _never_ and _don't know_; `person_tastes` and `concept_tastes` keep the latest of each viewer. A _never_ acts on eligibility (6.1) from the next rebuild, a loved person is a named favourite (5.3), and the curator is told (7.2). _Fine_ and _don't know_ only stop the question; _less_, and _love_ of a concept, change no score yet.
   - _People_ asks first about those who recur in what the viewer liked, by the learned affinity of 5.3, then those with most titles in the catalogue, every `taste_comedy_every = 3`rd a performer known for comedy: one with at least `taste_comedy_min_titles = 3` cast parts in comedies that are not animated, those being `taste_comedy_share = 0.5` of their cast parts or more. Guest spots count nowhere. A search finds a person who was not asked about: it takes at most 100 characters and ignores accents and repeated spaces. Only people of titles in the catalogue are stored.
   - _Genres and concepts_ asks about the list in `src/engine/concepts.ts`, each defined by TMDB genres and keywords, those of most of the titles the viewer answered on _Rate_ first, then the largest. TMDB gives series no horror, thriller or romance genre, and one for science fiction and fantasy, so those name keywords too. A concept with no title is not asked about.
 - **People**: see each viewer's 15 strongest learned people with the liked titles behind them, and follow the link to each viewer's Tastes page, where favourites are named. The page computes the learned list with the pure engine on request, as the Label page does its guess. It never calls TMDB.
-- **Dismiss**: three actions on a title. The token identifies nobody, so the viewer is chosen on the page.
+- **Dismiss**: three actions on a title. A viewer's account has the first alone, for its own viewer.
   - _Not for {viewer}_, one per viewer: records an answer for that viewer, so the title leaves every row that serves them and becomes an anti-exemplar in their profile (5.1). It is _didn't like_ for a played library title whose audience includes the viewer or that nobody has labelled, and _don't want to_ otherwise. It never replaces an answer that already removes the title (6.1).
   - _Not for us_ (two or more viewers): the title leaves _For Us_, _Because You Watched_ and picks made for `us`, and stays eligible for each viewer's own row. No profile changes.
   - _Seen elsewhere_: records a watch outside Stremio for the chosen audience, one `external_watches` row per viewer. The title leaves every row and becomes an exemplar, as a watched library title does.
   - The page lists today's rows, or the titles a search finds: a name that holds the query, ignoring case, accents, apostrophes and punctuation, the name itself first, then those that start with it or with a word of it, then by IMDb votes. A title that is missing from the pool cannot be added.
   - Each recent action has an undo, which takes back only what that action wrote. _Not for {viewer}_ puts back the skip or _want to watch_ it replaced, with that answer's date, or leaves none; an answer given since on the Rate page stays, and the action is no longer listed. _Seen elsewhere_ leaves a mark made before it, on the Label page or here, and saving a title on the Label page keeps the marks made here.
 - **Stats**: the live measure (9.3) over the last four weeks and week by week, then conversions for the last 12 weeks by served row. Both are computed from `impressions` and `library_snapshots` as the page loads. A row's figure for a week is the titles it showed that week (by the impression's day) and those of them opened. An opened title is credited once, to the row, and so the week, of its last impression before its first play, so a recent week's figure can still rise. A row's impression of a title is logged once a day (6.6), so among impressions of one day the credit follows the first time each row showed the title.
-- **Dossier**: at `/admin/dossier`, each current taste dossier with a form to correct it, then its versions with source, date and note. A save appends a `manual` version; a text that is unchanged, or already the current one, appends nothing. When another version was saved while the form was open, both are kept, the later is current and the page says so.
+- **Dossier**: at `/dossier`, each current taste dossier with a form to correct it, then its versions with source, date and note. A save appends a `manual` version; a text that is unchanged, or already the current one, appends nothing. When another version was saved while the form was open, both are kept, the later is current and the page says so.
 
 ---
 
@@ -678,6 +689,7 @@ Relational tables in third normal form, under the rules of `.claude/rules/databa
 | Output | `recommendation_runs`, `recommendation_items`, `recommendation_off_taste_picks`, `impressions`, `dismissals` |
 | Curator | `curator_runs`, `curator_picks`, `curator_pick_sources`, `taste_dossiers` |
 | Operations | `job_runs`, `job_run_counts` |
+| Accounts | `users`, `sessions`, `credentials`, `verifications`, `invites` |
 
 Engagement, profiles and scores are computed, never stored, apart from the score breakdown written with each `recommendation_items` row for the admin Rows page. `recommendation_off_taste_picks` likewise records what a run decided, which picks the median rule left out, because the admin pages may not call the engine.
 
@@ -686,6 +698,8 @@ Beyond foreign keys and checks, triggers guard these rules: `library_snapshots`,
 **Denormalised copies**, each with its reason and its guard:
 
 - `job_runs.outcome` follows from `finished_at` and `error`. It names the state that `/health` and the scheduler read. A `CHECK` ties the three: a running job has neither, a succeeded one only an end, and a failed one both, the error being empty when the failure has no text.
+
+`users`, `sessions`, `credentials` and `verifications` are the sign-in library's, under the names of `.claude/rules/database.md`, and keep its shape, which departs from the rules in these ways: ids are text the library makes; `users.email` is made up from the user name, as the library requires an address and nothing is sent to it; `users.name` and `display_username` repeat the name typed; `role` is text; and `banned`, `ban_reason`, `ban_expires`, `impersonated_by`, `image`, the token columns of `credentials` and the table `verifications` are unused. `users.viewer_id` and `invites` are ours.
 
 `imdb_ratings` has no foreign key to `titles`: it holds IMDb's whole dataset, so a title added later has its rating already.
 
@@ -723,10 +737,10 @@ Each job writes a `job_runs` row with its start, end, outcome and the rows it re
 
 ### 10.5 Secrets and private data
 
-- Secrets come from the environment only (an `.env` file beside the compose file, mode 600): `DATABASE_URL`, `ADDON_TOKEN`, `STREMIO_AUTH_KEY`, `TMDB_API_KEY`, the embedding provider's key, the curator runtime's key if it needs one (`ANTHROPIC_API_KEY`, read by the `curator` job alone, with `curator.runtime` `api`), and optional monitor ping URLs, one per job, as `MONITOR_URL_<JOB>`.
+- Secrets come from the environment only (an `.env` file beside the compose file, mode 600): `DATABASE_URL`, `ADDON_TOKEN`, `AUTH_SECRET` (signs the session cookies; `serve` and `job migrate` do not start without it), `STREMIO_AUTH_KEY`, `TMDB_API_KEY`, the embedding provider's key, the curator runtime's key if it needs one (`ANTHROPIC_API_KEY`, read by the `curator` job alone, with `curator.runtime` `api`), and optional monitor ping URLs, one per job, as `MONITOR_URL_<JOB>`.
 - The addon URLs of other installed addons are never read, stored or logged. Stream addons commonly carry a debrid API key in their URL.
 - A watch history is personal data. Real captures live in `.private/`, which is git-ignored. Committed fixtures, examples and documents are synthetic and name no real viewer.
-- Logs and `job_runs.error` never contain `STREMIO_AUTH_KEY`, `ADDON_TOKEN` or the database's connection string; error text leaves out query parameters. The token is stripped from request logs.
+- Logs and `job_runs.error` never contain `STREMIO_AUTH_KEY`, `ADDON_TOKEN` or the database's connection string; error text leaves out query parameters. The token is stripped from request logs, and a page is logged as its route's pattern. No page or log shows a password, a session or the token, and an invite link is shown once, to the admin who made it. The one-time code of the first account is the one secret logged, and is useless once used.
 - Nothing leaves the instance except calls to the configured upstream APIs. There is no telemetry.
 
 ### 10.6 Deployment
@@ -735,12 +749,12 @@ One compose project, the same for every household:
 
 - **Containers:** `app` (mode `serve`), `scheduler` (mode `schedule`, same image) and `db` (`pgvector/pgvector:pg19`, a named volume, reachable only on the project's internal network).
 - **Ingress:** Stremio clients require HTTPS. `app` listens on `127.0.0.1:8080` by default; the household puts a reverse proxy or a tunnel in front. `deploy/README.md` shows a Cloudflare Tunnel and a Caddy example.
-- **Access:** an identity-aware proxy cannot sit in front of the addon routes, because Stremio clients send no credentials. The path token is the only protection. A leak exposes recommendations and the admin pages; it exposes no streams and not the Stremio account. Rotating the token means reinstalling the addon.
+- **Access:** an identity-aware proxy cannot sit in front of the addon routes, because Stremio clients send no credentials. The path token is the addon's only protection, and the pages have accounts of their own. A leaked token exposes recommendations; it exposes no page, no streams and not the Stremio account. Rotating the token means reinstalling the addon.
 - **Overrides:** host-specific settings (networks, labels, memory limits, removing the published port) go in `deploy/local/compose.override.yaml`, which is git-ignored.
 - **Memory:** the engine is sized to run with `app` and `scheduler` at 768 MB each and `db` at 1 GB. The committed compose file sets these as limits; an override can change them.
 - **Backups:** the weekly `backup` job writes a gzipped `pg_dump` (the client in the image has the server's major version) to the mounted `deploy/backups/` directory, mode 600, without the vectors (section 10.4), checks that the dump is complete and only then keeps the 8 newest. A one-shot `backup-init` service hands the directory to the image's unprivileged user. `BACKUP_DIR` names the directory inside the container, `/backups` by default. The database is the only state.
 - **Monitoring:** `/health` for an HTTP monitor. Each scheduled job can ping a push-style monitor URL on success (Uptime Kuma, Healthchecks and similar).
-- **Updates:** `deploy/update.sh` pulls, continues with the script it has just pulled, builds, migrates, runs `rebuild`, restarts and checks `/health`.
+- **Updates:** `deploy/update.sh` pulls, continues with the script it has just pulled, adds an `AUTH_SECRET` to `deploy/.env` if it has none, builds, migrates, runs `rebuild`, restarts and checks `/health`.
 - **First start:** `app` applies pending migrations before it listens, and `scheduler` waits for it to be healthy, so `docker compose up -d` is the only step.
 - **Failure mode:** if the instance is unreachable, its rows are missing from Stremio and everything else in Stremio works.
 
@@ -820,3 +834,4 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | D13 | Jobs are scheduled inside a container (`schedule` mode), not by host timers | Decided 23 Dec 2026 |
 | D14 | The project's licence | MIT. Decided 24 Dec 2026 |
 | D15 | Lifetime of the Stremio auth key. Fallback when it stops working: the sync fails and records it in `job_runs`, the addon keeps serving the last run, and the user puts a new key in `.env`. No account password is stored | Fallback decided 23 Dec 2026. A key ends with the sign-in session it came from: on 23 Dec 2026 a key copied from a signed-in session died after a sign-out (`Session does not exist`), so a household takes its key from a session of its own (`deploy/README.md`) |
+| D16 | The pages have accounts, with registration off, and the token opens the addon only | Decided 25 Dec 2026. Stremio's clients send no credentials, so the addon keeps its token. Better Auth inside the app, so that no outside service is needed |

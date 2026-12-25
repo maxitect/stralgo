@@ -165,6 +165,8 @@ export const params = {
   answers_rebuild_wait_minutes: 30,
   rebuild_hold_before_minutes: 30,
   rebuild_hold_after_minutes: 60,
+  // SPEC §10.4: Apply now is refused for this long after the rows were made
+  apply_gap_minutes: 5,
   // SPEC §8.3, setup: the ratings and the labelled titles after which a step counts as done
   setup_ratings_enough: 25,
   setup_labels_enough: 20,

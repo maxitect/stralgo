@@ -97,14 +97,14 @@ function Rows({ data, session, send }: { data: Start; session: Session; send: (p
           ? `Your rows hold ${data.titles} titles. New answers reach them about half an hour after you stop. You can also ask now.`
           : 'There are no rows yet. They are made once the jobs above have run. Skipping every step does not stop them.'}
       </p>
-      <Button disabled={waiting || running} onClick={() => send('apply')}>
+      <Button disabled={waiting} onClick={() => send('apply')}>
         Apply now
       </Button>
       {(waiting || running) && (
         <p role="status">
-          {running
-            ? 'The rows are being made.'
-            : `Asked for. It starts when no other job is running${held ? ', after the scheduled job that is about to start' : ''}.`}
+          {waiting
+            ? `Asked for. It starts when no other job is running${held ? ', after the scheduled job that is about to start' : ''}.`
+            : 'The rows are being made.'}
         </p>
       )}
       {data.titles > 0 && (

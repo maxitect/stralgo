@@ -7,7 +7,7 @@ import { dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { latestJobRuns } from '../db/job-run.js';
 import { requestJob, waitingRequests } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
-import { latestRunItems } from '../db/latest-run.js';
+import { latestRunItems, latestSucceededRun } from '../db/latest-run.js';
 import { libraryCounts } from '../db/library-counts.js';
 import { countRatings, hasEmbeddedTitles, isPutAway, setPutAway } from '../db/setup.js';
 import { countTastes } from '../db/tastes.js';
@@ -117,7 +117,7 @@ async function viewerSteps(principal: Principal): Promise<Start['viewers']> {
           step(
             'rate',
             'Rate some titles',
-            `${rated} rated. The quickest way to teach it a taste.`,
+            `${rated} rated. It learns from what you liked and what you did not.`,
             enough ? 'done' : ready ? 'todo' : 'later',
             `/rate/${slug}`,
           ),
@@ -172,6 +172,11 @@ export function startApi(config: Config) {
       return c.body(null, 204);
     })
     .post('/apply', async (c) => {
+      // Anyone signed in may ask, so nobody can keep the scheduler busy. A failed run may be asked for again at once
+      const made = (await latestSucceededRun())?.createdAt;
+      if (made && Date.now() - made.getTime() < params.apply_gap_minutes * 60_000) {
+        return c.json({ error: 'The rows have just been made. Try again in a few minutes.' }, 409);
+      }
       await requestJob('rebuild');
       return c.body(null, 204);
     })

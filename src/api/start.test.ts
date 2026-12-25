@@ -4,7 +4,7 @@ import { createApp } from '../addon/app.js';
 import { authSecret, createAccount, sessionCookie, signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { addDossierVersion } from '../db/dossiers.js';
-import { rebuildAfterAnswers } from '../db/job-requests.js';
+import { claimRequest, rebuildAfterAnswers } from '../db/job-requests.js';
 import {
   currentModel,
   embeddingModels,
@@ -103,6 +103,15 @@ describe('on a new instance', () => {
     expect((await send('/retry', {})).status).toBe(204);
     expect(await requested()).toEqual(['sync', 'enrich', 'expand tmdb_related', 'embed', 'ratings', 'rebuild']);
   });
+
+  it('makes the rows last, also when answers had already asked for them', async () => {
+    const { send } = await app();
+    await rebuildAfterAnswers();
+    await send('/retry', {});
+    const claimed: string[] = [];
+    for (let request = await claimRequest(); request; request = await claimRequest()) claimed.push(request.jobName);
+    expect(claimed).toEqual(['sync', 'enrich', 'expand', 'embed', 'ratings', 'rebuild']);
+  });
 });
 
 describe('Apply now', () => {
@@ -113,6 +122,29 @@ describe('Apply now', () => {
     await send('/apply', {});
     expect((await read()).apply.waiting).toBe(true);
     expect(await requested()).toEqual(['rebuild']);
+  });
+
+  it('can be asked for beside a run, such as one that a killed scheduler left as running', async () => {
+    const { send, read } = await app();
+    await db.insert(jobRuns).values({ jobName: 'rebuild', startedAt: new Date(Date.now() - 3_600_000) });
+    expect((await read()).apply).toMatchObject({ running: true, waiting: false });
+    expect((await send('/apply', {})).status).toBe(204);
+    expect((await read()).apply).toMatchObject({ waiting: true });
+  });
+
+  it('is refused just after the rows were made, by whoever asks, and not after a run that failed', async () => {
+    const { send } = await app();
+    const made = (minutes: number, outcome: 'succeeded' | 'failed') =>
+      db.insert(recommendationRuns).values({ engine: 'hybrid', outcome, createdAt: new Date(Date.now() - minutes * 60_000) });
+    await made(params.apply_gap_minutes + 1, 'succeeded');
+    await made(0, 'failed');
+    expect((await send('/apply', {})).status).toBe(204);
+    await db.delete(jobRequests);
+    await made(params.apply_gap_minutes - 1, 'succeeded');
+    const refused = await send('/apply', {});
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: expect.stringContaining('just been made') });
+    expect(await requested()).toEqual([]);
   });
 
   it('makes one request of two', async () => {

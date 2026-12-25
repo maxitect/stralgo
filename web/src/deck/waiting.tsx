@@ -40,10 +40,11 @@ function Sender({ kind, slug }: { kind: Kind; slug: string }) {
   return <Status outbox={waiting.outbox} />;
 }
 
-/** Sends what the viewer's Rate and Tastes pages left on this phone, for a page that asks nothing. */
+/** Sends what the viewer's Rate, Tastes and verdict pages left on this phone, for a page that asks nothing. */
 export const Waiting = ({ slug }: { slug: string }) => (
   <>
     <Sender key={`rate:${slug}`} kind="rate" slug={slug} />
     <Sender key={`tastes:${slug}`} kind="tastes" slug={slug} />
+    <Sender key={`verdicts:${slug}`} kind="verdicts" slug={slug} />
   </>
 );

@@ -10,7 +10,7 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
   const page = shell(config.addon.name);
   // A viewer's pages under `/rate` and `/tastes`: their own, or the only other the caller may open. With several, the
   // page lists them
-  const ownPages = (base: 'rate' | 'tastes') => async (c: Context<AccessEnv>) => {
+  const ownPages = (base: 'rate' | 'tastes' | 'verdicts') => async (c: Context<AccessEnv>) => {
     const viewers = await viewersFor(c.var.principal);
     const own = viewers.find(({ id }) => id === c.var.principal.viewerId) ?? (viewers.length === 1 ? viewers[0] : undefined);
     return own ? c.redirect(`/${base}/${own.slug}`, 303) : page(c);
@@ -30,6 +30,8 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/tastes', ownPages('tastes'))
     .get('/rate/:viewer', page)
     .get('/tastes/:viewer', page)
+    .get('/verdicts', ownPages('verdicts'))
+    .get('/verdicts/:viewer', page)
     .get('/setup', async (c) => ((await hasAccounts()) ? c.body(null, 404) : page(c)))
     .get('/sign-in', async (c) => ((await hasAccounts()) ? page(c) : c.redirect('/setup', 303)))
     .get('/invite', page);

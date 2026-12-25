@@ -16,6 +16,7 @@ import { tastesApi } from './tastes.js';
 import { answerSaver } from './undo.js';
 import { whoApi } from './who.js';
 import { undoStore } from './who-undo.js';
+import { verdictsApi, verdictStatsApi } from './verdicts.js';
 
 /** The JSON the front end reads and writes. Who may call each route is decided by `access`, which goes in front. */
 export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor, setupCode: string | undefined) {
@@ -31,7 +32,9 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/dossier', dossierApi(config))
     .route('/people', peopleApi())
     .route('/rows', rowsApi(config))
-    .route('/stats', statsApi(config));
+    .route('/stats', statsApi(config))
+    .route('/verdicts', verdictsApi(config))
+    .route('/verdict-stats', verdictStatsApi(config));
   // One viewer has nothing to label (SPEC §4.5): the route does not exist
   return config.viewers.length > 1 ? api.route('/label', labelApi(config)) : api;
 }

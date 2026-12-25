@@ -1,0 +1,88 @@
+import type { verdictCardSchema } from '@schema/verdicts';
+import type { z } from 'zod';
+import { Poster } from '@/components/poster';
+import { Button } from '@/components/ui/button';
+import { Card, DeckMain, Dock } from '../deck/layout';
+import { preload } from '../deck/preload';
+import { useDeck } from '../deck/use-deck';
+import { useShown } from '../deck/use-shown';
+
+type VerdictCard = z.infer<typeof verdictCardSchema>;
+
+const LISTS = ['today'];
+const ANSWERS = { yes: 'Yes', maybe: 'Maybe', no: 'No' };
+
+const facts = (card: VerdictCard) =>
+  [card.type === 'series' ? 'Series' : 'Film', card.year, card.rating && `IMDb ${card.rating}`].filter(Boolean).join(' · ');
+
+const WAITING = {
+  end: ['You have judged all of today’s titles.', 'New ones come with the next rows.'],
+  offline: ['Can’t reach the server', 'Trying again.'],
+  loading: ['Loading…', ' '],
+} as const;
+
+export default function VerdictsPage({ slug }: { slug: string }) {
+  const deck = useDeck<VerdictCard>({
+    kind: 'verdicts',
+    slug,
+    lists: LISTS,
+    prepare: (card) => preload(card, [card.poster]),
+  });
+  const card = deck.card();
+  const { heading, tap } = useShown(card?.id);
+  const count = deck.count();
+  const [title, message] = card ? [card.name, ''] : WAITING[deck.waiting()];
+  const about = card ? (
+    <>
+      {facts(card)}
+      {count !== undefined && ` · ${count} answered`}
+      <span className="mt-1 line-clamp-3 text-foreground">{card.reason}</span>
+    </>
+  ) : (
+    message
+  );
+
+  return (
+    <DeckMain>
+      <div className="min-[900px]:col-start-2 min-[900px]:self-start">
+        <h2 id="question" className="text-lg font-bold">
+          Would you watch this?
+        </h2>
+        <p className="text-sm text-muted-foreground">Your answer changes no row by itself.</p>
+      </div>
+      <Card
+        outbox={deck.outbox}
+        heading={heading}
+        title={title}
+        about={about}
+        posters={card && <Poster key={card.id} src={card.poster} name={card.name} className="absolute inset-0 size-full" />}
+      />
+      <Dock>
+        <div role="group" aria-labelledby="question" className="grid grid-cols-3 gap-2">
+          {Object.entries(ANSWERS).map(([value, text]) => (
+            <Button key={value} variant="answer" data-answer={value} disabled={!card} {...tap(() => deck.answer(value))}>
+              {text}
+            </Button>
+          ))}
+        </div>
+        <div className="flex justify-between">
+          <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
+            Undo
+          </Button>
+          <Button variant="quiet" data-answer="unknown" disabled={!card} {...tap(() => deck.answer('unknown'))}>
+            Don’t know it
+          </Button>
+          {card ? (
+            <Button variant="quiet" asChild>
+              <a href={`/dismiss?${new URLSearchParams({ q: card.name })}`}>Not for me</a>
+            </Button>
+          ) : (
+            <Button variant="quiet" disabled>
+              Not for me
+            </Button>
+          )}
+        </div>
+      </Dock>
+    </DeckMain>
+  );
+}

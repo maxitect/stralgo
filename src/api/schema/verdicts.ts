@@ -1,0 +1,44 @@
+import { z } from 'zod';
+import { verdict } from '../../db/schema/index.js';
+
+// The run a card came from and its title, so that a verdict kept on the phone still names its run
+const cardId = z.string().regex(/^[1-9]\d{0,8}:tt\d+$/);
+
+/** One verdict, or its undoing (`null`), with the time it was tapped on the phone. */
+export const verdictAnswerSchema = z.object({
+  card: cardId,
+  verdict: z.enum(verdict.enumValues).nullable(),
+  at: z.number().int().positive().max(8.64e15),
+});
+
+/** What Stremio shows of the title, and nothing that says which row or place it has. */
+export const verdictCardSchema = z.object({
+  id: cardId,
+  name: z.string(),
+  type: z.enum(['movie', 'series']),
+  year: z.string().optional(),
+  rating: z.string().optional(),
+  reason: z.string(),
+  poster: z.url(),
+});
+
+export const verdictQuestionsSchema = z.object({
+  /** The server's time, which the times of answers are counted from. */
+  now: z.number(),
+  answered: z.number(),
+  questions: z.array(verdictCardSchema),
+});
+
+export const verdictStatsSchema = z.object({
+  /** Below this many verdicts a row shows their number alone. */
+  shareFrom: z.number(),
+  /** The Mondays that have verdicts, newest first, as `YYYY-MM-DD`. */
+  weeks: z.array(
+    z.object({
+      week: z.string(),
+      rows: z.array(
+        z.object({ rowId: z.string(), name: z.string(), verdicts: z.number(), yes: z.number(), unknown: z.number() }),
+      ),
+    }),
+  ),
+});

@@ -57,7 +57,7 @@ const all = (status: string): Expected => [status, status, status, status];
 const signedIn = (next: string, status: string): Expected => [signIn(next), status, status, status];
 const household_ = (next: string, status: string): Expected => [signIn(next), '403', '403', status];
 /** A viewer's page or data, where the admin may or may not stand in for them. */
-const theirs = (anonymous: string, admin: string): Expected => [anonymous, '200', '403', admin];
+const theirs = (anonymous: string, admin: string, ok = '200'): Expected => [anonymous, ok, '403', admin === '200' ? ok : admin];
 
 const at = Date.now();
 
@@ -68,6 +68,15 @@ const viewerCases = (admin: string): Case[] => {
   return [
     page('GET /rate/:viewer', '/rate/alex'),
     page('GET /tastes/:viewer', '/tastes/alex'),
+    page('GET /verdicts/:viewer', '/verdicts/alex'),
+    data('GET /api/verdicts/:viewer/questions', '/api/verdicts/alex/questions'),
+    // No run holds the card: a 400 is the route's own answer, so the caller got that far
+    {
+      route: 'POST /api/verdicts/:viewer',
+      path: '/api/verdicts/alex',
+      body: { json: { card: `1:${title}`, verdict: 'yes', at } },
+      expected: theirs('401', admin, '400'),
+    },
     data('GET /api/summary/:viewer', '/api/summary/alex'),
     data('GET /api/rate/:viewer/questions', '/api/rate/alex/questions?list=discover'),
     data('GET /api/rate/:viewer/answers', '/api/rate/alex/answers'),
@@ -97,7 +106,7 @@ const accounts = (path: string, status: string): Case => ({
 
 /** `editor`: what saving alex's dossier and "Not for Alex" answer the admin. */
 const cases = (editor: string, adminOwnPages = '200'): Case[] => [
-  ...['rate', 'tastes'].map((base): Case => ({
+  ...['rate', 'tastes', 'verdicts'].map((base): Case => ({
     route: `GET /${base}`,
     path: `/${base}`,
     // Each viewer is sent to their own page; the admin picks, unless they are a viewer too
@@ -113,6 +122,7 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'POST /api/sign-out', path: '/api/sign-out', body: { json: {} }, expected: ['401', '200', '200', '200'] },
   { route: 'POST /api/sign-out-everywhere', path: '/api/sign-out-everywhere', body: { json: {} }, expected: ['401', '200', '200', '200'] },
   { route: 'GET /api/session', path: '/api/session', expected: ['401', '200', '200', '200'] },
+  { route: 'GET /api/verdict-stats', path: '/api/verdict-stats', expected: ['401', '403', '403', '200'] },
   { route: 'GET /api/household', path: '/api/household', expected: ['401', '403', '403', '200'] },
   // The household's question: anyone signed in. An empty form is the route's own 400
   { route: 'GET /api/who', path: '/api/who', expected: ['401', '200', '200', '200'] },

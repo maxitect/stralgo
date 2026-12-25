@@ -6,6 +6,7 @@ const RETRY_LIMIT_MS = 15000;
 const KINDS = {
   rate: { subject: 'title', field: 'opinion' },
   tastes: { subject: 'subject', field: 'answer' },
+  verdicts: { subject: 'card', field: 'verdict' },
 } as const;
 
 export type Kind = keyof typeof KINDS;

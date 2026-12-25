@@ -6,7 +6,8 @@ import { impressions, jobRuns, librarySnapshots, titles } from '../db/schema/ind
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { engagement } from '../engine/engagement.js';
-import { conversionStats, reachesTarget } from './stats.js';
+import { conversionStats, reachesTarget } from './conversions.js';
+import { statsPageSchema } from './schema/stats.js';
 
 const db = useTestDb();
 
@@ -260,27 +261,29 @@ describe('the Stats page', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
   });
 
-  async function page(viewers: (typeof alex)[], path = `/stats`, curator = {}) {
+  async function page(viewers: (typeof alex)[], curator = {}) {
     const config = configSchema.parse({ viewers, region: 'GB', curator });
     await ensureViewers(config);
-    return signedInApp({ token, config }).request(path);
+    const hono = signedInApp({ token, config });
+    expect((await hono.request('/stats')).status).toBe(200);
+    const response = await hono.request('/api/stats');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('referrer-policy')).toBe('same-origin');
+    const text = await response.text();
+    expect(text).not.toContain(token);
+    return statsPageSchema.parse(JSON.parse(text));
   }
 
-  const lines = (html: string) => [...html.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map(([, name]) => name);
+  const lines = ({ rows }: Awaited<ReturnType<typeof page>>) => rows.map(({ name }) => name);
 
   it('shows the headline and a line per served row, naming the type of a split one', async () => {
     const at = new Date(Date.now() - 60_000).toISOString();
     await show('tt9900001', 'for-us-movie', at);
     await snapshot('tt9900001', new Date().toISOString());
-    const response = await page([alex, sam]);
-    expect(response.status).toBe(200);
-    expect(response.headers.get('referrer-policy')).toBe('same-origin');
-    const html = await response.text();
-    expect(html).not.toContain(token);
-    expect(html).toContain('1 of 1 (100%)');
-    expect(html).toContain('Target of one in three reached.');
-    expect(lines(html)).toEqual([
-      'Shown first',
+    const found = await page([alex, sam]);
+    expect(found.trailing).toEqual({ started: 1, shownFirst: 1, reached: true });
+    expect(found.weeks).toHaveLength(12);
+    expect(lines(found)).toEqual([
       'For Us (films)',
       'For Us (series)',
       'For Alex (films)',
@@ -291,22 +294,19 @@ describe('the Stats page', () => {
     ]);
   });
 
-  it('says nothing of the target when nothing was started', async () => {
-    const html = await (await page([alex])).text();
-    expect(html).toContain('none started');
-    expect(html).not.toContain('Target');
+  it('marks no target when nothing was started', async () => {
+    expect((await page([alex])).trailing).toEqual({ started: 0, shownFirst: 0, reached: false });
   });
 
   it('shows For You and no For Us for one viewer', async () => {
-    const names = lines(await (await page([alex])).text());
-    expect(names).toEqual(['Shown first', 'For You (films)', 'For You (series)', 'Because You Watched']);
+    expect(lines(await page([alex]))).toEqual(['For You (films)', 'For You (series)', 'Because You Watched']);
   });
 
   it('counts the picks row after the shared rows with the curator enabled', async () => {
     await show('tt9900001', 'picks', new Date(Date.now() - 60_000).toISOString());
-    const html = await (await page([alex, sam], undefined, { enabled: true })).text();
-    expect(lines(html).slice(2, 5)).toEqual(['For Us (series)', 'This Week&#39;s Picks', 'For Alex (films)']);
-    expect(html.slice(html.indexOf('This Week&#39;s Picks'))).toMatch(/^[^/]*\/th><td>0 of 1 \(0%\)/);
+    const found = await page([alex, sam], { enabled: true });
+    expect(lines(found).slice(1, 4)).toEqual(['For Us (series)', 'This Week\'s Picks', 'For Alex (films)']);
+    expect(found.rows[2]!.cells[0]).toEqual({ shown: 1, opened: 0 });
   });
 
   it('writes nothing', async () => {

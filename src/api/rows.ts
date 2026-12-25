@@ -11,12 +11,16 @@ type Item = NonNullable<Awaited<ReturnType<typeof latestRunItems>>>['items'][num
 
 const TYPE_NAMES = { movie: 'films', series: 'series' };
 
-/** Every figure of an item but its score is a part of it, so that a new part is shown without new code. */
-function parts({ runId, rowId, rank, titleId, name, reason, score, ...rest }: Item) {
-  return Object.entries(rest).flatMap(([part, value]: [string, unknown]) =>
-    value === null || typeof value === 'number' || typeof value === 'boolean' ? [{ name: part, value }] : [],
+// What places an item and names it. Its other figures are the parts of its score
+const NOT_PARTS = new Set(['runId', 'rank', 'score']);
+
+/** Every other figure of an item is a part of its score, so that a new part is shown without new code. */
+const parts = (item: Item) =>
+  Object.entries(item).flatMap(([name, value]: [string, unknown]) =>
+    !NOT_PARTS.has(name) && (value === null || typeof value === 'number' || typeof value === 'boolean')
+      ? [{ name, value }]
+      : [],
   );
-}
 
 /** The rows the run holds, in home-board order, each under its configured name. */
 function sections(items: Item[], rows: ReturnType<typeof householdRows>) {

@@ -25,6 +25,7 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/dossier', page)
     .get('/people', page)
     .get('/rows', page)
+    .get('/stats', page)
     .get('/rate', ownPages('rate'))
     .get('/tastes', ownPages('tastes'))
     .get('/rate/:viewer', page)

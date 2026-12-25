@@ -204,6 +204,12 @@ describe('labelling', () => {
     expect((await stored()).members).toEqual([`${watched} alex`, `${watched} sam`]);
   });
 
+  it('stores two of three viewers', async () => {
+    const { post } = await app([alex, sam, jo]);
+    await post({ title: watched, viewers: ['alex', 'jo'] });
+    expect((await stored()).members).toEqual([`${watched} alex`, `${watched} jo`]);
+  });
+
   it('records Seen before for the audience, and replaces it on each answer', async () => {
     const { post } = await app([alex, sam]);
     const both = { title: watched, viewers: ['alex', 'sam'] };

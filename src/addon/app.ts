@@ -2,7 +2,6 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { timeout } from 'hono/timeout';
 import type { z } from 'zod';
-import { adminRoutes } from '../admin/routes.js';
 import { apiRoutes } from '../api/index.js';
 import { pageRoutes } from '../api/pages.js';
 import { access, type AccessEnv, safeNext } from '../auth/access.js';
@@ -18,7 +17,7 @@ import { requestLog } from './request-log.js';
 import { householdRows } from './rows.js';
 import { matchesToken, rawSegments } from './token.js';
 
-// SPEC §8.1. Set per route, so that admin routes can set their own
+// SPEC §8.1. Set per route, so that the pages can set their own
 const stremioHeaders: MiddlewareHandler = async (c, next) => {
   await next();
   if (c.res.ok) {
@@ -101,7 +100,6 @@ export function createApp({ token, config, authSecret, setupCode }: Options) {
       })
       .route('/', pageRoutes(config))
       .route('/api', apiRoutes(config, authFor, setupCode))
-      .route('/', adminRoutes(config))
       .get('/:old/admin', oldPageAddress(token))
       .get('/:old/admin/*', oldPageAddress(token))
       // Everything registered from here on needs the token as its first path segment

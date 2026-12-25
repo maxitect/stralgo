@@ -70,6 +70,7 @@ export const rules: Record<string, Rule> = {
   'GET /api/household': adminData,
   'GET /api/people': adminData,
   'GET /api/rows': adminData,
+  'GET /api/stats': adminData,
   'GET /api/label': adminData,
   'GET /api/dossier': signedInData,
   'POST /api/dossier': signedInData,

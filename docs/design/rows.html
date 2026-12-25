@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rows</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<script src="app.js"></script>
+</head>
+<body>
+<main class="page" data-empty="No rows yet." data-empty-why="They appear after the first rebuild. Setup shows how far that has got.">
+  <h1 id="title">Today’s rows</h1>
+  <div id="rows"></div>
+</main>
+<div class="sheet" id="why" role="dialog" aria-label="Why this title" hidden>
+  <div class="row-actions"><h2 id="why-name"></h2><button class="quiet" data-close>Close</button></div>
+  <p id="why-reason"></p>
+  <table><caption class="sr">Score breakdown</caption><thead><tr><th scope="col">Part</th><th scope="col">Score</th></tr></thead><tbody>
+    <tr><td>Taste</td><td>0.41</td></tr><tr><td>Quality</td><td>0.18</td></tr><tr><td>People</td><td>0.09</td></tr><tr><td>Freshness</td><td>0.04</td></tr><tr><th scope="row">Total</th><th>0.72</th></tr>
+  </tbody></table>
+  <p class="actions"><button class="btn">Not for me</button></p>
+</div>
+<script>
+/* global document, mock, app, location */
+app.shell({ tab: 'More' });
+const host = document.getElementById('rows');
+if (app.params.get('view') === 'stats') {
+  document.getElementById('title').textContent = 'Stats';
+  host.innerHTML = `<div class="two"><section class="panel"><h2>Newly started titles a row had shown</h2><table><thead><tr><th scope="col">Week</th><th scope="col">Share</th></tr></thead><tbody><tr><td>Last four weeks</td><td>5 of 9</td></tr><tr><td>This week</td><td>2 of 3</td></tr></tbody></table></section>
+  <section class="panel"><h2>Would you watch this?</h2><table><thead><tr><th scope="col">Row</th><th scope="col">Yes</th></tr></thead><tbody><tr><td>For Us</td><td>62% of 21</td></tr><tr><td>Picks</td><td>55% of 11</td></tr><tr><td>For Sam</td><td>6 verdicts, too few</td></tr></tbody></table></section></div>`;
+} else if (!app.params.get('state') || app.params.get('state') === 'offline') {
+  const rows = [
+    ['For Us', ['ledger', 'salt', 'comets', 'orchard', 'harbour', 'aquarium']],
+    ['This Week’s Picks', ['comets', 'aquarium', 'ledger']],
+    ['For Alex', ['harbour', 'orchard', 'salt']],
+  ];
+  const reason = (id) => `Because you liked ${mock.titles[id === 'ledger' ? 'orchard' : 'ledger'].name}`;
+  host.innerHTML = rows.map(([name, ids]) => `<section style="margin-bottom:1.5rem"><h2 style="margin-bottom:.6rem">${name}</h2><ul class="grid-posters">${ids.map((id) => `<li><button data-id="${id}"><span class="art">${mock.poster(id)}</span><b>${mock.titles[id].name}</b><span class="muted">${reason(id)}</span></button></li>`).join('')}</ul></section>`).join('');
+  const why = document.getElementById('why');
+  for (const button of host.querySelectorAll('button[data-id]')) {
+    app.sheet(button, why);
+    button.addEventListener('click', () => {
+      document.getElementById('why-name').textContent = mock.titles[button.dataset.id].name;
+      document.getElementById('why-reason').textContent = `${reason(button.dataset.id)}.`;
+    });
+  }
+}
+</script>
+</body>
+</html>

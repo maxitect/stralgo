@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dossier</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<script src="app.js"></script>
+</head>
+<body>
+<main class="page" data-empty="No dossier yet." data-empty-why="The first one is drafted from your answers and what you have watched.">
+  <h1 id="title">Your dossier</h1>
+  <div class="two">
+    <form class="panel" onsubmit="return false">
+      <label class="field" for="notes">Your notes</label>
+      <p class="muted">Only people write here. A refresh reads it and never changes it.</p>
+      <textarea id="notes">A rare musical is fine. Nothing with long war scenes on a weeknight.</textarea>
+      <label class="field" for="text">Written from your answers</label>
+      <p class="muted">You can correct it. The next refresh takes your correction into account.</p>
+      <textarea id="text" style="min-height:14rem">Likes patient mysteries with a warm streak: Night Shift at the Aquarium, The Lighthouse Ledger. Goes cold on crime told mostly through violence, such as Harbour Nine. A guess, from few answers: enjoys road films. Based on 34 ratings and 12 watched titles.</textarea>
+      <button class="btn primary" id="save">Save</button>
+      <p id="saved" role="status" class="muted"></p>
+    </form>
+    <section class="panel">
+      <h2>Refresh</h2>
+      <p class="muted">Writes the second part afresh from all your answers. 6 answers have changed since the last version.</p>
+      <button class="btn" id="refresh">Refresh from my answers</button>
+      <p id="asked" role="status"></p>
+      <h2>Versions</h2>
+      <table><thead><tr><th scope="col">From</th><th scope="col">Date</th></tr></thead><tbody>
+        <tr><td>Refresh: added road films</td><td>Sunday</td></tr><tr><td>Edited by hand</td><td>12 Dec</td></tr><tr><td>Curator</td><td>7 Dec</td></tr><tr><td>First draft</td><td>1 Dec</td></tr>
+      </tbody></table>
+    </section>
+  </div>
+</main>
+<script>
+/* global document, mock, app, location */
+app.shell({ tab: 'More' });
+if (app.me !== 'Alex' && document.getElementById('title')) document.getElementById('title').textContent = `${app.me}’s dossier`;
+if (app.params.get('whose') === 'ours' && document.getElementById('title')) {
+  document.getElementById('title').textContent = 'Shared dossier';
+  document.getElementById('notes').value = 'Films together at weekends. Subtitles are fine.';
+}
+document.getElementById('save')?.addEventListener('click', () => {
+  document.getElementById('saved').textContent = 'Saved as a new version.';
+});
+document.getElementById('refresh')?.addEventListener('click', (event) => {
+  event.target.disabled = true;
+  document.getElementById('asked').textContent = 'Asked for. It is written in the background; you can leave this page.';
+});
+</script>
+</body>
+</html>

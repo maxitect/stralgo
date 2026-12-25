@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Not for me</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<script src="app.js"></script>
+</head>
+<body>
+<main class="page narrow" data-empty="Nothing in today’s rows." data-empty-why="Search for a title once the catalogue has loaded.">
+  <h1>Not for me</h1>
+  <label class="field">Find a title<input type="search" maxlength="100"></label>
+  <section aria-labelledby="today"><h2 id="today">In today’s rows</h2><ul class="list" id="titles"></ul></section>
+  <section aria-labelledby="recent"><h2 id="recent">Recent</h2><ul class="list" id="done"><li><span class="grow"><b>Harbour Nine</b><br><span class="muted">Not for me, yesterday</span></span><button class="quiet">Undo<span class="sr">: Harbour Nine</span></button></li></ul></section>
+</main>
+<script>
+/* global document, mock, app, location */
+app.shell({ tab: 'More' });
+const list = document.getElementById('titles');
+if (list) {
+  list.innerHTML = ['ledger', 'comets', 'salt'].map((id) => `<li><span class="art">${mock.poster(id)}</span><span class="grow"><b>${mock.titles[id].name}</b><br><span class="muted">${mock.titles[id].kind}, ${mock.titles[id].year}</span></span>
+  <span class="actions" role="group" aria-label="${mock.titles[id].name}"><button class="btn" data-act="Not for me">Not for me</button>${app.viewers.length > 1 ? '<button class="btn" data-act="Not for us">Not for us</button>' : ''}<button class="btn" data-act="Seen elsewhere">Seen elsewhere</button></span></li>`).join('');
+  list.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-act]');
+    if (!button) return;
+    const row = button.closest('li');
+    const name = row.querySelector('b').textContent;
+    if (button.dataset.act === 'Seen elsewhere' && app.viewers.length > 1 && !row.querySelector('.who')) {
+      row.insertAdjacentHTML('beforeend', `<span class="actions wide who" role="group" aria-label="Who had seen it?"><span class="wide">Who had seen it?</span>${[...app.viewers, 'All of us'].map((v) => `<button class="btn" data-act="Seen elsewhere, ${v}">${v}</button>`).join('')}</span>`);
+      return;
+    }
+    document.getElementById('done').insertAdjacentHTML('afterbegin', `<li><span class="grow"><b>${name}</b><br><span class="muted">${button.dataset.act}, just now</span></span><button class="quiet" data-undo>Undo<span class="sr">: ${name}</span></button></li>`);
+    row.hidden = true;
+  });
+}
+</script>
+</body>
+</html>

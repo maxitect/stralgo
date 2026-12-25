@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<script src="app.js"></script>
+</head>
+<body>
+<main class="page narrow" data-empty="Nothing to do here." data-empty-why="This form is only shown when it is needed.">
+  <h1>Sign in</h1>
+  <p class="muted">Ask whoever runs this for an invite if you have no account.</p>
+  <div class="alert bad" role="alert" id="bad" hidden><span><b>That did not work.</b> The user name or password is wrong. After several tries you have to wait a little.</span></div>
+  <form class="panel" action="home.html" id="form">
+    <label class="field">User name<input type="text" autocomplete="username"></label><label class="field">Password<input type="password" autocomplete="current-password"></label>
+    <button class="btn primary">Sign in</button>
+  </form>
+</main>
+<script>
+/* global document, mock, app, location */
+app.shell({ signedIn: false });
+if (app.params.has('bad') && document.getElementById('bad')) document.getElementById('bad').hidden = false;
+document.getElementById('form')?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  location.assign(app.keep('home.html'));
+});
+</script>
+</body>
+</html>

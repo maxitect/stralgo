@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Setup</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<script src="app.js"></script>
+</head>
+<body>
+<main class="page narrow" data-empty="Setup is finished." data-empty-why="Everything here can still be done from its own page.">
+  <h1>Set up your household</h1>
+  <p class="muted">Skip anything. You can come back to it, and each person does their own part on their own phone.</p>
+  <section class="panel" aria-labelledby="jobs">
+    <h2 id="jobs">Getting your library ready</h2>
+    <table><tbody>
+      <tr><td>Read the watch history</td><td>Done</td></tr>
+      <tr><td>Look up titles</td><td>Running</td></tr>
+      <tr><td>Fetch ratings</td><td>Waiting</td></tr>
+    </tbody></table>
+    <div class="alert bad" id="failed" hidden><span><b>Fetching ratings failed.</b> It is tried again tonight. The steps below still work.</span></div>
+  </section>
+  <ol class="list" id="steps"></ol>
+  <section class="panel">
+    <h2>See your rows</h2>
+    <p class="muted">Your answers reach the rows a while after you stop. You can also ask now.</p>
+    <button class="btn primary" id="apply">Apply now</button>
+    <p id="applied" role="status"></p>
+  </section>
+  <section class="panel">
+    <h2>Add the addon to Stremio</h2>
+    <p class="muted">Open this once on any device signed in to the household’s Stremio account.</p>
+    <a class="btn" href="#install">How to install</a>
+  </section>
+  <button class="quiet">Put setup away</button>
+</main>
+<script>
+/* global document, mock, app, location */
+app.shell({ tab: 'Home' });
+const steps = [
+  ['Admin account', 'You are signed in', 'Done', 'accounts.html'],
+  ['Other people', 'So that each answers for themselves', 'Done', 'accounts.html'],
+  ['Your household', 'Viewers and region, from the configuration file', 'Done', 'accounts.html'],
+  ['Who watched what', 'Tells your taste apart from theirs', 'Skipped', 'home.html'],
+  ['Rate some titles', 'The quickest way to teach it your taste', 'To do', 'rate.html'],
+  ['Set your tastes', '“Never” keeps a genre out of your rows', 'To do', 'tastes.html'],
+  ['Read your dossier', 'What the curator is told about you', 'To do', 'dossier.html'],
+];
+const list = document.getElementById('steps');
+if (list) {
+  // Accounts and the configured household are the admin's; the rest is each person's own
+  list.innerHTML = steps.filter(([name, , , href]) => (app.admin || href !== 'accounts.html') && (app.viewers.length > 1 || name !== 'Who watched what')).map(([name, why, state, href]) => `<li><span class="grow"><b>${name}</b><br><span class="muted">${why}</span></span><span class="badge">${state}</span><a class="btn" href="${app.keep(href)}" aria-label="Open: ${name}">Open</a>${state === 'To do' ? `<button class="quiet" aria-label="Skip: ${name}">Skip</button>` : ''}</li>`).join('');
+  list.addEventListener('click', (event) => {
+    const skip = event.target.closest('button');
+    if (!skip) return;
+    skip.closest('li').querySelector('.badge').textContent = 'Skipped';
+    skip.remove();
+  });
+  document.getElementById('failed').hidden = !app.params.has('failed');
+  document.getElementById('apply').addEventListener('click', (event) => {
+    event.target.disabled = true;
+    document.getElementById('applied').textContent = 'Asked for. It starts when no other job is running.';
+  });
+}
+</script>
+</body>
+</html>

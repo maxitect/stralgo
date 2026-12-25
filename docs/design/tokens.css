@@ -1,0 +1,57 @@
+/* Design tokens in shadcn/ui's CSS variable form (Tailwind v4). T062 copies the two blocks into its
+   globals.css and adds each colour to `@theme inline` as --color-<name>: var(--<name>). */
+:root {
+  --radius: 1rem;
+  --background: #f5f3f8;
+  --foreground: #201a2e;
+  --card: #ffffff;
+  --card-foreground: #201a2e;
+  --popover: #ffffff;
+  --popover-foreground: #201a2e;
+  --primary: #4a2fb5;
+  --primary-foreground: #ffffff;
+  --secondary: #e9e5f1;
+  --secondary-foreground: #201a2e;
+  --muted: #e9e5f1;
+  --muted-foreground: #565068;
+  --accent: #e9e5f1;
+  --accent-foreground: #201a2e;
+  --destructive: #a6172b;
+  --destructive-foreground: #ffffff;
+  --border: #d7d1e3;
+  --input: #817994;
+  --ring: #4a2fb5;
+  /* One per viewer, in configuration order, repeating after the fourth. Never tied to a name. */
+  --viewer-1: #0b6b69;
+  --viewer-2: #9d2f63;
+  --viewer-3: #7a4b00;
+  --viewer-4: #2456a6;
+  --viewer-foreground: #ffffff;
+}
+
+.dark {
+  --background: #17131f;
+  --foreground: #f1eef8;
+  --card: #221d2e;
+  --card-foreground: #f1eef8;
+  --popover: #221d2e;
+  --popover-foreground: #f1eef8;
+  --primary: #b8a6ff;
+  --primary-foreground: #1b1035;
+  --secondary: #302941;
+  --secondary-foreground: #f1eef8;
+  --muted: #302941;
+  --muted-foreground: #b5adc8;
+  --accent: #302941;
+  --accent-foreground: #f1eef8;
+  --destructive: #ff9a9a;
+  --destructive-foreground: #2b0508;
+  --border: #3b334f;
+  --input: #7d7396;
+  --ring: #b8a6ff;
+  --viewer-1: #5fd0c9;
+  --viewer-2: #ff9cc4;
+  --viewer-3: #ffc56b;
+  --viewer-4: #9cc1ff;
+  --viewer-foreground: #120d1c;
+}

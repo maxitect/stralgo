@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>States</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<script src="app.js"></script>
+</head>
+<body>
+<main class="page narrow"><h1>Empty, loading, error and offline</h1><ul class="list"><li><span class="grow"><b>Home</b></span><a href="home.html?state=empty">Empty<span class="sr">, home</span></a><a href="home.html?state=loading">Loading<span class="sr">, home</span></a><a href="home.html?state=error">Error<span class="sr">, home</span></a><a href="home.html?state=offline">Offline<span class="sr">, home</span></a></li><li><span class="grow"><b>Rate</b></span><a href="rate.html?state=empty">Empty<span class="sr">, rate</span></a><a href="rate.html?state=loading">Loading<span class="sr">, rate</span></a><a href="rate.html?state=error">Error<span class="sr">, rate</span></a><a href="rate.html?state=offline">Offline<span class="sr">, rate</span></a></li><li><span class="grow"><b>Tastes</b></span><a href="tastes.html?state=empty">Empty<span class="sr">, tastes</span></a><a href="tastes.html?state=loading">Loading<span class="sr">, tastes</span></a><a href="tastes.html?state=error">Error<span class="sr">, tastes</span></a><a href="tastes.html?state=offline">Offline<span class="sr">, tastes</span></a></li><li><span class="grow"><b>Rows</b></span><a href="rows.html?state=empty">Empty<span class="sr">, rows</span></a><a href="rows.html?state=loading">Loading<span class="sr">, rows</span></a><a href="rows.html?state=error">Error<span class="sr">, rows</span></a><a href="rows.html?state=offline">Offline<span class="sr">, rows</span></a></li><li><span class="grow"><b>Dossier</b></span><a href="dossier.html?state=empty">Empty<span class="sr">, dossier</span></a><a href="dossier.html?state=loading">Loading<span class="sr">, dossier</span></a><a href="dossier.html?state=error">Error<span class="sr">, dossier</span></a><a href="dossier.html?state=offline">Offline<span class="sr">, dossier</span></a></li><li><span class="grow"><b>Dismiss</b></span><a href="dismiss.html?state=empty">Empty<span class="sr">, dismiss</span></a><a href="dismiss.html?state=loading">Loading<span class="sr">, dismiss</span></a><a href="dismiss.html?state=error">Error<span class="sr">, dismiss</span></a><a href="dismiss.html?state=offline">Offline<span class="sr">, dismiss</span></a></li><li><span class="grow"><b>Verdicts</b></span><a href="verdicts.html?state=empty">Empty<span class="sr">, verdicts</span></a><a href="verdicts.html?state=loading">Loading<span class="sr">, verdicts</span></a><a href="verdicts.html?state=error">Error<span class="sr">, verdicts</span></a><a href="verdicts.html?state=offline">Offline<span class="sr">, verdicts</span></a></li><li><span class="grow"><b>Setup</b></span><a href="setup.html?state=empty">Empty<span class="sr">, setup</span></a><a href="setup.html?state=loading">Loading<span class="sr">, setup</span></a><a href="setup.html?state=error">Error<span class="sr">, setup</span></a><a href="setup.html?state=offline">Offline<span class="sr">, setup</span></a></li><li><span class="grow"><b>Accounts</b></span><a href="accounts.html?state=empty">Empty<span class="sr">, accounts</span></a><a href="accounts.html?state=loading">Loading<span class="sr">, accounts</span></a><a href="accounts.html?state=error">Error<span class="sr">, accounts</span></a><a href="accounts.html?state=offline">Offline<span class="sr">, accounts</span></a></li></ul><p><a href="signin.html?bad=1">Failed sign-in</a>, <a href="first-admin.html?bad=1">wrong code</a>, <a href="invite.html?bad=1">expired invite</a>, <a href="setup.html?failed=1">failed job</a></p></main>
+<script>
+/* global document, mock, app, location */
+app.shell({ tab: 'More' });
+</script>
+</body>
+</html>

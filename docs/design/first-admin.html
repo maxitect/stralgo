@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Create the admin</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<script src="app.js"></script>
+</head>
+<body>
+<main class="page narrow" data-empty="Nothing to do here." data-empty-why="This form is only shown when it is needed.">
+  <h1>Create the admin account</h1>
+  <p class="muted">This form is shown once. The one-time code is in the app’s log, so that only you can claim this instance.</p>
+  <div class="alert bad" role="alert" id="bad" hidden><span><b>That code is not right.</b> Copy the latest one from the log.</span></div>
+  <form class="panel" action="setup.html" id="form">
+    <label class="field">One-time code<input type="text" autocomplete="one-time-code"></label><label class="field">User name<input type="text" autocomplete="username"></label><label class="field">Password<input type="password" autocomplete="new-password"></label>
+    <button class="btn primary">Create account</button>
+  </form>
+</main>
+<script>
+/* global document, mock, app, location */
+app.shell({ signedIn: false });
+if (app.params.has('bad') && document.getElementById('bad')) document.getElementById('bad').hidden = false;
+document.getElementById('form')?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  location.assign(app.keep('setup.html'));
+});
+</script>
+</body>
+</html>

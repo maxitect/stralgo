@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rate, direction B</title>
+<link rel="stylesheet" href="../shared/fonts.css">
+<link rel="stylesheet" href="theme.css">
+<script src="../shared/mock.js"></script>
+</head>
+<body>
+<header class="top"><span class="brand">Stralgo</span><button class="menu">Menu</button>
+<nav class="scope" aria-label="Whose pages"><a href="home.html" aria-current="true">Alex's pages</a><a href="#household">Household</a></nav></header>
+<nav class="sections" aria-label="Alex's pages"><a href="home.html">To answer</a><a href="rate.html" aria-current="page">Rate</a><a href="#tastes">Tastes</a><a href="#dossier">Dossier</a></nav>
+<main class="sheet">
+  <div class="scope list-pick" role="group" aria-label="Which titles"><button aria-pressed="true">Discover</button><button aria-pressed="false">From the library</button></div>
+  <section class="programme" id="card" aria-live="polite"></section>
+  <section class="ballot">
+    <h2>I've seen it</h2>
+    <button class="btn">All-time favourite</button><button class="btn">Liked it</button><button class="btn">Didn't like it</button>
+    <h2>I haven't seen it</h2>
+    <button class="btn">I'd watch it</button><button class="btn">Wouldn't watch it</button>
+    <div class="foot"><button class="quiet" id="undo">Undo</button><button class="quiet">Don't know it, skip</button></div>
+  </section>
+</main>
+<script>
+/* global document, mock */
+const queue = ['ledger', 'orchard', 'comets', 'salt', 'harbour'];
+let at = 0;
+const card = document.getElementById('card');
+const show = () => {
+  const id = queue[at % queue.length];
+  const t = mock.titles[id];
+  card.innerHTML = `<div class="art">${mock.poster(id)}</div><div><h1>${t.name}</h1><p>${t.kind}, ${t.year}</p><p class="muted">${t.genres}</p><p class="muted">${34 + at} answered</p></div>`;
+};
+document.querySelector('.ballot').addEventListener('click', (e) => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  at = button.id === 'undo' ? Math.max(0, at - 1) : at + 1;
+  show();
+});
+show();
+</script>
+</body>
+</html>

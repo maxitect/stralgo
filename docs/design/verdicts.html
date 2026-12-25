@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Would you watch these?</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<script src="app.js"></script>
+</head>
+<body>
+<main class="rate" data-empty="You have judged all of today’s titles." data-empty-why="New ones come with the next rows.">
+  <div><h1 style="font-size:1.25rem">Would you watch this?</h1><p class="muted">Your answer changes no row by itself.</p></div>
+  <section class="card" id="card" aria-live="polite"></section>
+  <section class="dock">
+    <div class="grid3" role="group" aria-label="Would you watch this?"><button class="btn">Yes</button><button class="btn">Maybe</button><button class="btn">No</button></div>
+    <div class="row-actions"><button class="quiet" id="undo">Undo</button><button class="quiet">Don't know it</button><a class="quiet" href="dismiss.html">Not for me</a></div>
+  </section>
+</main>
+<script>
+/* global document, mock, app, location */
+app.shell({ tab: 'More' });
+const queue = ['salt', 'aquarium', 'orchard'];
+let at = 0;
+const card = document.getElementById('card');
+const show = () => {
+  const id = queue[at % 3];
+  card.innerHTML = `<div class="art">${mock.poster(id)}</div><div><h1>${mock.titles[id].name}</h1><p class="muted">Because you liked The Lighthouse Ledger.</p></div>`;
+};
+document.querySelector('.dock')?.addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  at = button.id === 'undo' ? Math.max(0, at - 1) : at + 1;
+  show();
+});
+if (card) show();
+</script>
+</body>
+</html>

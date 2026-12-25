@@ -17,7 +17,7 @@ _The app's own pages: today's rows and why a title is in them, with invented tit
 | Part | State |
 |---|---|
 | Guided setup on the first visit: what is left for each viewer, the state of the first jobs, _Apply now_, and rows that follow new answers | Built |
-| Daily sync of the Stremio library, TMDB details, IMDb ratings, catalogue growth, title embeddings, weekly database backup | Built |
+| Daily sync of the Stremio library, TMDB details, IMDb ratings and genres, catalogue growth, title embeddings, weekly database backup | Built |
 | Catalog addon: a film row and a series row for each viewer, the same pair for everyone together with two or more viewers, and _Because You Watched_ | Built |
 | The engine that ranks those rows: taste match, scores, eligibility, diversity, freshness | Built |
 | Admin pages: label who watched what (two or more viewers), rate titles, and read and correct each viewer's taste dossier | Built. The rows use the labels and the ratings |
@@ -105,7 +105,7 @@ There is no telemetry. The running instance talks to these services:
 |---|---|---|
 | Stremio API (`api.strem.io`) | Your auth key | To read the library. Nothing is written to the account |
 | TMDB (`api.themoviedb.org`) | Your TMDB key, the ids of titles and people, the titles in your library included, and the names of the titles the curator proposes, with your language and region | Title details and candidates. TMDB can infer what is in the library |
-| IMDb datasets (`datasets.imdbws.com`) | Nothing but the download request | Ratings |
+| IMDb datasets (`datasets.imdbws.com`) | Nothing but the download request | Ratings and genres |
 | Gemini API (`generativelanguage.googleapis.com`) | Your Gemini key and a text of public catalogue facts per title, such as its name, year, genres, overview and cast. Nothing about viewers or history | Embeddings |
 | Metahub (`images.metahub.space`, `live.metahub.space`) | Title ids, from the Stremio client or your browser | Posters |
 

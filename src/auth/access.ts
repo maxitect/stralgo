@@ -61,6 +61,7 @@ export const rules: Record<string, Rule> = {
   'POST /tastes/:viewer': viewerData,
   'GET /dossier': signedIn,
   'POST /dossier': signedIn,
+  'POST /dossier/refresh': signedIn,
   'GET /dismiss': signedIn,
   'POST /dismiss': signedIn,
   'GET /rows': adminOnly,

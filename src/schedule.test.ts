@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema } from './config.js';
-import { jobRuns } from './db/schema/index.js';
+import { requestJob } from './db/job-requests.js';
+import { jobRequests, jobRuns } from './db/schema/index.js';
 import { useTestDb } from './db/test-db.js';
 import { jobs as registry } from './jobs/registry.js';
 import { chainQueue, lastDue, nextRun, schedule, scheduleWith, startScheduler } from './schedule.js';
@@ -64,6 +65,7 @@ describe('the table', () => {
       { at: '06:00', weekday: 'SUN', jobs: SUNDAY },
       { at: '06:30', weekday: 'SUN', once: true, jobs: ['curator'] },
       { at: '07:00', weekday: 'SUN', jobs: ['backup'] },
+      { at: '05:00', weekday: 'SUN', noCatchUp: true, jobs: ['dossier-refresh'] },
     ]);
     for (const entry of schedule.flatMap((chain) => chain.jobs)) expect(registry).toHaveProperty(entry.split(' ')[0]!);
   });
@@ -288,5 +290,60 @@ describe('start-up', () => {
     await record('backup', '2026-12-20T07:00:01Z');
     await start();
     expect(ran).toEqual([]);
+  });
+});
+
+describe('the dossier refresh', () => {
+  const chainsOf = (refresh: boolean, times = {}) =>
+    scheduleWith(times, curatorOff, refresh).filter((chain) => chain.jobs.includes('dossier-refresh'));
+
+  it('is scheduled only when switched on, on Sunday well before the curator', () => {
+    expect(chainsOf(false)).toEqual([]);
+    const [chain] = chainsOf(true);
+    expect(nextRun(chain!, 'Europe/London', NOW).toISOString()).toBe('2026-12-27T05:00:00.000Z');
+    expect(chainsOf(true, { 'dossier-refresh': '04:00' })[0]).toMatchObject({ at: '04:00', weekday: 'SUN' });
+  });
+
+  const on = { ...london, dossierRefresh: { enabled: true } };
+
+  it('is not run by a start of the scheduler, although its Sunday was missed and it has run before', async () => {
+    await record('dossier-refresh', '2026-12-13T05:00:01Z');
+    const scheduler = await startScheduler(on, fakeJobs(), NOW);
+    await scheduler.caughtUp;
+    scheduler.stop();
+    expect(ran.join()).not.toContain('dossier-refresh');
+    expect(ran).toContain('rebuild');
+  });
+
+  it('runs a requested job with its argument, once, one at a time', async () => {
+    await requestJob('dossier-refresh', 'alex');
+    await requestJob('dossier-refresh', 'alex');
+    await requestJob('dossier-refresh', 'us');
+    const asked: string[][] = [];
+    let running = 0;
+    const jobs = {
+      ...fakeJobs(),
+      'dossier-refresh': async (args: string[]) => {
+        expect((running += 1)).toBe(1);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        asked.push(args);
+        running -= 1;
+      },
+    };
+    const scheduler = await startScheduler(on, jobs, NOW, 5);
+    await vi.waitFor(async () => {
+      expect((await db.select().from(jobRequests)).filter(({ finishedAt }) => finishedAt)).toHaveLength(2);
+    });
+    scheduler.stop();
+    expect(asked).toEqual([['alex'], ['us']]);
+  });
+
+  it('keeps taking requests after one that fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await requestJob('no-such-job');
+    await requestJob('dossier-refresh', 'alex');
+    const scheduler = await startScheduler(on, fakeJobs(), NOW, 5);
+    await vi.waitFor(() => expect(ran).toContain('dossier-refresh alex'));
+    scheduler.stop();
   });
 });

@@ -108,6 +108,18 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
     body: { viewer: 'alex', base: '1', body: 'Likes films.', note: '' },
     expected: [signIn('/dossier'), '303 dossier#viewer-alex', '403', editor === '303' ? '303 dossier#viewer-alex' : editor],
   },
+  {
+    route: 'POST /dossier/refresh',
+    path: '/dossier/refresh',
+    body: { viewer: 'alex' },
+    // The redirect of the form that was sent: the refresh is off in this configuration, so nothing is asked for
+    expected: [
+      signIn('/dossier/refresh'),
+      '303 ../dossier#viewer-alex',
+      '403',
+      editor === '303' ? '303 ../dossier#viewer-alex' : editor,
+    ],
+  },
   { route: 'GET /dismiss', path: '/dismiss', expected: signedIn('/dismiss', '200') },
   {
     route: 'POST /dismiss',

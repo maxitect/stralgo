@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { addDossierVersion, readDossiers } from '../db/dossiers.js';
-import { curatorRuns, viewers } from '../db/schema/index.js';
+import { curatorRuns, jobRequests, viewers } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
@@ -14,8 +14,8 @@ const alex = { slug: 'alex', name: 'Alex' };
 const sam = { slug: 'sam', name: 'Sam' };
 
 /** Configures the viewers and gives each subject a draft. */
-async function household(configured: (typeof alex)[]) {
-  const config = configSchema.parse({ viewers: configured, region: 'GB' });
+async function household(configured: (typeof alex)[], settings: object = {}) {
+  const config = configSchema.parse({ viewers: configured, region: 'GB', ...settings });
   await ensureViewers(config);
   const ids: (number | null)[] = (await db.select().from(viewers)).map(({ id }) => id);
   for (const viewerId of configured.length > 1 ? [...ids, null] : ids) {
@@ -188,5 +188,57 @@ describe('POST /admin/dossier', () => {
 
     expect(response.status).toBe(400);
     expect(await stored()).toHaveLength(1);
+  });
+});
+
+describe('household notes and the refresh button', () => {
+  it('saves notes alone, and leaves a text the form did not change as it is now', async () => {
+    const page = await household([alex]);
+    const [{ viewerId }] = (await readDossiers()) as [Awaited<ReturnType<typeof readDossiers>>[number]];
+    await addDossierVersion({ viewerId, body: 'Written meanwhile', note: '', source: 'manual' });
+    const response = await page.post({ body: `Draft for ${viewerId}`, notes: ' Only together\r\n' });
+
+    expect(response.status).toBe(303);
+    expect((await readDossiers())[0]).toMatchObject({ version: 3, body: 'Written meanwhile', householdNotes: 'Only together' });
+    expect(await page.get()).toContain('Only together');
+  });
+
+  it('keeps the notes when only the text is edited, also from a page without the field', async () => {
+    const page = await household([alex]);
+    await page.post({ body: 'First', notes: 'Only together' });
+    await page.post({ base: '2', body: 'Second' });
+
+    expect((await readDossiers())[0]).toMatchObject({ version: 3, body: 'Second', householdNotes: 'Only together' });
+  });
+
+  it('refuses notes over the cap and keeps them on the page', async () => {
+    const page = await household([alex]);
+    const response = await page.post({ body: 'Changed', notes: 'x'.repeat(params.dossier_notes_max_chars + 1) });
+
+    expect(response.status).toBe(400);
+    expect(await stored()).toHaveLength(1);
+  });
+
+  const ask = (page: Awaited<ReturnType<typeof household>>) =>
+    page.app.request('/dossier/refresh', { method: 'POST', body: new URLSearchParams({ viewer: 'alex' }) });
+
+  it('says that the refresh is off, and asks for nothing', async () => {
+    const page = await household([alex]);
+    expect(await page.get()).toContain('<button disabled="">Refresh is switched off</button>');
+    expect((await ask(page)).status).toBe(303);
+    expect(await db.select().from(jobRequests)).toEqual([]);
+  });
+
+  it('stores one request for two taps when on, and says that it waits', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'a-key');
+    const page = await household([alex], { dossierRefresh: { enabled: true } });
+    expect(await page.get()).toContain('<button>Ask for a refresh from all the answers</button>');
+
+    expect((await ask(page)).headers.get('location')).toBe('../dossier#viewer-alex');
+    await ask(page);
+
+    expect(await db.select().from(jobRequests)).toMatchObject([{ jobName: 'dossier-refresh', argument: 'alex' }]);
+    expect(await page.get()).toContain('A refresh is asked for');
+    vi.unstubAllEnvs();
   });
 });

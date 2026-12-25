@@ -7,6 +7,8 @@ import { comparisonReport, parseSettings, type Side } from './compare.js';
 import { loadBacktestData } from './load.js';
 import { FOLDS } from './opinion-order.js';
 import { backtest } from './run.js';
+import { verdictReport } from './verdict-order.js';
+import { readStandingVerdicts } from '../db/verdicts.js';
 
 function parseFold(value: string): number {
   const fold = Number(value);
@@ -46,6 +48,8 @@ async function main(): Promise<void> {
     console.log(
       backtest(data, { anonymise: values.anonymise, detailDir: values.detail ? '.private/backtest' : undefined, date }),
     );
+    console.log();
+    console.log(verdictReport(data, await readStandingVerdicts(), { anonymise: values.anonymise, date }));
     console.log();
   }
   console.log(comparisonReport(data, { sides, folds, seal }, { anonymise: values.anonymise, date }));

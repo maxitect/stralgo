@@ -4,6 +4,7 @@ import { type AccessEnv, type Principal, viewersFor } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { dayIn } from '../day.js';
 import { addDossierVersion, dossierSubjects, readDossiers } from '../db/dossiers.js';
+import { requestJob, waitingRequests } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
 import { params } from '../engine/params.js';
 import { refreshStatus, requestRefresh } from '../jobs/dossier-refresh.js';
@@ -38,6 +39,7 @@ export function dossierApi(config: z.infer<typeof configSchema>) {
       const all = await readDossiers();
       const today = dayIn(config.timezone, new Date());
       const subjects = [];
+      const drafting = new Set((await waitingRequests('dossier-draft')).map(({ argument }) => argument));
       for (const { viewerId, slug, name } of await mine(c.var.principal)) {
         const { waiting, last } = await refreshStatus({ viewerId, slug });
         subjects.push({
@@ -54,6 +56,7 @@ export function dossierApi(config: z.infer<typeof configSchema>) {
               body,
             })),
           waiting,
+          draftWaiting: drafting.has(slug || 'us'),
           askedToday: !!last && dayIn(config.timezone, last.startedAt) === today,
           last: last
             ? {
@@ -109,6 +112,14 @@ export function dossierApi(config: z.infer<typeof configSchema>) {
       return c.json({
         missed: version && version > edit.base + 1 ? version - 1 : null,
       } satisfies z.infer<typeof dossierSavedSchema>);
+    })
+    .post('/draft', async (c) => {
+      const parsed = dossierRefreshSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      const { viewer } = parsed.data;
+      if (!(await mine(c.var.principal)).some(({ slug }) => slug === viewer)) return c.body(null, 403);
+      await requestJob('dossier-draft', viewer || 'us');
+      return c.body(null, 204);
     })
     .post('/refresh', async (c) => {
       const parsed = dossierRefreshSchema.safeParse(await c.req.json().catch(() => null));

@@ -108,6 +108,34 @@ function Edit({ subject, limits, sending, saved }: FormProps) {
   );
 }
 
+/** Writes a draft from the answers, without a model: while there is no dossier, or only a draft. */
+function Draft({ subject, reload }: { subject: Subject; reload: () => Promise<unknown> }) {
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const current = subject.versions[0];
+  if (current && current.source !== 'draft') return null;
+  const ask = async () => {
+    setBusy(true);
+    const sent = await postJson('/api/dossier/draft', { viewer: subject.slug });
+    setError(sent.ok ? undefined : sent.error);
+    if (sent.ok) await reload();
+    setBusy(false);
+  };
+  return (
+    <section className="flex flex-col gap-2 rounded-lg border bg-card p-4">
+      <h2>{current ? 'Draft again' : 'First draft'}</h2>
+      <p className="text-sm text-muted-foreground">
+        Written from the answers and the watch history, at no cost. Once you edit it, it is never drafted over.
+      </p>
+      {subject.draftWaiting && <p role="status">A draft is asked for: reload in a minute.</p>}
+      {error && <Notice bad>{error}</Notice>}
+      <Button variant="answer" disabled={busy || subject.draftWaiting} onClick={() => void ask()}>
+        {current ? 'Draft again from the answers' : 'Write a first draft'}
+      </Button>
+    </section>
+  );
+}
+
 function Refresh({ subject, refresh, reload }: { subject: Subject; refresh: Data['refresh']; reload: () => Promise<unknown> }) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -153,9 +181,9 @@ function Dossier({ subject, data, shown, reload }: DossierProps) {
   };
   if (!subject.versions.length) {
     return (
-      <p hidden={!shown}>
-        No draft yet. Run the <code>dossier-draft</code> job.
-      </p>
+      <div hidden={!shown}>
+        <Draft subject={subject} reload={reload} />
+      </div>
     );
   }
   return (
@@ -176,6 +204,7 @@ function Dossier({ subject, data, shown, reload }: DossierProps) {
           saved={saved}
         />
         <div className="flex min-w-0 flex-col gap-5">
+          <Draft subject={subject} reload={reload} />
           <Refresh subject={subject} refresh={data.refresh} reload={reload} />
           <section>
             <h2>History</h2>

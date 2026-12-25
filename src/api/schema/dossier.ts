@@ -49,6 +49,8 @@ export const dossierPageSchema = z.object({
       ),
       /** A refresh is asked for and not yet begun. */
       waiting: z.boolean(),
+      /** A draft is asked for and not yet written. */
+      draftWaiting: z.boolean(),
       /** A dossier is paid for once a day. */
       askedToday: z.boolean(),
       last: z.object({ when: z.string(), outcome: z.string() }).nullable(),

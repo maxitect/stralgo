@@ -37,8 +37,8 @@ export const lockDossier = (tx: Pick<ReturnType<typeof getDb>, 'execute'>, viewe
 
 /**
  * Appends a version and returns its number. Writers to one subject take turns, so two at once get two numbers.
- * A body or household notes left out are the latest version's. Nothing is written or returned for a draft of a subject
- * that has a version, nor for a manual text and notes that are already the latest, such as a second tap on Save, nor
+ * A body or household notes left out are the latest version's. A draft replaces only another draft: nothing is written
+ * or returned for one of a subject whose text a person, the curator or the refresh wrote, or that says the same, nor for a manual text and notes that are already the latest, such as a second tap on Save, nor
  * when `base` is given and is no longer the latest version.
  */
 export async function addDossierVersion(
@@ -63,7 +63,12 @@ export async function addDossierVersion(
   return db.transaction(async (tx) => {
     await lockDossier(tx, viewerId);
     const [latest] = await tx
-      .select({ version: tasteDossiers.version, body: tasteDossiers.body, householdNotes: tasteDossiers.householdNotes })
+      .select({
+        version: tasteDossiers.version,
+        body: tasteDossiers.body,
+        householdNotes: tasteDossiers.householdNotes,
+        source: tasteDossiers.source,
+      })
       .from(tasteDossiers)
       .where(viewerId === null ? isNull(tasteDossiers.viewerId) : eq(tasteDossiers.viewerId, viewerId))
       .orderBy(desc(tasteDossiers.version))
@@ -72,7 +77,8 @@ export async function addDossierVersion(
     const next = { body: body ?? latest?.body, householdNotes: householdNotes ?? latest?.householdNotes ?? '' };
     if (next.body === undefined) throw new Error('The first version of a dossier needs a body');
     const unchanged = latest && next.body === latest.body && next.householdNotes === latest.householdNotes;
-    if (latest && (source === 'draft' || (source === 'manual' && unchanged))) return undefined;
+    const kept = source === 'draft' && latest && (latest.source !== 'draft' || next.body === latest.body);
+    if (kept || (source === 'manual' && unchanged)) return undefined;
     const version = (latest?.version ?? 0) + 1;
     await tx
       .insert(tasteDossiers)

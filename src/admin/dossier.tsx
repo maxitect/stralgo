@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { raw } from 'hono/html';
 import { z } from 'zod';
+import { type AccessEnv, type Principal, viewersFor } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { addDossierVersion, dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { activeViewers } from '../db/labels.js';
@@ -125,25 +126,31 @@ export function dossierRoutes(config: z.infer<typeof configSchema>) {
     timeStyle: 'short',
     timeZone: config.timezone,
   });
-  const page = async () => ({
-    subjects: dossierSubjects(await activeViewers()),
-    versions: await readDossiers(),
-    date,
-  });
+  // The dossiers of the caller's viewers, and for the admin the shared one
+  const page = async (principal: Principal) => {
+    const mine = new Set((await viewersFor(principal)).map(({ id }) => id));
+    const subjects = dossierSubjects(await activeViewers()).filter(({ viewerId }) =>
+      viewerId === null ? principal.isAdmin : mine.has(viewerId),
+    );
+    const versions = (await readDossiers()).filter((version) => subjects.some(({ viewerId }) => viewerId === version.viewerId));
+    return { subjects, versions, date };
+  };
 
-  return new Hono()
-    .get('/admin/dossier', async (c) => {
+  return new Hono<AccessEnv>()
+    .get('/dossier', async (c) => {
       const viewer = c.req.query('viewer');
       const version = Number(c.req.query('missed'));
       const missed = viewer !== undefined && version > 0 ? { viewer, version } : undefined;
-      return c.render(<DossierPage {...await page()} missed={missed} />);
+      return c.render(<DossierPage {...await page(c.var.principal)} missed={missed} />);
     })
-    .post('/admin/dossier', async (c) => {
+    .post('/dossier', async (c) => {
       const parsed = editSchema.safeParse(await c.req.parseBody());
       if (!parsed.success) return c.body(null, 400);
       const edit = parsed.data;
-      const current = await page();
+      const current = await page(c.var.principal);
       const subject = current.subjects.find(({ slug }) => slug === edit.viewer);
+      // A dossier that exists and is not the caller's
+      if (!subject && dossierSubjects(await activeViewers()).some(({ slug }) => slug === edit.viewer)) return c.body(null, 403);
       const base = current.versions.find(
         (version) => version.viewerId === subject?.viewerId && version.version === edit.base,
       );

@@ -25,6 +25,7 @@ const style = `
   button, select { font: inherit; color: inherit; background: none; border: 2px solid #8888; border-radius: 10px; }
   nav { display: flex; gap: 6px; }
   nav button { flex: 1; min-height: 40px; padding: 0 4px; }
+  nav a { align-self: center; font-size: .9rem; color: inherit; }
   nav button[aria-pressed=true] { background: #1a6fd4; border-color: #1a6fd4; color: #fff; }
   main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; text-align: center; }
   #poster { flex: 1; min-height: 0; position: relative; }
@@ -87,8 +88,8 @@ export function DeckPage({ title, heading, initial, lists, script, extraStyle = 
         <head>
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-          {/* A poster host must never see the page's address, which holds the token */}
-          <meta name="referrer" content="no-referrer" />
+          {/* No address leaves for a poster host, and a request of this site still says where it is from */}
+          <meta name="referrer" content="same-origin" />
           <meta name="color-scheme" content="light dark" />
           <title>{title}</title>
           <style>{raw(style + extraStyle)}</style>
@@ -108,6 +109,7 @@ export function DeckPage({ title, heading, initial, lists, script, extraStyle = 
             <button type="button" id="open-history">
               My answers
             </button>
+            <a href="/">Home</a>
           </nav>
           <main>
             <div id="status" role="alert" hidden />

@@ -2,6 +2,8 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { timeout } from 'hono/timeout';
 import type { z } from 'zod';
 import { adminRoutes } from '../admin/routes.js';
+import { access, type AccessEnv, safeNext } from '../auth/access.js';
+import { createAuth } from '../auth/auth.js';
 import type { configSchema } from '../config.js';
 import { errorMessage } from '../error-message.js';
 import { catalogMetas } from './catalog.js';
@@ -55,23 +57,52 @@ function addonRoutes(config: z.infer<typeof configSchema>) {
     });
 }
 
-export function createApp({ token, config }: { token: string; config: z.infer<typeof configSchema> }) {
+/**
+ * An address of the pages from when the token opened them, saved on a phone. It leads to the same page without the
+ * token. Any token's shape will do, so that a link outlives a rotated one.
+ */
+const oldPageAddress = (token: string) => (c: Context) => {
+  const [first = ''] = rawSegments(c.req.url);
+  if (!/^[0-9a-f]{64}$/i.test(first)) return emptyNotFound(c);
+  const { pathname, search } = new URL(c.req.url);
+  const rest = `${pathname.slice(`/${first}/admin`.length) || '/'}${search}`;
+  c.header('Cache-Control', 'no-store');
+  c.header('Referrer-Policy', 'no-referrer');
+  const repeats = [first, token].some((secret) => rest.toLowerCase().includes(secret.toLowerCase()));
+  return c.redirect(repeats ? '/' : safeNext(rest), 303);
+};
+
+type Options = {
+  token: string;
+  config: z.infer<typeof configSchema>;
+  /** Signs the session cookies of the pages. */
+  authSecret: string;
+  /** Makes the first account, while there is none. */
+  setupCode?: string;
+};
+
+export function createApp({ token, config, authSecret, setupCode }: Options) {
+  const authFor = createAuth(authSecret);
   return (
-    new Hono()
+    new Hono<AccessEnv>()
       .use(requestLog(token))
       // A database that accepts connections but never answers would otherwise hold the request open
       .use(timeout(10_000))
+      // Before every route: it says who may call each page (SPEC §8.3)
+      .use(access(authFor))
       .get('/health', async (c) => {
         c.header('Cache-Control', 'no-store');
         return c.json(await health());
       })
+      .route('/', adminRoutes(config, authFor, setupCode))
+      .get('/:old/admin', oldPageAddress(token))
+      .get('/:old/admin/*', oldPageAddress(token))
       // Everything registered from here on needs the token as its first path segment
       .use(async (c, next) => {
         if (!matchesToken(rawSegments(c.req.url)[0] ?? '', token)) return emptyNotFound(c);
         await next();
       })
       .route('/:token', addonRoutes(config))
-      .route('/:token', adminRoutes(config))
       .notFound(emptyNotFound)
       .onError((error, c) => {
         console.error(`Request failed: ${errorMessage(error)}`);

@@ -1,5 +1,6 @@
 import { withJobRun } from '../db/job-run.js';
 import { migrateDb } from '../db/migrate.js';
+import { adminPassword } from './admin-password.js';
 import { backup } from './backup.js';
 import { assertCuratorApi, briefStep, curator, ingestStep } from './curator.js';
 import { curatorBrief, parseBriefArgs } from './curator-brief.js';
@@ -29,6 +30,7 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   // Not recorded: `job_runs` does not exist before the first migration
   migrate: () => migrateDb(),
   // Run by hand, not scheduled
+  'admin-password': () => adminPassword(),
   'labels:export': () => exportLabels(),
   'labels:import': importLabels,
   'opinions:export': () => exportOpinions(),

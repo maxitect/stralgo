@@ -4,6 +4,7 @@ import { configSchema } from '../config.js';
 import { imdbRatings, jobRuns, recommendationItems, recommendationRuns, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { createApp } from './app.js';
+import { authSecret } from '../auth/test-session.js';
 import { metaPreviewSchema } from './schemas.js';
 
 const db = useTestDb();
@@ -12,7 +13,7 @@ const token = 'b'.repeat(64);
 const encodedToken = '%62'.repeat(64);
 const alex = { slug: 'alex', name: 'Alex' };
 const sam = { slug: 'sam', name: 'Sam' };
-const appFor = (viewers: object[]) => createApp({ token, config: configSchema.parse({ viewers, region: 'GB' }) });
+const appFor = (viewers: object[]) => createApp({ token, config: configSchema.parse({ viewers, region: 'GB' }), authSecret });
 const app = appFor([alex, sam]);
 const catalog = `/${token}/catalog/movie/for-us-movie.json`;
 const seriesCatalog = `/${token}/catalog/series/for-us-series.json`;
@@ -49,7 +50,6 @@ async function seedRun(pairId = 'for-us') {
 describe('token guard', () => {
   it.each([
     '/manifest.json',
-    '/',
     `/${'c'.repeat(64)}/manifest.json`,
     `/${token.slice(1)}/manifest.json`,
     `/${token}x/manifest.json`,
@@ -177,7 +177,7 @@ describe('unresponsive database', () => {
     vi.useRealTimers();
   });
 
-  it.each([catalog, '/health', `/${token}/admin/`])('answers %s with an uncached, empty 500', async (path) => {
+  it.each([catalog, '/health', '/'])('answers %s with an uncached, empty 500', async (path) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const query = vi.spyOn(db.$client, 'query').mockImplementation(() => new Promise(() => {}));
     const pending = app.request(path);

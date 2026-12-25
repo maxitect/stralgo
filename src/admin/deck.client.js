@@ -30,6 +30,10 @@ function deck({ storage, subject, field, labels, prepare, draw, unavailable, abo
   let sending = false;
   let failures = 0;
   let lost = false;
+  // 401: the session is over. 403: whoever signed in since is not this page's viewer. The answers wait
+  let shutOut = 0;
+  let unstored = false;
+  let leaving = false;
   const refused = [];
   let retry;
   // Times are the server's, so that a phone's wrong clock cannot put an answer out of order
@@ -67,13 +71,24 @@ function deck({ storage, subject, field, labels, prepare, draw, unavailable, abo
     const answers = count === 1 ? '1 answer' : `${count} answers`;
     const status = $('#status');
     let text = '';
-    if (lost && count) text = `This address no longer works. ${answers} not saved. Open the new address on this phone.`;
+    if (shutOut === 401) text = count ? `Signed out. Sign in to save ${answers}.` : 'Signed out. Sign in to go on.';
+    else if (shutOut === 403) text = count ? `Not signed in as this viewer. ${answers} waiting.` : 'Not signed in as this viewer.';
+    else if (lost && count) text = `This address no longer works. ${answers} not saved. Open the new address on this phone.`;
     else if (failures && count) text = `${answers} not saved yet. Trying again.`;
     else if (count > 5) text = `Saving ${answers}…`;
     if (refused.length) text += ` Could not save ${refused.join(', ')}. Answer again from a fresh page.`;
     status.hidden = !text;
     status.replaceChildren(make('span', text.trim()));
-    if (failures && count) {
+    if (shutOut) {
+      const signIn = make('button', 'Sign in');
+      signIn.type = 'button';
+      signIn.onclick = () => {
+        // The phone keeps the answers, so nothing is lost by leaving
+        leaving = !unstored;
+        location.assign(`/sign-in?${new URLSearchParams({ next: location.pathname })}`);
+      };
+      status.append(signIn);
+    } else if (failures && count) {
       const now = make('button', 'Retry now');
       now.type = 'button';
       now.onclick = () => pump();
@@ -92,6 +107,7 @@ function deck({ storage, subject, field, labels, prepare, draw, unavailable, abo
       localStorage.setItem(entry.key, JSON.stringify(entry));
     } catch {
       // Held in memory
+      unstored = true;
     }
     outbox.push(entry);
     renderCount();
@@ -125,6 +141,7 @@ function deck({ storage, subject, field, labels, prepare, draw, unavailable, abo
         forget();
         failures = 0;
         lost = false;
+        shutOut = 0;
       } catch (error) {
         // The server will never take this one, so it must not hold up the rest
         if (error.status === 400) {
@@ -134,6 +151,7 @@ function deck({ storage, subject, field, labels, prepare, draw, unavailable, abo
           continue;
         }
         lost = error.status === 404;
+        shutOut = error.status === 401 || error.status === 403 ? error.status : 0;
         failures += 1;
         retry = setTimeout(pump, Math.min(1000 * 2 ** (failures - 1), RETRY_LIMIT_MS));
         break;
@@ -166,12 +184,18 @@ function deck({ storage, subject, field, labels, prepare, draw, unavailable, abo
       list.end = !add(name, reply.questions);
       list.failures = 0;
       list.loading = false;
+      shutOut = 0;
       renderCount();
+      renderStatus();
       if (name === current) show();
       else refill(name);
     } catch (error) {
       list.failures = (list.failures ?? 0) + 1;
       lost ||= error.status === 404;
+      if (error.status === 401 || error.status === 403) {
+        shutOut = error.status;
+        renderStatus();
+      }
       setTimeout(() => {
         list.loading = false;
         refill(name);
@@ -331,7 +355,7 @@ function deck({ storage, subject, field, labels, prepare, draw, unavailable, abo
   });
   addEventListener('online', () => pump());
   addEventListener('beforeunload', (event) => {
-    if (outbox.length) event.preventDefault();
+    if (outbox.length && !leaving) event.preventDefault();
   });
 
   add(names[0], initial.questions);

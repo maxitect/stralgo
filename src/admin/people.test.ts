@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../addon/app.js';
+import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { librarySnapshots, people, titlePeople, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
@@ -16,7 +16,7 @@ const second = 'tt9900002';
 const get = async (active: (typeof alex)[], query = '') => {
   const config = configSchema.parse({ viewers: active, region: 'GB' });
   await ensureViewers(config);
-  return createApp({ token, config }).request(`/${token}/admin/people${query}`);
+  return signedInApp({ token, config }).request(`/people${query}`);
 };
 
 beforeEach(async () => {
@@ -57,7 +57,7 @@ describe('the People page', () => {
     const response = await get(active, '?q=robin');
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(response.headers.get('referrer-policy')).toBe('same-origin');
     const html = await response.text();
     expect(html).not.toContain(token);
     expect(html).toContain('2 liked');

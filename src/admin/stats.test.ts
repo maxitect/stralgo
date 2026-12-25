@@ -1,6 +1,6 @@
 import { deflateSync } from 'node:zlib';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../addon/app.js';
+import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { impressions, jobRuns, librarySnapshots, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
@@ -260,10 +260,10 @@ describe('the Stats page', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
   });
 
-  async function page(viewers: (typeof alex)[], path = `/${token}/admin/stats`, curator = {}) {
+  async function page(viewers: (typeof alex)[], path = `/stats`, curator = {}) {
     const config = configSchema.parse({ viewers, region: 'GB', curator });
     await ensureViewers(config);
-    return createApp({ token, config }).request(path);
+    return signedInApp({ token, config }).request(path);
   }
 
   const lines = (html: string) => [...html.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map(([, name]) => name);
@@ -274,7 +274,7 @@ describe('the Stats page', () => {
     await snapshot('tt9900001', new Date().toISOString());
     const response = await page([alex, sam]);
     expect(response.status).toBe(200);
-    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(response.headers.get('referrer-policy')).toBe('same-origin');
     const html = await response.text();
     expect(html).not.toContain(token);
     expect(html).toContain('1 of 1 (100%)');
@@ -307,12 +307,6 @@ describe('the Stats page', () => {
     const html = await (await page([alex, sam], undefined, { enabled: true })).text();
     expect(lines(html).slice(2, 5)).toEqual(['For Us (series)', 'This Week&#39;s Picks', 'For Alex (films)']);
     expect(html.slice(html.indexOf('This Week&#39;s Picks'))).toMatch(/^[^/]*\/th><td>0 of 1 \(0%\)/);
-  });
-
-  it('answers a wrong token with an empty 404', async () => {
-    const response = await page([alex, sam], `/${'c'.repeat(64)}/admin/stats`);
-    expect(response.status).toBe(404);
-    expect(await response.text()).toBe('');
   });
 
   it('writes nothing', async () => {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../addon/app.js';
+import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { addDossierVersion, readDossiers } from '../db/dossiers.js';
 import { curatorRuns, viewers } from '../db/schema/index.js';
@@ -21,14 +21,14 @@ async function household(configured: (typeof alex)[]) {
   for (const viewerId of configured.length > 1 ? [...ids, null] : ids) {
     await addDossierVersion({ viewerId, body: `Draft for ${viewerId ?? 'all'}`, note: 'Drafted', source: 'draft' });
   }
-  const app = createApp({ token, config });
-  const url = `/${token}/admin/dossier`;
+  const app = signedInApp({ token, config });
+  const url = `/dossier`;
   return {
     get: async (query = '') => {
       const response = await app.request(url + query);
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('no-store');
-      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(response.headers.get('referrer-policy')).toBe('same-origin');
       const html = await response.text();
       expect(html).not.toContain(token);
       return html;
@@ -54,7 +54,7 @@ describe('GET /admin/dossier', () => {
     expect(sections(html)).toEqual(['viewer-alex', 'viewer-sam', 'shared']);
     expect(html).toContain('<h2>Alex and Sam</h2>');
     expect(html).toContain('Version 1 · draft');
-    expect(html).toContain('<a href="dossier">Dossier</a>');
+    expect(html).toContain('<a href="/dossier">Dossier</a>');
   });
 
   it('has one section for one viewer', async () => {
@@ -64,16 +64,9 @@ describe('GET /admin/dossier', () => {
   it('says which subject has no draft', async () => {
     const config = configSchema.parse({ viewers: [alex], region: 'GB' });
     await ensureViewers(config);
-    const response = await createApp({ token, config }).request(`/${token}/admin/dossier`);
+    const response = await signedInApp({ token, config }).request(`/dossier`);
 
     expect(await response.text()).toContain('No draft yet');
-  });
-
-  it('is not there for a wrong token', async () => {
-    const { app } = await household([alex]);
-    const response = await app.request(`/${'c'.repeat(64)}/admin/dossier`);
-
-    expect(response.status).toBe(404);
   });
 });
 
@@ -97,7 +90,7 @@ describe('POST /admin/dossier', () => {
   it('takes an edit with no note', async () => {
     const page = await household([alex]);
     const body = new URLSearchParams({ viewer: 'alex', base: '1', body: 'Changed' });
-    const response = await page.app.request(`/${token}/admin/dossier`, { method: 'POST', body });
+    const response = await page.app.request(`/dossier`, { method: 'POST', body });
 
     expect(response.status).toBe(303);
     expect((await readDossiers())[0]).toMatchObject({ version: 2, note: '' });

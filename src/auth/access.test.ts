@@ -1,0 +1,328 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../addon/app.js';
+import { configSchema } from '../config.js';
+import { addDossierVersion } from '../db/dossiers.js';
+import { activeViewers } from '../db/labels.js';
+import { writeOpinion } from '../db/opinions.js';
+import { librarySnapshots, titleOpinions, titles } from '../db/schema/index.js';
+import { useTestDb } from '../db/test-db.js';
+import { ensureViewers } from '../db/viewers.js';
+import { rules, safeNext } from './access.js';
+import { authSecret, createAccount, sessionCookie } from './test-session.js';
+
+const db = useTestDb();
+
+const token = 'a'.repeat(64);
+const alex = { slug: 'alex', name: 'Alex' };
+const sam = { slug: 'sam', name: 'Sam' };
+const title = 'tt9900001';
+
+async function household(configured: (typeof alex)[]) {
+  const config = configSchema.parse({ viewers: configured, region: 'GB' });
+  await ensureViewers(config);
+  const ids = new Map((await activeViewers()).map(({ slug, id }) => [slug, id]));
+  return { app: createApp({ token, config, authSecret }), ids };
+}
+
+beforeEach(async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  await db.insert(titles).values({ imdbId: title, name: 'First Film', type: 'movie' });
+  await db.insert(librarySnapshots).values({
+    titleId: title,
+    name: title,
+    stremioType: 'movie',
+    removed: false,
+    temp: false,
+    mtime: new Date(Date.UTC(2026, 0, 1)),
+    timeWatched: 0,
+    timeOffset: 0,
+    duration: 0,
+    overallTimeWatched: 0,
+    timesWatched: 0,
+    flaggedWatched: 0,
+  });
+});
+
+type Who = 'nobody' | 'alex' | 'sam' | 'admin';
+const people = ['nobody', 'alex', 'sam', 'admin'] as const;
+// Anonymous, the viewer the path names, another viewer, the admin
+type Expected = readonly [string, string, string, string];
+type Case = { route: string; path: string; body?: Record<string, string> | { json: unknown }; expected: Expected };
+
+const signIn = (next: string) => `303 /sign-in?${new URLSearchParams({ next })}`;
+const all = (status: string): Expected => [status, status, status, status];
+const signedIn = (next: string, status: string): Expected => [signIn(next), status, status, status];
+const household_ = (next: string, status: string): Expected => [signIn(next), '403', '403', status];
+/** A viewer's page or data, where the admin may or may not stand in for them. */
+const theirs = (anonymous: string, admin: string): Expected => [anonymous, '200', '403', admin];
+
+const at = Date.now();
+
+/** What alex's pages answer: `admin` is what the admin gets, `200` or `403`. */
+const viewerCases = (admin: string): Case[] => {
+  const page = (route: string, path: string, data = true): Case => ({
+    route,
+    path,
+    expected: theirs(data ? '401' : signIn(path.split('?')[0]!), admin),
+  });
+  return [
+    page('GET /rate/:viewer', '/rate/alex', false),
+    page('GET /rate/:viewer/questions', '/rate/alex/questions?list=discover'),
+    page('GET /rate/:viewer/answers', '/rate/alex/answers'),
+    { route: 'POST /rate/:viewer', path: '/rate/alex', body: { json: { title, opinion: 'liked', at } }, expected: theirs('401', admin) },
+    page('GET /tastes/:viewer', '/tastes/alex', false),
+    page('GET /tastes/:viewer/questions', '/tastes/alex/questions?list=concepts'),
+    page('GET /tastes/:viewer/answers', '/tastes/alex/answers'),
+    page('GET /tastes/:viewer/search', '/tastes/alex/search?q=a'),
+    {
+      route: 'POST /tastes/:viewer',
+      path: '/tastes/alex',
+      body: { json: { subject: 'c:drama', answer: 'love', at } },
+      expected: theirs('401', admin),
+    },
+  ];
+};
+
+/** `editor`: what saving alex's dossier and "Not for Alex" answer the admin. */
+const cases = (editor: string, adminOwnPages = '200'): Case[] => [
+  ...['rate', 'tastes'].map((base): Case => ({
+    route: `GET /${base}`,
+    path: `/${base}`,
+    // Each viewer is sent to their own page; the admin picks, unless they are a viewer too
+    expected: [signIn(`/${base}`), `303 /${base}/alex`, `303 /${base}/sam`, adminOwnPages === '200' ? '200' : `303 /${base}/${adminOwnPages}`],
+  })),
+  { route: 'GET /setup', path: '/setup', expected: all('404') },
+  { route: 'POST /setup', path: '/setup', body: { code: 'x' }, expected: all('404') },
+  { route: 'GET /sign-in', path: '/sign-in', expected: all('200') },
+  { route: 'POST /sign-in', path: '/sign-in', body: { username: 'alex', password: 'wrong password' }, expected: all('401') },
+  { route: 'GET /invite', path: '/invite', expected: all('200') },
+  { route: 'POST /invite', path: '/invite', body: { code: 'x' }, expected: all('400') },
+  { route: 'POST /sign-out', path: '/sign-out', body: {}, expected: signedIn('/', '303 /sign-in') },
+  { route: 'POST /sign-out-everywhere', path: '/sign-out-everywhere', body: {}, expected: signedIn('/', '303 /sign-in') },
+  { route: 'GET /', path: '/', expected: signedIn('/', '200') },
+  { route: 'GET /dossier', path: '/dossier', expected: signedIn('/dossier', '200') },
+  {
+    route: 'POST /dossier',
+    path: '/dossier',
+    body: { viewer: 'alex', base: '1', body: 'Likes films.', note: '' },
+    expected: [signIn('/dossier'), '303 dossier#viewer-alex', '403', editor === '303' ? '303 dossier#viewer-alex' : editor],
+  },
+  { route: 'GET /dismiss', path: '/dismiss', expected: signedIn('/dismiss', '200') },
+  {
+    route: 'POST /dismiss',
+    path: '/dismiss',
+    body: { title, not: 'alex' },
+    expected: [signIn('/dismiss'), `303 dismiss#t-${title}`, '403', editor === '303' ? `303 dismiss#t-${title}` : editor],
+  },
+  { route: 'GET /rows', path: '/rows', expected: household_('/rows', '200') },
+  { route: 'GET /stats', path: '/stats', expected: household_('/stats', '200') },
+  { route: 'GET /people', path: '/people', expected: household_('/people', '200') },
+  { route: 'GET /label', path: '/label', expected: household_('/label', '200') },
+  { route: 'POST /label', path: '/label', body: { title, everyone: 'yes' }, expected: household_('/label', '303 label') },
+  { route: 'GET /accounts', path: '/accounts', expected: household_('/accounts', '200') },
+  // Empty forms: a 400 is the form's own answer, so the caller got that far
+  { route: 'POST /accounts', path: '/accounts', body: {}, expected: household_('/accounts', '400') },
+  { route: 'POST /accounts/invite', path: '/accounts/invite', body: {}, expected: household_('/accounts', '400') },
+  { route: 'POST /accounts/password', path: '/accounts/password', body: {}, expected: household_('/accounts', '400') },
+  { route: 'POST /accounts/remove', path: '/accounts/remove', body: {}, expected: household_('/accounts', '400') },
+  { route: 'POST /accounts/viewer', path: '/accounts/viewer', body: { viewer: '' }, expected: household_('/accounts', '303 /accounts') },
+];
+
+let attempts = 0;
+
+async function answer(app: ReturnType<typeof createApp>, who: Who, { route, path, body }: Case, headers: Record<string, string> = {}) {
+  const username = who === 'admin' ? 'boss' : who;
+  const json = body && 'json' in body;
+  const response = await app.request(path, {
+    method: route.split(' ')[0]!,
+    headers: {
+      'sec-fetch-site': 'same-origin',
+      // Each attempt from its own address, so that the sign-in limit plays no part
+      ...(route === 'POST /sign-in' && { 'x-forwarded-for': `10.0.0.${++attempts}` }),
+      ...(who !== 'nobody' && { cookie: await sessionCookie(username) }),
+      ...(json && { 'content-type': 'application/json' }),
+      ...headers,
+    },
+    body: body && (json ? JSON.stringify(body.json) : new URLSearchParams(body as Record<string, string>)),
+  });
+  const location = response.headers.get('location');
+  return location ? `${response.status} ${location}` : String(response.status);
+}
+
+async function check(app: ReturnType<typeof createApp>, table: Case[], columns: readonly Who[] = people) {
+  const actual: string[] = [];
+  const expected: string[] = [];
+  for (const one of table) {
+    for (const who of columns) {
+      actual.push(`${one.route} [${who}] ${await answer(app, who, one)}`);
+      expected.push(`${one.route} [${who}] ${one.expected[people.indexOf(who)]}`);
+    }
+  }
+  expect(actual).toEqual(expected);
+}
+
+const seedDossiers = async (ids: Map<string, number>) => {
+  for (const viewerId of ids.values()) await addDossierVersion({ viewerId, body: 'Likes films.', note: '', source: 'manual' });
+};
+
+describe('every route', { timeout: 60_000 }, () => {
+  it('is in the table: a route with no rule, or no expectation, fails here', async () => {
+    const { app } = await household([alex, sam]);
+    const registered = new Set(app.routes.filter(({ method }) => method !== 'ALL').map(({ method, path }) => `${method} ${path}`));
+    const elsewhere = [
+      'GET /health',
+      'GET /:old/admin',
+      'GET /:old/admin/*',
+      'GET /:token/manifest.json',
+      'GET /:token/catalog/:type/:file{[^/]+\\.json}',
+      'GET /:token/catalog/:type/:id/:extra{skip=\\d+\\.json}',
+    ];
+    const expected = [...viewerCases('200'), ...cases('303')].map(({ route }) => route);
+
+    expect([...registered].sort()).toEqual([...new Set(expected), ...elsewhere].sort());
+    expect(expected).toHaveLength(new Set(expected).size);
+    expect(Object.keys(rules).sort()).toEqual(expected.sort());
+  });
+
+  it('answers each caller, with two viewers who both have accounts', async () => {
+    const { app, ids } = await household([alex, sam]);
+    await seedDossiers(ids);
+    await createAccount('boss', 'admin');
+    await createAccount('alex', 'user', ids.get('alex'));
+    await createAccount('sam', 'user', ids.get('sam'));
+
+    await check(app, [...viewerCases('403'), ...cases('403')]);
+  });
+
+  it('lets the admin stand in for a viewer who has no account', async () => {
+    const { app, ids } = await household([alex, sam]);
+    await seedDossiers(ids);
+    await createAccount('boss', 'admin');
+
+    await check(app, [...viewerCases('200'), ...cases('303')], ['nobody', 'admin']);
+  });
+
+  it('answers each caller with one viewer, where the label page does not exist', async () => {
+    const { app, ids } = await household([alex]);
+    await seedDossiers(ids);
+    await createAccount('boss', 'admin');
+    await createAccount('alex', 'user', ids.get('alex'));
+    const labelling = (route: string) => route.endsWith(' /label');
+
+    await check(app, [...viewerCases('403'), ...cases('403')].filter(({ route }) => !labelling(route)), ['nobody', 'alex', 'admin']);
+    for (const path of ['/label']) expect(await answer(app, 'admin', { route: `GET ${path}`, path, expected: all('404') })).toBe('404');
+  });
+
+  it('opens the admin’s own viewer to them', async () => {
+    const { app, ids } = await household([alex, sam]);
+    await seedDossiers(ids);
+    await createAccount('boss', 'admin', ids.get('alex'));
+    await createAccount('sam', 'user', ids.get('sam'));
+
+    await check(app, [...viewerCases('200'), ...cases('303', 'alex')], ['admin']);
+  });
+
+  it('refuses the addon token on every page and write', async () => {
+    const { app, ids } = await household([alex, sam]);
+    await seedDossiers(ids);
+    await createAccount('boss', 'admin');
+    for (const one of [...viewerCases('200'), ...cases('303')]) {
+      const withToken = { ...one, path: `/${token}${one.path}` };
+      expect(await answer(app, 'nobody', withToken), one.route).toBe('404');
+      expect(await answer(app, 'nobody', { ...one, path: `/${token}/admin${one.path}` }), one.route).toMatch(
+        one.route.startsWith('GET') ? /^303 \// : /^404$/,
+      );
+      // Nor as a header or a cookie
+      const [status, location = ''] = (await answer(app, 'nobody', one, { authorization: `Bearer ${token}`, cookie: `stralgo.session_token=${token}` })).split(' ');
+      expect(`${status} ${location}`.trim(), one.route).toBe(one.expected[0]);
+    }
+  });
+});
+
+describe('what a page shows', () => {
+  async function two() {
+    const { app, ids } = await household([alex, sam]);
+    await seedDossiers(ids);
+    await addDossierVersion({ viewerId: null, body: 'Together: films.', note: '', source: 'manual' });
+    await createAccount('boss', 'admin');
+    await createAccount('alex', 'user', ids.get('alex'));
+    await writeOpinion({ titleId: title, viewerId: ids.get('sam')!, opinion: 'favourite', updatedAt: new Date() });
+    const page = async (username: string, path: string) =>
+      (await app.request(path, { headers: { cookie: await sessionCookie(username) } })).text();
+    return { app, ids, page };
+  }
+
+  it('is a viewer’s own alone', async () => {
+    const { page } = await two();
+    const home = await page('alex', '/');
+    expect(home).toContain('rate/alex');
+    expect(home).not.toContain('Sam');
+    expect(home).not.toContain('Library titles');
+    expect(home).not.toContain('/accounts');
+
+    const dossier = await page('alex', '/dossier');
+    expect(dossier).toContain('Dossier of Alex');
+    expect(dossier).not.toContain('Sam');
+    expect(dossier).not.toContain('Together');
+
+    const dismiss = await page('alex', '/dismiss?q=First');
+    expect(dismiss).toContain('Not for Alex');
+    expect(dismiss).not.toContain('Sam');
+    expect(dismiss).not.toContain('Not for us');
+    expect(dismiss).not.toContain('Seen elsewhere');
+  });
+
+  it('keeps from the admin what a viewer with an account has said', async () => {
+    const { page } = await two();
+    const dismiss = await page('boss', '/dismiss?q=First');
+    // Sam has no account, so the admin answers for them
+    expect(dismiss).toContain('Sam: all-time favourite');
+    expect(dismiss).not.toContain('Not for Alex');
+    expect(dismiss).toContain('Not for us');
+    const dossier = await page('boss', '/dossier');
+    expect(dossier).toContain('Dossier of Sam');
+    expect(dossier).toContain('Together');
+    expect(dossier).not.toContain('Dossier of Alex<');
+  });
+
+  it('writes nothing of another viewer’s on a refused request', async () => {
+    const { app } = await two();
+    const cookie = await sessionCookie('alex');
+    const before = await db.select().from(titleOpinions);
+    for (const [path, body] of [
+      ['/dismiss', { title, not: 'sam' }],
+      ['/dismiss', { title, everyone: 'yes' }],
+      ['/dismiss', { title, us: 'yes' }],
+    ] as const) {
+      const response = await app.request(path, {
+        method: 'POST',
+        headers: { cookie, 'sec-fetch-site': 'same-origin' },
+        body: new URLSearchParams(body),
+      });
+      expect(response.status).toBe(403);
+    }
+    expect(await db.select().from(titleOpinions)).toEqual(before);
+  });
+});
+
+describe('where to go after signing in', () => {
+  it.each(['/', '/rate/alex', '/dismiss?q=first+film', '/dossier?viewer=alex&missed=2', '/tastes/sam-2'])('keeps %s', (path) => {
+    expect(safeNext(path)).toBe(path);
+  });
+
+  it.each([
+    '//evil.example',
+    '/\\evil.example',
+    '/\t/evil.example',
+    '/\n/evil.example',
+    'https://evil.example',
+    'javascript:alert(1)',
+    'evil.example',
+    '',
+    undefined,
+    ['/rows'],
+  ])('refuses %j', (value) => {
+    expect(safeNext(value)).toBe('/');
+  });
+});

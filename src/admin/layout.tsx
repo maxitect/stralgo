@@ -11,35 +11,41 @@ export const Footer = () => (
   </footer>
 );
 
-/** Links are relative, so that no page holds the token (SPEC §10.5). */
-export const Layout = ({ title, labelled, children }: PropsWithChildren<{ title: string; labelled: boolean }>) => (
+/** The pages with a session (SPEC §8.3). The household ones are linked for the admin alone. */
+export const Layout = ({ title, labelled, admin, children }: PropsWithChildren<{ title: string; labelled: boolean; admin: boolean }>) => (
   <html lang="en">
     <head>
       <meta charset="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
-      {/* A poster host must never see the page's address, which holds the token */}
-      <meta name="referrer" content="no-referrer" />
+      {/* No address leaves for a poster host, and a form of this site still says where it is from */}
+      <meta name="referrer" content="same-origin" />
       <title>{title}</title>
     </head>
     <body>
       <nav>
-        <a href="./">{title}</a>
+        <a href="/">{title}</a>
         {' · '}
-        <a href="rows">Rows</a>
-        {' · '}
-        <a href="people">People</a>
-        {' · '}
-        <a href="stats">Stats</a>
-        {labelled && (
+        {admin && (
           <>
+            <a href="/rows">Rows</a>
             {' · '}
-            <a href="label">Label</a>
+            <a href="/people">People</a>
+            {' · '}
+            <a href="/stats">Stats</a>
+            {' · '}
+            {labelled && (
+              <>
+                <a href="/label">Label</a>
+                {' · '}
+              </>
+            )}
+            <a href="/accounts">Accounts</a>
+            {' · '}
           </>
         )}
+        <a href="/dossier">Dossier</a>
         {' · '}
-        <a href="dossier">Dossier</a>
-        {' · '}
-        <a href="dismiss">Dismiss</a>
+        <a href="/dismiss">Dismiss</a>
       </nav>
       <main>{children}</main>
       <Footer />

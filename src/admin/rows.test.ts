@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../addon/app.js';
+import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { recommendationItems, recommendationOffTastePicks, recommendationRuns, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
@@ -9,12 +9,12 @@ const db = useTestDb();
 
 const token = 'b'.repeat(64);
 const config = configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }], region: 'GB' });
-const app = createApp({ token, config });
+const app = signedInApp({ token, config });
 const page = async () => {
-  const response = await app.request(`/${token}/admin/rows`);
+  const response = await app.request(`/rows`);
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('no-store');
-  expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+  expect(response.headers.get('referrer-policy')).toBe('same-origin');
   const html = await response.text();
   expect(html).not.toContain(token);
   return html;
@@ -87,8 +87,8 @@ describe('admin rows page', () => {
       { runId: old!.id, titleId: 'tt9900003' },
       { runId: run!.id, titleId: 'tt9900002' },
     ]);
-    const withPicks = createApp({ token, config: { ...config, curator: { ...config.curator, enabled: true } } });
-    const html = await (await withPicks.request(`/${token}/admin/rows`)).text();
+    const withPicks = signedInApp({ token, config: { ...config, curator: { ...config.curator, enabled: true } } });
+    const html = await (await withPicks.request(`/rows`)).text();
     expect(html).toContain('<h2>This Week&#39;s Picks</h2>');
     expect(html).toContain('<dd>0.050</dd>');
     const leftOut = html.slice(html.indexOf('left out as off taste'));
@@ -103,9 +103,5 @@ describe('admin rows page', () => {
     for (const bad of [left, { ...left, runId: run!.id + 1 }, { ...left, titleId: 'tt9900009' }]) {
       await expect(db.insert(recommendationOffTastePicks).values(bad)).rejects.toThrow();
     }
-  });
-
-  it('answers 404 with a wrong token', async () => {
-    expect((await app.request(`/${'c'.repeat(64)}/admin/rows`)).status).toBe(404);
   });
 });

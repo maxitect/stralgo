@@ -8,6 +8,7 @@ import {
   readEntityNames,
   readSubjectTitles,
   readTitleSizes,
+  readTypical,
   readViewerConceptTastes,
   readViewerPersonTastes,
 } from '../db/tastes.js';
@@ -22,6 +23,10 @@ import type { tasteLists } from './schema/tastes.js';
 const batch = 24;
 const POSTERS = 3;
 const RESULTS = 20;
+
+const KINDS = { studio: 'Studio', channel: 'Channel' } as const;
+/** What a set of titles is, where it is no concept. */
+type Kind = (typeof KINDS)[keyof typeof KINDS] | 'Universe' | undefined;
 
 const counted = (count: number, noun: string, plural = `${noun}s`) => `${count} ${count === 1 ? noun : plural}`;
 
@@ -44,11 +49,32 @@ async function personCards(personIds: number[]) {
 const ratedBy = async (viewerId: number) =>
   new Set((await readViewerOpinions(viewerId)).flatMap(({ titleId, opinion }) => (opinion === 'skip' ? [] : [titleId])));
 
-/** The card of a set of titles: how many of each type are known, and the posters of the most voted. */
-function setCard(
+/**
+ * The posters of a card (SPEC §8.3). A concept shows the most typical of its best known titles. A universe, studio or
+ * channel shows its best known, a studio's shared among the companies that made each, so that a co-production does not
+ * speak for it. Two titles of one name, a film and its remake, are not both shown.
+ */
+async function examples(titleIds: string[], sizes: Awaited<ReturnType<typeof readTitleSizes>>, kind: Kind) {
+  const known = (titleId: string) => {
+    const { votes, companies } = sizes.get(titleId)!;
+    return kind === 'Studio' ? votes / Math.max(companies, 1) : votes;
+  };
+  const best = [...titleIds].sort((a, b) => known(b) - known(a) || a.localeCompare(b));
+  const typical = kind ? [] : await readTypical(titleIds, best.slice(0, params.taste_example_pool), params.taste_example_pool);
+  const byName = new Map<string, string>();
+  for (const titleId of [...typical, ...best]) {
+    const name = sizes.get(titleId)!.name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    if (!byName.has(name)) byName.set(name, titleId);
+    if (byName.size === POSTERS) break;
+  }
+  return [...byName.values()].map(posterUrl);
+}
+
+/** The card of a set of titles: how many of each type are known, and examples of them. */
+async function setCard(
   key: string,
   name: string,
-  kind: string | undefined,
+  kind: Kind,
   titleIds: ReadonlySet<string>,
   sizes: Awaited<ReturnType<typeof readTitleSizes>>,
   rated: ReadonlySet<string>,
@@ -70,14 +96,10 @@ function setCard(
       .filter(Boolean)
       .join(' · '),
     titles: [],
-    posters: titles
-      .sort((a, b) => sizes.get(b)!.votes - sizes.get(a)!.votes || a.localeCompare(b))
-      .slice(0, POSTERS)
-      .map(posterUrl),
+    posters: await examples(titles, sizes, kind),
   };
 }
 
-const KINDS = { studio: 'Studio', channel: 'Channel' } as const;
 const universeSlugs = new Set(universes.map(({ slug }) => slug));
 
 /** The cards of the keys, in their order, of those with a name. */
@@ -91,13 +113,15 @@ async function setCards(viewerId: number, keys: string[]) {
     const ids = entities.flatMap((one) => (one.kind === kind ? [one.id] : []));
     for (const [id, name] of await readEntityNames(kind, ids)) names.set(entityKey(kind, id), name);
   }
-  return keys.flatMap((key) => {
-    const name = names.get(key);
-    if (!name) return [];
-    const entity = parseEntityKey(key);
-    const kind = entity ? KINDS[entity.kind] : universeSlugs.has(key) ? 'Universe' : undefined;
-    return [setCard(key, name, kind, byKey.get(key) ?? new Set(), sizes, rated)];
-  });
+  return Promise.all(
+    keys.flatMap((key) => {
+      const name = names.get(key);
+      if (!name) return [];
+      const entity = parseEntityKey(key);
+      const kind = entity ? KINDS[entity.kind] : universeSlugs.has(key) ? 'Universe' : undefined;
+      return [setCard(key, name, kind, byKey.get(key) ?? new Set(), sizes, rated)];
+    }),
+  );
 }
 
 /** The concepts of the catalogue not yet taken, those the viewer rated most of first. */

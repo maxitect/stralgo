@@ -317,11 +317,17 @@ export async function readTypical(members: string[], candidates: string[], limit
   return found.map((one) => one.titleId);
 }
 
-/** Each title's type and IMDb votes. */
+/** Each title's name, type, IMDb votes and how many companies made it. */
 export async function readTitleSizes() {
   const found = await getDb()
-    .select({ titleId: titles.imdbId, type: titles.type, votes: imdbRatings.voteCount })
+    .select({
+      titleId: titles.imdbId,
+      name: titles.name,
+      type: titles.type,
+      votes: imdbRatings.voteCount,
+      companies: sql<number>`(select count(*) from ${titleCompanies} where ${titleCompanies.titleId} = ${titles.imdbId})`.mapWith(Number),
+    })
     .from(titles)
     .leftJoin(imdbRatings, eq(imdbRatings.imdbId, titles.imdbId));
-  return new Map(found.map(({ titleId, type, votes }) => [titleId, { type, votes: votes ?? 0 }]));
+  return new Map(found.map(({ titleId, votes, ...one }) => [titleId, { ...one, votes: votes ?? 0 }]));
 }

@@ -8,19 +8,22 @@ import { loadProfileInputs } from './profile-inputs.js';
 import { readConceptTags, readStatedTastes } from './tastes.js';
 import { currentModel, imdbRatings, impressions, titleEmbeddings, titlePeople, titles } from './schema/index.js';
 
-/** The `never` answers, with what `neverTitles` finds their titles by. */
-async function loadNever() {
+/** The answers that act on the rows, with what their titles are found by. A loved person is read as a favourite. */
+async function loadTastes() {
   const stated = await readStatedTastes();
+  const named = new Set(stated.concepts.map((taste) => taste.concept));
   const refused = stated.people.filter((taste) => taste.answer === 'never');
-  const refusedConcepts = stated.concepts.filter((taste) => taste.answer === 'never');
-  const named = new Set(refusedConcepts.map((taste) => taste.concept));
   return {
-    people: refused,
-    concepts: refusedConcepts,
-    credits: await getDb()
-      .select()
-      .from(titlePeople)
-      .where(inArray(titlePeople.personId, refused.map((taste) => taste.personId))),
+    never: {
+      people: refused,
+      concepts: stated.concepts.filter((taste) => taste.answer === 'never'),
+      credits: await getDb()
+        .select()
+        .from(titlePeople)
+        .where(inArray(titlePeople.personId, refused.map((taste) => taste.personId))),
+    },
+    less: stated.people.filter((taste) => taste.answer === 'less'),
+    concepts: stated.concepts,
     byConcept: conceptTitles(concepts, await readConceptTags(concepts.filter((concept) => named.has(concept.slug)))),
   };
 }
@@ -44,9 +47,9 @@ export async function loadRowsInputs() {
   return {
     inputs: await loadProfileInputs(),
     favourites: await readFavourites(),
-    never: await loadNever(),
+    tastes: await loadTastes(),
     impressions: await getDb()
-      .select({ titleId: impressions.titleId, shownOn: impressions.shownOn })
+      .select({ titleId: impressions.titleId, rowId: impressions.rowId, shownOn: impressions.shownOn })
       .from(impressions),
     poolMeans: await poolMeans(),
     catalogue: catalogue.map(({ averageRating, voteCount, ...title }) => ({

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { params } from './params.js';
+import { peopleAffinity, viewerPeople } from './people.js';
 import { buildProfile, type ProfileInputs } from './profile.js';
 import {
   dislikeThreshold,
@@ -14,6 +15,7 @@ import {
   watchableDate,
   weightedRating,
 } from './score.js';
+import { viewerConcepts } from './tastes.js';
 
 const types = ['movie', 'series'] as const;
 
@@ -497,5 +499,70 @@ describe('scoreUs', () => {
   it('ranks a title both like above one that one of them dislikes', () => {
     expect(scoreUs([0.9, 0.1])).toBeLessThan(scoreUs([0.5, 0.5]));
     expect(scoreUs([0.9, 0.9, 0.1])).toBeLessThan(scoreUs([0.5, 0.5, 0.5]));
+  });
+});
+
+describe('what a viewer says of people and concepts', () => {
+  const [titleId, personId] = ['tt0000001', 1];
+  const candidate = { imdbId: titleId, type: 'movie' as const, releaseDate: '2015-01-01', homeReleaseDate: null };
+  const context = { library: new Map(), poolMeans: { movie: 6.3 } };
+  const today = new Date('2026-06-15T00:00:00Z');
+  const credits = [{ titleId, personId, role: 'director' as const, billingOrder: null }];
+  const byConcept = new Map([['heist', new Set([titleId])]]);
+  const profile = { exemplars: [], antiExemplars: [] };
+  const taste = new Map([[titleId, { taste: 0.5, exemplars: [] }]]);
+  const said = (kind: 'person' | 'concept', answer?: 'love' | 'less') => ({
+    taste,
+    people: viewerPeople(
+      peopleAffinity(
+        profile,
+        credits,
+        kind === 'person' && answer === 'love' ? [{ personId }] : [],
+        kind === 'person' && answer === 'less' ? [{ personId }] : [],
+      ),
+      credits,
+    ),
+    concepts: viewerConcepts(kind === 'concept' && answer ? [{ concept: 'heist', answer }] : [], byConcept),
+  });
+  const total = (viewer: ReturnType<typeof said>) => score(viewer, candidate, context, today).total;
+
+  it.each(['person', 'concept'] as const)('orders otherwise equal titles as love, no answer, less, for a %s', (kind) => {
+    const [love, none, less] = [said(kind, 'love'), said(kind), said(kind, 'less')].map(total);
+
+    expect(love).toBeGreaterThan(none!);
+    expect(none).toBeGreaterThan(less!);
+  });
+
+  it('keeps each component in its range for any answers', () => {
+    const numbers = random(7);
+    const next = () => numbers.next().value;
+    const slugs = ['heist', 'horror', 'western', 'comedy'];
+    for (let round = 0; round < 500; round++) {
+      const answers = slugs.flatMap((concept) =>
+        next() < 0.5 ? [{ concept, answer: next() < 0.5 ? ('love' as const) : ('less' as const) }] : [],
+      );
+      const cast = Array.from({ length: 1 + Math.floor(next() * 8) }, (_, place) => ({
+        titleId,
+        personId: place,
+        role: 'cast' as const,
+        billingOrder: place,
+      }));
+      const loved = cast.filter(() => next() < 0.4);
+      const less = cast.filter((one) => !loved.includes(one) && next() < 0.6);
+      const viewer = {
+        taste,
+        people: viewerPeople(peopleAffinity(profile, cast, loved, less), cast),
+        concepts: viewerConcepts(answers, new Map(slugs.map((slug) => [slug, new Set([titleId])]))),
+      };
+      const { breakdown } = score(viewer, candidate, context, today);
+
+      for (const [part, weight] of [['people', params.w_people], ['concept', params.w_concept]] as const) {
+        expect(Math.abs(breakdown[part])).toBeLessThanOrEqual(weight);
+      }
+    }
+  });
+
+  it('changes nothing for a viewer who has said nothing', () => {
+    expect(total({ taste, people: new Map(), concepts: new Map() })).toBe(total(said('concept')));
   });
 });

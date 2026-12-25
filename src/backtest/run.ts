@@ -7,6 +7,7 @@ import { params } from '../engine/params.js';
 import { peopleAffinity, viewerPeople } from '../engine/people.js';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
 import { score, viewerTaste } from '../engine/score.js';
+import { viewerConcepts } from '../engine/tastes.js';
 import {
   imdbVotes,
   imdbWeightedRating,
@@ -23,10 +24,15 @@ export const RECALL_K = 100;
 // SPEC §6.4, with no curator pick and no decay, the head of the ranking re-ranked as a row is (SPEC §6.7)
 export const byScore =
   (likeNeighbours?: number, rerank = true) =>
-  ({ profile, vectors, pool, ratings, means, titles, credits, library, today }: RankerInput) => {
-    // People are learned from the history before the cutoff alone, and no favourite is read
-    const people = viewerPeople(peopleAffinity(profile, credits, []), credits);
-    const viewer = { taste: viewerTaste(profile, vectors, pool, likeNeighbours), people };
+  ({ profile, vectors, pool, ratings, means, titles, credits, library, tastes, today }: RankerInput) => {
+    // People are learned from the history before the cutoff alone. What the viewer said of people and concepts is
+    // a stated wish, so it holds whenever it was said
+    const { loved = [], less = [], concepts = [], byConcept = new Map() } = tastes ?? {};
+    const viewer = {
+      taste: viewerTaste(profile, vectors, pool, likeNeighbours),
+      people: viewerPeople(peopleAffinity(profile, credits, loved, less), credits),
+      concepts: viewerConcepts(concepts, byConcept),
+    };
     const known = new Map(titles.map((title) => [title.imdbId, title]));
     const totals = new Map(
       [...pool].map((titleId) => {
@@ -62,6 +68,8 @@ export const rankers: Ranker[] = [
 
 export type Data = Pick<RankerInput, 'vectors' | 'ratings' | 'means' | 'links' | 'titles' | 'credits'> & {
   inputs: ProfileInputs;
+  /** What each viewer said of people and concepts, by viewer id. */
+  tastes?: ReadonlyMap<number, NonNullable<RankerInput['tastes']>>;
 };
 
 /** What the viewer's row knows on the cutoff date (SPEC §6.1). "Not for us" never holds for one viewer's row; curator picks are not read. */
@@ -111,6 +119,7 @@ export function rankerInput(data: Data, viewer: Viewer, visible: ProfileInputs, 
     links: data.links.filter((link) => inLibrary.has(link.seedTitleId)),
     titles: data.titles,
     credits: data.credits,
+    tastes: data.tastes?.get(viewer.id),
     today,
   };
 }

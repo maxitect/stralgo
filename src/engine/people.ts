@@ -4,7 +4,7 @@ import type { buildProfile } from './profile.js';
 
 type Credit = Pick<typeof titlePeople.$inferSelect, 'titleId' | 'personId' | 'role' | 'billingOrder'>;
 type Profile = Pick<ReturnType<typeof buildProfile>, 'exemplars' | 'antiExemplars'>;
-type Favourite = Pick<typeof personTastes.$inferSelect, 'personId'>;
+type Named = Pick<typeof personTastes.$inferSelect, 'personId'>;
 type Part = Pick<Credit, 'personId' | 'role'> & { weight: number };
 
 export const isGuest = ({ role, billingOrder }: Pick<Credit, 'role' | 'billingOrder'>) =>
@@ -80,8 +80,16 @@ export function learnedPeople(profile: Profile, credits: readonly Credit[]) {
     .sort((a, b) => b.affinity - a.affinity || a.personId - b.personId);
 }
 
-/** One viewer's affinity for each person they have one for, from 0 to 1. `favourites` are that viewer's own. */
-export function peopleAffinity(profile: Profile, credits: readonly Credit[], favourites: readonly Favourite[]) {
+/**
+ * One viewer's affinity for each person they have one for, from -1 to 1. `favourites` and `less` are the people that
+ * viewer answered `love` and `less` for.
+ */
+export function peopleAffinity(
+  profile: Profile,
+  credits: readonly Credit[],
+  favourites: readonly Named[],
+  less: readonly Named[] = [],
+) {
   const affinity = new Map<number, number>(
     learnedPeople(profile, credits).map((person) => [
       person.personId,
@@ -91,23 +99,36 @@ export function peopleAffinity(profile: Profile, credits: readonly Credit[], fav
   for (const { personId } of favourites) {
     affinity.set(personId, Math.max(params.named_person_affinity, affinity.get(personId) ?? 0));
   }
+  for (const { personId } of less) affinity.set(personId, params.less_person_affinity);
   return affinity;
 }
 
+type Valued = Pick<Part, 'personId' | 'role'> & { value: number };
+
+// The strongest first, plus a share of each further one, up to 1
+function side(people: readonly Valued[]) {
+  const [strongest, ...others] = people;
+  if (!strongest) return 0;
+  const further = others.reduce((total, other) => total + Math.abs(other.value), 0);
+  return Math.min(1, Math.abs(strongest.value) + params.people_further_share * further);
+}
+
 /**
- * The `people` component of one candidate, from 0 to 1 (SPEC §6.4): its strongest person, plus a share of each
- * further one. `person` is the strongest, with the role they have in the candidate.
+ * The `people` component of one candidate, from -1 to 1 (SPEC §6.4): what the liked people in it add, less what the
+ * `less` ones take. `person` is the strongest liked one, with the role they have in the candidate. `less` lists the
+ * people who count against it.
  */
 export function peopleComponent(credits: readonly Credit[], affinity: ReadonlyMap<number, number>) {
-  const [person, ...others] = partsOf(credits)
+  const valued = partsOf(credits)
     .map(({ personId, role, weight }) => ({ personId, role, value: (affinity.get(personId) ?? 0) * weight }))
-    .filter(({ value }) => value > 0)
-    .sort((a, b) => b.value - a.value || a.personId - b.personId);
-  if (!person) return { value: 0, person: undefined };
-  const further = others.reduce((total, other) => total + other.value, 0);
+    .sort((a, b) => Math.abs(b.value) - Math.abs(a.value) || a.personId - b.personId);
+  const liked = valued.filter(({ value }) => value > 0);
+  const against = valued.filter(({ value }) => value < 0);
+  const [person] = liked;
   return {
-    value: Math.min(1, person.value + params.people_further_share * further),
-    person: { personId: person.personId, role: person.role },
+    value: side(liked) - side(against),
+    person: person && { personId: person.personId, role: person.role },
+    ...(against.length > 0 && { less: against.map(({ personId }) => personId) }),
   };
 }
 
@@ -116,7 +137,7 @@ export function viewerPeople(affinity: ReadonlyMap<number, number>, credits: rea
   const found = new Map<string, ReturnType<typeof peopleComponent>>();
   for (const [titleId, rows] of Map.groupBy(credits, (credit) => credit.titleId)) {
     const component = peopleComponent(rows, affinity);
-    if (component.person) found.set(titleId, component);
+    if (component.person || component.less) found.set(titleId, component);
   }
   return found;
 }

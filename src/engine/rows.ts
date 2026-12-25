@@ -1,5 +1,6 @@
 import type { curatorPicks, impressions, titles, viewers } from '../db/schema/index.js';
 import { anchorAudience, anchorNeighbours, pickAnchor } from './because.js';
+import { conceptNames } from './concepts.js';
 import { aboveMedian } from './curator.js';
 import { applyCaps, diversify, placeDraw } from './diversity.js';
 import { type Candidate, type Context, eligible } from './eligibility.js';
@@ -8,6 +9,8 @@ import type { peopleComponent, ViewerPeople } from './people.js';
 import type { buildProfile, ProfileInputs } from './profile.js';
 import { decay, explore, rotationState, shownDays } from './rotation.js';
 import { type Breakdown, type Exemplar, score, scoreUs, type ViewerTaste } from './score.js';
+import { heldBack, pickSurprise } from './surprise.js';
+import type { ViewerConcepts } from './tastes.js';
 
 type Type = (typeof titles.$inferSelect)['type'];
 type Viewer = typeof viewers.$inferSelect;
@@ -26,6 +29,7 @@ export type RowViewer = Pick<Viewer, 'id' | 'slug'> & {
    */
   clusters: Record<Type | 'mixed', readonly Pick<ReturnType<typeof buildProfile>['clusters'][number], 'centroid'>[]>;
   people: ViewerPeople;
+  concepts?: ViewerConcepts;
 };
 
 /** A valid stored pick, which always has its title. A null viewer is the viewers together. */
@@ -68,7 +72,8 @@ export type RowsInput = Omit<Context, 'viewerIds' | 'cooling' | 'curatorPicks'> 
   /** The embedding of each candidate that has one. */
   vectors: ReadonlyMap<string, ArrayLike<number>>;
   /** Every impression so far, of any row. */
-  impressions: readonly Pick<typeof impressions.$inferSelect, 'titleId' | 'shownOn'>[];
+  impressions: readonly (Pick<typeof impressions.$inferSelect, 'titleId' | 'shownOn'> &
+    Partial<Pick<typeof impressions.$inferSelect, 'rowId'>>)[];
 };
 
 export type RowItem = {
@@ -79,6 +84,10 @@ export type RowItem = {
   exemplars: readonly Exemplar[];
   /** Set where the reason names a person: without them the title would not be in the row (SPEC §6.9). */
   person?: ReturnType<typeof peopleComponent>['person'];
+  /** Set where the reason names a loved concept: without it the title would not be in the row (SPEC §6.9). */
+  concept?: NonNullable<ReturnType<ViewerConcepts['get']>>['loved'];
+  /** Set on a surprise: the liked title it is close to (SPEC §6.6). */
+  surprise?: string;
 };
 
 export type Row = {
@@ -88,8 +97,11 @@ export type Row = {
   offTaste?: RowItem['titleId'][];
 };
 
-/** An item still to be placed, with the total it would have if no `people` part counted for anyone. */
-type Scored = RowItem & { without: number };
+/**
+ * An item still to be placed. `without` is the total it would have if no `people` part counted for anyone, if no
+ * `concept` part did, and with no `less` answer and never shown (SPEC §6.6).
+ */
+export type Scored = RowItem & { without: { people: number; concept: number; less: number } };
 
 /** Each viewer's exemplars in turn, without repeats, so that every viewer is represented (SPEC §6.9). */
 function inTurn(lists: readonly (readonly Exemplar[])[]): Exemplar[] {
@@ -113,12 +125,17 @@ function shared(items: readonly Scored[]): Scored {
   return {
     titleId: lowest.titleId,
     total: scoreUs(items.map((item) => item.total)),
-    // Taken from each viewer's total, for without the person another viewer may be the lowest
-    without: scoreUs(items.map((item) => item.without)),
+    // Taken from each viewer's total, for without a part another viewer may be the lowest
+    without: {
+      people: scoreUs(items.map((item) => item.without.people)),
+      concept: scoreUs(items.map((item) => item.without.concept)),
+      less: scoreUs(items.map((item) => item.without.less)),
+    },
     breakdown,
     exemplars: inTurn(items.map((item) => item.exemplars)),
     // The viewer whose people part is largest, the first of them in configuration order
     person: items.reduce((best, item) => (item.breakdown.people > best.breakdown.people ? item : best)).person,
+    concept: items.reduce((best, item) => (item.breakdown.concept > best.breakdown.concept ? item : best)).concept,
   };
 }
 
@@ -157,23 +174,27 @@ function open<T extends Pick<RowItem, 'titleId'>>(
 }
 
 /**
- * Keeps `person` only where the reason names them (SPEC §6.9): a title among the first of its row by score that would
- * fall behind `cutoff`, the total of the best title the row had no room for, without `people`. Both are read before
- * the re-rank, and a title it or an exploration draw brings from further down owes its place to no person. A curator
- * pick's and a watchlist title's reasons come first.
+ * Keeps `person` or `concept` only where the reason names it (SPEC §6.9): a title among the first of its row by score
+ * that would fall behind `cutoff`, the total of the best title the row had no room for, without that part. Both are
+ * read before the re-rank, and a title it or an exploration draw brings from further down owes its place to neither.
+ * A curator pick's and a watchlist title's reasons come first, and a person before a concept.
  */
 function withReason(
-  { person, without, ...item }: Scored,
+  { person, concept, without, ...item }: Scored,
   line: { inLine: ReadonlySet<string>; cutoff: number | undefined },
   input: Pick<Context, 'curatorPicks' | 'library'>,
 ): RowItem {
-  const named =
-    line.cutoff !== undefined &&
-    line.inLine.has(item.titleId) &&
-    without < line.cutoff &&
-    !input.curatorPicks.has(item.titleId) &&
-    input.library.get(item.titleId) !== 'watchlist';
-  return named && person ? { ...item, person } : item;
+  const { cutoff } = line;
+  if (
+    cutoff === undefined ||
+    !line.inLine.has(item.titleId) ||
+    input.curatorPicks.has(item.titleId) ||
+    input.library.get(item.titleId) === 'watchlist'
+  ) {
+    return item;
+  }
+  if (person && without.people < cutoff) return { ...item, person };
+  return concept && item.breakdown.concept > 0 && without.concept < cutoff ? { ...item, concept } : item;
 }
 
 /**
@@ -209,7 +230,7 @@ function because(input: RowsInput & Pick<Context, 'cooling' | 'curatorPicks'>, p
     ({ titleId, similarity }) => ({
       titleId,
       total: similarity,
-      breakdown: { taste: similarity, quality: 0, freshness: 0, intent: 0, curator: 0, people: 0, decay: 0 },
+      breakdown: { taste: similarity, quality: 0, freshness: 0, intent: 0, curator: 0, people: 0, concept: 0, decay: 0 },
       exemplars: [{ titleId: anchor.titleId, share: similarity }],
     }),
   );
@@ -235,7 +256,7 @@ const PERSON_REASONS = { cast: 'With', director: 'Directed by', creator: 'Create
  */
 export function reason(
   rowId: string,
-  { titleId, breakdown, exemplars, person }: RowItem,
+  { titleId, breakdown, exemplars, person, concept, surprise }: RowItem,
   names: ReadonlyMap<string, string>,
   personNames: ReadonlyMap<number, string> = new Map(),
   sentences: ReadonlyMap<string, string> = new Map(),
@@ -246,8 +267,11 @@ export function reason(
   // The row is about one title, so its reason names it even for a watchlist title
   if (rowId === 'because' && liked.length) return `Because you watched ${liked[0]}`;
   if (breakdown.intent > 0) return 'On your watchlist';
+  const close = surprise && names.get(surprise);
+  if (close) return `Not your usual, but close to ${close}`;
   const named = person && personNames.get(person.personId);
   if (named) return `${PERSON_REASONS[person.role]} ${named}`;
+  if (concept) return `Because you love ${conceptNames.get(concept)}`;
   if (!liked.length) return 'Highly rated on IMDb';
   const last = liked.pop()!;
   return `Because you liked ${liked.length ? `${liked.join(', ')} and ${last}` : last}`;
@@ -274,13 +298,19 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
           });
           const exemplars = viewer.taste.get(titleId)?.exemplars ?? [];
           const person = viewer.people.get(titleId)?.person;
-          const without = total - breakdown.people;
-          return [titleId, { titleId, total, without, breakdown, exemplars, person }] as const;
+          const concept = viewer.concepts?.get(titleId)?.loved;
+          const without = {
+            people: total - breakdown.people,
+            concept: total - breakdown.concept,
+            less: total - Math.min(0, breakdown.people) - Math.min(0, breakdown.concept) - breakdown.decay,
+          };
+          return [titleId, { titleId, total, without, breakdown, exemplars, person, concept }] as const;
         }),
       ),
     ]),
   );
   const of = (viewer: RowViewer, titleId: string) => scored.get(viewer.id)!.get(titleId)!;
+  const ratings = new Map(candidates.map(({ imdbId, type, rating }) => [imdbId, { type, rating }]));
 
   // SPEC §4.5: with one viewer nothing is shared
   const together =
@@ -299,7 +329,7 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
   const placed = new Set<string>();
   const split = (audience: Audience) => {
     const { id, serves, item } = audience;
-    return TYPES.map((type) => {
+    const rankings = TYPES.map((type) => {
       const rowId = splitRowId(id, type);
       const ranked = candidates
         .filter((candidate) => candidate.type === type && may(candidate, audience))
@@ -312,12 +342,25 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
         inLine: new Set(ranking.slice(0, params.row_size).map((found) => found.titleId)),
         cutoff: ranking[params.row_size]?.total,
       };
+      return { type, rowId, ranking, line };
+    });
+    // SPEC §6.6: one for the audience, over both its rows
+    const surprise = pickSurprise({ ...context, id, serves }, rankings, ratings, date);
+    return rankings.map(({ type, rowId, ranking, line }) => {
       const clusters = serves.flatMap((viewer) => viewer.clusters[type]);
       // SPEC §6.7: a title the re-rank leaves out is not placed, and stays free for the later rows
       const diverse = diversify(ranking, input.vectors, clusters, () => type, params.row_size);
-      const items = explore(diverse, ranking, date, rowId, (row, draw, position, drawn) =>
+      // Exploration ignores the score, so it draws nothing a `less` holds back
+      const drawable = ranking.filter(({ titleId }) => !heldBack(serves, titleId));
+      let items = explore(diverse, drawable, date, rowId, (row, draw, position, drawn) =>
         placeDraw(row, draw, position, input.vectors, clusters, () => type, drawn),
       );
+      if (surprise?.rowId === rowId) {
+        const found = { ...surprise.item, surprise: surprise.close };
+        // Into the top, as an explored title goes (SPEC §6.7), so that it is seen and logged
+        const top = params.cap_top_n - 1;
+        items = placeDraw(items, found, top, input.vectors, clusters, () => type).slice(0, params.row_size);
+      }
       for (const { titleId } of items) placed.add(titleId);
       return { rowId, items: items.map((found) => withReason(found, line, context)) };
     });

@@ -22,6 +22,14 @@ const parts = (item: Item) =>
       : [],
   );
 
+// SPEC §6.4: the parts sum to the score, so the one with no column is what the stored ones leave of it
+function conceptPart(item: Item) {
+  if (item.score === null) return { name: 'concept', value: null };
+  const left = parts(item).reduce((score, { value }) => score - Number(value), item.score);
+  // Less is the rounding of the sum
+  return { name: 'concept', value: Math.abs(left) < 1e-9 ? 0 : left };
+}
+
 /** The rows the run holds, in home-board order, each under its configured name. */
 function sections(items: Item[], rows: ReturnType<typeof householdRows>) {
   const found = Map.groupBy(items, (item) => item.rowId);
@@ -43,7 +51,7 @@ function sections(items: Item[], rows: ReturnType<typeof householdRows>) {
         poster: posterUrl(item.titleId),
         reason: item.reason,
         score: item.score,
-        parts: anchored ? [] : parts(item),
+        parts: anchored ? [] : [...parts(item), conceptPart(item)],
       })),
     };
   });

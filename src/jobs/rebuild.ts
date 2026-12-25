@@ -35,6 +35,70 @@ async function readPicks(enabled: boolean, timezone: string, today: Date) {
   };
 }
 
+type Loaded = Awaited<ReturnType<typeof loadRowsInputs>>;
+
+type HouseholdInput = {
+  inputs: Loaded['inputs'];
+  types: ReadonlyMap<string, Loaded['catalogue'][number]['type']>;
+  vectors: ReadonlyMap<string, ArrayLike<number>>;
+  credits: Awaited<ReturnType<typeof readCredits>>;
+  favourites: readonly Pick<Loaded['favourites'][number], 'viewerId' | 'personId'>[];
+  tastes: {
+    less: readonly Pick<Loaded['tastes']['less'][number], 'viewerId' | 'personId'>[];
+    concepts: readonly Pick<Loaded['tastes']['concepts'][number], 'viewerId' | 'concept' | 'answer'>[];
+    byConcept: ReadonlyMap<string, ReadonlySet<string>>;
+  };
+  /** The titles each viewer's own rows may hold, cooling ones among them. */
+  eligibleIds: (viewerId: number) => string[];
+};
+
+/** What `assembleRows` knows of each viewer on the day. */
+export function household({ inputs, types, vectors, credits, favourites, tastes, eligibleIds }: HouseholdInput, today: Date) {
+  return inputs.viewers.map((viewer) => {
+    const profile = buildProfile(viewer, inputs, today);
+    // Taste is a percentile among the titles the viewer's own rows may hold, as the backtest ranks it (SPEC §6.2)
+    const taste = viewerTaste(
+      profile,
+      vectors,
+      eligibleIds(viewer.id),
+    );
+    // A reason says "you liked", so it names only what the viewer watched or said they liked (SPEC §6.9)
+    const interested = new Set(
+      inputs.titles.flatMap((title) => (answer(title, viewer.id)?.opinion === 'interested' ? [title.titleId] : [])),
+    );
+    const nameable = new Set(
+      profile.exemplars.flatMap(({ titleId, kind }) => (kind === 'watchlist' || interested.has(titleId) ? [] : [titleId])),
+    );
+    return {
+      id: viewer.id,
+      slug: viewer.slug,
+      clusters: {
+        ...typeClusters(profile.exemplars, (titleId) => types.get(titleId), vectors),
+        mixed: profile.clusters,
+      },
+      people: viewerPeople(
+        peopleAffinity(
+          profile,
+          credits,
+          favourites.filter((favourite) => favourite.viewerId === viewer.id),
+          tastes.less.filter((taste) => taste.viewerId === viewer.id),
+        ),
+        credits,
+      ),
+      concepts: viewerConcepts(
+        tastes.concepts.filter((taste) => taste.viewerId === viewer.id),
+        tastes.byConcept,
+      ),
+      taste: new Map(
+        [...taste].map(([titleId, match]) => [
+          titleId,
+          { ...match, exemplars: match.exemplars.filter((exemplar) => nameable.has(exemplar.titleId)) },
+        ]),
+      ),
+    };
+  });
+}
+
 /** Writes a new recommendation run holding the rows of the day in the configured time zone (SPEC §2.3). */
 export async function rebuild({
   now = new Date(),
@@ -74,51 +138,12 @@ export async function rebuild({
     ...new Set([...candidates.map((candidate) => candidate.imdbId), ...inputs.titles.map((title) => title.titleId)]),
   ]);
 
-  const household = inputs.viewers.map((viewer) => {
-    const profile = buildProfile(viewer, inputs, today);
-    // Taste is a percentile among the titles the viewer's own rows may hold, as the backtest ranks it (SPEC §6.2)
-    const taste = viewerTaste(
-      profile,
-      vectors,
-      eligibleFor([viewer.id]).map((candidate) => candidate.imdbId),
-    );
-    // A reason says "you liked", so it names only what the viewer watched or said they liked (SPEC §6.9)
-    const interested = new Set(
-      inputs.titles.flatMap((title) => (answer(title, viewer.id)?.opinion === 'interested' ? [title.titleId] : [])),
-    );
-    const nameable = new Set(
-      profile.exemplars.flatMap(({ titleId, kind }) => (kind === 'watchlist' || interested.has(titleId) ? [] : [titleId])),
-    );
-    return {
-      id: viewer.id,
-      slug: viewer.slug,
-      clusters: {
-        ...typeClusters(profile.exemplars, (titleId) => types.get(titleId), vectors),
-        mixed: profile.clusters,
-      },
-      people: viewerPeople(
-        peopleAffinity(
-          profile,
-          credits,
-          favourites.filter((favourite) => favourite.viewerId === viewer.id),
-          tastes.less.filter((taste) => taste.viewerId === viewer.id),
-        ),
-        credits,
-      ),
-      concepts: viewerConcepts(
-        tastes.concepts.filter((taste) => taste.viewerId === viewer.id),
-        tastes.byConcept,
-      ),
-      taste: new Map(
-        [...taste].map(([titleId, match]) => [
-          titleId,
-          { ...match, exemplars: match.exemplars.filter((exemplar) => nameable.has(exemplar.titleId)) },
-        ]),
-      ),
-    };
-  });
+  const viewers = household(
+    { inputs, types, vectors, credits, favourites, tastes, eligibleIds: (viewerId) => eligibleFor([viewerId]).map((c) => c.imdbId) },
+    today,
+  );
   const rows = assembleRows(
-    { ...context, viewers: household, candidates, titles: inputs.titles, vectors, impressions },
+    { ...context, viewers, candidates, titles: inputs.titles, vectors, impressions },
     today,
   );
 

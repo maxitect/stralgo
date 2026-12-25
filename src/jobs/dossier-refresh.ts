@@ -61,18 +61,24 @@ async function loadData(): Promise<DossierData> {
   };
 }
 
+// How long an ended call may take to say what it used
+const ABORT_GRACE_MS = 1000;
+
 /** Ends the call even for an agent that ignores the signal. */
 async function withTimeout<Result>(run: (signal: AbortSignal) => Promise<Result>, ms: number): Promise<Result> {
   const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
+  const late = new Error(`The reply took more than ${ms / 60_000} minutes`);
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       controller.abort();
-      reject(new Error(`The reply took more than ${ms / 60_000} minutes`));
+      timer = setTimeout(() => reject(late), ABORT_GRACE_MS);
     }, ms);
   });
   try {
     return await Promise.race([run(controller.signal), timedOut]);
+  } catch (error) {
+    throw controller.signal.aborted ? late : error;
   } finally {
     clearTimeout(timer);
   }

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { createAuth } from '../auth/auth.js';
@@ -201,8 +201,14 @@ describe('registration (AC2)', () => {
   it('keeps the invite when the user name is taken', async () => {
     const app = appWith();
     const code = await invite(app);
-    expect((await accept(app, code, 'boss')).status).toBe(400);
+    expect(await (await accept(app, code, 'boss')).text()).toContain('That user name is taken');
     expect((await accept(app, code, 'alex')).status).toBe(303);
+  });
+
+  it('tells nobody without an invite which user names exist', async () => {
+    const app = appWith();
+    const [known, unknown] = await Promise.all(['boss', 'nobody'].map(async (name) => (await accept(app, 'made-up', name)).text()));
+    expect(known).toBe(unknown);
   });
 
   it('makes no invite or account for a viewer who has one', async () => {
@@ -326,6 +332,22 @@ describe('the usual attacks (AC6)', () => {
       expect(refused.headers.getSetCookie()).toEqual([]);
     }
     expect((await signIn(app, 'boss', password, { 'x-forwarded-for': caller() })).status).toBe(303);
+  });
+
+  it('keeps a session and a password out of the log when the database fails', async () => {
+    const cookie = await sessionCookie('boss');
+    await db.execute(sql`alter table sessions rename to sessions_gone`);
+    try {
+      expect((await app.request('/', { headers: { cookie } })).status).toBe(500);
+      expect((await signIn(app, 'boss', password, { 'x-forwarded-for': caller() })).status).toBe(500);
+    } finally {
+      await db.execute(sql`alter table sessions_gone rename to sessions`);
+    }
+    const log = lines.join('\n');
+    expect(log).toContain('Request failed');
+    expect(log).not.toContain('params');
+    expect(log).not.toContain(cookie.split('=')[1]!.split('.')[0]);
+    expect(log).not.toContain(password);
   });
 
   it('says the same of a wrong user name and a wrong password', async () => {

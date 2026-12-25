@@ -41,9 +41,12 @@ function build(db: ReturnType<typeof getAuthDb>, secret: string, secure: boolean
     },
     plugins: [username(), admin()],
     telemetry: { enabled: false },
-    // The library's own lines can carry a query and its parameters, a session among them
-    logger: { log: (level, message) => console[level === 'error' ? 'error' : 'warn'](`Auth: ${errorMessage(message)}`) },
-    onAPIError: { throw: false },
+    // A database error carries a query's parameters, a session among them: the library's lines stop short of them
+    logger: {
+      log: (level, message) => console[level === 'error' ? 'error' : 'warn'](`Auth: ${errorMessage(message.split('params:')[0])}`),
+    },
+    // To this app's error handler, which logs no parameters. A refusal is still answered by the library
+    onAPIError: { throw: true },
   });
 }
 

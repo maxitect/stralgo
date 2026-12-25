@@ -203,9 +203,13 @@ export function accountRoutes(authFor: AuthFor, setupCode: string | undefined) {
       const gone = () => again('This link has been used or has expired. Ask for a new one.');
       const user = newUser.safeParse(body);
       if (!user.success) return again(RULES);
-      if (await taken(user.data.username)) return again('That user name is taken.');
       const invite = await takeInvite(hashed(code), new Date());
       if (!invite) return gone();
+      // Only for the holder of a live invite: nobody else learns which user names exist
+      if (await taken(user.data.username)) {
+        await restoreInvite(invite);
+        return again('That user name is taken.');
+      }
       try {
         await createUser(c, user.data, 'user', invite.viewerId);
       } catch (error) {

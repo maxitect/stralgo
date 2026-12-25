@@ -698,6 +698,31 @@ describe('enrich, the film series and production companies', () => {
     expect(await contents()).toEqual(before);
   });
 
+  it('replaces them when TMDB changes them, and keeps them when TMDB has the title no more', async () => {
+    await add(FILM);
+    const client = fakeClient();
+    const answers = (collection: number | null, company: number) =>
+      client.fetchMovie.mockResolvedValue({
+        ...movie(289),
+        belongs_to_collection: collection === null ? null : { id: collection, name: `Invented Collection ${collection}` },
+        production_companies: [{ id: company, name: `Invented Studio ${company}` }],
+      });
+    // Old enough to be refreshed, and the film young enough
+    const age = () => db.update(titles).set({ releaseDate: sql`current_date - 10`, enrichedAt: sql`now() - interval '31 days'` });
+    answers(10, 1);
+    await run(client);
+    await age();
+    answers(null, 2);
+    await run(client);
+    expect((await title(FILM)).collectionId).toBeNull();
+    expect(await db.select().from(titleCompanies)).toEqual([{ titleId: FILM, companyId: 2 }]);
+
+    await age();
+    client.fetchMovie.mockRejectedValue(new Error('TMDB /movie/289 returned HTTP 404'));
+    await run(client);
+    expect(await db.select().from(titleCompanies)).toEqual([{ titleId: FILM, companyId: 2 }]);
+  });
+
   it('keeps those of the recorded responses', async () => {
     await add(FILM, SERIES);
     await run();

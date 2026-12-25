@@ -8,8 +8,8 @@ export type Marks = {
   keywords?: readonly string[];
   keywordIds?: readonly number[];
   collections?: readonly number[];
-  /** IMDb genres that make a member only when a title has all of them. */
-  together?: readonly string[];
+  /** Genres that make a member only when a title has all of them. */
+  together?: { genres: readonly number[]; imdb: readonly string[] };
   /**
    * Keywords and IMDb genres that say something occurs, not that the title is about it. Each counts once, and so does
    * an overview that matches `about`: `concept_min_evidence` of them make a member.
@@ -33,7 +33,6 @@ export const listedSet = (slug: string, name: string, marks: Marks) => ({
   keywords: [],
   keywordIds: [],
   collections: [],
-  together: [],
   loose: [],
   looseImdb: [],
   ...marks,

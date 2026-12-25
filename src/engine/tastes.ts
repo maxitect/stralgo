@@ -51,8 +51,11 @@ export function conceptTitles(list: readonly Listed[], tags: ConceptTags): Map<S
       ...ofKeywordIds(concept.keywordIds),
       ...ofCollections(concept.collections),
     ]);
-    const [first, ...others] = concept.together.map((genre) => ofImdb([genre]));
-    for (const titleId of first ?? []) if (others.every((one) => one.has(titleId))) found.add(titleId);
+    if (concept.together) {
+      const { genres, imdb } = concept.together;
+      const [first, ...others] = [...genres.map((genre) => ofGenres([genre])), ...imdb.map((genre) => ofImdb([genre]))];
+      for (const titleId of first ?? []) if (others.every((one) => one.has(titleId))) found.add(titleId);
+    }
 
     const evidence = new Map<string, number>();
     for (const marked of [...concept.loose.map((name) => ofKeywords([name])), ...concept.looseImdb.map((genre) => ofImdb([genre]))]) {

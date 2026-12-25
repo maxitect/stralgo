@@ -196,7 +196,12 @@ export async function readConceptTags(named: readonly (typeof listed)[number][])
       .where(
         inArray(
           titleGenres.genreId,
-          all((one) => [...one.genres, ...(one.within?.genres ?? []), ...(one.without?.genres ?? [])]),
+          all((one) => [
+            ...one.genres,
+            ...(one.together?.genres ?? []),
+            ...(one.within?.genres ?? []),
+            ...(one.without?.genres ?? []),
+          ]),
         ),
       ),
     imdbGenres: await db
@@ -205,7 +210,7 @@ export async function readConceptTags(named: readonly (typeof listed)[number][])
       .where(
         inArray(
           titleImdbGenres.genre,
-          all((one) => [...one.imdb, ...one.together, ...one.looseImdb, ...(one.within?.imdb ?? [])]),
+          all((one) => [...one.imdb, ...(one.together?.imdb ?? []), ...one.looseImdb, ...(one.within?.imdb ?? [])]),
         ),
       ),
     keywords: await db

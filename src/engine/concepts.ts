@@ -295,7 +295,11 @@ export const concepts = [
   concept('biography', 'Life stories', { imdb: ['Biography'], keywords: ['biography', 'biographical drama', 'biographical'] }),
   concept('true-story', 'Based on a true story', { keywords: ['based on true story'] }),
   concept('video-games', 'From video games', { keywords: ['based on video game'] }),
-  concept('romcom', 'Romantic comedies', { keywords: ['romcom'], together: ['Comedy', 'Romance'] }),
+  concept('romcom', 'Romantic comedies', {
+    keywords: ['romcom'],
+    // TMDB calls many a drama a romance too, and IMDb many a sitcom a comedy and a romance
+    together: { genres: [10749], imdb: ['Comedy'] },
+  }),
   concept('dark-comedy', 'Dark comedy', { keywords: ['dark comedy', 'black comedy'] }),
   concept('satire', 'Satire and spoofs', { keywords: ['satire', 'social satire', 'political satire', 'parody', 'spoof'] }),
   concept('slapstick', 'Slapstick', {

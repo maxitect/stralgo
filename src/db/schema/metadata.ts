@@ -32,6 +32,16 @@ export const titleGenres = pgTable(
   (table) => [primaryKey({ columns: [table.titleId, table.genreId] })],
 );
 
+// IMDb names its genres and gives them no ids. TMDB gives series no horror, thriller or romance genre
+export const titleImdbGenres = pgTable(
+  'title_imdb_genres',
+  {
+    titleId: titleId(),
+    genre: text('genre').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.titleId, table.genre] })],
+);
+
 export const titleKeywords = pgTable(
   'title_keywords',
   {

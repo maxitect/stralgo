@@ -1,11 +1,9 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { concepts } from '../engine/concepts.js';
-import { conceptTitles } from '../engine/tastes.js';
 import { getDb } from './index.js';
 import { poolMeans } from './pool-means.js';
 import { readFavourites } from './people.js';
 import { loadProfileInputs } from './profile-inputs.js';
-import { readConceptTags, readStatedTastes } from './tastes.js';
+import { readStatedTastes, readSubjectTitles } from './tastes.js';
 import { currentModel, imdbRatings, impressions, titleEmbeddings, titlePeople, titles } from './schema/index.js';
 
 /** The answers that act on the rows, with what their titles are found by. A loved person is read as a favourite. */
@@ -24,7 +22,7 @@ async function loadTastes() {
     },
     less: stated.people.filter((taste) => taste.answer === 'less'),
     concepts: stated.concepts,
-    byConcept: conceptTitles(concepts, await readConceptTags(concepts.filter((concept) => named.has(concept.slug)))),
+    byConcept: await readSubjectTitles(named),
   };
 }
 

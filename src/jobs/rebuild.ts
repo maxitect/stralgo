@@ -123,13 +123,14 @@ export async function rebuild({
   );
 
   const names = new Map(catalogue.map((title) => [title.imdbId, title.name]));
+  const subjectNames = new Map(tastes.concepts.map((taste) => [taste.concept, taste.name]));
   const personNames = await readNames(rows.flatMap(({ items }) => items.flatMap(({ person }) => person?.personId ?? [])));
   const placed = rows.flatMap(({ rowId, items }) =>
     items.map((item, index) => ({
       rowId,
       rank: index + 1,
       titleId: item.titleId,
-      reason: reason(rowId, item, names, personNames, sentences),
+      reason: reason(rowId, item, names, personNames, sentences, subjectNames),
       score: item.total,
       ...item.breakdown,
     })),

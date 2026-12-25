@@ -1,6 +1,6 @@
 import { dossierSubjects, type readTitleFacts } from '../db/dossiers.js';
 import type { readStatedTastes } from '../db/tastes.js';
-import { concepts } from '../engine/concepts.js';
+import { tasteAbout } from '../engine/concepts.js';
 import { params } from '../engine/params.js';
 import { answer, buildProfile, type ProfileInputs } from '../engine/profile.js';
 
@@ -76,10 +76,10 @@ function answered(titles: readonly Title[], viewerIds: ViewerId[], agree: 'every
 /** The people and concepts with that answer from the viewers that `agree` asks for, the latest first. */
 function stated(tastes: Tastes, viewerIds: ViewerId[], agree: 'every' | 'some', wanted: Stated) {
   const all = [
-    ...tastes.concepts.map((taste) => ({
-      ...taste,
-      name: concepts.find(({ slug }) => slug === taste.concept)?.name.toLowerCase() ?? '',
-    })),
+    // A genre or theme reads as a common noun. A universe, studio or channel keeps its capitals
+    ...tastes.concepts.map((taste) =>
+      tasteAbout(taste.concept) === 'genres and themes' ? { ...taste, name: taste.name.toLowerCase() } : taste,
+    ),
     ...tastes.people,
   ].filter((taste) => taste.answer === wanted && viewerIds.includes(taste.viewerId) && taste.name);
   return [...Map.groupBy(all, ({ name }) => name)]

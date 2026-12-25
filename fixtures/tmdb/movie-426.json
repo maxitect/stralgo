@@ -416,5 +416,19 @@
     "facebook_id": null,
     "instagram_id": null,
     "twitter_id": null
-  }
+  },
+  "production_companies": [
+    {
+      "id": 4,
+      "logo_path": "/mMr8s78RBL5nzBzkvak9YtwjWQO.png",
+      "name": "Paramount Pictures",
+      "origin_country": "US"
+    },
+    {
+      "id": 10715,
+      "logo_path": null,
+      "name": "Alfred J. Hitchcock Productions",
+      "origin_country": "US"
+    }
+  ]
 }

@@ -4,12 +4,15 @@ import { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { getDb } from '../db/index.js';
 import {
+  collections,
+  companies,
   genres,
   keywords,
   libraryItems,
   networks,
   people,
   seriesEpisodes,
+  titleCompanies,
   titleCountries,
   titleGenres,
   titleKeywords,
@@ -121,6 +124,7 @@ export async function fetchDetails(
       keywords: movie.keywords.keywords,
       people: [...topBilled(movie.credits.cast), ...directors],
       networks: [],
+      production: { collection: movie.belongs_to_collection, companies: movie.production_companies },
     };
   }
   const series = await client.fetchSeries(tmdbId, request);
@@ -139,12 +143,13 @@ export async function fetchDetails(
     keywords: series.keywords.results,
     people: [...topBilled(series.aggregate_credits.cast), ...creators],
     networks: series.networks,
+    production: { collection: null, companies: series.production_companies },
   };
 }
 
 async function upsertNames(
   tx: Transaction,
-  table: typeof genres | typeof keywords | typeof people | typeof networks,
+  table: typeof collections | typeof companies | typeof genres | typeof keywords | typeof people | typeof networks,
   rows: Entity[],
 ) {
   if (!rows.length) return;
@@ -156,6 +161,26 @@ async function upsertNames(
       set: { name: sql`excluded.name` },
       setWhere: sql`${table.name} is distinct from excluded.name`,
     });
+}
+
+/** Replaces the title's film series and production companies within the caller's transaction. */
+export async function writeProduction(
+  tx: Transaction,
+  imdbId: string,
+  production: Awaited<ReturnType<typeof fetchDetails>>['production'],
+) {
+  await upsertNames(tx, collections, production.collection ? [production.collection] : []);
+  await upsertNames(tx, companies, production.companies);
+  await tx
+    .update(titles)
+    .set({ collectionId: production.collection?.id ?? null, productionFetchedAt: sql`now()` })
+    .where(eq(titles.imdbId, imdbId));
+  await tx.delete(titleCompanies).where(eq(titleCompanies.titleId, imdbId));
+  if (production.companies.length) {
+    await tx
+      .insert(titleCompanies)
+      .values(byId(production.companies).map(({ id }) => ({ titleId: imdbId, companyId: id })));
+  }
 }
 
 /** Replaces the title's details and links within the caller's transaction. */
@@ -181,6 +206,7 @@ export async function writeDetails(
       enrichFailedAt: null,
     })
     .where(eq(titles.imdbId, imdbId));
+  await writeProduction(tx, imdbId, details.production);
 
   for (const table of [titleGenres, titleKeywords, titlePeople, titleNetworks, titleCountries]) {
     await tx.delete(table).where(eq(table.titleId, imdbId));

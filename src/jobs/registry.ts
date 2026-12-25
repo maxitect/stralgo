@@ -2,6 +2,7 @@ import { loadConfig } from '../config.js';
 import { withJobRun } from '../db/job-run.js';
 import { migrateDb } from '../db/migrate.js';
 import { adminPassword } from './admin-password.js';
+import { backfill, parseBackfillArgs } from './backfill.js';
 import { backup } from './backup.js';
 import { assertCuratorApi, briefStep, curator, ingestStep } from './curator.js';
 import { curatorBrief, parseBriefArgs } from './curator-brief.js';
@@ -65,6 +66,11 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   enrich: async (args) => {
     const recheck = parseEnrichArgs(args);
     await withJobRun('enrich', () => enrich(undefined, undefined, recheck));
+  },
+  // `--all` asks about every title left in one run, by hand
+  backfill: async (args) => {
+    const all = parseBackfillArgs(args);
+    await withJobRun('backfill', () => backfill(undefined, all ? Infinity : undefined));
   },
   // Recorded with its sources, so that the daily and the weekly run are told apart (SPEC §10.4)
   expand: async (args) => {

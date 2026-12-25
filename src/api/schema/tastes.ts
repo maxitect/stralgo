@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { taste } from '../../db/schema/index.js';
-import { conceptNames } from '../../engine/concepts.js';
+import { conceptNames, parseEntityKey } from '../../engine/concepts.js';
 
-export const tasteLists = ['people', 'concepts'] as const;
+export const tasteLists = ['people', 'concepts', 'studios'] as const;
 
 export const tasteSearchQuerySchema = z
   .string()
@@ -11,7 +11,7 @@ export const tasteSearchQuerySchema = z
   .refine((text) => !text.includes('\0'))
   .default('');
 
-/** A card's id: `p` and a person's id, or `c:` and a concept's slug. */
+/** A card's id: `p` and a person's id, or `c:` and the slug of a concept or universe or a studio's or channel's key. */
 const subjectSchema = z.union([
   z
     .string()
@@ -21,7 +21,7 @@ const subjectSchema = z.union([
     .string()
     .regex(/^c:/)
     .transform((id) => id.slice(2))
-    .refine((slug) => conceptNames.has(slug))
+    .refine((slug) => conceptNames.has(slug) || parseEntityKey(slug) !== undefined)
     .transform((concept) => ({ concept })),
 ]);
 

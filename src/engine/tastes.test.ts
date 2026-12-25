@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { concepts } from './concepts.js';
+import { concepts, listed, parseEntityKey } from './concepts.js';
 import { params } from './params.js';
 import { conceptTitles, neverTitles, orderConcepts, orderPeople, viewerConcepts } from './tastes.js';
+import { universes } from './universes.js';
 
 const [alex, sam] = [1, 2];
 
@@ -22,11 +23,38 @@ describe('the concepts', () => {
         { titleId: 'tt2', genreId: 18 },
       ],
       keywords: [
-        { titleId: 'tt1', name: 'slasher' },
-        { titleId: 'tt3', name: 'haunted house' },
+        { titleId: 'tt1', keywordId: 1, name: 'slasher' },
+        { titleId: 'tt3', keywordId: 2, name: 'haunted house' },
       ],
+      collections: [],
     });
     expect(found).toEqual(new Map([['horror', new Set(['tt1', 'tt3'])]]));
+  });
+});
+
+describe('the universes', () => {
+  it('have slugs and names of their own, apart from the concepts and the studios and channels, and ids to be found by', () => {
+    for (const key of ['slug', 'name'] as const) expect(new Set(listed.map((one) => one[key])).size).toBe(listed.length);
+    for (const { slug, keywordIds, collections } of universes) {
+      expect(slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+      expect(parseEntityKey(slug)).toBeUndefined();
+      expect(keywordIds.length + collections.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('join a film series and a keyword, so that several series and collections are one', () => {
+    const [found] = conceptTitles(
+      universes.filter((one) => one.slug === 'star-wars'),
+      {
+        genres: [],
+        keywords: [{ titleId: 'tt1', keywordId: 391469, name: 'star wars' }],
+        collections: [
+          { titleId: 'tt2', collectionId: 10 },
+          { titleId: 'tt3', collectionId: 645 },
+        ],
+      },
+    ).values();
+    expect(found).toEqual(new Set(['tt1', 'tt2']));
   });
 });
 

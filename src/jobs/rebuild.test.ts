@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeManualAudience } from '../db/audiences.js';
 import { dismissForUs, dismissForViewer, markSeenElsewhere } from '../db/dismissals.js';
@@ -7,6 +7,11 @@ import { latestRun, latestRunItems } from '../db/latest-run.js';
 import {
   curatorPicks,
   conceptTastes,
+  titleNetworks,
+  networks,
+  titleCompanies,
+  companies,
+  collections,
   curatorRuns,
   currentModel,
   genres,
@@ -27,6 +32,7 @@ import {
   verdicts,
   viewers,
 } from '../db/schema/index.js';
+import { writeConceptTaste } from '../db/tastes.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
@@ -192,6 +198,49 @@ describe('rebuild', () => {
     const placed = (await latestRunItems())!.items.filter((item) => [byGenre, byPerson].includes(item.titleId));
     expect(placed.map((item) => item.rowId).filter((rowId) => !rowId.startsWith('for-sam-'))).toEqual([]);
     expect(placed).toHaveLength(2);
+  });
+
+  it.each([
+    ['universe', 'star-wars', 'Star Wars', 129],
+    ['studio', 'studio-5', 'Invented Studio', 129],
+    ['channel', 'channel-6', 'Invented Channel', 259],
+  ])('acts on a %s as on a concept, with one viewer and with two', async (_, key, name, place) => {
+    const { imdbId } = pool[place]!;
+    await db.insert(collections).values({ id: 10, name: 'Invented Collection' });
+    await db.update(titles).set({ collectionId: 10 }).where(sql`${titles.imdbId} = ${pool[129]!.imdbId}`);
+    await db.insert(companies).values({ id: 5, name: 'Invented Studio' });
+    await db.insert(titleCompanies).values({ titleId: pool[129]!.imdbId, companyId: 5 });
+    await db.insert(networks).values({ id: 6, name: 'Invented Channel' });
+    await db.insert(titleNetworks).values({ titleId: pool[259]!.imdbId, networkId: 6 });
+
+    for (const household of [[alex, sam], [alex]]) {
+      await ensureViewers({ viewers: household });
+      const active = await db.select().from(viewers).where(eq(viewers.active, true));
+      const say = async (answer: 'never' | 'love' | 'less') => {
+        for (const { id } of active) await writeConceptTaste({ viewerId: id, concept: key, answer, answeredAt: new Date() });
+        await rebuild(options);
+        return (await latestRunItems())!.items.filter((item) => item.titleId === imdbId);
+      };
+      const conceptPart = (item: Awaited<ReturnType<typeof say>>[number]) =>
+        item.score! - item.taste! - item.quality! - item.freshness! - item.intent! - item.curator! - item.people! - item.decay!;
+
+      expect(await say('never')).toEqual([]);
+      const [less] = await say('less');
+      expect(conceptPart(less!)).toBeLessThan(-params.w_concept / 2);
+      const [loved] = await say('love');
+      expect(conceptPart(loved!)).toBeGreaterThan(params.w_concept / 2);
+
+      const weight = params.w_concept;
+      Object.assign(params, { w_concept: 1 });
+      try {
+        // The least similar of its type is in no row without the love
+        await db.update(titleEmbeddings).set({ embedding: vectorAt(1.5) }).where(eq(titleEmbeddings.titleId, imdbId));
+        expect((await say('love'))[0]?.reason).toBe(`Because you love ${name}`);
+      } finally {
+        Object.assign(params, { w_concept: weight });
+        await db.update(titleEmbeddings).set({ embedding: vectorAt(angle(imdbId)) }).where(eq(titleEmbeddings.titleId, imdbId));
+      }
+    }
   });
 
   it('scores what the viewers said `less` to lower, for a concept and a person', async () => {

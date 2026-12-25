@@ -10,7 +10,7 @@ import { latestSucceededRun } from '../db/latest-run.js';
 import { loadProfileInputs } from '../db/profile-inputs.js';
 import { readStatedTastes } from '../db/tastes.js';
 import { recommendationItems, type personTastes, type tasteDossiers, titles } from '../db/schema/index.js';
-import { conceptNames } from '../engine/concepts.js';
+import { tasteAbout } from '../engine/concepts.js';
 import { engagement, hasPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
@@ -34,7 +34,7 @@ export type BriefInput = {
   /** What the viewers said about people and concepts (SPEC §8.3), the latest first. */
   tastes: readonly (Pick<typeof personTastes.$inferSelect, 'viewerId' | 'answer'> & {
     name: string;
-    about: 'genres and themes' | 'people';
+    about: ReturnType<typeof tasteAbout> | 'people';
   })[];
 };
 
@@ -157,7 +157,7 @@ export function composeBrief(input: BriefInput, today: Date) {
   const tastes = (nevers: number) =>
     viewers.flatMap(({ id, slug }) => {
       const lines = HEARD.flatMap((answer) =>
-        (['genres and themes', 'people'] as const).flatMap((about) => {
+        (['genres and themes', 'universes, studios and channels', 'people'] as const).flatMap((about) => {
           const said = input.tastes.filter((one) => one.viewerId === id && one.answer === answer && one.about === about);
           const listed = said.slice(0, answer === 'never' ? nevers : params.curator_brief_tastes);
           const more = said.length - listed.length;
@@ -240,11 +240,7 @@ async function loadBriefInput(date: string | undefined): Promise<BriefInput> {
 
   const stated = await readStatedTastes();
   const tastes: BriefInput['tastes'][number][] = [
-    ...stated.concepts.flatMap(({ viewerId, concept, answer }) => {
-      // A concept that has left the list is named no more
-      const name = conceptNames.get(concept);
-      return name ? [{ viewerId, answer, name, about: 'genres and themes' as const }] : [];
-    }),
+    ...stated.concepts.map(({ viewerId, concept, answer, name }) => ({ viewerId, answer, name, about: tasteAbout(concept) })),
     ...stated.people.map(({ viewerId, answer, name }) => ({ viewerId, answer, name, about: 'people' as const })),
   ];
 

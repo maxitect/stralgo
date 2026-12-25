@@ -218,6 +218,13 @@
       "when": 1798174313204,
       "tag": "0030_guided_setup",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798179628092,
+      "tag": "0031_universes_and_studios",
+      "breakpoints": true
     }
   ]
 }

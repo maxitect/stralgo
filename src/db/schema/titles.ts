@@ -24,6 +24,12 @@ export const titleSource = pgEnum('title_source', [
   'curator',
 ]);
 
+// TMDB's film series, keyed by its own id. Here and not with the other TMDB entities: `titles` points at it
+export const collections = pgTable('collections', {
+  id: integer('id').primaryKey(),
+  name: text('name').notNull(),
+});
+
 export const titles = pgTable(
   'titles',
   {
@@ -47,6 +53,9 @@ export const titles = pgTable(
     // SPEC §6.1: a film's earliest home release in the configured regions, and when TMDB was last asked for it
     homeReleaseDate: date('home_release_date'),
     homeReleaseCheckedAt: timestamp('home_release_checked_at', { withTimezone: true }),
+    // SPEC §4.1: a film's series, and when TMDB last said it and the production companies. Null until asked
+    collectionId: integer('collection_id').references(() => collections.id),
+    productionFetchedAt: timestamp('production_fetched_at', { withTimezone: true }),
   },
   // TMDB numbers films and series separately, so the id is only unique within a type
   (table) => [unique().on(table.type, table.tmdbId)],

@@ -1,5 +1,6 @@
 import { dossierSubjects } from '../db/dossiers.js';
 import type { readTitleCards } from '../db/opinions.js';
+import type { tasteAbout } from '../engine/concepts.js';
 import type { conceptTastes, personTastes, tasteDossiers, titleOpinions } from '../db/schema/index.js';
 import { engagement, hasPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
@@ -14,7 +15,7 @@ export type DossierData = {
   profiles: ProfileInputs;
   cards: Awaited<ReturnType<typeof readTitleCards>>;
   /** Every answer of the active viewers about a person, a genre or a theme. */
-  tastes: readonly { viewerId: number; answer: Taste; name: string; about: 'people' | 'genres and themes' }[];
+  tastes: readonly { viewerId: number; answer: Taste; name: string; about: 'people' | ReturnType<typeof tasteAbout> }[];
   /** The titles dismissed as "not for us". */
   dismissedForUs: ReadonlySet<string>;
   /** Every version of every dossier, the newest of each first. */
@@ -159,7 +160,7 @@ export function composeDossierInput(data: DossierData, viewerId: number | null, 
 
   const tastes = members.flatMap(({ id, slug }) =>
     TASTES.flatMap((said) =>
-      (['people', 'genres and themes'] as const).flatMap((about) => {
+      (['people', 'genres and themes', 'universes, studios and channels'] as const).flatMap((about) => {
         const names = data.tastes
           .filter((one) => one.viewerId === id && one.answer === said && one.about === about)
           .map(({ name }) => oneLine(name));

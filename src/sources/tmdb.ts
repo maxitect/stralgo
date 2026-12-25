@@ -21,6 +21,9 @@ export const findSchema = z.object({
   tv_episode_results: z.array(z.object({ id, show_id: id })),
 });
 
+// SPEC §4.1: on the details of films and series alike, without an appended request
+const companies = z.array(named);
+
 const detailsShape = {
   id,
   original_language: z.string(),
@@ -30,6 +33,7 @@ const detailsShape = {
   genres: z.array(named),
   vote_average: z.number(),
   vote_count: count,
+  production_companies: companies,
   external_ids: z.object({ imdb_id: z.string().nullable() }),
 };
 
@@ -68,6 +72,7 @@ export const movieSchema = z.object({
     crew: z.array(z.object({ id, name: z.string(), job: z.string() })),
   }),
   release_dates: releaseDatesSchema,
+  belongs_to_collection: named.nullable(),
 });
 
 export const seriesSchema = z.object({
@@ -84,6 +89,10 @@ export const seriesSchema = z.object({
   keywords: z.object({ results: z.array(named) }),
   aggregate_credits: z.object({ cast: z.array(z.object({ id, name: z.string(), order: count })) }),
 });
+
+/** The part of the details that the backfill of titles already stored asks for (SPEC §4.1). */
+export const movieProductionSchema = z.object({ belongs_to_collection: named.nullable(), production_companies: companies });
+export const seriesProductionSchema = z.object({ production_companies: companies });
 
 const page = <T extends z.ZodType>(result: T) =>
   z.object({ page: count, total_pages: count, total_results: count, results: z.array(result) });
@@ -168,6 +177,12 @@ export const fetchReleaseDates = (tmdbId: number, request: Request) =>
 
 export const fetchSeries = (tmdbId: number, request: Request) =>
   get(seriesSchema, `/tv/${tmdbId}`, request, { append_to_response: 'keywords,aggregate_credits,external_ids' });
+
+export const fetchMovieProduction = (tmdbId: number, request: Request) =>
+  get(movieProductionSchema, `/movie/${tmdbId}`, request);
+
+export const fetchSeriesProduction = (tmdbId: number, request: Request) =>
+  get(seriesProductionSchema, `/tv/${tmdbId}`, request);
 
 export const fetchSeasonList = (tmdbId: number, request: Request) =>
   get(seasonListSchema, `/tv/${tmdbId}`, request);

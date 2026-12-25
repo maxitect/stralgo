@@ -22,13 +22,13 @@ export const Lists = ({ label, lists, current, choose }: ListsProps) => (
     value={current}
     onValueChange={(name) => name && choose(name)}
     spacing={1}
-    className="grid w-full grid-cols-2 rounded-lg bg-secondary p-1 min-[900px]:col-start-2 min-[900px]:self-start"
+    className="grid w-full auto-cols-fr grid-flow-col rounded-lg bg-secondary p-1 min-[900px]:col-start-2 min-[900px]:self-start"
   >
     {Object.entries(lists).map(([name, text]) => (
       <ToggleGroupItem
         key={name}
         value={name}
-        className="h-11 w-full rounded-md font-semibold hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground"
+        className="h-auto min-h-11 w-full rounded-md font-semibold leading-tight whitespace-normal hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground"
       >
         {text}
       </ToggleGroupItem>

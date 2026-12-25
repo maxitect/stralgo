@@ -1,9 +1,29 @@
-import { and, asc, count, desc, eq, inArray, lte } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, lte, notInArray, or, sql } from 'drizzle-orm';
+import { conceptNames, entityKey, listed, parseEntityKey } from '../engine/concepts.js';
+import { conceptTitles } from '../engine/tastes.js';
 import { getDb } from './index.js';
-import { conceptTastes, imdbRatings, keywords, people, personTastes, titleGenres, titleKeywords, titles, viewers } from './schema/index.js';
+import {
+  companies,
+  companyTastes,
+  conceptTastes,
+  imdbRatings,
+  keywords,
+  networks,
+  networkTastes,
+  people,
+  personTastes,
+  titleCompanies,
+  titleGenres,
+  titleKeywords,
+  titleNetworks,
+  titles,
+  viewers,
+} from './schema/index.js';
 
 type PersonTaste = typeof personTastes.$inferSelect;
 type ConceptTaste = typeof conceptTastes.$inferSelect;
+
+const STATED = ['love', 'less', 'never'] as const;
 
 /** Stores a viewer's answer about a person. An older one than is stored is left out: it was queued. */
 export async function writePersonTaste(taste: PersonTaste) {
@@ -17,15 +37,38 @@ export async function writePersonTaste(taste: PersonTaste) {
     });
 }
 
-export async function writeConceptTaste(taste: ConceptTaste) {
-  await getDb()
-    .insert(conceptTastes)
-    .values(taste)
-    .onConflictDoUpdate({
-      target: [conceptTastes.viewerId, conceptTastes.concept],
-      set: { answer: taste.answer, answeredAt: taste.answeredAt },
-      setWhere: lte(conceptTastes.answeredAt, taste.answeredAt),
-    });
+/** `concept` is the slug of a concept or universe, or the key of a studio or channel. */
+export async function writeConceptTaste({ concept, ...taste }: ConceptTaste) {
+  const entity = parseEntityKey(concept);
+  const set = { answer: taste.answer, answeredAt: taste.answeredAt };
+  if (!entity) {
+    await getDb()
+      .insert(conceptTastes)
+      .values({ concept, ...taste })
+      .onConflictDoUpdate({
+        target: [conceptTastes.viewerId, conceptTastes.concept],
+        set,
+        setWhere: lte(conceptTastes.answeredAt, taste.answeredAt),
+      });
+  } else if (entity.kind === 'studio') {
+    await getDb()
+      .insert(companyTastes)
+      .values({ companyId: entity.id, ...taste })
+      .onConflictDoUpdate({
+        target: [companyTastes.viewerId, companyTastes.companyId],
+        set,
+        setWhere: lte(companyTastes.answeredAt, taste.answeredAt),
+      });
+  } else {
+    await getDb()
+      .insert(networkTastes)
+      .values({ networkId: entity.id, ...taste })
+      .onConflictDoUpdate({
+        target: [networkTastes.viewerId, networkTastes.networkId],
+        set,
+        setWhere: lte(networkTastes.answeredAt, taste.answeredAt),
+      });
+  }
 }
 
 /** Takes an answer back, unless a later one has replaced it. */
@@ -36,16 +79,34 @@ export async function deletePersonTaste({ viewerId, personId }: Pick<PersonTaste
 }
 
 export async function deleteConceptTaste({ viewerId, concept }: Pick<ConceptTaste, 'viewerId' | 'concept'>, at: Date) {
-  await getDb()
-    .delete(conceptTastes)
-    .where(and(eq(conceptTastes.viewerId, viewerId), eq(conceptTastes.concept, concept), lte(conceptTastes.answeredAt, at)));
+  const entity = parseEntityKey(concept);
+  const db = getDb();
+  if (!entity) {
+    await db
+      .delete(conceptTastes)
+      .where(and(eq(conceptTastes.viewerId, viewerId), eq(conceptTastes.concept, concept), lte(conceptTastes.answeredAt, at)));
+  } else if (entity.kind === 'studio') {
+    await db
+      .delete(companyTastes)
+      .where(and(eq(companyTastes.viewerId, viewerId), eq(companyTastes.companyId, entity.id), lte(companyTastes.answeredAt, at)));
+  } else {
+    await db
+      .delete(networkTastes)
+      .where(and(eq(networkTastes.viewerId, viewerId), eq(networkTastes.networkId, entity.id), lte(networkTastes.answeredAt, at)));
+  }
+}
+
+export async function isKnownEntity({ kind, id }: NonNullable<ReturnType<typeof parseEntityKey>>): Promise<boolean> {
+  const table = kind === 'studio' ? companies : networks;
+  return (await getDb().$count(table, eq(table.id, id))) > 0;
 }
 
 export async function countTastes(viewerId: number): Promise<number> {
   const db = getDb();
-  const [ofPeople] = await db.select({ count: count() }).from(personTastes).where(eq(personTastes.viewerId, viewerId));
-  const [ofConcepts] = await db.select({ count: count() }).from(conceptTastes).where(eq(conceptTastes.viewerId, viewerId));
-  return ofPeople!.count + ofConcepts!.count;
+  const counts = await Promise.all(
+    [personTastes, conceptTastes, companyTastes, networkTastes].map((table) => db.$count(table, eq(table.viewerId, viewerId))),
+  );
+  return counts.reduce((total, one) => total + one, 0);
 }
 
 export const readViewerPersonTastes = (viewerId: number) =>
@@ -55,19 +116,54 @@ export const readViewerPersonTastes = (viewerId: number) =>
     .where(eq(personTastes.viewerId, viewerId))
     .orderBy(desc(personTastes.answeredAt), asc(personTastes.personId));
 
-export const readViewerConceptTastes = (viewerId: number) =>
-  getDb()
-    .select()
+/**
+ * Every answer about a concept, universe, studio or channel in the one shape, with its name, of the viewers `where`
+ * picks. A concept or universe that has left its list is named no more, and left out. The latest first.
+ */
+async function readSubjectTastes(where: { viewerId: number } | { stated: true }) {
+  const db = getDb();
+  const picked = (table: typeof conceptTastes | typeof companyTastes | typeof networkTastes) =>
+    'viewerId' in where
+      ? eq(table.viewerId, where.viewerId)
+      : and(eq(viewers.active, true), inArray(table.answer, [...STATED]));
+  const columns = (table: typeof conceptTastes | typeof companyTastes | typeof networkTastes) => ({
+    viewerId: table.viewerId,
+    answer: table.answer,
+    answeredAt: table.answeredAt,
+  });
+  const ofConcepts = await db
+    .select({ ...columns(conceptTastes), concept: conceptTastes.concept })
     .from(conceptTastes)
-    .where(eq(conceptTastes.viewerId, viewerId))
-    .orderBy(desc(conceptTastes.answeredAt), asc(conceptTastes.concept));
+    .innerJoin(viewers, eq(viewers.id, conceptTastes.viewerId))
+    .where(picked(conceptTastes));
+  const ofStudios = await db
+    .select({ ...columns(companyTastes), id: companies.id, name: companies.name })
+    .from(companyTastes)
+    .innerJoin(companies, eq(companies.id, companyTastes.companyId))
+    .innerJoin(viewers, eq(viewers.id, companyTastes.viewerId))
+    .where(picked(companyTastes));
+  const ofChannels = await db
+    .select({ ...columns(networkTastes), id: networks.id, name: networks.name })
+    .from(networkTastes)
+    .innerJoin(networks, eq(networks.id, networkTastes.networkId))
+    .innerJoin(viewers, eq(viewers.id, networkTastes.viewerId))
+    .where(picked(networkTastes));
+  return [
+    ...ofConcepts.flatMap((one) => {
+      const name = conceptNames.get(one.concept);
+      return name ? [{ ...one, name }] : [];
+    }),
+    ...ofStudios.map(({ id, ...one }) => ({ ...one, concept: entityKey('studio', id) })),
+    ...ofChannels.map(({ id, ...one }) => ({ ...one, concept: entityKey('channel', id) })),
+  ].sort((a, b) => b.answeredAt.getTime() - a.answeredAt.getTime() || a.concept.localeCompare(b.concept));
+}
+
+export const readViewerConceptTastes = (viewerId: number) => readSubjectTastes({ viewerId });
 
 /** The answers of the active viewers that act beyond their own page: every one but `fine` and `skip`. */
 export async function readStatedTastes() {
-  const db = getDb();
-  const stated = ['love', 'less', 'never'] as const;
   return {
-    people: await db
+    people: await getDb()
       .select({
         viewerId: personTastes.viewerId,
         personId: personTastes.personId,
@@ -78,36 +174,87 @@ export async function readStatedTastes() {
       .from(personTastes)
       .innerJoin(people, eq(people.id, personTastes.personId))
       .innerJoin(viewers, eq(viewers.id, personTastes.viewerId))
-      .where(and(eq(viewers.active, true), inArray(personTastes.answer, stated)))
+      .where(and(eq(viewers.active, true), inArray(personTastes.answer, [...STATED])))
       .orderBy(desc(personTastes.answeredAt), asc(people.name), asc(people.id)),
-    concepts: await db
-      .select({
-        viewerId: conceptTastes.viewerId,
-        concept: conceptTastes.concept,
-        answer: conceptTastes.answer,
-        answeredAt: conceptTastes.answeredAt,
-      })
-      .from(conceptTastes)
-      .innerJoin(viewers, eq(viewers.id, conceptTastes.viewerId))
-      .where(and(eq(viewers.active, true), inArray(conceptTastes.answer, stated)))
-      .orderBy(desc(conceptTastes.answeredAt), asc(conceptTastes.concept)),
+    concepts: await readSubjectTastes({ stated: true }),
   };
 }
 
-/** The genres and keywords of the catalogue's titles, those the concepts name alone. */
-export async function readConceptTags(named: readonly { genres: readonly number[]; keywords: readonly string[] }[]) {
+/** The genres, keywords and film series of the catalogue's titles, those the concepts and universes name alone. */
+export async function readConceptTags(named: readonly (typeof listed)[number][]) {
   const db = getDb();
+  const all = <T>(pick: (one: (typeof listed)[number]) => readonly T[]) => [...new Set(named.flatMap(pick))];
   return {
-    genres: await db
-      .select()
-      .from(titleGenres)
-      .where(inArray(titleGenres.genreId, [...new Set(named.flatMap((one) => one.genres))])),
+    genres: await db.select().from(titleGenres).where(inArray(titleGenres.genreId, all((one) => one.genres))),
     keywords: await db
-      .select({ titleId: titleKeywords.titleId, name: keywords.name })
+      .select({ titleId: titleKeywords.titleId, keywordId: titleKeywords.keywordId, name: keywords.name })
       .from(titleKeywords)
       .innerJoin(keywords, eq(keywords.id, titleKeywords.keywordId))
-      .where(inArray(keywords.name, [...new Set(named.flatMap((one) => one.keywords))])),
+      .where(
+        or(
+          inArray(keywords.name, all((one) => one.keywords)),
+          inArray(titleKeywords.keywordId, all((one) => one.keywordIds)),
+        ),
+      ),
+    collections: await db
+      .select({ titleId: titles.imdbId, collectionId: titles.collectionId })
+      .from(titles)
+      .where(inArray(titles.collectionId, all((one) => one.collections))),
   };
+}
+
+/** The titles known so far of each concept, universe, studio and channel among `keys`. */
+export async function readSubjectTitles(keys: ReadonlySet<string>): Promise<Map<string, Set<string>>> {
+  const named = listed.filter(({ slug }) => keys.has(slug));
+  const found = conceptTitles(named, await readConceptTags(named));
+  const entities = [...keys].flatMap((key) => parseEntityKey(key) ?? []);
+  const idsOf = (kind: 'studio' | 'channel') => entities.flatMap((one) => (one.kind === kind ? [one.id] : []));
+  const db = getDb();
+  const links = [
+    ...(await db
+      .select({ titleId: titleCompanies.titleId, id: titleCompanies.companyId })
+      .from(titleCompanies)
+      .where(inArray(titleCompanies.companyId, idsOf('studio'))))
+      .map((link) => ({ ...link, key: entityKey('studio', link.id) })),
+    ...(await db
+      .select({ titleId: titleNetworks.titleId, id: titleNetworks.networkId })
+      .from(titleNetworks)
+      .where(inArray(titleNetworks.networkId, idsOf('channel'))))
+      .map((link) => ({ ...link, key: entityKey('channel', link.id) })),
+  ];
+  for (const [key, linked] of Map.groupBy(links, (link) => link.key)) {
+    found.set(key, new Set(linked.map((link) => link.titleId)));
+  }
+  return found;
+}
+
+/**
+ * The studios or channels with at least `min` titles known, those of most of the titles in `rated` first, then the
+ * largest, with `excluded` ids left out.
+ */
+export async function readAskedEntities(
+  kind: 'studio' | 'channel',
+  { min, rated, excluded, limit }: { min: number; rated: string[]; excluded: number[]; limit: number },
+) {
+  const [links, id] =
+    kind === 'studio'
+      ? ([titleCompanies, titleCompanies.companyId] as const)
+      : ([titleNetworks, titleNetworks.networkId] as const);
+  const mine = sql<number>`count(*) filter (where ${inArray(links.titleId, rated)})`.mapWith(Number);
+  return getDb()
+    .select({ id, rated: mine })
+    .from(links)
+    .where(excluded.length ? notInArray(id, excluded) : undefined)
+    .groupBy(id)
+    .having(gte(count(), min))
+    .orderBy(desc(mine), desc(count()), asc(id))
+    .limit(limit);
+}
+
+export async function readEntityNames(kind: 'studio' | 'channel', ids: number[]) {
+  const table = kind === 'studio' ? companies : networks;
+  const found = await getDb().select().from(table).where(inArray(table.id, ids));
+  return new Map(found.map((one) => [one.id, one.name]));
 }
 
 /** Each title's type and IMDb votes. */

@@ -3,11 +3,15 @@
 // TMDB gives series no horror, thriller or romance genre, and one genre for science fiction and fantasy, so those
 // concepts name keywords as well.
 
+import { universes } from './universes.js';
+
 const concept = (slug: string, name: string, genres: readonly number[], keywords: readonly string[] = []) => ({
   slug,
   name,
   genres,
   keywords,
+  keywordIds: [] as readonly number[],
+  collections: [] as readonly number[],
 });
 
 export const concepts = [
@@ -103,4 +107,24 @@ export const concepts = [
   concept('road-trip', 'Road trips', [], ['road trip', 'road movie']),
 ];
 
-export const conceptNames = new Map(concepts.map(({ slug, name }) => [slug, name]));
+/** Every code-listed set of titles an answer can name. Their slugs are one namespace. */
+export const listed = [...concepts, ...universes];
+
+export const conceptNames = new Map(listed.map(({ slug, name }) => [slug, name]));
+
+const themes = new Set(concepts.map(({ slug }) => slug));
+
+/** How an answer under the slug is grouped where answers are told in words. */
+export const tasteAbout = (slug: string) =>
+  themes.has(slug) ? ('genres and themes' as const) : ('universes, studios and channels' as const);
+
+// A studio is a production company and a channel a network. Both are asked about from the data, so their keys carry
+// TMDB's id
+const ENTITY_KEY = /^(studio|channel)-(\d{1,9})$/;
+
+export const entityKey = (kind: 'studio' | 'channel', id: number) => `${kind}-${id}`;
+
+export function parseEntityKey(key: string) {
+  const [, kind, id] = ENTITY_KEY.exec(key) ?? [];
+  return kind ? { kind: kind as 'studio' | 'channel', id: Number(id) } : undefined;
+}

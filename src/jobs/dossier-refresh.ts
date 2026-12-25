@@ -12,7 +12,7 @@ import { readTitleCards } from '../db/opinions.js';
 import { loadProfileInputs } from '../db/profile-inputs.js';
 import { readViewerConceptTastes, readViewerPersonTastes } from '../db/tastes.js';
 import { people } from '../db/schema/index.js';
-import { conceptNames } from '../engine/concepts.js';
+import { tasteAbout } from '../engine/concepts.js';
 import { params } from '../engine/params.js';
 import { loadEnv } from '../env.js';
 import { errorMessage } from '../error-message.js';
@@ -35,10 +35,8 @@ async function loadData(): Promise<DossierData> {
     for (const { personId, answer } of await readViewerPersonTastes(viewerId)) {
       tastes.push({ viewerId, answer, name: names.get(personId)!, about: 'people' });
     }
-    for (const { concept, answer } of await readViewerConceptTastes(viewerId)) {
-      // A concept that has left the list is named no more
-      const name = conceptNames.get(concept);
-      if (name) tastes.push({ viewerId, answer, name, about: 'genres and themes' });
+    for (const { concept, answer, name } of await readViewerConceptTastes(viewerId)) {
+      tastes.push({ viewerId, answer, name, about: tasteAbout(concept) });
     }
   }
   const dismissedForUs = new Set((await readDismissals()).map(({ titleId }) => titleId));

@@ -260,6 +260,7 @@ export function reason(
   names: ReadonlyMap<string, string>,
   personNames: ReadonlyMap<number, string> = new Map(),
   sentences: ReadonlyMap<string, string> = new Map(),
+  subjectNames: ReadonlyMap<string, string> = conceptNames,
 ): string {
   const sentence = sentences.get(titleId);
   if (sentence) return sentence;
@@ -271,7 +272,7 @@ export function reason(
   if (close) return `Not your usual, but close to ${close}`;
   const named = person && personNames.get(person.personId);
   if (named) return `${PERSON_REASONS[person.role]} ${named}`;
-  if (concept) return `Because you love ${conceptNames.get(concept)}`;
+  if (concept) return `Because you love ${subjectNames.get(concept)}`;
   if (!liked.length) return 'Highly rated on IMDb';
   const last = liked.pop()!;
   return `Because you liked ${liked.length ? `${liked.join(', ')} and ${last}` : last}`;

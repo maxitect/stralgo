@@ -39,6 +39,12 @@ describe('the hours a requested rebuild is held', () => {
     expect(at('07:15')).toBe('none');
   });
 
+  it('holds none for the backfill, which can wait', () => {
+    expect(chains.some((chain) => chain.background)).toBe(true);
+    expect(at('08:45')).toBe('none');
+    expect(at('09:10')).toBe('none');
+  });
+
   it('also holds around the Sunday chains, the dossier refresh and the curator among them', () => {
     expect(at('04:30', '2026-12-27')).toBe('all');
     // Half an hour before the curator

@@ -13,8 +13,15 @@ import { useShown } from '../deck/use-shown';
 
 type TasteCard = z.infer<typeof tasteCardSchema>;
 
-const LISTS = ['concepts', 'people'] satisfies (typeof tasteLists)[number][];
-const TABS = { concepts: 'Genres and concepts', people: 'People' };
+const LISTS = ['concepts', 'people', 'studios'] satisfies (typeof tasteLists)[number][];
+const TABS = { concepts: 'Genres and concepts', people: 'People', studios: 'Universes and studios' };
+
+// An answer reaches the titles known to be theirs, so the line under the buttons promises no more
+const NEVER = {
+  concepts: 'a genre',
+  people: 'their films and series',
+  studios: 'what is known to be theirs',
+};
 
 const ANSWERS = [
   { value: 'love', label: 'Love it' },
@@ -31,6 +38,9 @@ const WAITING = {
   offline: ['Can’t reach the server', 'Trying again.'],
   loading: ['Loading…', ' '],
 } as const;
+
+// Universes, studios and channels are filled in over several days, so an empty tab is not the last word
+const NONE_YET = ['Nothing to ask about for now.', 'More appear as the catalogue fills in. Your answers are in the list.'] as const;
 
 /** The search for a person who was not asked about. */
 function FindPerson({ deck }: { deck: Deck<TasteCard> }) {
@@ -80,7 +90,12 @@ export default function TastesPage({ slug }: { slug: string }) {
   const card = deck.card();
   const { heading, tap } = useShown(card?.id);
   const count = deck.count();
-  const [title, about] = card ? [card.name, card.meta] : WAITING[deck.waiting()];
+  const waiting = card ? undefined : deck.waiting();
+  const [title, about] = card
+    ? [card.name, card.meta]
+    : waiting === 'end' && deck.list() === 'studios'
+      ? NONE_YET
+      : WAITING[waiting!];
   const people = deck.list() === 'people';
 
   return (
@@ -127,7 +142,7 @@ export default function TastesPage({ slug }: { slug: string }) {
         </div>
         <div className="flex items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
-            “Never” keeps {people ? 'their films and series' : 'a genre'} out of your rows.
+            “Never” keeps {NEVER[deck.list() as keyof typeof NEVER]} out of your rows.
           </p>
           {people && <FindPerson deck={deck} />}
         </div>

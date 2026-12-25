@@ -198,4 +198,8 @@ export const params = {
   taste_comedy_min_titles: 3,
   taste_comedy_share: 0.5,
   taste_comedy_every: 3,
+  // SPEC §8.3: the titles that must be known of a universe, studio or channel before it is asked about
+  taste_universe_min_titles: 3,
+  taste_studio_min_titles: 30,
+  taste_channel_min_titles: 30,
 } as const;

@@ -109,3 +109,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T067](./T067-who-watched-this.md) | Who watched this? One tap on the home page | T062 | | |
 | [T068](./T068-dossier-refresh.md) | The dossiers keep up with the answers | T057 | ✔ | ✔ |
 | [T069](./T069-desktop-layout.md) | Desktop layout: every page designed for a large window | T059, T063, T064, T065, T067 | | ✔ |
+| [T072](./T072-add-your-own.md) | Add your own: any person or title, without waiting to be asked | T059, T063, T064 | ✔ | ✔ |

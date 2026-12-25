@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { getDb } from './index.js';
+import type { Tx } from './opinions.js';
 import { titleAudiences, titleAudienceViewers, titles, viewers } from './schema/index.js';
 
 type Source = (typeof titleAudiences.$inferSelect)['source'];
@@ -40,7 +41,28 @@ export async function readAudiences(
   return audiences;
 }
 
-/** Replaces the title's audience with the household's answer. Nothing else writes one (SPEC §4.5). */
+type Stored = { audience: typeof titleAudiences.$inferInsert; viewerIds: number[] };
+
+/** The audience as it is stored, with any viewer who is no longer active. */
+export async function readStoredAudience(titleId: string, db: Pick<Db, 'select'>): Promise<Stored | undefined> {
+  const [audience] = await db.select().from(titleAudiences).where(eq(titleAudiences.titleId, titleId));
+  if (!audience) return undefined;
+  const found = await db
+    .select({ viewerId: titleAudienceViewers.viewerId })
+    .from(titleAudienceViewers)
+    .where(eq(titleAudienceViewers.titleId, titleId));
+  return { audience, viewerIds: found.map(({ viewerId }) => viewerId) };
+}
+
+/** Puts an audience in place of the stored one, or none. The caller holds the title's lock. */
+export async function replaceAudience(titleId: string, stored: Stored | undefined, tx: Tx) {
+  await tx.delete(titleAudiences).where(eq(titleAudiences.titleId, titleId));
+  if (!stored) return;
+  await tx.insert(titleAudiences).values(stored.audience);
+  await tx.insert(titleAudienceViewers).values([...new Set(stored.viewerIds)].map((viewerId) => ({ titleId, viewerId })));
+}
+
+/** Replaces the title's audience with the household's answer. Every audience starts as one (SPEC §4.5). */
 export async function writeManualAudience(titleId: string, viewerIds: number[], db: Db = getDb()) {
   if (!viewerIds.length) throw new Error('An audience needs at least one viewer');
   const active = await activeViewerIds(db);
@@ -50,9 +72,7 @@ export async function writeManualAudience(titleId: string, viewerIds: number[], 
   await db.transaction(async (tx) => {
     // Concurrent writes to one title take turns
     await tx.select({ id: titles.imdbId }).from(titles).where(eq(titles.imdbId, titleId)).for('no key update');
-    await tx.delete(titleAudiences).where(eq(titleAudiences.titleId, titleId));
-    await tx.insert(titleAudiences).values({ titleId, source: 'manual' });
-    await tx.insert(titleAudienceViewers).values([...new Set(viewerIds)].map((viewerId) => ({ titleId, viewerId })));
+    await replaceAudience(titleId, { audience: { titleId, source: 'manual' }, viewerIds }, tx);
   });
 }
 
@@ -63,9 +83,4 @@ export async function decidedAt(titleId: string, db: Pick<Db, 'select'> = getDb(
     .from(titleAudiences)
     .where(and(eq(titleAudiences.titleId, titleId), eq(titleAudiences.source, 'manual')));
   return row?.at.getTime();
-}
-
-/** Takes an answer back: the title has no audience again. */
-export async function deleteAudience(titleId: string, db: Pick<ReturnType<typeof getDb>, 'delete'> = getDb()) {
-  await db.delete(titleAudiences).where(eq(titleAudiences.titleId, titleId));
 }

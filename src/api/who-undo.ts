@@ -11,8 +11,11 @@ export function undoStore() {
     /** Runs the undo, once. False when there is none, or what it would take back has changed. */
     async take(key: string) {
       const undo = kept.get(key);
-      kept.delete(key);
-      return undo ? undo() : false;
+      if (!undo) return false;
+      // Kept until it has run, so that one that fails can be tried again
+      const undone = await undo();
+      if (kept.get(key) === undo) kept.delete(key);
+      return undone;
     },
   };
 }

@@ -1,5 +1,5 @@
-import { and, asc, eq } from 'drizzle-orm';
-import { decidedAt, deleteAudience, readAudiences, writeManualAudience } from './audiences.js';
+import { and, asc, eq, notInArray } from 'drizzle-orm';
+import { decidedAt, readAudiences, readStoredAudience, replaceAudience, writeManualAudience } from './audiences.js';
 import { getDb } from './index.js';
 import { lockTitle, loadOpinion } from './opinions.js';
 import { externalWatches, titleOpinions, viewers } from './schema/index.js';
@@ -13,20 +13,22 @@ const readManual = async (titleId: string, db: Parameters<typeof readAudiences>[
 
 /**
  * Sets the audience of a title nobody has answered for. Of two answers at once the first stands: the second is
- * told what it says. The undo takes back only this answer, and only while it is still the one stored.
+ * told what it says. The undo takes back only this answer, and only while it is still the one stored: what it
+ * replaced, the label of viewers no longer active, returns.
  */
 export function settleAudience(titleId: string, viewerIds: number[]) {
   return getDb().transaction(async (tx) => {
     await lockTitle(tx, titleId);
     const stored = await readManual(titleId, tx);
     if (stored) return { saved: false as const, viewerIds: stored };
+    const before = await readStoredAudience(titleId, tx);
     await writeManualAudience(titleId, viewerIds, tx);
     const written = await decidedAt(titleId, tx);
     const undo: Undo = () =>
       getDb().transaction(async (tx) => {
         await lockTitle(tx, titleId);
         if ((await decidedAt(titleId, tx)) !== written) return false;
-        await deleteAudience(titleId, tx);
+        await replaceAudience(titleId, before, tx);
         return true;
       });
     return { saved: true as const, viewerIds, undo };
@@ -34,9 +36,10 @@ export function settleAudience(titleId: string, viewerIds: number[]) {
 }
 
 /**
- * "I didn't watch this" (SPEC §5.4): takes the viewer out of the title's audience, with their answer and their
- * mark of having seen it. With nobody left and no `instead`, nothing changes and `others` says who can have.
- * With one viewer the title stays theirs, and a skip keeps it from being asked again.
+ * "I didn't watch this" (SPEC §5.4): takes the viewer out of the title's audience, with their rating and their
+ * mark of having seen it. Whether they would watch it is no rating, and stays. With nobody left and no `instead`,
+ * nothing changes and `others` says who can have. With one viewer the title stays theirs, and a skip keeps it from
+ * being asked again.
  */
 export function removeViewer(titleId: string, viewerId: number, instead: number[] | undefined, at: Date) {
   return getDb().transaction(async (tx) => {
@@ -44,18 +47,25 @@ export function removeViewer(titleId: string, viewerId: number, instead: number[
     const active = (await tx.select({ id: viewers.id }).from(viewers).where(eq(viewers.active, true)).orderBy(asc(viewers.position)))
       .map(({ id }) => id);
     const alone = active.length === 1;
-    const before = await readManual(titleId, tx);
-    let after: number[] | undefined;
-    if (!alone && (!before || before.includes(viewerId))) {
-      const rest = before?.filter((id) => id !== viewerId) ?? [];
-      after = rest.length ? rest : instead?.filter((id) => id !== viewerId && active.includes(id));
-      if (!after?.length) return { others: active.filter((id) => id !== viewerId) };
-      await writeManualAudience(titleId, after, tx);
+    const label = await readManual(titleId, tx);
+    const before = await readStoredAudience(titleId, tx);
+    const taken = !alone && (!label || label.includes(viewerId));
+    if (taken) {
+      const others = active.filter((id) => id !== viewerId);
+      const rest = others.filter((id) => label?.includes(id));
+      const left = rest.length ? rest : others.filter((id) => instead?.includes(id));
+      if (!left.length) return { others };
+      // A viewer who is no longer active stays in the label
+      const gone = label && before ? before.viewerIds.filter((id) => !active.includes(id)) : [];
+      await replaceAudience(titleId, { audience: { titleId, source: 'manual' }, viewerIds: [...left, ...gone] }, tx);
     }
-    const written = after && (await decidedAt(titleId, tx));
+    const written = taken && (await decidedAt(titleId, tx));
 
     const answer = and(eq(titleOpinions.titleId, titleId), eq(titleOpinions.viewerId, viewerId));
-    const [opinion] = await tx.delete(titleOpinions).where(answer).returning();
+    const [opinion] = await tx
+      .delete(titleOpinions)
+      .where(alone ? answer : and(answer, notInArray(titleOpinions.opinion, ['interested', 'not_interested'])))
+      .returning();
     if (alone) await tx.insert(titleOpinions).values({ titleId, viewerId, opinion: 'skip', createdAt: at, updatedAt: at });
     const [mark] = await tx
       .delete(externalWatches)
@@ -66,10 +76,7 @@ export function removeViewer(titleId: string, viewerId: number, instead: number[
       getDb().transaction(async (tx) => {
         await lockTitle(tx, titleId);
         // An audience given since stays
-        if (after && (await decidedAt(titleId, tx)) === written) {
-          if (before) await writeManualAudience(titleId, before, tx);
-          else await deleteAudience(titleId, tx);
-        }
+        if (taken && (await decidedAt(titleId, tx)) === written) await replaceAudience(titleId, before, tx);
         if (alone) await tx.delete(titleOpinions).where(and(answer, eq(titleOpinions.updatedAt, at)));
         // An answer given since is newer, and stays
         if (opinion) await loadOpinion(opinion, tx);

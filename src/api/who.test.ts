@@ -7,7 +7,7 @@ import { configSchema } from '../config.js';
 import { readAudiences, writeManualAudience } from '../db/audiences.js';
 import { activeViewers } from '../db/labels.js';
 import { writeOpinion } from '../db/opinions.js';
-import { externalWatches, librarySnapshots, titleAudiences, titleOpinions, titles } from '../db/schema/index.js';
+import { externalWatches, librarySnapshots, titleAudiences, titleAudienceViewers, titleOpinions, titles } from '../db/schema/index.js';
 import { proposeAudience, useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { notWatchedReplySchema, whoSavedSchema, whoSchema } from './schema/who.js';
@@ -259,5 +259,45 @@ describe('“I didn’t watch this”', () => {
     expect(await page.library('alex')).not.toContain(newest);
     await page.undoNotWatched('alex', newest);
     expect(await opinions()).toEqual([`${newest} ${page.ids.alex} liked`]);
+  });
+
+  it('keeps an answer about a title they have not seen', async () => {
+    const page = await household();
+    const { alex: a, sam: s } = page.ids as { alex: number; sam: number };
+    await rate(newest, a, 'not_interested');
+    await page.answer(newest, ['alex', 'sam']);
+    expect(await page.notWatched('alex', newest)).toEqual({});
+    expect(await audience(newest)).toEqual([s]);
+    expect(await opinions()).toEqual([`${newest} ${a} not_interested`]);
+    await page.undoNotWatched('alex', newest);
+    expect(await opinions()).toEqual([`${newest} ${a} not_interested`]);
+  });
+});
+
+describe('a viewer who is no longer active', () => {
+  const stored = async () =>
+    (await db.select().from(titleAudienceViewers).orderBy(asc(titleAudienceViewers.viewerId))).map(({ viewerId }) => viewerId);
+
+  it('is back in the label once an answer that replaced it is undone', async () => {
+    const { ids } = await household([alex, sam, kim]);
+    await writeManualAudience(newest, [ids.kim!]);
+    const page = await household();
+    expect((await page.answer(newest, ['alex'])).saved).toBe(true);
+    expect((await page.post('/api/who/undo', { title: newest })).status).toBe(204);
+    expect(await stored()).toEqual([ids.kim]);
+  });
+
+  it('stays in the label when another is taken out', async () => {
+    const { ids } = await household([alex, sam, kim]);
+    await writeManualAudience(newest, [ids.alex!, ids.sam!, ids.kim!]);
+    const page = await household();
+    await page.notWatched('alex', newest);
+    expect(await stored()).toEqual([ids.sam, ids.kim]);
+    await page.undoNotWatched('alex', newest);
+    expect(await stored()).toEqual([ids.alex, ids.sam, ids.kim]);
+    // Nobody active is left, so it asks
+    await page.notWatched('sam', newest);
+    expect(await page.notWatched('alex', newest, ['sam'])).toEqual({});
+    expect(await stored()).toEqual([ids.sam, ids.kim]);
   });
 });

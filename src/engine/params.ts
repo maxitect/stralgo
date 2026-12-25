@@ -11,6 +11,7 @@ export const params = {
   w_intent: 0.1,
   w_curator: 0.05,
   w_people: 0.2,
+  w_concept: 0.1,
   // SPEC §6.3: how long a pick scores the curator component and is exempt from the floors
   curator_window_weeks: 4,
   // SPEC §6.5
@@ -171,6 +172,14 @@ export const params = {
   // 0: learned people helped no viewer in the backtest (SPEC §6.4). Named favourites do not use it
   learned_affinity_scale: 0,
   named_person_affinity: 1,
+  // SPEC §5.3: the affinity for a person the viewer answered `less` for
+  less_person_affinity: -1,
+  // SPEC §6.6, the surprise: the days of each period it may show, how close the title must be among the viewer's
+  // pool, and how well rated
+  surprise_period_days: 21,
+  surprise_days: 7,
+  surprise_min_taste: 0.95,
+  surprise_min_rating: 7,
   // SPEC §6.4: the share of each person after the strongest
   people_further_share: 0.1,
   // SPEC §8.3, who the Tastes page takes for a performer known for comedy, and how often it asks about one

@@ -464,7 +464,7 @@ describe('the Because You Watched row', () => {
   it('points every title at the anchor, with the similarity as its score', () => {
     for (const item of row(input()).items) {
       expect(item.exemplars).toEqual([{ titleId: id(900), share: item.total }]);
-      expect(item.breakdown).toEqual({ taste: item.total, quality: 0, freshness: 0, intent: 0, curator: 0, people: 0, decay: 0 });
+      expect(item.breakdown).toEqual({ taste: item.total, quality: 0, freshness: 0, intent: 0, curator: 0, people: 0, concept: 0, decay: 0 });
     }
     expect(row(input()).items[0]!.total).toBeCloseTo(Math.cos(0));
   });

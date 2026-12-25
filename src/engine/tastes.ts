@@ -61,6 +61,30 @@ export function neverTitles(
   return found;
 }
 
+type ConceptAnswer = Pick<typeof conceptTastes.$inferSelect, 'concept' | 'answer'>;
+
+/**
+ * The `concept` component of each title one viewer's `love` or `less` answers name (SPEC §6.3): 1 with any loved
+ * concept, less 1 with any `less` one, so that further matches add nothing and one of each cancel. `loved` is the
+ * first loved one in the order of the answers, and `less` lists those that count against the title.
+ */
+export function viewerConcepts(answers: readonly ConceptAnswer[], byConcept: ReadonlyMap<Slug, ReadonlySet<string>>) {
+  const found = new Map<string, { value: number; loved?: Slug; less: Slug[] }>();
+  for (const { concept, answer } of answers) {
+    if (answer !== 'love' && answer !== 'less') continue;
+    for (const titleId of byConcept.get(concept) ?? []) {
+      let part = found.get(titleId);
+      if (!part) found.set(titleId, (part = { value: 0, less: [] }));
+      if (answer === 'love') part.loved ??= concept;
+      else part.less.push(concept);
+      part.value = (part.loved ? 1 : 0) - (part.less.length ? 1 : 0);
+    }
+  }
+  return found;
+}
+
+export type ViewerConcepts = ReturnType<typeof viewerConcepts>;
+
 /**
  * The people in the order they are asked about (SPEC §8.3): those who recur in what the viewer liked, then those
  * with most titles, every `taste_comedy_every`th of them a performer known for comedy.

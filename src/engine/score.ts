@@ -4,6 +4,7 @@ import type { engagement } from './engagement.js';
 import { params } from './params.js';
 import type { ViewerPeople } from './people.js';
 import type { buildProfile } from './profile.js';
+import type { ViewerConcepts } from './tastes.js';
 
 type Title = typeof titles.$inferSelect;
 type Rating = Pick<typeof imdbRatings.$inferSelect, 'averageRating' | 'voteCount'>;
@@ -168,10 +169,13 @@ export function viewerTaste(
 
 type Item = typeof recommendationItems.$inferSelect;
 
-/** What each component adds to a score. The entries sum to the total, so `decay` is zero or below. */
+/**
+ * What each component adds to a score. The entries sum to the total, so `decay` is zero or below. `concept` has no
+ * column: it is the total less the stored ones.
+ */
 export type Breakdown = {
   [K in 'taste' | 'quality' | 'freshness' | 'intent' | 'curator' | 'people' | 'decay']: NonNullable<Item[K]>;
-};
+} & { concept: number };
 
 export type Exemplar = ReturnType<ReturnType<typeof tasteMatcher>>['exemplars'][number];
 
@@ -180,7 +184,7 @@ export type ViewerTaste = ReadonlyMap<string, { taste: number; exemplars: readon
 
 /** The viewer score. `curator` and `decay` are the components before their weights and sign. */
 export function score(
-  viewer: { taste: ViewerTaste; people: ViewerPeople },
+  viewer: { taste: ViewerTaste; people: ViewerPeople; concepts?: ViewerConcepts },
   candidate: Candidate,
   { library, poolMeans }: Pick<Context, 'library' | 'poolMeans'>,
   date: Date,
@@ -196,6 +200,7 @@ export function score(
     intent: params.w_intent * intent(imdbId, library),
     curator: params.w_curator * curator,
     people: params.w_people * (viewer.people.get(imdbId)?.value ?? 0),
+    concept: params.w_concept * (viewer.concepts?.get(imdbId)?.value ?? 0),
     decay: 0 - decay,
   };
   return { total: Object.values(breakdown).reduce((sum, value) => sum + value, 0), breakdown };

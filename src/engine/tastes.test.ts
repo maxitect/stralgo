@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { concepts } from './concepts.js';
 import { params } from './params.js';
-import { conceptTitles, neverTitles, orderConcepts, orderPeople } from './tastes.js';
+import { conceptTitles, neverTitles, orderConcepts, orderPeople, viewerConcepts } from './tastes.js';
 
 const [alex, sam] = [1, 2];
 
@@ -84,5 +84,33 @@ describe('the order of the cards', () => {
       ['empty', new Set<string>()],
     ]);
     expect(orderConcepts(byConcept, new Set(['r'])).map(({ slug }) => slug)).toEqual(['rated', 'large', 'small']);
+  });
+});
+
+describe('viewerConcepts', () => {
+  const byConcept = new Map([
+    ['heist', new Set(['both', 'loved'])],
+    ['spies', new Set(['loved'])],
+    ['horror', new Set(['both', 'held'])],
+    ['gore', new Set(['held'])],
+  ]);
+  const answers = [
+    { concept: 'heist', answer: 'love' as const },
+    { concept: 'spies', answer: 'love' as const },
+    { concept: 'horror', answer: 'less' as const },
+    { concept: 'gore', answer: 'less' as const },
+  ];
+
+  it('counts several matches once, and lets one of each cancel', () => {
+    const found = viewerConcepts(answers, byConcept);
+
+    expect(found.get('loved')).toEqual({ value: 1, loved: 'heist', less: [] });
+    expect(found.get('held')).toEqual({ value: -1, less: ['horror', 'gore'] });
+    expect(found.get('both')).toEqual({ value: 0, loved: 'heist', less: ['horror'] });
+  });
+
+  it('reads `love` and `less` alone', () => {
+    const other = (['fine', 'never', 'skip'] as const).map((answer) => ({ concept: 'heist', answer }));
+    expect(viewerConcepts(other, byConcept)).toEqual(new Map());
   });
 });

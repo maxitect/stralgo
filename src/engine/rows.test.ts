@@ -708,7 +708,7 @@ describe('reason', () => {
   const item = (liked: number[], intent = 0): RowItem => ({
     titleId: id(9),
     total: 1,
-    breakdown: { taste: 0.5, quality: 0.1, freshness: 0, intent, curator: 0, people: 0, decay: 0 },
+    breakdown: { taste: 0.5, quality: 0.1, freshness: 0, intent, curator: 0, people: 0, concept: 0, decay: 0 },
     exemplars: liked.map((n) => ({ titleId: id(n), share: 0.1 })),
   });
 

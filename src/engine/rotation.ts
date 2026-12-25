@@ -57,7 +57,7 @@ export function decay(d: number): number {
 }
 
 // FNV-1a, to seed the generator from a text
-const hash = (text: string) =>
+export const hash = (text: string) =>
   [...text].reduce((value, char) => Math.imul(value ^ char.charCodeAt(0), 16_777_619), 2_166_136_261) >>> 0;
 
 /** `row` with `draw` put at the position, the title leaving any place it held. */

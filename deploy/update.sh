@@ -54,7 +54,7 @@ until compose exec -T app node -e "$check"; do
 done
 compose up -d
 echo 'update: /health is ok'
-# Written by `app` at start-up while no account exists
-if compose logs app 2>/dev/null | grep -q 'one-time code'; then
+# The form for the first account is there only while none exists
+if compose exec -T app node -e 'fetch("http://127.0.0.1:8080/setup").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'; then
   echo 'update: no account yet. The code for the first one: compose logs app, the line with "one-time code"'
 fi

@@ -66,6 +66,7 @@ export default function RatePage({ slug }: { slug: string }) {
       <Lists label="Which titles" lists={TABS} current={deck.list()} choose={deck.choose} />
       <Card
         outbox={deck.outbox}
+        empty={!card}
         heading={heading}
         title={title}
         about={`${about}${card && count !== undefined ? ` · ${count} answered` : ''}`}

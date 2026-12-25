@@ -99,27 +99,28 @@ export default function TastesPage({ slug }: { slug: string }) {
   const people = deck.list() === 'people';
 
   return (
-    <DeckMain>
+    <DeckMain several>
       <Lists label="Ask about" lists={TABS} current={deck.list()} choose={deck.choose} />
       <Card
         outbox={deck.outbox}
+        empty={!card}
         heading={heading}
         title={title}
         about={
           <>
             {about}
             {card && count !== undefined ? ` · ${count} answered` : ''}
-            {card && card.titles.length > 0 && <span className="block truncate">{card.titles.join(', ')}</span>}
+            {card && card.titles.length > 0 && <span className="block truncate min-[900px]:line-clamp-3 min-[900px]:whitespace-normal">{card.titles.join(', ')}</span>}
           </>
         }
         posters={
-          <div className="absolute inset-0 flex items-end justify-center gap-2.5">
+          <div className="absolute inset-0 flex items-end justify-center gap-2.5 min-[900px]:items-center min-[900px]:justify-end">
             {card?.posters.map((source, index) => (
               <Poster
                 key={source}
                 src={source}
                 name={card.titles[index] ?? ''}
-                className="aspect-2/3 max-h-full w-[28%] object-cover"
+                className="aspect-2/3 max-h-full w-[28%] object-cover min-[900px]:w-[min(20rem,(100%-1.25rem)/3)]"
               />
             ))}
           </div>

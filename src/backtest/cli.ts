@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import { loadConfig } from '../config.js';
 import { closeDb } from '../db/index.js';
+import { readStandingVerdicts } from '../db/verdicts.js';
 import { ensureViewers } from '../db/viewers.js';
 import { errorMessage } from '../error-message.js';
 import { comparisonReport, parseSettings, type Side } from './compare.js';
@@ -8,7 +9,6 @@ import { loadBacktestData } from './load.js';
 import { FOLDS } from './opinion-order.js';
 import { backtest } from './run.js';
 import { verdictReport } from './verdict-order.js';
-import { readStandingVerdicts } from '../db/verdicts.js';
 
 function parseFold(value: string): number {
   const fold = Number(value);

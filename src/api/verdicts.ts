@@ -93,7 +93,11 @@ export function verdictStatsApi(config: Config) {
     const paired = rows.filter((one) => one.name === row.name).length > 1;
     return paired ? `${row.name} (${row.type === 'movie' ? 'films' : 'series'})` : row.name;
   };
-  const order = (rowId: string) => rows.findIndex((row) => row.id === rowId);
+  // A row of a viewer no longer configured comes last
+  const order = (rowId: string) => {
+    const index = rows.findIndex((row) => row.id === rowId);
+    return index < 0 ? rows.length : index;
+  };
   // A week is a calendar day, so it is formatted as the UTC day it was parsed as
   const date = new Intl.DateTimeFormat(config.language, { day: 'numeric', month: 'short', timeZone: 'UTC' });
 

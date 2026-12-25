@@ -26,8 +26,8 @@ type Card = { id: string; name: string; type: string; year?: string; rating?: st
 type Row = { rowId: string; name: string; verdicts: number; yes: number; unknown: number; share: number | null };
 type Stats = { weeks: { week: string; rows: Row[] }[] };
 
-async function app(configured = [alex, sam]) {
-  const config = configSchema.parse({ viewers: configured, region: 'GB' });
+async function app(configured = [alex, sam], timezone = 'UTC') {
+  const config = configSchema.parse({ viewers: configured, region: 'GB', timezone });
   await ensureViewers(config);
   const hono = signedInApp({ token, config });
   return {
@@ -115,6 +115,13 @@ describe('the cards', () => {
     expect(new Set([...first, ...rest].map((card) => card.id)).size).toBe(30);
     // Steady for the viewer and the day
     expect((await hono.cards('alex')).questions).toEqual(first);
+  });
+
+  it('leave out a title the phone still holds from an earlier run', async () => {
+    const hono = await app();
+    const earlier = await run(household, new Date('2026-03-03T06:00:00Z'));
+    await run(household);
+    expect(numbers((await hono.cards('alex', [`${earlier}:${id(1)}`])).questions)).toEqual([2, 3, 4, 5, 7]);
   });
 
   it('are none before the first run', async () => {
@@ -245,6 +252,28 @@ describe('the figures', () => {
     expect((await hono.stats()).weeks[0]!.rows).toMatchObject([{ name: 'For You (films)', verdicts: 9, share: null }]);
     await hono.post('alex', `${runId}:${id(10)}`, 'no');
     expect((await hono.stats()).weeks[0]!.rows).toMatchObject([{ verdicts: 10, share: 0.7 }]);
+  });
+
+  it('start a week on Monday in the configured time zone, and go back twelve', async () => {
+    const hono = await app([alex], 'Asia/Tokyo');
+    // 15:00 on Sunday in UTC is midnight on Monday in Tokyo. This week and the eleven before start on 15 December
+    const weeks: [string, string | undefined][] = [
+      ['2026-03-01T15:00:00Z', 'Mar 2'],
+      ['2026-03-01T14:59:59Z', 'Feb 23'],
+      ['2025-12-14T15:00:00Z', 'Dec 15'],
+      ['2025-12-14T14:59:59Z', undefined],
+    ];
+    for (const [at] of weeks) await hono.post('alex', `${await run({ picks: [1] }, new Date(at))}:${id(1)}`, 'yes');
+    expect((await hono.stats()).weeks.map(({ week }) => week)).toEqual(weeks.flatMap(([, week]) => week ?? []));
+  });
+
+  it('put the row of a viewer no longer configured last', async () => {
+    const both = await app();
+    const runId = await run(household);
+    await both.post('sam', `${runId}:${id(6)}`, 'yes');
+    await both.post('sam', `${runId}:${id(4)}`, 'yes');
+    const one = await app([alex]);
+    expect((await one.stats()).weeks[0]!.rows.map(({ rowId }) => rowId)).toEqual(['picks', 'for-sam-movie']);
   });
 
   it('are empty with no verdict', async () => {

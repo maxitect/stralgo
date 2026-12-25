@@ -15,13 +15,13 @@ import {
   type RankerInput,
 } from './baselines.js';
 import { meanSimilarity, medianRank, recallAtK } from './metrics.js';
-import { holdOut, orderedPairs, pairOrder } from './opinion-order.js';
+import { holdOut, orderedPairs, pairOrder, voteBands } from './opinion-order.js';
 import { HIDDEN_COUNT, splitHistory } from './split.js';
 
-const RECALL_K = 100;
+export const RECALL_K = 100;
 
 // SPEC §6.4, with no curator pick and no decay, the head of the ranking re-ranked as a row is (SPEC §6.7)
-const byScore =
+export const byScore =
   (likeNeighbours?: number, rerank = true) =>
   ({ profile, vectors, pool, ratings, means, titles, credits, library, today }: RankerInput) => {
     // People are learned from the history before the cutoff alone, and no favourite is read
@@ -65,7 +65,7 @@ export type Data = Pick<RankerInput, 'vectors' | 'ratings' | 'means' | 'links' |
 };
 
 /** What the viewer's row knows on the cutoff date (SPEC §6.1). "Not for us" never holds for one viewer's row; curator picks are not read. */
-function eligibilityContext(data: Data, viewerId: number, visible: ProfileInputs, cutoff: Date): Context {
+export function eligibilityContext(data: Data, viewerId: number, visible: ProfileInputs, cutoff: Date): Context {
   return {
     viewerIds: [viewerId],
     library: new Map(
@@ -85,7 +85,7 @@ function eligibilityContext(data: Data, viewerId: number, visible: ProfileInputs
 }
 
 /** The first rule that removes each title on the cutoff date, if any. */
-function eligibility(data: Data, context: Context, cutoff: Date) {
+export function eligibility(data: Data, context: Context, cutoff: Date) {
   const known = new Map(data.titles.map((title) => [title.imdbId, title]));
   return (titleId: string) =>
     eligible({ ...known.get(titleId)!, rating: data.ratings.get(titleId) }, context, cutoff).rule;
@@ -94,7 +94,7 @@ function eligibility(data: Data, context: Context, cutoff: Date) {
 type Viewer = ProfileInputs['viewers'][number];
 
 /** What a ranker is given for the viewer: the visible history, and every candidate it does not hold. */
-function rankerInput(data: Data, viewer: Viewer, visible: ProfileInputs, today: Date): RankerInput {
+export function rankerInput(data: Data, viewer: Viewer, visible: ProfileInputs, today: Date): RankerInput {
   // Everything still visible is known to the viewer: in the library, marked as seen, or answered
   const known = new Set(visible.titles.map((title) => title.titleId));
   const inLibrary = new Set(visible.titles.flatMap(({ item }) => item?.titleId ?? []));
@@ -116,7 +116,7 @@ function rankerInput(data: Data, viewer: Viewer, visible: ProfileInputs, today: 
 }
 
 /** The place of each candidate the ranker lists, 1 first. */
-function positions(rank: NonNullable<Ranker['rank']>, input: RankerInput) {
+export function positions(rank: NonNullable<Ranker['rank']>, input: RankerInput) {
   const ranked = rank(input).filter((titleId) => input.pool.has(titleId));
   return new Map(ranked.map((titleId, index) => [titleId, index + 1]));
 }
@@ -128,6 +128,10 @@ function opinionOrder(data: Data, viewer: Viewer, list: Ranker[], today: Date) {
   // No ranker can place a title outside the pool, so it makes no pair
   const placeable = held.filter(({ titleId }) => input.pool.has(titleId));
   const pairs = orderedPairs(placeable);
+  const bands = voteBands(
+    placeable.map(({ titleId }) => titleId),
+    data.ratings,
+  );
   const results = list.map(({ name, rank }) => {
     // With no pair there is nothing to order, and the ranker is not run
     const ranked = rank && pairs.liked.length + pairs.favourite.length ? positions(rank, input) : undefined;
@@ -135,6 +139,8 @@ function opinionOrder(data: Data, viewer: Viewer, list: Ranker[], today: Date) {
       name,
       liked: ranked && pairOrder(pairs.liked, ranked),
       favourite: ranked && pairOrder(pairs.favourite, ranked),
+      likedAlike: ranked && pairOrder(pairs.liked.filter(bands.alike), ranked),
+      favouriteAlike: ranked && pairOrder(pairs.favourite.filter(bands.alike), ranked),
     };
   });
   return { answered, held: held.length, outside: held.length - placeable.length, pairs, results };
@@ -174,6 +180,10 @@ function orderTable({ answered, held, outside, pairs, results }: Report['order']
   return [
     `opinion order: ${held} of ${answered} answers held out, ${outside} of them outside the pool; pairs: ` +
       `liked over disliked ${pairs.liked.length}, favourite over liked ${pairs.favourite.length}`,
+    'pairs of two titles with similar votes only',
+    line('ranker', 'liked/disliked', 'favourite/liked'),
+    ...results.map(({ name, likedAlike, favouriteAlike }) => line(name, share(likedAlike), share(favouriteAlike))),
+    'all pairs',
     line('ranker', 'liked/disliked', 'favourite/liked'),
     ...results.map(({ name, liked, favourite }) => line(name, share(liked), share(favourite))),
   ];

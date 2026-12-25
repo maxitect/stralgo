@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { asc } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../addon/app.js';
+import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { writeManualAudience, writeProposedAudience } from '../db/audiences.js';
 import { dismissForViewer, undoForViewer } from '../db/dismissals.js';
@@ -38,8 +38,8 @@ const [film, played] = ['tt9900001', 'tt9900002'] as const;
 async function app(configured = [alex, sam]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
   await ensureViewers(config);
-  const hono = createApp({ token, config });
-  const path = `/${token}/admin/dismiss`;
+  const hono = signedInApp({ token, config });
+  const path = `/dismiss`;
   return {
     get: async (query = '') => (await hono.request(`${path}${query}`)).text(),
     post: (fields: [string, string][] | Record<string, string>) =>

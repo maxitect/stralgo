@@ -15,12 +15,14 @@ export default defineConfig(
       globals: Object.fromEntries(
         [
           'AbortController',
+          'URLSearchParams',
           'Image',
           'addEventListener',
           'clearTimeout',
           'document',
           'fetch',
           'localStorage',
+          'location',
           'setTimeout',
         ].map((name) => [name, 'readonly']),
       ),

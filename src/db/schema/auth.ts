@@ -1,0 +1,100 @@
+import { sql } from 'drizzle-orm';
+import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { viewers } from './viewers.js';
+
+// SPEC §10.3: the tables of the sign-in library. Their ids, the columns stralgo never reads and the made-up
+// email address are the shape it asks for. Property names are the names it knows the columns by
+const time = (name: string) => timestamp(name, { withTimezone: true });
+const created = () => time('created_at').notNull().defaultNow();
+const updated = () => time('updated_at').notNull().defaultNow();
+
+export const users = pgTable(
+  'users',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    email: text('email').notNull().unique(),
+    emailVerified: boolean('email_verified').notNull().default(false),
+    image: text('image'),
+    createdAt: created(),
+    updatedAt: updated(),
+    username: text('username').notNull().unique(),
+    displayUsername: text('display_username'),
+    role: text('role').notNull().default('user'),
+    banned: boolean('banned').default(false),
+    banReason: text('ban_reason'),
+    banExpires: time('ban_expires'),
+    // Whose pages the account answers on: at most one viewer, and at most one account to a viewer
+    viewerId: integer('viewer_id')
+      .unique()
+      .references(() => viewers.id),
+  },
+  (table) => [uniqueIndex('users_one_admin').on(table.role).where(sql`${table.role} = 'admin'`)],
+);
+
+const userId = () =>
+  text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' });
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: text('id').primaryKey(),
+    expiresAt: time('expires_at').notNull(),
+    token: text('token').notNull().unique(),
+    createdAt: created(),
+    updatedAt: updated(),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    userId: userId(),
+    impersonatedBy: text('impersonated_by'),
+  },
+  (table) => [index().on(table.userId)],
+);
+
+/** The library's `account`: what a user signs in with, here a password hash. */
+export const credentials = pgTable(
+  'credentials',
+  {
+    id: text('id').primaryKey(),
+    accountId: text('account_id').notNull(),
+    providerId: text('provider_id').notNull(),
+    userId: userId(),
+    accessToken: text('access_token'),
+    refreshToken: text('refresh_token'),
+    idToken: text('id_token'),
+    accessTokenExpiresAt: time('access_token_expires_at'),
+    refreshTokenExpiresAt: time('refresh_token_expires_at'),
+    scope: text('scope'),
+    password: text('password'),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (table) => [index().on(table.userId)],
+);
+
+export const verifications = pgTable(
+  'verifications',
+  {
+    id: text('id').primaryKey(),
+    identifier: text('identifier').notNull(),
+    value: text('value').notNull(),
+    expiresAt: time('expires_at').notNull(),
+    createdAt: created(),
+    updatedAt: updated(),
+  },
+  (table) => [index().on(table.identifier)],
+);
+
+/** A link that makes one account for one viewer. Using it deletes the row. Only a hash of its code is kept. */
+export const invites = pgTable('invites', {
+  id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+  codeHash: text('code_hash').notNull().unique(),
+  viewerId: integer('viewer_id')
+    .notNull()
+    .unique()
+    .references(() => viewers.id),
+  expiresAt: time('expires_at').notNull(),
+  createdAt: created(),
+});

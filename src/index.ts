@@ -1,11 +1,13 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './addon/app.js';
+import { newSetupCode } from './admin/accounts.js';
 import { loadConfig } from './config.js';
+import { hasAccounts } from './db/accounts.js';
 import { closeDb } from './db/index.js';
 import { migrateDb } from './db/migrate.js';
 import { assertTimeZone } from './db/time-zone.js';
 import { ensureViewers } from './db/viewers.js';
-import { loadEnv } from './env.js';
+import { loadAuthSecret, loadEnv } from './env.js';
 import { errorMessage } from './error-message.js';
 import { jobs } from './jobs/registry.js';
 import { startScheduler } from './schedule.js';
@@ -20,6 +22,8 @@ function onStop(stop: () => void): void {
 async function main([mode, jobName, ...jobArgs]: string[]): Promise<void> {
   const env = loadEnv();
   const config = loadConfig();
+  // Before anything else: `update.sh` runs `job migrate` while the old version serves, and must stop there
+  const authSecret = mode === 'serve' || (mode === 'job' && jobName === 'migrate') ? loadAuthSecret() : undefined;
   // Only the two processes that stay up: a job run by hand does not check
   if (mode === 'serve' || mode === 'schedule') await assertTimeZone(config.timezone);
   // `serve` migrates, so that the stack needs no other first step (SPEC §10.6)
@@ -29,7 +33,11 @@ async function main([mode, jobName, ...jobArgs]: string[]): Promise<void> {
 
   switch (mode) {
     case 'serve': {
-      const app = createApp({ token: env.ADDON_TOKEN, config });
+      // A restart before the first account makes a new code, so the way stays open
+      const setupCode = (await hasAccounts()) ? undefined : newSetupCode();
+      // The one secret that is logged: it makes the first account and is useless from then on
+      if (setupCode) console.log(`No account yet. Open /setup and create the admin with this one-time code: ${setupCode}`);
+      const app = createApp({ token: env.ADDON_TOKEN, config, authSecret: authSecret!, setupCode });
       const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => console.log(`Listening on port ${port}`));
       onStop(() => server.close(() => void closeDb()));
       return;

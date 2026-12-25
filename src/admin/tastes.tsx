@@ -48,7 +48,7 @@ const style = `
   #answers .favourite { margin-bottom: 0; }
 `;
 
-/** One viewer's page (SPEC §8.3). It holds no token and no other viewer's name or answer. */
+/** One viewer's page (SPEC §8.3). It holds no other viewer's name or answer. */
 export function TastesPage({ name, initial }: { name: string; initial: Initial }) {
   return (
     <DeckPage

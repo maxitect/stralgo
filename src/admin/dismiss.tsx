@@ -87,7 +87,9 @@ const Hidden = ({ title, query }: { title: string; query: string }) => (
   </>
 );
 
-function TitleEntry({ entry, viewers, query }: { entry: Entry; viewers: Page['viewers']; query: string }) {
+type EntryProps = { entry: Entry; viewers: Page['viewers']; household: boolean; query: string };
+
+function TitleEntry({ entry, viewers, household, query }: EntryProps) {
   const nameOf = (id: number) => viewers.find((viewer) => viewer.id === id)?.name;
   const seen = viewers.filter((viewer) => entry.seenBy.includes(viewer.id));
   const said = [
@@ -117,32 +119,34 @@ function TitleEntry({ entry, viewers, query }: { entry: Entry; viewers: Page['vi
               Not for {viewer.name}
             </button>
           ))}
-          {!single && (
+          {household && !single && (
             <button name="us" value="yes" class={marked(entry.forUs)}>
               Not for us
             </button>
           )}
         </div>
-        <div class="buttons">
-          {single ? (
-            <button name="everyone" value="yes" class={marked(seen.length > 0)}>
-              Seen elsewhere
-            </button>
-          ) : (
-            <>
-              <span>Seen elsewhere:</span>
-              {viewers.map((viewer) => (
-                <button name="only" value={viewer.slug} class={marked(entry.seenBy.includes(viewer.id))}>
-                  {viewer.name}
-                </button>
-              ))}
-              <button name="everyone" value="yes" class={marked(seen.length === viewers.length)}>
-                Everyone
+        {household && (
+          <div class="buttons">
+            {single ? (
+              <button name="everyone" value="yes" class={marked(seen.length > 0)}>
+                Seen elsewhere
               </button>
-            </>
-          )}
-        </div>
-        {viewers.length > 2 && (
+            ) : (
+              <>
+                <span>Seen elsewhere:</span>
+                {viewers.map((viewer) => (
+                  <button name="only" value={viewer.slug} class={marked(entry.seenBy.includes(viewer.id))}>
+                    {viewer.name}
+                  </button>
+                ))}
+                <button name="everyone" value="yes" class={marked(seen.length === viewers.length)}>
+                  Everyone
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {household && viewers.length > 2 && (
           <div class="buttons">
             {viewers.map((viewer) => (
               <label>
@@ -160,7 +164,7 @@ function TitleEntry({ entry, viewers, query }: { entry: Entry; viewers: Page['vi
   );
 }
 
-export function DismissPage({ viewers, query, more, sections, recent, date }: Page & { date: Intl.DateTimeFormat }) {
+export function DismissPage({ viewers, household, query, more, sections, recent, date }: Page & { date: Intl.DateTimeFormat }) {
   return (
     <>
       <style>{raw(style)}</style>
@@ -189,7 +193,7 @@ export function DismissPage({ viewers, query, more, sections, recent, date }: Pa
           <h2>{heading}</h2>
           <ul>
             {entries.map((entry) => (
-              <TitleEntry entry={entry} viewers={viewers} query={query} />
+              <TitleEntry entry={entry} viewers={viewers} household={household} query={query} />
             ))}
           </ul>
         </section>

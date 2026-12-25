@@ -14,7 +14,7 @@ const lists = [
   { id: 'library', label: 'From the library' },
 ];
 
-/** One viewer's page (SPEC §8.3). It holds no token and no other viewer's name. */
+/** One viewer's page (SPEC §8.3). It holds no other viewer's name. */
 export function RatePage({ name, initial }: { name: string; initial: Initial }) {
   return (
     <DeckPage title={`Rate: ${name}`} heading={`${name}'s answers`} initial={initial} lists={lists} script={rateScript}>

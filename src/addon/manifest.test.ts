@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { configSchema } from '../config.js';
 import { createApp } from './app.js';
+import { authSecret } from '../auth/test-session.js';
 import { manifestSchema } from './schemas.js';
 
 const token = 'a'.repeat(64);
@@ -10,7 +11,7 @@ const sam = { slug: 'sam', name: 'Sam' };
 async function manifest(overrides: object) {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   const config = configSchema.parse({ viewers: [alex, sam], region: 'GB', ...overrides });
-  const response = await createApp({ token, config }).request(`/${token}/manifest.json`);
+  const response = await createApp({ token, config, authSecret }).request(`/${token}/manifest.json`);
   expect(response.status).toBe(200);
   return manifestSchema.parse(await response.json());
 }

@@ -1,8 +1,15 @@
 import { z } from 'zod';
 
+const authSecret = z
+  .string({ error: 'is missing. Set it to the output of: openssl rand -hex 32' })
+  .min(32, { error: 'must be at least 32 characters: openssl rand -hex 32' });
+
 export const envSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   ADDON_TOKEN: z.string().regex(/^[0-9a-f]{64}$/i, { error: 'must be 64 hex characters' }),
+  // Signs the session cookies of the pages. Required by `serve`, by `job migrate`, which an update runs before it
+  // replaces the running version, and by `job admin-password`: see `loadAuthSecret`
+  AUTH_SECRET: authSecret.optional(),
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   // Required only by jobs that sync
   STREMIO_AUTH_KEY: z.string().min(1).optional(),
@@ -22,4 +29,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): z.infer<typeof
     throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
   }
   return result.data;
+}
+
+export function loadAuthSecret(source: NodeJS.ProcessEnv = process.env): string {
+  const result = z.object({ AUTH_SECRET: authSecret }).safeParse(source);
+  if (!result.success) {
+    throw new Error(`Invalid environment:\n${z.prettifyError(result.error)}`);
+  }
+  return result.data.AUTH_SECRET;
 }

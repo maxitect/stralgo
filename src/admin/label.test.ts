@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../addon/app.js';
+import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { writeProposedAudience } from '../db/audiences.js';
 import {
@@ -49,11 +49,11 @@ const snapshot = (titleId: string, over: Partial<typeof librarySnapshots.$inferI
 async function app(configured: (typeof alex)[]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
   await ensureViewers(config);
-  const hono = createApp({ token, config });
-  const path = `/${token}/admin/label`;
+  const hono = signedInApp({ token, config });
+  const path = `/label`;
   return {
     get: () => hono.request(path),
-    index: () => hono.request(`/${token}/admin/`),
+    index: () => hono.request('/'),
     post: (fields: [string, string][], at = path) =>
       hono.request(at, { method: 'POST', body: new URLSearchParams(fields) }),
   };
@@ -139,9 +139,9 @@ describe('label page', () => {
 
   it('never sends the token to another host', async () => {
     const response = await (await app([alex, sam])).get();
-    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(response.headers.get('referrer-policy')).toBe('same-origin');
     const html = await response.text();
-    expect(html).toContain('<meta name="referrer" content="no-referrer"/>');
+    expect(html).toContain('<meta name="referrer" content="same-origin"/>');
     for (const [image] of html.matchAll(/<img[^>]*>/g)) expect(image).toContain('referrerpolicy="no-referrer"');
     expect(html).not.toContain(token);
   });
@@ -227,7 +227,7 @@ describe('label page', () => {
   });
 
   it('is linked from the navigation', async () => {
-    expect(await (await (await app([alex, sam])).index()).text()).toContain('<a href="label">Label</a>');
+    expect(await (await (await app([alex, sam])).index()).text()).toContain('<a href="/label">Label</a>');
   });
 
   it('does not exist for one viewer', async () => {
@@ -310,13 +310,6 @@ describe('labelling', () => {
   ] satisfies [string, [string, string][]][])('rejects %s and stores nothing', async (_, fields) => {
     const { post } = await app([alex, sam]);
     expect((await post(fields)).status).toBe(400);
-    expect(await stored()).toEqual(nothing);
-  });
-
-  it('answers 404 under a wrong token', async () => {
-    const { post } = await app([alex, sam]);
-    const response = await post([['title', watched], ['viewer', 'sam']], `/${'d'.repeat(64)}/admin/label`);
-    expect(response.status).toBe(404);
     expect(await stored()).toEqual(nothing);
   });
 });

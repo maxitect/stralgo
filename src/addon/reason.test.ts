@@ -3,13 +3,14 @@ import { configSchema } from '../config.js';
 import { recommendationItems, recommendationRuns, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { createApp } from './app.js';
+import { authSecret } from '../auth/test-session.js';
 import { manifestSchema } from './schemas.js';
 
 const db = useTestDb();
 
 const token = 'b'.repeat(64);
 const config = configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB' });
-const app = createApp({ token, config });
+const app = createApp({ token, config, authSecret });
 
 beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {});

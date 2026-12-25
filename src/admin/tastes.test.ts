@@ -1,6 +1,6 @@
 import { asc } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../addon/app.js';
+import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import {
   conceptTastes,
@@ -29,11 +29,11 @@ const person = `p${ACTOR}`;
 async function app(configured = [alex, sam]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
   await ensureViewers(config);
-  const hono = createApp({ token, config });
-  const base = `/${token}/admin/tastes`;
+  const hono = signedInApp({ token, config });
+  const base = `/tastes`;
   return {
     get: (path: string) => hono.request(`${base}/${path}`),
-    index: () => hono.request(`/${token}/admin/`),
+    index: () => hono.request('/'),
     post: (slug: string, body: unknown) =>
       hono.request(`${base}/${slug}`, {
         method: 'POST',
@@ -97,7 +97,7 @@ describe('tastes page', () => {
       const response = await get(slug);
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('no-store');
-      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(response.headers.get('referrer-policy')).toBe('same-origin');
       const html = await response.text();
       expect(html).toContain(`<h1>${name}&#39;s tastes</h1>`);
       expect(html).not.toContain(slug === 'alex' ? 'Sam' : 'Alex');
@@ -108,14 +108,13 @@ describe('tastes page', () => {
     expect(await (await index()).text()).toContain('href="tastes/alex"');
   });
 
-  it('is not found for an unknown or inactive viewer, or a wrong token', async () => {
-    const { get, raw, post } = await app([alex]);
+  it('is not found for an unknown or inactive viewer', async () => {
+    const { get, post } = await app([alex]);
     expect((await get('alex')).status).toBe(200);
     for (const path of ['sam', 'nobody', 'sam/answers', 'sam/search?q=a', 'sam/questions?list=people']) {
       expect((await get(path)).status).toBe(404);
     }
-    expect((await raw(`/${'d'.repeat(64)}/admin/tastes/alex`)).status).toBe(404);
-    expect((await post('nobody', answer(person, 'love'))).status).toBe(400);
+    expect((await post('nobody', answer(person, 'love'))).status).toBe(404);
     expect((await get('alex/questions?list=nothing')).status).toBe(400);
   });
 

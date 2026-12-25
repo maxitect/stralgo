@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
+import { matchedRoutes } from 'hono/route';
 import { matchesToken, rawSegments } from './token.js';
 
 /** A path fit to log. A rejected one is dropped whole: a mistyped or misplaced token would still give it away. */
@@ -17,5 +18,8 @@ export const requestLog =
   async (c, next) => {
     const start = Date.now();
     await next();
-    console.log(`${c.req.method} ${loggedPath(c.req.url, token)} ${c.res.status} ${Date.now() - start}ms`);
+    // A page is logged as its route's pattern, so that nothing a caller put in an address is written
+    const page = matchedRoutes(c).find(({ method }) => method !== 'ALL');
+    const path = page && !page.path.startsWith('/:') ? page.path : loggedPath(c.req.url, token);
+    console.log(`${c.req.method} ${path} ${c.res.status} ${Date.now() - start}ms`);
   };

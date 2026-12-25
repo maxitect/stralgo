@@ -12,3 +12,4 @@ export * from './recommendations.js';
 export * from './titles.js';
 export * from './viewers.js';
 export * from './tastes.js';
+export * from './auth.js';

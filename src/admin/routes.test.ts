@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../addon/app.js';
+import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { writeManualAudience, writeProposedAudience } from '../db/audiences.js';
 import { librarySnapshots, titles, viewers } from '../db/schema/index.js';
@@ -15,7 +15,7 @@ const sam = { slug: 'sam', name: 'Sam' };
 async function index(viewers: (typeof alex)[]) {
   const config = configSchema.parse({ viewers, region: 'GB' });
   await ensureViewers(config);
-  const response = await createApp({ token, config }).request(`/${token}/admin/`);
+  const response = await signedInApp({ token, config }).request('/');
   expect(response.status).toBe(200);
   expect(response.headers.get('content-type')).toMatch(/^text\/html/);
   expect(response.headers.get('cache-control')).toBe('no-store');

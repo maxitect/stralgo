@@ -6,6 +6,7 @@ import { impressions, recommendationItems, recommendationRuns, titles } from '..
 import { useTestDb } from '../db/test-db.js';
 import { params } from '../engine/params.js';
 import { createApp } from './app.js';
+import { authSecret } from '../auth/test-session.js';
 
 const db = useTestDb();
 
@@ -14,6 +15,7 @@ const appIn = (timezone: string) =>
   createApp({
     token,
     config: configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB', timezone }),
+    authSecret,
   });
 const app = appIn('UTC');
 const row = `/${token}/catalog/movie/for-alex-movie`;

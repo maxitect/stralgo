@@ -1,0 +1,181 @@
+import { isIP } from 'node:net';
+import { getConnInfo } from '@hono/node-server/conninfo';
+import type { Context, MiddlewareHandler } from 'hono';
+import { matchedRoutes } from 'hono/route';
+import { claimedViewerIds, hasAccounts } from '../db/accounts.js';
+import { activeViewers } from '../db/labels.js';
+import type { viewers } from '../db/schema/index.js';
+import { type AuthFor, CLIENT_IP_HEADER } from './auth.js';
+
+/** Who is signed in. `viewerId` is whose pages are theirs, if anyone's. */
+export type Principal = { userId: string; username: string; isAdmin: boolean; viewerId: number | null };
+
+type Viewer = typeof viewers.$inferSelect;
+
+export type AccessEnv = {
+  Variables: {
+    /** Set on every page but a public one. */
+    principal: Principal;
+    /** Set on the pages of one viewer. */
+    viewer: Viewer;
+  };
+};
+
+type Rule = {
+  /** `viewer`: the pages of the viewer named in the path's second segment. */
+  access: 'public' | 'signedIn' | 'viewer' | 'admin';
+  /** Read by a script: a missing session is answered 401, not with the sign-in page. */
+  data?: true;
+};
+
+const open: Rule = { access: 'public' };
+const signedIn: Rule = { access: 'signedIn' };
+const adminOnly: Rule = { access: 'admin' };
+const viewer: Rule = { access: 'viewer' };
+const viewerData: Rule = { access: 'viewer', data: true };
+
+/**
+ * Who may call each route that is not the addon's or `/health` (SPEC §8.3). A route that is not here answers 404
+ * to everyone.
+ */
+export const rules: Record<string, Rule> = {
+  'GET /setup': open,
+  'POST /setup': open,
+  'GET /sign-in': open,
+  'POST /sign-in': open,
+  'GET /invite': open,
+  'POST /invite': open,
+  'POST /sign-out': signedIn,
+  'POST /sign-out-everywhere': signedIn,
+  'GET /': signedIn,
+  'GET /rate': signedIn,
+  'GET /tastes': signedIn,
+  'GET /rate/:viewer': viewer,
+  'GET /rate/:viewer/questions': viewerData,
+  'GET /rate/:viewer/answers': viewerData,
+  'POST /rate/:viewer': viewerData,
+  'GET /tastes/:viewer': viewer,
+  'GET /tastes/:viewer/questions': viewerData,
+  'GET /tastes/:viewer/answers': viewerData,
+  'GET /tastes/:viewer/search': viewerData,
+  'POST /tastes/:viewer': viewerData,
+  'GET /dossier': signedIn,
+  'POST /dossier': signedIn,
+  'GET /dismiss': signedIn,
+  'POST /dismiss': signedIn,
+  'GET /rows': adminOnly,
+  'GET /stats': adminOnly,
+  'GET /people': adminOnly,
+  'GET /label': adminOnly,
+  'POST /label': adminOnly,
+  'GET /accounts': adminOnly,
+  'POST /accounts': adminOnly,
+  'POST /accounts/invite': adminOnly,
+  'POST /accounts/password': adminOnly,
+  'POST /accounts/remove': adminOnly,
+  'POST /accounts/viewer': adminOnly,
+};
+
+/** Their own viewer's pages, and for the admin those of a viewer who has no account. */
+export const canActFor = (principal: Principal, viewerId: number, claimed: Set<number>) =>
+  principal.viewerId === viewerId || (principal.isAdmin && !claimed.has(viewerId));
+
+/** The active viewers whose pages the caller may open, in configuration order. */
+export async function viewersFor(principal: Principal): Promise<Viewer[]> {
+  const claimed = await claimedViewerIds();
+  return (await activeViewers()).filter(({ id }) => canActFor(principal, id, claimed));
+}
+
+/** A path on this server to go to after signing in: anything else is `/`. */
+export const safeNext = (value: unknown): string =>
+  // One leading slash, and no character a browser would drop or turn into a second one
+  typeof value === 'string' && /^\/(?!\/)[\w\-.~%/?=&+]*$/.test(value) ? value : '/';
+
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-proto', 'cf-connecting-ip'];
+
+/** Whether cookies must be `Secure`: always, but for `localhost` reached with no proxy in between. */
+export const isSecure = (c: Context) =>
+  !LOCAL_HOSTS.includes(new URL(c.req.url).hostname) || PROXY_HEADERS.some((name) => c.req.header(name) !== undefined);
+
+/** The address the sign-in limit counts by. The last forwarded one is the proxy's own word; earlier ones are the caller's. */
+export function clientIp(c: Context): string {
+  const forwarded = c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim();
+  if (forwarded && isIP(forwarded)) return forwarded;
+  try {
+    return getConnInfo(c).remote.address ?? '0.0.0.0';
+  } catch {
+    // A request made in a test has no socket
+    return '0.0.0.0';
+  }
+}
+
+/** A write must come from a page of this server. A browser says so itself, and another site cannot make it lie. */
+function fromThisSite(c: Context): boolean {
+  const site = c.req.header('sec-fetch-site');
+  if (site !== undefined) return site === 'same-origin';
+  const origin = c.req.header('origin');
+  return origin !== undefined && URL.parse(origin)?.host === new URL(c.req.url).host;
+}
+
+/** The request's cookies and no other header of its: what the library needs to know the session. */
+export const sessionHeaders = (c: Context) =>
+  new Headers({ cookie: c.req.header('cookie') ?? '', [CLIENT_IP_HEADER]: clientIp(c) });
+
+export const appendCookies = (c: Context, headers: Headers) => {
+  for (const cookie of headers.getSetCookie()) c.header('Set-Cookie', cookie, { append: true });
+};
+
+async function readPrincipal(c: Context, authFor: AuthFor): Promise<Principal | undefined> {
+  if (!c.req.header('cookie')) return undefined;
+  const { auth } = authFor(isSecure(c));
+  const { response, headers } = await auth.api.getSession({ headers: sessionHeaders(c), returnHeaders: true });
+  // Also the cookie's renewal, or its removal once the session is over
+  appendCookies(c, headers);
+  if (!response) return undefined;
+  const { id, username, role, viewerId } = response.user;
+  return { userId: id, username: username ?? '', isAdmin: role === 'admin', viewerId: viewerId ?? null };
+}
+
+/** The one place that decides who may call a route. Register it before every route. */
+export const access =
+  (authFor: AuthFor): MiddlewareHandler<AccessEnv> =>
+  async (c, next) => {
+    const route = matchedRoutes(c).find(({ method }) => method !== 'ALL');
+    // The addon's routes, the old page addresses and `/health` have rules of their own
+    if (!route || route.path.startsWith('/:') || route.path === '/health') return next();
+
+    c.header('Cache-Control', 'no-store');
+    // No address leaves for another host, and a form of this site still says where it is from
+    c.header('Referrer-Policy', 'same-origin');
+    c.header('X-Frame-Options', 'DENY');
+    c.header('X-Content-Type-Options', 'nosniff');
+    const reading = route.method === 'GET';
+    if (!reading && !fromThisSite(c)) return c.text('Refused: the request came from another site.', 403);
+
+    const rule = rules[`${route.method} ${route.path}`];
+    if (!rule) return c.body(null, 404);
+    if (rule.access === 'public') return next();
+
+    const principal = await readPrincipal(c, authFor);
+    if (!principal) {
+      if (rule.data) return c.body(null, 401);
+      if (!(await hasAccounts())) return c.redirect('/setup', 303);
+      const { pathname, search } = new URL(c.req.url);
+      // After a form, back to the page it was on
+      const after = reading ? `${pathname}${search}` : pathname.replace(/^\/sign-out.*$/, '/').replace(/^\/accounts\/.*$/, '/accounts');
+      return c.redirect(`/sign-in?${new URLSearchParams({ next: safeNext(after) })}`, 303);
+    }
+    c.set('principal', principal);
+    if (rule.access === 'admin' && !principal.isAdmin) return c.text('Only the admin can open this.', 403);
+    if (rule.access === 'viewer') {
+      const slug = c.req.path.split('/')[2];
+      const found = (await activeViewers()).find((one) => one.slug === slug);
+      if (!found) return c.body(null, 404);
+      if (!canActFor(principal, found.id, await claimedViewerIds())) {
+        return rule.data ? c.body(null, 403) : c.text('These are another viewer’s pages.', 403);
+      }
+      c.set('viewer', found);
+    }
+    await next();
+  };

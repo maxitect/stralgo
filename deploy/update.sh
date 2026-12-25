@@ -28,6 +28,14 @@ if [ "${STRALGO_PULLED-}" != "$$" ]; then
   exec sh deploy/update.sh "$@"
 fi
 
+# The pages need a secret of their own from the version with accounts on. An instance from before gets one here,
+# while the old version still serves
+if [ -f deploy/.env ] && ! grep -q '^AUTH_SECRET=.' deploy/.env; then
+  secret=$(openssl rand -hex 32)
+  printf '\nAUTH_SECRET=%s\n' "$secret" >>deploy/.env
+  echo 'update: added a new AUTH_SECRET to deploy/.env'
+fi
+
 compose build
 compose run --rm app job migrate
 # Rows that are new in this version stay empty until a run holds them. A fresh install has nothing to rank yet
@@ -46,3 +54,7 @@ until compose exec -T app node -e "$check"; do
 done
 compose up -d
 echo 'update: /health is ok'
+# The form for the first account is there only while none exists
+if compose exec -T app node -e 'fetch("http://127.0.0.1:8080/setup").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'; then
+  echo 'update: no account yet. The code for the first one: compose logs app, the line with "one-time code"'
+fi

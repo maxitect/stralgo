@@ -58,11 +58,17 @@ function HouseholdTasks({ session }: { session: Session }) {
 
 export function HomePage({ session, viewer }: Props) {
   return (
-    <Page>
-      {viewer && <Waiting slug={viewer.slug} />}
-      <WhoQuestions key={viewer?.slug ?? ''} slug={viewer?.slug} />
+    // Two columns in a wide window: what is asked, and what is left to do
+    <Page className="min-[900px]:grid min-[900px]:max-w-[68rem] min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[900px]:items-start min-[900px]:gap-x-12">
+      <div className="contents min-[900px]:col-span-full min-[900px]:flex min-[900px]:flex-col min-[900px]:gap-2.5 min-[900px]:empty:hidden">
+        {viewer && <Waiting slug={viewer.slug} />}
+      </div>
+      <div className="contents min-[900px]:flex min-[900px]:min-w-0 min-[900px]:flex-col min-[900px]:gap-5">
+        <WhoQuestions key={viewer?.slug ?? ''} slug={viewer?.slug} />
+      </div>
+      <div className="contents min-[900px]:flex min-[900px]:min-w-0 min-[900px]:flex-col min-[900px]:gap-5">
       <section className="flex flex-col gap-2.5">
-        <h1>Left for you to do</h1>
+        <h1 className="min-[1200px]:text-[2.5rem]">Left for you to do</h1>
         <SetupLink session={session} />
         {viewer ? (
           <ViewerTasks key={viewer.slug} viewer={viewer} />
@@ -71,6 +77,7 @@ export function HomePage({ session, viewer }: Props) {
         )}
       </section>
       {session.isAdmin && <HouseholdTasks session={session} />}
+      </div>
     </Page>
   );
 }

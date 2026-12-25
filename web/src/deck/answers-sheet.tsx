@@ -86,9 +86,9 @@ export const DeckSheet = ({
     <SheetTrigger asChild>{trigger}</SheetTrigger>
     <SheetContent
       side="bottom"
-      className="max-h-[85dvh] overflow-y-auto rounded-t-lg bg-popover px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] min-[900px]:inset-y-0 min-[900px]:right-0 min-[900px]:left-auto min-[900px]:max-h-none min-[900px]:w-105 min-[900px]:rounded-none min-[900px]:border-l"
+      className="max-h-[85dvh] overflow-y-auto rounded-t-lg bg-popover px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] min-[900px]:inset-y-0 min-[900px]:right-0 min-[900px]:left-auto min-[900px]:max-h-none min-[900px]:w-104 min-[900px]:max-w-none min-[900px]:rounded-none min-[900px]:border-l"
     >
-      <SheetHeader className="px-0 pb-0">
+      <SheetHeader className="px-0 pb-0 min-[900px]:pr-10">
         <SheetTitle>{title}</SheetTitle>
         <SheetDescription>{description}</SheetDescription>
       </SheetHeader>

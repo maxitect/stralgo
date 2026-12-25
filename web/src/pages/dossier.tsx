@@ -230,7 +230,7 @@ export function DossierPage({ session, viewer }: { session: Session; viewer: Vie
   const hash = useHash();
   if (!data) {
     return (
-      <Page>
+      <Page wide>
         <h1>Dossier</h1>
         <Loading failed={failed} retry={reload} />
       </Page>

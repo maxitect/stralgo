@@ -40,9 +40,9 @@ function Question({ entry, viewers, busy, save, later }: QuestionProps) {
   const [seen, setSeen] = useState(false);
   const { heading, tap } = useShown(entry.titleId);
   return (
-    <section aria-label="To label" className="flex flex-col gap-3">
+    <section aria-label="To label" className="flex flex-col gap-3 min-[900px]:sticky min-[900px]:top-4">
       <div className="flex items-end gap-4">
-        <Poster src={entry.poster} name="" className="aspect-2/3 w-32 shrink-0 object-cover" />
+        <Poster src={entry.poster} name="" className="aspect-2/3 w-32 shrink-0 object-cover min-[900px]:w-48" />
         <div className="min-w-0">
           <h2 ref={heading} tabIndex={-1} className="text-[1.45rem] leading-tight font-bold break-words">
             {entry.name}
@@ -78,7 +78,7 @@ export function LabelPage() {
   const [put, setPut] = useState<string[]>([]);
   if (!data) {
     return (
-      <Page>
+      <Page wide>
         <h1>Who watched what</h1>
         <Loading failed={failed} retry={reload} />
       </Page>
@@ -102,13 +102,18 @@ export function LabelPage() {
     put.map((id) => unlabelled.find(({ titleId }) => titleId === id)).find(Boolean);
 
   return (
-    <Page>
-      <h1>Who watched what</h1>
-      <p className="text-muted-foreground">
+    // Two columns in a wide window: the one being asked about, which stays in sight, and those done
+    <Page wide className="min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-x-10">
+      <h1 className="min-[900px]:col-span-full">Who watched what</h1>
+      <p className="text-muted-foreground min-[900px]:col-span-full">
         {unlabelled.length} to label. Tap who watched it. Tick the box only if they had already seen it somewhere else
         before that.
       </p>
-      {said && <Notice bad={said.bad}>{said.text}</Notice>}
+      {said && (
+        <div className="contents min-[900px]:col-span-full min-[900px]:block">
+          <Notice bad={said.bad}>{said.text}</Notice>
+        </div>
+      )}
       {failed && <Loading failed retry={reload} />}
       {next && (
         <Question
@@ -120,7 +125,7 @@ export function LabelPage() {
           later={unlabelled.length > 1 ? later(next) : undefined}
         />
       )}
-      <section>
+      <section className="min-[900px]:col-start-2">
         <h2>Labelled ({labelled.length})</h2>
         <ul>
           {labelled.map((entry) => (

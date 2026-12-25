@@ -38,8 +38,8 @@ function Title({ entry, data, session, viewer, busy, act, tap }: EntryProps) {
   const seen = (slugs: string[]) => act({ title: entry.titleId, seen: slugs }, `Seen elsewhere: ${entry.name}.`);
   const outline = 'min-h-11 text-sm aria-pressed:border-2 aria-pressed:border-foreground aria-pressed:bg-secondary';
   return (
-    <li className="flex flex-col gap-2.5 border-b py-3">
-      <div className="flex gap-3">
+    <li className="flex flex-col gap-2.5 border-b py-3 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:items-center min-[900px]:gap-x-6">
+      <div className="flex gap-3 min-[900px]:flex-1">
         <Poster src={entry.poster} name="" className="h-18 w-12 shrink-0 object-cover" />
         <span className="min-w-0">
           <b className="font-semibold">{entry.name}</b>
@@ -84,7 +84,7 @@ function Title({ entry, data, session, viewer, busy, act, tap }: EntryProps) {
         )}
       </div>
       {asking && (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 min-[900px]:ml-auto min-[900px]:w-104">
           <p className="font-semibold">Who had seen it?</p>
           <WhoButtons
             viewers={viewers}
@@ -126,9 +126,9 @@ export function DismissPage({ session, viewer }: { session: Session; viewer: Vie
   };
 
   return (
-    <Page>
+    <Page wide>
       <h1>Not for me</h1>
-      <form onSubmit={search} role="search" className="flex gap-2">
+      <form onSubmit={search} role="search" className="flex gap-2 min-[900px]:max-w-md">
         <Input type="search" name="q" maxLength={100} defaultValue={query} aria-label="Find a title" placeholder="Find a title" />
         <Button type="submit" className="shrink-0">
           Search

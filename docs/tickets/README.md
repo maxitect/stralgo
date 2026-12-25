@@ -105,3 +105,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T065](./T065-row-verdicts.md) | Would you watch this? Verdicts on the rows | T062 | ✔ | |
 | [T066](./T066-accounts.md) | Accounts: sign in to the pages, the token for the addon only | T057 | ✔ | ✔ |
 | [T067](./T067-who-watched-this.md) | Who watched this? One tap on the home page | T062 | | |
+| [T068](./T068-dossier-refresh.md) | The dossiers keep up with the answers | T057 | ✔ | ✔ |

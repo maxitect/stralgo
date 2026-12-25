@@ -39,7 +39,7 @@ The pages that teach the engine a household's taste exist, but a newcomer must r
 
 - The engine must work with no answer at all (`SPEC §2.2`): no step may block the rows.
 - Request handlers do not run jobs or call upstream services. The stored request is the way through.
-- The draft calls no model, as today.
+- The draft calls no model, as today: it is what a household without a Claude key has. T068 rewrites it for the others.
 - Progress is read from the data, not stored, except that the flow was put away.
 - Say how many ratings are enough to notice, from the figures of T060. Do not promise more than they show.
 

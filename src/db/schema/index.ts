@@ -16,3 +16,4 @@ export * from './tastes.js';
 export * from './auth.js';
 export * from './verdicts.js';
 export * from './setup.js';
+export * from './lookups.js';

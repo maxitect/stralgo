@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { loadConfig } from '../config.js';
 import { withJobRun } from '../db/job-run.js';
 import {
+  collections,
+  companies,
   genres,
   jobRuns,
   keywords,
@@ -14,6 +16,7 @@ import {
   networks,
   people,
   seriesEpisodes,
+  titleCompanies,
   titleCountries,
   titleGenres,
   titleKeywords,
@@ -78,7 +81,7 @@ const lastCounters = async () => {
 };
 const enrichedCount = () => db.$count(titles, sql`${titles.enrichedAt} is not null`);
 
-const tables = [genres, keywords, people, networks, titleGenres, titleKeywords, titlePeople, titleNetworks, titleCountries];
+const tables = [collections, companies, genres, keywords, people, networks, titleCompanies, titleGenres, titleKeywords, titlePeople, titleNetworks, titleCountries];
 const rowCounts = async () =>
   Object.fromEntries(await Promise.all(tables.map(async (table) => [getTableName(table), await db.$count(table)])));
 const contents = async () => ({
@@ -671,5 +674,38 @@ describe('enrich: home release dates', () => {
     await expect(run(client)).rejects.toThrow(message);
     expect(client.fetchReleaseDates.mock.calls.length).toBeLessThan(films + 20);
     expect((await stored()).every((row) => row.checked === null)).toBe(true);
+  });
+});
+
+describe('enrich, the film series and production companies', () => {
+  it('stores them with the other details, writes nothing again, and marks a title with neither as asked', async () => {
+    await add(FILM, SERIES);
+    const client = fakeClient();
+    client.fetchMovie.mockResolvedValue({
+      ...movie(289),
+      belongs_to_collection: { id: 10, name: 'Invented Collection' },
+      production_companies: [{ id: 1, name: 'Invented Studio' }],
+    });
+    client.fetchSeries.mockResolvedValue({ ...series(4613), production_companies: [] });
+    await run(client);
+    const before = await contents();
+
+    expect(await title(FILM)).toMatchObject({ collectionId: 10, productionFetchedAt: expect.any(Date) });
+    expect(await title(SERIES)).toMatchObject({ collectionId: null, productionFetchedAt: expect.any(Date) });
+    expect(await db.select().from(titleCompanies)).toEqual([{ titleId: FILM, companyId: 1 }]);
+
+    await run(client);
+    expect(await contents()).toEqual(before);
+  });
+
+  it('keeps those of the recorded responses', async () => {
+    await add(FILM, SERIES);
+    await run();
+    const links = await db.select().from(titleCompanies);
+    for (const [imdbId, found] of [[FILM, movie(289)], [SERIES, series(4613)]] as const) {
+      expect(links.filter((link) => link.titleId === imdbId).map((link) => link.companyId).sort()).toEqual(
+        found.production_companies.map(({ id }) => id).sort(),
+      );
+    }
   });
 });

@@ -305,5 +305,19 @@
     "facebook_id": "LifeisBeautifulMovie",
     "instagram_id": null,
     "twitter_id": null
-  }
+  },
+  "production_companies": [
+    {
+      "id": 22117,
+      "logo_path": "/dF264wYYLmCwqawuTXor5xsEcCc.png",
+      "name": "Mario e Vittorio Cecchi Gori - C.E.I.A.D.",
+      "origin_country": "IT"
+    },
+    {
+      "id": 370,
+      "logo_path": "/5vQ8mYcrPZeOU7cQLyHLUUL18ZR.png",
+      "name": "Melampo Cinematografica",
+      "origin_country": "IT"
+    }
+  ]
 }

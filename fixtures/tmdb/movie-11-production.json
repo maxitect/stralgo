@@ -1,0 +1,17 @@
+{
+  "id": 11,
+  "belongs_to_collection": {
+    "id": 10,
+    "name": "Star Wars Collection",
+    "poster_path": "/aSrMJYmQX8kpF26LijkCsYhBMvm.jpg",
+    "backdrop_path": "/iY2ujEY2m68OTTlPFTiHub9joHS.jpg"
+  },
+  "production_companies": [
+    {
+      "id": 1,
+      "logo_path": "/tlVSws0RvvtPBwViUyOFAO0vcQS.png",
+      "name": "Lucasfilm Ltd.",
+      "origin_country": "US"
+    }
+  ]
+}

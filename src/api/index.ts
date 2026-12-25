@@ -14,9 +14,9 @@ import { sessionApi } from './session.js';
 import { statsApi } from './stats.js';
 import { tastesApi } from './tastes.js';
 import { answerSaver } from './undo.js';
+import { verdictsApi, verdictStatsApi } from './verdicts.js';
 import { whoApi } from './who.js';
 import { undoStore } from './who-undo.js';
-import { verdictsApi, verdictStatsApi } from './verdicts.js';
 
 /** The JSON the front end reads and writes. Who may call each route is decided by `access`, which goes in front. */
 export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor, setupCode: string | undefined) {

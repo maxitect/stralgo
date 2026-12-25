@@ -42,7 +42,7 @@ export default defineConfig(
             },
             {
               regex: '^(\\./)*\\.\\./(.*/)?(sources|jobs|addon|api|auth)(/|$)',
-              message: 'src/engine/ is pure: no source, job, addon, admin, API or account imports.',
+              message: 'src/engine/ is pure: no source, job, addon, API or account imports.',
             },
             { regex: '^@?hono(/|$)', message: 'src/engine/ is pure: no Hono imports.' },
           ],

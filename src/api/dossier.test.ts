@@ -129,6 +129,7 @@ describe('POST /api/dossier', () => {
     expect(await Promise.all(responses.map(missed))).toEqual([null, null]);
     expect((await stored()).map(({ version }) => version)).toEqual([2, 1]);
   });
+
   it('sees no edit in a curator text that only its line ends and outer space tell apart', async () => {
     const page = await household([alex]);
     const [{ viewerId }] = (await readDossiers()) as [Awaited<ReturnType<typeof readDossiers>>[number]];

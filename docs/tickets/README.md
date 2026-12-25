@@ -104,3 +104,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T064](./T064-guided-setup.md) | Guided setup for a new household | T063 | ✔ | ✔ |
 | [T065](./T065-row-verdicts.md) | Would you watch this? Verdicts on the rows | T062 | ✔ | |
 | [T066](./T066-accounts.md) | Accounts: sign in to the pages, the token for the addon only | T057 | ✔ | ✔ |
+| [T067](./T067-who-watched-this.md) | Who watched this? One tap on the home page | T062 | | |

@@ -174,6 +174,7 @@ Decided by the maintainer on 25 December 2026. It replaces the plain admin pages
 - **A design** approved before it is built, then **one front end** (React, Vite, Tailwind and shadcn/ui) served by the same app (T061 to T063).
 - **Accounts:** people sign in to the pages, registration is off, and the token opens the addon only (T066).
 - **Guided setup** for a new household, with dossiers drafted from its answers (T064).
+- **Who watched this?** One tap on the home page, in place of automatic labels (T067).
 - **Verdicts on the rows:** each viewer says whether they would watch what is shown (T065).
 
 **Exit criteria:** someone who has not seen the app gets from `docker compose up` to a filled row by following the pages.

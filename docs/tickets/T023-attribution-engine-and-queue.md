@@ -15,6 +15,8 @@ skills: []
 
 # T023: Attribution engine, `attribute` job and the one-tap queue
 
+> Closed on 25 December 2026 without merging: its accuracy target cannot be met (AC6). T067 asks the household instead.
+
 ## Context
 
 The bootstrap labels cover today's library. Every title watched from now on needs an audience with no manual upkeep (`SPEC §2.1`, goal 2). This ticket adds the attribution engine of `SPEC §5.4`, the job that applies it, and the queue for the cases it is unsure of. It carries the last M2 exit criterion.

@@ -125,7 +125,7 @@ export function LabelPage() {
           later={unlabelled.length > 1 ? later(next) : undefined}
         />
       )}
-      <section className="min-[900px]:col-start-2">
+      <section className={next ? 'min-[900px]:col-start-2' : 'min-[900px]:col-span-full'}>
         <h2>Labelled ({labelled.length})</h2>
         <ul>
           {labelled.map((entry) => (

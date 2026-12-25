@@ -22,7 +22,7 @@ export const DeckMain = ({ children, several, className }: DeckProps) => (
     data-deck
     className={cn(
       'mx-auto flex min-h-0 w-full max-w-[30rem] flex-1 flex-col gap-2.5 px-4 pb-1 select-none',
-      '[--panel:23rem] [--stage:min(52rem,100dvh-11rem)] min-[1200px]:[--panel:26rem] min-[900px]:my-auto min-[900px]:grid min-[900px]:max-h-[52rem] min-[900px]:max-w-none min-[900px]:grid-rows-[auto_minmax(0,1fr)_auto_minmax(var(--about,9rem),auto)_auto_minmax(0,1fr)] min-[900px]:justify-center min-[900px]:gap-x-8 min-[900px]:gap-y-3 min-[900px]:px-8 min-[900px]:pb-2 min-[1200px]:gap-x-12',
+      '[--panel:23rem] [--stage:min(52rem,100dvh-11rem)] min-[1200px]:[--panel:26rem] min-[900px]:my-auto min-[900px]:grid min-[900px]:max-h-[52rem] min-[900px]:max-w-none min-[900px]:grid-rows-[auto_minmax(0,1fr)_auto_minmax(var(--about,7rem),auto)_auto_minmax(0,1fr)] min-[900px]:justify-center min-[900px]:gap-x-8 min-[900px]:gap-y-3 min-[900px]:px-8 min-[900px]:pb-2 min-[1200px]:gap-x-12',
       several
         ? 'min-[900px]:grid-cols-[minmax(0,52rem)_var(--panel)]'
         : 'min-[900px]:grid-cols-[minmax(0,calc(var(--stage)*2/3))_var(--panel)]',
@@ -72,7 +72,7 @@ export const Card = ({ posters, title, about, heading, outbox, empty }: CardProp
     aria-live="polite"
     data-empty={empty || undefined}
     // In a wide window the card lends its parts to the frame's rows, and lets the pointer through to what lies on it
-    className="relative flex min-h-0 flex-1 flex-col gap-2 text-center min-[900px]:pointer-events-none min-[900px]:col-span-full min-[900px]:row-span-full min-[900px]:row-start-1 min-[900px]:grid min-[900px]:grid-cols-subgrid min-[900px]:grid-rows-subgrid"
+    className="relative flex min-h-0 flex-1 flex-col gap-2 text-center min-[900px]:pointer-events-none min-[900px]:col-span-full min-[900px]:row-span-full min-[900px]:row-start-1 min-[900px]:grid min-[900px]:grid-cols-subgrid min-[900px]:grid-rows-subgrid min-[900px]:gap-[inherit]"
   >
     <div className="absolute inset-x-0 top-0 z-10 text-left min-[900px]:pointer-events-auto min-[900px]:static min-[900px]:col-span-full min-[900px]:row-start-1">
       <Status outbox={outbox} />

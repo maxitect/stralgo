@@ -43,7 +43,7 @@ export default function VerdictsPage({ slug }: { slug: string }) {
   );
 
   return (
-    <DeckMain className="min-[900px]:[--about:13rem]">
+    <DeckMain className="min-[900px]:[--about:9.5rem]">
       <div className="min-[900px]:relative min-[900px]:z-10 min-[900px]:col-start-2 min-[900px]:row-start-3 min-[900px]:has-[~[data-empty]]:col-start-1">
         <h2 id="question" className="text-lg font-bold">
           Would you watch this?

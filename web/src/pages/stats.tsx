@@ -2,6 +2,7 @@ import type { statsPageSchema } from '@schema/stats';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Page } from '@/components/shell';
+import { VerdictStats } from '@/components/verdict-stats';
 import { useLoad } from '@/lib/use-load';
 
 type Data = z.infer<typeof statsPageSchema>;
@@ -89,6 +90,7 @@ export function StatsPage() {
               </table>
             </div>
           </section>
+          <VerdictStats />
         </>
       )}
     </Page>

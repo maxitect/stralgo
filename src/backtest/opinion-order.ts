@@ -4,20 +4,25 @@ import { answer, type ProfileInputs } from '../engine/profile.js';
 // SPEC §9.2
 const HOLD_OUT_ONE_IN = 4;
 export const MIN_PAIRS = 10;
+const VOTE_BANDS = 4;
 
 type ViewerId = ProfileInputs['viewers'][number]['id'];
 
-/** By the title's hash, so that an answer stays on its side of the line as others are added. */
-export const isHeldOut = (titleId: string) =>
-  createHash('sha256').update(titleId).digest().readUInt32BE(0) % HOLD_OUT_ONE_IN === 0;
+export const FOLDS = HOLD_OUT_ONE_IN;
 
-/** The viewer's answers, and the history without the titles held out, which leave whole. */
-export function holdOut(inputs: ProfileInputs, viewerId: ViewerId) {
+/** By the title's hash, so that an answer stays in its fold as others are added. */
+export const foldOf = (titleId: string) => createHash('sha256').update(titleId).digest().readUInt32BE(0) % FOLDS;
+
+/** The fold the report holds out. */
+export const isHeldOut = (titleId: string) => foldOf(titleId) === 0;
+
+/** The viewer's answers, and the history without the titles of one fold, which leave whole. */
+export function holdOut(inputs: ProfileInputs, viewerId: ViewerId, fold = 0) {
   const answers = inputs.titles.flatMap((title) => {
     const own = answer(title, viewerId);
     return own ? [{ titleId: title.titleId, opinion: own.opinion }] : [];
   });
-  const held = answers.filter(({ titleId }) => isHeldOut(titleId));
+  const held = answers.filter(({ titleId }) => foldOf(titleId) === fold);
   const isHeld = new Set(held.map(({ titleId }) => titleId));
   const titles = inputs.titles.filter((title) => !isHeld.has(title.titleId));
   return { answered: answers.length, held, visible: { ...inputs, titles } };
@@ -43,10 +48,23 @@ export function orderedPairs(held: Held) {
  */
 export function pairOrder(pairs: readonly (readonly [string, string])[], positions: ReadonlyMap<string, number>) {
   if (pairs.length < MIN_PAIRS) return undefined;
-  const position = (titleId: string) => positions.get(titleId) ?? Infinity;
-  const right = pairs.reduce((sum, [above, below]) => {
-    const [first, second] = [position(above), position(below)];
-    return sum + (first < second ? 1 : first === second ? 0.5 : 0);
-  }, 0);
-  return right / pairs.length;
+  return pairs.reduce((sum, pair) => sum + pairScore(pair, positions), 0) / pairs.length;
+}
+
+/** 1 when the pair is in the right order, 0 when not, and a half when neither title is ranked. */
+export function pairScore([above, below]: readonly [string, string], positions: ReadonlyMap<string, number>) {
+  const first = positions.get(above) ?? Infinity;
+  const second = positions.get(below) ?? Infinity;
+  return first < second ? 1 : first === second ? 0.5 : 0;
+}
+
+/**
+ * Shares the titles evenly between bands of similar IMDb votes. A pair is alike when both are in one band, where the
+ * votes say little about which belongs above.
+ */
+export function voteBands(titleIds: readonly string[], ratings: ReadonlyMap<string, { voteCount: number }>) {
+  const votes = (titleId: string) => ratings.get(titleId)!.voteCount;
+  const ordered = titleIds.toSorted((a, b) => votes(a) - votes(b) || a.localeCompare(b));
+  const bands = new Map(ordered.map((titleId, index) => [titleId, Math.floor((index * VOTE_BANDS) / ordered.length)]));
+  return { alike: ([a, b]: readonly [string, string]) => bands.get(a) === bands.get(b) };
 }

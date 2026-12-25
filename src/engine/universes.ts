@@ -5,7 +5,7 @@ import { listedSet, type Marks } from './listed.js';
 // Film series alone have collections, so a universe's series are found by keyword. A keyword is left out where TMDB
 // gives it to titles of other universes and it finds nothing the collections miss.
 
-const universe = (slug: string, name: string, parts: Pick<Marks, 'collections' | 'keywordIds'>) =>
+const universe = (slug: string, name: string, parts: Pick<Marks, 'collections' | 'keywordIds' | 'without'>) =>
   listedSet(slug, name, parts);
 
 export const universes = [
@@ -17,7 +17,12 @@ export const universes = [
   universe('spider-man', 'Spider-Man', { collections: [556, 125574, 531241, 573436] }),
   universe('x-men', 'X-Men', { collections: [748, 453993, 448150] }),
   universe('star-wars', 'Star Wars', { keywordIds: [391469], collections: [10] }),
-  universe('star-trek', 'Star Trek', { keywordIds: [327763, 313498, 12388], collections: [115575, 151, 115570] }),
+  universe('star-trek', 'Star Trek', {
+    keywordIds: [327763, 313498, 12388],
+    collections: [115575, 151, 115570],
+    // A film about an admirer of it carries its keyword
+    without: { keywords: ['autism'] },
+  }),
   universe('middle-earth', 'Middle-earth', { keywordIds: [361757, 380963], collections: [119, 121938] }),
   universe('wizarding-world', 'The Wizarding World of Harry Potter', { collections: [1241, 435259] }),
   universe('james-bond', 'James Bond', { keywordIds: [389820], collections: [645] }),
@@ -27,7 +32,12 @@ export const universes = [
   universe('indiana-jones', 'Indiana Jones', { collections: [84] }),
   universe('pirates-of-the-caribbean', 'Pirates of the Caribbean', { collections: [295] }),
   universe('jurassic-park', 'Jurassic Park', { collections: [328] }),
-  universe('godzilla-and-kong', 'Godzilla and King Kong', { keywordIds: [380322, 257384, 293178], collections: [535313] }),
+  universe('godzilla-and-kong', 'Godzilla and King Kong', {
+    keywordIds: [380322, 257384, 293178],
+    collections: [535313],
+    // Another giant ape carries King Kong's keyword
+    without: { keywords: ['primatologist'] },
+  }),
   universe('planet-of-the-apes', 'Planet of the Apes', { collections: [1709, 173710] }),
   universe('alien-and-predator', 'Alien and Predator', { collections: [8091, 399, 115762] }),
   universe('terminator', 'Terminator', { collections: [528] }),

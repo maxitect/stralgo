@@ -107,6 +107,35 @@ describe('the universes', () => {
   });
 });
 
+describe('a universe', () => {
+  it('takes no title it is told to leave out', () => {
+    const [found] = conceptTitles(
+      universes.filter((one) => one.slug === 'star-trek'),
+      {
+        ...noTags,
+        keywords: [
+          { titleId: 'tt1', keywordId: 327763, name: 'star trek' },
+          { titleId: 'tt2', keywordId: 327763, name: 'star trek' },
+          { titleId: 'tt2', keywordId: 1646, name: 'autism' },
+        ],
+      },
+    ).values();
+    expect(found).toEqual(new Set(['tt1']));
+  });
+});
+
+describe('an answer about a concept that has left the list', () => {
+  const byConcept = new Map([['police' as const, new Set(['tt1'])]]);
+  const answer = (concept: string, said: 'love' | 'never') => ({ viewerId: alex, concept, answer: said });
+
+  it('does nothing, while one about a kept concept still acts', () => {
+    const refused = [answer('gone', 'never'), answer('police', 'never')];
+    expect(neverTitles([], refused, [], byConcept)).toEqual(new Map([[alex, new Set(['tt1'])]]));
+    expect(viewerConcepts([answer('gone', 'love')], byConcept)).toEqual(new Map());
+    expect(viewerConcepts([answer('police', 'love')], byConcept).get('tt1')?.value).toBe(params.loved_concept_value);
+  });
+});
+
 describe('neverTitles', () => {
   const person = 7;
   const credit = (titleId: string, role: 'cast' | 'director' | 'creator', billingOrder: number | null = null) => ({

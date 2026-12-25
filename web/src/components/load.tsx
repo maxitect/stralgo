@@ -8,7 +8,9 @@ export function Loading({ failed, retry }: { failed?: boolean; retry: () => void
     return (
       <>
         <Notice bad>This page did not load. Your saved answers are safe.</Notice>
-        <Button onClick={retry}>Try again</Button>
+        <Button className="min-[900px]:self-start min-[900px]:px-8" onClick={retry}>
+          Try again
+        </Button>
       </>
     );
   }

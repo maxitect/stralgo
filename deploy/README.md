@@ -202,9 +202,10 @@ Changing `AUTH_SECRET` in `deploy/.env` and running `up -d` signs everybody out.
 
 ### What is there
 
-Four tabs: **Home** (what is left to do), **Rate**, **Tastes** and **More**, which links the rest. Under `https://<host>/`:
+Four tabs: **Home** (who watched what you played, and what is left to do), **Rate**, **Tastes** and **More**, which links the rest. Under `https://<host>/`:
 
-- **Label** (two or more viewers): say who watched each title of the library. A guess is filled in; correct it. The guess uses the title embeddings and your earlier labels: without either it is every viewer.
+- **Who watched this?** (on **Home**): a shared account does not say who watched, so anyone signed in is asked about each new title, with one tap. One answer is marked as a guess; nothing is labelled until somebody taps.
+- **Label** (two or more viewers): say who watched each title of the library, or correct an answer. A guess is filled in; correct it. The guess uses the title embeddings and your earlier labels: without either it is every viewer.
 - **Rate**: one page per viewer, `https://<host>/rate/<slug>`, asking what they thought of titles. It is optional. The next `rebuild` uses the answers.
 - **Rows**: today's rows, with the score and the reason of each title.
 - **People**: see who the engine has learned each viewer likes.

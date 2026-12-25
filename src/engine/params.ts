@@ -55,6 +55,14 @@ export const params = {
   fresh_zero_days: 1095,
   // SPEC §4.5: the labelled neighbours that vote on the labelling pass's guess
   guess_neighbours: 5,
+  // SPEC §5.4, "Who watched this?": the hour a day starts and its evening starts, and the labels a time of the week
+  // needs before the highlight follows them rather than everyone
+  who_day_starts_hour: 6,
+  who_evening_starts_hour: 18,
+  who_min_labels: 5,
+  // SPEC §5.4: the questions of one visit, and how long after a play the home page asks how it was
+  who_questions_per_visit: 3,
+  who_rating_days: 28,
   // SPEC §4.2: until the engagement engine, a series counts as watched past this episode
   rough_watched_season: 1,
   rough_watched_episode: 3,

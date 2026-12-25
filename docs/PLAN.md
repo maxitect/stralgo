@@ -89,7 +89,7 @@ Each phase lists its goal, deliverables and exit criteria.
 
 ### M2: Knowledge base and viewers
 
-**Goal.** A catalogue large enough to recommend from, a vector for every title, and every library title attributed to an audience.
+**Goal.** A catalogue large enough to recommend from, a vector for every title, and every library title given an audience by the household.
 
 **Order:**
 
@@ -101,14 +101,14 @@ Each phase lists its goal, deliverables and exit criteria.
 6. **Audience schema and the admin shell.**
 7. **Labelling pass:** pre-filled guesses, the Label page, and the user labelling the library.
 8. **Profiles** (`SPEC §5.3`).
-9. **Attribution engine and queue** (`SPEC §5.4`).
+9. **Who watched a new title:** the home page asks (`SPEC §5.4`).
 
 **Exit criteria:**
 
 - The pool holds at least 20,000 embedded titles with IMDb ratings.
 - Every library title has an audience.
 - With one viewer configured, the fixture database goes from sync to profiles with no labelling step and no error.
-- Leave-one-out attribution on the manual labels: automatic labels (confidence at or above 0.75) are correct at least 90% of the time, and cover at least half the titles.
+- Nothing labels a title by itself: the home page asks (`SPEC §5.4`).
 
 ### M3: Engine
 
@@ -271,7 +271,7 @@ Several steps cannot be automated: choosing the hostname, creating API keys, ins
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | A short history, split across several viewers, is too little for a stable profile | Medium | High | Exemplar-based scoring works from few examples. "Seen elsewhere" lets the user add known favourites quickly. The backtest shows per viewer whether the signal is there |
-| Attribution is wrong, so the two profiles blur into one | Medium | High | Manual bootstrap labels. Automatic labels only above a calibrated confidence. Manual labels are never overwritten. A measured exit criterion in M2 |
+| Attribution is wrong, so the two profiles blur into one | Medium | High | Every label is a person's answer: a first pass over the library, then the home page asks. An unlabelled title counts at half weight |
 | The Stremio auth key expires or the unofficial API changes | Medium | High | Spike S1 measures key lifetime. The sync job alerts on failure. The addon keeps serving the last run. Schemas fail loudly on a shape change |
 | Our rows cannot sit above Cinemeta's, so they are below the fold on the TV | Medium | Medium | Spike S2 answers it before anything is built. If they cannot, the plan still holds; the row position is recorded and accepted |
 | Embedding similarity tracks genre and plot, and misses tone | Medium | Medium | Spike S4 judges models on known favourites. Keywords, people and network are in the document. The curator covers tone through reviews |

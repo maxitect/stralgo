@@ -82,7 +82,7 @@ To remove everything again: `docker compose down -v`.
 This is the design. See [what works today](#what-works-today) for what is in place.
 
 1. **Signals, not stars** ([SPEC §5.1](docs/SPEC.md#51-engagement)). Stremio stores no ratings, so how each title was watched becomes a number from -1 to 1: finished and rewatched count for, dropped early and abandoned count against, saved for later counts a little. Old signals fade ([§5.2](docs/SPEC.md#52-recency-weight)).
-2. **Who watched** ([§4.5](docs/SPEC.md#45-viewers-and-attribution)). A shared account does not record it. You label the existing library once; new titles are attributed automatically or asked about.
+2. **Who watched** ([§4.5](docs/SPEC.md#45-viewers-and-attribution)). A shared account does not record it. You label the existing library once; after that the home page asks who watched each title you play.
 3. **One profile per viewer** ([§5.3](docs/SPEC.md#53-viewer-profile)): the titles they liked, the titles they did not, grouped by text embedding ([§4.6](docs/SPEC.md#46-embeddings)).
 4. **Eligibility** ([§6.1](docs/SPEC.md#61-eligibility)). Out: anything already watched, dismissed, not yet watchable at home, or poorly rated on IMDb.
 5. **Score** ([§6.2](docs/SPEC.md#62-taste-match) to [§6.4](docs/SPEC.md#64-viewer-score)): mostly closeness to what the viewer liked, then IMDb quality, favourite people, freshness, the watchlist and the curator's picks.

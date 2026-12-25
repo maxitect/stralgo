@@ -44,7 +44,7 @@ export async function loadOpinion(row: Required<Opinion>, db: Db = getDb()): Pro
   return written.length > 0;
 }
 
-type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
+export type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 
 /**
  * Makes the writers of one title's answers take turns. Each takes this before it touches the answer or its record,

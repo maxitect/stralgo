@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
-import { writeProposedAudience } from '../db/audiences.js';
 import {
   currentModel,
   embeddingModels,
@@ -13,7 +12,7 @@ import {
   titles,
   viewers,
 } from '../db/schema/index.js';
-import { useTestDb } from '../db/test-db.js';
+import { proposeAudience, useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { labelEntries } from './label-entries.js';
 
@@ -115,7 +114,7 @@ beforeEach(async () => {
 describe('label page', () => {
   it('lists every library title with an IMDb id and no manual audience, strongest engagement first', async () => {
     const viewerIds = (await db.select().from(viewers)).map(({ id }) => id);
-    await writeProposedAudience(watched, viewerIds, 'auto', 0.9);
+    await proposeAudience(watched, viewerIds, 'auto', 0.9);
     const response = await (await app([alex, sam])).get();
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');

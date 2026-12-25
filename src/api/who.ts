@@ -1,0 +1,48 @@
+import { Hono } from 'hono';
+import type { z } from 'zod';
+import type { AccessEnv } from '../auth/access.js';
+import type { configSchema } from '../config.js';
+import { activeViewers } from '../db/labels.js';
+import { settleAudience } from '../db/who.js';
+import { whoAnswerSchema, type whoSavedSchema, type whoSchema, whoUndoSchema } from './schema/who.js';
+import { playedTitles, whoQuestions } from './who-questions.js';
+import type { UndoStore } from './who-undo.js';
+
+export type Household = Pick<z.infer<typeof configSchema>, 'timezone' | 'language'>;
+
+/**
+ * "Who watched this?" (SPEC §5.4), under `/api/who`. Anyone signed in may answer for the household, and only
+ * for a played title that has no answer, or to take back their own.
+ */
+export function whoApi(household: Household, undos: UndoStore) {
+  const questions = async (viewerId?: number) => {
+    const today = new Date();
+    const found = await whoQuestions(household, viewerId, today);
+    return { now: today.getTime(), ...found } satisfies z.infer<typeof whoSchema>;
+  };
+  return new Hono<AccessEnv>()
+    .get('/', async (c) => c.json(await questions()))
+    .get('/:viewer', async (c) => c.json(await questions(c.var.viewer.id)))
+    .post('/', async (c) => {
+      const parsed = whoAnswerSchema.safeParse(await c.req.json().catch(() => null));
+      const active = await activeViewers();
+      const chosen = parsed.success ? active.filter(({ slug }) => parsed.data.viewers.includes(slug)) : [];
+      if (!parsed.success || active.length < 2 || chosen.length !== new Set(parsed.data.viewers).size) {
+        return c.body(null, 400);
+      }
+      const titleId = parsed.data.title;
+      if (!(await playedTitles()).some((item) => item.titleId === titleId)) return c.body(null, 400);
+      const result = await settleAudience(titleId, chosen.map(({ id }) => id));
+      if (result.saved) undos.keep(`who:${c.var.principal.userId}:${titleId}`, result.undo);
+      return c.json({
+        saved: result.saved,
+        viewers: active.filter(({ id }) => result.viewerIds.includes(id)).map(({ slug }) => slug),
+      } satisfies z.infer<typeof whoSavedSchema>);
+    })
+    .post('/undo', async (c) => {
+      const parsed = whoUndoSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      const undone = await undos.take(`who:${c.var.principal.userId}:${parsed.data.title}`);
+      return undone ? c.body(null, 204) : c.json({ error: 'That answer has changed since, so it stays.' }, 409);
+    });
+}

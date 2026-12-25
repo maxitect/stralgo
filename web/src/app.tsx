@@ -11,6 +11,7 @@ import { MorePage } from './pages/more';
 import { PeoplePage } from './pages/people';
 import { PickViewerPage } from './pages/pick-viewer';
 import RatePage from './pages/rate';
+import { RowsPage } from './pages/rows';
 import { InvitePage, SetupPage, SignInPage } from './pages/sign-in';
 import TastesPage from './pages/tastes';
 
@@ -34,6 +35,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/accounts') return <AccountsPage />;
     if (path === '/dismiss') return <DismissPage session={session} viewer={viewer} />;
     if (path === '/dossier') return <DossierPage session={session} viewer={viewer} />;
+    if (path === '/rows') return <RowsPage />;
     if (path === '/label') return <LabelPage />;
     if (path === '/people') return <PeoplePage />;
     if (base === 'rate' || base === 'tastes') {

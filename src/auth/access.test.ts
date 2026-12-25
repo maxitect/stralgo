@@ -116,6 +116,7 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'GET /api/who', path: '/api/who', expected: ['401', '200', '200', '200'] },
   { route: 'POST /api/who', path: '/api/who', body: { json: {} }, expected: ['401', '400', '400', '400'] },
   { route: 'POST /api/who/undo', path: '/api/who/undo', body: { json: {} }, expected: ['401', '400', '400', '400'] },
+  { route: 'GET /api/people', path: '/api/people', expected: ['401', '403', '403', '200'] },
   { route: 'GET /api/accounts', path: '/api/accounts', expected: ['401', '403', '403', '200'] },
   // Empty forms: a 400 is the form's own answer, so the caller got that far
   accounts('', '400'),

@@ -21,6 +21,9 @@ export const Bare = ({ children }: { children: ReactNode }) => (
   </>
 );
 
+// The pages with no tab of their own are reached from More
+const UNDER_MORE = ['/more', '/accounts', '/people', '/label', '/rows', '/stats', '/dossier', '/dismiss'];
+
 type Props = { session: Session; viewer: Viewer | undefined; path: string; children: ReactNode };
 
 /** The header, the line saying whose pages these are, and the tabs. */
@@ -29,7 +32,7 @@ export function Shell({ session, viewer, path, children }: Props) {
     { name: 'Home', href: '/', Icon: House, here: path === '/' },
     { name: 'Rate', href: viewer ? `/rate/${viewer.slug}` : '/rate', Icon: Star, here: path.startsWith('/rate') },
     { name: 'Tastes', href: viewer ? `/tastes/${viewer.slug}` : '/tastes', Icon: Heart, here: path.startsWith('/tastes') },
-    { name: 'More', href: '/more', Icon: Ellipsis, here: path === '/more' || path === '/accounts' },
+    { name: 'More', href: '/more', Icon: Ellipsis, here: UNDER_MORE.includes(path) },
   ];
   const colour = `var(--viewer-${(((viewer?.colour ?? 1) - 1) % 4) + 1})`;
   return (

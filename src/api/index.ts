@@ -4,6 +4,7 @@ import type { AccessEnv } from '../auth/access.js';
 import type { AuthFor } from '../auth/auth.js';
 import type { configSchema } from '../config.js';
 import { accountsApi } from './accounts.js';
+import { peopleApi } from './people.js';
 import { rateApi } from './rate.js';
 import { sessionApi } from './session.js';
 import { tastesApi } from './tastes.js';
@@ -20,5 +21,6 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/', accountsApi(authFor, setupCode))
     .route('/rate', rateApi(save, undos))
     .route('/who', whoApi(config, undos))
-    .route('/tastes', tastesApi(save));
+    .route('/tastes', tastesApi(save))
+    .route('/people', peopleApi());
 }

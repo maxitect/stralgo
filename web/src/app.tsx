@@ -5,6 +5,7 @@ import { useLoad } from '@/lib/use-load';
 import { AccountsPage } from './pages/accounts';
 import { HomePage } from './pages/home';
 import { MorePage } from './pages/more';
+import { PeoplePage } from './pages/people';
 import { PickViewerPage } from './pages/pick-viewer';
 import RatePage from './pages/rate';
 import { InvitePage, SetupPage, SignInPage } from './pages/sign-in';
@@ -28,6 +29,7 @@ function SignedIn({ path }: { path: string }) {
   const page = () => {
     if (path === '/more') return <MorePage session={session} />;
     if (path === '/accounts') return <AccountsPage />;
+    if (path === '/people') return <PeoplePage />;
     if (base === 'rate' || base === 'tastes') {
       if (!slug) return <PickViewerPage session={session} base={base} />;
       return base === 'rate' ? <RatePage slug={slug} /> : <TastesPage slug={slug} />;

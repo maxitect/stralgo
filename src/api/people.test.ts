@@ -4,6 +4,7 @@ import { configSchema } from '../config.js';
 import { librarySnapshots, people, titlePeople, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
+import { peopleSchema } from './schema/people.js';
 
 const db = useTestDb();
 
@@ -13,10 +14,10 @@ const sam = { slug: 'sam', name: 'Sam' };
 const first = 'tt9900001';
 const second = 'tt9900002';
 
-const get = async (active: (typeof alex)[], query = '') => {
+const app = async (active: (typeof alex)[]) => {
   const config = configSchema.parse({ viewers: active, region: 'GB' });
   await ensureViewers(config);
-  return signedInApp({ token, config }).request(`/people${query}`);
+  return signedInApp({ token, config });
 };
 
 beforeEach(async () => {
@@ -52,17 +53,21 @@ describe('the People page', () => {
   it.each([
     ['two viewers', [alex, sam]],
     ['one viewer', [alex]],
-  ])('lists the learned people and links each viewer’s tastes, with %s', async (_name, active) => {
+  ])('lists the learned people and the viewers whose tastes to open, with %s', async (_name, active) => {
+    const hono = await app(active);
     // Old links carry a search
-    const response = await get(active, '?q=robin');
-    expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(response.headers.get('referrer-policy')).toBe('same-origin');
-    const html = await response.text();
-    expect(html).not.toContain(token);
-    expect(html).toContain('2 liked');
-    expect(html).toContain('First Film');
-    expect(html).toContain('href="tastes/alex"');
-    expect(html.includes('href="tastes/sam"')).toBe(active.length > 1);
+    const shell = await hono.request('/people?q=robin');
+    expect(shell.status).toBe(200);
+    expect(shell.headers.get('cache-control')).toBe('no-store');
+    expect(shell.headers.get('referrer-policy')).toBe('same-origin');
+
+    const response = await hono.request('/api/people');
+    const body = await response.text();
+    expect(body).not.toContain(token);
+    const found = peopleSchema.parse(JSON.parse(body));
+    expect(found.viewers.map(({ slug }) => slug)).toEqual(active.map(({ slug }) => slug));
+    expect(found.learned[0]!.people).toEqual([
+      { name: 'Robin Invented', count: 2, titles: expect.arrayContaining(['First Film', 'Second Film']) },
+    ]);
   });
 });

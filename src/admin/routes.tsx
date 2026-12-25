@@ -20,8 +20,6 @@ import { dismissEntries } from './dismiss-entries.js';
 import { DismissPage, dismissSchema, searchSchema as dismissSearchSchema } from './dismiss.js';
 import { labelEntries } from './label-entries.js';
 import { LabelPage, labelSchema } from './label.js';
-import { peopleEntries } from './people-entries.js';
-import { PeoplePage } from './people.js';
 import { Layout } from './layout.js';
 import { RowsPage } from './rows.js';
 import { StatsPage } from './stats-page.js';
@@ -48,9 +46,6 @@ export function adminRoutes(config: z.infer<typeof configSchema>) {
       const date = new Intl.DateTimeFormat(config.language, { day: 'numeric', month: 'short', timeZone: 'UTC' });
       return c.render(<StatsPage {...await conversionStats(config.timezone, new Date())} rows={rows} date={date} />);
     })
-    .get('/people', async (c) =>
-      c.render(<PeoplePage {...await peopleEntries(new Date())} viewers={await viewersFor(c.var.principal)} />),
-    )
     .get('/dismiss', async (c) => {
       const query = dismissSearchSchema.parse(c.req.query('q') ?? '');
       const household = c.var.principal.isAdmin;

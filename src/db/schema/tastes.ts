@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
-import { people } from './metadata.js';
+import { companies, networks, people } from './metadata.js';
 import { viewers } from './viewers.js';
 
 export const taste = pgEnum('taste', ['love', 'fine', 'less', 'never', 'skip']);
@@ -27,7 +27,34 @@ export const personTastes = pgTable(
   (table) => [primaryKey({ columns: [table.viewerId, table.personId] })],
 );
 
-/** The concepts are those of `src/engine/concepts.ts`, so there is no table to point at. */
+// SPEC §8.3: a studio is a production company, a channel a network
+export const companyTastes = pgTable(
+  'company_tastes',
+  {
+    viewerId: viewerId(),
+    companyId: integer('company_id')
+      .notNull()
+      .references(() => companies.id),
+    answer: taste('answer').notNull(),
+    answeredAt: answeredAt(),
+  },
+  (table) => [primaryKey({ columns: [table.viewerId, table.companyId] })],
+);
+
+export const networkTastes = pgTable(
+  'network_tastes',
+  {
+    viewerId: viewerId(),
+    networkId: integer('network_id')
+      .notNull()
+      .references(() => networks.id),
+    answer: taste('answer').notNull(),
+    answeredAt: answeredAt(),
+  },
+  (table) => [primaryKey({ columns: [table.viewerId, table.networkId] })],
+);
+
+/** The concepts and universes are lists in `src/engine/`, so there is no table to point at. */
 export const conceptTastes = pgTable(
   'concept_tastes',
   {

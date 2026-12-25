@@ -18,6 +18,8 @@ export const genres = pgTable('genres', entityColumns());
 export const keywords = pgTable('keywords', entityColumns());
 export const people = pgTable('people', entityColumns());
 export const networks = pgTable('networks', entityColumns());
+// TMDB's production companies
+export const companies = pgTable('companies', entityColumns());
 
 export const titleGenres = pgTable(
   'title_genres',
@@ -64,6 +66,17 @@ export const titleNetworks = pgTable(
       .references(() => networks.id),
   },
   (table) => [primaryKey({ columns: [table.titleId, table.networkId] })],
+);
+
+export const titleCompanies = pgTable(
+  'title_companies',
+  {
+    titleId: titleId(),
+    companyId: integer('company_id')
+      .notNull()
+      .references(() => companies.id),
+  },
+  (table) => [primaryKey({ columns: [table.titleId, table.companyId] })],
 );
 
 export const titleCountries = pgTable(

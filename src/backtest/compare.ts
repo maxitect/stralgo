@@ -3,7 +3,7 @@ import { params } from '../engine/params.js';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
 import type { Ranker } from './baselines.js';
 import { medianRank, recallAtK } from './metrics.js';
-import { holdOut, MIN_PAIRS, orderedPairs, pairScore, voteBands } from './opinion-order.js';
+import { foldOf, holdOut, MIN_PAIRS, orderedPairs, pairScore, voteBands } from './opinion-order.js';
 import { type Data, eligibility, eligibilityContext, positions, rankerInput, rankers, RECALL_K } from './run.js';
 import { splitHistory } from './split.js';
 
@@ -23,7 +23,7 @@ export type Comparison = {
   sides: readonly [Side, Side];
   /** The folds of the answers that are held out, each in turn, and scored together. */
   folds?: readonly number[];
-  /** A fold that neither a profile nor a score of the opinion order sees. */
+  /** A fold whose answers no profile reads and no score counts. */
   seal?: number;
 };
 
@@ -57,13 +57,13 @@ function withSettings<T>(settings: Settings, run: () => T): T {
 
 type Viewer = ProfileInputs['viewers'][number];
 
-/** The history as the side's profile reads it. */
-function read(visible: ProfileInputs, viewer: Viewer, { answers }: Side): ProfileInputs {
-  if (answers) return visible;
-  const titles = visible.titles.map((title) => ({
-    ...title,
-    opinions: title.opinions?.filter((one) => one.viewerId !== viewer.id),
-  }));
+/** The history without the viewer's answers on the titles that match. The titles stay, so the pool does not change. */
+function withoutAnswers(visible: ProfileInputs, viewer: Viewer, matches: (titleId: string) => boolean): ProfileInputs {
+  const titles = visible.titles.map((title) =>
+    matches(title.titleId)
+      ? { ...title, opinions: title.opinions?.filter((one) => one.viewerId !== viewer.id) }
+      : title,
+  );
   return { ...visible, titles };
 }
 
@@ -72,7 +72,7 @@ function read(visible: ProfileInputs, viewer: Viewer, { answers }: Side): Profil
  * with the answers, so that both sides rank the same pool.
  */
 function sideInput(data: Data, viewer: Viewer, visible: ProfileInputs, side: Side, date: Date) {
-  const history = read(visible, viewer, side);
+  const history = side.answers ? visible : withoutAnswers(visible, viewer, () => true);
   return { ...rankerInput(data, viewer, visible, date), visible: history, profile: buildProfile(viewer, history, date) };
 }
 
@@ -105,10 +105,12 @@ function estimate(name: string, count: number, measure: (drawn: Uint32Array) => 
   return { name, base: of(once[0], 0), other: of(once[1], 1), difference: of(once[1] - once[0], 2) };
 }
 
-function hiddenFigures(data: Data, viewer: Viewer, sides: Comparison['sides'], label: string, ranker: Ranker) {
+function hiddenFigures(data: Data, viewer: Viewer, { sides, seal }: Comparison, label: string, ranker: Ranker) {
   const { split, finished } = splitHistory(data.inputs, viewer);
   if (!split) throw new Error(`${label} has ${finished} finished titles: the backtest needs more`);
-  const { hidden, cutoff, visible } = split;
+  const { hidden, cutoff } = split;
+  const visible =
+    seal === undefined ? split.visible : withoutAnswers(split.visible, viewer, (titleId) => foldOf(titleId) === seal);
   const runs = sides.map((side) =>
     withSettings(side.settings ?? {}, () => {
       const input = sideInput(data, viewer, visible, side, cutoff);
@@ -125,8 +127,11 @@ function hiddenFigures(data: Data, viewer: Viewer, sides: Comparison['sides'], l
       const [base, other] = runs.map(({ ranks, poolSize }) => of(drawnRanks(drawn, ranks), poolSize));
       return [base!, other!];
     });
+  const [base, other] = runs.map(({ ranks }) => ranks.map((rank) => rank !== undefined && rank <= RECALL_K));
   return {
     hidden: hidden.length,
+    gained: hidden.filter((_, index) => other![index] && !base![index]).length,
+    lost: hidden.filter((_, index) => base![index] && !other![index]).length,
     figures: [
       figure(`recall@${RECALL_K}`, (ranks) => recallAtK(ranks, RECALL_K).recall),
       figure('median rank', medianRank),
@@ -200,9 +205,9 @@ export function compareViewer(
   comparison: Comparison,
   { date, label = viewer.slug, ranker = rankers[0]! }: { date: Date; label?: string; ranker?: Ranker },
 ) {
-  const hidden = hiddenFigures(data, viewer, comparison.sides, label, ranker);
+  const { figures, ...hidden } = hiddenFigures(data, viewer, comparison, label, ranker);
   const order = orderFigures(data, viewer, comparison, ranker, date);
-  return { hidden: hidden.hidden, held: order.held, counts: order.counts, figures: [...hidden.figures, ...order.figures] };
+  return { ...hidden, held: order.held, counts: order.counts, figures: [...figures, ...order.figures] };
 }
 
 function cell(estimate: Estimate | undefined, digits: number, signed = false): string {
@@ -223,7 +228,7 @@ export function comparisonReport(
   const { folds = [0], seal } = comparison;
   const tables = data.inputs.viewers.map((viewer, index) => {
     const label = anonymise ? `viewer-${index + 1}` : viewer.slug;
-    const { hidden, held, counts, figures } = compareViewer(data, viewer, comparison, { date, label, ranker });
+    const { hidden, gained, lost, held, counts, figures } = compareViewer(data, viewer, comparison, { date, label, ranker });
     return [
       `${label}: ${other.name} against ${base.name}; ${hidden} hidden; ${held} answers held out (fold ${folds.join(', ')}` +
         `${seal === undefined ? '' : `, fold ${seal} sealed`}), pairs: liked over disliked ${counts.liked}, ` +
@@ -233,6 +238,7 @@ export function comparisonReport(
         const digits = name === 'median rank' ? 0 : 3;
         return line(name, cell(base, digits), cell(other, digits), cell(difference, digits, true));
       }),
+      `hidden titles in the top ${RECALL_K}: ${gained} gained, ${lost} lost`,
     ].join('\n');
   });
   return [`${INTERVAL * 100}% intervals from ${RESAMPLES} resamples of the titles`, ...tables].join('\n\n');

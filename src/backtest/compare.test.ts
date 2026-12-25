@@ -105,9 +105,27 @@ describe('the folds', () => {
     const answersRead = (run: RankerInput, fold: number) =>
       read(run).filter((titleId) => titleId.startsWith('c') && foldOf(titleId) === fold);
     expect([...held, ...visible].some((titleId) => foldOf(titleId) === 1)).toBe(true);
+    for (const run of runs) {
+      expect(profiled(run).filter((titleId) => titleId.startsWith('c') && foldOf(titleId) === 1)).toEqual([]);
+    }
+    // The hidden titles are ranked among the same candidates, sealed or not
+    expect([...runs[1]!.pool]).toEqual([...captured(data(1)).runs[1]!.pool]);
     for (const run of runs.slice(2)) expect(answersRead(run, 1)).toEqual([]);
     for (const run of runs.slice(2, 4)) expect(answersRead(run, 0)).toEqual([]);
     for (const run of runs.slice(4)) expect(answersRead(run, 2)).toEqual([]);
+  });
+});
+
+describe('recall@100', () => {
+  it('counts the hidden titles one side alone finds', () => {
+    const made = data(1);
+    const last = (count: number) => made.inputs.titles.slice(20 - count, 20).map((title) => title.titleId);
+    let run = 0;
+    // The first side lists the 5 latest hidden titles, the second the 2 latest
+    const rank = ({ pool }: RankerInput) => (run++ === 0 ? last(5) : last(2)).filter((titleId) => pool.has(titleId));
+    const result = compareViewer(made, made.inputs.viewers[0]!, { sides }, { date, ranker: { name: 'spy', rank } });
+    expect(result).toMatchObject({ gained: 0, lost: 3 });
+    expect(result.figures[0]!.difference!.value).toBeCloseTo(-0.2);
   });
 });
 
@@ -145,6 +163,7 @@ describe('the report', () => {
     expect(report).toMatch(/^viewer-2: /m);
     expect(report).toMatch(/^recall@100 +\d\.\d{3} \(\d\.\d{3}\.\.\d\.\d{3}\)/m);
     expect(report).toMatch(/^liked\/disliked, like votes /m);
+    expect(report).toMatch(/^hidden titles in the top 100: \d+ gained, \d+ lost$/m);
     expect(report).toMatch(/^favourite\/liked +n\/a/m);
     expect(report).not.toMatch(/\b(alex|sam)\b|Name of|\b[fcx]\d/i);
     expect(comparisonReport(data(2), { sides }, { anonymise: true, date })).toBe(report);

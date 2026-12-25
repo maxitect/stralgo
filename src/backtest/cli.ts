@@ -26,7 +26,7 @@ async function main(): Promise<void> {
     },
   });
   const settings = values.try && parseSettings(values.try);
-  const folds = values.fold?.flatMap((value) => value.split(',')).map(parseFold);
+  const folds = values.fold && [...new Set(values.fold.flatMap((value) => value.split(',')).map(parseFold))];
   const seal = values.seal === undefined ? undefined : parseFold(values.seal);
   if (seal !== undefined && (folds ?? [0]).includes(seal)) throw new Error('A sealed fold cannot be held out too');
   const sides: [Side, Side] = settings

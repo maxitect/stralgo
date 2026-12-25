@@ -4,6 +4,7 @@ import type { AccessEnv } from '../auth/access.js';
 import type { AuthFor } from '../auth/auth.js';
 import type { configSchema } from '../config.js';
 import { accountsApi } from './accounts.js';
+import { dismissApi } from './dismiss.js';
 import { labelApi } from './label.js';
 import { peopleApi } from './people.js';
 import { rateApi } from './rate.js';
@@ -23,6 +24,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/rate', rateApi(save, undos))
     .route('/who', whoApi(config, undos))
     .route('/tastes', tastesApi(save))
+    .route('/dismiss', dismissApi(config))
     .route('/people', peopleApi());
   // One viewer has nothing to label (SPEC §4.5): the route does not exist
   return config.viewers.length > 1 ? api.route('/label', labelApi(config)) : api;

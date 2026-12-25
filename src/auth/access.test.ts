@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
+import { dismissPageSchema } from '../api/schema/dismiss.js';
 import { configSchema } from '../config.js';
 import { addDossierVersion } from '../db/dossiers.js';
 import { activeViewers } from '../db/labels.js';
@@ -147,11 +148,12 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
     ],
   },
   { route: 'GET /dismiss', path: '/dismiss', expected: signedIn('/dismiss', '200') },
+  { route: 'GET /api/dismiss', path: '/api/dismiss', expected: ['401', '200', '200', '200'] },
   {
-    route: 'POST /dismiss',
-    path: '/dismiss',
-    body: { title, not: 'alex' },
-    expected: [signIn('/dismiss'), `303 dismiss#t-${title}`, '403', editor === '303' ? `303 dismiss#t-${title}` : editor],
+    route: 'POST /api/dismiss',
+    path: '/api/dismiss',
+    body: { json: { title, not: 'alex' } },
+    expected: ['401', '204', '403', editor === '303' ? '204' : editor],
   },
   { route: 'GET /rows', path: '/rows', expected: household_('/rows', '200') },
   { route: 'GET /stats', path: '/stats', expected: household_('/stats', '200') },
@@ -302,20 +304,17 @@ describe('what a page shows', () => {
     expect(dossier).not.toContain('Sam');
     expect(dossier).not.toContain('Together');
 
-    const dismiss = await page('alex', '/dismiss?q=First');
-    expect(dismiss).toContain('Not for Alex');
-    expect(dismiss).not.toContain('Sam');
-    expect(dismiss).not.toContain('Not for us');
-    expect(dismiss).not.toContain('Seen elsewhere');
+    const dismiss = dismissPageSchema.parse(JSON.parse(await page('alex', '/api/dismiss?q=First')));
+    expect(dismiss.household).toBe(false);
+    expect(dismiss.sections[0]!.entries[0]).toMatchObject({ notFor: [alex], said: [], seenBy: [], forUs: false });
   });
 
   it('keeps from the admin what a viewer with an account has said', async () => {
     const { page } = await two();
-    const dismiss = await page('boss', '/dismiss?q=First');
-    // Sam has no account, so the admin answers for them
-    expect(dismiss).toContain('Sam: all-time favourite');
-    expect(dismiss).not.toContain('Not for Alex');
-    expect(dismiss).toContain('Not for us');
+    const dismiss = dismissPageSchema.parse(JSON.parse(await page('boss', '/api/dismiss?q=First')));
+    // Sam has no account, so the admin answers for them, and for nobody else
+    expect(dismiss.household).toBe(true);
+    expect(dismiss.sections[0]!.entries[0]).toMatchObject({ said: ['Sam: all-time favourite'], notFor: [] });
     const dossier = await page('boss', '/dossier');
     expect(dossier).toContain('Dossier of Sam');
     expect(dossier).toContain('Together');
@@ -327,14 +326,14 @@ describe('what a page shows', () => {
     const cookie = await sessionCookie('alex');
     const before = await db.select().from(titleOpinions);
     for (const [path, body] of [
-      ['/dismiss', { title, not: 'sam' }],
-      ['/dismiss', { title, everyone: 'yes' }],
-      ['/dismiss', { title, us: 'yes' }],
+      ['/api/dismiss', { title, not: 'sam' }],
+      ['/api/dismiss', { title, seen: ['alex', 'sam'] }],
+      ['/api/dismiss', { title, us: true }],
     ] as const) {
       const response = await app.request(path, {
         method: 'POST',
-        headers: { cookie, 'sec-fetch-site': 'same-origin' },
-        body: new URLSearchParams(body),
+        headers: { cookie, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+        body: JSON.stringify(body),
       });
       expect(response.status).toBe(403);
     }

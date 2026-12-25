@@ -162,8 +162,16 @@ function bestKnownWork({ cast, crew }: z.infer<typeof personCreditsSchema>) {
   return [...new Map(credits.map((credit) => [pair(work(credit).type, credit.id), work(credit)])).values()];
 }
 
-/** Grows the catalogue from the named sources of SPEC §4.2. A failed title or list is left for a later run. */
-export async function expand(wanted: Source[] = parseSources([]), client: typeof tmdb = tmdb, now = new Date()) {
+/**
+ * Grows the catalogue from the named sources of SPEC §4.2. A failed title or list is left for a later run. With
+ * `only`, the `people` source reads those people alone, as favourites, for one a viewer has just named.
+ */
+export async function expand(
+  wanted: Source[] = parseSources([]),
+  client: typeof tmdb = tmdb,
+  now = new Date(),
+  only?: number[],
+) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the expand job needs it to read titles');
   const { language, region, releaseRegions } = loadConfig();
@@ -405,13 +413,13 @@ export async function expand(wanted: Source[] = parseSources([]), client: typeof
     },
 
     async people() {
-      for (const [personId, seedTitleId] of await selectPeople()) {
+      for (const [personId, seedTitleId] of only ? [] : await selectPeople()) {
         await attempt(`person ${personId}`, async () => {
           const { crew } = await api.fetchPersonCredits(personId, request);
           await collect('people', crew.filter(directs).map(work), seedTitleId);
         });
       }
-      for (const personId of await selectFavouredPeople(now)) {
+      for (const personId of only ?? (await selectFavouredPeople(now))) {
         await attempt(`person ${personId}`, async () => {
           const credits = await api.fetchPersonCredits(personId, request);
           const known = bestKnownWork(credits).slice(0, PERSON_LOOKUPS);

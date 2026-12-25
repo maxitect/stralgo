@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema } from './config.js';
-import { requestJob } from './db/job-requests.js';
+import { claimRequest, hasWaitingRequest, requestJob } from './db/job-requests.js';
 import { jobRequests, jobRuns } from './db/schema/index.js';
 import { useTestDb } from './db/test-db.js';
 import { jobs as registry } from './jobs/registry.js';
@@ -355,6 +355,50 @@ describe('the dossier refresh', () => {
     await requestJob('dossier-refresh', 'alex');
     const scheduler = await startScheduler(on, fakeJobs(), NOW, 5);
     await vi.waitFor(() => expect(ran).toContain('dossier-refresh alex'));
+    scheduler.stop();
+  });
+});
+
+describe('what a page waits for', () => {
+  const later = async (done: () => boolean) => vi.waitFor(() => expect(done()).toBe(true), { timeout: 5000, interval: 20 });
+
+  it('runs beside a chain, which it neither waits for nor delays', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const jobs = {
+      ...fakeJobs(),
+      // A chain that is still running
+      sync: async () => {
+        ran.push('sync started');
+        await gate;
+      },
+      lookup: async ([id]: string[]) => void ran.push(`lookup ${id}`),
+    };
+    // Nothing ran today, so the daily chain is made up at once and blocks the queue
+    const scheduler = await startScheduler(london, jobs, NOW, 20, 20);
+    await later(() => ran.includes('sync started'));
+    await requestJob('lookup', '7');
+    await later(() => ran.includes('lookup 7'));
+    expect(ran).not.toContain('enrich');
+    release();
+    await scheduler.caughtUp;
+    scheduler.stop();
+  });
+
+  it('is left alone by the queue of the chains, and taken once', async () => {
+    await requestJob('lookup', '1');
+    expect(await hasWaitingRequest(new Date(), 'none', 'queue')).toBe(false);
+    expect(await claimRequest(new Date(), 'none', 'queue')).toBeUndefined();
+    expect(await claimRequest(new Date(), 'none', 'page')).toMatchObject({ jobName: 'lookup' });
+    // A restart now finds it taken, and does not run it again
+    expect(await claimRequest(new Date(), 'none', 'page')).toBeUndefined();
+  });
+
+  it('that waited through a restart still runs', async () => {
+    await requestJob('lookup', '2');
+    const scheduler = await startScheduler(london, { ...fakeJobs(), lookup: async ([id]) => void ran.push(`lookup ${id}`) }, NOW, 20, 20);
+    await later(() => ran.includes('lookup 2'));
+    await scheduler.caughtUp;
     scheduler.stop();
   });
 });

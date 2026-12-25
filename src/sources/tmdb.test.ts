@@ -15,6 +15,7 @@ import {
   moviePageSchema,
   homeReleaseDate,
   personCreditsSchema,
+  personPageSchema,
   releaseDatesSchema,
   resolveTitle,
   seasonSchema,
@@ -41,6 +42,8 @@ const kinds = [
   ['discover and trending films', /^(discover|trending)-movie\.json$/, moviePageSchema],
   ['discover and trending series', /^(discover|trending)-tv\.json$/, seriesPageSchema],
   ['person credits', /^person-\d+-combined_credits\.json$/, personCreditsSchema],
+  ['film search', /^search-movie\.json$/, moviePageSchema],
+  ['person search', /^search-person\.json$/, personPageSchema],
   ['seasons', /^tv-\d+-season-\d+(-extra)?\.json$/, seasonSchema],
   ['synthetic library seasons', /^library-seasons\.json$/, z.record(z.string(), z.array(seasonSchema))],
 ] as const;

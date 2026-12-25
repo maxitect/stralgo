@@ -14,6 +14,7 @@ import { embed } from './embed.js';
 import { enrich, parseEnrichArgs } from './enrich.js';
 import { expand, parseSources } from './expand.js';
 import { imdbGenres } from './imdb-genres.js';
+import { add, bring, embedAdded, lookup, parseId, parseTitleIds } from './lookup.js';
 import { exportLabels, importLabels } from './labels.js';
 import { exportOpinions, importOpinions } from './opinions.js';
 import { ratings } from './ratings.js';
@@ -64,6 +65,15 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
       return;
     }
     await withJobRun('dossier-refresh', () => dossierRefresh(subject));
+  },
+  // What a page waits for. Each keeps its own outcome, so none is recorded in `job_runs`
+  lookup: (args) => lookup(parseId(args)),
+  add: (args) => add(parseId(args)),
+  bring: (args) => bring(parseId(args)),
+  // Vectors for titles a page has added, in turn with the chains. Its own name, so that no chain counts it as its `embed`
+  'embed-added': async (args) => {
+    const ids = parseTitleIds(args);
+    await withJobRun('embed added', () => embedAdded(ids));
   },
   enrich: async (args) => {
     const recheck = parseEnrichArgs(args);

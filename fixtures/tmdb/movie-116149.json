@@ -1,0 +1,721 @@
+{
+  "adult": false,
+  "backdrop_path": "/kfofK4GzJsJZhCShqZY438c8Y4Y.jpg",
+  "belongs_to_collection": {
+    "id": 488924,
+    "name": "Paddington Collection",
+    "poster_path": "/z0cKdhNoUl9MUk4ZovcyXBWf6Jm.jpg",
+    "backdrop_path": "/cpmSe7SerOiI1dRgQG328OaHNBl.jpg"
+  },
+  "budget": 55000000,
+  "genres": [
+    {
+      "id": 35,
+      "name": "Comedy"
+    },
+    {
+      "id": 12,
+      "name": "Adventure"
+    },
+    {
+      "id": 10751,
+      "name": "Family"
+    }
+  ],
+  "homepage": "http://www.paddington.com/",
+  "id": 116149,
+  "imdb_id": "tt1109624",
+  "origin_country": [
+    "GB"
+  ],
+  "original_language": "en",
+  "original_title": "Paddington",
+  "overview": "A young Peruvian bear travels to London in search of a home. Finding himself lost and alone at Paddington Station, he meets the kindly Brown family, who offer him a temporary haven.",
+  "popularity": 10.0603,
+  "poster_path": "/wpchRGhRhvhtU083PfX2yixXtiw.jpg",
+  "production_companies": [
+    {
+      "id": 694,
+      "logo_path": "/5LEHONGkZBIoWvp1ygHOF8iyi1M.png",
+      "name": "StudioCanal",
+      "origin_country": "FR"
+    },
+    {
+      "id": 20664,
+      "logo_path": "/iRrZpxnYNDnVXJkr6HiLgSLlqRc.png",
+      "name": "Anton Capital Entertainment",
+      "origin_country": "GB"
+    },
+    {
+      "id": 437,
+      "logo_path": "/nu20mtwbEIhUNnQ5NXVhHsNknZj.png",
+      "name": "Heyday Films",
+      "origin_country": "GB"
+    },
+    {
+      "id": 356,
+      "logo_path": "/9tW5wZEGotn1Ei5pErA88m47XiD.png",
+      "name": "TF1 Films Production",
+      "origin_country": "FR"
+    }
+  ],
+  "production_countries": [
+    {
+      "iso_3166_1": "FR",
+      "name": "France"
+    },
+    {
+      "iso_3166_1": "GB",
+      "name": "United Kingdom"
+    }
+  ],
+  "release_date": "2014-11-23",
+  "revenue": 333960862,
+  "runtime": 95,
+  "softcore": false,
+  "spoken_languages": [
+    {
+      "english_name": "English",
+      "iso_639_1": "en",
+      "name": "English"
+    }
+  ],
+  "status": "Released",
+  "tagline": "Please look after this bear. Thank you.",
+  "title": "Paddington",
+  "video": false,
+  "vote_average": 7.128,
+  "vote_count": 4521,
+  "keywords": {
+    "keywords": [
+      {
+        "id": 212,
+        "name": "london, england"
+      },
+      {
+        "id": 818,
+        "name": "based on novel or book"
+      },
+      {
+        "id": 5967,
+        "name": "peru"
+      },
+      {
+        "id": 6878,
+        "name": "sandwich"
+      },
+      {
+        "id": 11477,
+        "name": "anthropomorphism"
+      },
+      {
+        "id": 10468,
+        "name": "bear"
+      },
+      {
+        "id": 15101,
+        "name": "based on children's book"
+      },
+      {
+        "id": 18035,
+        "name": "family"
+      },
+      {
+        "id": 167625,
+        "name": "talking to animals"
+      },
+      {
+        "id": 170173,
+        "name": "children's book"
+      },
+      {
+        "id": 180206,
+        "name": "taxidermist"
+      },
+      {
+        "id": 197786,
+        "name": "moving to a city"
+      },
+      {
+        "id": 209220,
+        "name": "live action and animation"
+      },
+      {
+        "id": 209386,
+        "name": "personification"
+      },
+      {
+        "id": 228393,
+        "name": "oranges"
+      },
+      {
+        "id": 269764,
+        "name": "natural history museum"
+      },
+      {
+        "id": 275266,
+        "name": "cgi-live action hybrid"
+      },
+      {
+        "id": 320420,
+        "name": "hilarious"
+      },
+      {
+        "id": 321464,
+        "name": "intense"
+      },
+      {
+        "id": 325762,
+        "name": "adoring"
+      },
+      {
+        "id": 325765,
+        "name": "amused"
+      },
+      {
+        "id": 325783,
+        "name": "cliché"
+      },
+      {
+        "id": 325806,
+        "name": "empathetic"
+      },
+      {
+        "id": 325809,
+        "name": "enthusiastic"
+      },
+      {
+        "id": 325823,
+        "name": "harsh"
+      },
+      {
+        "id": 389499,
+        "name": "marmalade"
+      }
+    ]
+  },
+  "credits": {
+    "cast": [
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 17064,
+        "known_for_department": "Acting",
+        "name": "Ben Whishaw",
+        "original_name": "Ben Whishaw",
+        "popularity": 3.9083,
+        "profile_path": "/e74Cz65ifeNb9zHfUTvF5rTix0d.jpg",
+        "cast_id": 19,
+        "character": "Paddington (voice)",
+        "credit_id": "543e2561c3a36825170019a3",
+        "order": 0
+      },
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 19923,
+        "known_for_department": "Acting",
+        "name": "Hugh Bonneville",
+        "original_name": "Hugh Bonneville",
+        "popularity": 2.5655,
+        "profile_path": "/skbxj8MUuNiI39ZkP38uEirU0bC.jpg",
+        "cast_id": 4,
+        "character": "Henry Brown",
+        "credit_id": "52fe4b85c3a36847f8207bf9",
+        "order": 1
+      },
+      {
+        "adult": false,
+        "gender": 1,
+        "id": 39658,
+        "known_for_department": "Acting",
+        "name": "Sally Hawkins",
+        "original_name": "Sally Hawkins",
+        "popularity": 3.3598,
+        "profile_path": "/1dtDq82dM2YQ17lBL4ZKPJo5LKw.jpg",
+        "cast_id": 3,
+        "character": "Mary Brown",
+        "credit_id": "52fe4b85c3a36847f8207bf5",
+        "order": 2
+      },
+      {
+        "adult": false,
+        "gender": 1,
+        "id": 1304661,
+        "known_for_department": "Acting",
+        "name": "Madeleine Harris",
+        "original_name": "Madeleine Harris",
+        "popularity": 1.0012,
+        "profile_path": "/tvwnWhlM2M8RTOnnHc2wU7aE3yw.jpg",
+        "cast_id": 34,
+        "character": "Judy Brown",
+        "credit_id": "551cb567c3a3684a200015a4",
+        "order": 3
+      },
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 1304662,
+        "known_for_department": "Acting",
+        "name": "Samuel Joslin",
+        "original_name": "Samuel Joslin",
+        "popularity": 1.1921,
+        "profile_path": "/gXthNRK0BN9IqXnhKIc4glxOB7P.jpg",
+        "cast_id": 12,
+        "character": "Jonathan Brown",
+        "credit_id": "5331be02c3a3686a9d002016",
+        "order": 4
+      },
+      {
+        "adult": false,
+        "gender": 1,
+        "id": 477,
+        "known_for_department": "Acting",
+        "name": "Julie Walters",
+        "original_name": "Julie Walters",
+        "popularity": 3.1891,
+        "profile_path": "/bCTkV2OUgzbJdQEoCk3GesE4DXq.jpg",
+        "cast_id": 6,
+        "character": "Mrs. Bird",
+        "credit_id": "52fe4b85c3a36847f8207c01",
+        "order": 5
+      },
+      {
+        "adult": false,
+        "gender": 1,
+        "id": 2227,
+        "known_for_department": "Acting",
+        "name": "Nicole Kidman",
+        "original_name": "Nicole Kidman",
+        "popularity": 9.015,
+        "profile_path": "/qNHXB7lWXcIX16N2WVb1cSvUO0V.jpg",
+        "cast_id": 5,
+        "character": "Millicent",
+        "credit_id": "52fe4b85c3a36847f8207bfd",
+        "order": 6
+      },
+      {
+        "adult": false,
+        "gender": 1,
+        "id": 11356,
+        "known_for_department": "Acting",
+        "name": "Imelda Staunton",
+        "original_name": "Imelda Staunton",
+        "popularity": 2.2297,
+        "profile_path": "/tABRYOHUQeaUCAqrelJV5ZHjl1W.jpg",
+        "cast_id": 21,
+        "character": "Aunt Lucy (voice)",
+        "credit_id": "543e257bc3a368251300192a",
+        "order": 7
+      }
+    ],
+    "crew": [
+      {
+        "adult": false,
+        "gender": 2,
+        "id": 101666,
+        "known_for_department": "Directing",
+        "name": "Paul King",
+        "original_name": "Paul King",
+        "popularity": 0.8197,
+        "profile_path": "/hDixADZQOBP0E3G9ZxC4kuNHO0.jpg",
+        "credit_id": "52fe4b85c3a36847f8207bed",
+        "department": "Directing",
+        "job": "Director"
+      }
+    ]
+  },
+  "release_dates": {
+    "results": [
+      {
+        "iso_3166_1": "AT",
+        "release_dates": [
+          {
+            "certification": "AA",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2014-12-05T00:00:00.000Z",
+            "type": 4
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "AU",
+        "release_dates": [
+          {
+            "certification": "G",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2014-11-24T00:00:00.000Z",
+            "type": 3
+          },
+          {
+            "certification": "G",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "re-release",
+            "release_date": "2024-11-07T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "BG",
+        "release_dates": [
+          {
+            "certification": "B",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2014-11-23T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "BR",
+        "release_dates": [
+          {
+            "certification": "L",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2014-12-04T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "DE",
+        "release_dates": [
+          {
+            "certification": "0",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2014-12-04T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "ES",
+        "release_dates": [
+          {
+            "certification": "APTA",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2015-01-06T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "FR",
+        "release_dates": [
+          {
+            "certification": "U",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2014-12-03T00:00:00.000Z",
+            "type": 3
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "Disney+",
+            "release_date": "2021-12-24T00:00:00.000Z",
+            "type": 4
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "DVD / Blu-ray",
+            "release_date": "2015-04-03T00:00:00.000Z",
+            "type": 5
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2015-04-02T00:00:00.000Z",
+            "type": 4
+          },
+          {
+            "certification": "10",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "Prime Video",
+            "release_date": "2022-07-19T00:00:00.000Z",
+            "type": 4
+          },
+          {
+            "certification": "TP",
+            "descriptors": [],
+            "iso_639_1": "fr",
+            "note": "Ciné+ Family",
+            "release_date": "2025-11-25T00:00:00.000Z",
+            "type": 6
+          },
+          {
+            "certification": "TP",
+            "descriptors": [],
+            "iso_639_1": "fr",
+            "note": "Canal+ Grand Écran",
+            "release_date": "2025-12-16T00:00:00.000Z",
+            "type": 6
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "GB",
+        "release_dates": [
+          {
+            "certification": "PG",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2014-11-28T00:00:00.000Z",
+            "type": 3
+          },
+          {
+            "certification": "PG",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "London",
+            "release_date": "2014-11-23T00:00:00.000Z",
+            "type": 1
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "GR",
+        "release_dates": [
+          {
+            "certification": "Κ",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2014-12-11T00:00:00.000Z",
+            "type": 3
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "DVD / Blu-ray",
+            "release_date": "2015-04-02T00:00:00.000Z",
+            "type": 5
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "HK",
+        "release_dates": [
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2014-12-25T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "ID",
+        "release_dates": [
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2014-12-20T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "IE",
+        "release_dates": [
+          {
+            "certification": "G",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2014-11-28T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "IT",
+        "release_dates": [
+          {
+            "certification": "T",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2014-12-25T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "JP",
+        "release_dates": [
+          {
+            "certification": "G",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2016-01-15T00:00:00.000Z",
+            "type": 3
+          },
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2016-08-03T00:00:00.000Z",
+            "type": 5
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "KR",
+        "release_dates": [
+          {
+            "certification": "ALL",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2015-01-07T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "MX",
+        "release_dates": [
+          {
+            "certification": "A",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2014-11-27T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "NL",
+        "release_dates": [
+          {
+            "certification": "6",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "SBS 9",
+            "release_date": "2017-12-09T00:00:00.000Z",
+            "type": 6
+          },
+          {
+            "certification": "6",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "DVD / Blu-ray",
+            "release_date": "2015-04-03T00:00:00.000Z",
+            "type": 5
+          },
+          {
+            "certification": "6",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2015-02-11T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "PL",
+        "release_dates": [
+          {
+            "certification": "12",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2015-01-02T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "SE",
+        "release_dates": [
+          {
+            "certification": "7",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2015-01-16T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "TH",
+        "release_dates": [
+          {
+            "certification": "G",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2015-03-26T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "US",
+        "release_dates": [
+          {
+            "certification": "PG",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2015-01-16T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      },
+      {
+        "iso_3166_1": "VN",
+        "release_dates": [
+          {
+            "certification": "",
+            "descriptors": [],
+            "iso_639_1": "",
+            "note": "",
+            "release_date": "2015-01-01T00:00:00.000Z",
+            "type": 3
+          }
+        ]
+      }
+    ]
+  },
+  "external_ids": {
+    "imdb_id": "tt1109624",
+    "wikidata_id": "Q15055478",
+    "facebook_id": null,
+    "instagram_id": null,
+    "twitter_id": null
+  }
+}

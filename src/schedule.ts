@@ -1,7 +1,7 @@
 import { Cron } from 'croner';
 import type { z } from 'zod';
 import type { configSchema } from './config.js';
-import { claimRequest, finishRequest, hasWaitingRequest, type RebuildHold } from './db/job-requests.js';
+import { claimRequest, finishRequest, hasWaitingRequest, type Lane, type RebuildHold } from './db/job-requests.js';
 import { chainRanSince } from './db/job-run.js';
 import { params } from './engine/params.js';
 import { errorMessage } from './error-message.js';
@@ -42,6 +42,8 @@ export const schedule: readonly {
 // How often the scheduler looks for a job a page asked for, and the job that runs one of them
 const REQUEST_POLL_MS = 15_000;
 const REQUEST_JOB = 'requested';
+// A person is looking at the page, so these are looked for more often
+const PAGE_POLL_MS = 2_000;
 
 type Chain = (typeof schedule)[number];
 type Curator = z.infer<typeof configSchema>['curator'];
@@ -113,9 +115,9 @@ export function rebuildHold(all: readonly Chain[], timezone: string, now: Date):
 }
 
 /** Runs the oldest job a page asked for. One at a time, so that a chain due meanwhile goes before the next. */
-async function runRequest(jobs: Jobs, hold: RebuildHold): Promise<void> {
-  const request = await claimRequest(new Date(), hold);
-  if (!request) return;
+async function runRequest(jobs: Jobs, hold: RebuildHold, lane: Lane): Promise<boolean> {
+  const request = await claimRequest(new Date(), hold, lane);
+  if (!request) return false;
   try {
     const job = Object.hasOwn(jobs, request.jobName) ? jobs[request.jobName] : undefined;
     if (!job) throw new Error(`Unknown job: ${request.jobName}`);
@@ -123,12 +125,32 @@ async function runRequest(jobs: Jobs, hold: RebuildHold): Promise<void> {
   } finally {
     await finishRequest(request.id);
   }
+  return true;
+}
+
+/** Runs what pages wait for, one after another and beside the chains. Returns how to stop it. */
+function servePages(jobs: Jobs, pollMs: number): () => void {
+  let busy = false;
+  const poll = setInterval(() => {
+    if (busy) return;
+    busy = true;
+    void (async () => {
+      try {
+        while (await runRequest(jobs, 'none', 'page'));
+      } catch (error) {
+        console.error(`schedule: a page's job failed: ${errorMessage(error)}`);
+      } finally {
+        busy = false;
+      }
+    })();
+  }, pollMs);
+  return () => clearInterval(poll);
 }
 
 /**
  * Schedules every chain, and runs at once those whose last due time passed without a run. A `once` chain that has never
  * run waits for its time: turning it on must not pay for a run at once. It also runs the jobs that pages ask for, in
- * the same queue, so that none runs beside a chain.
+ * the same queue, so that none runs beside a chain, but for those a person waits for, which have a lane of their own.
  */
 export async function startScheduler(
   {
@@ -141,10 +163,14 @@ export async function startScheduler(
   jobs: Jobs,
   now = new Date(),
   pollMs = REQUEST_POLL_MS,
+  pagePollMs = PAGE_POLL_MS,
 ) {
   const chains = scheduleWith(times, curator, dossierRefresh?.enabled);
   const hold = () => rebuildHold(chains, timezone, new Date());
-  const run = chainQueue({ ...jobs, [REQUEST_JOB]: () => runRequest(jobs, hold()) });
+  const run = chainQueue({
+    ...jobs,
+    [REQUEST_JOB]: async () => void (await runRequest(jobs, hold(), 'queue')),
+  });
   const crons = chains.map((chain) => cron(chain, timezone, () => void run(chain)));
   const caughtUp: Promise<void>[] = [];
   for (const [index, chain] of chains.entries()) {
@@ -160,14 +186,16 @@ export async function startScheduler(
   const requested: Chain = { at: '', jobs: [REQUEST_JOB] };
   // Looks first, so that an idle poll adds nothing to the queue
   const poll = setInterval(() => {
-    hasWaitingRequest(new Date(), hold())
+    hasWaitingRequest(new Date(), hold(), 'queue')
       .then((waiting) => (waiting ? run(requested) : undefined))
       .catch((error: unknown) => console.error(`schedule: cannot read the requested jobs: ${errorMessage(error)}`));
   }, pollMs);
+  const stopPages = servePages(jobs, pagePollMs);
   return {
     caughtUp: Promise.all(caughtUp).then(() => {}),
     stop: () => {
       clearInterval(poll);
+      stopPages();
       crons.forEach((cron) => cron.stop());
     },
   };

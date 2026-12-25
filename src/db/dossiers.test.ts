@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { params } from '../engine/params.js';
 import { addDossierVersion, readDossiers } from './dossiers.js';
-import { tasteDossiers, viewers } from './schema/index.js';
+import { dossierRefreshes, tasteDossiers, viewers } from './schema/index.js';
 import { useTestDb } from './test-db.js';
 import { ensureViewers } from './viewers.js';
 
@@ -48,6 +48,22 @@ describe('taste_dossiers', () => {
     await expect(db.execute(sql`update taste_dossiers set body = 'Changed'`)).rejects.toMatchObject(code('23001'));
     await expect(db.execute(sql`delete from taste_dossiers`)).rejects.toMatchObject(code('23001'));
     expect(await db.select().from(tasteDossiers).where(one)).toMatchObject([{ body: 'Synthetic' }]);
+  });
+});
+
+describe('dossier_refreshes', () => {
+  it('holds an attempt while it runs and once it has failed', async () => {
+    const finishedAt = new Date();
+    await db.insert(dossierRefreshes).values([{ viewerId: alex }, { viewerId: null, finishedAt, error: 'Refused', inputTokens: 5 }]);
+    expect(await db.select().from(dossierRefreshes)).toHaveLength(2);
+  });
+
+  it.each([
+    ['an error of an attempt that has not finished', { error: 'Refused' }],
+    ['a negative input count', { inputTokens: -1 }],
+    ['a negative output count', { outputTokens: -1 }],
+  ])('rejects %s', async (_, change) => {
+    await expect(db.insert(dossierRefreshes).values({ viewerId: alex, ...change })).rejects.toMatchObject(code('23514'));
   });
 });
 

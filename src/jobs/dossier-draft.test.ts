@@ -202,9 +202,9 @@ describe('draftDossiers', () => {
     const tastes = {
       people: [{ viewerId: alex.id, personId: 5, name: 'Robin Vale', answer: 'love' as const, answeredAt: at }],
       concepts: [
-        { viewerId: alex.id, concept: 'horror', answer: 'never' as const, answeredAt: at },
-        { viewerId: alex.id, concept: 'romance', answer: 'less' as const, answeredAt: at },
-        { viewerId: sam.id, concept: 'romance', answer: 'love' as const, answeredAt: at },
+        { viewerId: alex.id, concept: 'horror', name: 'Horror', answer: 'never' as const, answeredAt: at },
+        { viewerId: alex.id, concept: 'romance', name: 'Romance', answer: 'less' as const, answeredAt: at },
+        { viewerId: sam.id, concept: 'romance', name: 'Romance', answer: 'love' as const, answeredAt: at },
       ],
     };
     const [mine, sams, shared] = draftDossiers(answered, facts(answered), today, tastes).map(({ body }) => body);

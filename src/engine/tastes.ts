@@ -1,24 +1,28 @@
-import type { conceptTastes, personTastes, titleGenres, titleKeywords, titlePeople, keywords } from '../db/schema/index.js';
+import type { conceptTastes, personTastes, titleGenres, titleKeywords, titlePeople, keywords, titles } from '../db/schema/index.js';
 import type { concepts } from './concepts.js';
+import type { universes } from './universes.js';
 import { params } from './params.js';
 import { isGuest } from './people.js';
 
 type ViewerId = (typeof personTastes.$inferSelect)['viewerId'];
 type PersonId = (typeof personTastes.$inferSelect)['personId'];
 type Slug = (typeof conceptTastes.$inferSelect)['concept'];
-type Concept = (typeof concepts)[number];
+type Concept = (typeof concepts)[number] | (typeof universes)[number];
 type Credit = Pick<typeof titlePeople.$inferSelect, 'titleId' | 'personId' | 'role' | 'billingOrder'>;
 
-/** The genres and keywords the titles carry, of those a concept names. */
+/** The genres, keywords and film series the titles carry, of those a concept or universe names. */
 export type ConceptTags = {
   genres: readonly (typeof titleGenres.$inferSelect)[];
-  keywords: readonly (Pick<typeof titleKeywords.$inferSelect, 'titleId'> & Pick<typeof keywords.$inferSelect, 'name'>)[];
+  keywords: readonly (typeof titleKeywords.$inferSelect & Pick<typeof keywords.$inferSelect, 'name'>)[];
+  collections: readonly (Pick<typeof titles.$inferSelect, 'collectionId'> & { titleId: string })[];
 };
 
-/** The titles of each concept, by slug. */
+/** The titles of each concept and universe, by slug. */
 export function conceptTitles(list: readonly Concept[], tags: ConceptTags): Map<Slug, Set<string>> {
   const byGenre = Map.groupBy(tags.genres, ({ genreId }) => genreId);
   const byKeyword = Map.groupBy(tags.keywords, ({ name }) => name);
+  const byKeywordId = Map.groupBy(tags.keywords, ({ keywordId }) => keywordId);
+  const byCollection = Map.groupBy(tags.collections, ({ collectionId }) => collectionId);
   return new Map(
     list.map((concept) => [
       concept.slug,
@@ -26,6 +30,8 @@ export function conceptTitles(list: readonly Concept[], tags: ConceptTags): Map<
         [
           ...concept.genres.flatMap((id) => byGenre.get(id) ?? []),
           ...concept.keywords.flatMap((name) => byKeyword.get(name) ?? []),
+          ...concept.keywordIds.flatMap((id) => byKeywordId.get(id) ?? []),
+          ...concept.collections.flatMap((id) => byCollection.get(id) ?? []),
         ].map(({ titleId }) => titleId),
       ),
     ]),

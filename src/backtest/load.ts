@@ -4,9 +4,7 @@ import { getDb } from '../db/index.js';
 import { poolMeans } from '../db/pool-means.js';
 import { loadProfileInputs } from '../db/profile-inputs.js';
 import { imdbRatings, titlePeople, titleRelated, titles } from '../db/schema/index.js';
-import { readConceptTags, readStatedTastes } from '../db/tastes.js';
-import { concepts } from '../engine/concepts.js';
-import { conceptTitles } from '../engine/tastes.js';
+import { readStatedTastes, readSubjectTitles } from '../db/tastes.js';
 import type { Data } from './run.js';
 
 /** Everything the backtest reads from the database. */
@@ -28,7 +26,7 @@ export async function loadBacktestData(): Promise<Data> {
     .innerJoin(titles, eq(titles.imdbId, imdbRatings.imdbId));
   const inputs = await loadProfileInputs();
   const stated = await readStatedTastes();
-  const byConcept = conceptTitles(concepts, await readConceptTags(concepts));
+  const byConcept = await readSubjectTitles(new Set(stated.concepts.map((taste) => taste.concept)));
   // `never` is left out: the backtest reads no refusal
   const tastes = new Map(
     inputs.viewers.map(({ id }) => {

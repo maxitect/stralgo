@@ -1,6 +1,6 @@
 import { and, count, desc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
-import { conceptTastes, dossierRefreshes, personTastes, tasteDossiers, titleOpinions } from './schema/index.js';
+import { companyTastes, conceptTastes, dossierRefreshes, networkTastes, personTastes, tasteDossiers, titleOpinions } from './schema/index.js';
 
 type Attempt = typeof dossierRefreshes.$inferSelect;
 
@@ -59,6 +59,18 @@ export async function changedAnswers(viewerIds: number[], viewerId: Attempt['vie
       .from(conceptTastes)
       .where(
         and(inArray(conceptTastes.viewerId, viewerIds), gt(conceptTastes.answeredAt, since), ne(conceptTastes.answer, 'skip')),
+      ),
+    await db
+      .select({ count: count() })
+      .from(companyTastes)
+      .where(
+        and(inArray(companyTastes.viewerId, viewerIds), gt(companyTastes.answeredAt, since), ne(companyTastes.answer, 'skip')),
+      ),
+    await db
+      .select({ count: count() })
+      .from(networkTastes)
+      .where(
+        and(inArray(networkTastes.viewerId, viewerIds), gt(networkTastes.answeredAt, since), ne(networkTastes.answer, 'skip')),
       ),
   ];
   return counted.reduce((total, [row]) => total + row!.count, 0);

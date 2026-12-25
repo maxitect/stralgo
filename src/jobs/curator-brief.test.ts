@@ -375,7 +375,7 @@ describe('parseBriefArgs', () => {
 });
 
 describe('buildBrief, what was said about people and concepts', () => {
-  const said = (viewerId: number, answer: 'love' | 'less' | 'never', name: string, about: 'people' | 'genres and themes' = 'people') => ({
+  const said = (viewerId: number, answer: 'love' | 'less' | 'never', name: string, about: Parameters<typeof buildBrief>[0]['tastes'][number]['about'] = 'people') => ({
     viewerId,
     answer,
     name,
@@ -402,6 +402,17 @@ describe('buildBrief, what was said about people and concepts', () => {
         '- love, people: Robin Invented',
       ].join('\n'),
     );
+  });
+
+  it('lists universes, studios and channels on their own line, and no such line without one', () => {
+    const tastes = [
+      said(1, 'love', 'Heists', 'genres and themes'),
+      said(1, 'never', 'Star Wars', 'universes, studios and channels'),
+    ];
+    expect(section(buildBrief(input({ tastes }), today))).toBe(
+      '### alex\n- never, universes, studios and channels: Star Wars\n- love, genres and themes: Heists',
+    );
+    expect(buildBrief(input({ tastes: tastes.slice(0, 1) }), today)).not.toContain('universes');
   });
 
   it('lets no name start a section or a line', () => {

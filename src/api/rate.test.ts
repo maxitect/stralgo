@@ -90,7 +90,7 @@ describe('rate page', () => {
       expect(response.headers.get('referrer-policy')).toBe('same-origin');
       const policy = response.headers.get('content-security-policy');
       expect(policy).toContain("default-src 'none'");
-      expect(policy).toContain("img-src 'self' data: https://images.metahub.space https://live.metahub.space;");
+      expect(policy).toContain("img-src 'self' data: https://images.metahub.space https://live.metahub.space https://image.tmdb.org;");
       const html = await response.text();
       expect(html).not.toMatch(/\b(Alex|Sam)\b/);
       expect(html).not.toContain(token);

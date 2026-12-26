@@ -46,11 +46,12 @@ A person answers "love it", "less of this" or "never show me this" about a categ
 
 You get titles with their year, type, genres, keywords and overview. The genres and keywords come from public databases and are often wrong, incidental or missing. Use them as hints. Where you know the title, trust what you know of it. Where you do not, judge by the overview.
 
-For each title, go through the whole list and name every category it belongs to:
-- Broad genres: name each one that a film guide would give the title, usually one to four.
-- Themes, forms and universes: name each one that is central to it. Most titles have none to three. Do not leave out one that clearly applies because another is close to it: a gangster film is "crime" and "gangsters", a slasher is "horror", "gore" and often "serial-killers".
+Take the titles one at a time and give each the same care. For each, go through the whole list from start to end and name every category it belongs to:
+- Broad genres: name each one that a film guide would give the title, usually one to four. A serious story is "drama" as well as "crime", "history" or "war".
+- Themes, forms and universes: name each one that is central to it. Many titles have none, others four or five. Do not leave one out because another is close to it. A gangster film is "crime" and "gangsters", a slasher is "horror", "gore" and often "serial-killers", a detective series is "crime", "mystery", "police" and often "whodunnit".
+- Leave out a category that only colours the title, or that fits one part, one figure or one season of it. A wrong category does harm: a person who never wants to see it would lose the title.
 - Give a reason of at most twelve words that says what in the title makes it belong.
-- Say "about" when it belongs. Say "unsure" only when you cannot tell, for lack of facts. Leave out what does not belong.
+- Say "about" when it belongs. Say "unsure" only when you do not know the title and the facts do not tell. Leave out what does not belong.
 
 Answer for every title, under its number. A title that fits no category gets an empty list.
 

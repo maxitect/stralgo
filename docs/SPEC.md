@@ -776,7 +776,7 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 - **What it cannot show.** The present vectors helped to choose the titles the viewers were asked to rate (8.3), which may favour them. The finished rows, _Because You Watched_ and diversity were not judged, and a pool of 6,000 is easier than the whole catalogue.
 - **Result** (26 Dec 2026): keep the present model and document (D8, section 11). Run again with `scripts/retest-embeddings.ts`.
 
-**Recent watching beside the ratings** (T076) asks why hundreds of ratings cost the engine next watches, and whether another way of building taste wins them back. The mechanism, the four candidates with every value, the splits and the rule were written down before any figure was computed. Only the counts of finished titles were known, since the windows depend on them.
+**Recent watching beside the ratings** (T076) asks why hundreds of ratings cost the engine next watches, and whether another way of building taste wins them back. The mechanism, the four candidates with every value, the splits and the rule were written down before any figure was computed. Only the counts of finished and hidden titles were known, since the windows depend on them.
 
 - **The mechanism to test.** `like` (6.2) takes the 10 exemplars nearest to a candidate by similarity alone, and weight and age enter only their mean. Rated titles then take the places of the few titles watched lately.
 - **Recent watches** are, for a viewer, the 20 exemplars with the latest play: in the library, played, and with an audience that includes the viewer or is not confirmed. They are dated by the play, also when the viewer rated the title later.
@@ -796,12 +796,12 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 | `kernel and bonus` | Both, unchanged | They mend different faults: one what the ratings say, the other what they hide |
 
 - **Better.** A candidate is adopted only if all of this holds:
-  1. *It wins back next watches.* Over both viewers' windows of 5 together, the titles gained and lost in the first 100 differ by a two-sided sign test below 0.05, the 95% paired interval of recall@100 and that of the mean change in log2 rank both exclude zero in its favour, neither viewer loses more titles than they gain, and on the windows of 15 no viewer does either.
+  1. *It wins back next watches.* Over both viewers' windows of 5 together, the titles gained and lost in the first 100 differ by a two-sided sign test below 0.05, the 95% paired interval of recall@100 and that of the mean change in log2 rank both exclude zero in its favour, neither viewer loses more titles than they gain, and on the windows of 15 no viewer does either. The 85 are 55 different titles, since 30 are hidden for both viewers. Such a title is one watch: the intervals draw it whole, and it counts as gained or lost once, by the sum of its changes.
   2. *It costs no order.* For each viewer the 95% paired interval of the change in liked over disliked, over all pairs, does not lie wholly below zero, and the change itself is not below −0.02.
   3. *The rows stay good.* In the first 20 places of _For Us_ and of each own row, held out titles that were liked or wanted are not fewer, and refused ones not more, beyond the interval.
   4. *The sealed answers agree.* For each viewer with at least 10 pairs among them, liked over disliked does not fall by more than 0.02.
   - Of several, the one with the most titles gained less lost stands, and of equals the earlier in the table. If none passes, nothing changes.
-- **What could be seen.** The sign test needs 6 titles gained and none lost, 7 points of recall over the 85 hidden titles, or 8 and 1, 10 and 2. A smaller gain cannot be told from luck.
+- **What could be seen.** The sign test needs 6 titles gained and none lost, of the 55 different ones hidden (11 points), or 8 and 1, 10 and 2. A smaller gain cannot be told from luck.
 - **Comparisons planned.** Four candidates, one test of next watches each and two of order: 12. By chance alone about one time in ten some candidate would pass the sign test. The hidden watches have been used by every earlier test, and the sealed answers say nothing about them.
 
 ### 9.3 Live measure

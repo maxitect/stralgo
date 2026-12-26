@@ -127,6 +127,8 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
     expected: [signIn(`/${base}`), `303 /${base}/alex`, `303 /${base}/sam`, adminOwnPages === '200' ? '200' : `303 /${base}/${adminOwnPages}`],
   })),
   { route: 'GET /assets/*', path: '/assets/none.js', expected: all('404') },
+  { route: 'GET /icons/*', path: '/icons/none.png', expected: all('404') },
+  { route: 'GET /manifest.webmanifest', path: '/manifest.webmanifest', expected: all('200') },
   { route: 'GET /setup', path: '/setup', expected: all('404') },
   { route: 'GET /sign-in', path: '/sign-in', expected: all('200') },
   { route: 'GET /invite', path: '/invite', expected: all('200') },

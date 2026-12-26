@@ -42,6 +42,8 @@ const viewerData: Rule = { access: 'viewer', data: true };
  */
 export const rules: Record<string, Rule> = {
   'GET /assets/*': open,
+  'GET /icons/*': open,
+  'GET /manifest.webmanifest': open,
   'GET /setup': open,
   'GET /sign-in': open,
   'GET /invite': open,

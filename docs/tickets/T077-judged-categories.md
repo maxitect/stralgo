@@ -39,7 +39,7 @@ See T074. The maintainer chose this design on 26 December 2026, in place of bett
 
 ## Notes
 
-- **Money.** The maintainer approved Sonnet for the titles that can reach a row, about $40 as T074 measured it (26 December 2026). Everything paid for this ticket, the check on the sealed labels and that run included, stops at $60; more needs a new approval, and so does the rest of the catalogue (about $32). Build and test with stand-ins, and make no paid call before the review has cleared the code. Nothing is judged and paid for twice.
+- **Money.** The maintainer approved Sonnet for the titles that can reach a row, about $40 as T074 measured it (26 December 2026). Everything paid for this ticket, the check on the sealed labels and that run included, stops at $90 (raised by the maintainer the same day); more needs a new approval, and so does the rest of the catalogue (about $32). Build and test with stand-ins, and make no paid call before the review has cleared the code. Nothing is judged and paid for twice.
 - The changed categories need new definitions, which T074 did not test: try them on the audit's building titles before the sealed labels are opened.
 - The Sunday curator run, the daily chain and a failed or refused request: none may leave the rows worse than before. A title without a judgement keeps the rules.
 - An answer to a category that is merged, split or dropped is not applied to something else without the viewer being told.
@@ -50,7 +50,9 @@ See T074. The maintainer chose this design on 26 December 2026, in place of bett
 1. After the deploy, switch it on in `config.json` and start the first run.
 2. Look over 50 of the labels, the disputed ones first.
 
-Each member may correct a category, and the admin can undo any correction. This is the orchestrator's recommendation, and stands unless the maintainer says otherwise before the paid run. So do the changes to the list.
+Each member may correct a category, by the maintainer's decision of 26 December 2026, and the admin can undo any correction. The changes to the list are the orchestrator's recommendation, and stand unless the maintainer says otherwise before the paid run.
+
+The 50 labels are looked over on a private page made for the purpose, outside the app: one title and one category at a time, without the model's answer.
 
 ## Acceptance criteria
 

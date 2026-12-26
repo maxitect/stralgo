@@ -29,8 +29,8 @@ export type CuratorAgent = (sent: string, signal: AbortSignal, searches: number,
 /** The start of a prompt's SHA-256: another wording is another version. */
 export const versionOf = (prompt: string) => createHash('sha256').update(prompt).digest('hex').slice(0, 12);
 
-// The trial of D7 read 13,500 tokens a search and one of 20 searches 14,800, so this is nearly three times the most seen
-const TOKENS_A_SEARCH = 40_000;
+// More than twice the most seen: 24,800 in the first real run of 12 searches (D27), 13,500 and 14,800 in the trials of D7
+const TOKENS_A_SEARCH = 60_000;
 
 /**
  * The most a run can cost through the API, both rounds together: every request at its output limit, and every search

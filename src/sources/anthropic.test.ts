@@ -234,8 +234,8 @@ describe('the trace of a call', () => {
   it('names another wording another version, and states a highest cost', () => {
     expect(versionOf('a')).not.toBe(versionOf('b'));
     expect(versionOf('a')).toBe(versionOf('a'));
-    // 6 × 32,000 output tokens at $25, 15 × 40,000 input tokens at $5 and 15 searches, on an empty brief
-    expect(mostUsd('')).toBeCloseTo(4.8 + 3 + 0.15, 9);
+    // 6 × 32,000 output tokens at $25, 15 × 60,000 input tokens at $5 and 15 searches, on an empty brief
+    expect(mostUsd('')).toBeCloseTo(4.8 + 4.5 + 0.15, 9);
   });
 });
 

@@ -465,8 +465,8 @@ describe('the comparison of two prompts', () => {
     expect(made).toEqual([]);
     expect(printed.join('\n')).toContain('Stopped at the limit: $0.00 spent');
 
-    // One run at its most is about $8, and each costs $1
-    await curatorCompare(argsFor(dir, '9.5', '5'), agentFor, tmdb);
+    // One run at its most is about $9.50, and each costs $1
+    await curatorCompare(argsFor(dir, '11', '5'), agentFor, tmdb);
     expect(made).toEqual(['Prompt a', 'Prompt b']);
     expect(printed.join('\n')).toContain('8 runs not made');
   });
@@ -475,7 +475,7 @@ describe('the comparison of two prompts', () => {
     const dir = files();
     const failing = (): CuratorAgent => async () => Promise.reject(new Error('Claude API request failed: 529'));
     await curatorCompare(argsFor(dir, '10', '1'), failing, tmdb);
-    expect(printed.join('\n')).toContain('Stopped at the limit: $7.99 spent');
+    expect(printed.join('\n')).toContain('Stopped at the limit: $9.49 spent');
     expect(readdirSync(join(dir, 'out')).every((name) => name.endsWith('.partial'))).toBe(true);
   });
 

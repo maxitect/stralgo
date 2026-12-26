@@ -322,7 +322,7 @@ A version before this one does not know `categories` in `config.json` and stops 
 
 ## Enabling the curator
 
-The curator is optional. Once a week an agent with web search reads a brief about your household and proposes titles. The brief holds watch history, so it leaves your machine for whichever provider runs the agent. The chain is `curator-brief`, the agent, `curator-ingest`, then `rebuild` if the ingest succeeded. An agent that fails, runs out of time or returns nothing changes nothing: last week's picks stay.
+The curator is optional. Once a week an agent with web search reads a brief about your household and proposes titles. The brief holds watch history, so it leaves your machine for whichever provider runs the agent. The chain is `curator-brief`, the agent, one correction if picks were rejected or the reply cannot be read, `curator-ingest`, then `rebuild` if the ingest succeeded. What each run was told, searched, answered and cost is kept in the database: signed in as the admin, open `/api/curator-traces`, or run `job curator-score` for its counts. An agent that fails, runs out of time or returns nothing changes nothing: last week's picks stay.
 
 Set `curator.enabled` to `true` in `config.json`, then pick a runtime with `curator.runtime`. The brief needs a taste dossier for each viewer: write the first draft on the Dossier page, and correct it there.
 
@@ -339,7 +339,7 @@ The scheduler runs it on Sunday at 06:30. It needs `TMDB_API_KEY` and `GEMINI_AP
 - A Claude API key with credit, from platform.claude.com, as `ANTHROPIC_API_KEY` in `deploy/.env`. Web search must be enabled for the organisation.
 - An organisation that meets the model's 30-day data retention. An organisation on zero data retention cannot use it unless Anthropic has authorised it.
 
-A run is billed to that key. One run is capped at 15 searches, 32,000 output tokens a request, 6 requests (one and 5 continuations) and 20 minutes (`curator_*` in `src/engine/params.ts`), so at most 192,000 output tokens, plus what a model fallback or a retried request adds. **Input tokens and money have no limit of their own.** The money ceiling is the one you set: give the key a workspace of its own with a spend limit in the Claude Console. Apply the change, and run it once by hand if you do not want to wait for Sunday:
+A run is billed to that key. One run, its correction included, is capped at 15 searches, 32,000 output tokens a request, 6 requests and 20 minutes (`curator_*` in `src/engine/params.ts`), so at most 192,000 output tokens, plus what a model fallback or a retried request adds. **Input tokens and money have no limit of their own.** The money ceiling is the one you set: give the key a workspace of its own with a spend limit in the Claude Console. Apply the change, and run it once by hand if you do not want to wait for Sunday:
 
 ```sh
 docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler
@@ -350,18 +350,18 @@ The scheduler runs the curator at most once for each Sunday, whatever became of 
 
 ### Headless Claude Code on the host (`"runtime": "host"`)
 
-The scheduler leaves the curator out, and the host starts the chain with [`curator/host/weekly.sh`](../curator/host/weekly.sh), an example to adapt. It calls [`curator/host/run.sh`](../curator/host/run.sh), which runs Claude Code with web search as its only tool.
+The scheduler leaves the curator out, and the host starts the chain with [`curator/host/weekly.sh`](../curator/host/weekly.sh), an example to adapt. It calls [`curator/host/run.sh`](../curator/host/run.sh), which runs Claude Code with web search as its only tool and prints one line of JSON: the reply, the searches and what was used.
 
 1. Set `"runtime": "host"` under `curator` in `config.json`, and recreate the containers: `docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler`.
 2. Create an unprivileged user for the agent, named `curator` or set as `AGENT_USER`: no sudo, not in the Docker group, no access to the database, no Stremio key, and no read access to `deploy/.env`.
-3. As that user, install Claude Code and Node.js 24.2 or later (an older one prints nothing from the extraction step), and sign in with its own Claude account: `claude auth login`. Give it read access to `curator/` and `src/sources/agent-output.ts`, or to copies of them named by `RUN_SH`, `CURATOR_PROMPT` and `CURATOR_EXTRACT`.
+3. As that user, install Claude Code and Node.js 24.2 or later (an older one prints nothing from the last step), and sign in with its own Claude account: `claude auth login`. Give it read access to `curator/` and `src/sources/agent-output.ts`, or to copies of them named by `RUN_SH`, `CURATOR_PROMPT` and `CURATOR_EXTRACT`.
 4. From a user that may run Docker and may run `run.sh` as the agent's user with `sudo`, start `curator/host/weekly.sh` from the host's own timer, weekly. It needs `flock`, and the running stack. Where Docker needs root, set `DOCKER='sudo docker'`.
 
 The two scripts take the commands and paths they call as variables, named at the top of each. `sudo` resets the environment, so a variable set for `weekly.sh` does not reach `run.sh`: pass it inside `AS_AGENT`, such as `AS_AGENT='sudo -n -H -u curator env CLAUDE_BIN=<path to claude>'`. Never pass a token or a key that way, because the process list shows it.
 
 ### Another agent
 
-The contract is the two jobs: `curator-brief` prints the brief, and `curator-ingest` reads the agent's JSON. Put any agent between them that takes the brief on standard input, follows [`curator/prompt.md`](../curator/prompt.md) and prints only the JSON object on standard output. Set `"runtime": "host"`, start from the two example scripts, and replace the command in `run.sh`. Give your agent web search and nothing else: web pages can carry instructions, and the brief is private. Run `rebuild` only when `curator-ingest` exits 0.
+The contract is the two jobs: `curator-brief` prints the brief, and `curator-ingest` reads the agent's JSON. An agent that prints its picks alone gets no correction and leaves no trace; for both, print the line that `run.sh` prints (`curatorCallSchema` in `src/sources/curator-call.ts`). Put any agent between them that takes the brief on standard input, follows [`curator/prompt.md`](../curator/prompt.md) and prints only the JSON object on standard output. Set `"runtime": "host"`, start from the two example scripts, and replace the command in `run.sh`. Give your agent web search and nothing else: web pages can carry instructions, and the brief is private. Run `rebuild` only when `curator-ingest` exits 0.
 
 ## Updating
 

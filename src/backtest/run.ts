@@ -26,21 +26,21 @@ export function totalsOf(
   { profile, vectors, pool, ratings, means, titles, credits, library, tastes, today }: RankerInput,
   likeNeighbours?: number,
 ): Map<string, number> {
-    // People are learned from the history before the cutoff alone. What the viewer said of people and concepts is
-    // a stated wish, so it holds whenever it was said
-    const { loved = [], less = [], concepts = [], byConcept = new Map() } = tastes ?? {};
-    const viewer = {
-      taste: viewerTaste(profile, vectors, pool, likeNeighbours),
-      people: viewerPeople(peopleAffinity(profile, credits, loved, less), credits),
-      concepts: viewerConcepts(concepts, byConcept),
-    };
-    const known = new Map(titles.map((title) => [title.imdbId, title]));
-    return new Map(
-      [...pool].map((titleId) => {
-        const candidate = { ...known.get(titleId)!, rating: ratings.get(titleId) };
-        return [titleId, score(viewer, candidate, { library, poolMeans: means }, today).total];
-      }),
-    );
+  // People are learned from the history before the cutoff alone. What the viewer said of people and concepts is
+  // a stated wish, so it holds whenever it was said
+  const { loved = [], less = [], concepts = [], byConcept = new Map() } = tastes ?? {};
+  const viewer = {
+    taste: viewerTaste(profile, vectors, pool, likeNeighbours),
+    people: viewerPeople(peopleAffinity(profile, credits, loved, less), credits),
+    concepts: viewerConcepts(concepts, byConcept),
+  };
+  const known = new Map(titles.map((title) => [title.imdbId, title]));
+  return new Map(
+    [...pool].map((titleId) => {
+      const candidate = { ...known.get(titleId)!, rating: ratings.get(titleId) };
+      return [titleId, score(viewer, candidate, { library, poolMeans: means }, today).total];
+    }),
+  );
 }
 
 /** The ids best first, the head re-ranked as a row is (SPEC §6.7) unless `rerank` is off. */

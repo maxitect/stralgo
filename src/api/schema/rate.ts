@@ -24,6 +24,8 @@ export const rateCardSchema = z.object({
   year: z.string().optional(),
   genres: z.array(z.string()),
   poster: z.url(),
+  /** Landscape, for a phone. Not every title has it. */
+  art: z.url(),
   /** Only the seen answers apply. */
   played: z.boolean(),
   /** In the list of answers alone. */

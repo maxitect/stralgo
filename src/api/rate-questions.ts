@@ -1,4 +1,4 @@
-import { posterUrl } from '../addon/catalog.js';
+import { artUrl, posterUrl } from '../addon/catalog.js';
 import { readAudiences } from '../db/audiences.js';
 import { readVectors } from '../db/embeddings.js';
 import { readLibrary } from '../db/labels.js';
@@ -47,6 +47,7 @@ async function cards(entries: { titleId: string; played?: boolean }[]) {
     id: titleId,
     ...found.get(titleId)!,
     poster: posterUrl(titleId),
+    art: artUrl(titleId),
     played,
   }));
 }

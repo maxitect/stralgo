@@ -20,6 +20,8 @@ export const verdictCardSchema = z.object({
   rating: z.string().optional(),
   reason: z.string(),
   poster: z.url(),
+  /** Landscape, for a phone. Not every title has it. */
+  art: z.url(),
 });
 
 export const verdictQuestionsSchema = z.object({

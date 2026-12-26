@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
-import { posterUrl } from '../addon/catalog.js';
+import { artUrl, posterUrl } from '../addon/catalog.js';
 import { householdRows } from '../addon/rows.js';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
@@ -55,6 +55,7 @@ async function questions({ timezone }: Config, viewer: { id: number; slug: strin
       rating: rating?.toFixed(1),
       reason,
       poster: posterUrl(titleId),
+      art: artUrl(titleId),
     })) satisfies z.infer<typeof verdictCardSchema>[];
   return { answered: judged.size, questions: cards };
 }

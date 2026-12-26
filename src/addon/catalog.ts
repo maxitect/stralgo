@@ -7,6 +7,9 @@ import { metaPreviewSchema } from './schemas.js';
 
 export const posterUrl = (titleId: string) => `https://images.metahub.space/poster/medium/${titleId}/img`;
 
+/** Landscape art, 480 by 270: the host's next size is the original, about 700 kB. */
+export const artUrl = (titleId: string) => `https://images.metahub.space/background/small/${titleId}/img`;
+
 /** The row's meta previews from the latest run, in rank order (SPEC §8.2). */
 export async function catalogMetas(rowId: string, skip: number): Promise<z.infer<typeof metaPreviewSchema>[]> {
   const items = (await latestRun(rowId)).slice(skip);

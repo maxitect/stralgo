@@ -77,6 +77,7 @@ export function CategoryTitles({ slug, card, onChange, className }: Props) {
         setOpen(opening);
         if (opening) load('');
       }}
+      quiet
       title={card.name}
       description="Take out what does not belong here, or search for what is missing. It goes for everyone in your household and is no answer about your taste."
     >

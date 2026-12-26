@@ -24,7 +24,9 @@ Do not restate those documents in reports, pull requests or code comments. Follo
 4. **Verification only you can do.** The `stremio` and `host` methods (section 2.3) are yours. Run them when the implementer hands back, and give the reviewer the evidence.
 5. **Shared documents.** Tickets edit `docs/SPEC.md` in their own branch (decision records in §11, new parameter names). The same goes for shared code files: `src/engine/params.ts`, `src/schedule.ts` and `deploy/README.md` carry no serial tag, so that tickets can run in parallel. Expect conflicts there: when a merge reports one, send it to the reviewer to rebase, keeping what each side added. Only `host` and migrations stay serial.
 6. **After T001 merges**, delete the `ORCH_PREFLIGHT_GATES=0` line from `orchestrate.env`.
-7. **Escalate** to the user, rather than guess, when a ticket is `BLOCKED`, contradicts `SPEC.md`, or needs a decision that isn't in the docs.
+7. **Paid calls** to Claude, Gemini and TypeSafe that a ticket needs are made without asking: the maintainer has limits set on the accounts. Prove with a stand-in that the run stops at its own limit first, never pay twice for the same result, and give the cost in the report.
+8. **Mock-ups and looks** are the orchestrator's to choose, by the ticket's criteria. Steps under _After the deploy_ in a ticket, and any other check that needs a person, a device or the production host, hold up neither its merge nor the tickets after it. When a ticket merges, the orchestrator updates its part of `.private/checks-after-deploy.md`: what to check, what was chosen in the maintainer's place, and what could not be verified. The maintainer goes through it when it suits, and a problem found there becomes a new ticket.
+9. **Escalate** to the user, rather than guess, when a ticket is `BLOCKED`, contradicts `SPEC.md`, or needs a decision that isn't in the docs.
 
 ---
 

@@ -15,13 +15,14 @@ describe('the definitions of the categories', () => {
 });
 
 describe('the reply', () => {
+  const schema = categoriesReplySchema(listed.map(({ slug }) => slug));
   const reply = (category: string) => ({
     titles: [{ number: 1, categories: [{ category, reason: 'about a football team', verdict: 'about' }] }],
   });
 
   it('names listed categories only, in any capitals', () => {
-    expect(categoriesReplySchema.parse(reply('Sport')).titles[0]!.categories[0]!.category).toBe('sport');
-    expect(categoriesReplySchema.safeParse(reply('football')).success).toBe(false);
+    expect(schema.parse(reply('Sport')).titles[0]!.categories[0]!.category).toBe('sport');
+    expect(schema.safeParse(reply('football')).success).toBe(false);
   });
 
   it('is asked for in a schema that structured outputs take', () => {

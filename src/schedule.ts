@@ -25,6 +25,9 @@ export const schedule: readonly {
   { at: '05:45', jobs: ['ratings'] },
   // As above, and a much larger file
   { at: '05:50', jobs: ['imdb-genres'] },
+  // Only with `categories.enabled`: what has come in is sorted before the rows are made. A chain of its own, so that no
+  // failure reaches them. `once`: paid, so the first is never a catch-up
+  { at: '05:55', once: true, jobs: ['categories'] },
   { at: '06:15', jobs: ['rebuild'] },
   // After the first rows, so that its long first run does not hold them up
   { at: '06:00', weekday: 'SUN', jobs: ['expand tmdb_discover tmdb_trending people', 'embed'] },
@@ -54,7 +57,11 @@ type Jobs = Record<string, (args: string[]) => Promise<void>>;
 const headOf = (chain: Chain) => chain.jobs[0]!.split(' ')[0]!;
 
 /** The table with the configuration's times. A time is keyed by the name of the job that starts the chain. */
-export function scheduleWith(times: Record<string, string>, curator: Curator, refresh = false): Chain[] {
+export function scheduleWith(
+  times: Record<string, string>,
+  curator: Curator,
+  { refresh = false, categories = false } = {},
+): Chain[] {
   const heads = schedule.map(headOf);
   const unknown = Object.keys(times).filter((name) => !heads.includes(name));
   if (unknown.length) {
@@ -64,6 +71,7 @@ export function scheduleWith(times: Record<string, string>, curator: Curator, re
   return schedule
     .filter((chain) => scheduled || headOf(chain) !== 'curator')
     .filter((chain) => refresh || headOf(chain) !== 'dossier-refresh')
+    .filter((chain) => categories || headOf(chain) !== 'categories')
     .map((chain) => ({ ...chain, at: times[headOf(chain)] ?? chain.at }));
 }
 
@@ -160,14 +168,15 @@ export async function startScheduler(
     schedule: times,
     curator,
     dossierRefresh,
+    categories,
   }: Pick<z.infer<typeof configSchema>, 'timezone' | 'schedule' | 'curator'> &
-    Partial<Pick<z.infer<typeof configSchema>, 'dossierRefresh'>>,
+    Partial<Pick<z.infer<typeof configSchema>, 'dossierRefresh' | 'categories'>>,
   jobs: Jobs,
   now = new Date(),
   pollMs = REQUEST_POLL_MS,
   pagePollMs = PAGE_POLL_MS,
 ) {
-  const chains = scheduleWith(times, curator, dossierRefresh?.enabled);
+  const chains = scheduleWith(times, curator, { refresh: dossierRefresh?.enabled, categories: categories?.enabled });
   const hold = () => rebuildHold(chains, timezone, new Date());
   const run = chainQueue({
     ...jobs,

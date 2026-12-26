@@ -1,0 +1,71 @@
+{
+  "model": "claude-sonnet-5-6",
+  "titles": [
+    "tt0208092",
+    "tt1475582"
+  ],
+  "reply": {
+    "titles": [
+      {
+        "number": 1,
+        "categories": [
+          {
+            "category": "comedy",
+            "reason": "Farcical caper played above all for laughs.",
+            "verdict": "about"
+          },
+          {
+            "category": "crime",
+            "reason": "Robbers, bookies and mobsters chase a stolen diamond.",
+            "verdict": "about"
+          },
+          {
+            "category": "heist",
+            "reason": "Caper built on a diamond robbery and rigged-fight cons.",
+            "verdict": "about"
+          },
+          {
+            "category": "gangsters",
+            "reason": "London underworld bosses and a Russian gangster drive the plot.",
+            "verdict": "about"
+          },
+          {
+            "category": "dark-comedy",
+            "reason": "Laughs come from violence, killings and body disposal.",
+            "verdict": "about"
+          }
+        ]
+      },
+      {
+        "number": 2,
+        "categories": [
+          {
+            "category": "crime",
+            "reason": "Each story centres on investigating crimes, mostly murders.",
+            "verdict": "about"
+          },
+          {
+            "category": "drama",
+            "reason": "Serious character story of Holmes, Watson and their conflicts.",
+            "verdict": "about"
+          },
+          {
+            "category": "mystery",
+            "reason": "Holmes solves elaborate puzzles by deduction.",
+            "verdict": "about"
+          },
+          {
+            "category": "police",
+            "reason": "A consulting detective works cases, often with Scotland Yard.",
+            "verdict": "about"
+          },
+          {
+            "category": "whodunnit",
+            "reason": "Detective stories following clues to find the culprit.",
+            "verdict": "about"
+          }
+        ]
+      }
+    ]
+  }
+}

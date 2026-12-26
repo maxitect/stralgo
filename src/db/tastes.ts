@@ -1,6 +1,8 @@
-import { and, asc, count, desc, eq, gte, inArray, lte, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
+import { categoryTitles } from '../engine/categories.js';
 import { conceptNames, entityKey, listed, parseEntityKey } from '../engine/concepts.js';
 import { conceptTitles } from '../engine/tastes.js';
+import { readJudged } from './categories.js';
 import { getDb } from './index.js';
 import {
   companies,
@@ -256,10 +258,15 @@ export async function readConceptTags(named: readonly (typeof listed)[number][])
   };
 }
 
+/** The titles of each concept and universe: corrected, judged, or found by the rules (SPEC §8.3). */
+export async function readListedTitles(named: readonly (typeof listed)[number][]): Promise<Map<string, Set<string>>> {
+  if (!named.length) return new Map();
+  return categoryTitles(conceptTitles(named, await readConceptTags(named)), await readJudged(named.map(({ slug }) => slug)));
+}
+
 /** The titles known so far of each concept, universe, studio and channel among `keys`. */
 export async function readSubjectTitles(keys: ReadonlySet<string>): Promise<Map<string, Set<string>>> {
-  const named = listed.filter(({ slug }) => keys.has(slug));
-  const found = conceptTitles(named, await readConceptTags(named));
+  const found = await readListedTitles(listed.filter(({ slug }) => keys.has(slug)));
   const entities = [...keys].flatMap((key) => parseEntityKey(key) ?? []);
   const idsOf = (kind: 'studio' | 'channel') => entities.flatMap((one) => (one.kind === kind ? [one.id] : []));
   const db = getDb();
@@ -282,12 +289,12 @@ export async function readSubjectTitles(keys: ReadonlySet<string>): Promise<Map<
 }
 
 /**
- * The studios or channels with at least `min` titles known, those of most of the titles in `rated` first, then the
- * largest, with `excluded` ids left out.
+ * Of the studios or channels in `among`, those with at least `min` titles known: those of most of the titles in
+ * `rated` first, then the largest.
  */
 export async function readAskedEntities(
   kind: 'studio' | 'channel',
-  { min, rated, excluded, limit }: { min: number; rated: string[]; excluded: number[]; limit: number },
+  { among, min, rated, limit }: { among: number[]; min: number; rated: string[]; limit: number },
 ) {
   const [links, id] =
     kind === 'studio'
@@ -297,7 +304,7 @@ export async function readAskedEntities(
   return getDb()
     .select({ id, rated: mine })
     .from(links)
-    .where(excluded.length ? notInArray(id, excluded) : undefined)
+    .where(inArray(id, among))
     .groupBy(id)
     .having(gte(count(), min))
     .orderBy(desc(mine), desc(count()), asc(id))

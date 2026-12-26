@@ -301,7 +301,7 @@ describe('start-up', () => {
 
 describe('the dossier refresh', () => {
   const chainsOf = (refresh: boolean, times = {}) =>
-    scheduleWith(times, curatorOff, refresh).filter((chain) => chain.jobs.includes('dossier-refresh'));
+    scheduleWith(times, curatorOff, { refresh }).filter((chain) => chain.jobs.includes('dossier-refresh'));
 
   it('is scheduled only when switched on, on Sunday well before the curator', () => {
     expect(chainsOf(false)).toEqual([]);

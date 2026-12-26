@@ -1,25 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { meanOverCategories, namedTitles, score, scoreByCategory, wilson, type Label } from './categories.js';
+import { meanOverCategories, score, scoreByCategory, wilson, type Label } from './categories.js';
 
 const label = (titleId: string, category: string, about: boolean): Label => ({ titleId, category, about });
-const category = (name: string, verdict: 'about' | 'unsure' = 'about') => ({ category: name, reason: '', verdict });
-
-describe('namedTitles', () => {
-  it('finds each title by its number and leaves "unsure" out', () => {
-    const named = namedTitles(['tt1', 'tt2'], {
-      titles: [
-        { number: 2, categories: [category('sport'), category('drama', 'unsure')] },
-        { number: 1, categories: [] },
-      ],
-    });
-    expect(named).toEqual(new Map([['tt2', new Set(['sport'])], ['tt1', new Set()]]));
-  });
-
-  it.each([[[3]], [[0]], [[1, 1]]])('refuses the numbers %j for two titles', (numbers) => {
-    const titles = numbers.map((number) => ({ number, categories: [] }));
-    expect(() => namedTitles(['tt1', 'tt2'], { titles })).toThrow('wrong or repeated number');
-  });
-});
 
 describe('score', () => {
   const labels = [

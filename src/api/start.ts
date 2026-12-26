@@ -143,7 +143,10 @@ async function viewerSteps(principal: Principal): Promise<Start['viewers']> {
 
 /** The data of the setup flow (SPEC §8.3), under `/api/start`. */
 export function startApi(config: Config) {
-  const chains = scheduleWith(config.schedule, config.curator, refreshState(config) === 'on');
+  const chains = scheduleWith(config.schedule, config.curator, {
+    refresh: refreshState(config) === 'on',
+    categories: config.categories.enabled,
+  });
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
       const { principal } = c.var;

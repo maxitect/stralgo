@@ -144,6 +144,13 @@ describe.each([1, 2])('the full test with %i viewers', (viewerCount) => {
   });
 });
 
+it('scores the reserved half alone in the run kept for the embeddings', () => {
+  const made = phaseData(data(2, plain), 'reserve');
+  const { titles } = orderRanks(made, made.inputs.viewers[0]!, [{ name: 'engine' }], 'reserve', date);
+  expect(titles.length).toBeGreaterThan(0);
+  expect(titles.every(isReserved)).toBe(true);
+});
+
 it('puts other vectors behind the pool and the profile alike', () => {
   const made = data(2, plain);
   const other = withVectors(made, new Map([['f01', Float32Array.of(0, 1, 0)]]));

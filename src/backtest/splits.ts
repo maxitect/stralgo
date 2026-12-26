@@ -17,14 +17,19 @@ export const isReserved = (titleId: string) => eighthOf(titleId) === 7;
 
 /**
  * `open` reads neither the sealed quarter's answers nor the reserved ones. `sealed`, for the one final run, adds the
- * sealed quarter's.
+ * sealed quarter's. `reserve` is T071's own final run: it scores the reserved half alone, and the full test never
+ * runs it.
  */
-export type Phase = 'open' | 'sealed';
+export type Phase = 'open' | 'sealed' | 'reserve';
 
-export const answersHidden = (phase: Phase) => (titleId: string) =>
-  isReserved(titleId) || (phase === 'open' && foldOf(titleId) === SEALED_FOLD);
+export const answersHidden = (phase: Phase) => (titleId: string) => {
+  // The other half of the reserved half's quarter would be scored with it
+  if (phase === 'reserve') return foldOf(titleId) === SEALED_FOLD || eighthOf(titleId) === 3;
+  return isReserved(titleId) || (phase === 'open' && foldOf(titleId) === SEALED_FOLD);
+};
 
-export const scoredFolds = (phase: Phase): readonly number[] => (phase === 'open' ? OPEN_FOLDS : [SEALED_FOLD]);
+export const scoredFolds = (phase: Phase): readonly number[] =>
+  phase === 'open' ? OPEN_FOLDS : [phase === 'sealed' ? SEALED_FOLD : 3];
 
 /** The history without any viewer's answer on the titles that match. A title known only by its answers goes too. */
 export function stripAnswers(inputs: ProfileInputs, matches: (titleId: string) => boolean): ProfileInputs {

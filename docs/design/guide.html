@@ -104,6 +104,7 @@ td,th{vertical-align:top;padding-right:.75rem}
 <tbody>
 <tr><td>Home</td><td>Questions, then what is left to do; guided setup</td><td>Everyone, their own</td></tr>
 <tr><td>Rate, Tastes</td><td>The signed-in viewer's answers</td><td>Everyone, their own</td></tr>
+<tr><td>More: About</td><td>The TMDB and IMDb notices, with TMDB's logo</td><td>Everyone</td></tr>
 <tr><td>More: Yours</td><td>Dossier, Not for me, Would you watch these?</td><td>Everyone, their own</td></tr>
 <tr><td>More: The household</td><td>Who watched what (Label), Rows, Stats, Shared dossier, Accounts</td><td>Admin only. Others do not see the group at all</td></tr>
 </tbody>
@@ -112,6 +113,7 @@ td,th{vertical-align:top;padding-right:.75rem}
 
 <h2>Posters</h2>
 <ul>
+<li>On a phone, Rate and Would you watch these show landscape art instead: from edge to edge, no taller than wide, standing on the name, cropped and never stretched. A title with no art shows its poster, as large as the room allows. The mock-ups still draw a poster there.</li>
 <li>2:3, radius 0.75rem, never stretched. The app loads the poster address it stores, with <code>referrerpolicy="no-referrer"</code>. The mock-ups draw theirs.</li>
 <li>Large where recognising the title is the task (Home, Rate, Would you watch these), 3 to 6 columns in Rows, 3rem in lists.</li>
 <li>Alt text is the title. When a poster fails, show the title on <code>--secondary</code>.</li>
@@ -163,7 +165,7 @@ td,th{vertical-align:top;padding-right:.75rem}
 <ul>
 <li>Label (T063): the Home question card for unlabelled titles, then a list of labelled ones with the same buttons, the current label pressed (<code>aria-pressed</code>), and an "Already seen before Stremio" checkbox.</li>
 <li>People (T063): a list per viewer under More, The household, linking to Tastes.</li>
-<li>The footer with the TMDB and IMDb notices (SPEC §10.9) stays on every page that shows their data, above the tab bar. The mock-ups leave it out.</li>
+<li>About (T081): the TMDB and IMDb notices (SPEC §10.9), a panel each. No other page carries them.</li>
 </ul>
 </main>
 <script>

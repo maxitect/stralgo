@@ -73,7 +73,7 @@ The design is in `docs/design/` (guide, tokens, mock-ups). Where a new page goes
 - `web/src/pages/more.tsx` links every page that has no tab, and `web/src/components/shell.tsx` marks _More_ as current on them.
 - `src/api/index.ts`, `src/api/pages.ts`, `src/auth/access.ts` and `web/src/app.tsx` take a line or two per page. When two branches meet there, keep both.
 - The content security policy (`src/api/shell.ts`) allows no inline script or style and no other host but the posters'. A poster carries `referrerPolicy="no-referrer"`.
-- The shell writes the TMDB and IMDb notices under every page (SPEC §10.9).
+- The TMDB and IMDb notices, with TMDB's logo, stand on _About_ alone, linked from _More_ (SPEC §10.9).
 - Browser storage holds answers not yet saved and whose pages the admin is on. Never a session or the token.
 
 ## Type & Schema System

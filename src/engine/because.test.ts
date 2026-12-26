@@ -73,7 +73,7 @@ const airing = (n: number, nextAir: Date) =>
 
 /** A series finished at the end of its third season, which makes it committed. */
 const committed = (n: number, days: number) =>
-  title(n, ago(days, { stremioType: 'series', videoId: `${id(n)}:3:2`, flaggedWatched: 0 }), {
+  title(n, ago(days, { stremioType: 'series', videoId: `${id(n)}:3:2` }), {
     episodes: [1, 2].map((episodeNumber) => ({
       titleId: id(n),
       seasonNumber: 3,
@@ -118,6 +118,12 @@ describe('pickAnchor', () => {
     ];
 
     for (let day = 0; day < 4; day++) expect(anchorId(titles, later(day))).toBeUndefined();
+  });
+
+  it('never takes a title only marked as watched by hand', () => {
+    const marked = ago(1, { flaggedWatched: 0, timesWatched: 1, timeWatched: 0 });
+    expect(anchorId([title(1, marked)])).toBeUndefined();
+    expect(anchorId([title(1, marked), title(2)])).toBe(id(2));
   });
 
   it('rotates through the three best engaged, then last watched', () => {

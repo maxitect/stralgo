@@ -26,7 +26,8 @@ export async function conversionStats(timeZone: string, now: Date) {
 
   const snapshot = librarySnapshots;
   // Each title's first snapshot with a play. `lastWatched` is set on titles never played, so it proves none. A play
-  // shows in the counters, or for a series in a bitfield anchored on a regular episode, which needs no decoding
+  // shows in the counters, or for a series in a bitfield anchored on a regular episode, which needs no decoding.
+  // `timesWatched` alone is a mark by hand, which is no play
   const played = db.$with('played').as(
     db
       .selectDistinctOn([snapshot.titleId], {
@@ -36,7 +37,7 @@ export async function conversionStats(timeZone: string, now: Date) {
       .from(snapshot)
       .where(
         or(
-          sql`greatest(${snapshot.timeWatched}, ${snapshot.timeOffset}, ${snapshot.overallTimeWatched}, ${snapshot.timesWatched}, ${snapshot.flaggedWatched}) > 0`,
+          sql`greatest(${snapshot.timeWatched}, ${snapshot.timeOffset}, ${snapshot.overallTimeWatched}, ${snapshot.flaggedWatched}) > 0`,
           and(eq(snapshot.stremioType, 'series'), sql`${snapshot.watched} ~ '^tt[0-9]+:[1-9][0-9]*:[0-9]+:[0-9]+:'`),
         ),
       )

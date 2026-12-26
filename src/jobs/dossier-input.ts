@@ -2,7 +2,7 @@ import { dossierSubjects } from '../db/dossiers.js';
 import type { readTitleCards } from '../db/opinions.js';
 import type { tasteAbout } from '../engine/concepts.js';
 import type { conceptTastes, personTastes, tasteDossiers, titleOpinions } from '../db/schema/index.js';
-import { engagement, hasPlayed } from '../engine/engagement.js';
+import { engagement, hasPlayed, isMarked } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { answer, outplayed, type ProfileInputs } from '../engine/profile.js';
 
@@ -132,7 +132,8 @@ export function composeDossierInput(data: DossierData, viewerId: number | null, 
           titleId: title.titleId,
           text: viewers.length === 1 ? how : `${how}, ${kind || !seen ? audience : slugs(members.map(({ id }) => id)).join(' and ')}`,
           side: mine ? kindSide(kind, seen) : ('unsure' as const),
-          at: played?.getTime() ?? 0,
+          // A mark sorts as old: its day is not the day of a watch
+          at: title.item && isMarked(title.item) ? 0 : (played?.getTime() ?? 0),
         },
       ];
     })

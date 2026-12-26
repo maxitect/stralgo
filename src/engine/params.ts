@@ -68,6 +68,7 @@ export const params = {
   rough_watched_season: 1,
   rough_watched_episode: 3,
   // SPEC §5.1, films
+  marked_age_days: 540,
   film_stale_days: 14,
   film_rewatch_times: 2,
   film_watched_ratio: 0.8,

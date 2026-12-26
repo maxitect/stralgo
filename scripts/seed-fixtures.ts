@@ -35,7 +35,7 @@ const seasonsFile = new URL('../fixtures/tmdb/library-seasons.json', import.meta
 const episodes = Object.entries(
   z.record(z.string(), z.array(seasonSchema)).parse(JSON.parse(readFileSync(seasonsFile, 'utf8'))),
 ).flatMap(([titleId, seasons]) => toEpisodeRows(titleId, seasons));
-const seeds = rows.filter((row) => isWatched({ ...row, videoId: row.videoId ?? null }));
+const seeds = rows.filter((row) => isWatched({ ...row, videoId: row.videoId ?? null, watched: row.watched ?? null }));
 // Enough of each type to leave the viewers' rows something once the shared rows have taken theirs
 const SUGGESTIONS = 300;
 const related = Array.from({ length: SUGGESTIONS }, (_, index) => ({

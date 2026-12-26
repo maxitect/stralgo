@@ -1,15 +1,16 @@
 import type { libraryItems } from '../db/schema/index.js';
 import { commonestAudience } from './attribution.js';
+import { isMarked } from './engagement.js';
 import { params } from './params.js';
 
-type Item = Pick<typeof libraryItems.$inferSelect, 'lastWatched' | 'mtime' | 'timeWatched' | 'overallTimeWatched' | 'timeOffset'>;
+type Item = Parameters<typeof isMarked>[0] & Pick<typeof libraryItems.$inferSelect, 'lastWatched' | 'mtime'>;
 
 export type TimeOfWeek = 'weekday_day' | 'weekday_evening' | 'weekend';
 
 /** When the title was last played. A title only marked as watched has a time that says nothing. */
 export function playedAt(item: Item): Date | null {
   const played = item.timeWatched > 0 || item.overallTimeWatched > 0 || item.timeOffset > 0;
-  return played ? (item.lastWatched ?? item.mtime) : null;
+  return played && !isMarked(item) ? (item.lastWatched ?? item.mtime) : null;
 }
 
 /** The time of the week in a timezone. A night belongs to the day before it. */

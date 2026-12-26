@@ -38,6 +38,16 @@ describe('splitHistory', () => {
     expect(touched(visible).every((item) => item.lastWatched! < cutoff)).toBe(true);
   });
 
+  it('never hides a title marked as watched by hand, whose day is not that of a watch', () => {
+    const marked = { flaggedWatched: 0, timesWatched: 1, timeOffset: 0, timeWatched: 0, overallTimeWatched: 0 };
+    const history = add(inputs(20), entry(film('marked', 25, marked), { audience: audience(1) }));
+
+    const { hidden, visibleIds } = split(history);
+
+    expect([...hidden].sort()).toEqual(ids(6, 20));
+    expect(visibleIds).not.toContain('marked');
+  });
+
   it('never hides a title labelled for another viewer alone', () => {
     const history = add(
       inputs(20, 2, [1]),

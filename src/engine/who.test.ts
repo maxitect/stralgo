@@ -46,11 +46,23 @@ describe('the highlight', () => {
 });
 
 describe('when a title was played', () => {
-  const item = { lastWatched: at(1, 10), mtime: at(2, 10), timeWatched: 0, overallTimeWatched: 0, timeOffset: 0 };
+  const item = {
+    lastWatched: at(1, 10),
+    mtime: at(2, 10),
+    stremioType: 'movie',
+    timesWatched: 0,
+    flaggedWatched: 0,
+    timeWatched: 0,
+    overallTimeWatched: 0,
+    timeOffset: 0,
+    watched: null,
+  };
 
   it('has no time for one only marked as watched', () => {
     expect(playedAt(item)).toBeNull();
     expect(playedAt({ ...item, overallTimeWatched: 1 })).toEqual(at(1, 10));
     expect(playedAt({ ...item, lastWatched: null, timeOffset: 1 })).toEqual(at(2, 10));
+    // Played part way, then marked: the time left is the mark's
+    expect(playedAt({ ...item, timesWatched: 1, timeWatched: 1 })).toBeNull();
   });
 });

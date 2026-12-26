@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { loadLibraryRows } from '../test-library.js';
-import { engagement, engagementAgeDays, recencyWeight } from './engagement.js';
+import { engagement, engagementAgeDays, isMarked, recencyWeight } from './engagement.js';
 import { params } from './params.js';
 
 type Item = Parameters<typeof engagement>[0];
@@ -265,6 +265,72 @@ describe('series boundaries', () => {
 
   it('counts nothing watched from an unreadable bitfield', () => {
     expect(run(seriesAt(ten, 5, { watched: 'nonsense' })).kind).toBe('drifted');
+  });
+});
+
+describe('marked as watched by hand', () => {
+  const ten = episodesOf('tt9900500', [10]);
+  // What stremio-core writes: a count, the day of the mark and no position
+  const marked = (changes: Partial<Item> = {}) => item({ timesWatched: 1, lastWatched: daysAgo(0), ...changes });
+  const markedSeries = (changes: Partial<Item> = {}) => marked({ stremioType: 'series', ...changes });
+  const later = (days: number) => new Date(today.getTime() + days * 86_400_000);
+
+  it.each([
+    ['a film', marked(), [], 'watched', 0.9],
+    ['a film never in the library', marked({ removed: true }), [], 'watched', 0.9],
+    ['a film stopped near the start before', marked({ timeWatched: 50, overallTimeWatched: 50 }), [], 'watched', 0.9],
+    ['a whole series', markedSeries(), ten, 'completed', 0.9],
+    ['a series with no episodes listed', markedSeries(), [], 'completed', 0.9],
+    ['a series sampled before', markedSeries({ timeWatched: 50, videoId: 'tt9900500:1:1' }), ten, 'completed', 0.9],
+    ['a long series', markedSeries(), episodesOf('tt9900500', [8, 8, 8]), 'committed', 1],
+  ])('counts %s 3 and 40 days later and a year on', (_, mark, episodes, kind, value) => {
+    for (const days of [3, 40, 400]) {
+      expect(engagement(mark, [mark], episodes, later(days))).toEqual({ kind, value });
+    }
+  });
+
+  it('counts no season that aired after the mark', () => {
+    const episodes = [...episodesOf('tt9900500', [8, 8]), ...episodesOf('tt9900500', [0, 0, 8], '2027-01-01')];
+    expect(engagement(markedSeries(), [], episodes, later(100)).kind).toBe('completed');
+  });
+
+  it('ages from the mark, and as seen a half-life before it', () => {
+    for (const mark of [marked(), markedSeries()]) {
+      expect(engagementAgeDays(mark, 'watched', later(3))).toBe(params.marked_age_days + 3);
+    }
+    expect(engagementAgeDays(item({ flaggedWatched: 1, timesWatched: 1 }), 'watched', today)).toBe(30);
+  });
+
+  it('keeps a marked series positive once episodes of it are played again', () => {
+    const mark = markedSeries({ lastWatched: daysAgo(100), mtime: daysAgo(100) });
+    const replay = seriesAt(ten, 1, { timesWatched: 1, timeOffset: 10, lastWatched: daysAgo(40) });
+    expect(engagement(replay, [mark, replay], ten, today)).toEqual({ kind: 'completed', value: 0.9 });
+    expect(engagementAgeDays(replay, 'completed', today)).toBe(40);
+  });
+
+  it('forgets a mark that was taken back', () => {
+    const mark = markedSeries({ mtime: daysAgo(200) });
+    const unmarked = markedSeries({ timesWatched: 0, mtime: daysAgo(150) });
+    const replay = seriesAt(ten, 1, { timesWatched: 1, flaggedWatched: 1, lastWatched: daysAgo(40) });
+    expect(engagement(replay, [mark, unmarked, replay], ten, today).kind).toBe('dropped_early');
+  });
+
+  it.each([
+    ['a sampled film', film(0.05, 30)],
+    ['an abandoned film', film(0.3, 30)],
+    ['a film played to the end', item({ timesWatched: 1, flaggedWatched: 1, timeWatched: 900 })],
+    ['a series dropped early', seriesAt(ten, 2)],
+    // Its first episode played to the end, and the second begun
+    ['a series with episodes played', seriesAt(ten, 1, { timesWatched: 1 })],
+  ])('takes no mark from %s', (_, played) => {
+    expect(isMarked(played)).toBe(false);
+  });
+
+  it('keeps the kinds of dropped, sampled and abandoned titles', () => {
+    expect(engagement(film(0.05, 30), [], [], today).kind).toBe('sampled');
+    expect(engagement(film(0.3, 30), [], [], today).kind).toBe('abandoned');
+    expect(engagement(seriesAt(ten, 2), [], ten, today).kind).toBe('dropped_early');
+    expect(engagement(seriesAt(ten, 1, { timesWatched: 1 }), [], ten, today).kind).toBe('dropped_early');
   });
 });
 

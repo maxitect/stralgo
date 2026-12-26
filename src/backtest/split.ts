@@ -1,5 +1,5 @@
 import type { viewers } from '../db/schema/index.js';
-import { engagement } from '../engine/engagement.js';
+import { engagement, isMarked } from '../engine/engagement.js';
 import { answer, type ProfileInputs } from '../engine/profile.js';
 
 // SPEC §9.2
@@ -43,7 +43,8 @@ export function splitHistory(inputs: ProfileInputs, viewer: Pick<typeof viewers.
     .flatMap((title) => {
       const { titleId, item, snapshots, episodes } = title;
       const lastWatched = item?.lastWatched;
-      if (!item || !lastWatched || own(title) || turnedDown(title) || !theirs(title)) return [];
+      // The day of a mark is not the day of a watch
+      if (!item || !lastWatched || isMarked(item) || own(title) || turnedDown(title) || !theirs(title)) return [];
       const { kind } = engagement(item, snapshots, episodes, lastWatched);
       return FINISHED.has(kind) ? [{ titleId, lastWatched }] : [];
     })

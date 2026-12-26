@@ -1,4 +1,4 @@
-import { Ellipsis, Heart, House, Star } from 'lucide-react';
+import { ChevronLeft, Ellipsis, Heart, House, Star } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useWideWindow } from '@/lib/use-wide-window';
 import { cn } from '@/lib/utils';
@@ -7,9 +7,17 @@ import { backToYours, type Session, type Viewer } from './session';
 
 const brand = () => document.title;
 
-const Top = ({ children }: { children?: ReactNode }) => (
+const Top = ({ children, back }: { children?: ReactNode; back?: boolean }) => (
   <header className="flex items-center justify-between gap-4 px-4 py-3 min-[900px]:mx-auto min-[900px]:h-20 min-[900px]:w-full min-[900px]:max-w-6xl min-[900px]:shrink-0 min-[900px]:px-8">
-    <span className="text-lg font-extrabold">{brand()}</span>
+    {back ? (
+      // The installed app has no back button (SPEC §8.3). The margin keeps the header as high as it was
+      <a href="/more" className="-my-1 -ml-1 inline-flex min-h-11 items-center gap-0.5 pr-3 font-semibold">
+        <ChevronLeft aria-hidden="true" className="size-5" />
+        More
+      </a>
+    ) : (
+      <span className="text-lg font-extrabold">{brand()}</span>
+    )}
     {children}
   </header>
 );
@@ -42,7 +50,7 @@ export function Shell({ session, viewer, path, children }: Props) {
     <nav
       data-tabs
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-card pb-[env(safe-area-inset-bottom,0px)] min-[900px]:absolute min-[900px]:top-4 min-[900px]:bottom-auto min-[900px]:left-1/2 min-[900px]:w-md min-[900px]:-translate-x-1/2 min-[900px]:overflow-hidden min-[900px]:rounded-lg min-[900px]:border min-[900px]:pb-0"
+      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-card pr-[env(safe-area-inset-right,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] min-[900px]:absolute min-[900px]:top-[calc(1rem+env(safe-area-inset-top,0px))] min-[900px]:bottom-auto min-[900px]:left-1/2 min-[900px]:w-md min-[900px]:-translate-x-1/2 min-[900px]:overflow-hidden min-[900px]:rounded-lg min-[900px]:border min-[900px]:p-0"
     >
       {tabs.map(({ name, href, Icon, here }) => (
         <a
@@ -62,7 +70,7 @@ export function Shell({ session, viewer, path, children }: Props) {
   );
   return (
     <div className="flex min-h-0 flex-1 flex-col" style={{ '--viewer': colour } as CSSProperties}>
-      <Top>
+      <Top back={path !== '/more' && (path === '/start' || path.startsWith('/verdicts') || UNDER_MORE.includes(path))}>
         {viewer && (
           <span className="flex items-center gap-2 font-semibold">
             {viewer.name}

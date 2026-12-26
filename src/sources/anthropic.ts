@@ -29,19 +29,21 @@ export type CuratorAgent = (sent: string, signal: AbortSignal, searches: number,
 /** The start of a prompt's SHA-256: another wording is another version. */
 export const versionOf = (prompt: string) => createHash('sha256').update(prompt).digest('hex').slice(0, 12);
 
-// More than twice the most seen: 24,800 in the first real run of 12 searches (D27), 13,500 and 14,800 in the trials of D7
-const TOKENS_A_SEARCH = 60_000;
+// What one search returns: up to 9,300 in the first real run (D27)
+const TOKENS_A_RESULT = 10_000;
 
 /**
- * The most a run can cost through the API, both rounds together: every request at its output limit, and every search
- * reading `TOKENS_A_SEARCH`, at the price of the dearest model. The API sets no limit on what a search reads, so that
- * part is a margin and no guarantee.
+ * The most a run is expected to cost through the API, both rounds together, at the price of the dearest model: every
+ * request at its output limit, and the searches made one at a time, since each step reads again what was sent and all
+ * that was found before it. The API sets no limit on what a search returns, and bills a model that declines before a
+ * fallback, so this is a bound with a margin and no guarantee.
  */
 export function mostUsd(sent: string): number {
   const { searches, requests } = runLimits();
   const prices = Object.values(PRICES);
   const dearest = { input: Math.max(...prices.map((price) => price.input)), output: Math.max(...prices.map((price) => price.output)) };
-  const input = requests! * Buffer.byteLength(sent) + searches * TOKENS_A_SEARCH;
+  const steps = searches + requests!;
+  const input = steps * Buffer.byteLength(sent) + ((searches * (searches + 1)) / 2) * TOKENS_A_RESULT;
   return (input * dearest.input + requests! * params.curator_max_tokens * dearest.output) / 1e6 + searches * SEARCH_USD;
 }
 

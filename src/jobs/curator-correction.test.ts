@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { asc, eq, sql } from 'drizzle-orm';
@@ -158,7 +158,6 @@ describe('a rejected pick', () => {
     await run(first.agent);
     expect(first.asked[1]!.sent).toContain('1. "Nowhere Film"');
     expect(first.asked[1]!.sent).toContain('REPLACE: no film or series was found');
-
   });
 
   it.each([
@@ -324,7 +323,16 @@ describe('the trace', () => {
   });
 
   it('never fails a run, and never reaches a log', async () => {
-    await run(agentWith(whole).agent);
+    const { agent } = agentWith(whole);
+    // The database refuses such a count
+    await run(async (sent, signal, searches, call) => {
+      const reply = await agent(sent, signal, searches, call);
+      call.inputTokens = -1;
+      return reply;
+    });
+    expect(await db.select().from(curatorTraces)).toEqual([]);
+    expect(await latestPicks()).toHaveLength(12);
+    expect(printed.join('\n')).toContain('cannot record the trace');
     expect(printed.join('\n')).not.toContain('Alex likes');
     expect(printed.join('\n')).not.toContain(output.picks[0]!.title);
   });
@@ -384,7 +392,11 @@ describe('the jobs of the host’s script', () => {
   };
 
   it('print what is left and the correction, or nothing', async () => {
-    expect(await check(`${await lineOf('no picks')}\n`)).toMatch(/^3 600 2\.3[45]\n\n# Correction round\n/);
+    expect(await check(`${await lineOf('no picks')}\n`)).toMatch(/^3 (600|59\d) 2\.3[45]\n\n# Correction round\n/);
+    // What the check took is gone from the time left
+    const ago = (seconds: number) => ({ finishedAt: new Date(Date.now() - seconds * 1000).toISOString() });
+    expect(await check(await lineOf('no picks', ago(100)))).toMatch(/^3 (500|49\d) /);
+    expect(await check(await lineOf('no picks', ago(490)))).toBe('');
     // The bare JSON of another agent says nothing of its limits
     expect(await check('{"picks":[]}')).toBe('');
     expect(await check(await lineOf('no picks', { error: 'The agent failed with status 1' }))).toBe('');
@@ -440,7 +452,7 @@ describe('the comparison of two prompts', () => {
     const dir = files();
     await curatorCompare(argsFor(dir, '100'), agentFor, tmdb);
 
-    expect(printed[0]).toMatch(/^4 runs, 0 of them kept from before\. Highest cost of the rest: \$3\d\.\d\d\. Limit: \$100\.00/);
+    expect(printed[0]).toMatch(/^4 runs, 0 of them kept from before\. Highest cost of the rest: \$44\.36\. Limit: \$100\.00/);
     // b is corrected each time
     expect(made).toEqual(['Prompt a', 'Prompt b', 'Prompt b', 'Prompt a', 'Prompt b', 'Prompt b']);
     const report = printed.join('\n');
@@ -456,6 +468,14 @@ describe('the comparison of two prompts', () => {
     expect(again.made).toEqual([]);
     expect(printed[0]).toContain('4 runs, 4 of them kept from before. Highest cost of the rest: $0.00');
     expect(printed.join('\n')).toContain('valid picks: 24 of 24 (100%)');
+
+    // One lost from the middle cannot be paid for: the later ones are still scored
+    rmSync(join(dir, 'out', readdirSync(join(dir, 'out')).find((name) => name.endsWith('-1.jsonl'))!));
+    printed = [];
+    await curatorCompare(argsFor(dir, '0.01'), again.agentFor, tmdb);
+    expect(again.made).toEqual([]);
+    expect(printed.filter((line) => line.startsWith('Stopped'))).toHaveLength(1);
+    expect(printed.join('\n')).toMatch(/runs: 1, 0 failed[^]*runs: 2, 0 failed|runs: 2, 0 failed[^]*runs: 1, 0 failed/);
   });
 
   it('starts no run that could pass the limit', async () => {
@@ -465,8 +485,8 @@ describe('the comparison of two prompts', () => {
     expect(made).toEqual([]);
     expect(printed.join('\n')).toContain('Stopped at the limit: $0.00 spent');
 
-    // One run at its most is about $9.50, and each costs $1
-    await curatorCompare(argsFor(dir, '11', '5'), agentFor, tmdb);
+    // One run at its most is about $11.10, and each costs $1
+    await curatorCompare(argsFor(dir, '12.5', '5'), agentFor, tmdb);
     expect(made).toEqual(['Prompt a', 'Prompt b']);
     expect(printed.join('\n')).toContain('8 runs not made');
   });
@@ -474,8 +494,8 @@ describe('the comparison of two prompts', () => {
   it('books a failed run at the most it can cost, and makes it again the next time', async () => {
     const dir = files();
     const failing = (): CuratorAgent => async () => Promise.reject(new Error('Claude API request failed: 529'));
-    await curatorCompare(argsFor(dir, '10', '1'), failing, tmdb);
-    expect(printed.join('\n')).toContain('Stopped at the limit: $9.49 spent');
+    await curatorCompare(argsFor(dir, '12', '1'), failing, tmdb);
+    expect(printed.join('\n')).toContain('Stopped at the limit: $11.09 spent');
     expect(readdirSync(join(dir, 'out')).every((name) => name.endsWith('.partial'))).toBe(true);
   });
 

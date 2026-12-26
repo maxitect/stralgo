@@ -131,12 +131,16 @@ export async function curatorCompare(
 
   let spent = 0;
   let made = 0;
+  let stopped = false;
   for (const { prompt, brief, name, file } of trials) {
     let calls = existsSync(file) ? readCalls(readFileSync(file, 'utf8')) : undefined;
     if (!calls) {
+      // Those kept from before are still scored
+      if (stopped) continue;
       if (spent + mostUsd(brief) > limit) {
         console.log(`Stopped at the limit: ${usd(spent)} spent, and the next run could cost ${usd(mostUsd(brief))}. ${toPay.length - made} runs not made.`);
-        break;
+        stopped = true;
+        continue;
       }
       const keep = (path: string, all: readonly CuratorCall[]) =>
         writeFileSync(path, `${all.map((call) => JSON.stringify(call)).join('\n')}\n`, { mode: 0o600 });

@@ -313,6 +313,9 @@ export async function curatorCheck(input: string): Promise<void> {
   // Another agent's bare JSON says nothing of what is left
   const correction = call && (await correctionFor(call));
   if (!correction) return;
-  const { searches, seconds, usd = 0 } = call.left;
-  process.stdout.write(`${Math.max(0, searches)} ${Math.floor(seconds)} ${usd.toFixed(2)}\n${correction}`);
+  const { searches, usd = 0 } = call.left;
+  // The check took time too
+  const seconds = Math.floor(call.left.seconds - (Date.now() - call.finishedAt.getTime()) / 1000);
+  if (seconds < params.curator_correction_min_minutes * 60) return;
+  process.stdout.write(`${Math.max(0, searches)} ${seconds} ${usd.toFixed(2)}\n${correction}`);
 }

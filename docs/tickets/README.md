@@ -126,3 +126,5 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T086](./T086-notification-centre.md) | Notification centre: what waits for an answer, in one place | T067 | ✔ | ✔ |
 | [T087](./T087-phone-notifications.md) | A phone notification after you watch something | T085, T086, T088 | ✔ | ✔ |
 | [T088](./T088-player-events.md) | stralgo knows when you finish watching | | ✔ | ✔ |
+| [T089](./T089-ai-settings.md) | AI features: on or off, and by whom, chosen in the app | T077 | ✔ | ✔ |
+| [T090](./T090-jev-categories.md) | Jev as a provider for the categories | T089 | ✔ | ✔ |

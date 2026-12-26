@@ -4,11 +4,6 @@ import { cn } from '@/lib/utils';
 import { Status } from './status';
 import type { Outbox } from './outbox';
 
-/**
- * The frame of a page that asks about one card at a time: the tabs, the card, the answers under the thumb. In a wide
- * window the posters stand beside one column holding the lists, the name and the answers, as tall as the window up to a
- * limit and in the middle of it. With no card, the column stands alone.
- */
 type DeckProps = {
   children: ReactNode;
   /** Up to three posters side by side, not one. */
@@ -17,6 +12,11 @@ type DeckProps = {
   className?: string;
 };
 
+/**
+ * The frame of a page that asks about one card at a time: the tabs, the card, the answers under the thumb. In a wide
+ * window the posters stand beside one column holding the lists, the name and the answers, as tall as the window up to a
+ * limit and in the middle of it. With no card, the column stands alone.
+ */
 export const DeckMain = ({ children, several, className }: DeckProps) => (
   <main
     data-deck

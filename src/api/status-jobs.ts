@@ -107,12 +107,6 @@ const usd = (amount: number) => `$${amount.toFixed(2)}`;
 export const dateFormat = ({ language, timezone }: Pick<Config, 'language' | 'timezone'>) =>
   new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone });
 
-const chainsOf = (config: Config) =>
-  scheduleWith(config.schedule, config.curator, {
-    refresh: config.dossierRefresh.enabled,
-    categories: config.categories.enabled,
-  });
-
 // What may be spent, and why a paid run may not be asked for now: its own limits and once-only rules (SPEC §10.4)
 const embedding = async () => ({ cost: 'A few cents for new titles, about $1 if every title has to be done again.', blocked: null });
 const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Job['run']>>> = {
@@ -134,15 +128,7 @@ const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Jo
   },
   // SPEC §10.4: one run for each due time, whatever became of it. One that has not started yet starts by itself, so
   // asking for another would pay twice
-  curator: async (config, now) => {
-    const [chain] = chainsOf(config).filter(({ jobs }) => jobs.includes('curator'));
-    return {
-      cost: 'About $1.50 a run.',
-      blocked: chain
-        ? `One paid run a week, started by itself. The next is due ${dateFormat(config).format(nextRun(chain, config.timezone, now))}.`
-        : 'Switched off.',
-    };
-  },
+  curator: async () => ({ cost: 'About $1.50 a run.', blocked: 'One paid run a week, and it starts by itself.' }),
   'dossier-refresh': async (config, now) => {
     const day = (date: Date) => dayIn(config.timezone, date);
     const attempts = await Promise.all(
@@ -162,7 +148,10 @@ const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Jo
 
 /** The jobs of this household, each with how it last ended, when it is due and what a page may ask of it. */
 export async function statusJobs(config: Config, now = new Date()): Promise<Job[]> {
-  const chains = chainsOf(config);
+  const chains = scheduleWith(config.schedule, config.curator, {
+    refresh: config.dossierRefresh.enabled,
+    categories: config.categories.enabled,
+  });
   const date = dateFormat(config);
   const { runs, ended } = await jobHistory();
   const requests = await askedRequests();

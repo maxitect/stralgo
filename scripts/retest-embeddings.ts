@@ -4,6 +4,7 @@
 //   --stand-in                  with --embed, a made-up client that bills five times the estimate, to prove the stop
 //   --report                    every figure on the open answers
 //   --report --reserve          the one reading of the reserved answers
+//   --report … --allow-missing  leave out a candidate that is not fully embedded, and say so
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -36,6 +37,12 @@ const POOL_SIZE = 6000;
 const CATALOGUE = 28_010;
 const STOP_AT = 2; // times the estimate
 const CHARS_PER_TOKEN = 3.5;
+// Voyage allows an account with no payment method 3 requests and 10,000 tokens a minute
+const SLOW_BATCH_TOKENS = 3600;
+const SLOW_INTERVAL_MS = 20_500;
+// A dropped network is asked again, further apart, for this long
+const MAX_WAIT_MS = 300_000;
+const GIVE_UP_MS = 4 * 3_600_000;
 const GEMINI_PREFIX = 'title: none | text: ';
 
 const { values: args } = parseArgs({
@@ -46,6 +53,7 @@ const { values: args } = parseArgs({
     'stand-in': { type: 'boolean' },
     report: { type: 'boolean' },
     reserve: { type: 'boolean' },
+    'allow-missing': { type: 'boolean' },
   },
 });
 
@@ -100,13 +108,6 @@ const hashOf = (text: string) => createHash('sha256').update(text).digest('hex')
 const dirOf = ({ model, document }: Candidate) => join(outDir, `${model}__${document}`);
 
 const vectorLine = z.object({ hash: z.string(), vector: z.array(z.number()) });
-const runLine = z.object({
-  documents: z.number(),
-  estimatedTokens: z.number(),
-  tokens: z.number(),
-  seconds: z.number(),
-});
-
 const readLines = <T extends z.ZodType>(schema: T, file: string): z.output<T>[] =>
   existsSync(file)
     ? readFileSync(file, 'utf8')
@@ -267,10 +268,13 @@ async function embed(pool: Pool, candidate: Candidate) {
   const run = await clientOf(candidate, expected);
   // The local model pads a batch to its longest document
   const queue = candidate.client === 'local' ? pending.toSorted((a, b) => a.length - b.length) : [...pending];
-  let size = candidate.client === 'local' ? 4 : 100;
+  const size = candidate.client === 'local' ? 4 : 100;
   let spent = 0;
   let done = 0;
-  let refusals = 0;
+  let failingSince = 0;
+  let wait = SLOW_INTERVAL_MS;
+  let slow = false;
+  let sentAt = 0;
   const started = Date.now();
   const record = () =>
     append(join(dirOf(candidate), 'runs.jsonl'), [
@@ -278,22 +282,40 @@ async function embed(pool: Pool, candidate: Candidate) {
     ]);
   try {
     while (done < queue.length) {
-      const batch = queue.slice(done, done + size);
+      let batch = queue.slice(done, done + size);
+      if (slow) {
+        let tokens = 0;
+        batch = batch.filter((text, i) => (tokens += expected.get(text)!) <= SLOW_BATCH_TOKENS || i === 0);
+        await sleep(Math.max(0, sentAt + SLOW_INTERVAL_MS - Date.now()));
+        sentAt = Date.now();
+      }
       const next = sum(batch.map((text) => expected.get(text)!));
       if (spent + next > limit) throw new Error(`stopped: ${spent} tokens spent, the next batch would pass ${limit}`);
       let answer: Answer;
       try {
         answer = await run(batch);
       } catch (error) {
-        if (!(error instanceof RateLimited) || ++refusals > 200) throw error;
-        // A small account allows few tokens a minute: smaller batches, further apart
-        size = Math.max(16, Math.floor(size / 2));
-        await sleep(25_000);
+        // A connection that drops or stalls is worth asking again, like a refusal for now
+        const passing =
+          error instanceof RateLimited ||
+          error instanceof TypeError ||
+          (error instanceof DOMException && error.name === 'TimeoutError');
+        if (candidate.client !== 'voyage' || !passing) throw error;
+        failingSince ||= Date.now();
+        if (Date.now() - failingSince > GIVE_UP_MS) {
+          throw new Error(`stopped: ${(error as Error).message} for hours. What is saved is kept: run again to go on`, { cause: error });
+        }
+        console.log(`  ${new Date().toISOString().slice(11, 19)} ${(error as Error).message}, ${done} done`);
+        slow = true;
+        await sleep(wait);
+        wait = Math.min(MAX_WAIT_MS, wait * 1.5);
         continue;
       }
       if (answer.vectors.length !== batch.length || answer.vectors.some((v) => v.length !== candidate.dimension)) {
         throw new Error('the answer does not match the batch');
       }
+      failingSince = 0;
+      wait = SLOW_INTERVAL_MS;
       spent += answer.tokens || next;
       append(
         join(dirOf(candidate), 'vectors.jsonl'),
@@ -301,7 +323,7 @@ async function embed(pool: Pool, candidate: Candidate) {
       );
       done += batch.length;
       if (spent > limit) throw new Error(`stopped: ${spent} tokens spent, past ${limit}`);
-      if (done % 1000 < batch.length) console.log(`  ${done} of ${queue.length}, ${spent} tokens`);
+      if (done % 250 < batch.length) console.log(`  ${done} of ${queue.length}, ${spent} tokens`);
     }
   } finally {
     record();
@@ -368,11 +390,25 @@ const digitsOf = (name: string) => (name.startsWith('median') ? 0 : 3);
 const figureLine = ({ name, base, other, difference }: Figure) =>
   line(name, cell(base, digitsOf(name)), cell(other, digitsOf(name)), cell(difference, digitsOf(name), true));
 
+/** How many of the pool's titles have no vector under the candidate yet. */
+function missing(pool: Pool, candidate: Candidate) {
+  const cache = cacheOf(candidate);
+  return [...textsOf(pool, candidate).values()].filter((text) => !cache.has(hashOf(text))).length;
+}
+
 async function report(pool: Pool) {
   const phase: Phase = args.reserve ? 'reserve' : 'sealed';
   const phases: Phase[] = args.reserve ? ['reserve'] : ['open', 'sealed'];
   // The answers stamped at import are in the past on every run of the same day
   const date = new Date('2026-12-26T21:00:00Z');
+  const absent = candidates.flatMap((candidate) => {
+    const count = missing(pool, candidate);
+    return count ? [{ candidate, count }] : [];
+  });
+  // Before the reserved answers are marked as read: they are read once, for every candidate together
+  if (absent.length && !args['allow-missing']) {
+    throw new Error(`not embedded: ${absent.map((one) => one.candidate.name).join(', ')}`);
+  }
   const marker = join(outDir, 'reserve-read-at.txt');
   if (args.reserve) {
     if (existsSync(marker)) throw new Error(`the reserved answers were read already: ${readFileSync(marker, 'utf8')}`);
@@ -380,7 +416,9 @@ async function report(pool: Pool) {
   }
 
   const stripped = phaseData(pool.data, phase);
-  const sides = candidates.map((candidate) => ({ candidate, data: withVectors(stripped, vectorsOf(pool, candidate)) }));
+  const sides = candidates
+    .filter((candidate) => absent.every((one) => one.candidate !== candidate))
+    .map((candidate) => ({ candidate, data: withVectors(stripped, vectorsOf(pool, candidate)) }));
   const types = new Map(pool.data.titles.map((title) => [title.imdbId, title.type]));
   const films = pool.ids.filter((id) => types.get(id) === 'movie').length;
   console.log(
@@ -388,6 +426,7 @@ async function report(pool: Pool) {
       `(${films} films, ${pool.ids.length - films} series), ${pool.named} named by library, answers or marks`,
   );
   for (const { candidate, data } of sides) console.log(line(candidate.name, `${data.vectors.size} vectors`));
+  for (const { candidate, count } of absent) console.log(line(candidate.name, `not measured: ${count} titles not embedded`));
 
   for (const [v, viewer] of pool.data.inputs.viewers.entries()) {
     const measured = sides.map(({ candidate, data }) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { params } from './params.js';
-import { pickQuestions, type Answered, type PoolTitle, type QuestionInputs } from './questions.js';
+import { pickQuestions, questionRegions, type Answered, type PoolTitle, type QuestionInputs } from './questions.js';
 
 const alex = 1;
 const sam = 2;
@@ -14,6 +14,11 @@ const pool: PoolTitle[] = Array.from({ length: 600 }, (_, n) => {
   vector[(n + 1) % groups] = (n % 97) / 1000;
   return { titleId: id(n), type: n % 7 === 3 ? 'series' : 'movie', vector };
 });
+/** The same titles far apart, so that the regions hang on where the first centre is. */
+const scattered = pool.map((title, n) => ({
+  ...title,
+  vector: Array.from({ length: 16 }, (_, k) => Math.sin((n + 1) * (k + 1) * 12.9898) * 43758.5453 % 1),
+}));
 const groupOf = (titleId: string) => Number(titleId.slice(4)) % groups;
 const typeOf = (titleId: string) => pool.find((title) => title.titleId === titleId)!.type;
 
@@ -23,6 +28,7 @@ const answers = (viewerId: number, titleIds: string[], opinion: Answered['opinio
   titleIds.map((titleId) => ({ titleId, viewerId, opinion }));
 
 describe('pickQuestions', () => {
+  const series = (titleIds: string[]) => titleIds.filter((titleId) => typeOf(titleId) === 'series').length;
   it('gives the same list for the same input', () => {
     const inputs = { answers: answers(alex, ask().slice(0, 30)), count: 100 };
     expect(ask(inputs)).toEqual(ask(inputs));
@@ -37,12 +43,38 @@ describe('pickQuestions', () => {
     expect(ask({ viewerId: sam, answers: answers(alex, block, 'disliked') })).toEqual(block);
   });
 
+  it('opens with about half series, the same for a viewer whatever the other has answered', () => {
+    const block = ask({ pool: scattered });
+    expect(series(block)).toBeGreaterThanOrEqual(18);
+    expect(series(block)).toBeLessThanOrEqual(22);
+    expect(ask({ pool: scattered, viewerId: sam, answers: answers(alex, block, 'disliked') })).toEqual(block);
+  });
+
+  it('takes a series from every region that has one, when they are too few for half', () => {
+    // One series in each of 15 regions, the least voted title there
+    const films = pool.map((title) => ({ ...title, type: 'movie' as const }));
+    const { region } = questionRegions(films);
+    const rare = new Set(Array.from({ length: 15 }, (_, r) => region.lastIndexOf(r)));
+    const patchy = films.map((title, i) => (rare.has(i) ? { ...title, type: 'series' as const } : title));
+    const block = ask({ pool: patchy });
+    expect(block.filter((titleId) => rare.has(Number(titleId.slice(4))))).toHaveLength(rare.size);
+  });
+
+  it('opens with no more than half series when some regions hold nothing else', () => {
+    const { region } = questionRegions(scattered);
+    // Ten regions of series alone, ten of films alone, and both in the rest
+    const mixed = scattered.map((title, i) => {
+      const r = region[i]!;
+      const type = r < 20 ? (r % 2 ? 'movie' : 'series') : title.type;
+      return { ...title, type: type as PoolTitle['type'] };
+    });
+    const types = new Map(mixed.map(({ titleId, type }) => [titleId, type]));
+    const block = ask({ pool: mixed });
+    expect(block.filter((titleId) => types.get(titleId) === 'series').length).toBeLessThanOrEqual(20);
+    expect(new Set(block.map((titleId) => region[Number(titleId.slice(4))])).size).toBe(params.question_spread_count);
+  });
+
   it('keeps most of the opening when the most voted title leaves the pool', () => {
-    // Scattered vectors, so that the regions hang on where the first centre is
-    const scattered = pool.map((title, n) => ({
-      ...title,
-      vector: Array.from({ length: 16 }, (_, k) => Math.sin((n + 1) * (k + 1) * 12.9898) * 43758.5453 % 1),
-    }));
     const before = ask({ pool: scattered });
     const after = ask({ pool: scattered.slice(1) });
     expect(after.filter((titleId) => before.includes(titleId)).length).toBeGreaterThanOrEqual(34);
@@ -77,10 +109,46 @@ describe('pickQuestions', () => {
     expect(ask({ count: 40, held: all.slice(0, 40) })).toEqual(all.slice(40));
   });
 
-  it('asks series as well as films', () => {
-    const later = ask({ count: 100, answers: answers(alex, ask()) });
-    expect(ask().some((titleId) => typeOf(titleId) === 'series')).toBe(true);
-    expect(later.filter((titleId) => typeOf(titleId) === 'series').length).toBeGreaterThanOrEqual(20);
+  /** The fewest and the most series of any 20 questions in a row. */
+  const windows = (titleIds: string[]) => {
+    const counts = titleIds.slice(19).map((_, i) => series(titleIds.slice(i, i + 20)));
+    return [Math.min(...counts), Math.max(...counts)];
+  };
+
+  it.each(['liked', 'favourite'] as const)('gives films and series half each, after answers that are all %s', (opinion) => {
+    let asked: string[] = [];
+    while (asked.length < 100) asked = [...asked, ...ask({ answers: answers(alex, asked, opinion), count: 10 })];
+    expect(series(asked)).toBeGreaterThanOrEqual(45);
+    expect(series(asked)).toBeLessThanOrEqual(55);
+    const [fewest, most] = windows(asked);
+    expect(fewest).toBeGreaterThanOrEqual(8);
+    expect(most).toBeLessThanOrEqual(12);
+  });
+
+  it('gives a viewer who answered the old opening their share of series, and the new block', () => {
+    // What was asked before series had every second turn: mostly films, much of the block among them
+    const before = pool.filter((title, n) => title.type === 'movie' && n < 100).map(({ titleId }) => titleId);
+    const given = answers(alex, [...before, ...ask().slice(0, 4)]);
+    const next = ask({ answers: given, count: 40 });
+    expect(series(next)).toBeGreaterThanOrEqual(18);
+    expect(series(next)).toBeLessThanOrEqual(22);
+    const seen = new Set([...given.map(({ titleId }) => titleId), ...next]);
+    expect(ask().filter((titleId) => !seen.has(titleId))).toEqual([]);
+  });
+
+  it('fills the turns with films when series run out, and asks nothing twice', () => {
+    const few = pool.filter((title, n) => title.type === 'movie' || n < 40);
+    const left = series(few.map(({ titleId }) => titleId));
+    let asked: string[] = [];
+    for (;;) {
+      const next = ask({ pool: few, answers: answers(alex, asked), count: 24 });
+      if (!next.length) break;
+      asked = [...asked, ...next];
+    }
+    expect(asked).toHaveLength(few.length);
+    expect(new Set(asked).size).toBe(few.length);
+    expect(series(asked.slice(0, 30))).toBe(left);
+    expect(ask({ pool: few, answers: answers(alex, asked.slice(0, 60)), count: 20 })).toHaveLength(20);
   });
 
   it('favours a region where the viewers disagree', () => {
@@ -99,12 +167,24 @@ describe('pickQuestions', () => {
   });
 
   it('every few questions takes the closest title to a favourite', () => {
-    const block = ask();
+    // Series take every second turn, so a group needs enough of them not to run out
+    const plenty = pool.map((title, n) => ({ ...title, type: n % 7 < 3 ? ('series' as const) : ('movie' as const) }));
+    const block = ask({ pool: plenty });
     const favourite = block.find((titleId) => groupOf(titleId) === 1)!;
     const given: Answered[] = [...answers(alex, block.filter((one) => one !== favourite)), ...answers(alex, [favourite], 'favourite')];
     const close = (titleIds: string[]) => titleIds.filter((titleId) => groupOf(titleId) === 1).length;
-    const next = ask({ answers: given, count: 50 });
-    expect(close(next)).toBeGreaterThanOrEqual(close(ask({ answers: answers(alex, block), count: 50 })) + 5);
+    const next = ask({ pool: plenty, answers: given, count: 50 });
+    expect(close(next)).toBeGreaterThanOrEqual(close(ask({ pool: plenty, answers: answers(alex, block), count: 50 })) + 5);
+  });
+
+  it('asks films and series close to each of two favourites', () => {
+    const block = ask();
+    const favourites = [1, 4].map((group) => block.find((titleId) => groupOf(titleId) === group)!);
+    const given = [...answers(alex, block.filter((one) => !favourites.includes(one))), ...answers(alex, favourites, 'favourite')];
+    const next = ask({ answers: given, count: 20 });
+    // Turns 45, 50, 55 and 60: a film and a series for one favourite, then for the other
+    const close = [4, 9, 14, 19].map((i) => `${groupOf(next[i]!)} ${typeOf(next[i]!)}`);
+    expect(close.sort()).toEqual(['1 movie', '1 series', '4 movie', '4 series']);
   });
 
   it('places an answered title that has left the pool by its vector', () => {

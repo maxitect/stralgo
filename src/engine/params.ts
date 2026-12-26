@@ -123,7 +123,7 @@ export const params = {
   question_pool_size: 3000,
   question_spread_count: 40,
   question_disagreement_weight: 1,
-  question_series_every: 4,
+  question_series_every: 2,
   question_favourite_every: 5,
   // SPEC §7.4: the longest dossier a version may hold, and its one-line note
   dossier_max_chars: 8000,

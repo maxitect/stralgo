@@ -814,7 +814,7 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 | `kernel` | 8 / 6 | 0, 3 | +0.64* | +0.010 / −0.008 | 5 / 4 |
 | `kernel and bonus` | 9 / 7 | 4, 5 | +0.49* | +0.010 / −0.012 | 8 / 4 |
 
-- `places` moves next watches up the list by half their rank on average and still fails twice: one title short of the sign test, and it costs `viewer-1` order. It trades one aim for the other, as `played` and `blend` did. `bonus` is free and does nothing that can be seen. `kernel` lets weights and grades act and finds fewer next watches; its gain in order is inside the interval. Run again with `scripts/test-recent-watching.ts`.
+- `places` moves next watches up the list by half their rank on average and still fails: it is one title short of the sign test and costs `viewer-1` order. Its rows, looked at although it had failed, show `viewer-2` 0.84 fewer liked or wanted titles per 20 of _For Us_ (0.05 to 1.73). It trades one aim for the other, as `played` and `blend` did. `bonus` is free and does nothing that can be seen. `kernel` lets weights and grades act and finds fewer next watches; its gain in order is inside the interval. Run again with `scripts/test-recent-watching.ts`.
 
 ### 9.3 Live measure
 

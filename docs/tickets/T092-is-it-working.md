@@ -25,14 +25,14 @@ Whether the jobs ran is read from `/health` or the logs, on the server. If the S
 
 - A page for the admin under _More_:
   - **Jobs**: each one with what it does in plain words, when it last ran, how that ended, when it is due, and _Run again_ for one that failed.
-  - **Stremio**: when the library was last read, and a warning when the key no longer works, with the steps to renew it.
+  - **Stremio**: when the library was last read, and a warning when the key no longer works, with a link to _Reconnect_ (T095), or the steps to renew it while that is not built.
   - **Backups**: when the last one was made and its size, _Back up now_, and a download.
 - A line on the admin's home page while a job has failed at its last run, or Stremio cannot be read.
 - `docs/SPEC.md`: the sections above.
 
 **Out**
 
-- Renewing the key from the app, restoring a backup, `/health` and its monitors, and the notification centre (T086).
+- Connecting Stremio (T095), restoring a backup, `/health` and its monitors, and the notification centre (T086).
 
 ## Notes
 

@@ -31,7 +31,7 @@ Every setting is in `config.json` on the server: a change takes an edit there an
 
 **Out**
 
-- Keys, passwords, the token and the database's address, which stay in the environment, and the scoring parameters, which are code.
+- Keys, passwords, the token and the database's address, which stay in the environment (all but the Stremio key, T095), and the scoring parameters, which are code.
 - Adding or removing a viewer, a viewer's slug and the addon's id: addresses, rows and answers hang on them.
 
 ## Notes

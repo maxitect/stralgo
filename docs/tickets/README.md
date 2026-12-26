@@ -132,3 +132,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T090](./T090-jev-categories.md) | Jev as a provider for the categories | T089 | ✔ | ✔ |
 | [T091](./T091-settings-in-the-app.md) | The household's settings, changed in the app | T089 | ✔ | ✔ |
 | [T092](./T092-is-it-working.md) | Is it working? Jobs, the Stremio connection and backups, in the app | T063 | | ✔ |
+| [T095](./T095-connect-stremio.md) | Connect Stremio in the app, with a code | T064, T066 | ✔ | ✔ |

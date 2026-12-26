@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { asc, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAccount } from '../auth/test-session.js';
-import { createAddition, createLookup, readAddition, readLookup, startLookup } from '../db/lookups.js';
+import { createAddition, createLookup, pruneLookups, readAddition, readLookup, startLookup } from '../db/lookups.js';
 import {
   additions,
   currentModel,
   jobRequests,
+  lookups,
   people,
   personTastes,
   titleCompanies,
@@ -75,7 +76,7 @@ beforeEach(async () => {
 
 const searched = async (subject: 'title' | 'person', query: string, viewerId = alex, stand = client()) => {
   const id = await createLookup({ userId, viewerId, subject, query });
-  if (id === 'limited') throw new Error('limited');
+  if (typeof id !== 'number') throw new Error(id);
   await lookup(id, stand);
   return { id, found: (await readLookup(id, viewerId))! };
 };
@@ -142,6 +143,44 @@ describe('lookup', () => {
     expect(await createAddition(userId, alex, { lookupId: id, position: 0, answer: 'liked', answeredAt: new Date() })).toBe('limited');
   });
 
+  it('is refused past the limit of a day', async () => {
+    const asked = Array.from({ length: params.lookups_per_day }, () => ({
+      userId, viewerId: alex, subject: 'title' as const, query: 'x', requestedAt: new Date(Date.now() - 3_600_000),
+    }));
+    await db.insert(lookups).values(asked);
+    expect(await createLookup({ userId, viewerId: alex, subject: 'title', query: 'x' })).toBe('limited_day');
+    await db.update(lookups).set({ requestedAt: sql`now() - interval '25 hours'` });
+    expect(await createLookup({ userId, viewerId: alex, subject: 'title', query: 'x' })).toEqual(expect.any(Number));
+  });
+
+  it('is dropped after a day with its words and results, unless an addition still waits', async () => {
+    const old = await searched('title', 'Paddington');
+    const waiting = await searched('title', 'Paddington');
+    await picked(waiting.id, 0, 'liked');
+    await db.update(lookups).set({ requestedAt: sql`now() - interval '25 hours'` });
+    const recent = await searched('title', 'Paddington');
+    expect(await pruneLookups()).toMatchObject({ rowsWritten: 1 });
+    expect(await pruneLookups()).toMatchObject({ rowsWritten: 0 });
+    expect(await readLookup(old.id, alex)).toBeUndefined();
+    expect(await readLookup(waiting.id, alex)).toBeDefined();
+    expect(await readLookup(recent.id, alex)).toBeDefined();
+    await db.update(lookups).set({ requestedAt: sql`now() - interval '8 days'` });
+    expect(await pruneLookups()).toMatchObject({ rowsWritten: 2 });
+    expect(await db.$count(additions)).toBe(0);
+  });
+
+  it('is stored only in states that can be', async () => {
+    const { id } = await searched('title', 'Paddington');
+    const refused = { cause: { code: '23514' } };
+    const row = { lookupId: id, position: 0, answeredAt: new Date() };
+    await expect(db.insert(additions).values(row)).rejects.toMatchObject(refused);
+    await expect(db.insert(additions).values({ ...row, opinion: 'liked', taste: 'love' })).rejects.toMatchObject(refused);
+    await expect(db.insert(additions).values({ ...row, opinion: 'liked', outcome: 'added' })).rejects.toMatchObject(refused);
+    await expect(db.insert(additions).values({ ...row, position: 99, opinion: 'liked' })).rejects.toMatchObject({ cause: { code: '23503' } });
+    await expect(db.update(lookups).set({ failed: true, finishedAt: null })).rejects.toMatchObject(refused);
+    await db.insert(additions).values({ ...row, opinion: 'liked' });
+  });
+
   it('belongs to the viewer whose pages asked', async () => {
     const { id } = await searched('title', 'Paddington');
     expect(await readLookup(id, sam)).toBeUndefined();
@@ -203,6 +242,22 @@ describe('adding a title', () => {
     // The series of that number is another title
     expect(await db.$count(titles)).toBe(2);
     expect(stand.fetchMovie).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the title that holds the IMDb id already under another TMDB id', async () => {
+    await db.insert(titles).values({ imdbId: IMDB, tmdbId: 5, type: 'movie', name: 'Held', enrichedAt: new Date() });
+    const { id } = await searched('title', 'Paddington');
+    await add(await picked(id, await position(id), 'liked'), client());
+    expect(await db.select().from(titles)).toMatchObject([{ imdbId: IMDB, tmdbId: 5, name: 'Held' }]);
+    expect(await db.select().from(titleOpinions)).toMatchObject([{ titleId: IMDB, opinion: 'liked' }]);
+  });
+
+  it('completes one the sync made and nobody asked TMDB about', async () => {
+    await db.insert(titles).values({ imdbId: IMDB, type: 'series', name: 'Bare' });
+    const { id } = await searched('title', 'Paddington');
+    await add(await picked(id, await position(id), 'liked'), client());
+    expect(await db.select().from(titles)).toMatchObject([{ imdbId: IMDB, tmdbId: PADDINGTON, type: 'movie' }]);
+    expect(await db.$count(titlePeople)).toBeGreaterThan(0);
   });
 
   it.each([

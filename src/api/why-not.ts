@@ -42,13 +42,13 @@ export async function whyNot(titleIds: string[], viewerId: number, today: Date):
   const means = await poolMeans();
   return new Map(
     found.flatMap<[string, string]>(({ titleId, type, averageRating, voteCount, ...dates }) => {
-      if (seen.has(titleId)) return [[titleId, SEEN] ];
+      if (seen.has(titleId)) return [[titleId, SEEN]];
       const since = watchableDate({ type, ...dates });
-      if (since === null || since > today.toISOString().slice(0, 10)) return [[titleId, NOT_OUT] ];
+      if (since === null || since > today.toISOString().slice(0, 10)) return [[titleId, NOT_OUT]];
       const low =
         (voteCount ?? 0) < params.min_votes ||
         weightedRating(averageRating!, voteCount!, means[type]!, type) < params.quality_floor;
-      return low ? [[titleId, UNDER_FLOOR] ] : [];
+      return low ? [[titleId, UNDER_FLOOR]] : [];
     }),
   );
 }

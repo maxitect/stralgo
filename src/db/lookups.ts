@@ -24,14 +24,15 @@ export type Found = Omit<Result, 'lookupId' | 'position'> & { known: Pick<KnownT
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 
 /** Working data: what was asked more than a day ago goes, unless an addition still waits for the scheduler. */
-const prune = (tx: Tx) =>
-  tx.delete(lookups).where(
+export async function pruneLookups() {
+  const db = getDb();
+  const { rowCount } = await db.delete(lookups).where(
     or(
       lt(lookups.requestedAt, sql`now() - interval '7 days'`),
       and(
         lt(lookups.requestedAt, sql`now() - interval '1 day'`),
         notExists(
-          tx
+          db
             .select({ id: additions.id })
             .from(additions)
             .where(and(eq(additions.lookupId, lookups.id), isNull(additions.finishedAt))),
@@ -39,10 +40,12 @@ const prune = (tx: Tx) =>
       ),
     ),
   );
+  return { rowsWritten: rowCount ?? 0 };
+}
 
-/** How many searches and additions the account has asked for in the last minute. */
-async function asked(tx: Tx, userId: string) {
-  const since = sql`now() - interval '1 minute'`;
+/** How many searches and additions the account has asked for in the last minute or day. */
+async function asked(tx: Tx, userId: string, span: 'minute' | 'day') {
+  const since = sql`now() - ${`1 ${span}`}::interval`;
   const [searches] = await tx
     .select({ count: count() })
     .from(lookups)
@@ -59,13 +62,13 @@ async function asked(tx: Tx, userId: string) {
 const limited = <T>(userId: string, write: (tx: Tx) => Promise<T>) =>
   getDb().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`stralgo.lookup.${userId}`}))`);
-    if ((await asked(tx, userId)) >= params.lookups_per_minute) return 'limited' as const;
+    if ((await asked(tx, userId, 'minute')) >= params.lookups_per_minute) return 'limited' as const;
+    if ((await asked(tx, userId, 'day')) >= params.lookups_per_day) return 'limited_day' as const;
     return write(tx);
   });
 
 export const createLookup = (search: Pick<Lookup, 'userId' | 'viewerId' | 'subject' | 'query'>) =>
   limited(search.userId, async (tx) => {
-    await prune(tx);
     const [row] = await tx.insert(lookups).values(search).returning({ id: lookups.id });
     return row!.id;
   });

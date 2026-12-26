@@ -165,6 +165,10 @@ export const params = {
   answers_rebuild_wait_minutes: 30,
   // SPEC §8.3: what one account may ask TMDB for from a page, searches and additions together
   lookups_per_minute: 10,
+  lookups_per_day: 200,
+  // SPEC §4.2: the loved people whose titles are brought in at once. The weekly run takes any past it
+  brings_per_day: 100,
+  bring_again_days: 7,
   rebuild_hold_before_minutes: 30,
   rebuild_hold_after_minutes: 60,
   // SPEC §10.4: Apply now is refused for this long after the rows were made

@@ -67,15 +67,16 @@ describe('the table', () => {
       { at: '06:30', weekday: 'SUN', once: true, jobs: ['curator'] },
       { at: '07:00', weekday: 'SUN', jobs: ['backup'] },
       { at: '05:00', weekday: 'SUN', noCatchUp: true, jobs: ['dossier-refresh'] },
+      { at: '08:55', noCatchUp: true, background: true, jobs: ['prune-lookups'] },
       { at: '09:00', noCatchUp: true, background: true, jobs: ['backfill'] },
     ]);
     for (const entry of schedule.flatMap((chain) => chain.jobs)) expect(registry).toHaveProperty(entry.split(' ')[0]!);
   });
 
   it('takes a chain time from the configuration', () => {
-    expect(scheduleWith({ rebuild: '07:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '07:00', '06:00', '07:00', '09:00']);
-    expect(scheduleWith({ expand: '03:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '06:15', '03:00', '07:00', '09:00']);
-    expect(scheduleWith({ backup: '08:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '06:15', '06:00', '08:00', '09:00']);
+    expect(scheduleWith({ rebuild: '07:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '07:00', '06:00', '07:00', '08:55', '09:00']);
+    expect(scheduleWith({ expand: '03:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '06:15', '03:00', '07:00', '08:55', '09:00']);
+    expect(scheduleWith({ backup: '08:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '06:15', '06:00', '08:00', '08:55', '09:00']);
   });
 
   it('rejects a time for a job that starts no chain', () => {

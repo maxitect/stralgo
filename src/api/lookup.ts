@@ -22,7 +22,10 @@ import { whyNot } from './why-not.js';
 // A lookup takes seconds. Past this the page stops asking: the process died, or no scheduler runs
 const WAIT_MS = 60_000;
 const IMAGE = 'https://image.tmdb.org/t/p/w185';
-const LIMITED = 'That is a lot of lookups. Wait a minute, then try again.';
+const LIMITED = {
+  limited: 'That is a lot of lookups. Wait a minute, then try again.',
+  limited_day: 'That is all the lookups there are for a day. Try again tomorrow.',
+};
 const NO_LOOKUP = 'The lookup could not be started. Try again.';
 const soon = `Your rows follow a while after your last answer, about ${params.answers_rebuild_wait_minutes} minutes.`;
 
@@ -81,7 +84,7 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
       const parsed = lookupSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
       const id = await createLookup({ ...parsed.data, userId: c.var.principal.userId, viewerId: c.var.viewer.id });
-      if (id === 'limited') return c.json({ error: LIMITED }, 429);
+      if (typeof id === 'string') return c.json({ error: LIMITED[id] }, 429);
       if (!(await ask('lookup', id))) return c.json({ error: NO_LOOKUP }, 503);
       return c.json({ id } satisfies z.infer<typeof startedSchema>, 202);
     })
@@ -117,8 +120,8 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
         answer,
         answeredAt: new Date(Math.min(at, Date.now())),
       });
-      if (id === 'limited') return c.json({ error: LIMITED }, 429);
       if (id === 'unknown') return c.body(null, 400);
+      if (typeof id === 'string') return c.json({ error: LIMITED[id] }, 429);
       if (!(await ask('add', id))) return c.json({ error: NO_LOOKUP }, 503);
       return c.json({ id } satisfies z.infer<typeof startedSchema>, 202);
     })
@@ -134,7 +137,7 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
         const note = (await whyNot([titleId], c.var.viewer.id, today())).get(titleId);
         message = [`Added. ${soon} It counts for your taste once it is prepared, usually within minutes.`, note].filter(Boolean).join(' ');
       } else {
-        message = [`Added. ${soon}`, answered === 'love' && 'Their films and series are being brought in.'].filter(Boolean).join(' ');
+        message = [`Added. ${soon}`, answered === 'love' && 'Their films and series are brought in too, within a week at the latest.'].filter(Boolean).join(' ');
       }
       return c.json({ state, message } satisfies z.infer<typeof additionReplySchema>);
     });

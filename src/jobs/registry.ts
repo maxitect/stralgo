@@ -1,5 +1,6 @@
 import { loadConfig } from '../config.js';
 import { withJobRun } from '../db/job-run.js';
+import { pruneLookups } from '../db/lookups.js';
 import { migrateDb } from '../db/migrate.js';
 import { adminPassword } from './admin-password.js';
 import { backfill, parseBackfillArgs } from './backfill.js';
@@ -27,6 +28,7 @@ const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   'curator-ingest': curatorIngestFromStdin,
   embed: () => embed(),
   'imdb-genres': () => imdbGenres(),
+  'prune-lookups': pruneLookups,
   ratings: () => ratings(),
   rebuild,
   sync,

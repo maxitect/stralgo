@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import { getDb } from './index.js';
@@ -6,7 +6,10 @@ import { jobRequests } from './schema/index.js';
 
 type Request = typeof jobRequests.$inferSelect;
 
-/** Which requested rebuilds may not start now: all, only those that answers asked for, or none (SPEC §10.4). */
+/**
+ * Which requested rebuilds may not start now: all, only those that answers asked for, or none (SPEC §10.4). `all` holds
+ * the vectors of added titles too.
+ */
 export type RebuildHold = 'all' | 'answers' | 'none';
 
 /**
@@ -14,6 +17,8 @@ export type RebuildHold = 'all' | 'answers' | 'none';
  * chains: none waits for a chain, and no chain waits for one (SPEC §10.4).
  */
 export const PAGE_JOBS = ['lookup', 'add', 'bring'];
+// What no chain may wait for. The vectors are a paid call to a service that can be slow to answer
+const HELD_BEFORE_CHAINS = ['rebuild', 'embed-added'];
 
 /** `queue`: what runs in turn with the chains. `page`: the rest. */
 export type Lane = 'queue' | 'page';
@@ -51,11 +56,31 @@ export async function rebuildAfterAnswers(now = new Date()): Promise<void> {
   );
 }
 
-/** A loved person's films and series are brought in soon, not only at the weekly run (SPEC §4.2). */
+/**
+ * A loved person's films and series are brought in soon, not only at the weekly run (SPEC §4.2). That run takes those
+ * past the limit of a day, and one asked for lately is not asked for again.
+ */
 export async function bringAfterLove(personId: number): Promise<void> {
-  await requestJob('bring', String(personId)).catch((error: unknown) =>
-    console.error(`Cannot ask for a person's titles: ${errorMessage(error)}`),
-  );
+  const argument = String(personId);
+  try {
+    const lately = await getDb()
+      .select({
+        argument: jobRequests.argument,
+        today: sql<boolean>`${jobRequests.requestedAt} > now() - interval '1 day'`,
+      })
+      .from(jobRequests)
+      .where(
+        and(
+          eq(jobRequests.jobName, 'bring'),
+          gt(jobRequests.requestedAt, sql`now() - ${params.bring_again_days} * interval '1 day'`),
+        ),
+      );
+    const asked = lately.some((request) => request.argument === argument);
+    if (asked || lately.filter(({ today }) => today).length >= params.brings_per_day) return;
+    await requestJob('bring', argument);
+  } catch (error) {
+    console.error(`Cannot ask for a person's titles: ${errorMessage(error)}`);
+  }
 }
 
 /** The requests of a job that no run has taken yet. */
@@ -71,9 +96,8 @@ const due = (now: Date, hold: RebuildHold, lane?: Lane) =>
     isNull(jobRequests.startedAt),
     lane && (lane === 'page' ? inArray : notInArray)(jobRequests.jobName, PAGE_JOBS),
     or(isNull(jobRequests.notBefore), lte(jobRequests.notBefore, now)),
-    hold === 'none'
-      ? undefined
-      : or(ne(jobRequests.jobName, 'rebuild'), hold === 'answers' ? isNull(jobRequests.notBefore) : undefined),
+    hold === 'all' ? notInArray(jobRequests.jobName, HELD_BEFORE_CHAINS) : undefined,
+    hold === 'answers' ? or(ne(jobRequests.jobName, 'rebuild'), isNull(jobRequests.notBefore)) : undefined,
   );
 
 export async function hasWaitingRequest(now = new Date(), hold: RebuildHold = 'none', lane?: Lane): Promise<boolean> {
@@ -81,7 +105,10 @@ export async function hasWaitingRequest(now = new Date(), hold: RebuildHold = 'n
   return found.length > 0;
 }
 
-/** Takes the oldest request that is due. It is never handed out twice, so a run that dies is not repeated. */
+/**
+ * Takes the oldest request that is due, a loved person's titles after what someone is looking at the page for. It is
+ * never handed out twice, so a run that dies is not repeated.
+ */
 export async function claimRequest(
   now = new Date(),
   hold: RebuildHold = 'none',
@@ -98,7 +125,7 @@ export async function claimRequest(
           .select({ id: jobRequests.id })
           .from(jobRequests)
           .where(due(now, hold, lane))
-          .orderBy(asc(jobRequests.requestedAt), asc(jobRequests.id))
+          .orderBy(asc(eq(jobRequests.jobName, 'bring')), asc(jobRequests.requestedAt), asc(jobRequests.id))
           .limit(1)
           .for('update', { skipLocked: true }),
       ),

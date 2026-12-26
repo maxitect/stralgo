@@ -129,7 +129,13 @@ function Draft({ subject, reload }: { subject: Subject; reload: () => Promise<un
       </p>
       {subject.draftWaiting && <p role="status">A draft is asked for: reload in a minute.</p>}
       {error && <Notice bad>{error}</Notice>}
-      <Button variant="answer" disabled={busy || subject.draftWaiting} onClick={() => void ask()}>
+      <Button
+        variant="answer"
+        // The first draft stands alone, across both columns
+        className={current ? undefined : 'min-[900px]:self-start min-[900px]:px-8'}
+        disabled={busy || subject.draftWaiting}
+        onClick={() => void ask()}
+      >
         {current ? 'Draft again from the answers' : 'Write a first draft'}
       </Button>
     </section>

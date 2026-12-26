@@ -217,6 +217,15 @@ describe('adding a title', () => {
     expect(await requests()).toEqual([`embed-added ${IMDB}`, 'rebuild']);
   });
 
+  it('asks for its categories too where they are switched on, before the rows', async () => {
+    const config = join(tmpdir(), 'stralgo-lookup-categories.json');
+    writeFileSync(config, JSON.stringify({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB', categories: { enabled: true } }));
+    vi.stubEnv('CONFIG_PATH', config);
+    const { id } = await searched('title', 'Paddington');
+    await add(await picked(id, await position(id), 'favourite'), client());
+    expect(await requests()).toEqual([`embed-added ${IMDB}`, 'categories-next', 'rebuild']);
+  });
+
   it('is stored once when two viewers add it at the same moment', async () => {
     const mine = await searched('title', 'Paddington');
     const theirs = await searched('title', 'Paddington', sam);

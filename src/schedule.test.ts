@@ -32,7 +32,7 @@ const fakeJobs = (failing?: string) =>
 const DAILY = ['sync', 'enrich', 'expand tmdb_related', 'embed'];
 const WEEKLY = 'expand tmdb_discover tmdb_trending people';
 const SUNDAY = [WEEKLY, 'embed'];
-const [DAILY_CHAIN, RATINGS_CHAIN, , REBUILD_CHAIN, WEEKLY_CHAIN, CURATOR_CHAIN, BACKUP_CHAIN] = schedule;
+const [DAILY_CHAIN, RATINGS_CHAIN, , CATEGORIES_CHAIN, REBUILD_CHAIN, WEEKLY_CHAIN, CURATOR_CHAIN, BACKUP_CHAIN] = schedule;
 const at = (time: string) => ({ at: time });
 
 const record = (jobName: string, startedAt: string, outcome: 'running' | 'succeeded' | 'failed' = 'succeeded') =>
@@ -57,11 +57,12 @@ beforeEach(() => {
 });
 
 describe('the table', () => {
-  it('holds the 05:30 chain, ratings at 05:45, IMDb genres at 05:50, rebuild at 06:15, and on Sundays expand at 06:00 curator at 06:30 and backup at 07:00', () => {
+  it('holds the 05:30 chain, ratings at 05:45, IMDb genres at 05:50, categories at 05:55, rebuild at 06:15, and on Sundays expand at 06:00 curator at 06:30 and backup at 07:00', () => {
     expect(schedule).toEqual([
       { at: '05:30', jobs: DAILY },
       { at: '05:45', jobs: ['ratings'] },
       { at: '05:50', jobs: ['imdb-genres'] },
+      { at: '05:55', once: true, jobs: ['categories'] },
       { at: '06:15', jobs: ['rebuild'] },
       { at: '06:00', weekday: 'SUN', jobs: SUNDAY },
       { at: '06:30', weekday: 'SUN', once: true, jobs: ['curator'] },
@@ -401,5 +402,39 @@ describe('what a page waits for', () => {
     await later(() => ran.includes('lookup 2'));
     await scheduler.caughtUp;
     scheduler.stop();
+  });
+});
+
+describe('the categories', () => {
+  const on = { ...london, categories: { enabled: true, maxPerRunUsd: 1, maxPerMonthUsd: 1 } };
+  const startOn = async () => {
+    const scheduler = await startScheduler(on, fakeJobs(), NOW);
+    await scheduler.caughtUp;
+    scheduler.stop();
+    return ran;
+  };
+
+  it('are judged only when switched on, after the genres and before the rows', () => {
+    expect(scheduleWith({}, curatorOff)).not.toContainEqual(CATEGORIES_CHAIN);
+    const jobs = scheduleWith({}, curatorOff, { categories: true }).flatMap((chain) => chain.jobs);
+    expect(jobs.slice(jobs.indexOf('imdb-genres'), jobs.indexOf('rebuild') + 1)).toEqual(['imdb-genres', 'categories', 'rebuild']);
+  });
+
+  it('are not paid for by the start that switches them on', async () => {
+    expect(await startOn()).not.toContain('categories');
+    expect(ran).toContain('rebuild');
+  });
+
+  it('are made up for after an outage, before the rows', async () => {
+    await record('categories', '2026-12-21T05:55:01Z');
+    const all = await startOn();
+    expect(all.indexOf('categories')).toBeGreaterThanOrEqual(0);
+    expect(all.indexOf('categories')).toBeLessThan(all.indexOf('rebuild'));
+  });
+
+  it('that fail leave the rows their chain', async () => {
+    const run = chainQueue(fakeJobs('categories'));
+    await Promise.all([run(CATEGORIES_CHAIN!), run(REBUILD_CHAIN!)]);
+    expect(ran).toEqual(['categories', 'rebuild']);
   });
 });

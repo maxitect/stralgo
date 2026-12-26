@@ -385,7 +385,7 @@ export async function runProgress(runId: Run['id']) {
   return { judged: of('judged'), failed: of('failed'), waiting: of(null), ...money! };
 }
 
-/** The mean cost of a judged title in the batches so far, or nothing before the first. */
+/** The mean cost of a judged title in the batches so far, or nothing while they are too few to tell. */
 export async function meanCostUsd(): Promise<number | undefined> {
   const [found] = await getDb()
     .select({
@@ -394,7 +394,7 @@ export async function meanCostUsd(): Promise<number | undefined> {
     })
     .from(categoryCalls)
     .where(and(eq(categoryCalls.batched, true), gte(categoryCalls.costUsd, 0.000001)));
-  return found?.cost && Number(found.titles) ? Number(found.cost) / Number(found.titles) : undefined;
+  return found?.cost && Number(found.titles) >= 100 ? Number(found.cost) / Number(found.titles) : undefined;
 }
 
 /** Every correction with the title's name, for the check of a run. */

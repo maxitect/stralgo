@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { asc, eq, isNull } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeCorrection } from '../db/categories.js';
+import { claimRequest, hasWaitingRequest } from '../db/job-requests.js';
 import {
   categoryCalls,
   categoryCallTitles,
@@ -27,7 +28,7 @@ import { namedCases } from '../engine/categories.js';
 import { listed } from '../engine/concepts.js';
 import { params } from '../engine/params.js';
 import { standIn } from '../sources/test-category-api.js';
-import { categories, categoriesStatus, NEXT_JOB, parseCategoryArgs } from './categories.js';
+import { categories, categoriesStatus, judgeSoon, NEXT_JOB, parseCategoryArgs } from './categories.js';
 import { jobs } from './registry.js';
 
 const db = useTestDb();
@@ -496,6 +497,22 @@ describe('what a run is checked by', () => {
       `categories: against a named case or a correction: Film 1 (${id(1)}) is under sport`,
     ]);
     expect(await membersOf('sport')).toEqual([snatch!.titleId]);
+  });
+});
+
+describe('the scheduler', () => {
+  it('starts no judging close before a chain, and asks for it once however often it is wanted', async () => {
+    await judgeSoon();
+    await judgeSoon();
+    expect(await db.$count(jobRequests)).toBe(1);
+    expect(await hasWaitingRequest(new Date(), 'all', 'queue')).toBe(false);
+    expect(await claimRequest(new Date(), 'answers', 'queue')).toMatchObject({ jobName: NEXT_JOB });
+  });
+
+  it('is asked for nothing while it is off', async () => {
+    configure({ enabled: false });
+    await judgeSoon();
+    expect(await db.$count(jobRequests)).toBe(0);
   });
 });
 

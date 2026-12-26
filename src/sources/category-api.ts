@@ -105,7 +105,7 @@ export function categoryClient({ apiKey, fetch }: { apiKey?: string; fetch?: typ
     try {
       return await Promise.race([call(), late]);
     } catch (error) {
-      if (error instanceof z.ZodError) throw new Error('The Claude API answered something unexpected');
+      if (error instanceof z.ZodError) throw new Error('The Claude API answered something unexpected', { cause: error });
       throw error instanceof Anthropic.AnthropicError ? failure(error) : error;
     } finally {
       clearTimeout(timer);

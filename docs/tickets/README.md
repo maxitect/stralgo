@@ -101,7 +101,8 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T079](./T079-marked-as-watched.md) | A title marked as watched by hand counts as watched | | | ✔ |
 | [T083](./T083-blind-verdicts.md) | Blind verdicts compare two versions of the engine | T065 | ✔ | ✔ |
 | [T084](./T084-taste-scale.md) | Taste decides the order at the top of a row | T076, T083 | | ✔ |
-| [T093](./T093-new-titles-first.md) | This Week's Picks puts new titles first | T036 | | ✔ |
+| [T093](./T093-new-titles-first.md) | This Week's Picks puts new titles first | T036, T094 | | ✔ |
+| [T094](./T094-curator-harness.md) | The curator hears what was wrong with its picks, and leaves a trace | T036 | ✔ | ✔ |
 | [T070](./T070-full-engine-test.md) | Test the whole engine on the household's labelled data | T058, T059, T060, T065 | | ✔ |
 | [T071](./T071-retest-embeddings.md) | Retest the embeddings on real answers | T070 | | |
 

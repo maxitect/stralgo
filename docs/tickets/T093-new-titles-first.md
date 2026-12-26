@@ -4,7 +4,7 @@ title: "This Week's Picks puts new titles first"
 type: feat
 milestone: M5
 epic: E7
-depends_on: [T036]
+depends_on: [T036, T094]
 serial: []
 migrations: false
 own_db: true
@@ -38,6 +38,7 @@ The curator searches the web to find what has just become watchable at home. Its
 - Taste still decides: a new title below the pool's median is dropped as today (SPEC §7.3).
 - "New" goes by the day a title became watchable at home (SPEC §6.1), not by its year. A series that nobody here has seen and that has just had a new season is no new title. Decide whether the curator may offer it, and say so in the prompt.
 - The run of 27 December 2026 is the first real one and has the old prompt: count its new and old picks as the measure to compare with.
+- T094 gives the trace, the scorer and the comparison of two prompts: use them to show that the new prompt is better, and tell the agent of too few new titles in its correction round.
 - The same prompt serves the Claude API and Claude Code.
 
 ## Human steps

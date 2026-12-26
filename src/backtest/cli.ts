@@ -18,11 +18,12 @@ function parseFold(value: string): number {
   return fold;
 }
 
-async function full(named: string[] | undefined, sealed: boolean): Promise<void> {
+async function full(named: string[] | undefined, sealed: boolean, date: Date): Promise<void> {
+  if (Number.isNaN(date.getTime())) throw new Error('--date needs a date, as 2026-12-25');
   const sections = named ? SECTIONS.filter((section) => named.includes(section)) : SECTIONS;
   if (named && sections.length !== named.length) throw new Error(`A section is one of ${SECTIONS.join(', ')}`);
   const phase = sealed ? 'sealed' : 'open';
-  console.log(fullReport(phaseData(await loadFullData(), phase), { phase, date: new Date(), sections }));
+  console.log(fullReport(phaseData(await loadFullData(), phase), { phase, date, sections }));
 }
 
 async function main(): Promise<void> {
@@ -39,6 +40,8 @@ async function main(): Promise<void> {
       section: { type: 'string', multiple: true },
       // With --full, the one final run on the sealed quarter
       sealed: { type: 'boolean', default: false },
+      // With --full, the day the test takes as today, so that a later run repeats it
+      date: { type: 'string' },
     },
   });
   const settings = values.try && parseSettings(values.try);
@@ -56,7 +59,7 @@ async function main(): Promise<void> {
       ];
 
   await ensureViewers(loadConfig());
-  if (values.full) return full(values.section, values.sealed);
+  if (values.full) return full(values.section, values.sealed, values.date ? new Date(values.date) : new Date());
   const data = await loadBacktestData();
   const date = new Date();
   if (!settings) {

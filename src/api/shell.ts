@@ -3,9 +3,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { serveStatic } from '@hono/node-server/serve-static';
 import type { Context } from 'hono';
-import { html, raw } from 'hono/html';
+import { html } from 'hono/html';
 import { z } from 'zod';
-import { NOTICES } from './notices.js';
 
 // Where `pnpm build` puts the front end, as seen from `src/api/` and from `dist/api/`
 const built = fileURLToPath(new URL('../../dist/web/', import.meta.url));
@@ -66,7 +65,6 @@ export const shell = (title: string) => (c: Context) => {
         <body>
           <div id="root"></div>
           <noscript><p>These pages need JavaScript.</p></noscript>
-          <footer>${NOTICES.map((notice) => raw(`<p>${notice}</p>`))}</footer>
         </body>
       </html>`,
   );

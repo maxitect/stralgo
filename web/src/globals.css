@@ -136,16 +136,9 @@
     outline: 3px solid var(--ring);
     outline-offset: 2px;
   }
-  /* The TMDB and IMDb notices (SPEC §10.9), above the tab bar */
-  body > footer {
-    padding: 0.5rem 1rem;
-    text-align: center;
-    font-size: 0.7rem;
-    line-height: 1.25;
-    color: var(--muted-foreground);
-  }
-  body:has(nav[data-tabs]) > footer {
-    padding-bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom, 0px) + 0.75rem);
+  /* Room for the tab bar */
+  body:has(nav[data-tabs]) {
+    padding-bottom: calc(var(--tabs-height) + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -156,7 +149,7 @@
 /* A page of answers fits one screen, so that they stay under the thumb. What cannot fit scrolls, and never overlaps */
 @media (max-width: 899px) {
   body:has([data-deck]) {
-    min-height: max(100dvh, 42rem);
+    min-height: max(100dvh, 40rem);
   }
 }
 @media (min-width: 900px) {
@@ -164,7 +157,8 @@
     height: 100dvh;
     min-height: 40rem;
   }
-  body:has(nav[data-tabs]) > footer {
-    padding-bottom: 0.75rem;
+  body,
+  body:has(nav[data-tabs]) {
+    padding-bottom: 3rem;
   }
 }

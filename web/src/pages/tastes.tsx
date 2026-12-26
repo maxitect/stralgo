@@ -2,10 +2,13 @@ import type { tasteCardSchema, tasteLists } from '@schema/tastes';
 import type { z } from 'zod';
 import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Answers } from '../deck/answers-sheet';
+import { CategoryTitles } from '../deck/category-titles';
 import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Lists } from '../deck/layout';
 import { preload } from '../deck/preload';
+import { TasteChanges } from '../deck/taste-changes';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
 
@@ -65,10 +68,13 @@ export default function TastesPage({ slug }: { slug: string }) {
     : waiting === 'end' && deck.list() === 'studios'
       ? NONE_YET
       : WAITING[waiting!];
+  const wrongTitle = (one: TasteCard) =>
+    one.correctable && <CategoryTitles key={one.id} slug={slug} card={one} onChange={deck.replace} />;
   const list = deck.list() as (typeof LISTS)[number];
 
   return (
     <DeckMain several>
+      <TasteChanges slug={slug} />
       <Lists label="Ask about" lists={TABS} current={deck.list()} choose={deck.choose}>
         <Find
           key={list}
@@ -79,6 +85,7 @@ export default function TastesPage({ slug }: { slug: string }) {
           path={(query) => `search?list=${list}&q=${encodeURIComponent(query)}`}
           labels={LABELS}
           describe={describe}
+          extra={wrongTitle}
           lookup={list === 'people' ? { subject: 'person', labels: Object.fromEntries(ANSWERS.map(({ value, label }) => [value, label])) } : undefined}
         />
       </Lists>
@@ -126,12 +133,17 @@ export default function TastesPage({ slug }: { slug: string }) {
             </Button>
           ))}
         </div>
-        <p className="text-sm text-muted-foreground">“Never” keeps {NEVER[list]} out of your rows.</p>
+        <div className="flex justify-between gap-3 text-sm text-muted-foreground">
+          {/* Two lines on every card of this tab in a wide window, or the buttons would move with the link */}
+          <p className={cn(list === 'studios' && 'min-[900px]:min-h-10')}>“Never” keeps {NEVER[list]} out of your rows.</p>
+          {/* In a line that is there anyway, so that it takes no height from the posters */}
+          {card && wrongTitle(card)}
+        </div>
         <div className="flex justify-between">
           <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
             Undo
           </Button>
-          <Answers deck={deck} field="answer" labels={LABELS} describe={describe} />
+          <Answers deck={deck} field="answer" labels={LABELS} describe={describe} extra={wrongTitle} />
           <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
             Don’t know
           </Button>

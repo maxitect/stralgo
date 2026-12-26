@@ -73,7 +73,7 @@ describe('the home page’s data', () => {
 
   it('counts a viewer’s answers and dates their dossier', async () => {
     const get = await app([alex, sam]);
-    expect(summarySchema.parse(await get('/api/summary/alex'))).toEqual({ rated: 0, tastes: 0, dossier: null });
+    expect(summarySchema.parse(await get('/api/summary/alex'))).toEqual({ rated: 0, tastes: 0, tastesToAnswer: 0, dossier: null });
 
     const [viewer] = await activeViewers();
     await writeOpinion({ titleId: ids[0]!, viewerId: viewer!.id, opinion: 'liked', updatedAt: new Date() });

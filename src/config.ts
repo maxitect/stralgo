@@ -73,6 +73,15 @@ export const configSchema = z
       .prefault({}),
     // The weekly rewrite of the dossiers is paid for, so it is off until asked for (SPEC §7.4)
     dossierRefresh: z.strictObject({ enabled: z.boolean().default(false) }).prefault({}),
+    // A Claude model sorts the titles into categories (SPEC §8.3). Paid for, so it is off until asked for, and limited:
+    // a run ends, and a month is over, before the most that the next request can cost would pass its limit
+    categories: z
+      .strictObject({
+        enabled: z.boolean().default(false),
+        maxPerRunUsd: z.number().positive().default(5),
+        maxPerMonthUsd: z.number().positive().default(10),
+      })
+      .prefault({}),
     schedule: z.record(name, time).default({}),
   })
   .transform((config) => ({ ...config, releaseRegions: config.releaseRegions ?? [config.region] }));

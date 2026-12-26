@@ -10,5 +10,6 @@
   "addon": { "id": "community.stralgo", "name": "Stralgo" },
   "rows": { "shared": "For Us", "viewer": "For {name}", "single": "For You", "picks": "This Week's Picks", "because": "Because You Watched" },
   "curator": { "enabled": true, "runtime": "api" },
-  "dossierRefresh": { "enabled": false }
+  "dossierRefresh": { "enabled": false },
+  "categories": { "enabled": false, "maxPerRunUsd": 5, "maxPerMonthUsd": 10 }
 }

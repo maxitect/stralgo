@@ -111,6 +111,8 @@ There is no telemetry. The running instance talks to these services:
 
 The weekly curator also sends a brief with each viewer's taste and recent watches to the Claude API, billed to your key ([SPEC §7.2](docs/SPEC.md#72-run)). It is optional and does not run without `ANTHROPIC_API_KEY`: `config.example.json` has it on, and `"curator": { "enabled": false }` in your `config.json` turns it off.
 
+Sorting titles into categories, off unless you turn it on (`"categories": { "enabled": true }`), sends the Claude API public facts about titles (name, year, genres, keywords, overview) and nothing about you, billed to your key within the limits you set ([deploy/README.md](deploy/README.md#sorting-titles-into-categories)).
+
 The dossier refresh, off unless you turn it on (`"dossierRefresh": { "enabled": true }`), sends the Claude API **every answer** of each viewer on titles, people, genres and themes, what was watched, the dossier and your household notes, **under the viewer's slug**, billed to your key ([SPEC §7.4](docs/SPEC.md#74-taste-dossier)). A slug is often a first name: choose it with that in mind.
 
 Your history stays in your database and its backups. The addon token in the address is the only thing that protects the rows, and the pages need an account; `/health` is open and names no title or viewer.

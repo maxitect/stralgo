@@ -217,6 +217,12 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       });
       return [...missing.reverse(), ...listed];
     },
+    /** Puts a card in the place of the one with its id, wherever it waits. */
+    replace(card: Card) {
+      prepare?.(card);
+      for (const list of queues.values()) list.queue = list.queue.map((one) => (one.id === card.id ? card : one));
+      changed();
+    },
     /** A page left open goes stale: another phone may have answered. The title on screen stays. */
     refresh() {
       for (const list of queues.values()) {

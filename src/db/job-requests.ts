@@ -17,8 +17,8 @@ export type RebuildHold = 'all' | 'answers' | 'none';
  * chains: none waits for a chain, and no chain waits for one (SPEC §10.4).
  */
 export const PAGE_JOBS = ['lookup', 'add', 'bring'];
-// What no chain may wait for. The vectors are a paid call to a service that can be slow to answer
-const HELD_BEFORE_CHAINS = ['rebuild', 'embed-added'];
+// What no chain may wait for. The vectors and the categories are paid calls to services that can be slow to answer
+const HELD_BEFORE_CHAINS = ['rebuild', 'embed-added', 'categories-next'];
 
 /** `queue`: what runs in turn with the chains. `page`: the rest. */
 export type Lane = 'queue' | 'page';

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { listed } from '../engine/concepts.js';
 import { definitions } from './category-definitions.js';
@@ -12,8 +13,6 @@ export type TitleFacts = {
   overview: string | null;
 };
 
-const slugs = listed.map(({ slug }) => slug);
-
 // Haiku may change the capitals of an enum's value, so the schema that is sent and the one that parses differ
 const replyOf = <Category extends z.ZodType<string, string>>(category: Category) =>
   z.object({
@@ -25,7 +24,9 @@ const replyOf = <Category extends z.ZodType<string, string>>(category: Category)
     ),
   });
 
-export const categoriesReplySchema = replyOf(z.string().toLowerCase().pipe(z.enum(slugs)));
+/** `slugs`: the categories the title was judged for, which are not today's when the list has changed since. */
+export const categoriesReplySchema = (slugs: readonly string[]) => replyOf(z.string().toLowerCase().pipe(z.enum(slugs)));
+export type CategoriesReply = z.infer<ReturnType<typeof categoriesReplySchema>>;
 
 // Structured outputs take no numeric limits, which `z.int()` writes, and need no `$schema`
 const unsupported = new Set(['$schema', 'minimum', 'maximum']);
@@ -33,7 +34,7 @@ export const categoriesReplyFormat = {
   type: 'json_schema' as const,
   schema: z.record(z.string(), z.unknown()).parse(
     JSON.parse(
-      JSON.stringify(z.toJSONSchema(replyOf(z.enum(slugs))), (key, value: unknown) =>
+      JSON.stringify(z.toJSONSchema(replyOf(z.enum(listed.map(({ slug }) => slug)))), (key, value: unknown) =>
         unsupported.has(key) ? undefined : value,
       ),
     ),
@@ -59,6 +60,24 @@ The categories:
 
 ${listed.map(({ slug, name }) => `${slug} (${name}): ${definitions[slug]}`).join('\n')}`;
 
+/**
+ * What a reply names for each of the `size` titles that were asked about, by number. A title it leaves out is not in
+ * the map. A number that was not asked about, or came twice, means that the reply cannot be trusted.
+ */
+export function namedByNumber(reply: CategoriesReply, size: number) {
+  const found = new Map<number, { category: string; verdict: 'about' | 'unsure'; reason: string }[]>();
+  for (const { number, categories } of reply.titles) {
+    if (number < 1 || number > size || found.has(number)) throw new Error('The reply has a wrong or repeated number');
+    found.set(number, [...new Map(categories.map((one) => [one.category, one])).values()]);
+  }
+  return found;
+}
+
 /** The titles of one request, numbered from 1. */
 export const categoriesInput = (titles: readonly TitleFacts[]) =>
   JSON.stringify(titles.map((title, index) => ({ number: index + 1, ...title })));
+
+/** The wording the titles are judged by. A change of it calls for a new judgement of every title. */
+export const categoriesHash = createHash('sha256')
+  .update(categoriesPrompt + JSON.stringify(categoriesReplyFormat))
+  .digest('hex');

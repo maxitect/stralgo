@@ -17,3 +17,4 @@ export * from './auth.js';
 export * from './verdicts.js';
 export * from './setup.js';
 export * from './lookups.js';
+export * from './categories.js';

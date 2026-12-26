@@ -1,0 +1,61 @@
+import type { z } from 'zod';
+import type { taste } from '../db/schema/index.js';
+import { deleteRetiredTastes, readRetiredTastes } from '../db/tastes.js';
+import { conceptNames, retired } from '../engine/concepts.js';
+import type { tasteChangesSchema } from './schema/tastes.js';
+
+const ANSWERS = {
+  love: 'Love it',
+  fine: 'Fine',
+  less: 'Less of this',
+  never: 'Never',
+} satisfies Partial<Record<(typeof taste.enumValues)[number], string>>;
+const quoted = (names: readonly string[]) => names.map((name) => `“${name}”`).join(' and ');
+const namesOf = (slugs: readonly string[]) => quoted(slugs.map((slug) => conceptNames.get(slug)!));
+
+/** The viewer's answers about concepts that have left the list. `asked`: what came in their place and has no answer yet. */
+async function changesFor(viewerId: number) {
+  const answers = new Map((await readRetiredTastes(viewerId)).map(({ concept, answer }) => [concept, answer]));
+  return retired.flatMap(({ from, to }: { from: Record<string, string>; to: readonly string[] }) => {
+    const given = Object.entries(from).flatMap(([slug, name]) => {
+      const answer = answers.get(slug);
+      // A skip asked for nothing, so nothing is lost
+      return answer && answer !== 'skip' ? [{ name, answer }] : [];
+    });
+    return given.length ? [{ from, to, given, asked: to.filter((slug) => !answers.has(slug)) }] : [];
+  });
+}
+
+/** The concepts the viewer must answer for an earlier answer to count again. They are asked about first (SPEC §8.3). */
+export const conceptsToAnswer = async (viewerId: number) => (await changesFor(viewerId)).flatMap(({ asked }) => asked);
+
+/**
+ * Drops the earlier answers that nothing is asked about any more: all of them once the viewer was told, or those that
+ * an answer about the concept `answered` settles.
+ */
+export async function forgetSettled(viewerId: number, answered?: string) {
+  const settled = (await changesFor(viewerId)).filter(({ to, asked }) => !asked.length && (!answered || to.includes(answered)));
+  await deleteRetiredTastes(viewerId, settled.flatMap(({ from }) => Object.keys(from)));
+}
+
+/** One text for each concept the viewer answered that has left the list, until it is read and answered anew. */
+export async function tasteChanges(viewerId: number): Promise<z.infer<typeof tasteChangesSchema>> {
+  return (await changesFor(viewerId)).map(({ from, to, given, asked }) => {
+    const old = Object.values(from);
+    const said = given.map(({ name, answer }) => (old.length > 1 ? `${ANSWERS[answer]} to “${name}”` : ANSWERS[answer])).join(' and ');
+    if (!to.length) return `${quoted(old)} is no longer asked about. You said ${said}, which does nothing any more.`;
+    const what =
+      old.length > 1
+        ? `${quoted(old)} are one now: ${namesOf(to)}.`
+        : to.length > 1
+          ? `${quoted(old)} is two now: ${namesOf(to)}.`
+          : `${quoted(old)} is part of ${namesOf(to)} now.`;
+    // What the migration carried over: the same answer to both halves
+    const [first, second] = given;
+    if (second && first!.answer === second.answer && !asked.length) {
+      return `${what} You said ${ANSWERS[first!.answer]} to both, and that still counts.`;
+    }
+    const next = asked.length ? `Please answer ${namesOf(asked)}.` : `Your answer to ${namesOf(to)} does.`;
+    return `${what} You said ${said}, which no longer counts. ${next}`;
+  });
+}

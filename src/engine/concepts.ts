@@ -32,9 +32,9 @@ export const concepts = [
       'fantasy', 'high fantasy', 'dark fantasy', 'urban fantasy', 'fantasy world', 'sword and sorcery', 'isekai',
       'fairy tale',
     ],
-    loose: ['dragon', 'mythology', 'magic', 'witch'],
+    loose: ['dragon', 'mythology', 'magic', 'witch', 'wizard', 'witchcraft', 'black magic', 'sorcery', 'sorcerer', 'magic school'],
     looseImdb: ['Fantasy'],
-    about: /\b(magic|dragon|kingdom|wizard|witch|myth|realm|fantas|sorcer|enchant)/i,
+    about: /\b(magic|dragon|kingdom|wizard|witch|myth|realm|fantas|sorcer|enchant|spell|coven)/i,
   }),
   concept('science-fiction', 'Science fiction', {
     genres: [878],
@@ -163,10 +163,6 @@ export const concepts = [
     about: /\b(ghost|spirit|paranormal|supernatural|haunt|demon|the dead\b|dead people|possess|afterlife)/i,
     without: notSuperhero,
   }),
-  concept('magic', 'Magic and witches', {
-    loose: ['magic', 'witch', 'wizard', 'witchcraft', 'black magic', 'sorcery', 'sorcerer', 'magic school'],
-    about: /\b(magic|witch|wizard|sorcer|spell|coven)/i,
-  }),
   concept('monsters', 'Monsters and creatures', {
     keywords: ['giant monster', 'kaiju', 'creature feature'],
     loose: ['monster', 'creature', 'dinosaur', 'sea monster', 'mythical creature'],
@@ -229,13 +225,19 @@ export const concepts = [
     loose: ['revenge', 'vengeance', 'rape and revenge', 'revenge thriller', 'revenge killing'],
     about: /\b(reveng|vengeance|vengeful|aveng|retribution|payback|feud|hunts? down|track(s|ing)? down|took everything|murder of|killed)/i,
   }),
-  concept('survival', 'Survival and disaster', {
-    keywords: ['disaster movie', 'survival thriller', 'wilderness survival'],
+  concept('disasters', 'Disasters', {
+    keywords: ['disaster movie', 'natural disaster'],
+    loose: ['disaster', 'plane crash', 'airplane crash', 'shipwreck', 'earthquake', 'tsunami', 'volcano', 'tornado', 'sinking ship'],
+    about: /\b(disaster|storm|tsunami|tornado|earthquake|volcan|catastroph|sinking|explosion|crash|avalanche|comet|asteroid)/i,
+    without: { keywords: ['superhero', 'zombie'] },
+  }),
+  concept('survival-stories', 'Survival', {
+    keywords: ['survival thriller', 'wilderness survival', 'struggle for survival', 'survival at sea'],
     loose: [
-      'survival', 'disaster', 'stranded', 'struggle for survival', 'natural disaster', 'survivor', 'plane crash',
-      'airplane crash', 'deserted island', 'shipwreck', 'wilderness',
+      'survival', 'stranded', 'survivor', 'plane crash', 'airplane crash', 'deserted island',
+      'shipwreck', 'wilderness',
     ],
-    about: /\b(surviv|disaster|stranded|shipwreck|storm|tsunami|tornado|trapped|alive|catastroph)/i,
+    about: /\b(surviv|stranded|shipwreck|storm|trapped|alive|island|wilderness)/i,
     without: { keywords: ['superhero', 'zombie'] },
   }),
   concept('apocalypse', 'Apocalypse and dystopia', {
@@ -295,7 +297,8 @@ export const concepts = [
     // A film about a game show is no game show
     within: { genres: [10764], imdb: ['Game-Show'] },
   }),
-  concept('school', 'School and teenagers', {
+  concept('growing-up', 'School and growing up', {
+    keywords: ['coming of age'],
     loose: [
       'high school', 'school life', 'teen drama', 'teen comedy', 'teen movie', 'school', 'teenager',
       'high school student', 'teen angst', 'boarding school', 'private school', 'catholic school',
@@ -303,7 +306,6 @@ export const concepts = [
     about: /\b(school|teen|student|class(mate|room)?\b|college|senior year|freshman|campus|adolescen)/i,
     without: notSuperhero,
   }),
-  concept('coming-of-age', 'Coming of age', { keywords: ['coming of age'] }),
   concept('lgbtq', 'LGBTQ stories', {
     keywords: ['gay theme', "boys' love (bl)", "girls' love (gl)", 'gay romance'],
     loose: ['lgbt', 'lesbian relationship', 'queer', 'transgender', 'lgbt teen', 'coming out', 'gay relationship', 'lesbian'],
@@ -313,12 +315,9 @@ export const concepts = [
     loose: ['christmas', 'santa claus'],
     about: /\b(christmas|santa\b|holiday|xmas|yuletide|north pole|festive|advent\b|nutcracker)/i,
   }),
-  concept('biography', 'Life stories', { imdb: ['Biography'], keywords: ['biography', 'biographical drama', 'biographical'] }),
-  concept('true-story', 'Based on a true story', {
+  concept('true-stories', 'True stories and real lives', {
     imdb: ['Biography'],
-    keywords: ['based on true story', 'based on real person', 'based on memoir or autobiography', 'biography'],
-    // A documentary is not based on a story
-    without: { genres: [99] },
+    keywords: ['based on true story', 'based on real person', 'based on memoir or autobiography', 'biography', 'biographical drama', 'biographical'],
   }),
   concept('video-games', 'From video games', { keywords: ['based on video game'] }),
   concept('romcom', 'Romantic comedies', {
@@ -336,25 +335,27 @@ export const concepts = [
   }),
   concept('dark-comedy', 'Dark comedy', { keywords: ['dark comedy', 'black comedy'] }),
   concept('satire', 'Satire and spoofs', { keywords: ['satire', 'social satire', 'political satire', 'parody', 'spoof'] }),
-  concept('slapstick', 'Slapstick', {
-    // Within comedy, silent films are slapstick
-    keywords: ['slapstick comedy', 'slapstick', 'silent film', 'madcap comedy', 'gag comedy'],
-    loose: [
-      'stupidity', 'clumsiness', 'clumsy', 'clumsy fellow', 'pratfall', 'misunderstanding', 'social misfit', 'prank',
-      'bumbling detective', 'anarchic comedy', 'spoof',
-    ],
-    about: /\b(clums|bumbling|inept|incompetent|hapless|accident-prone|dimwit|mishaps?|pranks?|antics|hijinks)/i,
-    within: { genres: [35] },
-  }),
   concept('sitcom', 'Sitcoms', { keywords: ['sitcom'] }),
   concept('sketch', 'Sketch comedy', { keywords: ['sketch comedy'] }),
   concept('adult-animation', 'Adult animation', { keywords: ['adult animation'], within: { genres: [16] } }),
-  concept('black-and-white', 'Silent and black and white', { keywords: ['black and white', 'silent film'] }),
   concept('road-trip', 'Road trips', { keywords: ['road trip', 'road movie'] }),
 ];
 
 /** Every code-listed set of titles an answer can name. Their slugs are one namespace. */
 export const listed = [...concepts, ...universes];
+
+/**
+ * Concepts that left the list, and what stands in their place (SPEC §8.3). A new slug, so that no answer is taken for
+ * one about something else: the viewer is told instead.
+ */
+export const retired = [
+  { from: { biography: 'Life stories', 'true-story': 'Based on a true story' }, to: ['true-stories'] },
+  { from: { school: 'School and teenagers', 'coming-of-age': 'Coming of age' }, to: ['growing-up'] },
+  { from: { magic: 'Magic and witches' }, to: ['fantasy'] },
+  { from: { survival: 'Survival and disaster' }, to: ['disasters', 'survival-stories'] },
+  { from: { slapstick: 'Slapstick' }, to: [] },
+  { from: { 'black-and-white': 'Silent and black and white' }, to: [] },
+] as const satisfies { from: Record<string, string>; to: string[] }[];
 
 export const conceptNames = new Map(listed.map(({ slug, name }) => [slug, name]));
 

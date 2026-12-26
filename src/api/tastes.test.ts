@@ -28,6 +28,7 @@ import {
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { params } from '../engine/params.js';
+import { askedChannels, askedStudios } from '../engine/studios.js';
 import { ensureViewers } from '../db/viewers.js';
 
 const db = useTestDb();
@@ -267,7 +268,8 @@ describe('the examples on a card', () => {
 });
 
 describe('universes, studios and channels', () => {
-  const [STUDIO, CHANNEL, SMALL] = [8001, 8002, 8003];
+  // Two of the lists that are asked about, and a studio that is not
+  const [STUDIO, CHANNEL, SMALL] = [askedStudios[0]!, askedChannels[0]!, 8003];
   const subjects = ['c:star-wars', `c:studio-${STUDIO}`, `c:channel-${CHANNEL}`];
   const extra = Array.from({ length: params.taste_studio_min_titles }, (_, i) => `tt99001${String(i).padStart(2, '0')}`);
   const series = Array.from({ length: params.taste_channel_min_titles }, (_, i) => `tt99002${String(i).padStart(2, '0')}`);
@@ -299,8 +301,8 @@ describe('universes, studios and channels', () => {
     await fill();
     expect((await asked()).map(({ id, name, meta }) => `${id} ${name}: ${meta}`)).toEqual([
       'c:star-wars Star Wars: Universe · 3 films',
-      `c:studio-${STUDIO} Invented Studio: Studio · 30 films`,
-      `c:channel-${CHANNEL} Invented Channel: Channel · 30 series`,
+      `c:studio-${STUDIO} Invented Studio: Studio · ${params.taste_studio_min_titles} films`,
+      `c:channel-${CHANNEL} Invented Channel: Channel · ${params.taste_channel_min_titles} series`,
     ]);
     const concepts = await questions(await get('alex/questions?list=concepts'));
     expect(concepts.questions.map(({ id }) => id)).not.toContain('c:star-wars');

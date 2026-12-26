@@ -213,6 +213,24 @@ export const params = {
   taste_comedy_every: 3,
   // SPEC §8.3: the titles that must be known of a universe, studio or channel before it is asked about
   taste_universe_min_titles: 3,
-  taste_studio_min_titles: 30,
-  taste_channel_min_titles: 30,
+  taste_studio_min_titles: 10,
+  taste_channel_min_titles: 10,
+  // SPEC §8.3, categories judged by a Claude model: the titles of one request, the most it may answer with, and the
+  // requests of one batch
+  category_titles_per_request: 10,
+  category_max_tokens: 12_000,
+  category_batch_requests: 500,
+  // A title whose answer could not be used is asked about alone, this many times in all
+  category_max_attempts: 3,
+  // The daily run: how many titles, how many requests at once, and how long it may send new ones
+  category_new_per_run: 200,
+  category_new_at_once: 4,
+  category_new_minutes: 8,
+  // With more than that waiting, the daily run takes those first seen in the last days and leaves the rest
+  category_new_days: 7,
+  // How long until a batch is looked at again, and after which one that never reached the API is given up
+  category_poll_minutes: 10,
+  // The share of a category that may change in one run before it is called out, from this many titles on
+  category_warn_share: 0.2,
+  category_warn_min_titles: 5,
 } as const;

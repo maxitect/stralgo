@@ -13,7 +13,7 @@ import { rebuildHold, scheduleWith, startScheduler } from './schedule.js';
 const db = useTestDb();
 
 const curator = { enabled: true, runtime: 'api' } as const;
-const chains = scheduleWith({}, curator, true);
+const chains = scheduleWith({}, curator, { refresh: true });
 const film = 'tt9900001';
 const wait = params.answers_rebuild_wait_minutes * 60_000;
 

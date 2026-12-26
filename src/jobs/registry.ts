@@ -1,10 +1,23 @@
 import { loadConfig } from '../config.js';
 import { withJobRun } from '../db/job-run.js';
+import { errorMessage } from '../error-message.js';
 import { pruneLookups } from '../db/lookups.js';
 import { migrateDb } from '../db/migrate.js';
 import { adminPassword } from './admin-password.js';
 import { backfill, parseBackfillArgs } from './backfill.js';
 import { backup } from './backup.js';
+import {
+  awaitsBatch,
+  categories,
+  categoriesState,
+  categoriesStatus,
+  exportCategories,
+  importCategories,
+  judgeSoon,
+  NEXT_JOB,
+  parseCategoryArgs,
+  readTitleList,
+} from './categories.js';
 import { assertCuratorApi, briefStep, curator, ingestStep } from './curator.js';
 import { curatorBrief, parseBriefArgs } from './curator-brief.js';
 import { curatorIngestFromStdin } from './curator-ingest.js';
@@ -23,6 +36,14 @@ import { rebuild } from './rebuild.js';
 import { sync } from './sync.js';
 import { exportVerdicts, importVerdicts } from './verdicts.js';
 
+/** Runs nothing while the categories are off or without a key, but for taking in a batch that was paid for. */
+async function mayJudge(): Promise<boolean> {
+  const state = categoriesState(loadConfig());
+  if (state === 'on' || (state === 'off' && (await awaitsBatch()))) return true;
+  console.log(`categories: ${state === 'off' ? 'switched off' : 'ANTHROPIC_API_KEY is not set'}, nothing is sent`);
+  return false;
+}
+
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
   'curator-ingest': curatorIngestFromStdin,
@@ -33,6 +54,12 @@ const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   rebuild,
   sync,
 };
+
+/** The curator's picks are judged before the rows are made, so that a `never` reaches them. Without it the rules do. */
+async function rebuildWithPicks() {
+  await jobs[NEXT_JOB]!([]).catch((error: unknown) => console.error(`categories: ${errorMessage(error)}`));
+  await jobs.rebuild!([]);
+}
 
 export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   // Not recorded: `job_runs` does not exist before the first migration
@@ -56,7 +83,22 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   // Refused before `job_runs`: a run that never started must not count as the week's
   curator: async () => {
     assertCuratorApi();
-    await withJobRun('curator', () => curator({ brief: briefStep, ingest: ingestStep, rebuild: () => jobs.rebuild!([]) }));
+    await withJobRun('curator', () => curator({ brief: briefStep, ingest: ingestStep, rebuild: rebuildWithPicks }));
+  },
+  // `--all` starts the run over the catalogue, which goes on by itself (SPEC §8.3)
+  categories: async (args) => {
+    const order = parseCategoryArgs(args);
+    if (order.command === 'status') return categoriesStatus();
+    if (order.command === 'export') return exportCategories();
+    if (order.command === 'import') return importCategories(order.file);
+    if (!(await mayJudge())) return;
+    const work =
+      order.command === 'titles' ? { command: order.command, titleIds: await readTitleList(order.file) } : { command: order.command };
+    await withJobRun(['categories', ...args.slice(0, 1)].join(' '), () => categories(work));
+  },
+  // Every few minutes while a batch is on its way, so it is not recorded: its runs are in `category_runs`
+  [NEXT_JOB]: async () => {
+    if (await mayJudge()) await categories({ command: 'next' });
   },
   // Switched off or without a key, nothing runs and nothing is recorded (SPEC §7.4)
   'dossier-refresh': async (args) => {
@@ -90,6 +132,7 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   expand: async (args) => {
     const sources = parseSources(args);
     await withJobRun(['expand', ...sources].join(' '), () => expand(sources));
+    await judgeSoon();
   },
   ...Object.fromEntries(Object.entries(registered).map(([name, job]) => [name, () => withJobRun(name, job)])),
 };

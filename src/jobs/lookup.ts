@@ -23,6 +23,7 @@ import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { BATCH_SIZE, embedDocuments } from '../sources/embeddings.js';
 import { fetchExternalIds, fetchMovie, fetchSeries, searchMovies, searchPersons, searchSeries } from '../sources/tmdb.js';
+import { judgeSoon } from './categories.js';
 import { pendingDocuments, saveVectors } from './embed.js';
 import { fetchDetails, isHttpStatus, retrying, tmdbTurn, writeDetails } from './enrich.js';
 import { expand } from './expand.js';
@@ -110,9 +111,10 @@ export async function lookup(id: number, client: typeof tmdb = tmdb) {
   }
 }
 
-/** Asks for vectors, and for new rows, after titles were stored for a page. */
+/** Asks for vectors, categories and new rows after titles were stored for a page. */
 async function prepare(titleIds: string[]) {
   if (titleIds.length) await requestJob('embed-added', titleIds.join());
+  await judgeSoon();
   await rebuildAfterAnswers();
 }
 

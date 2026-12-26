@@ -140,8 +140,29 @@ describe('the component', () => {
         new Date(Date.UTC(2026, 0, 1)),
       );
     expect(total(alex, 'tt1').total).toBeGreaterThan(total(alex, 'tt2').total);
-    expect(total(alex, 'tt1').breakdown.people).toBeCloseTo(params.w_people * params.people_cast_weights[0]!);
+    expect(total(alex, 'tt1').breakdown.people).toBeCloseTo(
+      params.w_people * params.named_person_affinity * params.people_cast_weights[0]!,
+    );
     expect(total(sam, 'tt1').total).toBe(total(sam, 'tt2').total);
+  });
+
+  it('counts a loved person half as much as a less one, which keeps its full weight', () => {
+    const credits = [made('tt1', DIRECTOR)];
+    const part = (loved: number[], less: number[]) => {
+      const affinity = peopleAffinity(
+        profile([]),
+        credits,
+        loved.map((personId) => ({ personId })),
+        less.map((personId) => ({ personId })),
+      );
+      const people = viewerPeople(affinity, credits);
+      const title = { imdbId: 'tt1', type: 'movie' as const, releaseDate: null, homeReleaseDate: null, rating: undefined };
+      return score({ taste: new Map(), people }, title, { library: new Map(), poolMeans: {} }, new Date(Date.UTC(2026, 0, 1)))
+        .breakdown.people;
+    };
+
+    expect(part([], [DIRECTOR])).toBeCloseTo(-0.2);
+    expect(part([DIRECTOR], [])).toBeCloseTo(0.1);
   });
 
   it('takes the strongest person plus a share of each further one', () => {

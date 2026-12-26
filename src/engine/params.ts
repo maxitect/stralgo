@@ -187,7 +187,7 @@ export const params = {
   people_full_affinity: 2,
   // 0: learned people helped no viewer in the backtest (SPEC §6.4). Named favourites do not use it
   learned_affinity_scale: 0,
-  named_person_affinity: 1,
+  named_person_affinity: 0.5,
   // SPEC §5.3: the affinity for a person the viewer answered `less` for
   less_person_affinity: -1,
   // SPEC §8.3: how many loose marks, a name or overview that bears them out among them, make a title about a concept

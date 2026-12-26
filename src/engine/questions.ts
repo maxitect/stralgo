@@ -86,7 +86,7 @@ const nearestCentre = (vector: Float64Array, centres: readonly Float64Array[]) =
 /**
  * The next titles to ask one viewer (SPEC §8.3), never one they answered or hold. First one title of each region,
  * the same for every viewer. Then the regions with few answers from this viewer and where the viewers disagree,
- * and every few questions the closest title to one of the viewer's favourites.
+ * and every few questions the closest title to one of the viewer's favourites. Films and series take turns.
  */
 export function pickQuestions(
   { pool, answers, viewerId, held = [], count }: QuestionInputs,
@@ -122,12 +122,11 @@ export function pickQuestions(
   });
 
   const members = centres.map((_, r) => pool.map((__, i) => i).filter((i) => region[i] === r));
-  // Films far outnumber series among the most voted, so series have turns of their own
-  const first = (list: number[], turn: number, free: (i: number) => boolean) => {
-    const wanted = turn % params.question_series_every === params.question_series_every - 1;
-    return (wanted ? list.find((i) => free(i) && pool[i]!.type === 'series') : undefined) ?? list.find(free);
-  };
+  // Films far outnumber series among the most voted, so each turn has one type and series have theirs
+  const every = params.question_series_every;
+  const typeOfTurn = (turn: number): PoolTitle['type'] => (turn % every === every - 1 ? 'series' : 'movie');
   const free = (i: number) => !asked.has(pool[i]!.titleId);
+  const fits = (i: number, type?: PoolTitle['type']) => free(i) && (!type || pool[i]!.type === type);
 
   const picked: string[] = [];
   const take = (i: number) => {
@@ -136,10 +135,15 @@ export function pickQuestions(
     answered[region[i]!]! += 1;
   };
 
-  // The opening block reads no answers, so that both viewers get the same titles and can be compared
-  members.forEach((list, r) => {
-    const representative = first(list, r, () => true);
-    if (picked.length < count && representative !== undefined && free(representative)) take(representative);
+  // The opening block reads no answers, so that both viewers get the same titles and can be compared.
+  // A region without a series leaves its series turn to a later one
+  let series = 0;
+  const opening = members.flatMap((list, r) => {
+    const type = series < Math.floor((r + 1) / every) ? 'series' : 'movie';
+    const representative = list.find((i) => pool[i]!.type === type) ?? list[0];
+    if (representative === undefined) return [];
+    if (pool[representative]!.type === 'series') series += 1;
+    return [representative];
   });
 
   const favourites = own
@@ -151,31 +155,42 @@ export function pickQuestions(
     })
     .sort((a, b) => a.titleId.localeCompare(b.titleId));
 
-  const nearestTo = (vector: Float64Array) => {
+  const nearestTo = (vector: Float64Array, type?: PoolTitle['type']) => {
     let best: number | undefined;
     let similarity = -Infinity;
     vectors.forEach((other, i) => {
-      if (!free(i)) return;
+      if (!fits(i, type)) return;
       const to = dot(vector, other);
       if (to > similarity) [best, similarity] = [i, to];
     });
     return best;
   };
 
-  while (picked.length < count) {
-    const turn = own.length + held.length + picked.length;
+  const later = (turn: number, type?: PoolTitle['type']) => {
     const every = params.question_favourite_every;
     const favourite = favourites.length && turn % every === every - 1 ? favourites[Math.floor(turn / every) % favourites.length] : undefined;
-    let next = favourite && nearestTo(favourite.vector);
-    if (next === undefined) {
-      let priority = 0;
-      members.forEach((list, r) => {
-        const value = (1 + params.question_disagreement_weight * disagreement[r]!) / (1 + answered[r]!);
-        if (value <= priority) return;
-        const candidate = first(list, turn, free);
-        if (candidate !== undefined) [next, priority] = [candidate, value];
-      });
-    }
+    let next = favourite && nearestTo(favourite.vector, type);
+    if (next !== undefined) return next;
+    let priority = 0;
+    members.forEach((list, r) => {
+      const value = (1 + params.question_disagreement_weight * disagreement[r]!) / (1 + answered[r]!);
+      if (value <= priority) return;
+      const candidate = list.find((i) => fits(i, type));
+      if (candidate !== undefined) [next, priority] = [candidate, value];
+    });
+    return next;
+  };
+
+  while (picked.length < count) {
+    const turn = own.length + held.length + picked.length;
+    const type = typeOfTurn(turn);
+    // A new viewer gets the whole block before anything else. Later, what is left of it waits for a turn of its type
+    const next =
+      opening.find((i) => fits(i, type)) ??
+      (turn < opening.length ? opening.find(free) : undefined) ??
+      later(turn, type) ??
+      opening.find(free) ??
+      later(turn);
     if (next === undefined) break;
     take(next);
   }

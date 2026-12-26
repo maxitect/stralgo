@@ -519,7 +519,7 @@ services:
   backup-init:
     volumes: ['/path/to/backups:/backups']
   app:
-    volumes: ['../config.json:/app/config.json:ro', '/path/to/backups:/backups:ro']
+    volumes: ['/path/to/backups:/backups:ro']
   scheduler:
     volumes: ['/path/to/backups:/backups']
 ```

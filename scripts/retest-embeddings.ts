@@ -399,7 +399,7 @@ function missing(pool: Pool, candidate: Candidate) {
 async function report(pool: Pool) {
   const phase: Phase = args.reserve ? 'reserve' : 'sealed';
   const phases: Phase[] = args.reserve ? ['reserve'] : ['open', 'sealed'];
-  // The answers stamped at import are in the past on every run of the same day
+  // After every answer it was run on. A rerun with later answers needs a later date, or they all have age 0
   const date = new Date('2026-12-26T21:00:00Z');
   const absent = candidates.flatMap((candidate) => {
     const count = missing(pool, candidate);

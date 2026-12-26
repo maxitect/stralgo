@@ -122,3 +122,6 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T080](./T080-seen-answers-to-stremio.md) | Seen in stralgo, marked as watched in Stremio | T079 | ✔ | ✔ |
 | [T081](./T081-phone-cards.md) | On a phone, the title fills the card | T063 | | ✔ |
 | [T082](./T082-more-rating-levels.md) | More ways to answer: loved it, it was fine, and favourites on Tastes | | ✔ | ✔ |
+| [T085](./T085-installable-app.md) | stralgo installs on a phone like an app | T063 | | ✔ |
+| [T086](./T086-notification-centre.md) | Notification centre: what waits for an answer, in one place | T067 | ✔ | ✔ |
+| [T087](./T087-phone-notifications.md) | A phone notification the morning after you watch something | T085, T086 | ✔ | ✔ |

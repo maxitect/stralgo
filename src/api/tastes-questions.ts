@@ -56,7 +56,7 @@ const ratedBy = async (viewerId: number) =>
  * channel shows its best known, a studio's shared among the companies that made each, so that a co-production does not
  * speak for it. Two titles of one name, a film and its remake, are not both shown.
  */
-async function examples(titleIds: string[], sizes: Awaited<ReturnType<typeof readTitleSizes>>, kind: Kind) {
+export async function examples(titleIds: string[], sizes: Awaited<ReturnType<typeof readTitleSizes>>, kind: Kind) {
   const known = (titleId: string) => {
     const { votes, companies } = sizes.get(titleId)!;
     return kind === 'Studio' ? votes / Math.max(companies, 1) : votes;
@@ -69,7 +69,7 @@ async function examples(titleIds: string[], sizes: Awaited<ReturnType<typeof rea
     if (!byName.has(name)) byName.set(name, titleId);
     if (byName.size === POSTERS) break;
   }
-  return [...byName.values()].map(posterUrl);
+  return [...byName.values()];
 }
 
 /** The card of a set of titles: how many of each type are known, and examples of them. */
@@ -98,14 +98,21 @@ async function setCard(
       .filter(Boolean)
       .join(' · '),
     titles: [],
-    posters: await examples(titles, sizes, kind),
+    posters: (await examples(titles, sizes, kind)).map(posterUrl),
+    ...(!kind || kind === 'Universe' ? { correctable: true } : {}),
   };
 }
 
 const universeSlugs = new Set(universes.map(({ slug }) => slug));
 
+/** What the key names, where it is no concept. */
+export function kindOf(key: string): Kind {
+  const entity = parseEntityKey(key);
+  return entity ? KINDS[entity.kind] : universeSlugs.has(key) ? 'Universe' : undefined;
+}
+
 /** The cards of the keys, in their order, of those with a name. */
-async function setCards(viewerId: number, keys: string[]) {
+export async function setCards(viewerId: number, keys: string[]) {
   const byKey = await readSubjectTitles(new Set(keys));
   const sizes = await readTitleSizes();
   const rated = await ratedBy(viewerId);
@@ -119,9 +126,7 @@ async function setCards(viewerId: number, keys: string[]) {
     keys.flatMap((key) => {
       const name = names.get(key);
       if (!name) return [];
-      const entity = parseEntityKey(key);
-      const kind = entity ? KINDS[entity.kind] : universeSlugs.has(key) ? 'Universe' : undefined;
-      return [setCard(key, name, kind, byKey.get(key) ?? new Set(), sizes, rated)];
+      return [setCard(key, name, kindOf(key), byKey.get(key) ?? new Set(), sizes, rated)];
     }),
   );
 }

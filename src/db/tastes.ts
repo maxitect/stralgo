@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
 import { categoryTitles } from '../engine/categories.js';
-import { conceptNames, entityKey, listed, parseEntityKey } from '../engine/concepts.js';
+import { conceptNames, entityKey, listed, parseEntityKey, retired } from '../engine/concepts.js';
 import { conceptTitles } from '../engine/tastes.js';
 import { readJudged } from './categories.js';
 import { getDb } from './index.js';
@@ -165,6 +165,24 @@ async function readSubjectTastes(where: { viewerId: number } | { stated: true })
 
 export const readViewerConceptTastes = (viewerId: number) => readSubjectTastes({ viewerId });
 
+const retiredSlugs = retired.flatMap(({ from }) => Object.keys(from));
+
+/** The viewer's answers about concepts that have left the list, and about those that came in their place. */
+export const readRetiredTastes = (viewerId: number) =>
+  getDb()
+    .select({ concept: conceptTastes.concept, answer: conceptTastes.answer })
+    .from(conceptTastes)
+    .where(
+      and(eq(conceptTastes.viewerId, viewerId), inArray(conceptTastes.concept, [...retiredSlugs, ...retired.flatMap(({ to }) => to)])),
+    );
+
+/** Drops the answers about concepts that have left the list, which do nothing, once the viewer was told. */
+export async function forgetRetiredTastes(viewerId: number) {
+  await getDb()
+    .delete(conceptTastes)
+    .where(and(eq(conceptTastes.viewerId, viewerId), inArray(conceptTastes.concept, retiredSlugs)));
+}
+
 /** The answers of the active viewers that act beyond their own page: every one but `fine` and `skip`. */
 export async function readStatedTastes() {
   return {
@@ -258,10 +276,18 @@ export async function readConceptTags(named: readonly (typeof listed)[number][])
   };
 }
 
-/** The titles of each concept and universe: corrected, judged, or found by the rules (SPEC §8.3). */
-export async function readListedTitles(named: readonly (typeof listed)[number][]): Promise<Map<string, Set<string>>> {
+/**
+ * The titles of each concept and universe: corrected, judged, or found by the rules (SPEC §8.3). `uncorrected` leaves
+ * out what people put right.
+ */
+export async function readListedTitles(
+  named: readonly (typeof listed)[number][],
+  uncorrected = false,
+): Promise<Map<string, Set<string>>> {
   if (!named.length) return new Map();
-  return categoryTitles(conceptTitles(named, await readConceptTags(named)), await readJudged(named.map(({ slug }) => slug)));
+  const judged = await readJudged(named.map(({ slug }) => slug));
+  const byRules = conceptTitles(named, await readConceptTags(named));
+  return categoryTitles(byRules, uncorrected ? { ...judged, corrections: [] } : judged);
 }
 
 /** The titles known so far of each concept, universe, studio and channel among `keys`. */

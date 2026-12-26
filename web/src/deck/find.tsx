@@ -19,6 +19,7 @@ type Props<Card extends DeckCard> = {
   labels: Record<string, string>;
   allows?: (card: Card, answer: string) => boolean;
   describe: (card: Listed<Card>) => { poster?: string; about: string };
+  extra?: (card: Card) => React.ReactNode;
   empty: string;
   /** Given where what is not found can be looked up at TMDB, with the answers one can be added with. */
   lookup?: { subject: Subject; labels: Record<string, string> };

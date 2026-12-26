@@ -10,6 +10,8 @@ type Props<Card extends DeckCard> = {
   /** Whether a card can be given an answer. */
   allows?: (card: Card, answer: string) => boolean;
   describe: (card: Card) => { poster?: string; about: string };
+  /** What else can be done with a card, under what is said of it. */
+  extra?: (card: Card) => React.ReactNode;
 };
 
 const TAKE_BACK = 'take-back';
@@ -21,6 +23,7 @@ export function CardList<Card extends DeckCard>({
   labels,
   allows,
   describe,
+  extra,
   empty,
   onChange,
 }: Props<Card> & { cards: Listed<Card>[] | 'loading' | 'failed'; empty: string; onChange: (cards: Listed<Card>[]) => void }) {
@@ -42,7 +45,9 @@ export function CardList<Card extends DeckCard>({
             {poster && <Poster src={poster} name="" className="h-18 w-12 shrink-0" />}
             <span className="min-w-0 flex-1">
               <b className="font-semibold">{card.name}</b>
-              <span className="block text-sm text-muted-foreground">{about}</span>
+              <span className="block text-sm text-muted-foreground">
+                {about} {extra?.(card)}
+              </span>
             </span>
             <select
               aria-label={card.name}

@@ -95,6 +95,10 @@ const viewerCases = (admin: string): Case[] => {
     data('GET /api/tastes/:viewer/answers', '/api/tastes/alex/answers'),
     data('GET /api/tastes/:viewer/search', '/api/tastes/alex/search?q=a'),
     { ...data('POST /api/tastes/:viewer', '/api/tastes/alex'), body: { json: { subject: 'c:drama', answer: 'love', at } } },
+    data('GET /api/tastes/:viewer/titles', '/api/tastes/alex/titles?category=drama'),
+    { ...data('POST /api/tastes/:viewer/titles', '/api/tastes/alex/titles'), body: { json: { category: 'drama', title, belongs: true } } },
+    data('GET /api/tastes/:viewer/changes', '/api/tastes/alex/changes'),
+    { ...data('POST /api/tastes/:viewer/changes', '/api/tastes/alex/changes'), body: { json: {} }, expected: theirs('401', admin, '204') },
     data('GET /api/who/:viewer', '/api/who/alex'),
     // An empty form and nothing to undo: these are the routes' own answers, so the caller got that far
     ...(['', '/undo'] as const).map((path): Case => ({

@@ -1,10 +1,10 @@
 ---
 id: T087
-title: "A phone notification the morning after you watch something"
+title: "A phone notification after you watch something"
 type: feat
 milestone: M6
 epic: E10
-depends_on: [T085, T086]
+depends_on: [T085, T086, T088]
 serial: [host]
 migrations: true
 own_db: true
@@ -13,11 +13,11 @@ spec: ["SPEC §8.3", "SPEC §10.3", "SPEC §10.4", "SPEC §10.5", "SPEC §11"]
 skills: [zod4]
 ---
 
-# T087: A phone notification the morning after you watch something
+# T087: A phone notification after you watch something
 
 ## Context
 
-The questions of T086 wait until somebody opens the app. The maintainer wants to be told (26 December 2026), in the morning: an evening one could interrupt a film.
+The questions of T086 wait until somebody opens the app. The maintainer wants to be told (26 December 2026): the next morning, or right after for those who choose it.
 
 ## Scope
 
@@ -25,14 +25,15 @@ The questions of T086 wait until somebody opens the app. The maintainer wants to
 
 - Web Push: a service worker, a subscription for each device, and a job that sends.
 - **Off until a person switches it on** for their own device, by a button in the notification centre. The same place switches it off.
-- **One a day at most** for each person, for everything new and unanswered, in the morning after `sync`, at a time that `config.json` can change. Nothing new, nothing sent.
+- **One a day at most** for each person, for everything new and unanswered. Nothing new, nothing sent.
+- **When**, chosen by each person: _the next morning_, after the daily `sync` and at a time that `config.json` can change, which is the default; or _right after we finish_, when a player event told of it (T088). What no event told, as from a TV app that sends none, comes the next morning for both.
 - **Private wording**: "How was last night's film?" and never a title, a name or who watched. A tap opens the notification centre.
 - A subscription that the push service says is gone is deleted. A failed send is recorded in `job_runs` and reaches no other job.
 - `docs/SPEC.md`: the sections above, and a decision row in §11. The deployment guide: the keys.
 
 **Out**
 
-- Checking Stremio more than once a day, titles in the text, and quiet hours.
+- Reading the player events (T088), titles in the text, and quiet hours.
 
 ## Notes
 
@@ -55,12 +56,14 @@ The questions of T086 wait until somebody opens the app. The maintainer wants to
 - [ ] **AC1**: It arrives.
   - _Verify (human):_ on each phone, the morning after a film, and a tap opens the question.
 - [ ] **AC2**: It does not nag.
-  - _Verify (unit):_ three new titles make one notification, a second run the same day sends none, and nothing is sent for what was answered already.
-- [ ] **AC3**: It gives nothing away.
+  - _Verify (unit):_ three titles found by the morning run make one notification, a second run the same day sends none, and nothing is sent for what was answered already.
+- [ ] **AC3**: It comes when it was asked for.
+  - _Verify (unit):_ with _right after_, a finished film with an event is told of within minutes, and one without an event the next morning. What was told of in the evening is not told of again. With _the next morning_, nothing comes in the evening.
+- [ ] **AC4**: It gives nothing away.
   - _Verify (unit):_ the text holds no title and no viewer. _Verify (api):_ no one can switch on, read or remove another's device.
-- [ ] **AC4**: Off means off.
+- [ ] **AC5**: Off means off.
   - _Verify (unit):_ no subscription or no key, no call; and an address that is not a known push service is refused.
-- [ ] **AC5**: Failure is harmless.
+- [ ] **AC6**: Failure is harmless.
   - _Verify (unit):_ a gone subscription is deleted, and with the push service down the other jobs run and the rows are served.
-- [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
+- [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
   - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

@@ -63,6 +63,20 @@ async function isComplete(path: string): Promise<boolean> {
   return completeEnd.test(tail);
 }
 
+/** The newest dump in the directory, or null while it holds none. Undefined: this process cannot see the directory. */
+export async function latestDump(directory: string) {
+  try {
+    const name = (await readdir(directory)).filter((file) => dumpName.test(file)).sort().at(-1);
+    if (!name) return null;
+    const path = join(directory, name);
+    const { size, mtime } = await stat(path);
+    return { name, path, size, mtime };
+  } catch (error) {
+    if (['ENOENT', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) return undefined;
+    throw error;
+  }
+}
+
 /** Dumps the database into the backup directory and keeps the newest dumps (SPEC §10.6). */
 export async function backup(dump: typeof pgDump = pgDump): Promise<void> {
   const { DATABASE_URL: databaseUrl, BACKUP_DIR: directory } = envSchema

@@ -94,7 +94,10 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T059](./T059-universes-and-studios.md) | Tastes: universes, studios and channels | T057, T058 | ✔ | |
 | [T060](./T060-tune-on-ratings.md) | Tune the engine on real ratings | T055 | | ✔ |
 | [T073](./T073-tighter-concepts.md) | Tighter categories: a title belongs to a concept only when it is about it | T058, T059 | ✔ | |
-| [T074](./T074-same-word-evidence.md) | Snatch is no sports film: the same word twice is one piece of evidence | T073 | | |
+| [T074](./T074-category-pilot.md) | Which Claude model can sort titles into categories: a pilot | T073 | | |
+| [T075](./T075-loved-people-weight.md) | Loved people fill half as much of a viewer's own rows | T070 | | |
+| [T076](./T076-recent-watching-counts.md) | Recent watching counts beside hundreds of ratings | T070, T071 | | ✔ |
+| [T077](./T077-judged-categories.md) | Every title judged once: categories that hold, now and for new titles | T074 | ✔ | ✔ |
 | [T070](./T070-full-engine-test.md) | Test the whole engine on the household's labelled data | T058, T059, T060, T065 | | ✔ |
 | [T071](./T071-retest-embeddings.md) | Retest the embeddings on real answers | T070 | | |
 

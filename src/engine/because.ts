@@ -53,7 +53,7 @@ export function pickAnchor<
   for (const title of libraryItems) {
     const { item, snapshots, episodes } = title;
     // A mark is no recent finish
-    if (!item || isMarked(item)) continue;
+    if (!item || isMarked(item, snapshots)) continue;
     const finished = lastPlayed(item).getTime();
     const from = dayOf(lastPlayed(item));
     // From the day after the finish, which the sync has not seen before: an earlier day must replay as it ran.

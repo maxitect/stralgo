@@ -77,7 +77,7 @@ function signal(title: ProfileTitle, viewerId: ViewerId, viewerCount: number, to
       ageDays: daysSince(mark.createdAt, today),
     };
   }
-  return item && library && { ...library, ageDays: engagementAgeDays(item, library.kind, today) };
+  return item && library && { ...library, ageDays: engagementAgeDays(item, library.kind, today, snapshots) };
 }
 
 /** What one viewer likes, dislikes and how the likes group, on a date (SPEC §5.3). */

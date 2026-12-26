@@ -58,7 +58,7 @@ export async function labelEntries(today: Date) {
         year: title.releaseDate?.slice(0, 4),
         engagement: text,
         strength: Math.abs(state.value),
-        lastWatched: played && !isMarked(item) ? item.lastWatched : null,
+        lastWatched: played && !isMarked(item, snapshots) ? item.lastWatched : null,
       };
     })
     .sort(

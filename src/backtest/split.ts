@@ -44,7 +44,7 @@ export function splitHistory(inputs: ProfileInputs, viewer: Pick<typeof viewers.
       const { titleId, item, snapshots, episodes } = title;
       const lastWatched = item?.lastWatched;
       // The day of a mark is not the day of a watch
-      if (!item || !lastWatched || isMarked(item) || own(title) || turnedDown(title) || !theirs(title)) return [];
+      if (!item || !lastWatched || isMarked(item, snapshots) || own(title) || turnedDown(title) || !theirs(title)) return [];
       const { kind } = engagement(item, snapshots, episodes, lastWatched);
       return FINISHED.has(kind) ? [{ titleId, lastWatched }] : [];
     })

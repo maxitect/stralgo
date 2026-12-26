@@ -108,7 +108,7 @@ export function composeBrief(input: BriefInput, today: Date) {
       const { kind } = engagement(item, title.snapshots, title.episodes, today);
       // A removed item never played reads as in progress, and is neither a watch nor a drop
       // A mark is no recent watch
-      if (kind === 'watchlist' || isMarked(item) || (item.removed && !hasPlayed(item) && !item.watched)) return [];
+      if (kind === 'watchlist' || isMarked(item, title.snapshots) || (item.removed && !hasPlayed(item) && !item.watched)) return [];
       const played = item.lastWatched ?? item.mtime;
       if (!within(local(played), today, params.curator_brief_days)) return [];
       return [{ titleId: title.titleId, played, text: `${line(title.titleId)}: ${words(kind)}, ${audienceOf(title)}` }];

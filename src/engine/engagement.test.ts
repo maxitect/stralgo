@@ -274,6 +274,11 @@ describe('marked as watched by hand', () => {
   const marked = (changes: Partial<Item> = {}) => item({ timesWatched: 1, lastWatched: daysAgo(0), ...changes });
   const markedSeries = (changes: Partial<Item> = {}) => marked({ stremioType: 'series', ...changes });
   const later = (days: number) => new Date(today.getTime() + days * 86_400_000);
+  const unmarkedEpisodes = seriesAt(ten, 1, {
+    timesWatched: 1,
+    videoId: 'tt9900500:1:2',
+    watched: `undefined:0:${deflateSync(Buffer.from([0, 0])).toString('base64')}`,
+  });
 
   it.each([
     ['a film', marked(), [], 'watched', 0.9],
@@ -308,6 +313,19 @@ describe('marked as watched by hand', () => {
     expect(engagementAgeDays(replay, 'completed', today)).toBe(40);
   });
 
+  it('sees a mark by a count that rose with no play, on a series with episodes marked before', () => {
+    const before = seriesAt(ten, 2, { mtime: daysAgo(10) });
+    const mark = { ...before, timesWatched: 1, lastWatched: daysAgo(0), mtime: daysAgo(0) };
+    for (const days of [3, 40, 400]) {
+      expect(engagement(mark, [before, mark], ten, later(days))).toEqual({ kind: 'completed', value: 0.9 });
+    }
+    expect(engagementAgeDays(mark, 'completed', later(3), [before, mark])).toBe(params.marked_age_days + 3);
+    // The same count after a play
+    const play = { ...mark, overallTimeWatched: 900 };
+    expect(isMarked(play, [before, play])).toBe(false);
+    expect(engagement(play, [before, play], ten, later(40)).kind).toBe('dropped_early');
+  });
+
   it('forgets a mark that was taken back', () => {
     const mark = markedSeries({ mtime: daysAgo(200) });
     const unmarked = markedSeries({ timesWatched: 0, mtime: daysAgo(150) });
@@ -322,6 +340,8 @@ describe('marked as watched by hand', () => {
     ['a series dropped early', seriesAt(ten, 2)],
     // Its first episode played to the end, and the second begun
     ['a series with episodes played', seriesAt(ten, 1, { timesWatched: 1 })],
+    ['a series whose played episodes were then unmarked', unmarkedEpisodes],
+    ['a played series with an unreadable bitfield', seriesAt(ten, 1, { timesWatched: 1, timeOffset: 0, watched: 'unreadable' })],
   ])('takes no mark from %s', (_, played) => {
     expect(isMarked(played)).toBe(false);
   });
@@ -331,6 +351,7 @@ describe('marked as watched by hand', () => {
     expect(engagement(film(0.3, 30), [], [], today).kind).toBe('abandoned');
     expect(engagement(seriesAt(ten, 2), [], ten, today).kind).toBe('dropped_early');
     expect(engagement(seriesAt(ten, 1, { timesWatched: 1 }), [], ten, today).kind).toBe('dropped_early');
+    expect(engagement(unmarkedEpisodes, [unmarkedEpisodes], ten, today).kind).toBe('dropped_early');
   });
 });
 

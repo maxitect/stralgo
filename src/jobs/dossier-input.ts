@@ -133,7 +133,7 @@ export function composeDossierInput(data: DossierData, viewerId: number | null, 
           text: viewers.length === 1 ? how : `${how}, ${kind || !seen ? audience : slugs(members.map(({ id }) => id)).join(' and ')}`,
           side: mine ? kindSide(kind, seen) : ('unsure' as const),
           // A mark sorts as old: its day is not the day of a watch
-          at: title.item && isMarked(title.item) ? 0 : (played?.getTime() ?? 0),
+          at: title.item && isMarked(title.item, title.snapshots) ? 0 : (played?.getTime() ?? 0),
         },
       ];
     })

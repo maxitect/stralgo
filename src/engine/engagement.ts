@@ -1,6 +1,6 @@
 import type { libraryItems, librarySnapshots, seriesEpisodes } from '../db/schema/index.js';
 import { params } from './params.js';
-import { decodeWatched, hasMarkedVideo, isAnchorMissing } from './watched.js';
+import { decodeWatched, isAnchorMissing } from './watched.js';
 
 type Item = Pick<
   typeof libraryItems.$inferSelect,
@@ -32,23 +32,27 @@ export const hasPlayed = (item: Item) =>
     (count) => count > 0,
   );
 
+type Marks = Pick<Item, 'timesWatched' | 'timeWatched' | 'overallTimeWatched'>;
+
 /**
- * The state a mark by hand leaves (SPEC §1.3): a count, with no play flagged and no position. A series with play
- * time and episodes in its bitfield is read from those instead.
+ * Whether the item is as a mark by hand leaves it (SPEC §1.3): a count and no position, with no play flagged. A series
+ * with play time and a bitfield had its episodes played or marked, so there only a count that rose from 0 with no play
+ * since a snapshot shows the mark.
  */
 export const isMarked = (
-  item: Pick<
-    Item,
-    'stremioType' | 'timesWatched' | 'flaggedWatched' | 'timeOffset' | 'timeWatched' | 'overallTimeWatched' | 'watched'
-  >,
+  item: Marks & Pick<Item, 'stremioType' | 'flaggedWatched' | 'timeOffset' | 'watched'>,
+  snapshots: readonly Marks[] = [],
 ) =>
   item.timesWatched > 0 &&
-  item.flaggedWatched === 0 &&
   item.timeOffset === 0 &&
-  (item.stremioType !== 'series' ||
-    (item.timeWatched === 0 && item.overallTimeWatched === 0) ||
-    !item.watched ||
-    !hasMarkedVideo(item.watched));
+  ((item.flaggedWatched === 0 &&
+    (item.stremioType !== 'series' || (item.timeWatched === 0 && item.overallTimeWatched === 0) || !item.watched)) ||
+    snapshots.some(
+      (snapshot) =>
+        snapshot.timesWatched === 0 &&
+        snapshot.timeWatched === item.timeWatched &&
+        snapshot.overallTimeWatched === item.overallTimeWatched,
+    ));
 
 // SPEC §5.1
 const unplayed = (item: Item) =>
@@ -158,7 +162,9 @@ function replayed(item: Item, snapshots: readonly Snapshot[], episodes: readonly
 /** The latest mark of the whole series that still stands: one unmarked since counts 0. */
 function standingMark(item: Item, snapshots: readonly Snapshot[]) {
   if (item.timesWatched === 0) return undefined;
-  const [mark] = [item, ...snapshots].filter(isMarked).toSorted((a, b) => b.mtime.getTime() - a.mtime.getTime());
+  const [mark] = [item, ...snapshots]
+    .filter((state) => isMarked(state, snapshots))
+    .toSorted((a, b) => b.mtime.getTime() - a.mtime.getTime());
   const undone = mark && snapshots.some((snapshot) => snapshot.timesWatched === 0 && snapshot.mtime > mark.mtime);
   return undone ? undefined : mark;
 }
@@ -200,10 +206,16 @@ export function engagement(item: Item, snapshots: readonly Snapshot[], episodes:
 }
 
 /** The age SPEC §5.2 decays by: since the last play, or since a watchlist title was added. A mark has its own. */
-export function engagementAgeDays(item: Item, kind: ReturnType<typeof engagement>['kind'], today: Date): number {
+export function engagementAgeDays(
+  item: Item,
+  kind: ReturnType<typeof engagement>['kind'],
+  today: Date,
+  snapshots: readonly Snapshot[] = [],
+): number {
   const since = kind === 'watchlist' ? (item.ctime ?? item.mtime) : lastPlayed(item);
   // The day of a mark says when it was made, not when the title was seen
-  return Math.max(0, daysBetween(since, today)) + (kind !== 'watchlist' && isMarked(item) ? params.marked_age_days : 0);
+  const age = Math.max(0, daysBetween(since, today));
+  return kind !== 'watchlist' && isMarked(item, snapshots) ? age + params.marked_age_days : age;
 }
 
 // SPEC §5.2

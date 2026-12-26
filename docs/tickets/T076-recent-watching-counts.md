@@ -38,6 +38,8 @@ T070 showed that the number of answers does it and no single kind of answer. The
 
 - Use T070's splits (`src/backtest/splits.ts`, `full.ts`). Quarter 1 and the reserved eighth have been read by T070 and T071. New answers given since are the only blind ones: export the ratings and tastes again, and seal the new part.
 - T070 tried two simple fixes. Leaving out the likes on titles never played won back 7 of 10 and cost much of the order; a mean of both won back 5 for one viewer and none for the other. Do not repeat them.
+- The audit of 26 December 2026 (`.private/decisions/2026-12-26-recommender-audit.md`) argues for two of the four candidates. One is a score in which every near title counts by its closeness, weight, age and grade, pulled to neutral where few are near. The other is a separate term for closeness to titles watched recently, with the taste from answers left as it is; the mean of T070 diluted that instead.
+- `nearest` in `src/engine/score.ts` picks ten titles by similarity alone, then takes a weighted mean. So the grade of an answer hardly acts, and a finer grade (T082) helps no row until this changes.
 - The samples are small: 45 and 30 watches. Use more windows further back where the history allows, and say what size of gain could be seen at all.
 
 ## Human steps

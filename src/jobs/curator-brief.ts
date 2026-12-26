@@ -11,7 +11,7 @@ import { loadProfileInputs } from '../db/profile-inputs.js';
 import { readStatedTastes } from '../db/tastes.js';
 import { recommendationItems, type personTastes, type tasteDossiers, titles } from '../db/schema/index.js';
 import { tasteAbout } from '../engine/concepts.js';
-import { engagement, hasPlayed } from '../engine/engagement.js';
+import { engagement, hasPlayed, isMarked } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
 
@@ -107,7 +107,8 @@ export function composeBrief(input: BriefInput, today: Date) {
       if (!item) return [];
       const { kind } = engagement(item, title.snapshots, title.episodes, today);
       // A removed item never played reads as in progress, and is neither a watch nor a drop
-      if (kind === 'watchlist' || (item.removed && !hasPlayed(item) && !item.watched)) return [];
+      // A mark is no recent watch
+      if (kind === 'watchlist' || isMarked(item, title.snapshots) || (item.removed && !hasPlayed(item) && !item.watched)) return [];
       const played = item.lastWatched ?? item.mtime;
       if (!within(local(played), today, params.curator_brief_days)) return [];
       return [{ titleId: title.titleId, played, text: `${line(title.titleId)}: ${words(kind)}, ${audienceOf(title)}` }];

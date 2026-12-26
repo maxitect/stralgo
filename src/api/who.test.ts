@@ -54,7 +54,7 @@ const rate = (titleId: string, viewerId: number, opinion: 'liked' | 'skip' | 'in
   writeOpinion({ titleId, viewerId, opinion, updatedAt: daysAgo(100) });
 const asked = (questions: z.infer<typeof whoSchema>['questions']) => questions.map(({ id, ask }) => `${id} ${ask}`);
 
-async function play(titleId: string, days: number, counters = { timeWatched: 1, flaggedWatched: 0 }) {
+async function play(titleId: string, days: number, counters = { timeWatched: 1, flaggedWatched: 0, timesWatched: 0 }) {
   await db.insert(librarySnapshots).values({
     titleId,
     name: titleId,
@@ -66,7 +66,6 @@ async function play(titleId: string, days: number, counters = { timeWatched: 1, 
     timeOffset: 0,
     duration: 0,
     overallTimeWatched: 0,
-    timesWatched: 0,
     ...counters,
   });
 }
@@ -80,10 +79,19 @@ beforeEach(async () => {
   ]);
   await play(older, 40);
   await play(newest, 1);
-  await play(listed, 0, { timeWatched: 0, flaggedWatched: 0 });
+  await play(listed, 0, { timeWatched: 0, flaggedWatched: 0, timesWatched: 0 });
 });
 
 describe('who watched this', () => {
+  it('asks who watched a title marked as watched by hand, and not how they liked it', async () => {
+    const page = await household();
+    // Later than the play, with the count and no time played
+    await play(listed, 0, { timeWatched: 0, flaggedWatched: 0, timesWatched: 1 });
+    expect(asked(await page.questions())).toEqual([`${listed} who`, `${newest} who`, `${older} who`]);
+    await writeManualAudience(listed, [page.ids.alex!]);
+    expect(asked(await page.questions('alex'))).toEqual([`${newest} who`, `${older} who`]);
+  });
+
   it('asks about each played title with no audience, the latest first, and about no other', async () => {
     const page = await household();
     expect(asked(await page.questions())).toEqual([`${newest} who`, `${older} who`]);

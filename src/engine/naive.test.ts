@@ -56,10 +56,15 @@ describe('rankNaive', () => {
 });
 
 describe('isWatched', () => {
-  const item = (flaggedWatched: number, stremioType: string, videoId: string | null) => ({
+  const item = (flaggedWatched: number, stremioType: string, videoId: string | null, timesWatched = 0) => ({
     flaggedWatched,
     stremioType,
     videoId,
+    timesWatched,
+    timeOffset: 0,
+    timeWatched: 0,
+    overallTimeWatched: 0,
+    watched: null,
   });
 
   it.each([
@@ -71,6 +76,8 @@ describe('isWatched', () => {
     ['a series on a special', item(0, 'series', 'tt1:0:9'), false],
     ['a flagged series at S1E1', item(1, 'series', 'tt1:1:1'), true],
     ['a series never played', item(0, 'series', null), false],
+    ['a film marked by hand', item(0, 'movie', null, 1), true],
+    ['a series marked by hand', item(0, 'series', null, 1), true],
   ])('%s', (_, input, expected) => {
     expect(isWatched(input)).toBe(expected);
   });

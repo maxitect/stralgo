@@ -32,6 +32,28 @@ export const hasPlayed = (item: Item) =>
     (count) => count > 0,
   );
 
+type Marks = Pick<Item, 'timesWatched' | 'timeWatched' | 'overallTimeWatched'>;
+
+/**
+ * Whether the item is as a mark by hand leaves it (SPEC §1.3): a count and no position, with no play flagged. A series
+ * with play time and a bitfield had its episodes played or marked, so there only a count that rose from 0 with no play
+ * since a snapshot shows the mark.
+ */
+export const isMarked = (
+  item: Marks & Pick<Item, 'stremioType' | 'flaggedWatched' | 'timeOffset' | 'watched'>,
+  snapshots: readonly Marks[] = [],
+) =>
+  item.timesWatched > 0 &&
+  item.timeOffset === 0 &&
+  ((item.flaggedWatched === 0 &&
+    (item.stremioType !== 'series' || (item.timeWatched === 0 && item.overallTimeWatched === 0) || !item.watched)) ||
+    snapshots.some(
+      (snapshot) =>
+        snapshot.timesWatched === 0 &&
+        snapshot.timeWatched === item.timeWatched &&
+        snapshot.overallTimeWatched === item.overallTimeWatched,
+    ));
+
 // SPEC §5.1
 const unplayed = (item: Item) =>
   item.removed
@@ -41,7 +63,8 @@ const unplayed = (item: Item) =>
 function film(item: Item, today: Date) {
   const ratio = item.duration > 0 ? item.timeOffset / item.duration : 0;
   const completion = Math.max(ratio, item.flaggedWatched);
-  if (item.flaggedWatched > 0 || completion >= params.film_watched_ratio) {
+  // Stremio's own test of a watched film, which a mark passes with no play
+  if (item.timesWatched > 0 || item.flaggedWatched > 0 || completion >= params.film_watched_ratio) {
     return item.timesWatched >= params.film_rewatch_times
       ? { value: params.film_rewatched_engagement, kind: 'rewatched' as const }
       : { value: params.film_watched_engagement, kind: 'watched' as const };
@@ -136,14 +159,35 @@ function replayed(item: Item, snapshots: readonly Snapshot[], episodes: readonly
   });
 }
 
+/** The latest mark of the whole series that still stands: one unmarked since counts 0. */
+function standingMark(item: Item, snapshots: readonly Snapshot[]) {
+  if (item.timesWatched === 0) return undefined;
+  const [mark] = [item, ...snapshots]
+    .filter((state) => isMarked(state, snapshots))
+    .toSorted((a, b) => b.mtime.getTime() - a.mtime.getTime());
+  const undone = mark && snapshots.some((snapshot) => snapshot.timesWatched === 0 && snapshot.mtime > mark.mtime);
+  return undone ? undefined : mark;
+}
+
+/** The last season that had aired when the series was marked. */
+function seasonsAired(episodes: readonly Episode[], date: Date) {
+  const day = date.toISOString().slice(0, 10);
+  return episodes.reduce(
+    (max, { seasonNumber, airDate }) => (airDate !== null && airDate <= day ? Math.max(max, seasonNumber) : max),
+    0,
+  );
+}
+
 function series(item: Item, snapshots: readonly Snapshot[], episodes: readonly Episode[], today: Date) {
   const { last, aired, watched, finished, seasons, played } = progress(item, episodes, today);
   if (!played) return unplayed(item);
   if (replayed(item, snapshots, episodes)) {
     return { value: params.series_rewatched_engagement, kind: 'rewatched' as const };
   }
-  if (finished) {
-    return seasons >= params.committed_seasons
+  const mark = standingMark(item, snapshots);
+  if (finished || mark) {
+    const reached = mark ? Math.max(seasons, seasonsAired(episodes, lastPlayed(mark))) : seasons;
+    return reached >= params.committed_seasons
       ? { value: params.committed_engagement, kind: 'committed' as const }
       : { value: params.completed_engagement, kind: 'completed' as const };
   }
@@ -161,10 +205,17 @@ export function engagement(item: Item, snapshots: readonly Snapshot[], episodes:
   return item.stremioType === 'series' ? series(item, snapshots, episodes, today) : film(item, today);
 }
 
-/** The age SPEC §5.2 decays by: since the last play, or since a watchlist title was added. */
-export function engagementAgeDays(item: Item, kind: ReturnType<typeof engagement>['kind'], today: Date): number {
+/** The age SPEC §5.2 decays by: since the last play, or since a watchlist title was added. A mark has its own. */
+export function engagementAgeDays(
+  item: Item,
+  kind: ReturnType<typeof engagement>['kind'],
+  today: Date,
+  snapshots: readonly Snapshot[] = [],
+): number {
   const since = kind === 'watchlist' ? (item.ctime ?? item.mtime) : lastPlayed(item);
-  return Math.max(0, daysBetween(since, today));
+  // The day of a mark says when it was made, not when the title was seen
+  const age = Math.max(0, daysBetween(since, today));
+  return kind !== 'watchlist' && isMarked(item, snapshots) ? age + params.marked_age_days : age;
 }
 
 // SPEC §5.2

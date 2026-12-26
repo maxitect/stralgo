@@ -1,12 +1,13 @@
 import type { libraryItems, titleRelated, titles } from '../db/schema/index.js';
+import { isMarked } from './engagement.js';
 import { params } from './params.js';
 
 type LibraryItem = typeof libraryItems.$inferSelect;
 type Watched = Pick<LibraryItem, 'titleId' | 'lastWatched'>;
 
-/** The rough rule until the engagement engine: flagged watched, or a series whose last episode is past S1E3. */
-export function isWatched(item: Pick<LibraryItem, 'flaggedWatched' | 'stremioType' | 'videoId'>): boolean {
-  if (item.flaggedWatched > 0) return true;
+/** The rough rule until the engagement engine: flagged or marked watched, or a series played past S1E3. */
+export function isWatched(item: Parameters<typeof isMarked>[0] & Pick<LibraryItem, 'videoId'>): boolean {
+  if (item.flaggedWatched > 0 || isMarked(item) || (item.stremioType === 'movie' && item.timesWatched > 0)) return true;
   // A series video id is `tt…:season:episode`
   const [, season = 0, episode = 0] = item.videoId?.split(':').map(Number) ?? [];
   const { rough_watched_season: lastSeason, rough_watched_episode: lastEpisode } = params;

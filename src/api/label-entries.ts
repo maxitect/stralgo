@@ -1,7 +1,7 @@
 import { readVectors } from '../db/embeddings.js';
 import { activeViewers, readLabels, readLibrary } from '../db/labels.js';
 import { guessAudience } from '../engine/attribution.js';
-import { engagement, hasPlayed } from '../engine/engagement.js';
+import { engagement, hasPlayed, isMarked } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { isImdbId } from '../jobs/library-row.js';
 
@@ -58,7 +58,7 @@ export async function labelEntries(today: Date) {
         year: title.releaseDate?.slice(0, 4),
         engagement: text,
         strength: Math.abs(state.value),
-        lastWatched: played ? item.lastWatched : null,
+        lastWatched: played && !isMarked(item, snapshots) ? item.lastWatched : null,
       };
     })
     .sort(

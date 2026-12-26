@@ -1,5 +1,5 @@
 import { cosine } from './attribution.js';
-import { engagement, lastPlayed } from './engagement.js';
+import { engagement, isMarked, lastPlayed } from './engagement.js';
 import { params } from './params.js';
 import { answer, audienceShare, outplayed, type ProfileInputs } from './profile.js';
 
@@ -52,7 +52,8 @@ export function pickAnchor<
   const days = new Map<number, { title: T; value: number; finished: number }[]>();
   for (const title of libraryItems) {
     const { item, snapshots, episodes } = title;
-    if (!item) continue;
+    // A mark is no recent finish
+    if (!item || isMarked(item, snapshots)) continue;
     const finished = lastPlayed(item).getTime();
     const from = dayOf(lastPlayed(item));
     // From the day after the finish, which the sync has not seen before: an earlier day must replay as it ran.

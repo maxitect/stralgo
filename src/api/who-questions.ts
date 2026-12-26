@@ -2,7 +2,7 @@ import { posterUrl } from '../addon/catalog.js';
 import { readAudiences } from '../db/audiences.js';
 import { activeViewers, readLibrary } from '../db/labels.js';
 import { readOpinions, readTitleCards } from '../db/opinions.js';
-import { hasPlayed, lastPlayed } from '../engine/engagement.js';
+import { hasPlayed, isMarked, lastPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { likeliestAudience, playedAt } from '../engine/who.js';
 import { isImdbId } from '../jobs/library-row.js';
@@ -50,7 +50,8 @@ export async function whoQuestions({ timezone, language }: Household, viewerId: 
     const rated = !!mine && (SEEN.has(mine.opinion) || mine.opinion === 'skip');
     let ask: 'who' | 'how';
     if (!audience) ask = 'who';
-    else if (viewerId !== undefined && audience.includes(viewerId) && !rated && lastPlayed(item).getTime() >= recent) ask = 'how';
+    else if (viewerId !== undefined && audience.includes(viewerId) && !rated && !isMarked(item) && lastPlayed(item).getTime() >= recent)
+      ask = 'how';
     else return [];
     const seen = ids.filter((id) => given.some((one) => one.viewerId === id && SEEN.has(one.opinion)));
     // A rating may be from before Stremio: when all have one, nothing is left to ask about but everything

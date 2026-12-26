@@ -99,6 +99,8 @@ export const params = {
   // SPEC §5.2
   positive_half_life_days: 540,
   negative_decay_delay_days: 365,
+  // SPEC §5.2: how much older than its day a mark by hand counts
+  marked_age_days: 540,
   // SPEC §5.1: the value of a title a viewer marked as seen outside Stremio
   seen_elsewhere_engagement: 0.9,
   // SPEC §5.3: the share of a title whose audience nobody has confirmed

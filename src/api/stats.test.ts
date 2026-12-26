@@ -135,6 +135,14 @@ describe('conversions by row', () => {
     expect(await weekOf(week)).toMatchObject({ started: 1, shownFirst: 1 });
   });
 
+  it('counts no play for a title only marked as watched by hand, and counts its later play', async () => {
+    await show('tt9900001', 'for-us-movie', '2026-07-13T19:00:00Z');
+    await snapshot('tt9900001', '2026-07-14T20:00:00Z', { timeWatched: 0, timesWatched: 1 });
+    expect(await weekOf(week)).toMatchObject({ started: 0 });
+    await snapshot('tt9900001', '2026-07-15T20:00:00Z', { timesWatched: 1 });
+    expect(await weekOf(week)).toMatchObject({ started: 1, shownFirst: 1 });
+  });
+
   it('covers twelve weeks, newest first', async () => {
     const { weeks } = await stats();
     expect(weeks).toHaveLength(12);
@@ -214,13 +222,13 @@ describe('the live measure', () => {
       episodeNumber: episodeNumber!,
       airDate: '2026-01-01',
     }));
-    // A title never played, and not removed, is a watchlist title
+    // A title never played, and not removed, is a watchlist title. A count alone is a mark by hand, which is no play
     const played = (await db.select().from(librarySnapshots)).filter((row) => {
       const own = episodes.map((episode) => ({ ...episode, titleId: row.titleId }));
       const watched = row.watched?.replace('tt9900001', row.titleId) ?? null;
-      return engagement({ ...row, watched }, [], own, now).kind !== 'watchlist';
+      return engagement({ ...row, watched, timesWatched: 0 }, [], own, now).kind !== 'watchlist';
     });
-    expect(played).toHaveLength(2 * 31 + 2);
+    expect(played).toHaveLength(2 * 30 + 2);
     expect(await weekOf(week)).toMatchObject({ started: played.length });
   });
 });

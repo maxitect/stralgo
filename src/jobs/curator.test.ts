@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addDossierVersion } from '../db/dossiers.js';
 import { jobRuns, viewers } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
+import { extractJson } from '../sources/agent-output.js';
+import type { CuratorCall } from '../sources/curator-call.js';
 import { briefStep, curator } from './curator.js';
 import { jobs } from './registry.js';
 
@@ -29,7 +31,9 @@ function steps() {
       ran.push('brief');
       return 'the brief';
     }),
-    ingest: vi.fn(async (json: string) => void ran.push(`ingest ${json}`)),
+    check: vi.fn(async (): Promise<string | undefined> => undefined),
+    ingest: vi.fn(async (calls: readonly CuratorCall[]) => void ran.push(`ingest ${calls.map((call) => extractJson(call.reply)).join(' then ')}`)),
+    trace: vi.fn(async () => {}),
     rebuild: vi.fn(async () => void ran.push('rebuild')),
   };
 }
@@ -40,7 +44,7 @@ describe('the chain', () => {
     const run = steps();
     const agent = vi.fn(replying(wrapped));
     await curator(run, agent);
-    expect(agent).toHaveBeenCalledWith('the brief', expect.any(AbortSignal));
+    expect(agent).toHaveBeenCalledWith('the brief', expect.any(AbortSignal), 12, expect.objectContaining({ sent: 'the brief' }));
     expect(run.ran).toEqual(['brief', `ingest ${object}`, 'rebuild']);
   });
 

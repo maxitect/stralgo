@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { curatorCallSchema, readCalls } from '../../src/sources/curator-call.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const script = (name: string) => fileURLToPath(new URL(name, import.meta.url));
@@ -22,60 +23,117 @@ const stub = (name: string, body: string) => {
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'curator-host-'));
   writeFileSync(join(dir, 'log'), '');
-  writeFileSync(join(dir, 'reply'), reply);
+  writeFileSync(join(dir, 'correction'), '');
+  writeFileSync(join(dir, 'reply'), stream(reply));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-/** Stands in for Claude Code: keeps its arguments and input, and prints the reply. */
+const found = [{ title: 'A page', url: 'https://example.com/a' }];
+/** The events that Claude Code streams for a reply, after two searches of which the second is refused. */
+const events = (text: string) => [
+  { type: 'system', subtype: 'init', model: 'claude-opus-5-6' },
+  { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'WebSearch', input: { query: 'first query' } }] } },
+  { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1' }] }, tool_use_result: { results: [{ content: found }, 'Text of a page'] } },
+  { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't2', name: 'WebSearch', input: { query: 'second query' } }] } },
+  { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't2' }] }, tool_use_result: 'Error: the limit is reached' },
+  {
+    type: 'result',
+    subtype: 'success',
+    is_error: false,
+    result: text,
+    total_cost_usd: 0.5,
+    modelUsage: {
+      'claude-opus-5-6': { inputTokens: 10, cacheReadInputTokens: 200, cacheCreationInputTokens: 30, outputTokens: 40, webSearchRequests: 0 },
+      'claude-haiku-5-5': { inputTokens: 1000, outputTokens: 2, webSearchRequests: 1 },
+    },
+  },
+];
+const stream = (text: string) => events(text).map((event) => JSON.stringify(event)).join('\n');
+
+/** Stands in for Claude Code: keeps its arguments, input and search limit, and prints the reply. */
 const agent = (status = 0) =>
   stub(
     'claude',
     `echo agent >> '${dir}/log'; printf '%s\\n' "$@" > '${dir}/args'; cat > '${dir}/stdin'; cat '${dir}/reply'
+echo "$CLAUDE_CODE_MAX_WEB_SEARCHES_PER_SESSION" > '${dir}/limit'
 echo 'stderr quoting the brief: long documentaries' >&2; exit ${status}`,
   );
+const callIn = (line: string) => curatorCallSchema.parse(JSON.parse(line));
 
-const run = (name: string, env: Record<string, string>, input = '') =>
-  spawnSync(script(name), { input, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
+const run = (name: string, env: Record<string, string>, input = '', args: string[] = []) =>
+  spawnSync(script(name), args, { input, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
 
 // GNU timeout is not on every machine: the stub drops its two options
-const timeoutStub = () => stub('timeout', 'shift 2; exec "$@"');
+const timeoutStub = () => stub('timeout', `echo "$2" > '${dir}/seconds'; shift 2; exec "$@"`);
 
 describe('run.sh', () => {
   const env = (status = 0) => ({ CLAUDE_BIN: agent(status), TIMEOUT_BIN: timeoutStub(), ANTHROPIC_API_KEY: 'unused' });
 
-  it('prints only the JSON object', () => {
+  it('prints the call alone, on one line: the reply, each search with what it returned, and what was used', () => {
     const result = run('run.sh', env(), brief);
     expect(result.status).toBe(0);
-    expect(result.stdout).toBe(`${JSON.stringify(picks)}\n`);
+    expect(result.stdout.trimEnd()).not.toContain('\n');
     expect(result.stderr).toBe('');
+    const call = callIn(result.stdout);
+    expect(call).toMatchObject({
+      runtime: 'host',
+      model: 'claude-opus-5-6',
+      sent: brief.trimEnd(),
+      reply,
+      error: null,
+      searches: [
+        { query: 'first query', error: null, results: found },
+        { query: 'second query', error: 'refused or failed', results: [] },
+      ],
+      inputTokens: 1240,
+      outputTokens: 42,
+      costUsd: 0.5,
+      left: { searches: 14, usd: 4.5 },
+    });
+    expect(call.promptVersion).toMatch(/^[0-9a-f]{12}$/);
+    expect(call.left.seconds).toBeLessThanOrEqual(1200);
   });
 
   it('gives the agent the brief on standard input and web search as its only tool', () => {
     run('run.sh', env(), brief);
-    expect(readFileSync(join(dir, 'stdin'), 'utf8')).toBe(`${brief}\nSearch limit: 15 web searches.\n`);
+    expect(readFileSync(join(dir, 'stdin'), 'utf8')).toBe(`${brief}\nSearch limit: 12 web searches.\n`);
+    // Three of the 15 are kept back for the correction
+    expect(readFileSync(join(dir, 'limit'), 'utf8')).toBe('12\n');
+    expect(readFileSync(join(dir, 'args'), 'utf8')).toContain('--output-format\nstream-json\n--verbose');
     const args = readFileSync(join(dir, 'args'), 'utf8').split('\n');
     expect(args[args.indexOf('--tools') + 1]).toBe('WebSearch');
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('WebSearch');
     expect(args.join('\n')).not.toMatch(/WebFetch|Bash|Write|Edit|long documentaries/);
   });
 
-  it('fails without output, and without the error text, when the agent fails', () => {
+  it('gives the correction round what is left, and no tool when no search is', () => {
+    run('run.sh', env(), brief, ['3', '400', '1.25']);
+    expect(readFileSync(join(dir, 'stdin'), 'utf8')).toContain('Search limit: 3 web searches.');
+    expect(readFileSync(join(dir, 'seconds'), 'utf8')).toBe('400\n');
+    expect(readFileSync(join(dir, 'args'), 'utf8')).toContain('--max-budget-usd\n1.25\n');
+
+    const { stdout } = run('run.sh', env(), brief, ['0', '400', '1.25']);
+    expect(readFileSync(join(dir, 'args'), 'utf8')).toContain('--tools\n\n--allowedTools\n\n');
+    expect(callIn(stdout).left.usd).toBeCloseTo(0.75);
+  });
+
+  it('fails when the agent fails, and its call says so without the error text', () => {
     const result = run('run.sh', env(3), brief);
     expect(result.status).toBe(3);
-    expect(result.stdout).toBe('');
+    expect(callIn(result.stdout).error).toBe('The agent failed with status 3');
+    expect(result.stdout).not.toContain('stderr quoting');
     expect(result.stderr).toBe('run.sh: the agent failed with status 3\n');
   });
 
-  it.each(['', 'No picks this week.'])('fails on the reply %j', (text) => {
+  it.each(['', '{"type":"system"}\n{"type":"assis'])('says that the agent ended without a result on the stream %j', (text) => {
     writeFileSync(join(dir, 'reply'), text);
-    const result = run('run.sh', env(), brief);
-    expect(result.status).toBe(1);
-    expect(result.stdout).toBe('');
+    expect(callIn(run('run.sh', env(), brief).stdout)).toMatchObject({ error: 'The agent ended without a result', reply: '', costUsd: null });
   });
 
   it('runs the agent under the timeout', () => {
     const result = run('run.sh', { ...env(), TIMEOUT_BIN: stub('slow', 'echo "$2" >&2; exit 124') }, brief);
     expect(result.status).toBe(124);
+    expect(callIn(result.stdout).error).toBe('The agent failed with status 124, out of time');
     expect(log()).toBe('');
   });
 });
@@ -86,7 +144,12 @@ describe('weekly.sh', () => {
     DOCKER: stub(
       'docker',
       `for job; do :; done; echo "$job" >> '${dir}/log'
-case $job in curator-brief) echo '# Curator brief' ;; curator-ingest) cat > '${dir}/ingested' ;; esac`,
+case $job in
+curator-brief) echo '# Curator brief' ;;
+curator-check) cat > /dev/null; cat '${dir}/correction' ;;
+curator-ingest) cat > '${dir}/ingested' ;;
+curator-trace) cat > '${dir}/traced' ;;
+esac`,
     ),
     FLOCK_BIN: stub('flock', 'exit 0'),
     LOCK_FILE: join(dir, 'lock'),
@@ -96,12 +159,35 @@ case $job in curator-brief) echo '# Curator brief' ;; curator-ingest) cat > '${d
     ...extra,
   });
 
-  it('runs brief, agent, ingest and rebuild in that order', () => {
+  const ingested = () => readCalls(readFileSync(join(dir, 'ingested'), 'utf8'));
+
+  it('runs brief, agent, check, ingest and rebuild in that order', () => {
     const result = run('weekly.sh', env());
     expect(result.status).toBe(0);
-    expect(log()).toBe('curator-brief\nagent\ncurator-ingest\nrebuild\n');
-    expect(readFileSync(join(dir, 'ingested'), 'utf8')).toBe(`${JSON.stringify(picks)}\n`);
+    expect(log()).toBe('curator-brief\nagent\ncurator-check\ncurator-ingest\nrebuild\n');
+    expect(ingested()).toMatchObject([{ sent: '# Curator brief', reply }]);
     expect(result.stdout + result.stderr).not.toContain('Curator brief');
+  });
+
+  it('asks the agent once more when the check says so, with what is left, and ingests both calls', () => {
+    writeFileSync(join(dir, 'correction'), '3 400 1.25\n\n# Correction round\n\nReplace 1.\n');
+    const result = run('weekly.sh', env());
+    expect(result.status).toBe(0);
+    expect(log()).toBe('curator-brief\nagent\ncurator-check\nagent\ncurator-ingest\nrebuild\n');
+    expect(readFileSync(join(dir, 'stdin'), 'utf8')).toBe('# Curator brief\n\n# Correction round\n\nReplace 1.\n\nSearch limit: 3 web searches.\n');
+    expect(readFileSync(join(dir, 'seconds'), 'utf8')).toBe('400\n');
+    expect(ingested()).toMatchObject([{ sent: '# Curator brief' }, { sent: '# Curator brief\n\n# Correction round\n\nReplace 1.' }]);
+  });
+
+  it('ingests the first call when the check or the correction fails', () => {
+    writeFileSync(join(dir, 'correction'), '3 400 1.25\n\n# Correction round\n');
+    const once = stub('once', `if [ -e '${dir}/before' ]; then exit 1; fi; touch '${dir}/before'; cat > /dev/null; cat '${dir}/reply'`);
+    expect(run('weekly.sh', env(0, { CLAUDE_BIN: once })).status).toBe(0);
+    expect(ingested()).toMatchObject([{ error: null, reply }, { error: 'The agent failed with status 1' }]);
+
+    rmSync(join(dir, 'correction'));
+    expect(run('weekly.sh', env()).status).toBe(0);
+    expect(ingested()).toHaveLength(1);
   });
 
   it('passes variables inside AS_AGENT and hides the lock from the agent and the jobs', () => {
@@ -117,7 +203,9 @@ case $job in curator-brief) echo '# Curator brief' ;; curator-ingest) cat > '${d
   it('ingests and rebuilds nothing when the agent fails', () => {
     const result = run('weekly.sh', env(1));
     expect(result.status).not.toBe(0);
-    expect(log()).toBe('curator-brief\nagent\n');
+    // Nothing but the trace of what the agent did
+    expect(log()).toBe('curator-brief\nagent\ncurator-trace\n');
+    expect(readCalls(readFileSync(join(dir, 'traced'), 'utf8'))).toMatchObject([{ error: 'The agent failed with status 1' }]);
   });
 
   it('does nothing while another run holds the lock', () => {

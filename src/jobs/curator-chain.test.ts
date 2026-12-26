@@ -19,7 +19,8 @@ import { ensureViewers } from '../db/viewers.js';
 import type { CuratorAgent } from '../sources/anthropic.js';
 import type { embedDocuments } from '../sources/embeddings.js';
 import { externalIdsSchema, movieSchema, moviePageSchema, seriesPageSchema, seriesSchema } from '../sources/tmdb.js';
-import { curator, ingestStep } from './curator.js';
+import { curator, ingestStep, traceStep } from './curator.js';
+import { correctionFor } from './curator-check.js';
 import { jobs } from './registry.js';
 
 const db = useTestDb();
@@ -59,7 +60,13 @@ const clients: Parameters<typeof ingestStep>[1] = {
 /** The chain with the real ingest and rebuild. Only the brief and the agent stand in. */
 const chain = (agent: CuratorAgent, timeoutMs?: number) =>
   curator(
-    { brief: async () => brief, ingest: (json) => ingestStep(json, clients), rebuild: () => jobs.rebuild!([]) },
+    {
+      brief: async () => brief,
+      check: (call) => correctionFor(call, clients!.tmdb),
+      ingest: (calls) => ingestStep(calls, clients),
+      trace: traceStep,
+      rebuild: () => jobs.rebuild!([]),
+    },
     agent,
     timeoutMs,
   );

@@ -162,6 +162,13 @@ export const params = {
   curator_max_tokens: 32_000,
   curator_max_continuations: 5,
   curator_timeout_minutes: 20,
+  // SPEC §7.2 step 2, the correction round: the searches kept back for it out of `curator_max_searches`, the valid picks
+  // from which a few rejected ones are not worth it, and the time that must be left
+  curator_correction_searches: 3,
+  curator_correction_below: 12,
+  curator_correction_min_minutes: 2,
+  // SPEC §9.6: a pick is new when it became watchable at home at most this many days before the run
+  curator_new_days: 90,
   // SPEC §10.4: the quiet after the last answer before the rows are rebuilt, and around a scheduled chain the time in
   // which a requested rebuild does not start. Before it, none starts at all; after it, none that answers asked for
   answers_rebuild_wait_minutes: 30,

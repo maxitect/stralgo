@@ -260,6 +260,20 @@
       "when": 1798314271726,
       "tag": "0036_open_category_calls",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798324110114,
+      "tag": "0037_curator_traces",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798324110380,
+      "tag": "0038_curator_traces_append_only",
+      "breakpoints": true
     }
   ]
 }

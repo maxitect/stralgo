@@ -51,7 +51,7 @@ Scripts are added by the tickets that need them. If one is missing, add it to `p
 - **Parameters are data.** Every tunable lives in `src/engine/params.ts` and is listed in `docs/SPEC.md`. Never inline a threshold or weight.
 - **Jobs write, the addon reads.** Request handlers read the latest recommendation run. They never call Stremio, TMDB, IMDb, an embedding API or the engine. The only writes on a request path are impressions from the catalog route (non-fatal) and admin actions.
 - **Parse at the boundary.** Each client in `src/sources/` exports Zod schemas and returns parsed values. Nothing outside `src/sources/` sees an unparsed upstream response.
-- **Append-only history.** Never update or delete rows in `library_snapshots`, `impressions`, `curator_runs`, `curator_picks`, `curator_pick_sources` or `taste_dossiers`.
+- **Append-only history.** Never update or delete rows in `library_snapshots`, `impressions`, `curator_runs`, `curator_picks`, `curator_pick_sources`, `curator_traces` and its three child tables, or `taste_dossiers`.
 - **Idempotent jobs.** Running a job twice with no upstream change writes nothing. A failed job leaves the previous data in place and records the failure in `job_runs`.
 
 ## The front end

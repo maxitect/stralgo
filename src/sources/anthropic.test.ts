@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { extractJson } from './agent-output.js';
-import { claudeAgent, dossierAgent } from './anthropic.js';
+import { claudeAgent, dossierAgent, mostUsd, versionOf } from './anthropic.js';
+import { newCall, runLimits } from './curator-call.js';
 
 const BRIEF = '# Curator brief\n\nAlex likes long documentaries.';
 type Body = { messages: unknown[]; tools: unknown[]; system: string };
@@ -53,7 +54,8 @@ function agentWith(...replies: ((body: string) => Response)[]) {
     },
   });
 }
-const ask = (agent: ReturnType<typeof claudeAgent>, signal = new AbortController().signal) => agent(BRIEF, signal);
+const ask = (agent: ReturnType<typeof claudeAgent>, signal = new AbortController().signal, call = newCall(BRIEF, runLimits()), searches = 15) =>
+  agent(call.sent, signal, searches, call);
 const failure = (run: Promise<unknown>) => run.then(() => expect.fail('no error'), (error: Error) => error);
 
 let printed: unknown[];
@@ -160,6 +162,137 @@ describe('the API runtime', () => {
     await expect(ask(agentWith(() => sse([], 'end_turn')), AbortSignal.abort())).rejects.toThrow(
       'stopped before it finished',
     );
+  });
+});
+
+describe('the trace of a call', () => {
+  const block = (index: number, content_block: object, ...deltas: object[]) => [
+    { type: 'content_block_start', index, content_block },
+    ...deltas.map((delta) => ({ type: 'content_block_delta', index, delta })),
+    { type: 'content_block_stop', index },
+  ];
+  const searching = (stopped = true) => {
+    const usage = { input_tokens: 100_000, output_tokens: 1000, server_tool_use: { web_search_requests: 1, web_fetch_requests: 0 } };
+    const message = { id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-opus-5-6', content: [], stop_reason: null };
+    const page = { type: 'web_search_result', url: 'https://example.com/a', title: 'A page', encrypted_content: 'x', page_age: null };
+    const events = [
+      { type: 'message_start', message: { ...message, usage: { input_tokens: 10, output_tokens: 0 } } },
+      ...['first query', 'second query'].flatMap((query, index) => [
+        ...block(
+          2 * index,
+          { type: 'server_tool_use', id: `s${index}`, name: 'web_search', input: {} },
+          { type: 'input_json_delta', partial_json: JSON.stringify({ query }) },
+        ),
+        ...block(2 * index + 1, {
+          type: 'web_search_tool_result',
+          tool_use_id: `s${index}`,
+          content: index ? { type: 'web_search_tool_result_error', error_code: 'unavailable' } : [page],
+        }),
+      ]),
+      ...(stopped
+        ? [
+            ...block(4, { type: 'text', text: '' }, { type: 'text_delta', text: '{"picks":[]}' }),
+            { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage },
+            { type: 'message_stop' },
+          ]
+        : []),
+    ];
+    return new Response(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''), {
+      headers: { 'content-type': 'text/event-stream' },
+    });
+  };
+  const searches = [
+    { query: 'first query', error: null, results: [{ url: 'https://example.com/a', title: 'A page' }] },
+    { query: 'second query', error: 'unavailable', results: [] },
+  ];
+
+  it('holds each search with what it returned, the prompt, the tokens and the cost', async () => {
+    const call = newCall(BRIEF, runLimits());
+    await ask(agentWith(() => searching()), undefined, call, 12);
+    expect(call).toMatchObject({ model: 'claude-opus-5-6', reply: '{"picks":[]}', searches, inputTokens: 100_000, outputTokens: 1000 });
+    expect(call.promptVersion).toMatch(/^[0-9a-f]{12}$/);
+    // 100,000 at $4 and 1,000 at $20 a million, and one search at a cent: the failed one is not billed
+    expect(call.costUsd).toBeCloseTo(0.4 + 0.02 + 0.01, 9);
+    // It counts against the limit all the same
+    expect(call.left).toMatchObject({ searches: 13, requests: 5 });
+  });
+
+  it('sends a paused turn back as it came, and gives a search the result that arrives after the pause', async () => {
+    const call = newCall(BRIEF, runLimits());
+    const page = { type: 'web_search_result', url: 'https://example.com/a', title: 'A page', encrypted_content: 'sealed', page_age: null };
+    const caller = { type: 'direct' };
+    const result = (id: string) => ({ type: 'web_search_tool_result', tool_use_id: id, caller, content: [page] });
+    const reply = (stop_reason: string, ...blocks: { type: string }[][]) => {
+      const events = [
+        {
+          type: 'message_start',
+          message: { id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-opus-5-6', content: [], stop_reason: null, usage: { input_tokens: 10, output_tokens: 0 } },
+        },
+        ...blocks.flat(),
+        { type: 'message_delta', delta: { stop_reason }, usage: { output_tokens: 5, server_tool_use: { web_search_requests: 1, web_fetch_requests: 0 } } },
+        { type: 'message_stop' },
+      ];
+      return new Response(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''), {
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    };
+    const use = (index: number, id: string, query: string) =>
+      block(index, { type: 'server_tool_use', id, name: 'web_search', input: {}, caller }, { type: 'input_json_delta', partial_json: JSON.stringify({ query }) });
+    const paused = () =>
+      reply(
+        'pause_turn',
+        block(0, { type: 'thinking', thinking: '', signature: '' }, { type: 'signature_delta', signature: 'signed' }),
+        use(1, 's1', 'first query'),
+        block(2, result('s1')),
+        use(3, 's2', 'second query'),
+      );
+    const ended = () => reply('end_turn', block(0, result('s2')), block(1, { type: 'text', text: '' }, { type: 'text_delta', text: '{"picks":[]}' }));
+
+    await ask(agentWith(paused, ended), undefined, call, 12);
+
+    expect(requests[1]!.messages).toEqual([
+      requests[0]!.messages[0],
+      {
+        role: 'assistant',
+        content: [
+          { type: 'thinking', thinking: '', signature: 'signed' },
+          { type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'first query' }, caller },
+          result('s1'),
+          { type: 'server_tool_use', id: 's2', name: 'web_search', input: { query: 'second query' }, caller },
+        ],
+      },
+    ]);
+    expect(requests[1]!.tools).toEqual(requests[0]!.tools);
+    const results = [{ url: page.url, title: page.title }];
+    expect(call.searches).toEqual([
+      { query: 'first query', error: null, results },
+      { query: 'second query', error: null, results },
+    ]);
+    expect(call.left).toMatchObject({ searches: 13, requests: 4 });
+  });
+
+  it('holds what was done before a stream was cut, and no cost', async () => {
+    const call = newCall(BRIEF, runLimits());
+    await failure(ask(agentWith(() => searching(false)), undefined, call));
+    expect(call).toMatchObject({ searches, costUsd: null });
+  });
+
+  it('spends no more requests than are left, and gives no tool when no search is', async () => {
+    const call = newCall(BRIEF, { searches: 0, seconds: 60, requests: 2 });
+    await expect(ask(agentWith(() => sse(['…'], 'pause_turn')), undefined, call, 0)).rejects.toThrow('paused more than 1 times');
+    expect(requests).toHaveLength(2);
+    expect(requests[0]!.tools).toBeUndefined();
+    expect(call.left.requests).toBe(0);
+  });
+
+  it('names another wording another version, and states a highest cost', () => {
+    expect(versionOf('a')).not.toBe(versionOf('b'));
+    expect(versionOf('a')).toBe(versionOf('a'));
+    // 6 × 32,000 output tokens at $25, 15 searches at a cent, and results of 10,000 tokens at $5 read again at each of
+    // the steps after them: 1 + 2 + … + 15 = 120
+    expect(mostUsd('')).toBeCloseTo(4.8 + 0.15 + 6, 9);
+    // What was sent is read at every step: 15 searches and 6 requests
+    expect(mostUsd('x'.repeat(10_000)) - mostUsd('')).toBeCloseTo(21 * 0.05, 9);
   });
 });
 

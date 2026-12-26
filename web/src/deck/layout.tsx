@@ -68,10 +68,6 @@ export const Lists = ({ label, lists, current, choose, children }: ListsProps) =
   </div>
 );
 
-/** One poster, as large as the room for it. In a wide window it is cut to its frame, so that the corners are round. */
-export const ONE_POSTER =
-  'absolute inset-0 size-full min-[900px]:m-auto min-[900px]:aspect-2/3 min-[900px]:h-auto min-[900px]:w-[min(100cqw,100cqh*2/3)] min-[900px]:object-cover';
-
 type CardProps = {
   posters: ReactNode;
   title: string;

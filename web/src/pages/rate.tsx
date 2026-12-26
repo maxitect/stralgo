@@ -1,12 +1,11 @@
 import type { rateCardSchema, rateLists } from '@schema/rate';
 import type { z } from 'zod';
 import { Notice } from '@/components/notice';
-import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
 import { Answers } from '../deck/answers-sheet';
 import { Find } from '../deck/find';
-import { Card, DeckMain, Dock, Lists, ONE_POSTER } from '../deck/layout';
-import { preload } from '../deck/preload';
+import { Card, DeckMain, Dock, Lists } from '../deck/layout';
+import { Picture, preloadPicture } from '../deck/picture';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
 import { NotWatched } from '../who/not-watched-button';
@@ -38,7 +37,7 @@ const WAITING = {
 } as const;
 
 export default function RatePage({ slug }: { slug: string }) {
-  const deck = useDeck<RateCard>({ kind: 'rate', slug, lists: LISTS, prepare: (card) => preload(card, [card.poster]) });
+  const deck = useDeck<RateCard>({ kind: 'rate', slug, lists: LISTS, prepare: preloadPicture });
   const card = deck.card();
   const { heading, tap } = useShown(card?.id);
   const count = deck.count();
@@ -89,7 +88,7 @@ export default function RatePage({ slug }: { slug: string }) {
         heading={heading}
         title={title}
         about={`${about}${card && count !== undefined ? ` · ${count} answered` : ''}`}
-        posters={card && <Poster key={card.id} src={card.poster} name={card.name} className={ONE_POSTER} />}
+        posters={card && <Picture key={card.id} card={card} />}
       />
       <Dock>
         {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}

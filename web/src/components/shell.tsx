@@ -1,5 +1,6 @@
 import { Ellipsis, Heart, House, Star } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useSyncExternalStore } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { useWideWindow } from '@/lib/use-wide-window';
 import { cn } from '@/lib/utils';
 import { Notice } from './notice';
 import { backToYours, type Session, type Viewer } from './session';
@@ -22,20 +23,14 @@ export const Bare = ({ children }: { children: ReactNode }) => (
 );
 
 // The pages with no tab of their own are reached from More
-const UNDER_MORE = ['/more', '/accounts', '/people', '/label', '/rows', '/stats', '/dossier', '/dismiss'];
-
-const wideWindow = matchMedia('(min-width: 900px)');
-const watchWindow = (changed: () => void) => {
-  wideWindow.addEventListener('change', changed);
-  return () => wideWindow.removeEventListener('change', changed);
-};
+const UNDER_MORE = ['/more', '/accounts', '/people', '/label', '/rows', '/stats', '/dossier', '/dismiss', '/about'];
 
 type Props = { session: Session; viewer: Viewer | undefined; path: string; children: ReactNode };
 
 /** The header, the line saying whose pages these are, and the tabs. */
 export function Shell({ session, viewer, path, children }: Props) {
   // The tabs are above the page in a wide window and below it on a phone, and the keyboard meets them there too
-  const above = useSyncExternalStore(watchWindow, () => wideWindow.matches);
+  const above = useWideWindow();
   const tabs = [
     { name: 'Home', href: '/', Icon: House, here: path === '/' || path === '/start' },
     { name: 'Rate', href: viewer ? `/rate/${viewer.slug}` : '/rate', Icon: Star, here: path.startsWith('/rate') },

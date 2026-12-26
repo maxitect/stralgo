@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
 import { dayIn } from '../day.js';
-import { spent } from '../db/categories.js';
+import { spent, unfinishedRuns } from '../db/categories.js';
 import { latestAttempt } from '../db/dossier-refresh.js';
 import { dossierSubjects } from '../db/dossiers.js';
 import { askedRequests } from '../db/job-requests.js';
@@ -9,7 +9,7 @@ import { jobHistory } from '../db/job-run.js';
 import { activeViewers } from '../db/labels.js';
 import { categoriesState } from '../jobs/categories.js';
 import { refreshState } from '../jobs/dossier-state.js';
-import { lastDue, nextRun, scheduleWith } from '../schedule.js';
+import { nextRun, scheduleWith } from '../schedule.js';
 import { KEY_REFUSED, NO_ANSWER } from '../sources/stremio.js';
 import type { statusJobSchema, stremioProblemSchema } from './schema/status.js';
 
@@ -107,24 +107,42 @@ const usd = (amount: number) => `$${amount.toFixed(2)}`;
 export const dateFormat = ({ language, timezone }: Pick<Config, 'language' | 'timezone'>) =>
   new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone });
 
+const chainsOf = (config: Config) =>
+  scheduleWith(config.schedule, config.curator, {
+    refresh: config.dossierRefresh.enabled,
+    categories: config.categories.enabled,
+  });
+
 // What may be spent, and why a paid run may not be asked for now: its own limits and once-only rules (SPEC §10.4)
+const embedding = async () => ({ cost: 'A few cents for new titles, about $1 if every title has to be done again.', blocked: null });
 const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Job['run']>>> = {
-  embed: async () => ({ cost: 'A few cents for new titles, about $1 if every title has to be done again.', blocked: null }),
-  'embed added': async () => ({ cost: 'A few cents at most.', blocked: null }),
+  embed: embedding,
+  // It is `embed` that is asked for
+  'embed added': embedding,
   categories: async (config, now) => {
     const { maxPerRunUsd, maxPerMonthUsd } = config.categories;
     const { month } = await spent(0, config.timezone, now);
     return {
       cost: `At most ${usd(maxPerRunUsd)} a run and ${usd(maxPerMonthUsd)} a month. ${usd(month)} is spent this month.`,
       blocked:
-        categoriesState(config) === 'no key'
-          ? 'The Claude API key is not set.'
+        categoriesState(config) !== 'on'
+          ? 'Switched off, or the Claude API key is not set.'
           : month >= maxPerMonthUsd
             ? 'This month’s limit is spent.'
             : null,
     };
   },
-  curator: async () => ({ cost: 'About $1 a run.', blocked: null }),
+  // SPEC §10.4: one run for each due time, whatever became of it. One that has not started yet starts by itself, so
+  // asking for another would pay twice
+  curator: async (config, now) => {
+    const [chain] = chainsOf(config).filter(({ jobs }) => jobs.includes('curator'));
+    return {
+      cost: 'About $1.50 a run.',
+      blocked: chain
+        ? `One paid run a week, started by itself. The next is due ${dateFormat(config).format(nextRun(chain, config.timezone, now))}.`
+        : 'Switched off.',
+    };
+  },
   'dossier-refresh': async (config, now) => {
     const day = (date: Date) => dayIn(config.timezone, date);
     const attempts = await Promise.all(
@@ -144,22 +162,24 @@ const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Jo
 
 /** The jobs of this household, each with how it last ended, when it is due and what a page may ask of it. */
 export async function statusJobs(config: Config, now = new Date()): Promise<Job[]> {
-  const chains = scheduleWith(config.schedule, config.curator, {
-    refresh: config.dossierRefresh.enabled,
-    categories: config.categories.enabled,
-  });
+  const chains = chainsOf(config);
   const date = dateFormat(config);
   const { runs, ended } = await jobHistory();
-  // A week back is as far as a weekly run's once-only rule looks
-  const requests = await askedRequests(new Date(now.getTime() - 8 * 24 * 60 * 60_000));
+  const requests = await askedRequests();
   const hosted = config.curator.enabled && config.curator.runtime === 'host';
-  // A job that is switched off is left out, with whatever it last did
+  // A job that is switched off is left out, with whatever it last did. A category run under way is still taken in
   const off: Record<string, boolean> = {
-    categories: !config.categories.enabled,
+    categories: !config.categories.enabled && !(await unfinishedRuns()).length,
     curator: !(config.curator.enabled && config.curator.runtime === 'api'),
     'curator-brief': !hosted,
     'curator-ingest': !hosted,
     'dossier-refresh': !config.dossierRefresh.enabled,
+  };
+
+  // The daily `embed` takes in what the one for added titles could not
+  const doneSince = (id: string, end: Run) => {
+    const embed = latestOf(ended, 'embed');
+    return id === 'embed added' && embed?.outcome === 'succeeded' && embed.startedAt > end.startedAt;
   };
 
   const jobs: Job[] = [];
@@ -170,17 +190,10 @@ export async function statusJobs(config: Config, now = new Date()): Promise<Job[
     const end = latestOf(ended, id);
     const due = own.map((chain) => nextRun(chain, config.timezone, now)).sort((a, b) => a.getTime() - b.getTime())[0];
     const [jobName, argument = ''] = request ?? [];
-    const asked = requests.filter((one) => one.jobName === jobName && one.argument === argument);
     let run: Job['run'] = null;
     if (request) {
       run = costs ? await paid[id]!(config, now) : { cost: null, blocked: null };
-      // SPEC §10.4: a curator run that started, whatever became of it, is not repeated before its next time
-      if (id === 'curator' && own[0]) {
-        const since = lastDue(own[0], config.timezone, now);
-        if ([last?.startedAt, ...asked.map((one) => one.requestedAt)].some((at) => at && at >= since)) {
-          run.blocked = `One paid run a week. The next is ${date.format(due)}.`;
-        }
-      }
+      if (costs && last?.outcome === 'running') run.blocked ??= 'It is running now.';
     }
     jobs.push({
       id,
@@ -194,8 +207,8 @@ export async function statusJobs(config: Config, now = new Date()): Promise<Job[
           }
         : null,
       due: due ? date.format(due) : null,
-      failed: end?.outcome === 'failed',
-      asked: asked.some((one) => !one.startedAt),
+      failed: end?.outcome === 'failed' && !doneSince(id, end),
+      asked: requests.some((one) => one.jobName === jobName && one.argument === argument),
       run,
     });
   }

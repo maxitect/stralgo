@@ -50,7 +50,7 @@ function RunButton({ job, label, done }: { job: Job; label: string; done: () => 
     done();
     setSending(false);
   };
-  if (job.asked) return <p className="text-sm font-semibold">Asked for. It starts within a minute.</p>;
+  if (job.asked) return <p className="text-sm font-semibold">Asked for. It starts within a minute, or after the jobs before it.</p>;
   if (job.run?.blocked) return <p className="text-sm">{job.run.blocked}</p>;
   const button = (
     <Button
@@ -204,8 +204,8 @@ function Backups({ backups, job, done }: { backups: Data['backups']; job: Job | 
         <p>{backups.last ? `Last made ${backups.last.when}, ${backups.last.size}.` : 'No backup yet.'}</p>
       ) : (
         <p>
-          The app cannot see the backup directory, so there is nothing to show or download here. See “Backups” in
-          deploy/README.md.
+          The app does not see the directory the backups go to, so there is nothing to show or download here. See
+          “Backups” in deploy/README.md.
         </p>
       )}
       {job && <RunButton job={job} label="Back up now" done={done} />}

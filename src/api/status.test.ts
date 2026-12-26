@@ -6,6 +6,7 @@ import { createApp } from '../addon/app.js';
 import { authSecret, createAccount, password, sessionCookie, signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { openCall, startRun, versionId } from '../db/categories.js';
+import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { withJobRun } from '../db/job-run.js';
 import { categoryCallTitles, dossierRefreshes, jobRequests, jobRuns, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
@@ -87,6 +88,25 @@ describe('a failed job', () => {
     expect((await run(admin, 'ratings')).status).toBe(409);
   });
 
+  it('is no longer named once the job that stands in for it succeeds', async () => {
+    const admin = app();
+    await failRun('embed added', 1000);
+    expect((await alert(admin)).failed).toEqual(['Prepare added titles']);
+    await withJobRun('embed', async () => {});
+    expect((await alert(admin)).failed).toEqual([]);
+  });
+
+  it('is not said to be asked for by a rebuild that waits for the answers to stop', async () => {
+    const admin = app();
+    await failRun('rebuild');
+    await rebuildAfterAnswers();
+    const asked = async () => (await read(admin)).jobs.find(({ id }) => id === 'rebuild')!.asked;
+    expect(await asked()).toBe(false);
+    expect((await run(admin, 'rebuild')).status).toBe(204);
+    expect(await asked()).toBe(true);
+    expect(await requests()).toEqual(['rebuild']);
+  });
+
   it('asks for the weekly expansion with all its sources', async () => {
     await failRun('expand tmdb_discover tmdb_trending people');
     expect((await run(app(), 'expand tmdb_discover tmdb_trending people')).status).toBe(204);
@@ -137,8 +157,10 @@ describe('a paid job', () => {
       expect((await run(admin, id)).status).toBe(409);
     }
     expect(await requests()).toEqual([]);
-    for (const id of paid) expect((await run(admin, id, true)).status).toBe(204);
-    expect((await requests()).sort()).toEqual([...paid].sort());
+    // The curator's own rule refuses it even then: see below
+    const agreed = paid.filter((id) => id !== 'curator');
+    for (const id of agreed) expect((await run(admin, id, true)).status).toBe(204);
+    expect((await requests()).sort()).toEqual([...agreed].sort());
   });
 
   it('is not run again by the curator’s once-a-week rule', async () => {
@@ -146,12 +168,24 @@ describe('a paid job', () => {
     await failRun('curator');
     expect((await run(admin, 'curator', true)).status).toBe(409);
 
-    // Nor after one asked for this week, whose run has not started
+    // Nor when this week's is still to start, behind another chain: both would be paid for
     await db.delete(jobRuns);
     await failRun('curator', 8 * DAY);
-    await db.insert(jobRequests).values({ jobName: 'curator', startedAt: new Date(), finishedAt: new Date() });
     expect((await run(admin, 'curator', true)).status).toBe(409);
-    expect((await requests()).length).toBe(1);
+    expect(await requests()).toEqual([]);
+  });
+
+  it('is not asked for twice, before its run or during it', async () => {
+    const admin = app();
+    await failRun('embed');
+    const statuses = (await Promise.all([run(admin, 'embed', true), run(admin, 'embed', true)])).map(({ status }) => status);
+    expect(statuses).toEqual([204, 204]);
+    expect(await requests()).toEqual(['embed']);
+
+    await db.update(jobRequests).set({ startedAt: new Date() });
+    await db.insert(jobRuns).values({ jobName: 'embed' });
+    expect((await run(admin, 'embed', true)).status).toBe(409);
+    expect(await requests()).toEqual(['embed']);
   });
 
   it('asks for no second dossier in a day', async () => {
@@ -189,6 +223,14 @@ describe('a paid job', () => {
       'A run for new titles',
     ]);
     expect(await db.select().from(categoryCallTitles)).toEqual([]);
+
+    // Switched off with a batch under way: what was paid for is still taken in, and nothing more is asked for
+    await failRun('categories --all');
+    const off = signedInApp({ token, config: { ...config, categories: { ...config.categories, enabled: false } } });
+    const page = await read(off);
+    expect(page.categoryRuns).toHaveLength(2);
+    expect(page.jobs.map(({ id }) => id)).toContain('categories');
+    expect((await run(off, 'categories', true)).status).toBe(409);
   });
 });
 
@@ -238,6 +280,11 @@ describe('a backup', () => {
     // No failure is needed for _Back up now_
     expect((await run(admin, 'backup')).status).toBe(204);
     expect(await requests()).toEqual(['backup']);
+
+    // One was made, and not where this process looks: an override moved the directory for the scheduler alone
+    await rm(join(directory, name));
+    await withJobRun('backup', async () => {});
+    expect((await read(admin)).backups).toEqual({ visible: false, last: null });
 
     vi.stubEnv('BACKUP_DIR', join(directory, 'absent'));
     expect((await read(admin)).backups).toEqual({ visible: false, last: null });

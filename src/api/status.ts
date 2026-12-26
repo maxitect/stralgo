@@ -1,4 +1,4 @@
-import { createReadStream } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { type Context, Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
@@ -77,11 +77,13 @@ export function statusApi(config: z.infer<typeof configSchema>, authFor: AuthFor
       const date = dateFormat(config);
       const read = await lastSuccess('sync');
       const dump = await latestDump(backupDir());
+      // None here although one was made: the scheduler writes them to a directory this process does not mount
+      const elsewhere = dump === null && (await lastSuccess('backup')) !== undefined;
       return c.json({
         jobs: await statusJobs(config),
         stremio: { read: read ? date.format(read) : null, problem: await lastSyncProblem() },
         backups: {
-          visible: dump !== undefined,
+          visible: dump !== undefined && !elsewhere,
           last: dump ? { when: date.format(dump.mtime), size: size(dump.size) } : null,
         },
         categoryRuns: await categoryRuns(date),
@@ -114,9 +116,12 @@ export function statusApi(config: z.infer<typeof configSchema>, authFor: AuthFor
       if (status !== 200) return refuse(c, 'That is not your password.', 403);
       const dump = await latestDump(backupDir());
       if (!dump) return refuse(c, 'There is no backup to download.', 404);
-      return c.body(Readable.toWeb(createReadStream(dump.path)) as ReadableStream, 200, {
+      // Opened before the reply starts. A new dump of the same day replaces the file, and what is open stays whole
+      const file = await open(dump.path);
+      const { size: length } = await file.stat();
+      return c.body(Readable.toWeb(file.createReadStream()) as ReadableStream, 200, {
         'Content-Type': 'application/gzip',
-        'Content-Length': String(dump.size),
+        'Content-Length': String(length),
         'Content-Disposition': `attachment; filename="${dump.name}"`,
         'Cache-Control': 'no-store',
       });

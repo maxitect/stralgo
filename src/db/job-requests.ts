@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import { getDb } from './index.js';
@@ -90,13 +90,6 @@ export const waitingRequests = (jobName: Request['jobName']) =>
     .from(jobRequests)
     .where(and(eq(jobRequests.jobName, jobName), isNull(jobRequests.startedAt)));
 
-/** Every job asked for that no run has taken yet, or that was asked for since the time. */
-export const askedRequests = (since: Date) =>
-  getDb()
-    .select()
-    .from(jobRequests)
-    .where(or(isNull(jobRequests.startedAt), gte(jobRequests.requestedAt, since)));
-
 /** The waiting requests that may start at the time. */
 const due = (now: Date, hold: RebuildHold, lane?: Lane) =>
   and(
@@ -106,6 +99,9 @@ const due = (now: Date, hold: RebuildHold, lane?: Lane) =>
     hold === 'all' ? notInArray(jobRequests.jobName, HELD_BEFORE_CHAINS) : undefined,
     hold === 'answers' ? or(ne(jobRequests.jobName, 'rebuild'), isNull(jobRequests.notBefore)) : undefined,
   );
+
+/** Every job asked for that starts as soon as its turn comes: not a rebuild that waits for the answers to stop. */
+export const askedRequests = () => getDb().select().from(jobRequests).where(due(new Date(), 'none'));
 
 export async function hasWaitingRequest(now = new Date(), hold: RebuildHold = 'none', lane?: Lane): Promise<boolean> {
   const found = await getDb().select({ id: jobRequests.id }).from(jobRequests).where(due(now, hold, lane)).limit(1);

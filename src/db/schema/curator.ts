@@ -3,6 +3,7 @@ import {
   check,
   foreignKey,
   integer,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
@@ -89,5 +90,102 @@ export const curatorPickSources = pgTable(
       columns: [table.runId, table.position],
       foreignColumns: [curatorPicks.runId, curatorPicks.position],
     }),
+  ],
+);
+
+export const curatorRuntime = pgEnum('curator_runtime', ['api', 'host']);
+
+// SPEC §7.5: what one run of the agent was told, searched, answered and cost. Append-only like the tables above: a
+// trace is inserted once, when the run has ended. It holds the household's tastes, so only the admin reads it
+export const curatorTraces = pgTable(
+  'curator_traces',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    runtime: curatorRuntime('runtime').notNull(),
+    // The start of the prompt's SHA-256
+    promptVersion: text('prompt_version').notNull(),
+    brief: text('brief').notNull(),
+    // How it ended: in a run, whose status says the rest, or before one for the reason given
+    runId: integer('run_id')
+      .unique()
+      .references(() => curatorRuns.id),
+    failureReason: text('failure_reason'),
+  },
+  (table) => [
+    check('curator_traces_end_check', sql`(${table.runId} is null) = (${table.failureReason} is not null)`),
+    check('curator_traces_failure_reason_check', sql`${table.failureReason} <> ''`),
+  ],
+);
+
+// The first round, and the correction if there was one
+export const curatorTraceCalls = pgTable(
+  'curator_trace_calls',
+  {
+    traceId: integer('trace_id')
+      .notNull()
+      .references(() => curatorTraces.id),
+    round: integer('round').notNull(),
+    // What followed the brief in the correction round
+    sentBack: text('sent_back'),
+    reply: text('reply').notNull(),
+    // Why the call ended without a complete reply
+    error: text('error'),
+    // Null when the agent did not say
+    model: text('model'),
+    startedAt: time('started_at'),
+    finishedAt: time('finished_at'),
+    inputTokens: integer('input_tokens').notNull(),
+    outputTokens: integer('output_tokens').notNull(),
+    // Null when it is not known: a request was cut off
+    costUsd: numeric('cost_usd', { precision: 10, scale: 6, mode: 'number' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.traceId, table.round] }),
+    check('curator_trace_calls_round_check', sql`${table.round} in (1, 2)`),
+    check('curator_trace_calls_sent_back_check', sql`(${table.round} = 1) = (${table.sentBack} is null)`),
+    check('curator_trace_calls_finished_at_check', sql`${table.finishedAt} >= ${table.startedAt}`),
+    check('curator_trace_calls_usage_check', sql`${table.inputTokens} >= 0 and ${table.outputTokens} >= 0 and ${table.costUsd} >= 0`),
+  ],
+);
+
+export const curatorTraceSearches = pgTable(
+  'curator_trace_searches',
+  {
+    traceId: integer('trace_id').notNull(),
+    round: integer('round').notNull(),
+    position: integer('position').notNull(),
+    query: text('query').notNull(),
+    // A search that was refused or failed, which does not count as used
+    error: text('error'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.traceId, table.round, table.position] }),
+    foreignKey({
+      name: 'curator_trace_searches_call_fk',
+      columns: [table.traceId, table.round],
+      foreignColumns: [curatorTraceCalls.traceId, curatorTraceCalls.round],
+    }),
+    check('curator_trace_searches_position_check', sql`${table.position} > 0`),
+  ],
+);
+
+export const curatorTraceResults = pgTable(
+  'curator_trace_results',
+  {
+    traceId: integer('trace_id').notNull(),
+    round: integer('round').notNull(),
+    search: integer('search').notNull(),
+    position: integer('position').notNull(),
+    url: text('url').notNull(),
+    title: text('title').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.traceId, table.round, table.search, table.position] }),
+    foreignKey({
+      name: 'curator_trace_results_search_fk',
+      columns: [table.traceId, table.round, table.search],
+      foreignColumns: [curatorTraceSearches.traceId, curatorTraceSearches.round, curatorTraceSearches.position],
+    }),
+    check('curator_trace_results_position_check', sql`${table.position} > 0`),
   ],
 );

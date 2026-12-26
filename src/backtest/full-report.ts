@@ -14,6 +14,7 @@ import {
   orderRanks,
   parts,
   recallFigures,
+  stored,
   type Variant,
   type Viewer,
   wrongLabels,
@@ -23,7 +24,7 @@ import { type Phase, stripAnswers, windows } from './splits.js';
 import { visibleBefore } from './split.js';
 import { verdictOrderOf } from './verdict-order.js';
 
-export const SECTIONS = ['whole', 'parts', 'causes', 'open', 'labels', 'fix'] as const;
+export const SECTIONS = ['whole', 'parts', 'causes', 'open', 'labels', 'fix', 'tastes'] as const;
 export type Section = (typeof SECTIONS)[number];
 
 const engine: Variant = { name: 'engine' };
@@ -205,6 +206,29 @@ function fixTables(data: FullData, date: Date, phase: Phase) {
   return [compareTable(data, 'A candidate fix of the lost recall', [engine, noAnswers, ...fixes], { phase, date })];
 }
 
+/** The parts that need tastes and `w_people`, with what the viewers stated rather than a sample of it. */
+function tasteTables(data: FullData, date: Date, phase: Phase) {
+  if (![...(data.tastes?.values() ?? [])].some((one) => one.loved.length + one.less.length + one.concepts.length)) {
+    return ['### The stored tastes\nnone stored'];
+  }
+  const { recall, both, rows } = stored;
+  return [
+    `### The stored tastes\n${perViewer(data, (viewer, label) => {
+      const { loved, less, concepts } = data.tastes!.get(viewer.id)!;
+      const people = new Set(loved.map((one) => one.personId));
+      const theirs = new Set(data.credits.filter((credit) => people.has(credit.personId)).map((credit) => credit.titleId));
+      const hidden = windows(data.inputs, viewer).flatMap((one) => one.hidden);
+      const count = (answer: string) => concepts.filter((one) => one.answer === answer).length;
+      return [
+        `${label}: people loved ${loved.length}, less ${less.length}; concepts, studios and channels loved ${count('love')}, ` +
+          `less ${count('less')}, never ${count('never')}; ${hidden.filter((id) => theirs.has(id)).length} of ${hidden.length} hidden titles have a loved person`,
+      ];
+    })}`,
+    compareTable(data, 'The stored tastes, a part removed or weighed less', [engine, ...recall, ...both], { phase, date }),
+    rowTable(data, 'The rows with the stored tastes', [engine, ...both, ...rows], phase, date),
+  ];
+}
+
 /** The one reading of the sealed quarter: every figure it confirms, in one run (SPEC §9.2). */
 function sealedTables(data: FullData, date: Date) {
   const phase = 'sealed';
@@ -222,7 +246,7 @@ function sealedTables(data: FullData, date: Date) {
   ];
 }
 
-const tables = { whole, parts: partTables, causes: causeTables, open: openFindings, labels: labelTable, fix: fixTables };
+const tables = { whole, parts: partTables, causes: causeTables, open: openFindings, labels: labelTable, fix: fixTables, tastes: tasteTables };
 
 /** The sections of the full test (SPEC §9.2), which name no title. `data` is already that of the phase. */
 export function fullReport(data: FullData, { phase, date, sections }: { phase: Phase; date: Date; sections: readonly Section[] }) {

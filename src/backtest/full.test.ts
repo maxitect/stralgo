@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { params } from '../engine/params.js';
 import type { RankerInput } from './baselines.js';
-import { baselines, causes, type FullData, hiddenRanks, noAnswers, orderRanks, parts, type Variant, wrongLabels } from './full.js';
+import {
+  baselines,
+  causes,
+  type FullData,
+  hiddenRanks,
+  noAnswers,
+  orderRanks,
+  parts,
+  stored,
+  type Variant,
+  variantInput,
+  wrongLabels,
+} from './full.js';
 import { fullReport } from './full-report.js';
 import { rowCounts, variantRows, withoutQuarter } from './full-rows.js';
 import { foldOf } from './opinion-order.js';
@@ -157,6 +169,54 @@ it('puts other vectors behind the pool and the profile alike', () => {
   expect(other.inputs.titles.find((title) => title.titleId === 'f01')!.vector).toEqual([0, 1, 0]);
   expect(other.inputs.titles.find((title) => title.titleId === 'f02')!.vector).toBeUndefined();
   expect(made.inputs.titles.find((title) => title.titleId === 'f02')!.vector).toBeDefined();
+});
+
+describe('the stored tastes', () => {
+  const plainData = data(2, plain);
+  const alex = plainData.inputs.viewers[0]!;
+  const judged = windows(plainData.inputs, alex)[0]!.hidden[0]!;
+  const credit = (titleId: string, personId: number) => ({ titleId, personId, role: 'director' as const, billingOrder: null });
+  const byConcept = new Map([['heist', new Set(candidates.slice(80, 90))]]);
+  const made: FullData = {
+    ...plainData,
+    byConcept,
+    credits: [credit(judged, 1), credit('c100', 2), credit('c101', 3)],
+    tastes: new Map([
+      [alex.id, { loved: [{ personId: 1 }, { personId: 2 }], less: [{ personId: 3 }], concepts: [{ concept: 'heist', answer: 'less' }], byConcept }],
+      [plainData.inputs.viewers[1]!.id, { loved: [], less: [], concepts: [], byConcept }],
+    ]),
+    never: new Map([[alex.id, new Set(['c110'])]]),
+  };
+  const named = (name: string) => [...stored.recall, ...stored.both, ...stored.rows].find((one) => one.name === name)!;
+  const read = (name: string) =>
+    variantInput(made, alex, made.inputs, named(name), date, [judged]).tastes!;
+
+  it('leaves out the loved people of the titles a variant is judged on, and them alone', () => {
+    expect(read('no loved person of a judged title').loved).toEqual([{ personId: 2 }]);
+    expect(read('no loved person of a judged title').less).toEqual([{ personId: 3 }]);
+    expect(read('no people').loved).toHaveLength(2);
+  });
+
+  it('takes away the less answers, or every answer', () => {
+    expect(read('no less')).toMatchObject({ loved: [{ personId: 1 }, { personId: 2 }], less: [], concepts: [] });
+    expect(read('no tastes')).toMatchObject({ loved: [], less: [], concepts: [] });
+  });
+
+  it('keeps a refused title out of the rows that serve the viewer, unless the refusals are taken away', () => {
+    const shown = (variant: Variant) =>
+      variantRows(made, made.inputs, variant, date, 1)[0]!
+        .filter((row) => !row.rowId.startsWith(`for-${plainData.inputs.viewers[1]!.slug}-`))
+        .flatMap((row) => row.items.map((item) => item.titleId));
+    expect(shown({ name: 'engine' })).not.toContain('c110');
+    expect(shown(named('no never'))).toContain('c110');
+  });
+
+  it('is reported only where tastes are stored', () => {
+    const report = (given: FullData) => fullReport(phaseData(given, 'open'), { phase: 'open', date, sections: ['tastes'] });
+    expect(report(plainData)).toContain('none stored');
+    expect(report(made)).toContain('people loved 2, less 1');
+    expect(report(made)).not.toMatch(/Name of|alex|sam\b|\b[cf]\d+\b/i);
+  }, 60_000);
 });
 
 it('leaves the parameters as they were', () => {

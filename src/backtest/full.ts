@@ -35,6 +35,10 @@ export type Variant = {
   profile?: (visible: ProfileInputs, viewer: Viewer, date: Date) => ProfileInputs;
   /** Which draw of the sampled tastes the engine reads. Without one, those stored. */
   draw?: number;
+  /** Changes what the viewer stated. `judged` are the titles the variant is scored on. */
+  tastes?: (stated: Tastes, judged: ReadonlySet<string>, data: FullData) => Tastes;
+  /** `false` lets the rows hold what a viewer refused. */
+  never?: false;
   /** A second profile: each candidate scores the mean of its score under it and under the variant's own. */
   blend?: Variant['profile'];
   /** A baseline in place of the engine. */
@@ -88,11 +92,19 @@ export function sampleTastes(
 }
 
 /** What a variant ranks from: the pool of the visible history, the profile of what the variant reads. */
-export function variantInput(data: FullData, viewer: Viewer, visible: ProfileInputs, variant: Variant, date: Date) {
+export function variantInput(
+  data: FullData,
+  viewer: Viewer,
+  visible: ProfileInputs,
+  variant: Variant,
+  date: Date,
+  judged: readonly string[],
+) {
   const input = rankerInput(data, viewer, visible, date);
   const history = variant.profile?.(visible, viewer, date) ?? visible;
   const profile = history === visible ? input.profile : buildProfile(viewer, history, date);
-  const tastes = variant.draw ? sampleTastes(data, profile, variant.draw, `${viewer.id}`) : input.tastes;
+  const stated = variant.draw ? sampleTastes(data, profile, variant.draw, `${viewer.id}`) : input.tastes;
+  const tastes = stated && variant.tastes ? variant.tastes(stated, new Set(judged), data) : stated;
   const second = variant.blend && buildProfile(viewer, variant.blend(visible, viewer, date), date);
   return { ...input, profile, tastes, second };
 }
@@ -122,7 +134,7 @@ export function hiddenRanks(data: FullData, viewer: Viewer, variant: Variant, sp
   const types = new Map(data.titles.map((title) => [title.imdbId, title.type]));
   return splits.flatMap(({ hidden, cutoff, visible }) =>
     withSettings(variant.settings ?? {}, () => {
-      const input = variantInput(data, viewer, visible, variant, cutoff);
+      const input = variantInput(data, viewer, visible, variant, cutoff, hidden);
       const removedBy = eligibility(data, eligibilityContext(data, viewer.id, visible, cutoff), cutoff);
       const pool = [...input.pool].filter((titleId) => !removedBy(titleId));
       const { all, typed } = rankings(input, variant, pool);
@@ -148,10 +160,11 @@ export function orderRanks(data: FullData, viewer: Viewer, variants: readonly Va
     const { held, visible } = holdOut(data.inputs, viewer.id, fold);
     const { pool } = rankerInput(data, viewer, visible, date);
     const placeable = held.filter(({ titleId }) => pool.has(titleId));
-    titles.push(...placeable.map(({ titleId }) => titleId));
+    const judged = placeable.map(({ titleId }) => titleId);
+    titles.push(...judged);
     const placed = variants.map((variant) =>
       withSettings(variant.settings ?? {}, () => {
-        const input = variantInput(data, viewer, visible, variant, date);
+        const input = variantInput(data, viewer, visible, variant, date, judged);
         return positions((given) => [...rankings(given, variant, [...given.pool]).all.keys()], input);
       }),
     );
@@ -393,6 +406,31 @@ export const parts = {
     { name: 'no people', draw: 1, settings: { w_people: 0 } },
     { name: 'no concepts', draw: 1, settings: { w_concept: 0 } },
   ] satisfies Variant[],
+};
+
+/** The stored tastes with a part taken away or weighed less (SPEC §9.2). */
+export const stored = {
+  recall: [
+    { name: 'no tastes', tastes: (stated) => ({ ...stated, loved: [], less: [], concepts: [] }) },
+    {
+      name: 'no loved person of a judged title',
+      tastes: (stated, judged, { credits }) => {
+        const theirs = new Set(credits.filter((credit) => judged.has(credit.titleId)).map((credit) => credit.personId));
+        return { ...stated, loved: stated.loved.filter((one) => !theirs.has(one.personId)) };
+      },
+    },
+  ] as Variant[],
+  both: [
+    { name: 'no people', settings: { w_people: 0 } },
+    { name: 'no concepts', settings: { w_concept: 0 } },
+    {
+      name: 'no less',
+      tastes: (stated) => ({ ...stated, less: [], concepts: stated.concepts.filter((one) => one.answer !== 'less') }),
+    },
+    { name: 'w_people 0.05', settings: { w_people: 0.05 } },
+    { name: 'w_people 0.1', settings: { w_people: 0.1 } },
+  ] as Variant[],
+  rows: [{ name: 'no never', never: false }] as Variant[],
 };
 
 /** The share of confirmed labels replaced by another audience, chosen by `draw`. */

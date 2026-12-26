@@ -47,7 +47,7 @@ const candidatesOf = (data: FullData) =>
 export function variantRows(data: FullData, visible: ProfileInputs, variant: Variant, date: Date, days = DAYS): Row[][] {
   return withSettings(variant.settings ?? {}, () => {
     const candidates = candidatesOf(data);
-    const given = context(data, visible, date);
+    const given = { ...context(data, visible, date), ...(variant.never === false && { never: new Map() }) };
     const eligibleIds = (viewerIds: number[]) =>
       candidates
         .filter((c) => eligible(c, { ...given, viewerIds, curatorPicks: new Set(), cooling: new Set() }, date).eligible)
@@ -60,7 +60,7 @@ export function variantRows(data: FullData, visible: ProfileInputs, variant: Var
       const stated = variant.draw
         ? sampleTastes(data, rankerInput(data, viewer, inputs, date).profile, variant.draw, `${viewer.id}`)
         : data.tastes?.get(viewer.id);
-      return { viewerId: viewer.id, ...stated };
+      return { viewerId: viewer.id, ...(stated && variant.tastes ? variant.tastes(stated, new Set(), data) : stated) };
     });
     const viewers = household(
       {
@@ -133,7 +133,7 @@ const KIND = {
 
 /**
  * For each variant and group of rows, how often each held out title stands in a first 20, with the places counted
- * and those a watchlist title or a title of a loved person takes.
+ * and those taken by a watchlist title, a title of a loved person, one the viewer wants less of or one they refused.
  */
 export function rowCounts(
   data: FullData,
@@ -146,8 +146,14 @@ export function rowCounts(
 ) {
   const held: { titleId: string; kind: (typeof KINDS)[number] }[] = [];
   const counts = variants.map(() =>
-    Object.fromEntries(GROUPS.map((group) => [group, { at: new Map<number, number>(), places: 0, watchlist: 0, loved: 0 }])),
-  ) as Record<Group, { at: Map<number, number>; places: number; watchlist: number; loved: number }>[];
+    Object.fromEntries(GROUPS.map((group) => [group, { at: new Map<number, number>(), places: 0, watchlist: 0, loved: 0, less: 0, refused: 0 }])),
+  ) as Record<Group, { at: Map<number, number>; places: number; watchlist: number; loved: number; less: number; refused: number }>[];
+  const stated = data.tastes?.get(viewer.id);
+  const lessPeople = new Set(stated?.less.map((one) => one.personId));
+  const unwanted = new Set([
+    ...data.credits.filter((c) => lessPeople.has(c.personId)).map((c) => c.titleId),
+    ...(stated?.concepts ?? []).filter((one) => one.answer === 'less').flatMap(({ concept }) => [...(data.byConcept.get(concept) ?? [])]),
+  ]);
   for (const fold of scoredFolds(phase)) {
     const visible = withoutQuarter(data.inputs, fold);
     const offset = held.length;
@@ -179,6 +185,8 @@ export function rowCounts(
             tally.places++;
             if (library.get(titleId) === 'watchlist') tally.watchlist++;
             if (theirs.has(titleId)) tally.loved++;
+            if (unwanted.has(titleId)) tally.less++;
+            if (data.never.get(viewer.id)?.has(titleId)) tally.refused++;
             const at = index.get(titleId);
             if (at !== undefined) tally.at.set(at, (tally.at.get(at) ?? 0) + 1);
           }
@@ -215,7 +223,7 @@ export function rowTable(data: FullData, title: string, variants: readonly Varia
         const figures = [figure('liked or wanted per 20', ['liked', 'wanted']), figure('refused per 20', ['disliked', 'would not watch'])];
         return [
           `viewer-${i + 1}, ${group}: ${variant.name}: per 20 places ${KINDS.map((kind) => `${kind} ${per(total(kind))}`).join(', ')}; ` +
-            `watchlist ${per(side.watchlist)}, loved person ${per(side.loved)}; held out titles shown ${side.at.size} of ${held.length}`,
+            `watchlist ${per(side.watchlist)}, loved person ${per(side.loved)}, less ${per(side.less)}, never ${per(side.refused)}; held out titles shown ${side.at.size} of ${held.length}`,
           ...(v
             ? figures.map((one) => `    ${one.name.padEnd(26)}difference ${cell(one.difference, 2, true)}`)
             : []),

@@ -30,7 +30,7 @@ job() {
 brief=$(job curator-brief </dev/null)
 if ! calls=$(printf '%s\n' "$brief" | $AS_AGENT "$RUN_SH" 9>&-); then
   # Nothing is taken in, and what the agent did stays readable
-  [ -z "$calls" ] || printf '%s\n' "$calls" | job curator-trace
+  [ -z "$calls" ] || printf '%s\n' "$calls" | job curator-trace || true
   echo 'weekly.sh: the agent failed' >&2
   exit 1
 fi

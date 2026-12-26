@@ -107,6 +107,25 @@ describe('the deck', () => {
     expect(outboxStatus(deck.outbox).text).toBe('');
   });
 
+  it('takes an answer back from a list once, with nothing left of it to undo', async () => {
+    const { fetcher, sent } = server(cards);
+    const deck = open(new Phone(), fetcher);
+    deck.start();
+    await settle();
+    deck.answer('liked');
+    deck.answer('disliked');
+    deck.takeBack(cards[1]!);
+    deck.undo();
+    await settle();
+    expect(sent.map(([, body]) => `${String(body.title)} ${String(body.opinion)}`)).toEqual([
+      'tt1 liked',
+      'tt2 disliked',
+      'tt2 null',
+      'tt1 null',
+    ]);
+    expect(deck.canUndo()).toBe(false);
+  });
+
   it('takes the last answer back, which is sent as no answer, and shows its card again', async () => {
     const { fetcher, sent } = server(cards);
     const deck = open(new Phone(), fetcher);

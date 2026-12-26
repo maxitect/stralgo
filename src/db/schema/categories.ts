@@ -23,7 +23,8 @@ import { titles } from './titles.js';
 // `all`: started by hand over the catalogue. `new`: what a day brought. `listed`: titles named by hand.
 // `import`: answers paid for in another database
 export const categoryRunKind = pgEnum('category_run_kind', ['all', 'new', 'listed', 'import']);
-// `failed`: a reply came that could not be used. `unanswered`: none came, and nothing was paid
+// `failed`: it was paid for, or may have been, and brought nothing that could be used. `unanswered`: it can be asked
+// again as if it never was
 export const categoryOutcome = pgEnum('category_outcome', ['judged', 'failed', 'unanswered']);
 export const categoryVerdict = pgEnum('category_verdict', ['about', 'unsure']);
 
@@ -115,6 +116,8 @@ export const categoryCallTitles = pgTable(
     primaryKey({ columns: [table.callId, table.titleId] }),
     unique().on(table.callId, table.request, table.number),
     index('category_call_titles_title_index').on(table.titleId),
+    // A title on its way is in no second call, whatever becomes of the job's lock
+    uniqueIndex('category_call_titles_open_unique').on(table.titleId).where(sql`${table.outcome} is null`),
   ],
 );
 

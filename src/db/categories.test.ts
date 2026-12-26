@@ -47,7 +47,8 @@ describe('the ledger', () => {
   });
 
   it('books no call past a limit, also when several ask at once', async () => {
-    const calls = await Promise.all(Array.from({ length: 5 }, () => call(runId)));
+    const book = () => openCall({ runId, batched: false, reservedUsd: 0.4 }, [], limits, 'Europe/London', NOW);
+    const calls = await Promise.all(Array.from({ length: 5 }, book));
     expect(calls.filter(Boolean)).toHaveLength(2);
     expect(await call(runId, Number.NaN)).toBeUndefined();
   });
@@ -107,6 +108,14 @@ it('asks about a title once in a call, at a place of its own', async () => {
   expect(await refusal(add(title, 2))).toBe('category_call_titles_call_id_title_id_pk');
   expect(await refusal(add('tt9900002', 1))).toBe('category_call_titles_call_id_request_number_unique');
   expect(await refusal(add('tt9900002', 2))).toBeUndefined();
+});
+
+it('has a title on its way in one call at a time, and books nothing for a second', async () => {
+  const first = (await call(runId, 0.1))!;
+  expect(await refusal(call(runId, 0.1))).toBe('category_call_titles_open_unique');
+  expect(await db.$count(categoryCalls)).toBe(1);
+  await closeCall(first, { costUsd: 0, outcomes: new Map([[title, 'unanswered']]), now: NOW });
+  expect(await refusal(call(runId, 0.1))).toBeUndefined();
 });
 
 it('takes a correction once for a title and a category, under a slug', async () => {

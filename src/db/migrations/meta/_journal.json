@@ -253,6 +253,13 @@
       "when": 1798308734221,
       "tag": "0035_merged_category_answers",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798314271726,
+      "tag": "0036_open_category_calls",
+      "breakpoints": true
     }
   ]
 }

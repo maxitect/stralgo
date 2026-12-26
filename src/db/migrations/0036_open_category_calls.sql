@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "category_call_titles_open_unique" ON "category_call_titles" USING btree ("title_id") WHERE "category_call_titles"."outcome" is null;

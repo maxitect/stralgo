@@ -23,7 +23,7 @@ export const Bare = ({ children }: { children: ReactNode }) => (
 );
 
 // The pages with no tab of their own are reached from More
-const UNDER_MORE = ['/more', '/accounts', '/people', '/label', '/rows', '/stats', '/dossier', '/dismiss', '/about'];
+const UNDER_MORE = ['/more', '/accounts', '/people', '/label', '/rows', '/stats', '/status', '/dossier', '/dismiss', '/about'];
 
 type Props = { session: Session; viewer: Viewer | undefined; path: string; children: ReactNode };
 

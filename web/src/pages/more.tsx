@@ -51,6 +51,7 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
             <RowLink href="/people" title="People" about="Who each viewer keeps coming back to" />
             <RowLink href="/rows" title="Rows" about="What is on the TV today, and why" />
             <RowLink href="/stats" title="Stats" about="How often the rows are opened" />
+            <RowLink href="/status" title="Is it working?" about="Jobs, the Stremio connection and backups" />
             {session.labelled && <RowLink href="/dossier#shared" title="Shared dossier" about="What you enjoy together" />}
             <RowLink href="/accounts" title="Accounts" about="People, invites and passwords" />
           </ul>

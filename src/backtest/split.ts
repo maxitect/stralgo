@@ -54,11 +54,22 @@ export function splitHistory(inputs: ProfileInputs, viewer: Pick<typeof viewers.
   const latest = finished.slice(0, HIDDEN_COUNT);
   const cutoff = latest.at(-1)!.lastWatched;
   const hidden = latest.map(({ titleId }) => titleId);
+  return { finished: finished.length, split: { hidden, cutoff, visible: visibleBefore(inputs, viewer, hidden, cutoff) } };
+}
+
+/** What is left of the history once `hidden` is taken out, as it stood for the viewer before the cutoff. */
+export function visibleBefore(
+  inputs: ProfileInputs,
+  viewer: Pick<typeof viewers.$inferSelect, 'id'>,
+  hidden: readonly string[],
+  cutoff: Date,
+): ProfileInputs {
   const isHidden = new Set(hidden);
   // A hidden title leaves whole, with every viewer's mark and answer on it
   const titles = inputs.titles.flatMap((title) =>
-    isHidden.has(title.titleId) ? [] : before(title, cutoff, own(title) || !!answer(title, viewer.id)),
+    isHidden.has(title.titleId)
+      ? []
+      : before(title, cutoff, title.seen.some((mark) => mark.viewerId === viewer.id) || !!answer(title, viewer.id)),
   );
-
-  return { finished: finished.length, split: { hidden, cutoff, visible: { ...inputs, titles } } };
+  return { ...inputs, titles };
 }

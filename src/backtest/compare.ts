@@ -43,7 +43,7 @@ export function parseSettings(entries: readonly string[]): Settings {
   );
 }
 
-function withSettings<T>(settings: Settings, run: () => T): T {
+export function withSettings<T>(settings: Settings, run: () => T): T {
   // Parameters are read when they are used, so a change holds until it is undone
   const live = params as Record<NumericParam, number>;
   const before = Object.fromEntries(Object.keys(settings).map((name) => [name, live[name as NumericParam]]));
@@ -76,7 +76,7 @@ function sideInput(data: Data, viewer: Viewer, visible: ProfileInputs, side: Sid
   return { ...rankerInput(data, viewer, visible, date), visible: history, profile: buildProfile(viewer, history, date) };
 }
 
-type Estimate = { value: number; low: number; high: number };
+export type Estimate = { value: number; low: number; high: number };
 
 /** A figure of each side and the second less the first. */
 export type Figure = { name: string; base?: Estimate; other?: Estimate; difference?: Estimate };
@@ -85,7 +85,7 @@ export type Figure = { name: string; base?: Estimate; other?: Estimate; differen
  * The figures with their intervals, by resampling `count` titles with replacement. `measure` takes how often each
  * title was drawn and returns the figure of both sides, so that the two are compared on the same draws.
  */
-function estimate(name: string, count: number, measure: (drawn: Uint32Array) => [number, number]): Figure {
+export function estimate(name: string, count: number, measure: (drawn: Uint32Array) => [number, number]): Figure {
   const once = measure(new Uint32Array(count).fill(1));
   if (once.some(Number.isNaN)) return { name };
   const random = seeded(params.cluster_seed);
@@ -210,7 +210,7 @@ export function compareViewer(
   return { ...hidden, held: order.held, counts: order.counts, figures: [...figures, ...order.figures] };
 }
 
-function cell(estimate: Estimate | undefined, digits: number, signed = false): string {
+export function cell(estimate: Estimate | undefined, digits: number, signed = false): string {
   if (!estimate) return 'n/a';
   const show = (value: number) => `${signed && value > 0 ? '+' : ''}${value.toFixed(digits)}`;
   return `${show(estimate.value)} (${show(estimate.low)}..${show(estimate.high)})`;

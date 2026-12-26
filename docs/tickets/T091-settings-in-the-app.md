@@ -5,10 +5,10 @@ type: feat
 milestone: M6
 epic: E10
 depends_on: [T089]
-serial: [host]
+serial: []
 migrations: true
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §10.4", "SPEC §10.8", "SPEC §11"]
 skills: [zod4]
 ---
@@ -41,9 +41,11 @@ Every setting is in `config.json` on the server: a change takes an edit there an
 - After a new region, the home release dates have to be asked for again (`enrich --recheck-home-release`, SPEC §6.1). Offer it, and say how long it takes.
 - Say in the page or the guide which values of `config.json` no longer act, or somebody will edit the file and wonder.
 
-## Human steps
+## After the deploy
 
-1. Approve the page's mock-up, and the deploy.
+Nothing here holds up the build or the merge.
+
+1. One setting is changed in the app and acts.
 
 ## Acceptance criteria
 

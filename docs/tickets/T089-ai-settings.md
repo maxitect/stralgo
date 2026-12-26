@@ -5,10 +5,10 @@ type: feat
 milestone: M6
 epic: E10
 depends_on: [T077]
-serial: [host]
+serial: []
 migrations: true
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §7.2", "SPEC §7.4", "SPEC §8.3", "SPEC §10.4", "SPEC §10.5", "SPEC §10.8", "SPEC §11"]
 skills: [claude-api, zod4]
 ---
@@ -49,10 +49,11 @@ Three features use a language model: the weekly curator, the dossier refresh and
 - A feature is run by one provider at a time. A change while a run is under way acts on the next, or a run is paid for twice.
 - The container has no Claude Code and no access to the host, and stays so: the host calls the app, never the other way round.
 
-## Human steps
+## After the deploy
 
-1. Approve the page's mock-up.
-2. Approve the deploy, and install the new host scripts if Claude Code is to be used.
+Nothing here holds up the build or the merge.
+
+1. The new host scripts are installed, if Claude Code is to be used.
 
 ## Acceptance criteria
 

@@ -8,7 +8,7 @@ depends_on: [T089]
 serial: []
 migrations: true
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §8.3", "SPEC §10.3", "SPEC §10.5", "SPEC §10.9", "SPEC §11"]
 skills: [zod4]
 ---
@@ -36,16 +36,18 @@ Jev, TypeSafe's classification model, was tested on 602 titles against Claude So
 
 ## Notes
 
+- The test on the new definitions costs under $1 and needs no permission. The report gives what it cost.
 - Report of the test: `T074-jev.md` with the orchestrator's reports. Model `jev-1.16.0`, pinned; cut 0.75. A new model or a changed definition needs a new cut, so a labelled set has to stay for it.
 - **Public facts about titles only.** By the reading of the terms in that report, data goes mostly to the United States with no fixed time of deletion. No watch history, no answer and no viewer is sent.
 - Switching to Jev touches new titles only. The stored judgements, and people's corrections above them, stay.
 - Counted from input tokens (about 7,600 a title; output is free). The price was halved until 31 December 2026: read it again, and Jev's present documentation, before building.
 - The sealed labels of the audit have been read, so a check of the new definitions needs other labels.
 
-## Human steps
+## After the deploy
 
-1. Approve a paid test of at most $1.
-2. Set `TYPESAFE_API_KEY` on the production host, if Jev is to be used there.
+Nothing here holds up the build or the merge.
+
+1. `TYPESAFE_API_KEY` is set on the production host, if Jev is to be used there.
 
 ## Acceptance criteria
 

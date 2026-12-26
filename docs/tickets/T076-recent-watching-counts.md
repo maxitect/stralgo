@@ -8,7 +8,7 @@ depends_on: [T070, T071]
 serial: []
 migrations: false
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §5.1", "SPEC §6.2", "SPEC §9.2", "SPEC §11"]
 skills: []
 ---
@@ -36,15 +36,12 @@ T070 showed that the number of answers does it and no single kind of answer. The
 
 ## Notes
 
-- Use T070's splits (`src/backtest/splits.ts`, `full.ts`). Quarter 1 and the reserved eighth have been read by T070 and T071. New answers given since are the only blind ones: export the ratings and tastes again, and seal the new part.
+- Use the exports of 26 December 2026, 21:07 UTC, in `.private/labels/`: no new ones are needed. Only the 180 ratings that T070 did not have are blind. Seal them before any figure is looked at.
+- Use T070's splits (`src/backtest/splits.ts`, `full.ts`). Quarter 1 and the reserved eighth have been read by T070 and T071.
 - T070 tried two simple fixes. Leaving out the likes on titles never played won back 7 of 10 and cost much of the order; a mean of both won back 5 for one viewer and none for the other. Do not repeat them.
 - The audit of 26 December 2026 (`.private/decisions/2026-12-26-recommender-audit.md`) argues for two of the four candidates. One is a score in which every near title counts by its closeness, weight, age and grade, pulled to neutral where few are near. The other is a separate term for closeness to titles watched recently, with the taste from answers left as it is; the mean of T070 diluted that instead.
 - `nearest` in `src/engine/score.ts` picks ten titles by similarity alone, then takes a weighted mean. So the grade of an answer hardly acts, and a finer grade (T082) helps no row until this changes.
 - The samples are small: 45 and 30 watches. Use more windows further back where the history allows, and say what size of gain could be seen at all.
-
-## Human steps
-
-1. Export the newest ratings, labels, verdicts and tastes (`.private/tools/README.md`).
 
 ## Acceptance criteria
 

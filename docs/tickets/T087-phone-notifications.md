@@ -5,10 +5,10 @@ type: feat
 milestone: M6
 epic: E10
 depends_on: [T085, T086, T088]
-serial: [host]
+serial: []
 migrations: true
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §8.3", "SPEC §10.3", "SPEC §10.4", "SPEC §10.5", "SPEC §11"]
 skills: [zod4]
 ---
@@ -40,21 +40,22 @@ The questions of T086 wait until somebody opens the app. The maintainer wants to
 - By [WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), an iPhone (16.4 or later) offers this only to a web app on the home screen, and permission can be asked only in answer to a tap. In the browser there, the button explains how to install (T085).
 - [Apple](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers) takes the permission away from a site whose push shows no notification, so every push shows one.
 - The message passes through the push service of the phone's maker. Its content is encrypted, but that service sees the device and the time. Say so in the spec.
-- The private key comes from the environment through `src/env.ts`, and is never logged. Without keys, the button is not shown.
+- The private key comes from the environment through `src/env.ts`, and is never logged. Without keys, the button is not shown. `deploy/update.sh` makes the pair where there is none, as it does for `AUTH_SECRET`.
 - The address of a subscription comes from the browser and the server posts to it. Take only the `https` addresses of known push services, so that it cannot be used to reach the household's network.
 - The service worker keeps no pages and no answers. Its policy (`worker-src`) and its public path go through `src/api/shell.ts` and `src/auth/access.ts`.
 - A film still in progress at the time of `sync` is not asked about until it is finished or left.
 - Signing out on a device ends its subscription.
 
-## Human steps
+## After the deploy
 
-1. Approve the deploy, and create the keys on the production host.
-2. Switch it on in the installed app on each phone, watch something, and say what came the next morning.
+Nothing here holds up the build or the merge.
+
+1. Each person switches it on in the installed app. The morning after a film a notification comes, and a tap opens the question.
 
 ## Acceptance criteria
 
 - [ ] **AC1**: It arrives.
-  - _Verify (human):_ on each phone, the morning after a film, and a tap opens the question.
+  - _Verify (browser):_ in Chrome, a real subscription gets a push from the job, and a tap opens the notification centre.
 - [ ] **AC2**: It does not nag.
   - _Verify (unit):_ three titles found by the morning run make one notification, a second run the same day sends none, and nothing is sent for what was answered already.
 - [ ] **AC3**: It comes when it was asked for.

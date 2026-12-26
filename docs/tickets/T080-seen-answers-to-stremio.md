@@ -8,7 +8,7 @@ depends_on: [T079]
 serial: []
 migrations: true
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §4.4", "SPEC §5.1", "SPEC §6.1", "SPEC §10.4", "SPEC §11"]
 skills: [zod4, pg-trigger]
 ---
@@ -42,15 +42,17 @@ An answer of all-time favourite, liked or didn't like says that the viewer has s
 - A series needs its bitfield for the episodes to show as watched. If that is not safe, send films only and say so.
 - Titles answered before the switch is turned on are hundreds. They are sent only by a command a person runs, after a dry run.
 
-## Human steps
+## After the deploy
 
-1. Approve the first real write, on one title, and look at it on each device.
-2. Approve the earlier answers after reading the dry run.
+Nothing here holds up the build or the merge.
+
+1. Switched on, one title shows as watched on each device.
+2. The earlier answers are sent by the command, after its dry run.
 
 ## Acceptance criteria
 
 - [ ] **AC1**: An answer reaches Stremio.
-  - _Verify (unit):_ against a stand-in, a seen answer is sent once, and a second run sends nothing. _Verify (human):_ one real title shows as watched on each device.
+  - _Verify (unit):_ against a stand-in, a seen answer is sent once, and a second run sends nothing.
 - [ ] **AC2**: Nothing in Stremio is lost.
   - _Verify (unit):_ unknown fields survive, an item with progress is not written, and a failed write leaves the answer waiting for the next run.
 - [ ] **AC3**: One viewer's answer is not another's.

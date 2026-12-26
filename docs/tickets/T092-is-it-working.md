@@ -8,7 +8,7 @@ depends_on: [T063]
 serial: []
 migrations: false
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §8.1", "SPEC §8.3", "SPEC §10.4", "SPEC §10.5", "SPEC §10.6"]
 skills: [zod4]
 ---
@@ -43,9 +43,11 @@ Whether the jobs ran is read from `/health` or the logs, on the server. If the S
 - **A backup holds the whole household**: histories, answers, accounts with their password hashes, and sessions. Its download asks for the password again, is for the admin alone, is never cached, and the page says to keep the file safe. If the library for accounts gives no sound way to ask again, leave the download out and say so.
 - The backup job writes to a directory that the app's container may not see. Check it before promising a download.
 
-## Human steps
+## After the deploy
 
-1. Look at the page on a phone before the merge.
+Nothing here holds up the build or the merge.
+
+1. The maintainer looks at the page on a phone.
 
 ## Acceptance criteria
 

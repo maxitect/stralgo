@@ -96,13 +96,13 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T073](./T073-tighter-concepts.md) | Tighter categories: a title belongs to a concept only when it is about it | T058, T059 | ✔ | |
 | [T074](./T074-category-pilot.md) | Which Claude model can sort titles into categories: a pilot | T073 | | |
 | [T075](./T075-loved-people-weight.md) | Loved people fill half as much of a viewer's own rows | T070 | | |
-| [T076](./T076-recent-watching-counts.md) | Recent watching counts beside hundreds of ratings | T070, T071 | | ✔ |
+| [T076](./T076-recent-watching-counts.md) | Recent watching counts beside hundreds of ratings | T070, T071 | | |
 | [T077](./T077-judged-categories.md) | Every title judged once: categories that hold, now and for new titles | T074 | ✔ | ✔ |
-| [T079](./T079-marked-as-watched.md) | A title marked as watched by hand counts as watched | | | ✔ |
-| [T083](./T083-blind-verdicts.md) | Blind verdicts compare two versions of the engine | T065 | ✔ | ✔ |
-| [T084](./T084-taste-scale.md) | Taste decides the order at the top of a row | T076, T083 | | ✔ |
-| [T093](./T093-new-titles-first.md) | This Week's Picks puts new titles first | T036, T094 | | ✔ |
-| [T094](./T094-curator-harness.md) | The curator hears what was wrong with its picks, and leaves a trace | T036 | ✔ | ✔ |
+| [T079](./T079-marked-as-watched.md) | A title marked as watched by hand counts as watched | | | |
+| [T083](./T083-blind-verdicts.md) | Blind verdicts compare two versions of the engine | T065 | ✔ | |
+| [T084](./T084-taste-scale.md) | Taste decides the order at the top of a row | T076 | | |
+| [T093](./T093-new-titles-first.md) | This Week's Picks puts new titles first | T036, T094 | | |
+| [T094](./T094-curator-harness.md) | The curator hears what was wrong with its picks, and leaves a trace | T036 | ✔ | |
 | [T070](./T070-full-engine-test.md) | Test the whole engine on the household's labelled data | T058, T059, T060, T065 | | ✔ |
 | [T071](./T071-retest-embeddings.md) | Retest the embeddings on real answers | T070 | | |
 
@@ -121,15 +121,15 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T069](./T069-desktop-layout.md) | Desktop layout: every page designed for a large window | T059, T063, T064, T065, T067 | | |
 | [T072](./T072-add-your-own.md) | Add your own: any person or title, without waiting to be asked | T059, T063, T064 | ✔ | ✔ |
 | [T078](./T078-more-series-to-rate.md) | Rate asks about as many series as films | T072 | | |
-| [T080](./T080-seen-answers-to-stremio.md) | Seen in stralgo, marked as watched in Stremio | T079 | ✔ | ✔ |
-| [T081](./T081-phone-cards.md) | On a phone, the title fills the card | T063 | | ✔ |
-| [T082](./T082-more-rating-levels.md) | More ways to answer: loved it, it was fine, and favourites on Tastes | | ✔ | ✔ |
-| [T085](./T085-installable-app.md) | stralgo installs on a phone like an app | T063 | | ✔ |
-| [T086](./T086-notification-centre.md) | Notification centre: what waits for an answer, in one place | T067 | ✔ | ✔ |
-| [T087](./T087-phone-notifications.md) | A phone notification after you watch something | T085, T086, T088 | ✔ | ✔ |
-| [T088](./T088-player-events.md) | stralgo knows when you finish watching | | ✔ | ✔ |
-| [T089](./T089-ai-settings.md) | AI features: on or off, and by whom, chosen in the app | T077 | ✔ | ✔ |
-| [T090](./T090-jev-categories.md) | Jev as a provider for the categories | T089 | ✔ | ✔ |
-| [T091](./T091-settings-in-the-app.md) | The household's settings, changed in the app | T089 | ✔ | ✔ |
-| [T092](./T092-is-it-working.md) | Is it working? Jobs, the Stremio connection and backups, in the app | T063 | | ✔ |
-| [T095](./T095-connect-stremio.md) | Connect Stremio in the app, with a code | T064, T066 | ✔ | ✔ |
+| [T080](./T080-seen-answers-to-stremio.md) | Seen in stralgo, marked as watched in Stremio | T079 | ✔ | |
+| [T081](./T081-phone-cards.md) | On a phone, the title fills the card | T063 | | |
+| [T082](./T082-more-rating-levels.md) | More ways to answer: loved it, it was fine, and favourites on Tastes | | ✔ | |
+| [T085](./T085-installable-app.md) | stralgo installs on a phone like an app | T063 | | |
+| [T086](./T086-notification-centre.md) | Notification centre: what waits for an answer, in one place | T067 | ✔ | |
+| [T087](./T087-phone-notifications.md) | A phone notification after you watch something | T085, T086, T088 | ✔ | |
+| [T088](./T088-player-events.md) | stralgo knows when you finish watching | | ✔ | |
+| [T089](./T089-ai-settings.md) | AI features: on or off, and by whom, chosen in the app | T077 | ✔ | |
+| [T090](./T090-jev-categories.md) | Jev as a provider for the categories | T089 | ✔ | |
+| [T091](./T091-settings-in-the-app.md) | The household's settings, changed in the app | T089 | ✔ | |
+| [T092](./T092-is-it-working.md) | Is it working? Jobs, the Stremio connection and backups, in the app | T063 | | |
+| [T095](./T095-connect-stremio.md) | Connect Stremio in the app, with a code | T064, T066 | ✔ | |

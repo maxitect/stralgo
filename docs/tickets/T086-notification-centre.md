@@ -8,7 +8,7 @@ depends_on: [T067]
 serial: []
 migrations: true
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §5.4", "SPEC §8.3", "SPEC §10.3"]
 skills: [zod4, frontend-design:frontend-design]
 ---
@@ -45,9 +45,11 @@ stralgo asks who watched a title and how it was, but only on the home page, thre
 - _Finished_ and _dropped_ are the engine's own kinds (SPEC §5.1).
 - T082 changes the answers for a seen title. Use its list and not a copy.
 
-## Human steps
+## After the deploy
 
-1. Approve a mock-up of the page and the bell on a phone.
+Nothing here holds up the build or the merge.
+
+1. The maintainer looks at the page and the bell on a phone.
 
 ## Acceptance criteria
 

@@ -8,7 +8,7 @@ depends_on: [T036, T094]
 serial: []
 migrations: false
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §7.1", "SPEC §7.2", "SPEC §7.3", "SPEC §11"]
 skills: [claude-api]
 ---
@@ -37,19 +37,20 @@ The curator searches the web to find what has just become watchable at home. Its
 
 - Taste still decides: a new title below the pool's median is dropped as today (SPEC §7.3).
 - "New" goes by the day a title became watchable at home (SPEC §6.1), not by its year. A series that nobody here has seen and that has just had a new season is no new title. Decide whether the curator may offer it, and say so in the prompt.
-- The run of 27 December 2026 is the first real one and has the old prompt: count its new and old picks as the measure to compare with.
+- Two thirds and 90 days are the starting values. The paid runs need no permission; the report gives what they cost.
 - T094 gives the trace, the scorer and the comparison of two prompts: use them to show that the new prompt is better, and tell the agent of too few new titles in its correction round.
 - The same prompt serves the Claude API and Claude Code.
 
-## Human steps
+## After the deploy
 
-1. Say whether two thirds and 90 days are right, after seeing that count.
-2. Approve one paid run, about $1 by the trial, or wait for a Sunday.
+Nothing here holds up the build or the merge.
+
+1. The first Sunday run with the new prompt: its new and old picks, beside those of 27 December 2026.
 
 ## Acceptance criteria
 
 - [ ] **AC1**: New titles lead.
-  - _Verify (db):_ in a real run, at least two thirds of the valid picks are new by the catalogue's dates, beside the count of 27 December. Fewer: the report names the reasons.
+  - _Verify (cli):_ with T094's comparison, real runs of the old and the new prompt on the same day: at least two thirds of the new one's valid picks are new by the catalogue's dates. Fewer: the report names the reasons.
 - [ ] **AC2**: They are shown first, and fit.
   - _Verify (unit):_ new before old, by score within each, and a new pick below the median is dropped.
 - [ ] **AC3**: A quiet week still gives a row.

@@ -8,7 +8,7 @@ depends_on: []
 serial: []
 migrations: true
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §5.1", "SPEC §5.3", "SPEC §6.1", "SPEC §6.3", "SPEC §8.3", "SPEC §11"]
 skills: [zod4, pg-trigger]
 ---
@@ -47,9 +47,11 @@ On _Rate_, _Liked it_ holds 653 answers and _All-time favourite_ 38, so _Liked i
 - Keeping _Love it_ when asked again changes nothing.
 - A loved and a _less_ person of the same role weight still cancel. A favourite wins over a _less_.
 
-## Human steps
+## After the deploy
 
-1. Look at the buttons on a phone before the merge.
+Nothing here holds up the build or the merge.
+
+1. The maintainer looks at the buttons on a phone.
 
 ## Acceptance criteria
 

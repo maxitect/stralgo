@@ -8,7 +8,7 @@ depends_on: []
 serial: []
 migrations: false
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §1.3", "SPEC §5.1", "SPEC §5.4"]
 skills: []
 ---
@@ -33,19 +33,21 @@ People mark titles they saw elsewhere as watched in Stremio. By the source of `s
 
 ## Notes
 
-- Confirm the fields on a real mark before changing the rule: the source read was the development branch, and each app may differ. The capture of 23 December 2026 holds no such item.
+- The source read was the development branch, and each app may differ. Take a new capture first and look for marks made by hand. The one of 23 December 2026 holds none; if there is still none, build from the source and say so.
 - A film that was played and then abandoned also has counters above 0. It must not become watched.
 - Marking a season or an episode sets the bitfield, which is read already.
 - `isFinished` in the backtest and the "Who watched this?" question read the same fields. A mark must not become a hidden title of the backtest as if it were a recent watch.
 
-## Human steps
+## After the deploy
 
-1. In Stremio, mark one film and one whole series as watched that were never played there, then say which.
+Nothing here holds up the build or the merge.
+
+1. A film and a whole series marked as watched in Stremio by hand read as watched after the next `sync`.
 
 ## Acceptance criteria
 
-- [ ] **AC1**: The real fields are known.
-  - _Verify (stremio):_ the state of the two marked items, trimmed, with every other title left out.
+- [ ] **AC1**: The fields are known.
+  - _Verify (code):_ from a real mark where the capture holds one, else from the `stremio-core` source, with the version read.
 - [ ] **AC2**: Marks count.
   - _Verify (unit):_ a marked film and a marked series are positive 3 and 40 days later, and neither ever turns negative.
 - [ ] **AC3**: Nothing else moves.

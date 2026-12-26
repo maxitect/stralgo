@@ -8,7 +8,7 @@ depends_on: [T063]
 serial: []
 migrations: false
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §8.3", "SPEC §10.9"]
 skills: [frontend-design:frontend-design]
 ---
@@ -35,15 +35,18 @@ On a phone the card's picture gets what height the answers, tabs and notices lea
 
 ## Notes
 
+- Draw two or three versions at phone size (art across the width, art with the poster on it, a larger poster alone), choose the best by AC1 and AC2, and put the others in the report.
 - `https://images.metahub.space/background/medium/{id}/img` serves landscape art from a host the content security policy allows already. The one tried was 1920×1080 and 780 kB, against 73 kB for its poster. Look for a smaller size there or at TMDB before adopting it, since a card is preloaded while the last is answered.
 - At the same height, 16:9 art covers 2.7 times the area of a 2:3 poster.
 - Not every title has art, and some art does not say which title it is. The name stays in text.
 - TMDB's FAQ says the attribution must be in an "About" or "Credits" section, and its terms ask for the logo and for the notice to be placed "prominently". Read both again, and IMDb's terms, before moving anything.
 - The buttons must stay where they are from one card to the next.
 
-## Human steps
+## After the deploy
 
-1. Choose between two or three mock-ups on a phone before the build: art across the width, art with the poster on it, and a larger poster alone.
+Nothing here holds up the build or the merge.
+
+1. The maintainer looks at the cards on a phone. A change of taste is a new ticket.
 
 ## Acceptance criteria
 

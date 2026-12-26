@@ -4,11 +4,11 @@ title: "Taste decides the order at the top of a row"
 type: feat
 milestone: M5
 epic: E6
-depends_on: [T076, T083]
+depends_on: [T076]
 serial: []
 migrations: false
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §6.2", "SPEC §6.4", "SPEC §6.5", "SPEC §11"]
 skills: []
 ---
@@ -37,9 +37,11 @@ skills: []
 - Every weight was set on the present scale and must be checked again.
 - The order by taste alone cannot change, so only the whole score can be tested.
 
-## Human steps
+## After the deploy
 
-1. Each viewer gives the blind verdicts of T083 on the chosen scale.
+Nothing here holds up the build or the merge.
+
+1. If verdicts have come in on both scales (T083), the report on them is read.
 
 ## Acceptance criteria
 
@@ -47,7 +49,7 @@ skills: []
   - _Verify (backtest):_ the figures, per viewer and row. If taste does order the top, the ticket ends here.
 - [ ] **AC2**: Nothing measured gets worse.
   - _Verify (backtest):_ next watches and the order of liked over disliked, per viewer, neither worse beyond its interval.
-- [ ] **AC3**: The rows are better to the people they are for.
-  - _Verify (human):_ a higher share of _yes_ in the blind verdicts.
+- [ ] **AC3**: It is adopted for a reason.
+  - _Verify (backtest):_ at least one of the two figures better beyond its interval on answers not used to choose, and the finished rows before and after: titles changed, and titles rated liked and disliked in the first 20. Otherwise nothing changes.
 - [ ] **AC4**: Gates and the PLAN §5.3 definition of done pass.
   - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

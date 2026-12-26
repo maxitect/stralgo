@@ -8,7 +8,7 @@ depends_on: [T036]
 serial: []
 migrations: true
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §7.2", "SPEC §7.3", "SPEC §9", "SPEC §10.3", "SPEC §10.5", "SPEC §11"]
 skills: [claude-api, zod4, pg-trigger]
 ---
@@ -26,7 +26,7 @@ The curator is a small agent harness: a fixed line of steps with an agent and on
 - **One correction round.** The reply is checked before it is taken in, by the validation that is there. When picks are rejected or the reply does not fit the schema, the agent is told which and why, once, and replaces those alone. The picks that passed stand whatever comes back, and the second reply is checked in the same way.
 - **A trace of each run**: the brief, each search with the addresses and titles it returned, each reply, what was sent back, the version of the prompt, the model, the tokens, the cost, and how the run ended. Also of a run that failed.
 - **A scorer** in code that reads a trace: the share of valid picks, the reasons for the others, the share of new titles, titles already known, and searches used. It needs no model and no payment.
-- **A comparison of two prompts**: a command that a person starts, which runs each on the same saved briefs and prints both scores, with its highest cost first and a limit.
+- **A comparison of two prompts**: a command that runs each on the same saved briefs and prints both scores, with its highest cost first and a limit.
 - Both runtimes, the Claude API and Claude Code.
 - `docs/SPEC.md`: the sections above, and a decision row in §11.
 
@@ -37,6 +37,8 @@ The curator is a small agent harness: a fixed line of steps with an agent and on
 
 ## Notes
 
+- The real runs need no permission: about $1.10 each by the trial. The report gives what they cost.
+- The local copy of the library holds no dossiers, and the brief needs one for each viewer: load those of `.private/curator/dossiers/` into the ticket's own database.
 - The correction keeps to the limits of the run: the searches, the time and the requests that are left, and never a fresh allowance. With none left, the first picks stand.
 - Validation asks TMDB and reads the database, and today it is part of the ingest. Split the check from the writing, and keep the writing in one transaction.
 - Enough valid picks (`curator_min_picks`) with a few rejected: decide whether the round is worth its cost, and write the rule down. A malformed reply always gets it.
@@ -45,9 +47,11 @@ The curator is a small agent harness: a fixed line of steps with an agent and on
 - A brief that is run again searches the web of today, so newness is judged by the day of the trial and not by that of the brief. Two prompts are compared on the same day, several times each, since runs differ.
 - Claude Code prints only its final text today. Its streamed output can carry the searches: check its documentation.
 
-## Human steps
+## After the deploy
 
-1. Approve the cost of one real run with a correction, and of one comparison. The trial run cost about $1.10.
+Nothing here holds up the build or the merge.
+
+1. The first Sunday run leaves a trace that the admin can read.
 
 ## Acceptance criteria
 
@@ -62,6 +66,6 @@ The curator is a small agent harness: a fixed line of steps with an agent and on
 - [ ] **AC5**: A prompt can be measured.
   - _Verify (unit):_ the scorer on synthetic traces worked out by hand. _Verify (cli):_ the comparison states its highest cost, stops at its limit, and writes to no row and no served run.
 - [ ] **AC6**: It works for real.
-  - _Verify (human):_ one real run on each runtime in use, with its trace scored.
+  - _Verify (cli):_ one real run through the Claude API and one through Claude Code, on a copy of the real library, each with its trace scored.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
   - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

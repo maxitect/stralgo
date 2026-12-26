@@ -5,10 +5,10 @@ type: feat
 milestone: M6
 epic: E10
 depends_on: []
-serial: [host]
+serial: []
 migrations: true
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §1.6", "SPEC §4.4", "SPEC §8.1", "SPEC §8.2", "SPEC §10.4", "SPEC §11"]
 skills: [zod4]
 ---
@@ -23,7 +23,7 @@ stralgo reads the Stremio library once a day, so it learns of a film the next mo
 
 **In**
 
-- **First, a test of the devices**: which of the household's clients send the events, for a stream of another addon, and with which fields. If none does, the ticket ends there with the findings.
+- A count, for the admin, of the events that came in by kind and day, so that it can be seen which devices tell. The devices are tried after the deploy.
 - The manifest names the `player` resource, and a route behind the addon's token takes its events.
 - A `stop` at `film_watched_ratio` or later asks for one `sync`, soon after. The library stays the one record of what was watched: an event is a reason to look, and never a watch by itself.
 - The daily `sync` stays as it is, and finds whatever no event told.
@@ -42,17 +42,19 @@ stralgo reads the Stremio library once a day, so it learns of a film the next mo
 - An installed addon keeps the manifest of its installation. Find out whether the new resource needs a reinstall, and whether that moves the rows on the home board.
 - `src/db/job-requests.ts` already runs a job that a page asked for.
 
-## Human steps
+## After the deploy
 
-1. Approve the deploy, and reinstall the addon if the test shows that it is needed.
-2. On each device (TV, phones, desktop), start, pause and stop a title, and play the end of another. Say which device and when.
+Nothing here holds up the build or the merge.
+
+1. The addon is installed again, if the build found that it needs to be.
+2. On each device (TV, phones, desktop), a title is started, paused and stopped, and the end of another is played. The page of jobs or the log shows which devices told.
 
 ## Acceptance criteria
 
-- [ ] **AC1**: It is known which devices tell.
-  - _Verify (human):_ a table of the household's clients by kind: each event seen or not. No address, version of the host or title in the report.
+- [ ] **AC1**: Events are taken in and counted.
+  - _Verify (api):_ requests in the exact form that `stremio-core` sends, for a film and an episode, are counted by kind. _Verify (code):_ the form is quoted from its source with the version read.
 - [ ] **AC2**: Finishing is noticed.
-  - _Verify (unit):_ a stop near the end asks for one `sync`, one early on asks for none, and ten events in a minute ask for one. _Verify (human):_ on a device that sends events, a finished title is in the library within minutes.
+  - _Verify (unit):_ a stop near the end asks for one `sync`, one early on asks for none, and ten events in a minute ask for one.
 - [ ] **AC3**: A missed event costs nothing.
   - _Verify (unit):_ with no event, the daily run finds the title as today, and one found already is not counted twice.
 - [ ] **AC4**: The route is safe.

@@ -8,7 +8,7 @@ depends_on: [T063]
 serial: []
 migrations: false
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §8.3", "SPEC §10.1"]
 skills: []
 ---
@@ -35,20 +35,22 @@ The pages open in a browser tab only. The maintainer wants an app on the home sc
 
 ## Notes
 
+- Draw two or three icons, choose one that reads at the smallest size, and put the others in the report.
 - The policy starts from `default-src 'none'`, so a manifest is refused today.
 - A browser fetches the manifest without the session, so it is public: the name of the app and nothing about the household or its viewers.
 - An app on an iPhone's home screen may not share the browser's session, so expect one more sign-in. Check that the session then lasts as it does in the browser.
 - Browsers ask for HTTPS, which SPEC §10.6 already requires of a deployment. `localhost` counts as safe.
 
-## Human steps
+## After the deploy
 
-1. Choose the icon from two or three drafts.
-2. Install it on each phone, sign in, and open every tab.
+Nothing here holds up the build or the merge.
+
+1. Installed on each phone, it opens in its own window and every tab works.
 
 ## Acceptance criteria
 
 - [ ] **AC1**: It can be installed.
-  - _Verify (browser):_ Chrome reports no fault in the manifest and offers to install. _Verify (human):_ it opens in its own window on an iPhone and on Android, if the household has one.
+  - _Verify (browser):_ Chrome reports no fault in the manifest and offers to install.
 - [ ] **AC2**: Nothing private is public.
   - _Verify (api):_ the manifest without a session holds no viewer, and every other rule answers as before.
 - [ ] **AC3**: Nobody gets stuck.

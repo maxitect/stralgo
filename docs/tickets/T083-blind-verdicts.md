@@ -8,7 +8,7 @@ depends_on: [T065]
 serial: []
 migrations: true
 own_db: true
-requires_human: true
+requires_human: false
 spec: ["SPEC §8.3", "SPEC §9.2", "SPEC §9.5"]
 skills: [zod4, pg-trigger]
 ---
@@ -34,19 +34,22 @@ The backtest rests on 45 and 30 watches that many comparisons have reused, and s
 
 ## Notes
 
+- The household will not rate hundreds of titles more, so no ticket may wait for verdicts. The report says when there are too few to tell.
 - A verdict belongs to a served run today. Decide how one on a variant is stored, without weakening the append-only history.
 - With 100 titles for each version, a difference of about 15 points of _yes_ is two standard errors.
 
-## Human steps
+## After the deploy
 
-1. Each viewer gives 100 verdicts on the present engine against one without taste.
+Nothing here holds up the build or the merge.
+
+1. Verdicts come in as people give them. Nobody is asked for a number.
 
 ## Acceptance criteria
 
 - [ ] **AC1**: The tool finds no difference where there is none.
   - _Verify (db):_ the engine against itself gives no title to ask about.
 - [ ] **AC2**: It finds a known bad version.
-  - _Verify (human):_ the engine without taste gets a lower share of _yes_. If 100 verdicts per viewer cannot show it, the report says that this method cannot judge smaller changes.
+  - _Verify (unit):_ on simulated verdicts, the report separates the engine from one without taste, and says how many verdicts it takes to see a given difference.
 - [ ] **AC3**: It is blind, and served rows are untouched.
   - _Verify (api):_ no reply names the version, and the addon serves the same rows before and after.
 - [ ] **AC4**: The paired log rank is right.

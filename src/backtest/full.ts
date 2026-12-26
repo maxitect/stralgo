@@ -35,6 +35,8 @@ export type Variant = {
   profile?: (visible: ProfileInputs, viewer: Viewer, date: Date) => ProfileInputs;
   /** Which draw of the sampled tastes the engine reads. Without one, those stored. */
   draw?: number;
+  /** A second profile: each candidate scores the mean of its score under it and under the variant's own. */
+  blend?: Variant['profile'];
   /** A baseline in place of the engine. */
   baseline?: (input: RankerInput) => string[];
 };
@@ -91,11 +93,12 @@ export function variantInput(data: FullData, viewer: Viewer, visible: ProfileInp
   const history = variant.profile?.(visible, viewer, date) ?? visible;
   const profile = history === visible ? input.profile : buildProfile(viewer, history, date);
   const tastes = variant.draw ? sampleTastes(data, profile, variant.draw, `${viewer.id}`) : input.tastes;
-  return { ...input, profile, tastes };
+  const second = variant.blend && buildProfile(viewer, variant.blend(visible, viewer, date), date);
+  return { ...input, profile, tastes, second };
 }
 
 /** The whole ranking of the pool, and that of each type on its own. */
-function rankings(input: RankerInput, variant: Variant, pool: readonly string[]) {
+function rankings(input: RankerInput & { second?: RankerInput['profile'] }, variant: Variant, pool: readonly string[]) {
   const types = new Map(input.titles.map((title) => [title.imdbId, title.type]));
   const place = (ids: readonly string[]) => new Map(ids.map((titleId, index) => [titleId, index + 1]));
   if (variant.baseline) {
@@ -103,7 +106,11 @@ function rankings(input: RankerInput, variant: Variant, pool: readonly string[])
     const ranked = variant.baseline({ ...input, pool: set }).filter((titleId) => set.has(titleId));
     return { all: place(ranked), typed: TYPES.map((type) => place(ranked.filter((id) => types.get(id) === type))) };
   }
-  const totals = totalsOf({ ...input, pool: new Set(pool) });
+  let totals = totalsOf({ ...input, pool: new Set(pool) });
+  if (input.second) {
+    const other = totalsOf({ ...input, pool: new Set(pool), profile: input.second });
+    totals = new Map([...totals].map(([titleId, total]) => [titleId, (total + other.get(titleId)!) / 2]));
+  }
   const of = (ids: readonly string[]) => place(ranking(input, ids, totals, variant.rerank));
   return { all: of(pool), typed: TYPES.map((type) => of(pool.filter((id) => types.get(id) === type))) };
 }
@@ -337,6 +344,16 @@ export function causes(data: FullData): Variant[] {
     },
   ];
 }
+
+const played: NonNullable<Variant['profile']> = answers((title, one) =>
+  !title.item && POSITIVE.has(one.opinion) ? undefined : one,
+);
+
+/** The candidate fix of the lost recall (SPEC §9.2). */
+export const fixes: Variant[] = [
+  { name: 'played', profile: played },
+  { name: 'blend', blend: played },
+];
 
 /** The causes that take answers away, by name, with which answers each takes. */
 export const removals: Record<string, (title: Title, given: Opinion) => boolean> = {

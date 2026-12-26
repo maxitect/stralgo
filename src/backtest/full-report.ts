@@ -5,6 +5,7 @@ import {
   causes,
   compareTable,
   control,
+  fixes,
   removals,
   type FullData,
   hiddenRanks,
@@ -22,7 +23,7 @@ import { type Phase, stripAnswers, windows } from './splits.js';
 import { visibleBefore } from './split.js';
 import { verdictOrderOf } from './verdict-order.js';
 
-export const SECTIONS = ['whole', 'parts', 'causes', 'open', 'labels'] as const;
+export const SECTIONS = ['whole', 'parts', 'causes', 'open', 'labels', 'fix'] as const;
 export type Section = (typeof SECTIONS)[number];
 
 const engine: Variant = { name: 'engine' };
@@ -200,9 +201,31 @@ function labelTable(data: FullData, date: Date, phase: Phase) {
   ];
 }
 
-const tables = { whole, parts: partTables, causes: causeTables, open: openFindings, labels: labelTable };
+function fixTables(data: FullData, date: Date, phase: Phase) {
+  return [compareTable(data, 'A candidate fix of the lost recall', [engine, noAnswers, ...fixes], { phase, date })];
+}
+
+/** The one reading of the sealed quarter: every figure it confirms, in one run (SPEC §9.2). */
+function sealedTables(data: FullData, date: Date) {
+  const phase = 'sealed';
+  const checked: Variant[] = [
+    engine,
+    ...baselines,
+    { name: 'no taste', settings: { w_taste: 0 } },
+    { name: 'anti_weight 0.35', settings: { anti_weight: 0.35 } },
+    noAnswers,
+    ...fixes,
+  ];
+  return [
+    compareTable(data, 'The sealed quarter', checked, { phase, date }),
+    rowTable(data, 'The rows judged by the sealed quarter', [engine, ...baselines, checked[5]!], phase, date),
+  ];
+}
+
+const tables = { whole, parts: partTables, causes: causeTables, open: openFindings, labels: labelTable, fix: fixTables };
 
 /** The sections of the full test (SPEC §9.2), which name no title. `data` is already that of the phase. */
 export function fullReport(data: FullData, { phase, date, sections }: { phase: Phase; date: Date; sections: readonly Section[] }) {
-  return [shape(data, phase), ...sections.flatMap((section) => tables[section](data, date, phase))].join('\n\n');
+  const found = phase === 'sealed' ? sealedTables(data, date) : sections.flatMap((section) => tables[section](data, date, phase));
+  return [shape(data, phase), ...found].join('\n\n');
 }

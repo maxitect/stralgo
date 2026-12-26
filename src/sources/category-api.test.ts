@@ -61,6 +61,18 @@ describe('the client of the categories', () => {
     if (refused) expect((error as RefusedError).passing).toBe(passing);
   });
 
+  it.each([
+    ['ENOTFOUND', true],
+    ['ECONNREFUSED', true],
+    // Each can also end a connection that has carried the request
+    ['ECONNRESET', false],
+    ['EHOSTUNREACH', false],
+  ])('knows by the error whether the request can have arrived: %s', async (code, unsent) => {
+    const fetch = () => Promise.reject(new TypeError('fetch failed', { cause: Object.assign(new Error('no'), { code }) }));
+    const error = await categoryClient({ apiKey: 'test-key', fetch }).send('key', []).catch((one: unknown) => one);
+    expect(error instanceof RefusedError).toBe(unsent);
+  });
+
   it('gives the answers of a batch by request, and tells a request that failed from one that was not answered', async () => {
     const line = (n: number, result: object) => JSON.stringify({ custom_id: `key_${n}`, result });
     const lines = [

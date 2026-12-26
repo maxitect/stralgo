@@ -60,8 +60,8 @@ export class RefusedError extends Error {
   }
 }
 
-// Raised before a connection stood, so the request never left
-const UNSENT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
+// Raised only before a connection stands, so the request never left. An unreachable host can also cut one that stood
+const UNSENT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT']);
 
 function neverSent(error: unknown): boolean {
   if (!(error instanceof Error)) return false;

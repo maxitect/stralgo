@@ -338,6 +338,32 @@ export function causes(data: FullData): Variant[] {
   ];
 }
 
+/** The causes that take answers away, by name, with which answers each takes. */
+export const removals: Record<string, (title: Title, given: Opinion) => boolean> = {
+  'no liked answers': (_, one) => POSITIVE.has(one.opinion),
+  'library answers only': (title) => !title.item,
+};
+
+/** The control of a removal: as many of the viewer's answers, taken at random (SPEC §9.2). */
+export function control(name: keyof typeof removals, draw: number): Variant {
+  return {
+    name: `as many as ${name}, at random, draw ${draw}`,
+    profile: (visible, viewer) => {
+      const own = visible.titles.flatMap((title) =>
+        (title.opinions ?? []).filter((one) => one.viewerId === viewer.id && one.opinion !== 'skip').map((one) => ({ title, one })),
+      );
+      const count = own.filter(({ title, one }) => removals[name]!(title, one)).length;
+      const dropped = new Set(
+        own
+          .map(({ title }) => title.titleId)
+          .sort((a, b) => hash(`${draw}:${a}`) - hash(`${draw}:${b}`) || a.localeCompare(b))
+          .slice(0, count),
+      );
+      return answers((title, one) => (dropped.has(title.titleId) ? undefined : one))(visible, viewer);
+    },
+  };
+}
+
 export const parts = {
   plain: [
     { name: 'no taste', settings: { w_taste: 0 } },

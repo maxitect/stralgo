@@ -4,6 +4,8 @@ import {
   baselines,
   causes,
   compareTable,
+  control,
+  removals,
   type FullData,
   hiddenRanks,
   noAnswers,
@@ -27,7 +29,8 @@ const engine: Variant = { name: 'engine' };
 const tasted: Variant = { name: 'engine, sampled tastes', draw: 1 };
 const DRAWS = [2, 3, 4, 5];
 const LABEL_SHARES = [0.1, 0.25, 0.5];
-const LABEL_DRAWS = 20;
+const LABEL_DRAWS = 5;
+const CONTROL_DRAWS = 8;
 
 const inTop = (side: readonly { rank?: number }[]) => side.filter((one) => (one.rank ?? Infinity) <= 100).length;
 
@@ -145,6 +148,15 @@ function choiceAndPool(data: FullData) {
   });
 }
 
+function controlTable(data: FullData) {
+  return perViewer(data, (viewer, label) =>
+    Object.keys(removals).map((name) => {
+      const hits = Array.from({ length: CONTROL_DRAWS }, (_, draw) => inTop(hiddenRanks(data, viewer, control(name, draw + 1))));
+      return `${label}, ${name}: hits ${inTop(hiddenRanks(data, viewer, causes(data).find((one) => one.name === name)!))}; random removals of that many: ${hits.join(', ')}`;
+    }),
+  );
+}
+
 function causeTables(data: FullData, date: Date, phase: Phase) {
   const all: Variant = { name: 'all answers' };
   return [
@@ -152,6 +164,7 @@ function causeTables(data: FullData, date: Date, phase: Phase) {
     compareTable(data, 'Causes of the lost recall', [all, noAnswers, ...causes(data)], { phase, date, order: false }),
     compareTable(data, 'No answers, with the dislike penalty off', [noAnswers, { ...noAnswers, name: 'no answers, anti_weight 0', settings: { anti_weight: 0 } }], { phase, date, order: false }),
     `### The hidden titles and the pool\n${choiceAndPool(data)}`,
+    `### Controls: as many answers taken away at random, ${CONTROL_DRAWS} draws\n${controlTable(data)}`,
   ];
 }
 

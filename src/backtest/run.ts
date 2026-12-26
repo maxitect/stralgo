@@ -25,12 +25,13 @@ export const RECALL_K = 100;
 export function totalsOf(
   { profile, vectors, pool, ratings, means, titles, credits, library, tastes, today }: RankerInput,
   likeNeighbours?: number,
+  taste = viewerTaste(profile, vectors, pool, likeNeighbours),
 ): Map<string, number> {
   // People are learned from the history before the cutoff alone. What the viewer said of people and concepts is
   // a stated wish, so it holds whenever it was said
   const { loved = [], less = [], concepts = [], byConcept = new Map() } = tastes ?? {};
   const viewer = {
-    taste: viewerTaste(profile, vectors, pool, likeNeighbours),
+    taste,
     people: viewerPeople(peopleAffinity(profile, credits, loved, less), credits),
     concepts: viewerConcepts(concepts, byConcept),
   };

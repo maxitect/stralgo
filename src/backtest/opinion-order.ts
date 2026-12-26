@@ -16,23 +16,27 @@ export const foldOf = (titleId: string) => createHash('sha256').update(titleId).
 /** The fold the report holds out. */
 export const isHeldOut = (titleId: string) => foldOf(titleId) === 0;
 
-/** The viewer's answers, and the history without the titles of one fold, which leave whole. */
-export function holdOut(inputs: ProfileInputs, viewerId: ViewerId, fold = 0) {
+/** What is held out: a fold, or the titles that match. */
+export type Held = number | ((titleId: string) => boolean);
+
+/** The viewer's answers, and the history without the titles that are held out, which leave whole. */
+export function holdOut(inputs: ProfileInputs, viewerId: ViewerId, out: Held = 0) {
+  const matches = typeof out === 'number' ? (titleId: string) => foldOf(titleId) === out : out;
   const answers = inputs.titles.flatMap((title) => {
     const own = answer(title, viewerId);
     return own ? [{ titleId: title.titleId, opinion: own.opinion }] : [];
   });
-  const held = answers.filter(({ titleId }) => foldOf(titleId) === fold);
+  const held = answers.filter(({ titleId }) => matches(titleId));
   const isHeld = new Set(held.map(({ titleId }) => titleId));
   const titles = inputs.titles.filter((title) => !isHeld.has(title.titleId));
   return { answered: answers.length, held, visible: { ...inputs, titles } };
 }
 
-type Held = ReturnType<typeof holdOut>['held'];
+type Answers = ReturnType<typeof holdOut>['held'];
 
 /** Every pair a ranker should order, the title that belongs above first. */
-export function orderedPairs(held: Held) {
-  const of = (...opinions: Held[number]['opinion'][]) =>
+export function orderedPairs(held: Answers) {
+  const of = (...opinions: Answers[number]['opinion'][]) =>
     held.filter(({ opinion }) => opinions.includes(opinion)).map(({ titleId }) => titleId);
   const cross = (above: string[], below: string[]) =>
     above.flatMap((first) => below.map((second) => [first, second] as const));

@@ -1,7 +1,7 @@
 import { eligible } from '../engine/eligibility.js';
 import { engagement } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
-import { answer, type ProfileInputs } from '../engine/profile.js';
+import { answer, buildProfile, type ProfileInputs } from '../engine/profile.js';
 import { assembleRows, type Row, splitRowId } from '../engine/rows.js';
 import { household } from '../jobs/rebuild.js';
 import { cell, estimate, withSettings } from './compare.js';
@@ -77,7 +77,12 @@ export function variantRows(data: FullData, visible: ProfileInputs, variant: Var
         eligibleIds: (viewerId) => eligibleIds([viewerId]),
       },
       date,
-    );
+    ).map((viewer, index) => {
+      if (!variant.taste) return viewer;
+      const profile = buildProfile(viewer, inputs, date);
+      const builderInput = { visible: inputs, profile, vectors: data.vectors, today: date, viewer: inputs.viewers[index]! };
+      return { ...viewer, taste: variant.taste(builderInput, eligibleIds([viewer.id])) };
+    });
     return dates.map((day) =>
       assembleRows({ ...given, viewers, candidates, titles: inputs.titles, vectors: data.vectors, impressions: [] }, day),
     );

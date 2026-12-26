@@ -17,7 +17,7 @@ import {
 import { fullReport } from './full-report.js';
 import { rowCounts, variantRows, withoutQuarter } from './full-rows.js';
 import { foldOf } from './opinion-order.js';
-import { answersHidden, isReserved, phaseData, windows, withVectors } from './splits.js';
+import { answersHidden, isReserved, phaseData, sealAnswers, windows, withVectors } from './splits.js';
 import { answer, day, inputs, viewers } from './test-history.js';
 
 const date = day(70);
@@ -234,3 +234,41 @@ it.each(['open', 'sealed'] as const)(
   },
   60_000,
 );
+
+describe('answers sealed by a list', () => {
+  const made = data(2, plain);
+  const [alex, sam] = made.inputs.viewers;
+  const hidden = new Set(['c1', 'c2', 'f02']);
+  const isSealed = (titleId: string, viewerId: number) => hidden.has(titleId) && viewerId === alex!.id;
+  const opinionsOn = (given: FullData['inputs'], titleId: string) =>
+    given.titles.find((title) => title.titleId === titleId)?.opinions?.map((one) => one.viewerId);
+
+  it('leave for the viewer who gave them alone', () => {
+    const inputs = sealAnswers(made.inputs, isSealed);
+    expect(opinionsOn(inputs, 'c1')).toEqual([sam!.id]);
+    expect(opinionsOn(inputs, 'f02')).toEqual([sam!.id]);
+    expect(opinionsOn(inputs, 'c3')).toEqual([alex!.id, sam!.id]);
+  });
+
+  it('take a title known by nothing else with them', () => {
+    const inputs = sealAnswers(made.inputs, (titleId) => hidden.has(titleId));
+    expect(inputs.titles.some((title) => title.titleId === 'c1')).toBe(false);
+    expect(opinionsOn(inputs, 'f02')).toEqual([]);
+  });
+
+  it('change no order of the others, and are scored alone at the end', () => {
+    const changed = data(2, flipped((titleId) => hidden.has(titleId)));
+    const order = (given: FullData) =>
+      orderRanks({ ...given, inputs: sealAnswers(given.inputs, (titleId) => hidden.has(titleId)) }, alex!, [{ name: 'engine' }], 'all', date);
+    expect(order(changed)).toEqual(order(made));
+    const last = orderRanks(made, alex!, [{ name: 'engine' }], 'all', date, [(titleId) => isSealed(titleId, alex!.id)]);
+    expect([...last.titles].sort()).toEqual(['c1', 'c2', 'f02']);
+  });
+});
+
+it('steps back in smaller windows while enough is left behind', () => {
+  const history = inputs(26, 1);
+  const found = windows(history, viewers[0]!, { size: 5, behind: 10, most: Infinity });
+  expect(found.map((one) => one.hidden.length)).toEqual([5, 5, 5]);
+  expect(new Set(found.flatMap((one) => one.hidden)).size).toBe(15);
+});

@@ -22,6 +22,7 @@ export const titleSource = pgEnum('title_source', [
   'tmdb_trending',
   'people',
   'curator',
+  'added',
 ]);
 
 // TMDB's film series, keyed by its own id. Here and not with the other TMDB entities: `titles` points at it

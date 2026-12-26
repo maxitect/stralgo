@@ -1,0 +1,211 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "adult": false,
+      "gender": 2,
+      "id": 3,
+      "known_for_department": "Acting",
+      "name": "Harrison Ford",
+      "original_name": "Harrison Ford",
+      "popularity": 5.9008,
+      "profile_path": "/pjBMJVPpcZK23Vt1nzr1zEBTWrP.jpg",
+      "known_for": [
+        {
+          "adult": false,
+          "backdrop_path": "/2spEHYDcyE9r9mS7AFEscfKVDzO.jpg",
+          "id": 78,
+          "title": "Blade Runner",
+          "original_title": "Blade Runner",
+          "overview": "In the smog-choked dystopian Los Angeles of 2019, blade runner Rick Deckard is called out of retirement to terminate a quartet of replicants who have escaped to Earth seeking their creator for a way to extend their short life spans.",
+          "poster_path": "/63N9uy8nd9j7Eog2axPQ8lbr3Wj.jpg",
+          "media_type": "movie",
+          "original_language": "en",
+          "genre_ids": [
+            878,
+            18,
+            53
+          ],
+          "popularity": 23.0385,
+          "release_date": "1982-06-25",
+          "softcore": false,
+          "video": false,
+          "vote_average": 7.935,
+          "vote_count": 15888
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/zPACwR32amTNvzId9qyapCWXYDJ.jpg",
+          "id": 85,
+          "title": "Raiders of the Lost Ark",
+          "original_title": "Raiders of the Lost Ark",
+          "overview": "When Dr. Indiana Jones – the tweed-suited professor who just happens to be a celebrated archaeologist – is hired by the government to locate the legendary Ark of the Covenant, he finds himself up against the entire Nazi regime.",
+          "poster_path": "/ceG9VzoRAVGwivFU403Wc3AHRys.jpg",
+          "media_type": "movie",
+          "original_language": "en",
+          "genre_ids": [
+            12,
+            28
+          ],
+          "popularity": 19.1187,
+          "release_date": "1981-06-12",
+          "softcore": false,
+          "video": false,
+          "vote_average": 7.93,
+          "vote_count": 14407
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/zqkmTXzjkAgXmEWLRsY4UpTWCeo.jpg",
+          "id": 11,
+          "title": "Star Wars",
+          "original_title": "Star Wars",
+          "overview": "Princess Leia is captured and held hostage by the evil Imperial forces in their effort to take over the galactic Empire. Venturesome Luke Skywalker and dashing captain Han Solo team together with the loveable robot duo R2-D2 and C-3PO to rescue the beautiful princess and restore peace and justice in the Empire.",
+          "poster_path": "/fai0rspsNeJCS69wHNjOdWxcI7P.jpg",
+          "media_type": "movie",
+          "original_language": "en",
+          "genre_ids": [
+            12,
+            28,
+            878
+          ],
+          "popularity": 34.2185,
+          "release_date": "1977-05-25",
+          "softcore": false,
+          "video": false,
+          "vote_average": 8.206,
+          "vote_count": 23412
+        }
+      ]
+    },
+    {
+      "adult": false,
+      "gender": 2,
+      "id": 148815,
+      "known_for_department": "Acting",
+      "name": "Harrison Ford",
+      "original_name": "Harrison Ford",
+      "popularity": 0.4312,
+      "profile_path": "/1KSM8u8vBYCYybMOFxythVJPNqD.jpg",
+      "known_for": [
+        {
+          "adult": false,
+          "backdrop_path": "/9VR9nofT0dCP30b7WLMkuhykikM.jpg",
+          "id": 35227,
+          "title": "Foolish Wives",
+          "original_title": "Foolish Wives",
+          "overview": "A con artist masquerades as Russian nobility and attempts to seduce the wife of an American diplomat.",
+          "poster_path": "/esdMep54xAUYUE4CCktAh2Rh3gk.jpg",
+          "media_type": "movie",
+          "original_language": "en",
+          "genre_ids": [
+            18,
+            53
+          ],
+          "popularity": 0.9743,
+          "release_date": "1922-01-11",
+          "softcore": false,
+          "video": false,
+          "vote_average": 6.496,
+          "vote_count": 113
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/ijp8v1EuRsr1lGkuEYvs89doVop.jpg",
+          "id": 175693,
+          "title": "Little Old New York",
+          "original_title": "Little Old New York",
+          "overview": "An Irish girl comes to America disguised as a boy to claim a fortune left to her brother who has died.",
+          "poster_path": "/4nJDvyGCaIqxaw1fAAe0h9oo0A7.jpg",
+          "media_type": "movie",
+          "original_language": "en",
+          "genre_ids": [
+            35,
+            10749
+          ],
+          "popularity": 0.588,
+          "release_date": "1923-08-01",
+          "softcore": false,
+          "video": false,
+          "vote_average": 6.393,
+          "vote_count": 14
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/gL7MBmSCn8QTCLucr39m2as8ROq.jpg",
+          "id": 64860,
+          "title": "Shadows",
+          "original_title": "Shadows",
+          "overview": "Yen Sin, a humble Chinese, is washed ashore after a storm and finds himself an outsider in the deeply Christian fishing community of Urkey. Yen Sin elects to stay, despite his status as a despised 'heathen', only to reveal hypocrisy amid the self-righteous township.",
+          "poster_path": "/Avs0TSFmnyUNCjeYP7QAZAi3reM.jpg",
+          "media_type": "movie",
+          "original_language": "en",
+          "genre_ids": [
+            18
+          ],
+          "popularity": 1.2472,
+          "release_date": "1922-11-10",
+          "softcore": false,
+          "video": false,
+          "vote_average": 6.158,
+          "vote_count": 19
+        }
+      ]
+    },
+    {
+      "adult": false,
+      "gender": 0,
+      "id": 5269538,
+      "known_for_department": "Production",
+      "name": "Luke Harrison Ford",
+      "original_name": "Luke Harrison Ford",
+      "popularity": 0.0656,
+      "profile_path": null,
+      "known_for": [
+        {
+          "adult": false,
+          "backdrop_path": "/i5kvIf73Vrxu4lYF6rby0yw4FX2.jpg",
+          "id": 1285965,
+          "title": "Dangerous Animals",
+          "original_title": "Dangerous Animals",
+          "overview": "A savvy and free-spirited surfer is abducted by a shark-obsessed serial killer. Held captive on his boat, she must figure out how to escape before he carries out a ritualistic feeding to the sharks below.",
+          "poster_path": "/9tk3Si960hg4E49eMt81dS7Qe9Z.jpg",
+          "media_type": "movie",
+          "original_language": "en",
+          "genre_ids": [
+            27,
+            53
+          ],
+          "popularity": 2.8978,
+          "release_date": "2025-06-05",
+          "softcore": false,
+          "video": false,
+          "vote_average": 6.424,
+          "vote_count": 795
+        },
+        {
+          "adult": false,
+          "backdrop_path": "/7NUx7bQAD4lo9yMDbprvIblhWo2.jpg",
+          "id": 1363387,
+          "title": "Saccharine",
+          "original_title": "Saccharine",
+          "overview": "After succumbing to an obscure weight-loss craze involving the eating of human ashes, lovelorn medical student Hana finds herself haunted by the ghost of the person she's eating.",
+          "poster_path": "/bCHPB5WZy4T0Rerh1GTuQLzU0rF.jpg",
+          "media_type": "movie",
+          "original_language": "en",
+          "genre_ids": [
+            27
+          ],
+          "popularity": 2.7278,
+          "release_date": "2026-05-22",
+          "softcore": false,
+          "video": false,
+          "vote_average": 7,
+          "vote_count": 380
+        }
+      ]
+    }
+  ],
+  "total_pages": 1,
+  "total_results": 5
+}

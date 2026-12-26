@@ -7,6 +7,7 @@ import { accountsApi } from './accounts.js';
 import { dismissApi } from './dismiss.js';
 import { dossierApi } from './dossier.js';
 import { labelApi } from './label.js';
+import { lookupApi } from './lookup.js';
 import { peopleApi } from './people.js';
 import { rateApi } from './rate.js';
 import { rowsApi } from './rows.js';
@@ -26,10 +27,11 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
   const api = new Hono<AccessEnv>()
     .route('/', sessionApi(config))
     .route('/', accountsApi(authFor, setupCode))
-    .route('/rate', rateApi(save, undos))
+    .route('/rate', rateApi(save, undos, config))
     .route('/who', whoApi(config, undos))
     .route('/tastes', tastesApi(save))
     .route('/start', startApi(config))
+    .route('/lookup', lookupApi(config))
     .route('/dismiss', dismissApi(config))
     .route('/dossier', dossierApi(config))
     .route('/people', peopleApi())

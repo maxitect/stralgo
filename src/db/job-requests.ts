@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import { getDb } from './index.js';
@@ -6,8 +6,22 @@ import { jobRequests } from './schema/index.js';
 
 type Request = typeof jobRequests.$inferSelect;
 
-/** Which requested rebuilds may not start now: all, only those that answers asked for, or none (SPEC §10.4). */
+/**
+ * Which requested rebuilds may not start now: all, only those that answers asked for, or none (SPEC §10.4). `all` holds
+ * the vectors of added titles too.
+ */
 export type RebuildHold = 'all' | 'answers' | 'none';
+
+/**
+ * The jobs a person waits for on a page. They take seconds and call only TMDB, so they run beside the queue of the
+ * chains: none waits for a chain, and no chain waits for one (SPEC §10.4).
+ */
+export const PAGE_JOBS = ['lookup', 'add', 'bring'];
+// What no chain may wait for. The vectors are a paid call to a service that can be slow to answer
+const HELD_BEFORE_CHAINS = ['rebuild', 'embed-added'];
+
+/** `queue`: what runs in turn with the chains. `page`: the rest. */
+export type Lane = 'queue' | 'page';
 
 /**
  * Asks the scheduler to run a job. One that already waits with the same argument stands for both. With `notBefore`
@@ -42,6 +56,33 @@ export async function rebuildAfterAnswers(now = new Date()): Promise<void> {
   );
 }
 
+/**
+ * A loved person's films and series are brought in soon, not only at the weekly run (SPEC §4.2). That run takes those
+ * past the limit of a day, and one asked for lately is not asked for again.
+ */
+export async function bringAfterLove(personId: number): Promise<void> {
+  const argument = String(personId);
+  try {
+    const lately = await getDb()
+      .select({
+        argument: jobRequests.argument,
+        today: sql<boolean>`${jobRequests.requestedAt} > now() - interval '1 day'`,
+      })
+      .from(jobRequests)
+      .where(
+        and(
+          eq(jobRequests.jobName, 'bring'),
+          gt(jobRequests.requestedAt, sql`now() - ${params.bring_again_days} * interval '1 day'`),
+        ),
+      );
+    const asked = lately.some((request) => request.argument === argument);
+    if (asked || lately.filter(({ today }) => today).length >= params.brings_per_day) return;
+    await requestJob('bring', argument);
+  } catch (error) {
+    console.error(`Cannot ask for a person's titles: ${errorMessage(error)}`);
+  }
+}
+
 /** The requests of a job that no run has taken yet. */
 export const waitingRequests = (jobName: Request['jobName']) =>
   getDb()
@@ -50,22 +91,29 @@ export const waitingRequests = (jobName: Request['jobName']) =>
     .where(and(eq(jobRequests.jobName, jobName), isNull(jobRequests.startedAt)));
 
 /** The waiting requests that may start at the time. */
-const due = (now: Date, hold: RebuildHold) =>
+const due = (now: Date, hold: RebuildHold, lane?: Lane) =>
   and(
     isNull(jobRequests.startedAt),
+    lane && (lane === 'page' ? inArray : notInArray)(jobRequests.jobName, PAGE_JOBS),
     or(isNull(jobRequests.notBefore), lte(jobRequests.notBefore, now)),
-    hold === 'none'
-      ? undefined
-      : or(ne(jobRequests.jobName, 'rebuild'), hold === 'answers' ? isNull(jobRequests.notBefore) : undefined),
+    hold === 'all' ? notInArray(jobRequests.jobName, HELD_BEFORE_CHAINS) : undefined,
+    hold === 'answers' ? or(ne(jobRequests.jobName, 'rebuild'), isNull(jobRequests.notBefore)) : undefined,
   );
 
-export async function hasWaitingRequest(now = new Date(), hold: RebuildHold = 'none'): Promise<boolean> {
-  const found = await getDb().select({ id: jobRequests.id }).from(jobRequests).where(due(now, hold)).limit(1);
+export async function hasWaitingRequest(now = new Date(), hold: RebuildHold = 'none', lane?: Lane): Promise<boolean> {
+  const found = await getDb().select({ id: jobRequests.id }).from(jobRequests).where(due(now, hold, lane)).limit(1);
   return found.length > 0;
 }
 
-/** Takes the oldest request that is due. It is never handed out twice, so a run that dies is not repeated. */
-export async function claimRequest(now = new Date(), hold: RebuildHold = 'none'): Promise<Request | undefined> {
+/**
+ * Takes the oldest request that is due, a loved person's titles after what someone is looking at the page for. It is
+ * never handed out twice, so a run that dies is not repeated.
+ */
+export async function claimRequest(
+  now = new Date(),
+  hold: RebuildHold = 'none',
+  lane?: Lane,
+): Promise<Request | undefined> {
   const db = getDb();
   const [claimed] = await db
     .update(jobRequests)
@@ -76,8 +124,8 @@ export async function claimRequest(now = new Date(), hold: RebuildHold = 'none')
         db
           .select({ id: jobRequests.id })
           .from(jobRequests)
-          .where(due(now, hold))
-          .orderBy(asc(jobRequests.requestedAt), asc(jobRequests.id))
+          .where(due(now, hold, lane))
+          .orderBy(asc(eq(jobRequests.jobName, 'bring')), asc(jobRequests.requestedAt), asc(jobRequests.id))
           .limit(1)
           .for('update', { skipLocked: true }),
       ),

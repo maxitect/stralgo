@@ -1,0 +1,65 @@
+import { Search } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { CardList, DeckSheet } from './answers-sheet';
+import type { Deck, DeckCard, Listed } from './deck';
+import { Lookup, type Subject } from './lookup';
+
+type Props<Card extends DeckCard> = {
+  deck: Deck<Card>;
+  slug: string;
+  title: string;
+  /** What the server calls an answer on this page. */
+  answerField: 'opinion' | 'answer';
+  /** What the search field asks for. */
+  field: string;
+  /** The API's search for a query, under the page's own address. */
+  path: (query: string) => string;
+  labels: Record<string, string>;
+  allows?: (card: Card, answer: string) => boolean;
+  describe: (card: Listed<Card>) => { poster?: string; about: string };
+  empty: string;
+  /** Given where what is not found can be looked up at TMDB, with the answers one can be added with. */
+  lookup?: { subject: Subject; labels: Record<string, string> };
+};
+
+/** The search for what was not asked about, opened by the button beside the tabs. */
+export function Find<Card extends DeckCard>({ deck, slug, title, answerField, field, path, lookup, ...list }: Props<Card>) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [cards, setCards] = useState<Listed<Card>[] | 'loading' | 'failed'>();
+  const search = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const words = String(new FormData(event.currentTarget).get('q') ?? '').trim();
+    if (!words) return;
+    setQuery(words);
+    setCards('loading');
+    deck.listed(path(words), answerField).then(setCards, () => setCards('failed'));
+  };
+  return (
+    <DeckSheet
+      trigger={
+        <Button variant="outline" aria-label={title} disabled={!deck.ready()} className="h-auto w-11 shrink-0 px-0">
+          <Search aria-hidden className="size-5" />
+        </Button>
+      }
+      open={open}
+      onOpenChange={(opening) => {
+        setOpen(opening);
+        if (!opening) setCards(undefined);
+      }}
+      title={title}
+      description="Answer any of them. Your rows follow a while after your last answer."
+    >
+      <form onSubmit={search} className="flex gap-2">
+        <Input type="search" name="q" maxLength={100} aria-label={field} placeholder={field} />
+        <Button type="submit" className="shrink-0">
+          Search
+        </Button>
+      </form>
+      {cards && <CardList deck={deck} cards={cards} onChange={setCards} {...list} />}
+      {lookup && Array.isArray(cards) && <Lookup key={query} deck={deck} slug={slug} query={query} {...lookup} />}
+    </DeckSheet>
+  );
+}

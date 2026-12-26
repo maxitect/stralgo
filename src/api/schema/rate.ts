@@ -3,6 +3,13 @@ import { opinion } from '../../db/schema/index.js';
 
 export const rateLists = ['discover', 'library'] as const;
 
+export const rateSearchQuerySchema = z
+  .string()
+  .max(100)
+  // PostgreSQL takes no NUL in text
+  .refine((text) => !text.includes('\0'))
+  .default('');
+
 /** One answer, or its undoing (`null`), with the time it was tapped on the phone. */
 export const rateAnswerSchema = z.object({
   title: z.string().regex(/^tt\d+$/),
@@ -21,6 +28,8 @@ export const rateCardSchema = z.object({
   played: z.boolean(),
   /** In the list of answers alone. */
   opinion: z.enum(opinion.enumValues).optional(),
+  /** In a search alone: why it cannot be recommended. */
+  note: z.string().optional(),
 });
 
 export const rateQuestionsSchema = z.object({

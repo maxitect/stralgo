@@ -12,7 +12,9 @@ type Props<Card extends DeckCard> = {
   describe: (card: Card) => { poster?: string; about: string };
 };
 
-/** A list of cards, each with its answer to change. */
+const TAKE_BACK = 'take-back';
+
+/** A list of cards, each with its answer to change or take back. */
 export function CardList<Card extends DeckCard>({
   deck,
   cards,
@@ -30,8 +32,10 @@ export function CardList<Card extends DeckCard>({
       {cards.map((card) => {
         const { poster, about } = describe(card);
         const set = (answer: string) => {
-          deck.set(card, answer);
-          onChange(cards.map((one) => (one.id === card.id ? { ...one, current: answer } : one)));
+          const current = answer === TAKE_BACK ? undefined : answer;
+          if (current) deck.set(card, current);
+          else deck.takeBack(card);
+          onChange(cards.map((one) => (one.id === card.id ? { ...one, current } : one)));
         };
         return (
           <li key={card.id} className="flex items-center gap-3 border-b py-3">
@@ -48,7 +52,7 @@ export function CardList<Card extends DeckCard>({
             >
               {!card.current && (
                 <option value="" disabled>
-                  Not asked yet
+                  No answer
                 </option>
               )}
               {Object.entries(labels)
@@ -58,6 +62,7 @@ export function CardList<Card extends DeckCard>({
                     {label}
                   </option>
                 ))}
+              {card.current && <option value={TAKE_BACK}>Take back</option>}
             </select>
           </li>
         );

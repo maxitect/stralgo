@@ -80,6 +80,16 @@ const viewerCases = (admin: string): Case[] => {
     data('GET /api/summary/:viewer', '/api/summary/alex'),
     data('GET /api/rate/:viewer/questions', '/api/rate/alex/questions?list=discover'),
     data('GET /api/rate/:viewer/answers', '/api/rate/alex/answers'),
+    data('GET /api/rate/:viewer/search', '/api/rate/alex/search?q=a'),
+    // Empty forms and ids nothing has: these are the routes' own answers, so the caller got that far
+    ...(
+      [
+        ['POST /api/lookup/:viewer', '/api/lookup/alex', '400'],
+        ['POST /api/lookup/:viewer/additions', '/api/lookup/alex/additions', '400'],
+      ] as const
+    ).map(([route, path, ok]): Case => ({ route, path, body: { json: {} }, expected: theirs('401', admin, ok) })),
+    { ...data('GET /api/lookup/:viewer/:id', '/api/lookup/alex/1'), expected: theirs('401', admin, '404') },
+    { ...data('GET /api/lookup/:viewer/additions/:id', '/api/lookup/alex/additions/1'), expected: theirs('401', admin, '404') },
     { ...data('POST /api/rate/:viewer', '/api/rate/alex'), body: { json: { title, opinion: 'liked', at } } },
     data('GET /api/tastes/:viewer/questions', '/api/tastes/alex/questions?list=concepts'),
     data('GET /api/tastes/:viewer/answers', '/api/tastes/alex/answers'),

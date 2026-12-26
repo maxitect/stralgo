@@ -99,10 +99,42 @@ const page = <T extends z.ZodType>(result: T) =>
 
 const popularity = z.number().nonnegative();
 export const moviePageSchema = page(
-  z.object({ id, title: z.string(), original_title: z.string().optional(), release_date: date, popularity }),
+  z.object({
+    id,
+    title: z.string(),
+    original_title: z.string().optional(),
+    release_date: date,
+    popularity,
+    poster_path: z.string().nullish(),
+  }),
 );
 export const seriesPageSchema = page(
-  z.object({ id, name: z.string(), original_name: z.string().optional(), first_air_date: date, popularity }),
+  z.object({
+    id,
+    name: z.string(),
+    original_name: z.string().optional(),
+    first_air_date: date,
+    popularity,
+    poster_path: z.string().nullish(),
+  }),
+);
+
+// The titles TMDB names a person for, films by `title` and series by `name`
+const knownFor = z.object({
+  title: z.string().optional(),
+  name: z.string().optional(),
+  release_date: date,
+  first_air_date: date,
+});
+export const personPageSchema = page(
+  z.object({
+    id,
+    name: z.string(),
+    popularity,
+    known_for_department: z.string().nullish(),
+    profile_path: z.string().nullish(),
+    known_for: z.array(knownFor).default([]),
+  }),
 );
 
 export const externalIdsSchema = z.object({ id, imdb_id: z.string().nullish() });
@@ -235,6 +267,9 @@ export const searchMovies = (query: string, request: Request, filters: Record<st
 
 export const searchSeries = (query: string, request: Request, filters: Record<string, string> = {}) =>
   get(seriesPageSchema, '/search/tv', request, { include_adult: 'false', ...filters, query });
+
+export const searchPersons = (query: string, request: Request) =>
+  get(personPageSchema, '/search/person', request, { include_adult: 'false', query });
 
 const comparable = (title: string) =>
   title.normalize('NFKD').toLowerCase().replaceAll('&', 'and').replaceAll(/[^\p{L}\p{N}]/gu, '');

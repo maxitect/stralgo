@@ -41,7 +41,7 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
   let stored: number | undefined;
   const answered = new Set<string>();
   // `revert` takes back an answer that did not go through the outbox
-  const undoable: { card: Card; list: string; revert?: () => Promise<Sent<unknown>> }[] = [];
+  let undoable: { card: Card; list: string; revert?: () => Promise<Sent<unknown>> }[] = [];
   let undoError: string | undefined;
   // Times are the server's, so that a phone's wrong clock cannot put an answer out of order
   let offset: number | undefined;
@@ -182,11 +182,19 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       });
     },
     /** An answer given from a list, where the card may have none yet. */
-    set(card: Listed<Card>, opinion: string) {
+    set(card: Listed<DeckCard>, opinion: string) {
       const delta = card.current ? 0 : 1;
       answered.add(card.id);
       for (const list of queues.values()) list.queue = list.queue.filter(({ id }) => id !== card.id);
       send(card, opinion, delta);
+      void refill(current);
+    },
+    /** Removes an answer from a list. What was answered stays, and may be asked about again. */
+    takeBack(card: DeckCard) {
+      answered.delete(card.id);
+      undoable = undoable.filter((one) => one.card.id !== card.id);
+      for (const list of queues.values()) list.end = false;
+      send(card, null, -1);
       void refill(current);
     },
     /** The cards of the list of answers or of a search, each with its answer as it stands on this phone. */

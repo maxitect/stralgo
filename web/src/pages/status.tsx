@@ -53,9 +53,15 @@ function RunButton({ job, label, done }: { job: Job; label: string; done: () => 
   if (job.asked) return <p className="text-sm font-semibold">Asked for. It starts within a minute.</p>;
   if (job.run?.blocked) return <p className="text-sm">{job.run.blocked}</p>;
   const button = (
-    <Button variant="answer" className="self-start px-6" disabled={sending} onClick={job.run?.cost ? undefined : run}>
+    <Button
+      variant="answer"
+      className="self-start px-6"
+      // Several jobs have a button of the same words
+      aria-label={`${label}: ${job.name}`}
+      disabled={sending}
+      onClick={job.run?.cost ? undefined : run}
+    >
       {label}
-      <span className="sr-only">: {job.name}</span>
     </Button>
   );
   return (

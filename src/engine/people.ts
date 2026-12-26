@@ -114,9 +114,9 @@ function side(people: readonly Valued[]) {
 }
 
 /**
- * The `people` component of one candidate, from -1 to 1 (SPEC §6.4): what the liked people in it add, less what the
- * `less` ones take. `person` is the strongest liked one, with the role they have in the candidate. `less` lists the
- * people who count against it.
+ * The `people` component of one candidate, from -1 to `people_liked_share` (SPEC §6.3): what the liked people in it
+ * add, less what the `less` ones take, and only that share of what is left above 0. `person` is the strongest liked
+ * one, with the role they have in the candidate. `less` lists the people who count against it.
  */
 export function peopleComponent(credits: readonly Credit[], affinity: ReadonlyMap<number, number>) {
   const valued = partsOf(credits)
@@ -125,8 +125,9 @@ export function peopleComponent(credits: readonly Credit[], affinity: ReadonlyMa
   const liked = valued.filter(({ value }) => value > 0);
   const against = valued.filter(({ value }) => value < 0);
   const [person] = liked;
+  const net = side(liked) - side(against);
   return {
-    value: side(liked) - side(against),
+    value: net > 0 ? params.people_liked_share * net : net,
     person: person && { personId: person.personId, role: person.role },
     ...(against.length > 0 && { less: against.map(({ personId }) => personId) }),
   };

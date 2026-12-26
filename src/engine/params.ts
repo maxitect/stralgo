@@ -187,7 +187,7 @@ export const params = {
   people_full_affinity: 2,
   // 0: learned people helped no viewer in the backtest (SPEC §6.4). Named favourites do not use it
   learned_affinity_scale: 0,
-  named_person_affinity: 0.5,
+  named_person_affinity: 1,
   // SPEC §5.3: the affinity for a person the viewer answered `less` for
   less_person_affinity: -1,
   // SPEC §8.3: how many loose marks, a name or overview that bears them out among them, make a title about a concept
@@ -205,6 +205,8 @@ export const params = {
   surprise_min_rating: 7,
   // SPEC §6.4: the share of each person after the strongest
   people_further_share: 0.1,
+  // SPEC §6.3: what is left of the liked side of a title, once its `less` side is taken off
+  people_liked_share: 0.5,
   // SPEC §8.3, who the Tastes page takes for a performer known for comedy, and how often it asks about one
   taste_comedy_min_titles: 3,
   taste_comedy_share: 0.5,

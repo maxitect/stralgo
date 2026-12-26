@@ -141,28 +141,24 @@ describe('the component', () => {
       );
     expect(total(alex, 'tt1').total).toBeGreaterThan(total(alex, 'tt2').total);
     expect(total(alex, 'tt1').breakdown.people).toBeCloseTo(
-      params.w_people * params.named_person_affinity * params.people_cast_weights[0]!,
+      params.w_people * params.people_liked_share * params.people_cast_weights[0]!,
     );
     expect(total(sam, 'tt1').total).toBe(total(sam, 'tt2').total);
   });
 
-  it('counts a loved person half as much as a less one, which keeps its full weight', () => {
-    const credits = [made('tt1', DIRECTOR)];
-    const part = (loved: number[], less: number[]) => {
-      const affinity = peopleAffinity(
-        profile([]),
-        credits,
-        loved.map((personId) => ({ personId })),
-        less.map((personId) => ({ personId })),
-      );
-      const people = viewerPeople(affinity, credits);
-      const title = { imdbId: 'tt1', type: 'movie' as const, releaseDate: null, homeReleaseDate: null, rating: undefined };
-      return score({ taste: new Map(), people }, title, { library: new Map(), poolMeans: {} }, new Date(Date.UTC(2026, 0, 1)))
-        .breakdown.people;
-    };
-
-    expect(part([], [DIRECTOR])).toBeCloseTo(-0.2);
-    expect(part([DIRECTOR], [])).toBeCloseTo(0.1);
+  it.each([
+    ['loved alone, at half', [DIRECTOR], [], 0.1],
+    ['less alone, in full', [], [DIRECTOR], -0.2],
+    ['loved and less in equal roles, which cancel', [DIRECTOR], [CREATOR], 0],
+    ['loved the stronger, at half of what is left', [DIRECTOR], [LEAD], 0.02],
+    ['less the stronger, in full', [LEAD], [DIRECTOR], -0.04],
+  ])('counts %s', (_, loved, less, expected) => {
+    const credits = [made('tt1', DIRECTOR), made('tt1', CREATOR, 'creator'), cast('tt1', LEAD, 0)];
+    const named = (ids: number[]) => ids.map((personId) => ({ personId }));
+    const people = viewerPeople(peopleAffinity(profile([]), credits, named(loved), named(less)), credits);
+    const title = { imdbId: 'tt1', type: 'movie' as const, releaseDate: null, homeReleaseDate: null, rating: undefined };
+    const { breakdown } = score({ taste: new Map(), people }, title, { library: new Map(), poolMeans: {} }, new Date(Date.UTC(2026, 0, 1)));
+    expect(breakdown.people).toBeCloseTo(expected);
   });
 
   it('takes the strongest person plus a share of each further one', () => {
@@ -172,7 +168,7 @@ describe('the component', () => {
     ]);
     const lead = 0.5 * params.people_cast_weights[0]!;
     expect(peopleComponent([made('x', DIRECTOR), cast('x', LEAD, 0)], affinity)).toEqual({
-      value: 0.5 + params.people_further_share * lead,
+      value: params.people_liked_share * (0.5 + params.people_further_share * lead),
       person: { personId: DIRECTOR, role: 'director' },
     });
   });

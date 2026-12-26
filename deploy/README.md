@@ -293,7 +293,7 @@ docker compose -f deploy/compose.yaml run --rm scheduler job categories --status
 docker compose -f deploy/compose.yaml run --rm scheduler job categories --all
 ```
 
-The command hands over a first batch and ends. The scheduler takes in each batch when it is done, usually within an hour and at most within a day, and hands over the next, about five in all. A restart does no harm.
+The command hands over a first batch and ends. The scheduler takes in each batch when it is done, usually within an hour and at most within a day, and hands over the next, about five in all. A restart does no harm. Do not change the API key while a batch is on its way: another workspace's key does not see it, and its titles would have to be paid for again.
 
 **Watch it**
 
@@ -308,7 +308,7 @@ docker compose -f deploy/compose.yaml logs --since 24h scheduler | grep categori
 docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 ```
 
-Then lower the limits for everyday use, such as `"maxPerRunUsd": 5, "maxPerMonthUsd": 10`, and recreate the containers. From then on the scheduler judges what is new every morning before the rows are made. With the curator on [the host](#headless-claude-code-on-the-host-runtime-host), run `job categories` between the ingest and the rebuild to have its picks judged at once; otherwise they wait for the morning.
+Then lower the limits for everyday use, before the month ends since the monthly one starts afresh on the 1st, such as `"maxPerRunUsd": 5, "maxPerMonthUsd": 10`, and recreate the containers. From then on the scheduler judges what is new every morning before the rows are made. With the curator on [the host](#headless-claude-code-on-the-host-runtime-host), run `job categories` between the ingest and the rebuild to have its picks judged at once; otherwise they wait for the morning.
 
 **Switch it off.** Set `"enabled": false` and recreate the containers. Nothing more is sent. A batch that is on its way was paid for and is still taken in, and what is stored goes on counting. To stop a batch at once, cancel it in the Claude Console; what it had answered is paid for and kept.
 

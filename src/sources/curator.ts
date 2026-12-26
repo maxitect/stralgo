@@ -4,6 +4,7 @@ import { params } from '../engine/params.js';
 
 const MAX_TITLE_CHARS = 300;
 const MAX_SOURCES = 10;
+const MAX_PICKS = 18;
 // Postgres refuses an index entry near 2,700 bytes, and a URL is part of its row's key
 const MAX_URL_BYTES = 2000;
 
@@ -27,26 +28,33 @@ const source = line
     { error: 'must hold no user name or password' },
   );
 
-/** The curator's output (SPEC §7.2 step 3). `us` is an audience only in a household of two or more. */
-export function curatorOutputSchema(
-  viewers: readonly Pick<z.infer<typeof configSchema>['viewers'][number], 'slug'>[],
-) {
+type Viewers = readonly Pick<z.infer<typeof configSchema>['viewers'][number], 'slug'>[];
+
+/** `us` is an audience only in a household of two or more. */
+function audienceSchema(viewers: Viewers) {
   const slugs = viewers.map((viewer) => viewer.slug);
-  const audience = z.enum(slugs.length > 1 ? ['us', ...slugs] : slugs);
+  return z.enum(slugs.length > 1 ? ['us', ...slugs] : slugs);
+}
+
+const pickSchema = (viewers: Viewers) =>
+  z.strictObject({
+    title: line.max(MAX_TITLE_CHARS),
+    year: z.int32(),
+    type: z.enum(['movie', 'series']),
+    audience: audienceSchema(viewers),
+    reason: line.max(140),
+    sources: z.array(source).min(1).max(MAX_SOURCES),
+  });
+
+/** The picks that replace rejected ones (SPEC §7.2 step 2). Anything beside them is left out. */
+export const curatorReplacementSchema = (viewers: Viewers) =>
+  z.object({ picks: z.array(pickSchema(viewers)).min(1).max(MAX_PICKS) });
+
+/** The curator's output (SPEC §7.2 step 3). */
+export function curatorOutputSchema(viewers: Viewers) {
+  const audience = audienceSchema(viewers);
   return z.strictObject({
-    picks: z
-      .array(
-        z.strictObject({
-          title: line.max(MAX_TITLE_CHARS),
-          year: z.int32(),
-          type: z.enum(['movie', 'series']),
-          audience,
-          reason: line.max(140),
-          sources: z.array(source).min(1).max(MAX_SOURCES),
-        }),
-      )
-      .min(12)
-      .max(18),
+    picks: z.array(pickSchema(viewers)).min(12).max(MAX_PICKS),
     // One new version for a subject at most, within the caps of SPEC §7.4
     dossier_updates: z
       .array(

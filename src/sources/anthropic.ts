@@ -1,15 +1,49 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { params } from '../engine/params.js';
+import { type CuratorCall, runLimits } from './curator-call.js';
 import { dossierReplySchema } from './dossier.js';
 
 // The model and effort of trial S5 (SPEC §11, D7)
 const model = 'claude-opus-5-6';
 const effort = 'medium';
 
-/** The brief in, the agent's reply out (SPEC §7.2). The signal ends the run. */
-export type CuratorAgent = (brief: string, signal: AbortSignal) => Promise<string>;
+// USD per million tokens, and per search: https://platform.claude.com/docs/en/about-claude/pricing, 27 December 2026
+const PRICES: Record<string, { input: number; output: number }> = {
+  'claude-opus-5-6': { input: 4, output: 20 },
+  'claude-opus-5-5': { input: 4, output: 20 },
+  // What a refusal can fall back to
+  'claude-opus-5': { input: 5, output: 25 },
+  'claude-opus-4-8': { input: 5, output: 25 },
+};
+const SEARCH_USD = 0.01;
+
+/**
+ * Sends the brief, or the brief with a correction, and returns the reply (SPEC §7.2). It fills in `call` as it goes, also
+ * when it fails. It makes no more than `searches` searches. The signal ends it.
+ */
+export type CuratorAgent = (sent: string, signal: AbortSignal, searches: number, call: CuratorCall) => Promise<string>;
+
+/** The start of a prompt's SHA-256: another wording is another version. */
+export const versionOf = (prompt: string) => createHash('sha256').update(prompt).digest('hex').slice(0, 12);
+
+// The trial of D7 read 13,500 tokens a search and one of 20 searches 14,800, so this is nearly three times the most seen
+const TOKENS_A_SEARCH = 40_000;
+
+/**
+ * The most a run can cost through the API, both rounds together: every request at its output limit, and every search
+ * reading `TOKENS_A_SEARCH`, at the price of the dearest model. The API sets no limit on what a search reads, so that
+ * part is a margin and no guarantee.
+ */
+export function mostUsd(sent: string): number {
+  const { searches, requests } = runLimits();
+  const prices = Object.values(PRICES);
+  const dearest = { input: Math.max(...prices.map((price) => price.input)), output: Math.max(...prices.map((price) => price.output)) };
+  const input = requests! * Buffer.byteLength(sent) + searches * TOKENS_A_SEARCH;
+  return (input * dearest.input + requests! * params.curator_max_tokens * dearest.output) / 1e6 + searches * SEARCH_USD;
+}
 
 // An API error's message can echo the request, which holds the brief: only its status and codes go on
 export function safeError(error: unknown): Error {
@@ -20,38 +54,88 @@ export function safeError(error: unknown): Error {
   return new Error(`Claude API request failed: ${details || 'no connection, or an error in the stream'}`);
 }
 
-function countTokens(used: { input: number; output: number }, usage: Anthropic.Beta.BetaUsage): void {
+/** The attempts a request was paid for: one, but for a fallback. */
+function attempts(usage: Anthropic.Beta.BetaUsage) {
   // After a fallback the totals are the serving model's alone: `iterations` has each attempt
   const fellBack = usage.iterations?.some((iteration) => iteration.type === 'fallback_message');
-  for (const part of fellBack ? usage.iterations! : [usage]) {
-    used.input += part.input_tokens + (part.cache_creation_input_tokens ?? 0) + (part.cache_read_input_tokens ?? 0);
-    used.output += part.output_tokens;
+  return (fellBack ? usage.iterations! : [usage]).map((part) => ({
+    model: 'model' in part ? part.model : null,
+    // No request asks for a cache, so the last two are nought
+    input: part.input_tokens + (part.cache_creation_input_tokens ?? 0) + (part.cache_read_input_tokens ?? 0),
+    output: part.output_tokens,
+  }));
+}
+
+function countTokens(used: { input: number; output: number }, usage: Anthropic.Beta.BetaUsage): void {
+  for (const { input, output } of attempts(usage)) {
+    used.input += input;
+    used.output += output;
   }
 }
 
-/** The Claude API with its web search tool and no other (SPEC §7.3). */
-export function claudeAgent({ apiKey, fetch }: { apiKey?: string; fetch?: typeof globalThis.fetch }): CuratorAgent {
+/** Keeps what a finished block adds to the trace: the text, a search, or what a search returned. */
+function keepBlock(call: CuratorCall, block: Anthropic.Beta.BetaContentBlock, asked: Map<string, CuratorCall['searches'][number]>) {
+  if (block.type === 'text') call.reply += block.text;
+  if (block.type === 'server_tool_use' && block.name === 'web_search') {
+    const { query } = block.input as { query?: unknown };
+    const search = { query: typeof query === 'string' ? query : '', error: 'no result', results: [] };
+    asked.set(block.id, search);
+    call.searches.push(search);
+  }
+  if (block.type === 'web_search_tool_result') {
+    const search = asked.get(block.tool_use_id);
+    if (!search) return;
+    if (Array.isArray(block.content)) {
+      search.error = null;
+      search.results = block.content.map(({ url, title }) => ({ url, title }));
+    } else search.error = block.content.error_code;
+  }
+}
+
+const curatorPrompt = () => readFileSync(new URL('../../curator/prompt.md', import.meta.url), 'utf8');
+
+/** The Claude API with its web search tool and no other (SPEC §7.3). `prompt` stands in for `curator/prompt.md`. */
+export function claudeAgent({
+  apiKey,
+  fetch,
+  prompt: system = curatorPrompt(),
+}: {
+  apiKey?: string;
+  fetch?: typeof globalThis.fetch;
+  prompt?: string;
+}): CuratorAgent {
   // Without this the SDK would look for a token or a sign-in profile
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set: the curator needs it with curator.runtime "api"');
-  const system = readFileSync(new URL('../../curator/prompt.md', import.meta.url), 'utf8');
   // `logLevel` off, so that ANTHROPIC_LOG cannot print a request
   const client = new Anthropic({ apiKey, authToken: null, logLevel: 'off', fetch });
 
-  return async (brief, signal) => {
+  return async (sent, signal, searches, call) => {
     const messages: Anthropic.Beta.BetaMessageParam[] = [
-      { role: 'user', content: `${brief}\nSearch limit: ${params.curator_max_searches} web searches.\n` },
+      { role: 'user', content: `${sent}\nSearch limit: ${searches} web searches.\n` },
     ];
-    const texts: string[] = [];
-    const used = { requests: 0, input: 0, output: 0, searches: 0 };
+    Object.assign(call, { promptVersion: versionOf(system), model, startedAt: new Date() });
+    const { requests: given, searches: searchesLeft } = call.left;
+    const requests = given!;
+    const asked = new Map<string, CuratorCall['searches'][number]>();
+    let sentRequests = 0;
+    let billed = 0;
+    let usd: number | null = 0;
     let unfinished = false;
-    const count = (usage: Anthropic.Beta.BetaUsage) => {
-      countTokens(used, usage);
-      used.searches += usage.server_tool_use?.web_search_requests ?? 0;
+    const count = (usage: Anthropic.Beta.BetaUsage, served: string) => {
+      for (const { model: by, input, output } of attempts(usage)) {
+        call.inputTokens += input;
+        call.outputTokens += output;
+        const price = PRICES[by ?? served];
+        usd = price && usd !== null ? usd + (input * price.input + output * price.output) / 1e6 : null;
+      }
+      const made = usage.server_tool_use?.web_search_requests ?? 0;
+      billed += made;
+      if (usd !== null) usd += made * SEARCH_USD;
     };
-    const started = Date.now();
     try {
       for (;;) {
-        used.requests += 1;
+        sentRequests += 1;
+        call.left.requests = requests - sentRequests;
         const stream = client.beta.messages.stream(
           {
             model,
@@ -61,14 +145,9 @@ export function claudeAgent({ apiKey, fetch }: { apiKey?: string; fetch?: typeof
             output_config: { effort },
             system,
             // `direct`: no code execution behind the search. The limit counts over the whole turn
-            tools: [
-              {
-                type: 'web_search_20260318',
-                name: 'web_search',
-                allowed_callers: ['direct'],
-                max_uses: params.curator_max_searches,
-              },
-            ],
+            ...(searches > 0 && {
+              tools: [{ type: 'web_search_20260318', name: 'web_search', allowed_callers: ['direct'], max_uses: searches }],
+            }),
             messages,
           },
           { signal },
@@ -77,22 +156,21 @@ export function claudeAgent({ apiKey, fetch }: { apiKey?: string; fetch?: typeof
         stream.on('streamEvent', (_event, snapshot) => {
           partial = snapshot.usage;
         });
+        // Citations split a reply into several text blocks
+        stream.on('contentBlock', (block) => keepBlock(call, block, asked));
         const message = await stream.finalMessage().catch((error: unknown) => {
           unfinished = true;
-          if (partial) count(partial);
+          if (partial) count(partial, model);
           throw safeError(error);
         });
-        count(message.usage);
-        // Citations split a reply into several text blocks
-        texts.push(...message.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])));
+        count(message.usage, message.model);
+        call.model = message.model;
 
-        if (message.stop_reason === 'end_turn') return texts.join('');
+        if (message.stop_reason === 'end_turn') return call.reply;
         if (message.stop_reason !== 'pause_turn') {
           throw new Error(`The curator's turn ended with ${message.stop_reason}, not a complete reply`);
         }
-        if (used.requests > params.curator_max_continuations) {
-          throw new Error(`The curator's turn paused more than ${params.curator_max_continuations} times`);
-        }
+        if (sentRequests >= requests) throw new Error(`The curator's turn paused more than ${requests - 1} times`);
         // Continuing would replay one model's turn to another
         if (message.content.some((block) => block.type === 'fallback')) {
           throw new Error("The curator's turn paused after a model fallback");
@@ -100,10 +178,15 @@ export function claudeAgent({ apiKey, fetch }: { apiKey?: string; fetch?: typeof
         messages.push({ role: 'assistant', content: message.content });
       }
     } finally {
-      const seconds = Math.round((Date.now() - started) / 1000);
+      call.finishedAt = new Date();
+      // A failed search is not billed, and counts against the limit all the same
+      const made = call.searches.filter(({ error }) => error !== 'max_uses_exceeded').length;
+      call.left.searches = searchesLeft - Math.max(billed, made);
+      call.costUsd = unfinished ? null : usd;
+      const seconds = Math.round((call.finishedAt.getTime() - call.startedAt.getTime()) / 1000);
       console.log(
-        `curator: ${used.requests} requests sent, ${used.input} input tokens, ${used.output} output tokens, ` +
-          `${used.searches} searches, ${seconds} s` +
+        `curator: ${sentRequests} requests sent, ${call.inputTokens} input tokens, ${call.outputTokens} output tokens, ` +
+          `${billed} searches, ${seconds} s` +
           (unfinished ? '. One request did not finish: its cost is unknown, see the Claude Console' : ''),
       );
     }

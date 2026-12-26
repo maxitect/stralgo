@@ -74,6 +74,8 @@ export const rules: Record<string, Rule> = {
   'GET /api/people': adminData,
   'GET /api/rows': adminData,
   'GET /api/stats': adminData,
+  'GET /api/curator-traces': adminData,
+  'GET /api/curator-traces/:id': adminData,
   'GET /api/label': adminData,
   'GET /api/start': signedInData,
   'POST /api/start/put-away': signedInData,

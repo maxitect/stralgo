@@ -1,18 +1,23 @@
 import { loadConfig } from '../config.js';
+import { saveTrace } from '../db/curator-traces.js';
 import { getDb } from '../db/index.js';
 import { withJobRun } from '../db/job-run.js';
 import { params } from '../engine/params.js';
 import { loadEnv } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { extractJson } from '../sources/agent-output.js';
 import { claudeAgent, type CuratorAgent } from '../sources/anthropic.js';
+import { type CuratorCall, firstSearches, newCall, runLimits } from '../sources/curator-call.js';
 import { loadBrief } from './curator-brief.js';
-import { curatorIngest } from './curator-ingest.js';
+import { curatorIngest, repliesOf } from './curator-ingest.js';
 
 export type CuratorSteps = {
   brief: () => Promise<string>;
-  /** Throws when the picks do not make a successful run. */
-  ingest: (json: string) => Promise<unknown>;
+  /** What to tell the agent after its first round, or nothing. */
+  check: (call: CuratorCall) => Promise<string | undefined>;
+  /** Records the trace of the calls too. Throws when the picks do not make a successful run. */
+  ingest: (calls: readonly CuratorCall[]) => Promise<unknown>;
+  /** Records the trace of a run that ends before its ingest. */
+  trace: (calls: readonly CuratorCall[], failureReason: string) => Promise<unknown>;
   rebuild: () => Promise<unknown>;
 };
 
@@ -28,9 +33,11 @@ export async function briefStep(): Promise<string> {
 }
 
 /** The ingest, recorded as a `curator-ingest` run. It throws when the run fails. */
-export async function ingestStep(json: string, clients?: Parameters<typeof curatorIngest>[1]): Promise<void> {
-  await withJobRun('curator-ingest', () => curatorIngest(json, clients));
+export async function ingestStep(calls: readonly CuratorCall[], clients?: Parameters<typeof curatorIngest>[1]): Promise<void> {
+  await withJobRun('curator-ingest', () => curatorIngest(calls, clients));
 }
+
+export const traceStep = (calls: readonly CuratorCall[], failureReason: string) => saveTrace(calls, { failureReason });
 
 /** The paid agent. The ingest's keys are checked first: without them the reply would be paid for and then lost. */
 function apiAgent(): CuratorAgent {
@@ -41,21 +48,69 @@ function apiAgent(): CuratorAgent {
   return agent;
 }
 
-async function withTimeout(agent: CuratorAgent, brief: string, ms: number): Promise<string> {
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref());
+
+// How long a stopped agent has to say what it used
+const SETTLE_MS = 1000;
+
+/** Makes the call and fills in how it ended. It never throws: a failure is the call's `error`. */
+async function makeCall(agent: CuratorAgent, call: CuratorCall, searches: number, deadline: number, limitMs: number): Promise<void> {
   const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   // The race ends the run even for an agent that ignores the signal
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       controller.abort();
-      reject(new Error(`The curator agent ran past its limit of ${ms / 60_000} minutes`));
-    }, ms);
+      reject(new Error(`The curator agent ran past its limit of ${limitMs / 60_000} minutes`));
+    }, deadline - Date.now());
   });
+  // The agent fills in a record of its own: one that outlives the limit changes nothing that was recorded
+  const own = structuredClone(call);
+  const answer = agent(call.sent, controller.signal, searches, own);
+  let error: unknown;
   try {
-    return await Promise.race([agent(brief, controller.signal), timedOut]);
+    own.reply = await Promise.race([answer, timedOut]);
+  } catch (failure) {
+    error = failure;
+    if (controller.signal.aborted) await Promise.race([answer.catch(() => {}), sleep(SETTLE_MS)]);
   } finally {
     clearTimeout(timer);
   }
+  Object.assign(call, structuredClone(own), {
+    error: error === undefined ? null : errorMessage(error) || 'The curator agent failed',
+    finishedAt: new Date(),
+  });
+  call.left.seconds = (deadline - Date.now()) / 1000;
+}
+
+/**
+ * The agent's rounds (SPEC §7.2 step 2): its reply, and one correction when `check` asks for it and the run has the
+ * means left. A correction that cannot be made or fails leaves the first round as it is. `calls` holds each call as soon
+ * as it is made.
+ */
+export async function runRounds(
+  agent: CuratorAgent,
+  brief: string,
+  check: CuratorSteps['check'],
+  timeoutMs = params.curator_timeout_minutes * 60_000,
+  calls: CuratorCall[] = [],
+): Promise<CuratorCall[]> {
+  const deadline = Date.now() + timeoutMs;
+  const first = newCall(brief, runLimits(timeoutMs / 1000));
+  calls.push(first);
+  await makeCall(agent, first, firstSearches, deadline, timeoutMs);
+  if (first.error) return calls;
+  const correction = await check(first).catch((error: unknown) => {
+    console.error(`curator: the reply could not be checked for a correction: ${errorMessage(error)}`);
+    return undefined;
+  });
+  // The check took time too
+  if (!correction || deadline <= Date.now()) return calls;
+  const second = newCall(`${brief}${correction}`, first.left);
+  calls.push(second);
+  await makeCall(agent, second, Math.max(0, first.left.searches), deadline, timeoutMs);
+  if (second.error) console.error(`curator: the correction failed: ${second.error}`);
+  return calls;
 }
 
 /** A run costs money, so it is refused unless the configuration asks for this runtime. */
@@ -96,7 +151,7 @@ async function withLock(run: (assertHeld: () => Promise<void>) => Promise<void>)
   }
 }
 
-/** Brief, agent, ingest, rebuild (SPEC §7.2). A failure at any step ends the run. */
+/** Brief, agent with one correction, ingest, rebuild (SPEC §7.2). A failure at any step ends the run. */
 export async function curator(
   steps: CuratorSteps,
   agent: CuratorAgent = apiAgent(),
@@ -104,9 +159,17 @@ export async function curator(
 ): Promise<void> {
   await withLock(async (assertHeld) => {
     const brief = await steps.brief();
-    const reply = await withTimeout(agent, brief, timeoutMs);
-    await assertHeld();
-    await steps.ingest(extractJson(reply));
+    const calls: CuratorCall[] = [];
+    try {
+      await runRounds(agent, brief, steps.check, timeoutMs, calls);
+      // Before the ingest, which would record a run
+      repliesOf(calls);
+      await assertHeld();
+    } catch (error) {
+      await steps.trace(calls, errorMessage(error));
+      throw error;
+    }
+    await steps.ingest(calls);
     await steps.rebuild();
   });
 }

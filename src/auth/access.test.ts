@@ -144,6 +144,9 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'POST /api/who/undo', path: '/api/who/undo', body: { json: {} }, expected: ['401', '400', '400', '400'] },
   { route: 'GET /api/rows', path: '/api/rows', expected: ['401', '403', '403', '200'] },
   { route: 'GET /api/stats', path: '/api/stats', expected: ['401', '403', '403', '200'] },
+  { route: 'GET /api/curator-traces', path: '/api/curator-traces', expected: ['401', '403', '403', '200'] },
+  // No trace has the id: the route's own answer, so the caller got that far
+  { route: 'GET /api/curator-traces/:id', path: '/api/curator-traces/1', expected: ['401', '403', '403', '404'] },
   { route: 'GET /api/people', path: '/api/people', expected: ['401', '403', '403', '200'] },
   { route: 'GET /api/accounts', path: '/api/accounts', expected: ['401', '403', '403', '200'] },
   // Empty forms: a 400 is the form's own answer, so the caller got that far

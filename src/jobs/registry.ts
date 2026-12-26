@@ -18,9 +18,12 @@ import {
   parseCategoryArgs,
   readTitleList,
 } from './categories.js';
-import { assertCuratorApi, briefStep, curator, ingestStep } from './curator.js';
+import { assertCuratorApi, briefStep, curator, ingestStep, traceStep } from './curator.js';
 import { curatorBrief, parseBriefArgs } from './curator-brief.js';
-import { curatorIngestFromStdin } from './curator-ingest.js';
+import { correctionFor, curatorCheck } from './curator-check.js';
+import { curatorCompare, parseCompareArgs } from './curator-compare.js';
+import { curatorIngestFromStdin, curatorTraceFromStdin, readInput } from './curator-ingest.js';
+import { curatorScores } from './curator-score.js';
 import { dossierDraft } from './dossier-draft.js';
 import { dossierRefresh, parseRefreshArgs } from './dossier-refresh.js';
 import { refreshState } from './dossier-state.js';
@@ -83,8 +86,16 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   // Refused before `job_runs`: a run that never started must not count as the week's
   curator: async () => {
     assertCuratorApi();
-    await withJobRun('curator', () => curator({ brief: briefStep, ingest: ingestStep, rebuild: rebuildWithPicks }));
+    await withJobRun('curator', () =>
+      curator({ brief: briefStep, check: (call) => correctionFor(call), ingest: ingestStep, trace: traceStep, rebuild: rebuildWithPicks }),
+    );
   },
+  // The host's script asks for these between the agent and the ingest. They are not recorded in `job_runs`
+  'curator-check': async () => curatorCheck(await readInput(process.stdin)),
+  'curator-trace': () => curatorTraceFromStdin(),
+  // Run by hand. Both read, and write no row (SPEC §9.6)
+  'curator-score': curatorScores,
+  'curator-compare': (args) => curatorCompare(parseCompareArgs(args)),
   // `--all` starts the run over the catalogue, which goes on by itself (SPEC §8.3)
   categories: async (args) => {
     const order = parseCategoryArgs(args);

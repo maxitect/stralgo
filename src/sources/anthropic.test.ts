@@ -222,7 +222,7 @@ describe('the trace of a call', () => {
     const page = { type: 'web_search_result', url: 'https://example.com/a', title: 'A page', encrypted_content: 'sealed', page_age: null };
     const caller = { type: 'direct' };
     const result = (id: string) => ({ type: 'web_search_tool_result', tool_use_id: id, caller, content: [page] });
-    const reply = (stop_reason: string, ...blocks: object[][]) => {
+    const reply = (stop_reason: string, ...blocks: { type: string }[][]) => {
       const events = [
         {
           type: 'message_start',

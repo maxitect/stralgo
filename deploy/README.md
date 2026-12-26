@@ -504,18 +504,22 @@ To run one now:
 docker compose -f deploy/compose.yaml run --rm scheduler job backup
 ```
 
-To copy a dump off the machine, take it out of the container:
+The admin can do both in the app too: _More_, then _Is it working?_, shows the newest dump, makes one now and downloads it after asking for the password again.
+
+To copy a dump off the machine without the app, take it out of the container:
 
 ```sh
 (umask 077; docker compose -f deploy/compose.yaml run --rm --no-deps -T --user root scheduler cat /backups/stralgo-<date>.sql.gz > stralgo-<date>.sql.gz)
 ```
 
-The dumps sit on the same disk as the database, so keep a copy elsewhere. To write them to another directory, mount it on both services that use it, in `deploy/local/compose.override.yaml`, with an absolute path:
+The dumps sit on the same disk as the database, so keep a copy elsewhere. To write them to another directory, mount it on all three services that use it (`app` only reads it), in `deploy/local/compose.override.yaml`, with an absolute path:
 
 ```yaml
 services:
   backup-init:
     volumes: ['/path/to/backups:/backups']
+  app:
+    volumes: ['../config.json:/app/config.json:ro', '/path/to/backups:/backups:ro']
   scheduler:
     volumes: ['/path/to/backups:/backups']
 ```

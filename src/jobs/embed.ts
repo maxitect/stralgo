@@ -41,7 +41,7 @@ const namesByTitle = (rows: Named[]) => {
 };
 
 /** The document of each given title (SPEC §4.6). */
-async function readDocuments(ids: string[], db: Db = getDb()) {
+export async function readDocuments(ids: string[], db: Db = getDb()) {
   const rows = await db
     .select({
       imdbId: titles.imdbId,

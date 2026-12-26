@@ -45,7 +45,8 @@ export const mostUsd = (titles: readonly TitleFacts[], batched: boolean) =>
   costUsd({ input: Buffer.byteLength(JSON.stringify(requestOf(titles))) / 2, output: params.category_max_tokens }, batched);
 
 /**
- * The API refused the request, so nothing was made and nothing is paid. Any other error may come after the API took it.
+ * The API refused the request or never got it, so nothing was made and nothing is paid. Any other error may come after
+ * the API took it.
  * `passing`: the same request may be taken later.
  */
 export class RefusedError extends Error {
@@ -59,8 +60,17 @@ export class RefusedError extends Error {
   }
 }
 
+// Raised before a connection stood, so the request never left
+const UNSENT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
+
+function neverSent(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return ('code' in error && UNSENT.has(String(error.code))) || neverSent(error.cause);
+}
+
 function failure(error: unknown): Error {
   const safe = safeError(error);
+  if (neverSent(error)) return new RefusedError(safe, true);
   const status = error instanceof Anthropic.APIError ? error.status : undefined;
   if (status === 429 || status === 529) return new RefusedError(safe, true);
   return status !== undefined && status < 500 && status !== 408 ? new RefusedError(safe, false, status === 404) : safe;

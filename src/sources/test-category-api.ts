@@ -12,11 +12,12 @@ const json = (body: unknown, status = 200) =>
 
 /**
  * A stand-in for the Claude API, behind the real client: batches and single requests, answered from `judge`. Nothing
- * leaves the process. `trouble` makes the next calls of a path fail, or loses the reply after the API took the call.
+ * leaves the process. `trouble` makes the next calls of a path fail (`down`: no network, `broken`: the connection went
+ * before the API had it all), or loses the reply after the API took the call.
  */
-export function standIn(judge: (title: Asked) => Named = () => []) {
+export function standIn(judge: (title: Asked) => Named = () => [{ category: 'drama' }]) {
   const batches = new Map<string, { created: string; ended: boolean; requests: { custom_id: string; params: Sent }[] }>();
-  const trouble: { path: 'batch' | 'message' | 'results' | 'any'; kind: 'lost' | 'down' | number; times: number }[] = [];
+  const trouble: { path: 'batch' | 'message' | 'results' | 'any'; kind: 'lost' | 'down' | 'broken' | number; times: number }[] = [];
   const calls: string[] = [];
   const usage = { input_tokens: 10_000, output_tokens: 3_000 };
   const state = {
@@ -56,7 +57,9 @@ export function standIn(judge: (title: Asked) => Named = () => []) {
     calls.push(path);
     const wrong = trouble.find((one) => one.times > 0 && (one.path === path || one.path === 'any'));
     if (wrong) wrong.times -= 1;
-    if (wrong?.kind === 'down') throw new TypeError('fetch failed');
+    // As Node says it when there is no network
+    if (wrong?.kind === 'down') throw new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo'), { code: 'ENOTFOUND' }) });
+    if (wrong?.kind === 'broken') throw new TypeError('fetch failed');
     if (typeof wrong?.kind === 'number') return json({ type: 'error', error: { type: 'api_error', message: 'no' } }, wrong.kind);
     const answer = () => {
       if (path === 'message') {

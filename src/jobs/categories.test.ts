@@ -254,7 +254,7 @@ describe('a batch', () => {
   it('that never reached the API costs nothing and is sent again', async () => {
     const api = standIn(sport);
     await films(1, 5);
-    api.trouble.push({ path: 'batch', kind: 'down', times: 1 });
+    api.trouble.push({ path: 'batch', kind: 'broken', times: 1 });
     await expect(run('all', api)).rejects.toThrow('no connection');
     // Too early to be sure
     await run('next', api, later(5));
@@ -268,11 +268,64 @@ describe('a batch', () => {
     const api = standIn(sport);
     api.clock = () => NOW;
     await films(1, 2);
-    api.trouble.push({ path: 'batch', kind: 'down', times: 1 });
+    api.trouble.push({ path: 'batch', kind: 'broken', times: 1 });
     await expect(run('all', api)).rejects.toThrow();
     api.batches.set('msgbatch_other', { created: later(1).toISOString(), ended: true, requests: [{ custom_id: 'mine-1', params: { system: '', model: '', max_tokens: 1, messages: [{ content: '[]' }] } }] });
     await run('next', api, later(20));
     expect((await calls()).map((call) => call.batchId)).toEqual([null, 'msgbatch_2']);
+  });
+
+  it('that found no network costs nothing and is sent at the next look', async () => {
+    const api = standIn(sport);
+    await films(1, 5);
+    api.trouble.push({ path: 'batch', kind: 'down', times: 1 });
+    await expect(run('all', api)).rejects.toThrow('no connection');
+    expect((await calls())[0]!.costUsd).toBe(0);
+    await run('next', api, later(5));
+    expect(api.batches.size).toBe(1);
+  });
+
+  it('is found again also when the two clocks are hours apart', async () => {
+    const api = standIn(sport);
+    api.clock = () => later(-300);
+    await films(1, 5);
+    api.trouble.push({ path: 'batch', kind: 'lost', times: 1 });
+    await expect(run('all', api)).rejects.toThrow('no connection');
+    api.end();
+    await run('next', api, later(30));
+    expect(api.batches.size).toBe(1);
+    expect(await judged()).toHaveLength(5);
+  });
+
+  it('the API does not know, as with another key, stays booked, and only a person sends its titles again', async () => {
+    settings.category_new_per_run = 3;
+    const api = standIn(sport);
+    await films(1, 5);
+    await run('all', api);
+    api.trouble.push({ path: 'any', kind: 404, times: 1 });
+    await expect(run('all', api, later(10))).rejects.toThrow('was the key changed?');
+    await run('next', api, later(20));
+    await run('daily', api, later(30));
+    expect(api.titles).toHaveLength(5);
+    const [call] = await calls();
+    expect(call!.costUsd).toBe(call!.reservedUsd);
+    await run('all', api, later(40));
+    expect(api.titles).toHaveLength(10);
+  });
+
+  it('is looked at again though the process died before it could ask for that', async () => {
+    const api = standIn(sport);
+    await films(1, 2);
+    await run('all', api);
+    await db.delete(jobRequests);
+    let waiting: boolean | undefined;
+    const ended = api.client.ended;
+    api.client.ended = async (batchId) => {
+      waiting = await hasWaitingRequest(later(20));
+      return ended(batchId);
+    };
+    await run('next', api, later(10));
+    expect(waiting).toBe(true);
   });
 
   it('refused for good ends the run, and refused for now does not', async () => {
@@ -321,6 +374,8 @@ describe('an answer that is no use', () => {
     ['one that broke the schema', () => ({ stop_reason: 'schema_enforcement_failed', content: [] })],
     ['no JSON', () => ({ content: [{ type: 'text', text: 'Sorry' }] })],
     ['a category nobody asked about', () => ({ content: [{ type: 'text', text: '{"titles":[{"number":1,"categories":[{"category":"golf","reason":"","verdict":"about"}]}]}' }] })],
+    ['titles put in no category', () => ({ content: [{ type: 'text', text: '{"titles":[{"number":1,"categories":[]},{"number":2,"categories":[]},{"number":3,"categories":[]}]}' }] })],
+    ['nothing it is sure of', () => ({ content: [{ type: 'text', text: '{"titles":[{"number":1,"categories":[{"category":"sport","reason":"","verdict":"unsure"}]}]}' }] })],
     ['a number nobody asked about', () => ({ content: [{ type: 'text', text: '{"titles":[{"number":7,"categories":[]}]}' }] })],
   ])('leaves the titles their rules: %s', async (_case, reply) => {
     const api = standIn(sport);
@@ -358,7 +413,7 @@ describe('an answer that is no use', () => {
   it('for one title does not cost the others theirs', async () => {
     const api = standIn(sport);
     await films(1, 2);
-    api.reply = () => ({ content: [{ type: 'text', text: '{"titles":[{"number":2,"categories":[]}]}' }] });
+    api.reply = () => ({ content: [{ type: 'text', text: '{"titles":[{"number":2,"categories":[{"category":"sport","reason":"","verdict":"about"}]}]}' }] });
     await run('all', api);
     api.end();
     await run('next', api, later(10));
@@ -368,7 +423,7 @@ describe('an answer that is no use', () => {
 
 describe('new titles', () => {
   it('have their categories before the next rebuild, also after an outage the day before', async () => {
-    const api = standIn((title) => (title.name === 'Film 5' ? [{ category: 'sport' }] : []));
+    const api = standIn((title) => [{ category: title.name === 'Film 5' ? 'sport' : 'drama' }]);
     await films(1, 3);
     await afterFirstRun(api);
     await films(4, 5, NOW);
@@ -415,6 +470,30 @@ describe('new titles', () => {
     await films(20, 20, later(60));
     await run('daily', api, later(1440));
     expect(api.titles.slice(10)).toEqual(['Film 20']);
+  });
+
+  it('whose reply is lost each time are not paid for more than three times', async () => {
+    const api = standIn(sport);
+    await films(1, 1);
+    await afterFirstRun(api);
+    await films(2, 2, NOW);
+    api.trouble.push({ path: 'message', kind: 'lost', times: 9 });
+    for (let day = 0; day < 6; day++) await run('daily', api, later(day * 10)).catch(() => {});
+    expect(api.titles).toEqual(['Film 2', 'Film 2', 'Film 2']);
+    const late = (await calls()).slice(1);
+    expect(late.map((call) => call.costUsd === call.reservedUsd)).toEqual([true, true, true]);
+  });
+
+  it('are asked about however many days there was no network, which costs nothing', async () => {
+    const api = standIn(sport);
+    await films(1, 1);
+    await afterFirstRun(api);
+    await films(2, 2, NOW);
+    api.trouble.push({ path: 'message', kind: 'down', times: 5 });
+    for (let day = 0; day < 5; day++) await expect(run('daily', api, later(day * 10))).rejects.toThrow('no connection');
+    await run('daily', api, later(60));
+    expect(await judged()).toHaveLength(2);
+    expect((await calls()).slice(1, 6).map((call) => call.costUsd)).toEqual([0, 0, 0, 0, 0]);
   });
 
   it('are asked about again after a busy answer, which costs nothing', async () => {

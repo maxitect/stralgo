@@ -147,10 +147,10 @@ async function settle(
   await closeCall(call, { costUsd: cost, outcomes, judged, changes, now });
 }
 
-/** Closes a call that brought nothing. */
-async function giveUp(call: Call, cost: number, rules: Rules, now: Date) {
+/** Closes a call that brought nothing. `failed` counts as a try, so that what may have been paid for has an end. */
+async function giveUp(call: Call, cost: number, outcome: 'failed' | 'unanswered', rules: Rules, now: Date) {
   const rows = await readCallTitles(call.id);
-  const outcomes = new Map(rows.map(({ titleId }) => [titleId, 'unanswered' as const]));
+  const outcomes = new Map(rows.map(({ titleId }) => [titleId, outcome]));
   await settle(call, await readRun(call.runId), { cost, outcomes, judged: new Map() }, rules, now);
 }
 
@@ -164,7 +164,9 @@ async function store(call: Call, answers: ReadonlyMap<number, Answer>, rules: Ru
     const answer = answers.get(request);
     cost += answer?.usd ?? 0;
     for (const { titleId, number } of rows) {
-      const about = answer?.named?.get(number);
+      const named = answer?.named?.get(number);
+      // Every title is of some genre at least, so one put in none was not judged: the rules must not give way to it
+      const about = named?.some(({ verdict }) => verdict === 'about') ? named : undefined;
       if (about) judged.set(titleId, about);
       outcomes.set(titleId, about ? 'judged' : !answer || answer.unanswered ? 'unanswered' : 'failed');
     }
@@ -207,8 +209,8 @@ async function askedIn(call: Call) {
 /** The batch of a call whose reply was lost on the way, found by the names of its requests. `wait`: too early to say. */
 async function lostBatch(call: Call, client: CategoryClient, now: Date): Promise<string | 'wait' | undefined> {
   const known = await knownBatchIds();
-  // The clocks of the two may differ
-  const since = new Date(call.openedAt.getTime() - minutes(params.category_poll_minutes));
+  // The clocks of the two may differ. A day, since what is looked for too late is paid for twice
+  const since = new Date(call.openedAt.getTime() - minutes(1440));
   const unknown = (await client.since(since)).filter(({ id }) => !known.has(id));
   const asked = await askedIn(call);
   for (const { id, ended } of unknown) if (ended && (await client.results(id, call.key, asked))) return id;
@@ -222,7 +224,7 @@ async function collect({ client, rules, now }: Work): Promise<number> {
   for (const call of await openCalls()) {
     if (!call.batched) {
       // Its process died with it: it may have been paid for, so what was booked stays booked
-      await giveUp(call, call.reservedUsd, rules, now);
+      await giveUp(call, call.reservedUsd, 'failed', rules, now);
       continue;
     }
     let batchId = call.batchId;
@@ -231,7 +233,7 @@ async function collect({ client, rules, now }: Work): Promise<number> {
       if (found === 'wait') continue;
       if (!found) {
         log(`call ${call.id} never reached the API, its titles wait for the next one`);
-        await giveUp(call, 0, rules, now);
+        await giveUp(call, 0, 'unanswered', rules, now);
         continue;
       }
       batchId = found;
@@ -251,8 +253,10 @@ async function collect({ client, rules, now }: Work): Promise<number> {
       if (!count) await finish(await readRun(call.runId), now);
     } catch (error) {
       if (!(error instanceof RefusedError && error.gone)) throw error;
-      log(`the API no longer holds the batch of call ${call.id}`);
-      await giveUp(call, call.reservedUsd, rules, now);
+      // Also what a key of another workspace is told. It was paid for, so only a person sends its titles again
+      await giveUp(call, call.reservedUsd, 'unanswered', rules, now);
+      await finish(await readRun(call.runId), now);
+      throw new Error(`The API knows no batch of call ${call.id} (was the key changed?). "categories --all" pays for its titles again`, { cause: error });
     }
   }
   const open = new Set((await openCalls()).map((call) => call.runId));
@@ -298,7 +302,7 @@ async function handOver(run: Run, wanted: (state: State) => boolean, { settings,
   } catch (error) {
     // Without a refusal the batch may have been made: it is looked for the next time
     if (error instanceof RefusedError) {
-      await giveUp(call, 0, rulesOnce(), now);
+      await giveUp(call, 0, 'unanswered', rulesOnce(), now);
       if (!error.passing) await finish(run, now);
     }
     throw error;
@@ -361,7 +365,7 @@ async function judgeNew({ settings, timezone, client, rules, now }: Work, retryM
           continue;
         }
         // The connection went after the request did: it may have been paid for
-        await giveUp(call, refused ? 0 : reservedUsd, rules, now);
+        await giveUp(call, refused ? 0 : reservedUsd, refused ? 'unanswered' : 'failed', rules, now);
         stopped ??= { error };
         return;
       }
@@ -415,6 +419,11 @@ export async function categories(
       return undefined;
     });
 
+  // Asked for in the database and before anything is done, so that a process that dies forgets nothing
+  const nextLook = () => requestJob(NEXT_JOB, '', new Date(now.getTime() + minutes(params.category_poll_minutes)));
+  const underWay = async () => (await openCalls()).length > 0 || (settings.enabled && (await openRun('all')) !== undefined);
+  if ((settings.enabled && (order.command === 'all' || order.command === 'titles')) || (await underWay())) await nextLook();
+
   const result = await locked(async () => {
     let judged = (await attempt(() => collect(work))) ?? 0;
     if (!settings.enabled) {
@@ -422,6 +431,8 @@ export async function categories(
       if (run && !(await openCalls()).length) await finish(run, now);
       return judged;
     }
+    // What stopped the look at a batch would stop a request too, or have it paid for and lost
+    if (failures.length) return judged;
     const begin = async (kind: 'all' | 'listed') =>
       (await openRun(kind)) ?? startRun({ kind, versionId: await currentVersion(), model: categoryModel, startedAt: now });
     const busy = async (run: Run) => (await openCalls()).some((call) => call.runId === run.id);
@@ -442,10 +453,7 @@ export async function categories(
     return judged;
   });
 
-  // Asked for in the database, so that a restart forgets nothing
-  if (!result || (await openCalls()).length || (settings.enabled && (await openRun('all')))) {
-    await requestJob(NEXT_JOB, '', new Date(now.getTime() + minutes(params.category_poll_minutes)));
-  }
+  if (!result || (await underWay())) await nextLook();
   if (!result && order.command !== 'next') throw new Error('Titles are being judged already');
   if (failures.length) throw new Error(failures.map(errorMessage).join('; '));
   return { rowsWritten: result?.done ?? 0 };

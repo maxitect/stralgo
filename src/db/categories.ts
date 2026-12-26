@@ -432,5 +432,8 @@ export async function readJudgements(ofVersion: number) {
 }
 
 /** Runs of the `new` or `listed` kind that a stopped process left open. */
+export const unfinishedRuns = () =>
+  getDb().select().from(categoryRuns).where(isNull(categoryRuns.finishedAt)).orderBy(asc(categoryRuns.id));
+
 export const leftOpenRuns = () =>
   getDb().select().from(categoryRuns).where(and(isNull(categoryRuns.finishedAt), ne(categoryRuns.kind, 'all')));

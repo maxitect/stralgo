@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import { getDb } from './index.js';
@@ -89,6 +89,13 @@ export const waitingRequests = (jobName: Request['jobName']) =>
     .select()
     .from(jobRequests)
     .where(and(eq(jobRequests.jobName, jobName), isNull(jobRequests.startedAt)));
+
+/** Every job asked for that no run has taken yet, or that was asked for since the time. */
+export const askedRequests = (since: Date) =>
+  getDb()
+    .select()
+    .from(jobRequests)
+    .where(or(isNull(jobRequests.startedAt), gte(jobRequests.requestedAt, since)));
 
 /** The waiting requests that may start at the time. */
 const due = (now: Date, hold: RebuildHold, lane?: Lane) =>

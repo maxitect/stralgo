@@ -1,0 +1,203 @@
+import type { z } from 'zod';
+import type { configSchema } from '../config.js';
+import { dayIn } from '../day.js';
+import { spent } from '../db/categories.js';
+import { latestAttempt } from '../db/dossier-refresh.js';
+import { dossierSubjects } from '../db/dossiers.js';
+import { askedRequests } from '../db/job-requests.js';
+import { jobHistory } from '../db/job-run.js';
+import { activeViewers } from '../db/labels.js';
+import { categoriesState } from '../jobs/categories.js';
+import { refreshState } from '../jobs/dossier-state.js';
+import { lastDue, nextRun, scheduleWith } from '../schedule.js';
+import { KEY_REFUSED, NO_ANSWER } from '../sources/stremio.js';
+import type { statusJobSchema, stremioProblemSchema } from './schema/status.js';
+
+type Config = z.infer<typeof configSchema>;
+type Job = z.infer<typeof statusJobSchema>;
+type Run = Awaited<ReturnType<typeof jobHistory>>['runs'][number];
+
+type Known = {
+  id: string;
+  name: string;
+  about: string;
+  /** What the scheduler is asked to run, when a page can ask. */
+  request?: readonly [name: string, argument?: string];
+  paid?: true;
+};
+
+// In the order they run. The id is the name the runs are recorded under
+const KNOWN: Known[] = [
+  { id: 'sync', name: 'Read the watch history', about: 'Copies what was watched from the Stremio library.', request: ['sync'] },
+  { id: 'enrich', name: 'Look up titles', about: 'Fetches the details of new titles from TMDB.', request: ['enrich'] },
+  {
+    id: 'expand tmdb_related',
+    name: 'Find related titles',
+    about: 'Adds titles like those the household watched.',
+    request: ['expand', 'tmdb_related'],
+  },
+  { id: 'embed', name: 'Prepare titles for matching', about: 'Lets new titles be compared with your taste.', request: ['embed'], paid: true },
+  { id: 'embed added', name: 'Prepare added titles', about: 'The same for titles added on a page.', request: ['embed'], paid: true },
+  { id: 'ratings', name: 'Fetch ratings', about: 'Downloads the IMDb ratings.', request: ['ratings'] },
+  { id: 'imdb-genres', name: 'Fetch genres', about: 'Downloads the IMDb genres.', request: ['imdb-genres'] },
+  {
+    id: 'categories',
+    name: 'Sort titles into categories',
+    about: 'A Claude model says which concepts and universes a title is about.',
+    request: ['categories'],
+    paid: true,
+  },
+  { id: 'rebuild', name: 'Make the rows', about: 'Ranks the titles for the rows on the TV.', request: ['rebuild'] },
+  {
+    id: 'expand tmdb_discover tmdb_trending people',
+    name: 'Look for new releases',
+    about: 'Adds new and popular titles, and those of the people you love.',
+    request: ['expand', 'tmdb_discover tmdb_trending people'],
+  },
+  {
+    id: 'curator',
+    name: 'Pick this week’s titles',
+    about: 'A Claude agent reads the dossiers and searches the web.',
+    request: ['curator'],
+    paid: true,
+  },
+  // With the curator run by an agent on the host
+  { id: 'curator-brief', name: 'Write the curator’s brief', about: 'Run by the agent on the server.' },
+  { id: 'curator-ingest', name: 'Take in the curator’s picks', about: 'Run by the agent on the server.' },
+  { id: 'backup', name: 'Back up', about: 'Saves a copy of the database.', request: ['backup'] },
+  {
+    id: 'dossier-refresh',
+    name: 'Rewrite the dossiers',
+    about: 'A Claude model rewrites a dossier from the new answers.',
+    request: ['dossier-refresh'],
+    paid: true,
+  },
+  { id: 'dossier-draft', name: 'Draft a dossier', about: 'Writes a first dossier from the answers.', request: ['dossier-draft'] },
+  { id: 'prune-lookups', name: 'Tidy old searches', about: 'Drops searches over a day old.', request: ['prune-lookups'] },
+  { id: 'backfill', name: 'Fill in older titles', about: 'Fetches what titles stored earlier lack.', request: ['backfill'] },
+];
+
+/** What the scheduler is asked to run for a job: one that waits with the same words stands for both. */
+export const requestOf = (id: string) => KNOWN.find((job) => job.id === id)?.request;
+
+/** The runs of `categories` are recorded with what they were asked for, such as `categories --all`. */
+const recordedAs = (id: string, name: string) => name === id || (id === 'categories' && name.startsWith('categories '));
+
+const latestOf = (runs: Run[], id: string) =>
+  runs.filter((run) => recordedAs(id, run.jobName)).sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0];
+
+export function stremioProblem(error: string | null): z.infer<typeof stremioProblemSchema> | null {
+  if (error === null) return null;
+  if (error.startsWith(KEY_REFUSED)) return 'key';
+  if (error.startsWith('STREMIO_AUTH_KEY is not set')) return 'no key';
+  return error.startsWith(NO_ANSWER) ? 'unreachable' : 'other';
+}
+
+// The known causes. An error's own text is never sent to a page: it may hold an address or a title
+function noteOf(error: string): string {
+  const stremio = stremioProblem(error);
+  if (stremio === 'key') return 'Stremio no longer accepts the key.';
+  if (stremio === 'unreachable') return 'Stremio did not answer. It is tried again at the next run.';
+  if (/^[A-Z_ ]+(and [A-Z_ ]+)?(is )?not set\b/.test(error)) return 'A key it needs is not set in deploy/.env.';
+  return 'The scheduler’s log says why.';
+}
+
+const usd = (amount: number) => `$${amount.toFixed(2)}`;
+
+export const dateFormat = ({ language, timezone }: Pick<Config, 'language' | 'timezone'>) =>
+  new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone });
+
+// What may be spent, and why a paid run may not be asked for now: its own limits and once-only rules (SPEC §10.4)
+const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Job['run']>>> = {
+  embed: async () => ({ cost: 'A few cents for new titles, about $1 if every title has to be done again.', blocked: null }),
+  'embed added': async () => ({ cost: 'A few cents at most.', blocked: null }),
+  categories: async (config, now) => {
+    const { maxPerRunUsd, maxPerMonthUsd } = config.categories;
+    const { month } = await spent(0, config.timezone, now);
+    return {
+      cost: `At most ${usd(maxPerRunUsd)} a run and ${usd(maxPerMonthUsd)} a month. ${usd(month)} is spent this month.`,
+      blocked:
+        categoriesState(config) === 'no key'
+          ? 'The Claude API key is not set.'
+          : month >= maxPerMonthUsd
+            ? 'This month’s limit is spent.'
+            : null,
+    };
+  },
+  curator: async () => ({ cost: 'About $1 a run.', blocked: null }),
+  'dossier-refresh': async (config, now) => {
+    const day = (date: Date) => dayIn(config.timezone, date);
+    const attempts = await Promise.all(
+      dossierSubjects(await activeViewers()).map(({ viewerId }) => latestAttempt(viewerId)),
+    );
+    return {
+      cost: 'Under $1 for each dossier it rewrites.',
+      blocked:
+        refreshState(config) === 'no key'
+          ? 'The Claude API key is not set.'
+          : attempts.some((last) => last && day(last.startedAt) === day(now))
+            ? 'A dossier was asked for today already. Try again tomorrow.'
+            : null,
+    };
+  },
+};
+
+/** The jobs of this household, each with how it last ended, when it is due and what a page may ask of it. */
+export async function statusJobs(config: Config, now = new Date()): Promise<Job[]> {
+  const chains = scheduleWith(config.schedule, config.curator, {
+    refresh: config.dossierRefresh.enabled,
+    categories: config.categories.enabled,
+  });
+  const date = dateFormat(config);
+  const { runs, ended } = await jobHistory();
+  // A week back is as far as a weekly run's once-only rule looks
+  const requests = await askedRequests(new Date(now.getTime() - 8 * 24 * 60 * 60_000));
+  const hosted = config.curator.enabled && config.curator.runtime === 'host';
+  // A job that is switched off is left out, with whatever it last did
+  const off: Record<string, boolean> = {
+    categories: !config.categories.enabled,
+    curator: !(config.curator.enabled && config.curator.runtime === 'api'),
+    'curator-brief': !hosted,
+    'curator-ingest': !hosted,
+    'dossier-refresh': !config.dossierRefresh.enabled,
+  };
+
+  const jobs: Job[] = [];
+  for (const { id, name, about, request, paid: costs } of KNOWN) {
+    const own = chains.filter((chain) => chain.jobs.includes(id));
+    const last = latestOf(runs, id);
+    if (off[id] || (!own.length && !last)) continue;
+    const end = latestOf(ended, id);
+    const due = own.map((chain) => nextRun(chain, config.timezone, now)).sort((a, b) => a.getTime() - b.getTime())[0];
+    const [jobName, argument = ''] = request ?? [];
+    const asked = requests.filter((one) => one.jobName === jobName && one.argument === argument);
+    let run: Job['run'] = null;
+    if (request) {
+      run = costs ? await paid[id]!(config, now) : { cost: null, blocked: null };
+      // SPEC §10.4: a curator run that started, whatever became of it, is not repeated before its next time
+      if (id === 'curator' && own[0]) {
+        const since = lastDue(own[0], config.timezone, now);
+        if ([last?.startedAt, ...asked.map((one) => one.requestedAt)].some((at) => at && at >= since)) {
+          run.blocked = `One paid run a week. The next is ${date.format(due)}.`;
+        }
+      }
+    }
+    jobs.push({
+      id,
+      name,
+      about,
+      last: last
+        ? {
+            when: date.format(last.finishedAt ?? last.startedAt),
+            outcome: last.outcome,
+            note: last.error === null ? null : noteOf(last.error),
+          }
+        : null,
+      due: due ? date.format(due) : null,
+      failed: end?.outcome === 'failed',
+      asked: asked.some((one) => !one.startedAt),
+      run,
+    });
+  }
+  return jobs;
+}

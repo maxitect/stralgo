@@ -1,5 +1,6 @@
 // SPEC §8.3: what a title must be about to belong to each concept and universe of the engine's list, for the Claude
-// model that sorts titles. The first sentence says what counts, "Not:" what does not.
+// model that sorts titles. The first sentence says what counts, "Not:" what does not. A universe
+// has a "Not:" only where other titles are easily taken for part of it.
 
 export const definitions: Record<string, string> = {
   // Broad genres

@@ -121,4 +121,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T078](./T078-more-series-to-rate.md) | Rate asks about as many series as films | T072 | | |
 | [T080](./T080-seen-answers-to-stremio.md) | Seen in stralgo, marked as watched in Stremio | T079 | ✔ | ✔ |
 | [T081](./T081-phone-cards.md) | On a phone, the title fills the card | T063 | | ✔ |
-| [T082](./T082-more-rating-levels.md) | More ways to answer: loved it, it was fine, and like | | ✔ | ✔ |
+| [T082](./T082-more-rating-levels.md) | More ways to answer: loved it, it was fine, and favourites on Tastes | | ✔ | ✔ |

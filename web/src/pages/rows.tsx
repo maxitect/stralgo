@@ -18,7 +18,7 @@ const figure = (value: number | boolean | null) =>
 function Why({ row, item }: { row: Row; item: Item }) {
   return (
     <>
-      <SheetHeader className="px-0 pb-0">
+      <SheetHeader className="px-0 pb-0 min-[900px]:pr-10">
         <SheetTitle>{item.name}</SheetTitle>
         <SheetDescription>
           {row.title}, place {item.rank}. {item.reason}
@@ -66,7 +66,7 @@ export function RowsPage() {
   const opener = useRef<HTMLElement>(null);
   const run = data?.run;
   return (
-    <Page wide>
+    <Page wide className="min-[900px]:max-w-6xl">
       <h1>Today’s rows</h1>
       {!data && <Loading failed={failed} retry={reload} />}
       {data && !run && <p className="text-muted-foreground">No run yet. The rows appear after the first rebuild.</p>}
@@ -74,7 +74,7 @@ export function RowsPage() {
       {run?.rows.map((row) => (
         <section key={row.id}>
           <h2 className="mb-2.5">{row.title}</h2>
-          <ul className="grid grid-cols-3 gap-3 min-[900px]:grid-cols-6">
+          <ul className="grid grid-cols-3 gap-3 min-[900px]:grid-cols-6 min-[1200px]:grid-cols-8">
             {row.items.map((item) => (
               // Rows off screen cost nothing to lay out
               <li key={item.rank} className="[content-visibility:auto] [contain-intrinsic-size:auto_16rem]">
@@ -101,7 +101,7 @@ export function RowsPage() {
           <p className="text-sm text-muted-foreground">
             Each scored no higher than the pool median of the viewers it was picked for.
           </p>
-          <ul>
+          <ul className="min-[900px]:columns-3 min-[900px]:gap-8">
             {run.offTaste.map((name, index) => (
               <li key={index} className="border-b py-2">
                 {name}
@@ -117,7 +117,7 @@ export function RowsPage() {
             event.preventDefault();
             opener.current?.focus();
           }}
-          className="max-h-[85dvh] overflow-y-auto rounded-t-lg bg-popover px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] min-[900px]:inset-y-0 min-[900px]:right-0 min-[900px]:left-auto min-[900px]:max-h-none min-[900px]:w-105 min-[900px]:rounded-none min-[900px]:border-l"
+          className="max-h-[85dvh] overflow-y-auto rounded-t-lg bg-popover px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] min-[900px]:inset-y-0 min-[900px]:right-0 min-[900px]:left-auto min-[900px]:max-h-none min-[900px]:w-104 min-[900px]:max-w-none min-[900px]:rounded-none min-[900px]:border-l"
         >
           {why && <Why row={why.row} item={why.item} />}
         </SheetContent>

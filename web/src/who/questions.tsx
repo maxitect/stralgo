@@ -121,9 +121,14 @@ function Visit({ reply, slug }: { reply: Reply; slug: string | undefined }) {
         ))}
       </div>
       <div className="flex items-end gap-4">
-        <Poster key={item!.id} src={item!.poster} name={item!.name} className="h-54 w-36 shrink-0" />
+        <Poster
+          key={item!.id}
+          src={item!.poster}
+          name={item!.name}
+          className="h-54 w-36 shrink-0 min-[900px]:aspect-2/3 min-[900px]:h-auto min-[900px]:w-[min(18rem,50%)]"
+        />
         <div className="min-w-0">
-          <h1 ref={heading} tabIndex={-1} className="break-words">
+          <h1 ref={heading} tabIndex={-1} className="break-words min-[1200px]:text-[2.5rem]">
             {title}
           </h1>
           <p className="text-muted-foreground">{about}</p>

@@ -16,7 +16,7 @@ export function PeoplePage() {
         <>
           <section className="flex flex-col gap-2.5">
             <p className="text-muted-foreground">Say whom you love, or never want to see, on your tastes page.</p>
-            <ul className="flex flex-col gap-2.5">
+            <ul className="flex flex-col gap-2.5 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:gap-5">
               {data.viewers.map(({ slug, name }) => (
                 <RowLink key={slug} href={`/tastes/${slug}`} title={`${name}’s tastes`} about="People, genres and concepts" />
               ))}

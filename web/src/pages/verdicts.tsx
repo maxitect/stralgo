@@ -2,7 +2,7 @@ import type { verdictCardSchema } from '@schema/verdicts';
 import type { z } from 'zod';
 import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
-import { Card, DeckMain, Dock } from '../deck/layout';
+import { Card, DeckMain, Dock, ONE_POSTER } from '../deck/layout';
 import { preload } from '../deck/preload';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
@@ -36,15 +36,15 @@ export default function VerdictsPage({ slug }: { slug: string }) {
     <>
       {facts(card)}
       {count !== undefined && ` · ${count} answered`}
-      <span className="mt-1 line-clamp-3 text-foreground">{card.reason}</span>
+      <span className="mt-1 line-clamp-3 text-foreground min-[900px]:line-clamp-6">{card.reason}</span>
     </>
   ) : (
     message
   );
 
   return (
-    <DeckMain>
-      <div className="min-[900px]:col-start-2 min-[900px]:self-start">
+    <DeckMain className="min-[900px]:[--about:7.25rem]">
+      <div className="min-[900px]:relative min-[900px]:z-10 min-[900px]:col-start-2 min-[900px]:row-start-3 min-[900px]:has-[~[data-empty]]:col-start-1 min-[900px]:has-[~[data-empty]]:text-center">
         <h2 id="question" className="text-lg font-bold">
           Would you watch this?
         </h2>
@@ -52,10 +52,11 @@ export default function VerdictsPage({ slug }: { slug: string }) {
       </div>
       <Card
         outbox={deck.outbox}
+        empty={!card}
         heading={heading}
         title={title}
         about={about}
-        posters={card && <Poster key={card.id} src={card.poster} name={card.name} className="absolute inset-0 size-full" />}
+        posters={card && <Poster key={card.id} src={card.poster} name={card.name} className={ONE_POSTER} />}
       />
       <Dock>
         <div role="group" aria-labelledby="question" className="grid grid-cols-3 gap-2">

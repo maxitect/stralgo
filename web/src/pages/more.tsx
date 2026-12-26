@@ -28,11 +28,11 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
     location.assign(sent.data.next);
   };
   return (
-    <Page>
+    <Page wide>
       <h1>More</h1>
       <section className="flex flex-col gap-2.5">
         <h2>Yours</h2>
-        <ul className="flex flex-col gap-2.5">
+        <ul className="flex flex-col gap-2.5 min-[900px]:grid min-[900px]:grid-cols-2">
           <RowLink
             href={viewer ? `/verdicts/${viewer.slug}` : '/verdicts'}
             title="Would you watch these?"
@@ -46,7 +46,7 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
       {session.isAdmin && (
         <section className="flex flex-col gap-2.5">
           <h2>The household</h2>
-          <ul className="flex flex-col gap-2.5">
+          <ul className="flex flex-col gap-2.5 min-[900px]:grid min-[900px]:grid-cols-2">
             {session.labelled && <RowLink href="/label" title="Who watched what" about="Correct or finish the labels" />}
             <RowLink href="/people" title="People" about="Who each viewer keeps coming back to" />
             <RowLink href="/rows" title="Rows" about="What is on the TV today, and why" />
@@ -56,10 +56,10 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
           </ul>
         </section>
       )}
-      <section className="flex flex-col gap-2 rounded-lg border bg-card p-4">
-        <p className="text-sm text-muted-foreground">Signed in as {session.username}.</p>
+      <section className="flex flex-col gap-2 rounded-lg border bg-card p-4 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:items-center min-[900px]:gap-4">
+        <p className="text-sm text-muted-foreground min-[900px]:mr-auto">Signed in as {session.username}.</p>
         {error && <Notice bad>{error}</Notice>}
-        <Button variant="answer" onClick={() => void signOut('sign-out')}>
+        <Button variant="answer" className="min-[900px]:px-8" onClick={() => void signOut('sign-out')}>
           Sign out
         </Button>
         <AlertDialog>

@@ -159,7 +159,7 @@ export function StartPage({ session }: { session: Session }) {
 
   if (!data) {
     return (
-      <Page>
+      <Page wide>
         <h1>Set up your household</h1>
         <Loading failed={failed} retry={reload} />
       </Page>
@@ -177,41 +177,50 @@ export function StartPage({ session }: { session: Session }) {
   };
 
   return (
-    <Page>
-      <h1>Set up your household</h1>
-      <p className="text-muted-foreground">
+    // Two columns in a wide window: the household's part, then each viewer's and the result
+    <Page wide className="min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start">
+      <h1 className="min-[900px]:col-span-full">Set up your household</h1>
+      <p className="text-muted-foreground min-[900px]:col-span-full">
         Skip anything. You can come back to it, and each person does their own part on their own phone.
       </p>
-      {error && <Notice bad>{error}</Notice>}
-      <Jobs data={data} send={(path) => void send(path)} />
-      {data.household.length > 0 && (
-        <section className="flex flex-col gap-2.5">
-          <h2>The household</h2>
-          <Steps steps={data.household} skipped={skipped} skip={skip} />
-        </section>
+      {error && (
+        <div className="contents min-[900px]:col-span-full min-[900px]:block">
+          <Notice bad>{error}</Notice>
+        </div>
       )}
-      <p className="text-sm text-muted-foreground">
-        How many ratings are enough? In testing, about 25 made a small difference for one of two people, and it kept
-        growing into the hundreds. For the other, no clear difference showed. Ratings are not a promise of better picks.
-      </p>
-      {data.viewers.map(({ slug, name, mine, steps }) => (
-        <section key={slug} className="flex flex-col gap-2.5">
-          <h2>{data.viewers.length > 1 ? (slug === session.viewer ? 'You' : name) : 'Your taste'}</h2>
-          {!mine && <p className="text-sm text-muted-foreground">{name} does these on their own phone.</p>}
-          <Steps steps={steps} skipped={skipped} skip={skip} />
-        </section>
-      ))}
-      <Rows data={data} session={session} send={(path) => void send(path)} />
-      {session.isAdmin && <Addon />}
-      {data.putAway ? (
-        <Button variant="quiet" onClick={() => void send('put-away', { away: false })}>
-          Show setup on Home again
-        </Button>
-      ) : (
-        <Button variant="quiet" onClick={() => void send('put-away', { away: true })}>
-          Put setup away
-        </Button>
-      )}
+      <div className="contents min-[900px]:flex min-[900px]:flex-col min-[900px]:gap-5">
+        <Jobs data={data} send={(path) => void send(path)} />
+        {data.household.length > 0 && (
+          <section className="flex flex-col gap-2.5">
+            <h2>The household</h2>
+            <Steps steps={data.household} skipped={skipped} skip={skip} />
+          </section>
+        )}
+        <p className="text-sm text-muted-foreground">
+          How many ratings are enough? In testing, about 25 made a small difference for one of two people, and it kept
+          growing into the hundreds. For the other, no clear difference showed. Ratings are not a promise of better picks.
+        </p>
+      </div>
+      <div className="contents min-[900px]:flex min-[900px]:flex-col min-[900px]:gap-5">
+        {data.viewers.map(({ slug, name, mine, steps }) => (
+          <section key={slug} className="flex flex-col gap-2.5">
+            <h2>{data.viewers.length > 1 ? (slug === session.viewer ? 'You' : name) : 'Your taste'}</h2>
+            {!mine && <p className="text-sm text-muted-foreground">{name} does these on their own phone.</p>}
+            <Steps steps={steps} skipped={skipped} skip={skip} />
+          </section>
+        ))}
+        <Rows data={data} session={session} send={(path) => void send(path)} />
+        {session.isAdmin && <Addon />}
+        {data.putAway ? (
+          <Button variant="quiet" onClick={() => void send('put-away', { away: false })}>
+            Show setup on Home again
+          </Button>
+        ) : (
+          <Button variant="quiet" onClick={() => void send('put-away', { away: true })}>
+            Put setup away
+          </Button>
+        )}
+      </div>
     </Page>
   );
 }

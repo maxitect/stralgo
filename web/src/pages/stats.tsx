@@ -17,13 +17,14 @@ const PANEL = 'flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4';
 export function StatsPage() {
   const { data, failed, reload } = useLoad<Data>('/api/stats');
   return (
-    <Page wide>
+    <Page wide className="min-[900px]:max-w-6xl">
       <h1>Stats</h1>
       {!data ? (
         <Loading failed={failed} retry={reload} />
       ) : (
-        <>
-          <p className="font-semibold">
+        // In a wide window the two lists stand side by side, and the wide table under both
+        <div className="contents min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-5">
+          <p className="font-semibold min-[900px]:col-span-full">
             Shown in a row before the first play, last four weeks: {share(data.trailing)}.
             {data.trailing.started > 0 &&
               ` Target of one in three ${data.trailing.reached ? 'reached' : 'not reached'}.`}
@@ -56,11 +57,11 @@ export function StatsPage() {
               </tbody>
             </table>
           </section>
-          <section className={PANEL}>
+          <section className={`${PANEL} min-[900px]:order-last min-[900px]:col-span-full`}>
             <h2 id="by-row">Titles opened of titles shown, by row</h2>
             {/* Twelve weeks are wider than a phone, so the table scrolls, also by keyboard */}
             <div role="region" aria-labelledby="by-row" tabIndex={0} className="overflow-x-auto">
-              <table className="border-collapse text-sm whitespace-nowrap tabular-nums">
+              <table className="border-collapse text-sm whitespace-nowrap tabular-nums min-[900px]:w-full">
                 <thead>
                   <tr className="border-b">
                     <th scope="col" className="sticky left-0 bg-card py-1.5 pr-3 text-left">
@@ -80,7 +81,7 @@ export function StatsPage() {
                         {row.name}
                       </th>
                       {row.cells.map((cell, index) => (
-                        <td key={data.weeks[index]!.week} className="px-2 py-1.5 text-right">
+                        <td key={data.weeks[index]!.week} className="px-2 py-1.5 text-right min-[900px]:whitespace-normal">
                           {cell ? `${cell.opened} of ${cell.shown} (${percent(cell.opened, cell.shown)})` : '–'}
                         </td>
                       ))}
@@ -91,7 +92,7 @@ export function StatsPage() {
             </div>
           </section>
           <VerdictStats />
-        </>
+        </div>
       )}
     </Page>
   );

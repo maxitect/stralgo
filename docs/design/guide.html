@@ -41,7 +41,7 @@ td,th{vertical-align:top;padding-right:.75rem}
 <table>
 <thead><tr><th scope="col">Use</th><th scope="col">Size, weight, line height</th></tr></thead>
 <tbody>
-<tr><td>Question or title (<code>h1</code>)</td><td>1.75rem, 700, 1.1. 2.5rem on the desktop Home</td></tr>
+<tr><td>Question or title (<code>h1</code>)</td><td>1.75rem, 700, 1.1. 2.5rem on Home from 1200px</td></tr>
 <tr><td>Title on an answering card (Rate, Tastes, Would you watch these)</td><td>1.45rem, 700, 1.1</td></tr>
 <tr><td>Section (<code>h2</code>)</td><td>1.15rem, 650, 1.4</td></tr>
 <tr><td>Body and buttons</td><td>1rem, 400 and 650, 1.4</td></tr>
@@ -57,8 +57,44 @@ td,th{vertical-align:top;padding-right:.75rem}
 <li>Tailwind's 4px scale. 1rem page margin, 1.25 to 1.5rem between sections, 0.5 to 0.6rem between answers.</li>
 <li>Radius: <code>--radius: 1rem</code>; inner corners 0.75rem.</li>
 <li>Targets are at least 44px high; answers 52px, and 44px in lists. Answers are at the bottom of the screen on a phone.</li>
-<li>Phone first at 390px in one column (30rem at most). From 900px, two columns, and the tab bar moves to the top.</li>
+<li>Phone first at 390px in one column (30rem at most). From 900px the tab bar moves to the top and pages follow <a href="#wide">Wide windows</a>.</li>
 <li>The tab bar is fixed. Every page reserves <code>4rem + env(safe-area-inset-bottom) + 1rem</code> below its content, and the viewport meta has <code>viewport-fit=cover</code>. Add <code>?safe=34</code> to a mock-up to see it.</li>
+</ul>
+
+<h2 id="wide">Wide windows</h2>
+<p>From 900px. Below that nothing here applies.</p>
+
+<h3>The frame</h3>
+<ul>
+<li>The header is 5rem high and at most 72rem wide, with the tabs in its middle, so the name, the tabs and the viewer stay with the content in a very wide window. "You are answering for" sits under it, clear of the tabs.</li>
+<li>The keyboard meets the tabs where they are seen: before the page in a wide window, after it on a phone.</li>
+<li>Pages start under the header. Only a page that is one thing (an answering card, sign-in, first admin, invite) is centred in the height of the window.</li>
+</ul>
+
+<h3>Answering cards: Rate, Tastes, Would you watch these</h3>
+<ul>
+<li>One group, centred: the posters on the left and one column on the right with the lists, the name, what is said of it and the answers, in that order. The column is 23rem, and 26rem from 1200px.</li>
+<li>The group is as tall as the window allows, 52rem at most. A taller window adds space around it, never inside it.</li>
+<li>The name and its facts keep a fixed room (5.75rem; 7.25rem where a reason is shown), ending just above the answers, so the answers do not move from one card to the next.</li>
+<li>One poster fills the height, cut to 2:3 with round corners. On Tastes one to three posters stand side by side against the column, each a third of the room beside it, so the group is never wider than the header.</li>
+<li>With nothing to ask, the column stands alone in the middle and no room is kept for posters.</li>
+<li>What is wrong with saving is a line across the top of the group, touching neither the header nor the posters.</li>
+<li>Something added to these pages, such as a search, goes in the right column or in a sheet. Nothing goes between the posters and the column, or below the group.</li>
+</ul>
+
+<h3>Other pages</h3>
+<table>
+<thead><tr><th scope="col">Width</th><th scope="col">Pages and columns</th></tr></thead>
+<tbody>
+<tr><td>30rem</td><td>Sign in, first admin, invite, and the choice of a viewer: one column</td></tr>
+<tr><td>56rem</td><td>More (links two abreast), Label (the question, which stays in sight, beside those labelled), Not for me (a title and its actions on one line), People, Dossier, Accounts and Setup (two columns)</td></tr>
+<tr><td>72rem, as the header</td><td>Home (the question at 1.5 parts, what is left to do at 1 part), Rows (6 posters across, 8 from 1200px), Stats (two lists side by side, the weekly table under both)</td></tr>
+</tbody>
+</table>
+<ul>
+<li>A column reads top to bottom before the next one starts, so the keyboard follows what is seen.</li>
+<li>Form fields and single buttons, such as "Try again", are never stretched across the window.</li>
+<li>A sheet opens from the right, 26rem wide, the full height.</li>
 </ul>
 
 <h2>Navigation: whose page is it</h2>

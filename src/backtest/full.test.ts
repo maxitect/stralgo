@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { params } from '../engine/params.js';
 import type { RankerInput } from './baselines.js';
 import { baselines, causes, type FullData, hiddenRanks, noAnswers, orderRanks, parts, type Variant, wrongLabels } from './full.js';
+import { fullReport } from './full-report.js';
 import { rowCounts, variantRows, withoutQuarter } from './full-rows.js';
 import { foldOf } from './opinion-order.js';
 import { answersHidden, isReserved, phaseData, windows, withVectors } from './splits.js';
@@ -156,3 +157,13 @@ it('leaves the parameters as they were', () => {
   hiddenRanks(data(1, plain), viewers[0]!, { name: 'x', settings: { w_taste: 0 } });
   expect(params).toEqual(before);
 });
+
+it.each(['open', 'sealed'] as const)(
+  'prints the tables of the %s phase and names no title or viewer',
+  (phase) => {
+    const report = fullReport(phaseData(data(2, plain), phase), { phase, date, sections: ['whole'] });
+    expect(report).toContain('viewer-2');
+    expect(report).not.toMatch(/Name of|alex|sam\b|\b[cf]\d+\b/i);
+  },
+  60_000,
+);

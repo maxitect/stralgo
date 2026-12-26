@@ -185,6 +185,16 @@ describe('pickQuestions', () => {
     expect(close(next)).toBeGreaterThanOrEqual(close(ask({ pool: plenty, answers: answers(alex, block), count: 50 })) + 5);
   });
 
+  it('asks films and series close to each of two favourites', () => {
+    const block = ask();
+    const favourites = [1, 4].map((group) => block.find((titleId) => groupOf(titleId) === group)!);
+    const given = [...answers(alex, block.filter((one) => !favourites.includes(one))), ...answers(alex, favourites, 'favourite')];
+    const next = ask({ answers: given, count: 20 });
+    // Turns 45, 50, 55 and 60: a film and a series for one favourite, then for the other
+    const close = [4, 9, 14, 19].map((i) => `${groupOf(next[i]!)} ${typeOf(next[i]!)}`);
+    expect(close.sort()).toEqual(['1 movie', '1 series', '4 movie', '4 series']);
+  });
+
   it('places an answered title that has left the pool by its vector', () => {
     const block = ask();
     const gone = pool.filter((title) => groupOf(title.titleId) === 0).slice(0, 50);

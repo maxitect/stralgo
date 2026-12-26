@@ -176,8 +176,11 @@ export function pickQuestions(
   };
 
   const later = (turn: number, type?: PoolTitle['type']) => {
-    const every = params.question_favourite_every;
-    const favourite = favourites.length && turn % every === every - 1 ? favourites[Math.floor(turn / every) % favourites.length] : undefined;
+    const favouriteEvery = params.question_favourite_every;
+    // Each favourite keeps its place for a film's turn and a series', or an even number of them would split by type
+    const place = Math.floor(turn / (favouriteEvery * every));
+    const favourite =
+      favourites.length && turn % favouriteEvery === favouriteEvery - 1 ? favourites[place % favourites.length] : undefined;
     let next = favourite && nearestTo(favourite.vector, type);
     if (next !== undefined) return next;
     let priority = 0;

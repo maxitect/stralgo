@@ -776,6 +776,34 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 - **What it cannot show.** The present vectors helped to choose the titles the viewers were asked to rate (8.3), which may favour them. The finished rows, _Because You Watched_ and diversity were not judged, and a pool of 6,000 is easier than the whole catalogue.
 - **Result** (26 Dec 2026): keep the present model and document (D8, section 11). Run again with `scripts/retest-embeddings.ts`.
 
+**Recent watching beside the ratings** (T076) asks why hundreds of ratings cost the engine next watches, and whether another way of building taste wins them back. The mechanism, the four candidates with every value, the splits and the rule were written down before any figure was computed. Only the counts of finished titles were known, since the windows depend on them.
+
+- **The mechanism to test.** `like` (6.2) takes the 10 exemplars nearest to a candidate by similarity alone, and weight and age enter only their mean. Rated titles then take the places of the few titles watched lately.
+- **Recent watches** are, for a viewer, the 20 exemplars with the latest play: in the library, played, and with an audience that includes the viewer or is not confirmed. They are dated by the play, also when the viewer rated the title later.
+- **Windows.** Of 5 finished titles, not 15, stepping back while 10 finished titles are left behind: 50 hidden titles for `viewer-1` and 35 for `viewer-2`. The cutoff then lies closer before a hidden play, as with a daily rebuild. The full test's windows of 15 (45 and 30) are a check. More of those do not exist: a further one would leave 0 and 1 finished titles behind.
+- **Answers.** Those of 25 December 2026, all four quarters held out in turn: each has been read by an earlier test. The 180 answers given since (5 and 175) are sealed by a list of ids made before any figure. They leave before anything else is worked out, and are read once, at the end, for the adopted candidate alone. If none is adopted they stay unread. The viewers' stated tastes are read.
+- **Is the mechanism right?** Two questions, on the windows of 5.
+  1. *Does recent watching lose its place?* Yes if the mean number of recent watches among the 10 nearest exemplars of the hidden titles falls by at least half once the profile reads the answers.
+  2. *Does the loss come from there?* `library pick` takes the 10 nearest from the library's exemplars alone and leaves all else, dislikes included, as it is. Confirmed if it wins back at least half of the gap in hits between no answers and all answers, both viewers together and beyond its interval, while picking from as many exemplars at random (8 draws) wins back less than half on average. Ruled out if it wins back nothing, open otherwise.
+  - Three more explain and decide nothing: picking from the recent watches alone; 10 places for the library and 10 more for the rest, so that nobody loses a place; and every weight set to 1, which shows whether weight and age act at all.
+- **The candidates.** None is tuned, and no other value is tried.
+
+| Candidate | What changes | Why |
+|---|---|---|
+| `places` | 3 of the 10 places go to the nearest recent watches, 7 to the nearest of the others | The smallest repair of the suspected fault. 3 and not 5, because the even mix of the full test cost order |
+| `bonus` | `taste` stays as it is. A term of its own is added: `0.10 × max(0, (r − 0.95) / 0.05)`, where `r` is the percentile rank, in the pool, of the similarity to the nearest recent watch | Ratings keep their say on every title, and only the 5% closest to something just watched move, so the order of the rest hardly can. 0.10 is the weight of freshness and of the watchlist |
+| `kernel` | `taste = (Σ likes w·K − Σ dislikes w·K) / (1 + Σ all w·K)`, `K = exp((cos − θ) / τ)`, with `θ` the 99th percentile and `τ` a third of the standard deviation of the similarity between two titles of the profile. No separate dislike penalty | Weight, age and grade act, and likes and dislikes count alike. It measures preference and not how densely liked titles lie, and the 1 pulls a title with few near neighbours to neutral |
+| `kernel and bonus` | Both, unchanged | They mend different faults: one what the ratings say, the other what they hide |
+
+- **Better.** A candidate is adopted only if all of this holds:
+  1. *It wins back next watches.* Over both viewers' windows of 5 together, the titles gained and lost in the first 100 differ by a two-sided sign test below 0.05, the 95% paired interval of recall@100 and that of the mean change in log2 rank both exclude zero in its favour, neither viewer loses more titles than they gain, and on the windows of 15 no viewer does either.
+  2. *It costs no order.* For each viewer the 95% paired interval of the change in liked over disliked, over all pairs, does not lie wholly below zero, and the change itself is not below −0.02.
+  3. *The rows stay good.* In the first 20 places of _For Us_ and of each own row, held out titles that were liked or wanted are not fewer, and refused ones not more, beyond the interval.
+  4. *The sealed answers agree.* For each viewer with at least 10 pairs among them, liked over disliked does not fall by more than 0.02.
+  - Of several, the one with the most titles gained less lost stands, and of equals the earlier in the table. If none passes, nothing changes.
+- **What could be seen.** The sign test needs 6 titles gained and none lost, 7 points of recall over the 85 hidden titles, or 8 and 1, 10 and 2. A smaller gain cannot be told from luck.
+- **Comparisons planned.** Four candidates, one test of next watches each and two of order: 12. By chance alone about one time in ten some candidate would pass the sign test. The hidden watches have been used by every earlier test, and the sealed answers say nothing about them.
+
 ### 9.3 Live measure
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.

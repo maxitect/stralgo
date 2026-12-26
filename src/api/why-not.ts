@@ -6,7 +6,7 @@ import { hasPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { watchableDate, weightedRating } from '../engine/score.js';
 
-const SEEN = 'Seen, so it is not recommended. It still shapes what you get.';
+const SEEN = 'Seen, so it is not recommended.';
 const NOT_OUT = 'Not out at home yet, so it is not recommended for now.';
 const UNDER_FLOOR = 'Under the quality floor (IMDb rating or too few votes), so it is not recommended.';
 

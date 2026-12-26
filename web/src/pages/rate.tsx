@@ -29,7 +29,7 @@ const facts = (card: RateCard) =>
 
 // A title one has seen is not recommended, and the search says so
 const note = (card: RateCard & { current?: string }) =>
-  card.current && card.current in SEEN ? 'Seen, so it is not recommended. It still shapes what you get.' : card.note;
+  card.current && card.current in SEEN ? 'Seen, so it is not recommended.' : card.note;
 
 const WAITING = {
   end: ['You have rated everything we had to ask.', 'More titles arrive as the catalogue grows.'],

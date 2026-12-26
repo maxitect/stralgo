@@ -2,6 +2,7 @@ import type { tasteCardSchema, tasteLists } from '@schema/tastes';
 import type { z } from 'zod';
 import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Answers } from '../deck/answers-sheet';
 import { CategoryTitles } from '../deck/category-titles';
 import { Find } from '../deck/find';
@@ -133,7 +134,8 @@ export default function TastesPage({ slug }: { slug: string }) {
           ))}
         </div>
         <div className="flex justify-between gap-3 text-sm text-muted-foreground">
-          <p>“Never” keeps {NEVER[list]} out of your rows.</p>
+          {/* Two lines on every card of this tab in a wide window, or the buttons would move with the link */}
+          <p className={cn(list === 'studios' && 'min-[900px]:min-h-10')}>“Never” keeps {NEVER[list]} out of your rows.</p>
           {/* In a line that is there anyway, so that it takes no height from the posters */}
           {card && wrongTitle(card)}
         </div>

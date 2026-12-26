@@ -14,6 +14,11 @@ const pool: PoolTitle[] = Array.from({ length: 600 }, (_, n) => {
   vector[(n + 1) % groups] = (n % 97) / 1000;
   return { titleId: id(n), type: n % 7 === 3 ? 'series' : 'movie', vector };
 });
+/** The same titles far apart, so that the regions hang on where the first centre is. */
+const scattered = pool.map((title, n) => ({
+  ...title,
+  vector: Array.from({ length: 16 }, (_, k) => Math.sin((n + 1) * (k + 1) * 12.9898) * 43758.5453 % 1),
+}));
 const groupOf = (titleId: string) => Number(titleId.slice(4)) % groups;
 const typeOf = (titleId: string) => pool.find((title) => title.titleId === titleId)!.type;
 
@@ -39,14 +44,10 @@ describe('pickQuestions', () => {
   });
 
   it('opens with about half series, the same for a viewer whatever the other has answered', () => {
-    const many = pool.map((title, n) => ({
-      ...title,
-      vector: Array.from({ length: 16 }, (_, k) => Math.sin((n + 1) * (k + 1) * 12.9898) * 43758.5453 % 1),
-    }));
-    const block = ask({ pool: many });
+    const block = ask({ pool: scattered });
     expect(series(block)).toBeGreaterThanOrEqual(18);
     expect(series(block)).toBeLessThanOrEqual(22);
-    expect(ask({ pool: many, viewerId: sam, answers: answers(alex, block, 'disliked') })).toEqual(block);
+    expect(ask({ pool: scattered, viewerId: sam, answers: answers(alex, block, 'disliked') })).toEqual(block);
   });
 
   it('takes a series from every region that has one, when they are too few for half', () => {
@@ -60,10 +61,6 @@ describe('pickQuestions', () => {
   });
 
   it('opens with no more than half series when some regions hold nothing else', () => {
-    const scattered = pool.map((title, n) => ({
-      ...title,
-      vector: Array.from({ length: 16 }, (_, k) => Math.sin((n + 1) * (k + 1) * 12.9898) * 43758.5453 % 1),
-    }));
     const { region } = questionRegions(scattered);
     // Ten regions of series alone, ten of films alone, and both in the rest
     const mixed = scattered.map((title, i) => {
@@ -78,11 +75,6 @@ describe('pickQuestions', () => {
   });
 
   it('keeps most of the opening when the most voted title leaves the pool', () => {
-    // Scattered vectors, so that the regions hang on where the first centre is
-    const scattered = pool.map((title, n) => ({
-      ...title,
-      vector: Array.from({ length: 16 }, (_, k) => Math.sin((n + 1) * (k + 1) * 12.9898) * 43758.5453 % 1),
-    }));
     const before = ask({ pool: scattered });
     const after = ask({ pool: scattered.slice(1) });
     expect(after.filter((titleId) => before.includes(titleId)).length).toBeGreaterThanOrEqual(34);

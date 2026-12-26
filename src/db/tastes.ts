@@ -176,11 +176,13 @@ export const readRetiredTastes = (viewerId: number) =>
       and(eq(conceptTastes.viewerId, viewerId), inArray(conceptTastes.concept, [...retiredSlugs, ...retired.flatMap(({ to }) => to)])),
     );
 
-/** Drops the answers about concepts that have left the list, which do nothing, once the viewer was told. */
-export async function forgetRetiredTastes(viewerId: number) {
+/** Drops answers about concepts that have left the list, which do nothing. */
+export async function deleteRetiredTastes(viewerId: number, slugs: string[]) {
+  const gone = retiredSlugs.filter((slug) => slugs.includes(slug));
+  if (!gone.length) return;
   await getDb()
     .delete(conceptTastes)
-    .where(and(eq(conceptTastes.viewerId, viewerId), inArray(conceptTastes.concept, retiredSlugs)));
+    .where(and(eq(conceptTastes.viewerId, viewerId), inArray(conceptTastes.concept, gone)));
 }
 
 /** The answers of the active viewers that act beyond their own page: every one but `fine` and `skip`. */

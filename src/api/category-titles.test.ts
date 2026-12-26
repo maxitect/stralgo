@@ -11,7 +11,9 @@ import {
   genres,
   imdbRatings,
   jobRequests,
+  keywords,
   titleGenres,
+  titleKeywords,
   titles,
   users,
   viewers,
@@ -20,7 +22,8 @@ import { readListedTitles, readStatedTastes, readSubjectTitles } from '../db/tas
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { listed } from '../engine/concepts.js';
-import type { categoryTitlesSchema, tasteCardSchema } from './schema/tastes.js';
+import type { summarySchema } from './schema/session.js';
+import type { categoryTitlesSchema, tasteCardSchema, tasteQuestionsSchema } from './schema/tastes.js';
 
 const db = useTestDb();
 const people = [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }];
@@ -30,7 +33,7 @@ let cookies: Map<string, string>;
 
 /** A request of someone's own page. */
 async function as(who: 'alex' | 'sam' | 'boss', path: string, body?: unknown, viewer = who === 'boss' ? 'alex' : who) {
-  return app.request(`/api/tastes/${viewer}/${path}`, {
+  return app.request(`/api/tastes/${viewer}${path && `/${path}`}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { cookie: cookies.get(who)!, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -154,6 +157,7 @@ describe('answers about concepts that have left the list', () => {
     await db.insert(conceptTastes).values(Object.entries(answers).map(([concept, answer]) => ({ viewerId: ids.get('alex')!, concept, answer })));
     await db.execute(sql.raw(migration));
   }
+  const answer = (concept: string, said: string) => as('alex', '', { subject: `c:${concept}`, answer: said, at: Date.now() });
   const told = async () => (await (await as('alex', 'changes')).json()) as string[];
   const acting = async () => (await readStatedTastes()).concepts.map(({ concept, answer }) => `${concept} ${answer}`);
 
@@ -187,8 +191,38 @@ describe('answers about concepts that have left the list', () => {
   it('are told of until read, and a skip never', async () => {
     await answered({ biography: 'skip', 'true-story': 'skip', magic: 'fine', drama: 'love' });
     expect(await told()).toHaveLength(1);
-    expect((await as('alex', 'changes', {})).status).toBe(204);
+    await answer('fantasy', 'never');
     expect(await told()).toEqual([]);
-    expect(await acting()).toEqual(['drama love']);
+    expect(await acting()).toEqual(['fantasy never', 'drama love']);
+  });
+
+  it('are dropped once read, but for those that wait for a new answer', async () => {
+    await answered({ slapstick: 'never', survival: 'never', biography: 'love', 'true-story': 'love' });
+    expect(await told()).toHaveLength(3);
+    expect((await as('alex', 'changes', {})).status).toBe(204);
+    expect(await told()).toEqual([expect.stringContaining('Please answer “Disasters” and “Survival”.')]);
+    await answer('disasters', 'never');
+    expect(await told()).toEqual([expect.stringContaining('Please answer “Survival”.')]);
+    await answer('survival-stories', 'skip');
+    expect(await told()).toEqual([]);
+  });
+
+  it('put what to answer first, and on the home page, until it is answered', async () => {
+    await answered({ survival: 'never' });
+    await db.insert(keywords).values([{ id: 1, name: 'disaster movie' }, { id: 2, name: 'wilderness survival' }]);
+    await db.insert(titleKeywords).values([{ titleId: drama, keywordId: 1 }, { titleId: comedy, keywordId: 2 }]);
+    const asked = async () =>
+      ((await (await as('alex', 'questions?list=concepts')).json()) as z.infer<typeof tasteQuestionsSchema>).questions.map(({ id }) => id);
+    const left = async () =>
+      ((await (await app.request('/api/summary/alex', { headers: { cookie: cookies.get('alex')! } })).json()) as z.infer<typeof summarySchema>)
+        .tastesToAnswer;
+    expect((await asked()).slice(0, 2).sort()).toEqual(['c:disasters', 'c:survival-stories']);
+    expect(await left()).toBe(2);
+    await as('alex', 'changes', {});
+    expect((await asked()).slice(0, 2).sort()).toEqual(['c:disasters', 'c:survival-stories']);
+    await answer('disasters', 'never');
+    expect((await asked())[0]).toBe('c:survival-stories');
+    await answer('survival-stories', 'never');
+    expect(await left()).toBe(0);
   });
 });

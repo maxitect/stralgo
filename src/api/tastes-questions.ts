@@ -20,6 +20,7 @@ import { orderConcepts, orderPeople } from '../engine/tastes.js';
 import { universes } from '../engine/universes.js';
 import { loadLearnedPeople } from '../jobs/learned-people.js';
 import type { tasteLists } from './schema/tastes.js';
+import { conceptsToAnswer } from './taste-changes.js';
 
 // The page holds these ready, and asks for more while it still has some
 const batch = 24;
@@ -131,12 +132,16 @@ export async function setCards(viewerId: number, keys: string[]) {
   );
 }
 
-/** The concepts of the catalogue not yet taken, those the viewer rated most of first. */
+/**
+ * The concepts of the catalogue not yet taken: those in the place of one the viewer had answered, then those they rated
+ * most of.
+ */
 async function conceptQuestions(viewerId: number, taken: ReadonlySet<string>) {
-  return orderConcepts(await readListedTitles(concepts), await ratedBy(viewerId))
+  const open = orderConcepts(await readListedTitles(concepts), await ratedBy(viewerId))
     .map(({ slug }) => slug)
-    .filter((slug) => !taken.has(slug))
-    .slice(0, batch);
+    .filter((slug) => !taken.has(slug));
+  const first = new Set(await conceptsToAnswer(viewerId));
+  return [...open.filter((slug) => first.has(slug)), ...open.filter((slug) => !first.has(slug))].slice(0, batch);
 }
 
 /**

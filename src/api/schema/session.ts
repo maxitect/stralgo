@@ -16,6 +16,8 @@ export const sessionSchema = z.object({
 export const summarySchema = z.object({
   rated: z.number(),
   tastes: z.number(),
+  /** The genres to answer because the list has changed and an earlier answer no longer counts. */
+  tastesToAnswer: z.number(),
   /** The day the viewer's dossier was last written, in the household's language. */
   dossier: z.string().nullable(),
 });

@@ -3,12 +3,11 @@ import { posterUrl } from '../addon/catalog.js';
 import type { Principal } from '../auth/access.js';
 import { deleteCorrection, readCorrections, writeCorrection } from '../db/categories.js';
 import { readTitleCards } from '../db/opinions.js';
-import type { taste } from '../db/schema/index.js';
-import { readListedTitles, readRetiredTastes, readTitleSizes } from '../db/tastes.js';
+import { readListedTitles, readTitleSizes } from '../db/tastes.js';
 import { searchTitles } from '../db/title-search.js';
-import { conceptNames, listed, retired } from '../engine/concepts.js';
+import { listed } from '../engine/concepts.js';
 import { examples, kindOf } from './tastes-questions.js';
-import type { categoryTitlesSchema, correctionSchema, tasteChangesSchema } from './schema/tastes.js';
+import type { categoryTitlesSchema, correctionSchema } from './schema/tastes.js';
 
 // What the sheet lists before a search. The rest of a large category is found by name
 const SHOWN = 60;
@@ -71,43 +70,4 @@ export async function correct(
   if (sorted === belongs) await deleteCorrection({ titleId: title, category });
   else await writeCorrection({ titleId: title, category, belongs, userId: principal.userId });
   return 'stored';
-}
-
-const ANSWERS = {
-  love: 'Love it',
-  fine: 'Fine',
-  less: 'Less of this',
-  never: 'Never',
-} satisfies Partial<Record<(typeof taste.enumValues)[number], string>>;
-const quoted = (names: readonly string[]) => names.map((name) => `“${name}”`).join(' and ');
-
-/** One text for each concept the viewer answered that has left the list, until they have read it. */
-export async function tasteChanges(viewerId: number): Promise<z.infer<typeof tasteChangesSchema>> {
-  const answers = new Map((await readRetiredTastes(viewerId)).map(({ concept, answer }) => [concept, answer]));
-  return retired.flatMap(({ from, to }) => {
-    const given = Object.entries(from).flatMap(([slug, name]) => {
-      const answer = answers.get(slug);
-      // A skip asked for nothing, so nothing is lost
-      return answer && answer !== 'skip' ? [{ name, answer }] : [];
-    });
-    if (!given.length) return [];
-    const old = Object.values(from);
-    const now = to.map((slug) => conceptNames.get(slug)!);
-    const said = given.map(({ name, answer }) => (old.length > 1 ? `${ANSWERS[answer]} to “${name}”` : ANSWERS[answer])).join(' and ');
-    if (!now.length) return [`${quoted(old)} is no longer asked about. You said ${said}, which does nothing any more.`];
-    const [first, second] = given;
-    // What the migration carried over: the same answer to both halves
-    const kept = second && first!.answer === second.answer && answers.has(to[0]!);
-    const what =
-      old.length > 1
-        ? `${quoted(old)} are one now: ${quoted(now)}.`
-        : now.length > 1
-          ? `${quoted(old)} is two now: ${quoted(now)}.`
-          : `${quoted(old)} is part of ${quoted(now)} now.`;
-    if (kept) return [`${what} You said ${ANSWERS[first!.answer]} to both, and that still counts.`];
-    const answered = to.every((slug) => answers.has(slug));
-    return [
-      `${what} You said ${said}, which no longer counts. ${answered ? `Your answer to ${quoted(now)} does.` : `Please answer ${quoted(now)}.`}`,
-    ];
-  });
 }

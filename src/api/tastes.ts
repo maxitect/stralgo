@@ -9,7 +9,6 @@ import {
   countTastes,
   deleteConceptTaste,
   deletePersonTaste,
-  forgetRetiredTastes,
   isKnownEntity,
   writeConceptTaste,
   writePersonTaste,
@@ -25,7 +24,8 @@ import {
   type tasteQuestionsSchema,
   tasteSearchQuerySchema,
 } from './schema/tastes.js';
-import { categoryTitlesFor, correct, tasteChanges } from './category-titles.js';
+import { categoryTitlesFor, correct } from './category-titles.js';
+import { forgetSettled, tasteChanges } from './taste-changes.js';
 import { setCards, tasteAnswers, tasteQuestions, tasteSearch } from './tastes-questions.js';
 import type { Save } from './undo.js';
 
@@ -68,7 +68,7 @@ export const tastesApi = (save: Save) =>
       c.json((await tasteChanges(c.var.viewer.id)) satisfies z.infer<typeof tasteChangesSchema>),
     )
     .post('/:viewer/changes', async (c) => {
-      await forgetRetiredTastes(c.var.viewer.id);
+      await forgetSettled(c.var.viewer.id);
       return c.body(null, 204);
     })
     .post('/:viewer', async (c) => {
@@ -96,6 +96,7 @@ export const tastesApi = (save: Save) =>
           answer && ((answeredAt) => writeConceptTaste({ ...key, answer, answeredAt })),
           (answeredAt) => deleteConceptTaste(key, answeredAt),
         );
+        if (answer) await forgetSettled(viewer.id, subject.concept);
       }
       // A skip changes no row
       if (answer !== 'skip') await rebuildAfterAnswers();

@@ -24,7 +24,11 @@ function ViewerTasks({ viewer }: { viewer: Viewer }) {
       <RowLink
         href={`/tastes/${viewer.slug}`}
         title="Set your tastes"
-        about={`${data.tastes} answered. “Never” keeps a genre out of your rows.`}
+        about={
+          data.tastesToAnswer
+            ? `Genres have changed, and some of your answers no longer count. ${data.tastesToAnswer} to answer again.`
+            : `${data.tastes} answered. “Never” keeps a genre out of your rows.`
+        }
       />
       <RowLink
         href="/dossier"

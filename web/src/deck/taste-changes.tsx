@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { getJson, postJson } from '@/lib/api';
 
-/** Tells the viewer once which of their answers were about genres that have left the list (SPEC §8.3). */
+/** Tells the viewer which of their answers were about genres that have left the list, until they answer anew (SPEC §8.3). */
 export function TasteChanges({ slug }: { slug: string }) {
   const path = `/api/tastes/${slug}/changes`;
   const [changes, setChanges] = useState<z.infer<typeof tasteChangesSchema>>([]);

@@ -24,7 +24,7 @@ import { errorMessage } from '../error-message.js';
 import { BATCH_SIZE, embedDocuments } from '../sources/embeddings.js';
 import { fetchExternalIds, fetchMovie, fetchSeries, searchMovies, searchPersons, searchSeries } from '../sources/tmdb.js';
 import { pendingDocuments, saveVectors } from './embed.js';
-import { fetchDetails, isHttpStatus, REQUEST_INTERVAL_MS, retrying, throttle, writeDetails } from './enrich.js';
+import { fetchDetails, isHttpStatus, retrying, tmdbTurn, writeDetails } from './enrich.js';
 import { expand } from './expand.js';
 import { isImdbId } from './library-row.js';
 
@@ -46,7 +46,7 @@ function request() {
 }
 
 function limitedClient(client: typeof tmdb): typeof tmdb {
-  const limit = retrying(throttle(REQUEST_INTERVAL_MS));
+  const limit = retrying(tmdbTurn);
   return {
     searchMovies: limit(client.searchMovies),
     searchSeries: limit(client.searchSeries),
@@ -116,10 +116,13 @@ async function prepare(titleIds: string[]) {
   await rebuildAfterAnswers();
 }
 
-type Pick = NonNullable<Awaited<ReturnType<typeof startAddition>>>;
+type Picked = NonNullable<Awaited<ReturnType<typeof startAddition>>>;
+
+const recordSource = (db: Pick<ReturnType<typeof getDb>, 'insert'>, titleId: string) =>
+  db.insert(titleSources).values({ titleId, source: 'added' }).onConflictDoNothing();
 
 /** Stores the picked title whole, in one write, unless the catalogue holds it already (SPEC §4.2). */
-async function storeTitle({ result }: Pick, client: typeof tmdb) {
+async function storeTitle({ result }: Picked, client: typeof tmdb) {
   const { tmdbId, type, name, popularity } = result;
   const titleType = type!;
   let titleId = await titleByTmdbId(titleType, tmdbId);
@@ -146,15 +149,17 @@ async function storeTitle({ result }: Pick, client: typeof tmdb) {
       const bare =
         !inserted.length &&
         (await tx.$count(titles, sql`${titles.imdbId} = ${imdbId} and ${titles.tmdbId} is null`)) > 0;
-      if (inserted.length || bare) await writeDetails(tx, imdbId, titleType, tmdbId, details);
+      if (!inserted.length && !bare) return;
+      await writeDetails(tx, imdbId, titleType, tmdbId, details);
+      await recordSource(tx, imdbId);
     });
     titleId = (await titleByTmdbId(titleType, tmdbId)) ?? imdbId;
   }
-  await getDb().insert(titleSources).values({ titleId, source: 'added' }).onConflictDoNothing();
+  await recordSource(getDb(), titleId);
   return { outcome: 'added' as const, titleId };
 }
 
-async function addTitle(pick: Pick, client: typeof tmdb) {
+async function addTitle(pick: Picked, client: typeof tmdb) {
   const stored = await storeTitle(pick, client);
   if (stored.outcome !== 'added') return stored;
   const { opinion, answeredAt } = pick.addition;
@@ -163,7 +168,7 @@ async function addTitle(pick: Pick, client: typeof tmdb) {
   return stored;
 }
 
-async function addPerson({ addition, result, viewerId }: Pick) {
+async function addPerson({ addition, result, viewerId }: Picked) {
   const { tmdbId: personId, name } = result;
   await insertPerson({ id: personId, name });
   await writePersonTaste({ viewerId, personId, answer: addition.taste!, answeredAt: addition.answeredAt });

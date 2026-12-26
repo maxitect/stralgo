@@ -37,7 +37,7 @@ import { toEpisodeRows } from './episode-rows.js';
 const MAX_TITLES = 2000;
 const CONCURRENCY = 8;
 // TMDB let about 47 requests a second through (spike S3)
-export const REQUEST_INTERVAL_MS = 25;
+const REQUEST_INTERVAL_MS = 25;
 const CAST_SIZE = 5;
 const RECHECK_DAYS = 7;
 const RETRY_DELAY_MS = 1000;
@@ -51,7 +51,7 @@ type Entity = typeof people.$inferSelect;
 type Person = Entity & Pick<typeof titlePeople.$inferSelect, 'role' | 'billingOrder'>;
 type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 
-export function throttle(intervalMs: number) {
+function throttle(intervalMs: number) {
   let next = 0;
   return async () => {
     const at = Math.max(Date.now(), next);
@@ -59,6 +59,9 @@ export function throttle(intervalMs: number) {
     await sleep(Math.max(0, at - Date.now()));
   };
 }
+
+/** One for the process: a page's job runs beside a chain, and TMDB counts the two together. */
+export const tmdbTurn = throttle(REQUEST_INTERVAL_MS);
 
 /** Throttles each call and tries it once more, unless TMDB would refuse the same request again. */
 export const retrying =
@@ -436,7 +439,7 @@ export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES,
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the enrich job needs it to read title details');
   const { language, region, releaseRegions } = loadConfig();
 
-  const wait = throttle(REQUEST_INTERVAL_MS);
+  const wait = tmdbTurn;
   const limited: typeof tmdb = {
     findByImdbId: async (...args) => (await wait(), client.findByImdbId(...args)),
     fetchMovie: async (...args) => (await wait(), client.fetchMovie(...args)),

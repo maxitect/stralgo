@@ -29,9 +29,8 @@ import {
   fetchDetails,
   isHttpStatus,
   OUTAGE_FAILURES,
-  REQUEST_INTERVAL_MS,
   retrying,
-  throttle,
+  tmdbTurn,
   writeDetails,
 } from './enrich.js';
 import { loadLearnedPeople } from './learned-people.js';
@@ -177,7 +176,7 @@ export async function expand(
   const { language, region, releaseRegions } = loadConfig();
   const request = { apiKey, language };
 
-  const limit = retrying(throttle(REQUEST_INTERVAL_MS));
+  const limit = retrying(tmdbTurn);
   const api: typeof tmdb = {
     discoverMovies: limit(client.discoverMovies),
     discoverSeries: limit(client.discoverSeries),

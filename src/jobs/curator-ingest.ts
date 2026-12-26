@@ -34,7 +34,7 @@ import {
   searchSeries,
 } from '../sources/tmdb.js';
 import { pendingDocuments, saveVectors } from './embed.js';
-import { fetchDetails, isHttpStatus, REQUEST_INTERVAL_MS, retrying, throttle, writeDetails } from './enrich.js';
+import { fetchDetails, isHttpStatus, retrying, tmdbTurn, writeDetails } from './enrich.js';
 import { isImdbId } from './library-row.js';
 
 const DAY_MS = 86_400_000;
@@ -365,7 +365,7 @@ async function ingest(input: string, clients: Clients, now: Date) {
     const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
     if (!apiKey) throw new Error('TMDB_API_KEY is not set: the curator-ingest job needs it to resolve picks');
 
-    const limit = retrying(throttle(REQUEST_INTERVAL_MS));
+    const limit = retrying(tmdbTurn);
     const api: typeof tmdb = {
       searchMovies: limit(clients.tmdb.searchMovies),
       searchSeries: limit(clients.tmdb.searchSeries),

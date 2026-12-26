@@ -7,7 +7,7 @@ import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { fetchMovieProduction, fetchSeriesProduction } from '../sources/tmdb.js';
-import { isHttpStatus, OUTAGE_FAILURES, REQUEST_INTERVAL_MS, retrying, throttle, writeProduction } from './enrich.js';
+import { isHttpStatus, OUTAGE_FAILURES, retrying, tmdbTurn, writeProduction } from './enrich.js';
 
 // SPEC §10.4: a daily run takes a few minutes of a quiet hour
 export const BACKFILL_BATCH = 5000;
@@ -51,7 +51,7 @@ export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATC
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the backfill job needs it to read title details');
   const { language } = loadConfig();
   const request = { apiKey, language };
-  const limited = retrying(throttle(REQUEST_INTERVAL_MS));
+  const limited = retrying(tmdbTurn);
   const movie = limited(client.fetchMovieProduction);
   const series = limited(client.fetchSeriesProduction);
 

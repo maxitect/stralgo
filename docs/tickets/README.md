@@ -98,6 +98,9 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T075](./T075-loved-people-weight.md) | Loved people fill half as much of a viewer's own rows | T070 | | |
 | [T076](./T076-recent-watching-counts.md) | Recent watching counts beside hundreds of ratings | T070, T071 | | ✔ |
 | [T077](./T077-judged-categories.md) | Every title judged once: categories that hold, now and for new titles | T074 | ✔ | ✔ |
+| [T079](./T079-marked-as-watched.md) | A title marked as watched by hand counts as watched | | | ✔ |
+| [T083](./T083-blind-verdicts.md) | Blind verdicts compare two versions of the engine | T065 | ✔ | ✔ |
+| [T084](./T084-taste-scale.md) | Taste decides the order at the top of a row | T076, T083 | | ✔ |
 | [T070](./T070-full-engine-test.md) | Test the whole engine on the household's labelled data | T058, T059, T060, T065 | | ✔ |
 | [T071](./T071-retest-embeddings.md) | Retest the embeddings on real answers | T070 | | |
 
@@ -116,3 +119,6 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T069](./T069-desktop-layout.md) | Desktop layout: every page designed for a large window | T059, T063, T064, T065, T067 | | |
 | [T072](./T072-add-your-own.md) | Add your own: any person or title, without waiting to be asked | T059, T063, T064 | ✔ | ✔ |
 | [T078](./T078-more-series-to-rate.md) | Rate asks about as many series as films | T072 | | |
+| [T080](./T080-seen-answers-to-stremio.md) | Seen in stralgo, marked as watched in Stremio | T079 | ✔ | ✔ |
+| [T081](./T081-phone-cards.md) | On a phone, the title fills the card | T063 | | ✔ |
+| [T082](./T082-more-rating-levels.md) | More ways to answer: loved it, it was fine, and like | | ✔ | ✔ |

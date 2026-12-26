@@ -2,7 +2,17 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { params } from '../engine/params.js';
 import { safeError } from './anthropic.js';
-import { categoriesInput, categoriesPrompt, categoriesReplyFormat, type TitleFacts } from './categories.js';
+import {
+  categoriesInput,
+  categoriesPrompt,
+  categoriesReplyFormat,
+  categoriesReplySchema,
+  namedByNumber,
+  type TitleFacts,
+} from './categories.js';
+
+// The one place that knows which model sorts the titles, how it is asked, how its reply is read and what it costs. What
+// is stored, when it is asked and what may be spent is `src/jobs/categories.ts`
 
 // SPEC §11, D25
 export const categoryModel = 'claude-sonnet-5-6';
@@ -72,18 +82,28 @@ const resultSchema = z.object({
 });
 const refusedSchema = z.object({ error: z.object({ type: z.literal('invalid_request_error') }) });
 
-/** `text` only when the reply is complete. `unanswered`: nothing came and nothing is paid, so it can be asked again. */
-export type Answer = { text?: string; used: Usage; unanswered?: true };
+/**
+ * The categories named for each title, by its number in the request, only when the reply is complete and fits. What it
+ * cost. `unanswered`: nothing came and nothing is paid, so it can be asked again.
+ */
+export type Answer = { named?: ReturnType<typeof namedByNumber>; usd: number; unanswered?: true };
 
-function answerOf(message: z.infer<typeof messageSchema>): Answer {
+/** What a reply may name: the categories asked about, and the titles of each request. */
+type Asked = { categories: readonly string[]; sizes: readonly number[] };
+
+function answerOf(message: z.infer<typeof messageSchema>, categories: readonly string[], size: number, batched: boolean): Answer {
   const { usage, stop_reason, content } = message;
-  const used = {
-    // No request asks for a cache, so the two are nought
-    input: usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0),
-    output: usage.output_tokens,
-  };
-  if (stop_reason !== 'end_turn') return { used };
-  return { used, text: content.flatMap((block) => (block.type === 'text' ? [block.text ?? ''] : [])).join('') };
+  // No request asks for a cache, so the two are nought
+  const input = usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
+  const usd = costUsd({ input, output: usage.output_tokens }, batched);
+  if (stop_reason !== 'end_turn') return { usd };
+  const text = content.flatMap((block) => (block.type === 'text' ? [block.text ?? ''] : [])).join('');
+  try {
+    return { usd, named: namedByNumber(categoriesReplySchema(categories).parse(JSON.parse(text)), size) };
+  } catch {
+    // Paid for all the same
+    return { usd };
+  }
 }
 
 const customId = (key: string, request: number) => `${key}_${request}`;
@@ -114,9 +134,9 @@ export function categoryClient({ apiKey, fetch }: { apiKey?: string; fetch?: typ
 
   return {
     /** One request, answered at once, at the full price. */
-    ask: (titles: readonly TitleFacts[]): Promise<Answer> =>
+    ask: (titles: readonly TitleFacts[], categories: readonly string[]): Promise<Answer> =>
       guarded(REQUEST_MS, async () =>
-        answerOf(messageSchema.parse(await paid.messages.create(requestOf(titles), { timeout: REQUEST_MS }))),
+        answerOf(messageSchema.parse(await paid.messages.create(requestOf(titles), { timeout: REQUEST_MS })), categories, titles.length, false),
       ),
     /** Hands over a batch and gives its id. It is answered within a day, at half the price. */
     send: (key: string, requests: readonly (readonly TitleFacts[])[]): Promise<string> =>
@@ -137,21 +157,21 @@ export function categoryClient({ apiKey, fetch }: { apiKey?: string; fetch?: typ
         return found;
       }),
     /** The answers of a batch by request, or nothing when the batch is not the one of this key. */
-    results: (batchId: string, key: string): Promise<Map<number, Answer> | undefined> =>
+    results: (batchId: string, key: string, { categories, sizes }: Asked): Promise<Map<number, Answer> | undefined> =>
       guarded(ALL_MS, async () => {
         const answers = new Map<number, Answer>();
         for await (const line of await free.messages.batches.results(batchId)) {
           const { custom_id: id, result } = resultSchema.parse(line);
           if (!id.startsWith(`${key}_`)) return undefined;
-          const nothing = { used: { input: 0, output: 0 } };
+          const request = Number(id.slice(key.length + 1));
           answers.set(
-            Number(id.slice(key.length + 1)),
+            request,
             result.message
-              ? answerOf(result.message)
+              ? answerOf(result.message, categories, sizes[request] ?? 0, true)
               : // A request the API finds wrong will be wrong again, so it counts as a failed try
                 refusedSchema.safeParse(result.error).success
-                ? nothing
-                : { ...nothing, unanswered: true },
+                ? { usd: 0 }
+                : { usd: 0, unanswered: true },
           );
         }
         return answers;

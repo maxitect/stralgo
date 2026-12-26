@@ -4,7 +4,11 @@ import type { TitleFacts } from './categories.js';
 import { categoryClient, costUsd, mostUsd, RefusedError } from './category-api.js';
 import { standIn } from './test-category-api.js';
 
+const known = ['sport', 'drama'];
 const film: TitleFacts = { name: 'Film 1', year: 2001, type: 'film', genres: [], keywords: [], overview: 'About 1.' };
+
+const named = (category: string, number = 1) =>
+  JSON.stringify({ titles: [{ number, categories: [{ category, verdict: 'about', reason: 'x' }] }] });
 
 let printed: unknown[];
 beforeEach(() => {
@@ -27,10 +31,10 @@ describe('the client of the categories', () => {
       apiKey: 'k',
       fetch: async (_url, init) => {
         sent.push(JSON.parse(String(init!.body)) as object);
-        return Response.json({ stop_reason: 'end_turn', content: [{ type: 'text', text: '{}' }], usage: { input_tokens: 7, output_tokens: 3 } });
+        return Response.json({ stop_reason: 'end_turn', content: [{ type: 'text', text: named('sport') }], usage: { input_tokens: 1000, output_tokens: 100 } });
       },
     });
-    expect(await client.ask([film])).toEqual({ text: '{}', used: { input: 7, output: 3 } });
+    expect(await client.ask([film], known)).toEqual({ usd: 0.003, named: new Map([[1, [{ category: 'sport', verdict: 'about', reason: 'x' }]]]) });
     expect(sent).toMatchObject([
       { model: 'claude-sonnet-5-6', max_tokens: params.category_max_tokens, output_config: { effort: 'medium', format: { type: 'json_schema' } } },
     ]);
@@ -41,7 +45,7 @@ describe('the client of the categories', () => {
     for (const kind of ['lost', 'down', 500, 529] as const) {
       const api = standIn();
       api.trouble.push({ path: 'any', kind, times: 9 });
-      await expect(api.client.ask([film])).rejects.toThrow();
+      await expect(api.client.ask([film], known)).rejects.toThrow();
       await expect(api.client.send('key', [[film]])).rejects.toThrow();
       expect(api.calls).toEqual(['message', 'batch']);
     }
@@ -60,7 +64,7 @@ describe('the client of the categories', () => {
   it('gives the answers of a batch by request, and tells a request that failed from one that was not answered', async () => {
     const line = (n: number, result: object) => JSON.stringify({ custom_id: `key_${n}`, result });
     const lines = [
-      line(2, { type: 'succeeded', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'yes' }], usage: { input_tokens: 1, output_tokens: 1 } } }),
+      line(2, { type: 'succeeded', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: named('drama') }], usage: { input_tokens: 1000, output_tokens: 100 } } }),
       line(0, { type: 'errored', error: { type: 'error', error: { type: 'invalid_request_error', message: 'x' } } }),
       line(1, { type: 'errored', error: { type: 'error', error: { type: 'overloaded_error', message: 'x' } } }),
       line(3, { type: 'expired' }),
@@ -70,16 +74,19 @@ describe('the client of the categories', () => {
       apiKey: 'k',
       fetch: async (url) => (String(url).endsWith('/results') ? new Response(lines) : Response.json(show)),
     });
-    const none = { used: { input: 0, output: 0 } };
-    expect(await client.results('b', 'key')).toEqual(
+    const asked = { categories: known, sizes: [1, 1, 1, 1] };
+    expect(await client.results('b', 'key', asked)).toEqual(
       new Map<number, object>([
-        [2, { text: 'yes', used: { input: 1, output: 1 } }],
-        [0, none],
-        [1, { ...none, unanswered: true }],
-        [3, { ...none, unanswered: true }],
+        [2, { usd: 0.0015, named: new Map([[1, [{ category: 'drama', verdict: 'about', reason: 'x' }]]]) }],
+        [0, { usd: 0 }],
+        [1, { usd: 0, unanswered: true }],
+        [3, { usd: 0, unanswered: true }],
       ]),
     );
-    expect(await client.results('b', 'other')).toBeUndefined();
+    expect(await client.results('b', 'other', asked)).toBeUndefined();
+    // Judged for other categories, or a title that the request did not hold: paid for, and of no use
+    expect((await client.results('b', 'key', { ...asked, categories: ['sport'] }))!.get(2)).toEqual({ usd: 0.0015 });
+    expect((await client.results('b', 'key', { ...asked, sizes: [1, 1, 0, 1] }))!.get(2)).toEqual({ usd: 0.0015 });
   });
 
   it('prints and throws nothing of a request or its key', async () => {
@@ -88,7 +95,7 @@ describe('the client of the categories', () => {
       apiKey: 'secret-key',
       fetch: async (_url, init) => Response.json({ type: 'error', error: { type: 'invalid_request_error', message: String(init!.body) } }, { status: 400 }),
     });
-    const error = await client.ask([film]).then(() => '', (one: Error) => one.message);
+    const error = await client.ask([film], known).then(() => '', (one: Error) => one.message);
     expect(error).toBe('Claude API request failed: 400 invalid_request_error');
     expect(printed.join()).not.toMatch(/secret-key|About 1/);
   });

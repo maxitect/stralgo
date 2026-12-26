@@ -45,8 +45,8 @@ import { weightedRating } from '../engine/score.js';
 import { conceptTitles } from '../engine/tastes.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { categoriesHash, categoriesReplySchema, type CategoriesReply, namedByNumber } from '../sources/categories.js';
-import { type Answer, type CategoryClient, categoryClient, categoryModel, costUsd, mostUsd, RefusedError } from '../sources/category-api.js';
+import { categoriesHash } from '../sources/categories.js';
+import { type Answer, type CategoryClient, categoryClient, categoryModel, mostUsd, RefusedError } from '../sources/category-api.js';
 import { definitions } from '../sources/category-definitions.js';
 import { isImdbId } from './library-row.js';
 
@@ -122,7 +122,7 @@ function rulesOnce() {
 }
 type Rules = ReturnType<typeof rulesOnce>;
 
-type Judgements = ReadonlyMap<string, NonNullable<ReturnType<ReturnType<typeof namedByNumber>['get']>>>;
+type Judgements = Parameters<typeof closeCall>[1]['judged'] & {};
 
 /** Closes a call, and records what its judgements bring into a category and take out of it. */
 async function settle(
@@ -157,23 +157,14 @@ async function giveUp(call: Call, cost: number, rules: Rules, now: Date) {
 /** Stores the answers to a call. A request without one is as if it was never sent. */
 async function store(call: Call, answers: ReadonlyMap<number, Answer>, rules: Rules, now: Date) {
   const run = await readRun(call.runId);
-  const schema = categoriesReplySchema(await categoriesOfVersion(run.versionId));
   const outcomes = new Map<string, 'judged' | 'failed' | 'unanswered'>();
   const judged = new Map<string, NonNullable<ReturnType<Judgements['get']>>>();
   let cost = 0;
   for (const [request, rows] of Map.groupBy(await readCallTitles(call.id), (row) => row.request)) {
     const answer = answers.get(request);
-    let named: ReturnType<typeof namedByNumber> | undefined;
-    if (answer) cost += costUsd(answer.used, call.batched);
-    if (answer?.text !== undefined) {
-      try {
-        named = namedByNumber(schema.parse(JSON.parse(answer.text)) as CategoriesReply, rows.length);
-      } catch {
-        log(`request ${request} of call ${call.id} has an answer that does not fit, its titles keep what they had`);
-      }
-    }
+    cost += answer?.usd ?? 0;
     for (const { titleId, number } of rows) {
-      const about = named?.get(number);
+      const about = answer?.named?.get(number);
       if (about) judged.set(titleId, about);
       outcomes.set(titleId, about ? 'judged' : !answer || answer.unanswered ? 'unanswered' : 'failed');
     }
@@ -204,13 +195,23 @@ type Work = { settings: Settings; timezone: string; client: () => CategoryClient
 
 const limitsOf = ({ maxPerRunUsd, maxPerMonthUsd }: Settings) => ({ perRun: maxPerRunUsd, perMonth: maxPerMonthUsd });
 
+/** What was asked in a call, which is all that its replies may name. */
+async function askedIn(call: Call) {
+  const requests = Map.groupBy(await readCallTitles(call.id), (row) => row.request);
+  return {
+    categories: await categoriesOfVersion((await readRun(call.runId)).versionId),
+    sizes: Array.from({ length: requests.size }, (_, i) => requests.get(i)?.length ?? 0),
+  };
+}
+
 /** The batch of a call whose reply was lost on the way, found by the names of its requests. `wait`: too early to say. */
 async function lostBatch(call: Call, client: CategoryClient, now: Date): Promise<string | 'wait' | undefined> {
   const known = await knownBatchIds();
   // The clocks of the two may differ
   const since = new Date(call.openedAt.getTime() - minutes(params.category_poll_minutes));
   const unknown = (await client.since(since)).filter(({ id }) => !known.has(id));
-  for (const { id, ended } of unknown) if (ended && (await client.results(id, call.key))) return id;
+  const asked = await askedIn(call);
+  for (const { id, ended } of unknown) if (ended && (await client.results(id, call.key, asked))) return id;
   const early = now.getTime() - call.openedAt.getTime() < minutes(params.category_poll_minutes);
   return early || unknown.some(({ ended }) => !ended) ? 'wait' : undefined;
 }
@@ -241,7 +242,7 @@ async function collect({ client, rules, now }: Work): Promise<number> {
         log(`a batch is on its way since ${call.openedAt.toISOString()}`);
         continue;
       }
-      const answers = await client().results(batchId, call.key);
+      const answers = await client().results(batchId, call.key, await askedIn(call));
       if (!answers) throw new Error(`Batch of call ${call.id} holds the answers of something else`);
       const count = await store(call, answers, rules, now);
       log(`a batch came back: ${count} titles judged`);
@@ -350,7 +351,7 @@ async function judgeNew({ settings, timezone, client, rules, now }: Work, retryM
     }
     for (let attempt = 0; ; attempt++) {
       try {
-        judged += await store(call, new Map([[0, await client().ask(about)]]), rules, now);
+        judged += await store(call, new Map([[0, await client().ask(about, slugs)]]), rules, now);
         return;
       } catch (error) {
         const refused = error instanceof RefusedError;
@@ -489,7 +490,7 @@ const lineSchema = z.strictObject({
   input: z.string().regex(/^[0-9a-f]{64}$/),
   definitions: z.string(),
   model: z.string().min(1),
-  categories: z.array(z.strictObject({ category: z.enum(slugs), verdict: z.enum(categoryVerdict.enumValues), reason: z.string() })),
+  categories: z.array(z.strictObject({ category: z.enum(slugs), verdict: z.enum(categoryVerdict.enumValues), reason: z.string().nullable() })),
 });
 
 /** Writes the judgements under today's definitions, so that another database need not pay for them. */

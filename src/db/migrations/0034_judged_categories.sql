@@ -73,7 +73,7 @@ CREATE TABLE "title_categories" (
 	"title_id" text NOT NULL,
 	"category" text NOT NULL,
 	"verdict" "category_verdict" NOT NULL,
-	"reason" text NOT NULL,
+	"reason" text,
 	CONSTRAINT "title_categories_title_id_category_pk" PRIMARY KEY("title_id","category")
 );
 --> statement-breakpoint

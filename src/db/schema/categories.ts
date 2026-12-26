@@ -142,7 +142,8 @@ export const titleCategories = pgTable(
       .references(() => titleJudgements.titleId, { onDelete: 'cascade' }),
     category: category(),
     verdict: categoryVerdict('verdict').notNull(),
-    reason: text('reason').notNull(),
+    // Null from a model that gives none
+    reason: text('reason'),
   },
   (table) => [primaryKey({ columns: [table.titleId, table.category] }), index('title_categories_category_index').on(table.category)],
 );

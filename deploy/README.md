@@ -74,7 +74,7 @@ Run the block once, before the first start: the database keeps the password it w
 | `STREMIO_AUTH_KEY` | Uncomment, and paste the auth key ([from a session of its own](#getting-a-stremio-auth-key)) |
 | `TMDB_API_KEY` | Uncomment, and paste the TMDB key |
 | `GEMINI_API_KEY` | Uncomment, and paste the Gemini key |
-| `ANTHROPIC_API_KEY` | Only for the curator, which is optional and billed: see [Enabling the curator](#enabling-the-curator) |
+| `ANTHROPIC_API_KEY` | Only for what is optional and billed: [the curator](#enabling-the-curator), [the dossier refresh](#refreshing-the-dossiers) and [sorting titles into categories](#sorting-titles-into-categories) |
 
 `DATABASE_URL`, `PORT`, `CONFIG_PATH` and `POSTGRES_PORT` are for development: the compose file sets what the containers need.
 
@@ -226,6 +226,7 @@ Times are in the `timezone` of `config.json`.
 | Daily 05:30 | `sync`, then `enrich`, then `expand tmdb_related`, then `embed` |
 | Daily 05:45 | `ratings` |
 | Daily 05:50 | `imdb-genres`: a download of about 230 MB, to a temporary file |
+| Daily 05:55 | `categories`, only when it is [switched on](#sorting-titles-into-categories) |
 | Daily 06:15 | `rebuild` |
 | Daily 08:55 | `prune-lookups`. A missed one is not made up |
 | Daily 09:00 | `backfill`. A missed one is not made up |
@@ -263,6 +264,61 @@ docker compose -f deploy/compose.yaml run --rm scheduler job dossier-refresh us
 ```
 
 A version before this one does not know `dossierRefresh` and stops on it: take the line out before going back.
+
+## Sorting titles into categories
+
+Optional, billed and off by default. The Tastes page asks about genres, themes and universes, and an answer acts on the titles that belong to them. Without this, rules over TMDB's and IMDb's tags decide which those are: free, but about one in five is wrong and many are missing. With it, a Claude model judges each title once, and the answer is stored ([SPEC §8.3](../docs/SPEC.md#83-admin-pages)). Only public facts about titles leave your machine, nothing about who watches.
+
+**What it costs.** About US$2.60 for 1,000 titles in the first run, which takes those that can reach your rows: about 16,000 of a catalogue of 28,000, so about $43. New titles after that cost about $1 a week if 200 arrive. Two limits in `config.json` hold it: `maxPerRunUsd` and `maxPerMonthUsd`. Before a request is sent, the most it could cost must fit in both, so they are never passed; costs are worked out from the prices of December 2026 (`PRICE` in `src/sources/category-api.ts`), and the Claude Console shows the bill. For a second lock, give the key a workspace of its own with a spend limit.
+
+**Switch it on**
+
+1. Put `ANTHROPIC_API_KEY` in `deploy/.env`, as for [the curator](#enabling-the-curator).
+2. Add to `config.json`, with limits that leave room for the first run:
+
+   ```json
+   "categories": { "enabled": true, "maxPerRunUsd": 60, "maxPerMonthUsd": 60 }
+   ```
+
+3. Recreate the two containers: `docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler`.
+
+This alone pays for nothing: nothing is sent until you start the first run.
+
+**The first run**
+
+```sh
+# What it would cost. Sends nothing
+docker compose -f deploy/compose.yaml run --rm scheduler job categories --status
+# Start it
+docker compose -f deploy/compose.yaml run --rm scheduler job categories --all
+```
+
+The command hands over a first batch and ends. The scheduler takes in each batch when it is done, usually within an hour and at most within a day, and hands over the next, about five in all. A restart does no harm.
+
+**Watch it**
+
+```sh
+docker compose -f deploy/compose.yaml run --rm scheduler job categories --status
+docker compose -f deploy/compose.yaml logs --since 24h scheduler | grep categories
+```
+
+`--status` gives the titles judged and waiting, what was paid, and the most that is still booked. When the run is over, the log names the categories that changed by more than a fifth and any known title that went wrong. If it stopped at a limit, raise the limit, recreate the containers and start `--all` again: it goes on where it stopped and pays for no title twice. The rows use the judgements from the next `rebuild`:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
+```
+
+Then lower the limits for everyday use, such as `"maxPerRunUsd": 5, "maxPerMonthUsd": 10`, and recreate the containers. From then on the scheduler judges what is new every morning before the rows are made. With the curator on [the host](#headless-claude-code-on-the-host-runtime-host), run `job categories` between the ingest and the rebuild to have its picks judged at once; otherwise they wait for the morning.
+
+**Switch it off.** Set `"enabled": false` and recreate the containers. Nothing more is sent. A batch that is on its way was paid for and is still taken in, and what is stored goes on counting. To stop a batch at once, cancel it in the Claude Console; what it had answered is paid for and kept.
+
+**An update that changes a definition** does not pay by itself. The log then says how many titles were judged by earlier definitions, and `job categories --all` judges them again at the cost of a first run.
+
+A wrong title is put right on the Tastes page, with _Wrong title?_. That needs neither the key nor the feature.
+
+To carry judgements from another database of yours, write them there with `job categories --export`, then load the file as under [What is there](#what-is-there), with `job categories --import .private/labels/<file>.jsonl`.
+
+A version before this one does not know `categories` in `config.json` and stops on it: take the line out before going back.
 
 ## Enabling the curator
 

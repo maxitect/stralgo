@@ -239,6 +239,20 @@
       "when": 1798231685389,
       "tag": "0033_add_your_own",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798308733950,
+      "tag": "0034_judged_categories",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798308734221,
+      "tag": "0035_merged_category_answers",
+      "breakpoints": true
     }
   ]
 }

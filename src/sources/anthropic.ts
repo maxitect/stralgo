@@ -12,7 +12,7 @@ const effort = 'medium';
 export type CuratorAgent = (brief: string, signal: AbortSignal) => Promise<string>;
 
 // An API error's message can echo the request, which holds the brief: only its status and codes go on
-function safeError(error: unknown): Error {
+export function safeError(error: unknown): Error {
   if (error instanceof Anthropic.APIUserAbortError) return new Error('Claude API request stopped before it finished');
   if (!(error instanceof Anthropic.APIError)) return new Error('Claude API request failed: unreadable response');
   const code = (value: string | null | undefined) => (value && /^\w+$/.test(value) ? value : undefined);

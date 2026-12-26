@@ -1,25 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { meanOverCategories, namedTitles, score, scoreByCategory, wilson, type Label } from './categories.js';
+import { disputed, labelsForToday, meanOverCategories, namedForLabels, score, scoreByCategory, wilson, type Label } from './categories.js';
 
 const label = (titleId: string, category: string, about: boolean): Label => ({ titleId, category, about });
-const category = (name: string, verdict: 'about' | 'unsure' = 'about') => ({ category: name, reason: '', verdict });
-
-describe('namedTitles', () => {
-  it('finds each title by its number and leaves "unsure" out', () => {
-    const named = namedTitles(['tt1', 'tt2'], {
-      titles: [
-        { number: 2, categories: [category('sport'), category('drama', 'unsure')] },
-        { number: 1, categories: [] },
-      ],
-    });
-    expect(named).toEqual(new Map([['tt2', new Set(['sport'])], ['tt1', new Set()]]));
-  });
-
-  it.each([[[3]], [[0]], [[1, 1]]])('refuses the numbers %j for two titles', (numbers) => {
-    const titles = numbers.map((number) => ({ number, categories: [] }));
-    expect(() => namedTitles(['tt1', 'tt2'], { titles })).toThrow('wrong or repeated number');
-  });
-});
 
 describe('score', () => {
   const labels = [
@@ -62,4 +44,35 @@ it('gives the Wilson interval', () => {
   expect(share).toBe(0.8);
   expect(low).toBeCloseTo(0.4902, 4);
   expect(high).toBeCloseTo(0.9433, 4);
+});
+
+describe('labels made before the list changed', () => {
+  const known = new Set(['sport', 'fantasy', 'true-stories', 'growing-up', 'disasters', 'survival-stories']);
+  const today = (...labels: [string, boolean][]) =>
+    labelsForToday(labels.map(([category, about]) => label('tt1', category, about)), known).map(({ category, about }) => `${category} ${about}`);
+
+  it('count for the category that took theirs in', () => {
+    expect(today(['biography', true], ['true-story', false], ['sport', false])).toEqual(['true-stories true', 'sport false']);
+    expect(today(['magic', true])).toEqual(['fantasy true']);
+  });
+
+  it('say that a title is not in a merged one only when both halves said so', () => {
+    expect(today(['biography', false])).toEqual([]);
+    expect(today(['school', false], ['coming-of-age', false])).toEqual(['growing-up false']);
+    expect(today(['magic', false])).toEqual([]);
+    expect(today(['fantasy', false], ['magic', false])).toEqual(['fantasy false']);
+  });
+
+  it('are left out where the category is gone, and score a split one as it was', () => {
+    expect(today(['slapstick', true], ['black-and-white', false], ['survival', false])).toEqual(['survival false']);
+    const named = namedForLabels(new Map([['tt1', new Set(['disasters'])], ['tt2', new Set(['sport'])]]));
+    expect(named.get('tt1')).toContain('survival');
+    expect(named.get('tt2')).not.toContain('survival');
+  });
+});
+
+it('lists the pairs on which label and model differ', () => {
+  const labels = [label('tt1', 'sport', true), label('tt1', 'drama', false), label('tt2', 'sport', true), label('tt3', 'sport', true)];
+  const named = new Map([['tt1', new Set(['drama', 'sport'])], ['tt2', new Set<string>()]]);
+  expect(disputed(labels, named)).toEqual([labels[1], labels[2]]);
 });

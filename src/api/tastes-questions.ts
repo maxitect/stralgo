@@ -4,8 +4,8 @@ import { readComedians, readKnownTitles, readMostSeenPeople, readNames, searchPe
 import {
   countTastes,
   readAskedEntities,
-  readConceptTags,
   readEntityNames,
+  readListedTitles,
   readSubjectTitles,
   readTitleSizes,
   readTypical,
@@ -15,7 +15,8 @@ import {
 import { conceptNames, concepts, entityKey, parseEntityKey } from '../engine/concepts.js';
 import { folded, searchEntities } from '../db/title-search.js';
 import { params } from '../engine/params.js';
-import { conceptTitles, orderConcepts, orderPeople } from '../engine/tastes.js';
+import { askedChannels, askedStudios } from '../engine/studios.js';
+import { orderConcepts, orderPeople } from '../engine/tastes.js';
 import { universes } from '../engine/universes.js';
 import { loadLearnedPeople } from '../jobs/learned-people.js';
 import type { tasteLists } from './schema/tastes.js';
@@ -55,7 +56,7 @@ const ratedBy = async (viewerId: number) =>
  * channel shows its best known, a studio's shared among the companies that made each, so that a co-production does not
  * speak for it. Two titles of one name, a film and its remake, are not both shown.
  */
-async function examples(titleIds: string[], sizes: Awaited<ReturnType<typeof readTitleSizes>>, kind: Kind) {
+export async function examples(titleIds: string[], sizes: Awaited<ReturnType<typeof readTitleSizes>>, kind: Kind) {
   const known = (titleId: string) => {
     const { votes, companies } = sizes.get(titleId)!;
     return kind === 'Studio' ? votes / Math.max(companies, 1) : votes;
@@ -68,7 +69,7 @@ async function examples(titleIds: string[], sizes: Awaited<ReturnType<typeof rea
     if (!byName.has(name)) byName.set(name, titleId);
     if (byName.size === POSTERS) break;
   }
-  return [...byName.values()].map(posterUrl);
+  return [...byName.values()];
 }
 
 /** The card of a set of titles: how many of each type are known, and examples of them. */
@@ -97,14 +98,21 @@ async function setCard(
       .filter(Boolean)
       .join(' · '),
     titles: [],
-    posters: await examples(titles, sizes, kind),
+    posters: (await examples(titles, sizes, kind)).map(posterUrl),
+    ...(!kind || kind === 'Universe' ? { correctable: true } : {}),
   };
 }
 
 const universeSlugs = new Set(universes.map(({ slug }) => slug));
 
+/** What the key names, where it is no concept. */
+export function kindOf(key: string): Kind {
+  const entity = parseEntityKey(key);
+  return entity ? KINDS[entity.kind] : universeSlugs.has(key) ? 'Universe' : undefined;
+}
+
 /** The cards of the keys, in their order, of those with a name. */
-async function setCards(viewerId: number, keys: string[]) {
+export async function setCards(viewerId: number, keys: string[]) {
   const byKey = await readSubjectTitles(new Set(keys));
   const sizes = await readTitleSizes();
   const rated = await ratedBy(viewerId);
@@ -118,43 +126,38 @@ async function setCards(viewerId: number, keys: string[]) {
     keys.flatMap((key) => {
       const name = names.get(key);
       if (!name) return [];
-      const entity = parseEntityKey(key);
-      const kind = entity ? KINDS[entity.kind] : universeSlugs.has(key) ? 'Universe' : undefined;
-      return [setCard(key, name, kind, byKey.get(key) ?? new Set(), sizes, rated)];
+      return [setCard(key, name, kindOf(key), byKey.get(key) ?? new Set(), sizes, rated)];
     }),
   );
 }
 
 /** The concepts of the catalogue not yet taken, those the viewer rated most of first. */
 async function conceptQuestions(viewerId: number, taken: ReadonlySet<string>) {
-  const byConcept = conceptTitles(concepts, await readConceptTags(concepts));
-  return orderConcepts(byConcept, await ratedBy(viewerId))
+  return orderConcepts(await readListedTitles(concepts), await ratedBy(viewerId))
     .map(({ slug }) => slug)
     .filter((slug) => !taken.has(slug))
     .slice(0, batch);
 }
 
 /**
- * The universes, studios and channels with enough titles known to be worth asking about, a turn each. Each kind is
+ * The universes, and the studios and channels that people know by name (`engine/studios.ts`), with enough titles in
+ * the catalogue to be worth asking about, a turn each. Each kind is
  * in the order of the concepts: those the viewer rated most of, then the largest.
  */
 async function studioQuestions(viewerId: number, taken: ReadonlySet<string>) {
   const rated = await ratedBy(viewerId);
-  const ofUniverses = orderConcepts(conceptTitles(universes, await readConceptTags(universes)), rated)
+  const ofUniverses = orderConcepts(await readListedTitles(universes), rated)
     .filter(({ slug, size }) => size >= params.taste_universe_min_titles && !taken.has(slug))
     .map(({ slug }) => slug);
-  const entities = async (kind: 'studio' | 'channel', min: number) => {
-    const excluded = [...taken].flatMap((key) => {
-      const entity = parseEntityKey(key);
-      return entity?.kind === kind ? [entity.id] : [];
-    });
-    const found = await readAskedEntities(kind, { min, rated: [...rated], excluded, limit: batch });
+  const entities = async (kind: 'studio' | 'channel', known: readonly number[], min: number) => {
+    const among = known.filter((id) => !taken.has(entityKey(kind, id)));
+    const found = await readAskedEntities(kind, { among, min, rated: [...rated], limit: batch });
     return found.map(({ id }) => entityKey(kind, id));
   };
   const queues = [
     ofUniverses,
-    await entities('studio', params.taste_studio_min_titles),
-    await entities('channel', params.taste_channel_min_titles),
+    await entities('studio', askedStudios, params.taste_studio_min_titles),
+    await entities('channel', askedChannels, params.taste_channel_min_titles),
   ];
   const turns = Math.max(...queues.map((queue) => queue.length));
   return Array.from({ length: turns }, (_, turn) => queues.flatMap((queue) => queue[turn] ?? []))

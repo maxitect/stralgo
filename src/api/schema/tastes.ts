@@ -38,9 +38,39 @@ export const tasteCardSchema = z.object({
   meta: z.string(),
   titles: z.array(z.string()),
   posters: z.array(z.url()),
+  /** A person can put its titles right: a concept or a universe, whose titles are judged and not known. */
+  correctable: z.boolean().optional(),
   /** In the list of answers and in a search alone. */
   answer: z.enum(taste.enumValues).optional(),
 });
+
+const listedSlug = z.string().refine((slug) => conceptNames.has(slug));
+
+export const categoryTitlesQuerySchema = z.object({ category: listedSlug, q: tasteSearchQuerySchema });
+
+/** The titles of a concept or universe, or those a search finds, each with where it stands. */
+export const categoryTitlesSchema = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    about: z.string(),
+    poster: z.url(),
+    belongs: z.boolean(),
+    /** A person decided it, against what the title was sorted by. `fixed`: only the admin may change it. */
+    corrected: z.boolean(),
+    fixed: z.boolean(),
+  }),
+);
+
+/** Whether a title belongs to a concept or universe, for everyone in the household. */
+export const correctionSchema = z.object({
+  category: listedSlug,
+  title: z.string().regex(/^tt\d{7,}$/),
+  belongs: z.boolean(),
+});
+
+/** What the viewer is told about concepts they answered that have left the list. */
+export const tasteChangesSchema = z.array(z.string());
 
 export const tasteQuestionsSchema = z.object({
   now: z.number(),

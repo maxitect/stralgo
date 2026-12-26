@@ -1,0 +1,194 @@
+import { readFileSync } from 'node:fs';
+import { eq, sql } from 'drizzle-orm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { z } from 'zod';
+import { createApp } from '../addon/app.js';
+import { authSecret, createAccount, sessionCookie } from '../auth/test-session.js';
+import { configSchema } from '../config.js';
+import {
+  categoryCorrections,
+  conceptTastes,
+  genres,
+  imdbRatings,
+  jobRequests,
+  titleGenres,
+  titles,
+  users,
+  viewers,
+} from '../db/schema/index.js';
+import { readListedTitles, readStatedTastes, readSubjectTitles } from '../db/tastes.js';
+import { useTestDb } from '../db/test-db.js';
+import { ensureViewers } from '../db/viewers.js';
+import { listed } from '../engine/concepts.js';
+import type { categoryTitlesSchema, tasteCardSchema } from './schema/tastes.js';
+
+const db = useTestDb();
+const people = [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }];
+const [drama, comedy] = ['tt9900001', 'tt9900002'] as const;
+let app: ReturnType<typeof createApp>;
+let cookies: Map<string, string>;
+
+/** A request of someone's own page. */
+async function as(who: 'alex' | 'sam' | 'boss', path: string, body?: unknown, viewer = who === 'boss' ? 'alex' : who) {
+  return app.request(`/api/tastes/${viewer}/${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { cookie: cookies.get(who)!, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+const listOf = async (who: 'alex' | 'sam', q = '') =>
+  (await (await as(who, `titles?category=drama&q=${q}`)).json()) as z.infer<typeof categoryTitlesSchema>;
+const put = (who: 'alex' | 'sam' | 'boss', title: string, belongs: boolean, viewer?: 'alex' | 'sam') =>
+  as(who, 'titles', { category: 'drama', title, belongs }, viewer);
+const members = async () => [...(await readListedTitles(listed.filter(({ slug }) => slug === 'drama'))).get('drama')!].sort();
+const corrections = () => db.select().from(categoryCorrections);
+
+async function household(viewersOf = people, accounts: ('alex' | 'sam')[] = ['alex', 'sam']) {
+  const config = configSchema.parse({ viewers: viewersOf, region: 'GB' });
+  await ensureViewers(config);
+  const ids = new Map((await db.select().from(viewers)).map((one) => [one.slug, one.id]));
+  await createAccount('boss', 'admin');
+  for (const name of accounts) await createAccount(name, 'user', ids.get(name));
+  cookies = new Map(await Promise.all(['boss', ...accounts].map(async (name) => [name, await sessionCookie(name)] as const)));
+  app = createApp({ token: 'f'.repeat(64), config, authSecret });
+  return ids;
+}
+
+beforeEach(async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  await db.insert(titles).values([
+    { imdbId: drama, name: 'A Drama', type: 'movie', releaseDate: '2001-01-01' },
+    { imdbId: comedy, name: 'A Comedy', type: 'series' },
+  ]);
+  await db.insert(imdbRatings).values({ imdbId: drama, averageRating: 7, voteCount: 10 });
+  await db.insert(genres).values([{ id: 18, name: 'Drama' }, { id: 35, name: 'Comedy' }]);
+  await db.insert(titleGenres).values([{ titleId: drama, genreId: 18 }, { titleId: comedy, genreId: 35 }]);
+});
+
+describe('correcting a category', () => {
+  it('takes a title out for everyone, gives the card as it is now, and asks for new rows', async () => {
+    await household();
+    const response = await put('alex', drama, false);
+    expect(response.status).toBe(200);
+    expect((await response.json()) as z.infer<typeof tasteCardSchema>).toMatchObject({ id: 'c:drama', meta: '0 films · 0 series', posters: [] });
+    expect(await members()).toEqual([]);
+    expect((await readSubjectTitles(new Set(['drama']))).get('drama')).toEqual(new Set());
+    expect(await db.select().from(jobRequests)).toMatchObject([{ jobName: 'rebuild' }]);
+    // It says nothing of anyone's taste
+    expect(await db.$count(conceptTastes)).toBe(0);
+    expect(await listOf('sam')).toMatchObject([{ id: drama, belongs: false, corrected: true, fixed: true }]);
+  });
+
+  it('is undone by whoever made it, and leaves no trace', async () => {
+    await household();
+    await put('alex', drama, false);
+    expect(await listOf('alex')).toMatchObject([{ belongs: false, corrected: true, fixed: false }]);
+    await put('alex', drama, true);
+    expect(await corrections()).toEqual([]);
+    expect(await members()).toEqual([drama]);
+  });
+
+  it('puts a title in from the search', async () => {
+    await household();
+    expect(await listOf('alex', 'comedy')).toMatchObject([{ id: comedy, name: 'A Comedy', about: 'Series', belongs: false, corrected: false }]);
+    await put('alex', comedy, true);
+    expect(await members()).toEqual([drama, comedy]);
+    await put('alex', comedy, false);
+    expect(await corrections()).toEqual([]);
+  });
+
+  it('of someone else is the admin’s alone to undo, for a member with and without an account of their own', async () => {
+    await household(people, ['alex']);
+    await put('alex', drama, false);
+    // The admin answers for Sam, who has no account
+    expect((await put('boss', drama, true, 'sam')).status).toBe(200);
+    expect(await corrections()).toEqual([]);
+
+    await createAccount('sam', 'user', (await db.select().from(viewers).where(eq(viewers.slug, 'sam')))[0]!.id);
+    cookies.set('sam', await sessionCookie('sam'));
+    await put('alex', drama, false);
+    const refused = await put('sam', drama, true);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: 'Someone else here decided this. The admin can change it.' });
+    expect(await members()).toEqual([]);
+    // Saying the same is no quarrel
+    expect((await put('sam', drama, false)).status).toBe(200);
+  });
+
+  it('outlives the account that made it', async () => {
+    await household();
+    await put('alex', drama, false);
+    await db.delete(users).where(eq(users.username, 'alex'));
+    expect(await corrections()).toMatchObject([{ titleId: drama, belongs: false, userId: null }]);
+    expect(await members()).toEqual([]);
+  });
+
+  it('works in a household of one', async () => {
+    await household([people[0]!], ['alex']);
+    await put('alex', drama, false);
+    expect(await members()).toEqual([]);
+  });
+
+  it.each([
+    [{ category: 'studio-1', title: drama, belongs: false }],
+    [{ category: 'magic', title: drama, belongs: false }],
+    [{ category: 'drama', title: 'tt9999999', belongs: false }],
+    [{ category: 'drama', title: drama }],
+  ])('refuses %j', async (body) => {
+    await household();
+    expect((await as('alex', 'titles', body)).status).toBe(400);
+    expect(await corrections()).toEqual([]);
+  });
+
+  it.each(['titles', 'titles?category=nothing', 'titles?category=drama&q=%00'])('refuses to list %s', async (path) => {
+    await household();
+    expect((await as('alex', path)).status).toBe(400);
+  });
+});
+
+describe('answers about concepts that have left the list', () => {
+  const migration = readFileSync('src/db/migrations/0035_merged_category_answers.sql', 'utf8');
+  type Answers = Record<string, 'love' | 'fine' | 'less' | 'never' | 'skip'>;
+  async function answered(answers: Answers) {
+    const ids = await household();
+    await db.insert(conceptTastes).values(Object.entries(answers).map(([concept, answer]) => ({ viewerId: ids.get('alex')!, concept, answer })));
+    await db.execute(sql.raw(migration));
+  }
+  const told = async () => (await (await as('alex', 'changes')).json()) as string[];
+  const acting = async () => (await readStatedTastes()).concepts.map(({ concept, answer }) => `${concept} ${answer}`);
+
+  it('go over to the merged one when both were the same, and the viewer is told', async () => {
+    await answered({ biography: 'never', 'true-story': 'never' });
+    expect(await acting()).toEqual(['true-stories never']);
+    expect(await told()).toEqual([
+      '“Life stories” and “Based on a true story” are one now: “True stories and real lives”. You said Never to both, and that still counts.',
+    ]);
+  });
+
+  it.each<[Answers, string]>([
+    [{ biography: 'love', 'true-story': 'never' }, 'You said Love it to “Life stories” and Never to “Based on a true story”, which no longer counts. Please answer “True stories and real lives”.'],
+    [{ school: 'less' }, 'You said Less of this to “School and teenagers”, which no longer counts. Please answer “School and growing up”.'],
+    [{ survival: 'never' }, '“Survival and disaster” is two now: “Disasters” and “Survival”. You said Never, which no longer counts. Please answer “Disasters” and “Survival”.'],
+    [{ slapstick: 'love' }, '“Slapstick” is no longer asked about. You said Love it, which does nothing any more.'],
+  ])('act on nothing else, and the viewer is told: %j', async (answers, text) => {
+    await answered(answers);
+    expect(await acting()).toEqual([]);
+    const [said, ...more] = await told();
+    expect(said).toContain(text);
+    expect(more).toEqual([]);
+  });
+
+  it('point to the answer the viewer has given since', async () => {
+    await answered({ magic: 'love', fantasy: 'never' });
+    expect(await acting()).toEqual(['fantasy never']);
+    expect((await told())[0]).toBe('“Magic and witches” is part of “Fantasy” now. You said Love it, which no longer counts. Your answer to “Fantasy” does.');
+  });
+
+  it('are told of until read, and a skip never', async () => {
+    await answered({ biography: 'skip', 'true-story': 'skip', magic: 'fine', drama: 'love' });
+    expect(await told()).toHaveLength(1);
+    expect((await as('alex', 'changes', {})).status).toBe(204);
+    expect(await told()).toEqual([]);
+    expect(await acting()).toEqual(['drama love']);
+  });
+});

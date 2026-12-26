@@ -136,14 +136,23 @@ export function pickQuestions(
   };
 
   // The opening block reads no answers, so that both viewers get the same titles and can be compared.
-  // A region without a series leaves its series turn to a later one
-  let series = 0;
+  // Where too few regions hold a series for every second one to give it, each that has one does
+  const seriesIn = members.map((list) => list.find((i) => pool[i]!.type === 'series'));
+  let left = seriesIn.filter((i) => i !== undefined).length;
+  let given = 0;
   const opening = members.flatMap((list, r) => {
-    const type = series < Math.floor((r + 1) / every) ? 'series' : 'movie';
-    const representative = list.find((i) => pool[i]!.type === type) ?? list[0];
-    if (representative === undefined) return [];
-    if (pool[representative]!.type === 'series') series += 1;
-    return [representative];
+    const series = seriesIn[r];
+    if (series !== undefined) {
+      const behind = given < Math.floor((r + 1) / every);
+      const short = Math.floor(members.length / every) - given >= left;
+      left -= 1;
+      if (behind || short) {
+        given += 1;
+        return [series];
+      }
+    }
+    const representative = list.find((i) => pool[i]!.type === 'movie') ?? list[0];
+    return representative === undefined ? [] : [representative];
   });
 
   const favourites = own

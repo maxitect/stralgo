@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { params } from './params.js';
-import { pickQuestions, type Answered, type PoolTitle, type QuestionInputs } from './questions.js';
+import { pickQuestions, questionRegions, type Answered, type PoolTitle, type QuestionInputs } from './questions.js';
 
 const alex = 1;
 const sam = 2;
@@ -47,6 +47,16 @@ describe('pickQuestions', () => {
     expect(series(block)).toBeGreaterThanOrEqual(18);
     expect(series(block)).toBeLessThanOrEqual(22);
     expect(ask({ pool: many, viewerId: sam, answers: answers(alex, block, 'disliked') })).toEqual(block);
+  });
+
+  it('takes a series from every region that has one, when they are too few for half', () => {
+    // One series in each of 15 regions, the least voted title there
+    const films = pool.map((title) => ({ ...title, type: 'movie' as const }));
+    const { region } = questionRegions(films);
+    const rare = new Set(Array.from({ length: 15 }, (_, r) => region.lastIndexOf(r)));
+    const patchy = films.map((title, i) => (rare.has(i) ? { ...title, type: 'series' as const } : title));
+    const block = ask({ pool: patchy });
+    expect(block.filter((titleId) => rare.has(Number(titleId.slice(4))))).toHaveLength(rare.size);
   });
 
   it('keeps most of the opening when the most voted title leaves the pool', () => {

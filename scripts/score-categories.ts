@@ -1,7 +1,8 @@
 // The stored judgements against labelled titles (SPEC §9.1). It calls no API.
 //   tsx --env-file=.env scripts/score-categories.ts ids   --labels <file> [--whole <file>] [--categories a,b] > ids.txt
 //   tsx --env-file=.env scripts/score-categories.ts score --labels <file> [--whole <file>] --out <folder> [--verdicts <file>]
-// `ids` lists the titles to judge, for `pnpm job categories --titles ids.txt`. `score` prints precision and recall,
+// `ids` lists the titles to judge, for `pnpm job categories --titles ids.txt`, all or those of some of today's
+// categories (`survival` stands for the two it was split into). `score` prints precision and recall,
 // names every miss, and writes the pairs on which label and model differ to <folder>/disputed.jsonl, with both answers.
 // `--verdicts` holds the disputed pairs judged again, one JSON object a line ({ imdb_id, category, belongs }, `null` for
 // "cannot say"), and gives the second set of figures.
@@ -64,7 +65,8 @@ const whole = () =>
 
 function ids() {
   const only = args.categories?.split(',');
-  const wanted = pairs().filter(({ category }) => !only || only.includes(category)).map(({ titleId }) => titleId);
+  // A label that says nothing of today's list is not worth a judgement
+  const wanted = labelsForToday(pairs(), known).filter(({ category }) => !only || only.includes(category)).map(({ titleId }) => titleId);
   console.log([...new Set([...wanted, ...(only ? [] : whole().map(({ titleId }) => titleId))])].join('\n'));
 }
 
@@ -85,9 +87,9 @@ function table(title: string, labels: readonly Label[], named: Named) {
     const means = meanOverCategories(some, named);
     console.log(`${part}: belong ${shown(precision)}, found ${shown(recall)}; means over categories ${percent(means.precision)}, ${percent(means.recall)}`);
   }
-  const sizes = Map.groupBy(labels, ({ category }) => category);
+  const sizes = Map.groupBy(labels.filter(({ titleId }) => named.has(titleId)), ({ category }) => category);
   for (const [category, { precision, recall }] of scoreByCategory(labels, named)) {
-    const count = sizes.get(category)!.length;
+    const count = sizes.get(category)?.length ?? 0;
     if (count >= 20 && (precision.share < 0.8 || recall.share < 0.8)) {
       console.log(`UNDER 80%: ${category}, ${count} labels: belong ${shown(precision)}, found ${shown(recall)}`);
     }

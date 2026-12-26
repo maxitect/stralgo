@@ -28,6 +28,7 @@ describe('configSchema', () => {
       },
       curator: { enabled: false, runtime: 'api' },
       dossierRefresh: { enabled: false },
+      categories: { enabled: false, maxPerRunUsd: 5, maxPerMonthUsd: 10 },
       schedule: {},
     });
   });
@@ -60,5 +61,10 @@ describe('configSchema', () => {
 
   test('names a missing region', () => {
     expect(failedPaths({ viewers: [alex] })).toEqual(['region']);
+  });
+
+  test.each([0, -1, 'ten'])('refuses %j as a limit of what the categories may cost', (limit) => {
+    const config = { viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB', categories: { enabled: true, maxPerRunUsd: limit } };
+    expect(configSchema.safeParse(config).success).toBe(false);
   });
 });

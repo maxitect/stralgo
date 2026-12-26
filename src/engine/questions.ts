@@ -141,18 +141,18 @@ export function pickQuestions(
   let left = seriesIn.filter((i) => i !== undefined).length;
   let given = 0;
   const opening = members.flatMap((list, r) => {
+    const film = list.find((i) => pool[i]!.type === 'movie');
     const series = seriesIn[r];
     if (series !== undefined) {
       const behind = given < Math.floor((r + 1) / every);
       const short = Math.floor(members.length / every) - given >= left;
       left -= 1;
-      if (behind || short) {
+      if (behind || short || film === undefined) {
         given += 1;
         return [series];
       }
     }
-    const representative = list.find((i) => pool[i]!.type === 'movie') ?? list[0];
-    return representative === undefined ? [] : [representative];
+    return film === undefined ? [] : [film];
   });
 
   const favourites = own

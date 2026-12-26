@@ -59,6 +59,24 @@ describe('pickQuestions', () => {
     expect(block.filter((titleId) => rare.has(Number(titleId.slice(4))))).toHaveLength(rare.size);
   });
 
+  it('opens with no more than half series when some regions hold nothing else', () => {
+    const scattered = pool.map((title, n) => ({
+      ...title,
+      vector: Array.from({ length: 16 }, (_, k) => Math.sin((n + 1) * (k + 1) * 12.9898) * 43758.5453 % 1),
+    }));
+    const { region } = questionRegions(scattered);
+    // Ten regions of series alone, ten of films alone, and both in the rest
+    const mixed = scattered.map((title, i) => {
+      const r = region[i]!;
+      const type = r < 20 ? (r % 2 ? 'movie' : 'series') : title.type;
+      return { ...title, type: type as PoolTitle['type'] };
+    });
+    const types = new Map(mixed.map(({ titleId, type }) => [titleId, type]));
+    const block = ask({ pool: mixed });
+    expect(block.filter((titleId) => types.get(titleId) === 'series').length).toBeLessThanOrEqual(20);
+    expect(new Set(block.map((titleId) => region[Number(titleId.slice(4))])).size).toBe(params.question_spread_count);
+  });
+
   it('keeps most of the opening when the most voted title leaves the pool', () => {
     // Scattered vectors, so that the regions hang on where the first centre is
     const scattered = pool.map((title, n) => ({

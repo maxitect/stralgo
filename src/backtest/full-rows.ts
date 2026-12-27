@@ -43,49 +43,63 @@ function context(data: FullData, visible: ProfileInputs, date: Date) {
 const candidatesOf = (data: FullData) =>
   data.titles.filter((title) => data.vectors.has(title.imdbId)).map((title) => ({ ...title, rating: data.ratings.get(title.imdbId) }));
 
+const eligibleFrom = (candidates: ReturnType<typeof candidatesOf>, given: ReturnType<typeof context>, date: Date) => (viewerIds: number[]) =>
+  candidates
+    .filter((c) => eligible(c, { ...given, viewerIds, curatorPicks: new Set(), cooling: new Set() }, date).eligible)
+    .map((c) => c.imdbId);
+
+const contextOf = (data: FullData, visible: ProfileInputs, variant: Variant, date: Date) => ({
+  ...context(data, visible, date),
+  ...(variant.never === false && { never: new Map() }),
+});
+
+/** What the rows are assembled from, as one variant sees the visible history. Its settings are the caller's to apply. */
+export function rowsInput(data: FullData, visible: ProfileInputs, variant: Variant, date: Date): Parameters<typeof assembleRows>[0] {
+  const candidates = candidatesOf(data);
+  const given = contextOf(data, visible, variant, date);
+  const eligibleIds = eligibleFrom(candidates, given, date);
+  const inputs = visible.viewers.reduce((history, viewer) => variant.profile?.(history, viewer, date) ?? history, visible);
+  const tastes = inputs.viewers.map((viewer) => {
+    const stated = variant.draw
+      ? sampleTastes(data, rankerInput(data, viewer, inputs, date).profile, variant.draw, `${viewer.id}`)
+      : data.tastes?.get(viewer.id);
+    return { viewerId: viewer.id, ...(stated && variant.tastes ? variant.tastes(stated, new Set(), data) : stated) };
+  });
+  const viewers = household(
+    {
+      inputs,
+      types: new Map(data.titles.map((title) => [title.imdbId, title.type])),
+      vectors: data.vectors,
+      credits: data.credits,
+      favourites: tastes.flatMap(({ viewerId, loved = [] }) => loved.map(({ personId, answer }) => ({ viewerId, personId, answer }))),
+      tastes: {
+        less: tastes.flatMap(({ viewerId, less = [] }) => less.map((one) => ({ viewerId, personId: one.personId }))),
+        concepts: tastes.flatMap(({ viewerId, concepts = [] }) => concepts.map((one) => ({ viewerId, ...one }))),
+        byConcept: data.byConcept,
+      },
+      eligibleIds: (viewerId) => eligibleIds([viewerId]),
+    },
+    date,
+  ).map((viewer, index) => {
+    if (!variant.taste) return viewer;
+    const profile = buildProfile(viewer, inputs, date);
+    const builderInput = { visible: inputs, profile, vectors: data.vectors, today: date, viewer: inputs.viewers[index]! };
+    return { ...viewer, taste: variant.taste(builderInput, eligibleIds([viewer.id])) };
+  });
+  return { ...given, viewers, candidates, titles: inputs.titles, vectors: data.vectors, impressions: [] };
+}
+
 /** The rows of each day, as one variant fills them from the visible history. */
 export function variantRows(data: FullData, visible: ProfileInputs, variant: Variant, date: Date, days = DAYS): Row[][] {
   return withSettings(variant.settings ?? {}, () => {
-    const candidates = candidatesOf(data);
-    const given = { ...context(data, visible, date), ...(variant.never === false && { never: new Map() }) };
-    const eligibleIds = (viewerIds: number[]) =>
-      candidates
-        .filter((c) => eligible(c, { ...given, viewerIds, curatorPicks: new Set(), cooling: new Set() }, date).eligible)
-        .map((c) => c.imdbId);
     const dates = Array.from({ length: days }, (_, i) => new Date(date.getTime() + i * DAY_MS));
-    if (variant.baseline) return dates.map(() => baselineRows(data, visible, variant.baseline!, given, eligibleIds, date));
-
-    const inputs = visible.viewers.reduce((history, viewer) => variant.profile?.(history, viewer, date) ?? history, visible);
-    const tastes = inputs.viewers.map((viewer) => {
-      const stated = variant.draw
-        ? sampleTastes(data, rankerInput(data, viewer, inputs, date).profile, variant.draw, `${viewer.id}`)
-        : data.tastes?.get(viewer.id);
-      return { viewerId: viewer.id, ...(stated && variant.tastes ? variant.tastes(stated, new Set(), data) : stated) };
-    });
-    const viewers = household(
-      {
-        inputs,
-        types: new Map(data.titles.map((title) => [title.imdbId, title.type])),
-        vectors: data.vectors,
-        credits: data.credits,
-        favourites: tastes.flatMap(({ viewerId, loved = [] }) => loved.map(({ personId, answer }) => ({ viewerId, personId, answer }))),
-        tastes: {
-          less: tastes.flatMap(({ viewerId, less = [] }) => less.map((one) => ({ viewerId, personId: one.personId }))),
-          concepts: tastes.flatMap(({ viewerId, concepts = [] }) => concepts.map((one) => ({ viewerId, ...one }))),
-          byConcept: data.byConcept,
-        },
-        eligibleIds: (viewerId) => eligibleIds([viewerId]),
-      },
-      date,
-    ).map((viewer, index) => {
-      if (!variant.taste) return viewer;
-      const profile = buildProfile(viewer, inputs, date);
-      const builderInput = { visible: inputs, profile, vectors: data.vectors, today: date, viewer: inputs.viewers[index]! };
-      return { ...viewer, taste: variant.taste(builderInput, eligibleIds([viewer.id])) };
-    });
-    return dates.map((day) =>
-      assembleRows({ ...given, viewers, candidates, titles: inputs.titles, vectors: data.vectors, impressions: [] }, day),
-    );
+    if (variant.baseline) {
+      const given = contextOf(data, visible, variant, date);
+      const eligibleIds = eligibleFrom(candidatesOf(data), given, date);
+      return dates.map(() => baselineRows(data, visible, variant.baseline!, given, eligibleIds, date));
+    }
+    const input = rowsInput(data, visible, variant, date);
+    return dates.map((day) => assembleRows(input, day));
   });
 }
 

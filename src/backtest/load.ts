@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
+import { loadConfig } from '../config.js';
 import { readDismissals } from '../db/dismissals.js';
 import { readPackedVectors } from '../db/embeddings.js';
 import { getDb } from '../db/index.js';
@@ -6,10 +8,12 @@ import { poolMeans } from '../db/pool-means.js';
 import { loadProfileInputs } from '../db/profile-inputs.js';
 import { imdbRatings, titlePeople, titleRelated, titles } from '../db/schema/index.js';
 import { readStatedTastes, readSubjectTitles } from '../db/tastes.js';
+import { ensureViewers } from '../db/viewers.js';
 import { concepts } from '../engine/concepts.js';
 import { neverTitles } from '../engine/tastes.js';
 import type { FullData } from './full.js';
 import type { Data } from './run.js';
+import { sealAnswers } from './splits.js';
 
 /** Everything the backtest reads from the database. */
 export async function loadBacktestData(): Promise<Data> {
@@ -75,4 +79,21 @@ export async function loadFullData(): Promise<FullData> {
     dismissals: await readDismissals(),
     never: neverTitles(refused.people, refused.concepts, data.credits, byConcept),
   };
+}
+
+/** The same without the answers a list names, as `imdb_id,viewer` lines under a header. `all` still holds them. */
+export async function loadSealedData(path: string) {
+  await ensureViewers(loadConfig());
+  const all = await loadFullData();
+  const ids = new Map(all.inputs.viewers.map((viewer) => [viewer.slug, viewer.id]));
+  const [, ...lines] = readFileSync(path, 'utf8').trim().split('\n');
+  const sealed = new Set(
+    lines.map((line) => {
+      const [titleId, slug = ''] = line.split(',');
+      if (!ids.has(slug)) throw new Error('A sealed answer is of no configured viewer');
+      return `${titleId},${ids.get(slug)}`;
+    }),
+  );
+  const isSealed = (titleId: string, viewerId: number) => sealed.has(`${titleId},${viewerId}`);
+  return { all, data: { ...all, inputs: sealAnswers(all.inputs, isSealed) }, isSealed, count: lines.length };
 }

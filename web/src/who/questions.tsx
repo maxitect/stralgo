@@ -177,7 +177,7 @@ export function Visit({ reply, slug, aside }: Props) {
     if (step.ask === 'how') {
       return (
         <>
-          {stage('How did you like it?', `${item.name}. ${facts(item)}`)}
+          {inList ? stage(`How was ${item.name}?`, facts(item)) : stage('How did you like it?', `${item.name}. ${facts(item)}`)}
           <div className={SCALE}>
             {Object.entries(SEEN).map(([value, text]) => (
               <Button key={value} variant="answer" className={ON_SCALE} disabled={busy} {...tap(() => rate(value, `Saved: ${text}.`))}>

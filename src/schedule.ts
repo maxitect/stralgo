@@ -1,7 +1,7 @@
 import { Cron } from 'croner';
 import type { z } from 'zod';
 import type { configSchema } from './config.js';
-import { type AiFeature, readChoices, withAiChoices } from './db/ai-settings.js';
+import { type AiFeature, curatorRanSince, readChoices, withAiChoices } from './db/ai-settings.js';
 import { claimRequest, finishRequest, hasWaitingRequest, type Lane, type RebuildHold } from './db/job-requests.js';
 import { chainRanSince } from './db/job-run.js';
 import { params } from './engine/params.js';
@@ -26,8 +26,8 @@ export const schedule: readonly {
   { at: '05:45', jobs: ['ratings'] },
   // As above, and a much larger file
   { at: '05:50', jobs: ['imdb-genres'] },
-  // Only while the categories are on and not run by the host: what has come in is sorted before the rows are made. A chain of its own, so that no
-  // failure reaches them. `once`: paid, so the first is never a catch-up
+  // Only while the categories are on and not run by the host: what has come in is sorted before the rows are made. A
+  // chain of its own, so that no failure reaches them. `once`: paid, so the first is never a catch-up
   { at: '05:55', once: true, jobs: ['categories'] },
   { at: '06:15', jobs: ['rebuild'] },
   // After the first rows, so that its long first run does not hold them up
@@ -36,8 +36,8 @@ export const schedule: readonly {
   // and the first ever is never a catch-up
   { at: '06:30', weekday: 'SUN', once: true, jobs: ['curator'] },
   { at: '07:00', weekday: 'SUN', jobs: ['backup'] },
-  // Only while the refresh is on and not run by the host. A chain of its own and early, so that neither a failure nor a slow reply
-  // reaches the curator's. Paid, so a start-up never runs it
+  // Only while the refresh is on and not run by the host. A chain of its own and early, so that neither a failure nor a
+  // slow reply reaches the curator's. Paid, so a start-up never runs it
   { at: '05:00', weekday: 'SUN', noCatchUp: true, jobs: ['dossier-refresh'] },
   // The next morning's notifications, after the daily `sync` and the rows. A missed one is not made up: it would come
   // at whatever time the scheduler started
@@ -69,6 +69,9 @@ export function chainOf(head: string, times: Record<string, string>): Chain {
 
 /** The AI feature a chain belongs to, by the job that starts it (SPEC §8.3). */
 const FEATURES: Record<string, AiFeature> = { curator: 'curator', 'dossier-refresh': 'dossier_refresh', categories: 'categories' };
+
+/** The name under which the round that the server's script took is recorded, by the job that starts the chain. */
+export const askJob = (head: string) => `${head}:ask`;
 
 /** Whether the scheduler runs the chain: that of an AI feature only while it is on, and never what the host runs. */
 export function runsHere(chain: Chain, { curator, dossierRefresh, categories }: Features): boolean {
@@ -235,8 +238,12 @@ export async function startScheduler(
     const due = lastDue(chain, timezone, now);
     if (await chainRanSince(chain.jobs, due, chain.once)) continue;
     if (chain.once && !(await chainRanSince(chain.jobs, new Date(0), true))) continue;
+    // The server's script had it, before `config.json` named the API
+    const head = headOf(chain);
+    if (FEATURES[head] && (await chainRanSince([askJob(head)], due, true))) continue;
+    if (head === 'curator' && (await curatorRanSince(due))) continue;
     // What was due before the choice was not wanted then, or was another provider's
-    const choice = choices.get(FEATURES[headOf(chain)]!);
+    const choice = choices.get(FEATURES[head]!);
     if (choice && choice.chosenAt > due) continue;
     console.log(`schedule: ${label} missed its last run, running now`);
     caughtUp.push(run(chain));

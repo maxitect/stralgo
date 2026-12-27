@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema } from './config.js';
 import { saveChoice } from './db/ai-settings.js';
 import { claimRequest, hasWaitingRequest, requestJob } from './db/job-requests.js';
-import { jobRequests, jobRuns } from './db/schema/index.js';
+import { curatorTraceCalls, curatorTraces, jobRequests, jobRuns } from './db/schema/index.js';
 import { useTestDb } from './db/test-db.js';
 import { jobs as registry } from './jobs/registry.js';
 import { chainQueue, lastDue, nextRun, schedule, scheduleWith, startScheduler } from './schedule.js';
@@ -501,6 +501,27 @@ describe('a choice made in the app', () => {
     await scheduler.caughtUp;
     scheduler.stop();
     expect(ran).toContain(head);
+  });
+
+  it.each(['curator', 'categories'] as const)('is not needed to keep a round of %s that the server had from being paid for', async (head) => {
+    await record(head, '2026-12-06T06:30:01Z');
+    // `config.json` named the host then and the API now
+    await record(`${head}:ask`, '2026-12-23T06:35:00Z');
+    const scheduler = await startScheduler(all, fakeJobs(), NOW);
+    await scheduler.caughtUp;
+    scheduler.stop();
+    expect(ran).not.toContain(head);
+  });
+
+  it('is not needed either for a week whose picks an older script made', async () => {
+    await record('curator', '2026-12-06T06:30:01Z');
+    const [trace] = await db.insert(curatorTraces).values({ runtime: 'host', promptVersion: 'v', brief: 'b', failureReason: 'made up' }).returning();
+    const at = new Date('2026-12-20T06:31:00Z');
+    await db.insert(curatorTraceCalls).values({ traceId: trace!.id, round: 1, reply: '', startedAt: at, finishedAt: at, inputTokens: 0, outputTokens: 0 });
+    const scheduler = await startScheduler(all, fakeJobs(), NOW);
+    await scheduler.caughtUp;
+    scheduler.stop();
+    expect(ran).not.toContain('curator');
   });
 
   it('is asked for again when a waiting chain gets its turn', async () => {

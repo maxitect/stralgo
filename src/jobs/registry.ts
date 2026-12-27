@@ -38,7 +38,7 @@ import { enrich, parseEnrichArgs } from './enrich.js';
 import { expand, parseSources } from './expand.js';
 import { imdbGenres } from './imdb-genres.js';
 import { add, bring, embedAdded, lookup, parseId, parseTitleIds } from './lookup.js';
-import { giveToHost } from './host-work.js';
+import { assertBriefWanted, assertPicksWanted, giveToHost } from './host-work.js';
 import { exportLabels, importLabels } from './labels.js';
 import { exportOpinions, importOpinions } from './opinions.js';
 import { push } from './push.js';
@@ -72,7 +72,6 @@ async function notifyDevices(found?: string[]) {
 
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
-  'curator-ingest': curatorIngestFromStdin,
   embed: () => embed(),
   'imdb-genres': () => imdbGenres(),
   'prune-lookups': pruneLookups,
@@ -104,6 +103,8 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   },
   'curator-brief': async (args) => {
     const date = parseBriefArgs(args);
+    // Refused before `job_runs`, as is the ingest: neither may read as this week's
+    if (!date) await assertBriefWanted();
     await withJobRun('curator-brief', () => curatorBrief(date));
   },
   // Refused before `job_runs`: a run that never started must not count as the week's
@@ -128,6 +129,10 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   'categories:take': async () => {
     const work = await readInput(process.stdin, MAX_HOST_CHARS);
     await withJobRun('categories', () => takeCategories(work));
+  },
+  'curator-ingest': async () => {
+    await assertPicksWanted();
+    await withJobRun('curator-ingest', curatorIngestFromStdin);
   },
   // The host's script asks for these between the agent and the ingest. They are not recorded in `job_runs`
   'curator-check': async () => curatorCheck(await readInput(process.stdin)),

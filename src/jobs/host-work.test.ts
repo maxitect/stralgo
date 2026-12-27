@@ -35,7 +35,7 @@ import { type HostAsk, hostAskSchema, printAsks } from '../sources/host-call.js'
 import { standIn } from '../sources/test-category-api.js';
 import { askHost as askCategories, categories, takeFromHost as takeCategories } from './categories.js';
 import { askHost as askRefresh, dossierRefresh, dropRequests, requestRefresh, takeFromHost as takeRefresh } from './dossier-refresh.js';
-import { askJob, giveToHost } from './host-work.js';
+import { giveToHost } from './host-work.js';
 import { jobs } from './registry.js';
 
 const db = useTestDb();
@@ -122,7 +122,8 @@ describe('what the script on the server is told', () => {
     await db.update(jobRuns).set({ startedAt: NOW });
     expect((await asked(feature)).given).toBeUndefined();
     expect((await asked(feature, day(7))).given).toEqual(['work']);
-    expect(await db.select().from(jobRuns)).toMatchObject([{ jobName: askJob(feature), rowsRead: 1 }, { jobName: askJob(feature) }]);
+    const jobName = `${feature.replace('_', '-')}:ask`;
+    expect(await db.select().from(jobRuns)).toMatchObject([{ jobName, rowsRead: 1 }, { jobName }]);
   });
 
   it.each(FEATURES)('is nothing for %s until the time after the choice', async (feature) => {
@@ -143,10 +144,75 @@ describe('what the script on the server is told', () => {
     expect((await asked('curator', day(7))).given).toEqual(['work']);
   });
 
+  it('is nothing for a week whose picks are in, also from an agent that leaves no trace', async () => {
+    await choose('curator');
+    const at = new Date('2026-12-27T06:31:00Z');
+    await db.insert(jobRuns).values({ jobName: 'curator-ingest', outcome: 'succeeded', startedAt: at, finishedAt: at });
+    expect((await asked('curator')).given).toBeUndefined();
+    expect((await asked('curator', day(7))).given).toEqual(['work']);
+  });
+
+  it.each(FEATURES)('is the round of %s for one of two scripts that ask at once', async (feature) => {
+    await choose(feature);
+    const now = new Date();
+    const both = await Promise.all([asked(feature, now), asked(feature, now)]);
+    expect(both.filter(({ given }) => given)).toHaveLength(1);
+    expect(await db.$count(jobRuns)).toBe(1);
+  });
+
   it.each(['curator:ask', 'dossier-refresh:ask', 'categories:ask'])('is printed by the job %s as an empty text while nothing is on', async (name) => {
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     await jobs[name]!([]);
     expect(write.mock.calls.join('')).toBe('');
+  });
+});
+
+describe('a script from before the app was asked', () => {
+  const printed = async (...args: string[]) => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const text = () => write.mock.calls.join('');
+    return jobs['curator-brief']!(args).then(text).finally(() => write.mockRestore());
+  };
+  const handIn = async (text: string) => {
+    vi.spyOn(process, 'stdin', 'get').mockReturnValue(Readable.from([text]) as unknown as typeof process.stdin);
+    await jobs['curator-ingest']!([]);
+  };
+  const ran = (jobName: string, error?: string) =>
+    db.insert(jobRuns).values({ jobName, outcome: error ? 'failed' : 'succeeded', error, startedAt: new Date(), finishedAt: new Date() });
+  const brief = expect.stringContaining('# Curator brief');
+
+  it('gets no brief once the curator is off or left to the API in the app, so it starts no agent', async () => {
+    for (const [enabled, provider] of [[false, 'host'], [false, 'api'], [true, 'api']] as const) {
+      await choose('curator', enabled, provider);
+      await expect(printed()).rejects.toThrow('switched off or left to the Claude API');
+    }
+    expect(await db.$count(jobRuns)).toBe(0);
+    // A person can still read it
+    expect(await printed('--date', '2026-12-27')).toEqual(brief);
+  });
+
+  it('gets it as before while nothing was chosen, whatever config.json says, or when it is left to the script', async () => {
+    for (const curator of [{ enabled: false }, { enabled: true, runtime: 'api' }, { enabled: true, runtime: 'host' }]) {
+      configure({ curator });
+      expect(await printed()).toEqual(brief);
+    }
+    await choose('curator');
+    expect(await printed()).toEqual(brief);
+  });
+
+  it('neither gets a brief nor hands in picks for a week whose round was given out and brought back', async () => {
+    await choose('curator');
+    await ran('curator:ask');
+    // A failed ingest can be repeated
+    await ran('curator-ingest', 'made up');
+    expect(await printed()).toEqual(brief);
+    await expect(handIn('no picks')).rejects.toThrow('not JSON');
+    await db.delete(jobRuns);
+    await ran('curator:ask');
+    await ran('curator-ingest');
+    await expect(printed()).rejects.toThrow('picks are in already');
+    await expect(handIn('no picks')).rejects.toThrow('picks are in already');
+    expect(await db.$count(jobRuns)).toBe(2);
   });
 });
 
@@ -230,6 +296,15 @@ describe('dossiers rewritten by Claude Code', () => {
     await expect(takeRefresh(printAsks(await askRefresh(false, day(1))))).rejects.toThrow('no answer');
   });
 
+  it('are saved once when the same answer is handed in twice at once', async () => {
+    await household();
+    const work = agent(await askRefresh(false, NOW), good);
+    const outcomes = await Promise.allSettled([takeRefresh(work), takeRefresh(work)]);
+    expect(outcomes.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect((await readDossiers()).map(({ version }) => version)).toEqual([2, 1]);
+    expect(await db.select().from(dossierRefreshes)).toMatchObject([{ error: null }]);
+  });
+
   it('that wait are dropped by a choice, which starts nothing', async () => {
     await household();
     await dropRequests();
@@ -285,6 +360,20 @@ describe('categories sorted by Claude Code', () => {
     expect(await judged()).toEqual([]);
     expect(await db.select().from(titleCategories)).toEqual([]);
     expect(await db.select().from(categoryCallTitles)).toMatchObject([{ outcome: 'failed' }, { outcome: 'failed' }]);
+  });
+
+  it('are taken in although another reply cannot be stored, which counts as a try', async () => {
+    await films(1, 12);
+    await catalogueRun();
+    // PostgreSQL holds no NUL in a text
+    const reason = `input.includes('${film(1)}"') ? 'Made\\0up.' : 'Made up.'`;
+    const work = agent(
+      await askCategories(NOW),
+      says(`{ titles: JSON.parse(input).map(({ number }) => ({ number, categories: [{ category: 'sport', reason: ${reason}, verdict: 'about' }] })) }`),
+    );
+    expect(await takeCategories(work, NOW)).toEqual({ rowsWritten: 2 });
+    expect(await judged()).toHaveLength(2);
+    expect((await db.select().from(categoryCallTitles)).filter(({ outcome }) => outcome === 'failed')).toHaveLength(10);
   });
 
   it('wait for another day, as if never asked, when the agent fails, which it tries twice', async () => {

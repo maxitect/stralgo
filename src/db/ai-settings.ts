@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { type configSchema, loadConfig } from '../config.js';
 import { params } from '../engine/params.js';
 import { getDb } from './index.js';
+import { lastSuccess } from './job-run.js';
 import { aiChoices, aiHostReports, curatorTraceCalls, curatorTraces, dossierRefreshes } from './schema/index.js';
 
 type Choice = typeof aiChoices.$inferSelect;
@@ -50,9 +51,12 @@ export async function hostReports(now = new Date()): Promise<Set<AiFeature>> {
   return new Set(found.map(({ feature }) => feature));
 }
 
-/** Whether an agent of the curator, whoever ran it, was called from the time on. A call is known once its run has ended. */
-export const curatorCalledSince = async (since: Date): Promise<boolean> =>
-  (await getDb().$count(curatorTraceCalls, gte(curatorTraceCalls.startedAt, since))) > 0;
+/** Whether the curator's picks were taken in from the time on. */
+export const picksTakenSince = async (since: Date): Promise<boolean> => ((await lastSuccess('curator-ingest'))?.getTime() ?? 0) >= since.getTime();
+
+/** Whether the curator ran from the time on, whoever ran it: its picks were taken in, or an agent was called, known once it ended. */
+export const curatorRanSince = async (since: Date): Promise<boolean> =>
+  (await picksTakenSince(since)) || (await getDb().$count(curatorTraceCalls, gte(curatorTraceCalls.startedAt, since))) > 0;
 
 const monthOf = (timezone: string, now: Date) =>
   sql`date_trunc('month', ${now.toISOString()}::timestamptz at time zone ${timezone}) at time zone ${timezone}`;

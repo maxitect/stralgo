@@ -1,11 +1,10 @@
-import { type AiFeature, curatorCalledSince, loadSettings, readChoices, reportHost, settingOf } from '../db/ai-settings.js';
+import { sql } from 'drizzle-orm';
+import { type AiFeature, curatorRanSince, loadSettings, picksTakenSince, readChoices, reportHost, settingOf } from '../db/ai-settings.js';
+import { getDb } from '../db/index.js';
 import { chainRanSince, withJobRun } from '../db/job-run.js';
-import { chainOf, lastDue } from '../schedule.js';
+import { askJob, chainOf, lastDue } from '../schedule.js';
 
 const HEADS = { curator: 'curator', dossier_refresh: 'dossier-refresh', categories: 'categories' } as const;
-
-/** The name under which the round that the server's script took is recorded. */
-export const askJob = (feature: AiFeature) => `${HEADS[feature]}:ask`;
 
 /**
  * Whether the feature's round is there for the server's script to take: its time has passed, and nobody has had it. A
@@ -19,30 +18,55 @@ export async function roundDue(
   const due = lastDue(chainOf(HEADS[feature], schedule), timezone, now);
   const choice = (await readChoices()).get(feature);
   if (choice && choice.chosenAt > due) return false;
-  if (await chainRanSince([askJob(feature)], due, true)) return false;
+  if (await chainRanSince([askJob(HEADS[feature])], due, true)) return false;
   // `config.json` may have named the API when the week's picks were made, and an older script leaves only a trace
-  return feature !== 'curator' || !((await chainRanSince(['curator'], due, true)) || (await curatorCalledSince(due)));
+  return feature !== 'curator' || !((await chainRanSince(['curator'], due, true)) || (await curatorRanSince(due)));
 }
 
 /**
  * What the server's script is given when it asks for a feature's work: nothing while the feature is off or another
- * provider's. `work` is told whether the round is due, and a round is given once, whatever becomes of it.
+ * provider's. `work` is told whether the round is due, and a round is given once, whatever becomes of it: scripts that
+ * ask at once are answered in turn.
  */
-export async function giveToHost<Work>(
-  feature: AiFeature,
-  work: (round: boolean) => Promise<Work | undefined>,
-  now = new Date(),
-): Promise<Work | undefined> {
+export const giveToHost = <Work>(feature: AiFeature, work: (round: boolean) => Promise<Work | undefined>, now = new Date()) =>
+  // The lock lasts as long as this transaction, which writes nothing itself
+  getDb().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`stralgo.${askJob(HEADS[feature])}`}))`);
+    return give(feature, work, now);
+  });
+
+async function give<Work>(feature: AiFeature, work: (round: boolean) => Promise<Work | undefined>, now: Date): Promise<Work | undefined> {
   await reportHost(feature, now);
   const config = await loadSettings();
   const { enabled, runtime } = config[settingOf[feature]];
   if (!enabled || runtime !== 'host') return undefined;
   if (!(await roundDue(feature, config, now))) return work(false);
   let given: Work | undefined;
-  await withJobRun(askJob(feature), async () => {
+  await withJobRun(askJob(HEADS[feature]), async () => {
     given = await work(true);
     // What was handed out, which the status page waits for
     return { rowsRead: Array.isArray(given) ? given.length : given ? 1 : 0 };
   });
   return given;
+}
+
+/** Refuses a second set of picks for a week whose round was given to the server's script and brought back. */
+export async function assertPicksWanted(now = new Date()): Promise<void> {
+  const { timezone, schedule } = await loadSettings();
+  const due = lastDue(chainOf(HEADS.curator, schedule), timezone, now);
+  if ((await picksTakenSince(due)) && (await chainRanSince([askJob(HEADS.curator)], due, true))) {
+    throw new Error("The week's picks are in already: is an older weekly.sh still started beside due.sh?");
+  }
+}
+
+/**
+ * Refuses the brief to a script from before `curator:ask`, which would start its agent whatever was chosen in the app.
+ * Until something is chosen there, it gets the brief as before.
+ */
+export async function assertBriefWanted(): Promise<void> {
+  const choice = (await readChoices()).get('curator');
+  if (choice && !(choice.enabled && choice.provider === 'host')) {
+    throw new Error('The curator is switched off or left to the Claude API. To read the brief all the same, give a day: curator-brief --date YYYY-MM-DD');
+  }
+  await assertPicksWanted();
 }

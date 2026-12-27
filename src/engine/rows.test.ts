@@ -534,6 +534,20 @@ describe('curator picks', () => {
     expect(ids(rows, 'picks').toSorted()).toEqual(picks.map((one) => one.titleId));
   });
 
+  it('counts the new and the older picks together towards the watchlist cap', () => {
+    const fresh = { releaseDate: null, homeReleaseDate: '2026-06-01' };
+    const rows = assembleRows(
+      input({
+        viewers: household({ 1: 0.9, 2: 0.8, 3: 0.4, 4: 0.3 }, { 1: 0.9, 2: 0.8, 3: 0.4, 4: 0.3 }),
+        candidates: [...pool, title(1), title(2), title(3, fresh), title(4, fresh)],
+        library: new Map([1, 3, 4].map((n) => [id(n), 'watchlist' as const])),
+        ...run([1, 2, 3, 4].map((n) => pick(n))),
+      }),
+      today,
+    );
+    expect(ids(rows, 'picks')).toEqual([3, 4, 2].map(id));
+  });
+
   it('is first and ordered by the lone viewer’s score, whoever a pick names', () => {
     const rows = assembleRows(
       input({

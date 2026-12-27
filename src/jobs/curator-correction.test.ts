@@ -232,6 +232,27 @@ describe('too few new titles', () => {
     expect(printed.join('\n')).toContain('New at home within 90 days: 8 of 12 valid');
   });
 
+  it('gives a new pick the place of an old one for the same viewer, though a later one is for another', async () => {
+    // The two marked are Alex's and then Sam's
+    const first = withOld(6);
+    await run(agentWith(picksJson(...first), picksJson(pick('Fresh One', { audience: 'alex' }))).agent);
+    expect(await validTitles()).toEqual([...first.filter((_, index) => index !== 10).map(({ title }) => title), 'Fresh One']);
+  });
+
+  it('does the same with one viewer', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'curator-single-')), 'config.json');
+    const config = JSON.parse(readFileSync('config.example.json', 'utf8')) as object;
+    const household = { viewers: [{ slug: 'alex', name: 'Alex' }] };
+    writeFileSync(path, JSON.stringify({ ...config, ...household }));
+    vi.stubEnv('CONFIG_PATH', path);
+    await ensureViewers(household);
+    const first = withOld(6, output.picks.map((one) => ({ ...one, audience: 'alex' })));
+    const { agent, asked } = agentWith(picksJson(...first), picksJson(pick('Fresh One', { audience: 'alex' })));
+    await run(agent);
+    expect(asked[1]!.sent).toContain('Too few of your picks are new: 6 of 12.');
+    expect(await validTitles()).toEqual([...first.slice(0, 11).map(({ title }) => title), 'Fresh One']);
+  });
+
   it('leaves every old pick that no valid new one replaces', async () => {
     await see('Seen');
     const first = withOld(6);

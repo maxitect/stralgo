@@ -22,9 +22,10 @@ export const notificationsSchema = whoSchema.pick({ now: true, viewers: true }).
 export const unreadSchema = z.object({ unread: z.number() });
 export const noticesSchema = z.object({ ids: z.array(z.string()).min(1) });
 
-// The push services of the browsers: Chrome, Firefox, Safari and Edge. The server posts to the address a browser
+// The push services of the browsers: Chrome (its early versions have a host of their own), Firefox, Safari and Edge. The
+// list is that of github.com/pushpad/known-push-services, without the test and retired ones. The server posts to the address a browser
 // gives, so any other could be used to reach the household's network
-const PUSH_HOSTS = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[\w-]+\.push\.apple\.com|[\w-]+\.notify\.windows\.com)$/;
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|jmt17\.google\.com|updates\.push\.services\.mozilla\.com|[\w-]+\.push\.apple\.com|[\w-]+\.notify\.windows\.com)$/;
 
 /** An `https` address of a known push service, as `URL` writes it, which is what gets requested. */
 export const pushAddressSchema = z.url().max(2048).transform((address, context) => {

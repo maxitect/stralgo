@@ -1,8 +1,9 @@
+import { ne } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { authSecret, createAccount, sessionCookie } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
-import { pushSubscriptions } from '../db/schema/index.js';
+import { pushSubscriptions, sessions } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { pushStateSchema } from './schema/notifications.js';
 
@@ -77,6 +78,17 @@ describe('the notifications of a device', () => {
     expect(await endpoints()).toEqual([subscription().endpoint]);
   });
 
+  it('hold an address once: the database refuses a second device with it', async () => {
+    const { request } = await household();
+    await request('alex', PUSH, subscription());
+    const [held] = await db.select().from(pushSubscriptions);
+    const others = await db.select({ id: sessions.id }).from(sessions).where(ne(sessions.id, held!.sessionId));
+
+    const second = (endpoint: string) => db.insert(pushSubscriptions).values({ ...held!, sessionId: others[0]!.id, endpoint });
+    await expect(second(held!.endpoint)).rejects.toMatchObject({ cause: { constraint: 'push_subscriptions_endpoint_unique' } });
+    await second(`${held!.endpoint}-tablet`);
+  });
+
   it('end with signing out on that device, and everywhere with signing out everywhere', async () => {
     const { request, endpoints } = await household();
     const tablet = 'https://updates.push.services.mozilla.com/wpush/v2/tablet';
@@ -100,6 +112,7 @@ describe('the notifications of a device', () => {
   });
 
   it.each([
+    'https://jmt17.google.com/fcm/send/abc',
     'https://web.push.apple.com/QH-abc',
     'https://wns2-ln2p.notify.windows.com/w/?token=abc',
     'https://updates.push.services.mozilla.com/wpush/v2/abc',
@@ -115,6 +128,10 @@ describe('the notifications of a device', () => {
     'https://192.168.1.1/admin',
     'https://localhost/push',
     'https://db:5432/',
+    'https://[::1]/',
+    'https://fcm.googleapis.com./fcm/send/abc',
+    'https://fcm.googleapis.com@192.168.1.1/',
+    'https://jmt17.google.com.example.com/abc',
     'https://fcm.googleapis.com.example.com/abc',
     'https://push.apple.com.example.com/abc',
     'https://evilnotify.windows.com.internal/abc',

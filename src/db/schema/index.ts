@@ -23,3 +23,4 @@ export * from './player-events.js';
 export * from './push.js';
 export * from './ai.js';
 export * from './settings.js';
+export * from './stremio.js';

@@ -223,13 +223,13 @@ To find out whether your household likes the rows of another version of the engi
 docker compose -f deploy/compose.yaml run --rm --no-deps scheduler job versions
 ```
 
-The titles only one of the two versions would put near the top are then asked about first on _Would you watch these?_, with nothing that tells which version chose them. Nobody has to answer a number of them. To read the result, which says when there are too few answers to tell:
+The titles only one of the two versions would put near the top are then asked about first on _Would you watch these?_, with nothing that tells which version chose them. Nobody has to answer a number of them. Until a viewer has answered them all (about 100 with `standard`), the usual cards wait, so the figures on _Stats_ for the rows you are served gather few or no verdicts. To read the result, which says when there are too few answers to tell:
 
 ```bash
 docker compose -f deploy/compose.yaml run --rm --no-deps scheduler job versions:report
 ```
 
-`job versions chance` compares another version, and `job versions engine` stops the asking. Run it again to ask about today's rows. No row on the TV changes (SPEC §9.7).
+`job versions chance` compares another version, and `job versions engine` stops the asking and brings the usual cards back at once; the answers given so far stay in the report. Run it again to ask about today's rows. No row on the TV changes (SPEC §9.7).
 
 ## Settings for your machine
 

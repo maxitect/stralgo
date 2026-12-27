@@ -1,0 +1,337 @@
+import { eq } from 'drizzle-orm';
+import { sendNotification, WebPushError } from 'web-push';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { z } from 'zod';
+import { createApp } from '../addon/app.js';
+import { authSecret, createAccount, sessionCookie } from '../auth/test-session.js';
+import { configSchema } from '../config.js';
+import { claimRequest, finishRequest, SYNC_FINISHED, syncAfterFinish } from '../db/job-requests.js';
+import { writeOpinion } from '../db/opinions.js';
+import { jobRuns, pushSubscriptions, sessions, titlePushes, users, viewers } from '../db/schema/index.js';
+import { useTestDb } from '../db/test-db.js';
+import { ensureViewers } from '../db/viewers.js';
+import { params } from '../engine/params.js';
+import { fetchLibrary, type libraryItemSchema } from '../sources/stremio.js';
+import { push } from './push.js';
+import { jobs } from './registry.js';
+import { syncFinished } from './sync-finished.js';
+
+const db = useTestDb();
+
+vi.mock(import('../sources/stremio.js'), async (original) => ({ ...(await original()), fetchLibrary: vi.fn() }));
+vi.mock(import('web-push'), async (original) => ({ ...(await original()), sendNotification: vi.fn() }));
+
+const [alex, sam] = [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }];
+const keys = { publicKey: 'public', privateKey: 'private' };
+const [first, second, third, fourth] = ['tt9900001', 'tt9900002', 'tt9900003', 'tt9900004'] as const;
+const DAY = 86_400_000;
+const WORDS = ['How was last night’s film?', 'How was the film?', 'Something new is waiting for you.'];
+
+type Item = z.infer<typeof libraryItemSchema>;
+
+/** A title watched to its end at the time given, as Stremio tells of it. */
+const watched = (id: string, at = new Date(Date.now() - DAY), type = 'movie'): Item => ({
+  _id: id,
+  name: `Title ${id}`,
+  type,
+  removed: false,
+  temp: false,
+  _ctime: at.toISOString(),
+  _mtime: at.toISOString(),
+  state: {
+    lastWatched: at.toISOString(),
+    timeWatched: 950,
+    timeOffset: 950,
+    overallTimeWatched: 950,
+    timesWatched: 1,
+    flaggedWatched: 1,
+    duration: 1000,
+    video_id: null,
+    watched: null,
+  },
+});
+
+/** The library holds these, and a sync reads it. */
+async function library(...items: Item[]) {
+  vi.mocked(fetchLibrary).mockResolvedValue(items);
+  await jobs.sync!([]);
+}
+
+const sends = () =>
+  vi.mocked(sendNotification).mock.calls.map(([subscription, payload]) => ({
+    to: subscription.endpoint,
+    title: (JSON.parse(String(payload)) as { title: string }).title,
+  }));
+
+const address = (name: string) => `https://fcm.googleapis.com/fcm/send/${name}`;
+const later = (days: number) => new Date(Date.now() + days * DAY);
+const morning = (now = new Date()) => push('UTC', keys, undefined, now);
+const eventRun = (ids: string[], now = new Date()) => push('UTC', keys, ids, now);
+
+/** One viewer with an account, and a device of theirs. */
+async function household(configured = [alex]) {
+  const config = configSchema.parse({ viewers: configured, region: 'GB', timezone: 'UTC' });
+  await ensureViewers(config);
+  const ids = new Map((await db.select().from(viewers)).map((one) => [one.slug, one.id]));
+  for (const { slug } of configured) {
+    await createAccount(slug, slug === 'alex' ? 'admin' : 'user', ids.get(slug));
+    await sessionCookie(slug);
+  }
+  await db.update(users).set({ notificationsFrom: new Date(Date.now() - 60 * DAY) });
+  return { ids, config };
+}
+
+async function device(username: string, when: 'next_morning' | 'right_after' = 'next_morning', endpoint = address(username)) {
+  const [found] = await db
+    .select({ sessionId: sessions.id, userId: users.id })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(eq(users.username, username));
+  await db.insert(pushSubscriptions).values({ sessionId: found!.sessionId, endpoint, p256dh: 'p', auth: 'a' });
+  await db.update(users).set({ pushWhen: when }).where(eq(users.id, found!.userId));
+}
+
+const runs = async () =>
+  (await db.select().from(jobRuns).orderBy(jobRuns.id))
+    .filter(({ jobName }) => jobName.startsWith('push'))
+    .map(({ jobName, outcome, error }) => ({ jobName, outcome, error }));
+
+beforeEach(() => {
+  vi.stubEnv('STREMIO_AUTH_KEY', 'dummy-key');
+  for (const method of ['log', 'warn', 'error'] as const) vi.spyOn(console, method).mockImplementation(() => {});
+  vi.mocked(sendNotification).mockReset().mockResolvedValue({ statusCode: 201, body: '', headers: {} });
+});
+
+describe('it does not nag', () => {
+  it('tells of three titles once, and not again that day or for them later', async () => {
+    await household();
+    await device('alex');
+    await library(watched(first), watched(second), watched(third));
+
+    await morning();
+    expect(sends()).toHaveLength(1);
+    expect(await db.$count(titlePushes)).toBe(3);
+
+    await morning();
+    await morning(later(1));
+    expect(sends()).toHaveLength(1);
+
+    // Something new the same day waits for the next, and is told of then
+    await library(watched(first), watched(second), watched(third), watched(fourth));
+    await morning();
+    expect(sends()).toHaveLength(1);
+    await morning(later(1));
+    expect(sends()).toHaveLength(2);
+  });
+
+  it('sends nothing for what was answered, or with nothing new', async () => {
+    const { ids } = await household();
+    await device('alex');
+    await morning();
+    await library(watched(first), watched(second));
+    for (const titleId of [first, second]) {
+      await writeOpinion({ titleId, viewerId: ids.get('alex')!, opinion: 'liked', updatedAt: new Date() });
+    }
+
+    await morning();
+
+    expect(sends()).toEqual([]);
+  });
+
+  it('sends one notification to each person, on each of their devices', async () => {
+    await household([alex, sam]);
+    await device('alex');
+    await device('sam');
+    await library(watched(first));
+
+    await morning();
+
+    expect(sends().map(({ to }) => to).sort()).toEqual([address('alex'), address('sam')]);
+  });
+});
+
+describe('it comes when it was asked for', () => {
+  /** A player's event for the titles, and the scheduler taking it up once it is due. */
+  async function eventFor(titleId: string, ...items: Item[]) {
+    const told = new Date();
+    await syncAfterFinish(titleId, told);
+    vi.mocked(fetchLibrary).mockResolvedValue(items);
+    const due = new Date(told.getTime() + params.finished_sync_wait_minutes * 60_000);
+    const request = await claimRequest(due, 'none', 'queue');
+    expect(request?.jobName).toBe(SYNC_FINISHED);
+    await syncFinished(SYNC_FINISHED, () => jobs.sync!([]), (found) => eventRun(found));
+    await finishRequest(request!.id);
+  }
+
+  it('right after: a film with an event at once, one without the next morning, neither twice', async () => {
+    await household();
+    await device('alex', 'right_after');
+    await library();
+
+    await eventFor(first, watched(first, new Date()), watched(second, new Date()));
+    expect(sends().map(({ title }) => title)).toEqual(['How was the film?']);
+    expect((await db.select().from(titlePushes)).map(({ titleId }) => titleId)).toEqual([first]);
+
+    await morning(later(1));
+    expect(sends()).toHaveLength(2);
+    expect((await db.select().from(titlePushes)).map(({ titleId }) => titleId).sort()).toEqual([first, second]);
+
+    await morning(later(2));
+    expect(sends()).toHaveLength(2);
+    expect((await runs()).map(({ jobName, outcome }) => `${jobName} ${outcome}`)).toEqual([
+      'push right after succeeded',
+      'push succeeded',
+      'push succeeded',
+    ]);
+  });
+
+  it('right after: what was told of in the evening is not told of the next morning', async () => {
+    await household();
+    await device('alex', 'right_after');
+    await library();
+    await eventFor(first, watched(first, new Date()));
+
+    await morning(later(1));
+
+    expect(sends()).toHaveLength(1);
+  });
+
+  it('the next morning: nothing in the evening', async () => {
+    await household();
+    await device('alex');
+    await library();
+
+    await eventFor(first, watched(first, new Date()));
+    expect(sends()).toEqual([]);
+
+    await morning(later(1));
+    expect(sends()).toHaveLength(1);
+  });
+
+  it('keeps to one a day when the morning one was sent', async () => {
+    await household();
+    await device('alex', 'right_after');
+    await library(watched(second));
+    await morning();
+
+    await eventFor(first, watched(second), watched(first, new Date()));
+
+    expect(sends()).toHaveLength(1);
+  });
+});
+
+describe('it gives nothing away', () => {
+  const day = (offset: number, hour: number) => {
+    const now = new Date();
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset, hour));
+  };
+  const nextMorning = day(1, 8);
+
+  it.each([
+    ['a film of last night', [watched(first, day(0, 21))], WORDS[0]],
+    ['a film seen in the small hours', [watched(first, day(1, 1))], WORDS[0]],
+    ['a film of the afternoon', [watched(first, day(0, 14))], WORDS[2]],
+    ['a film of last week', [watched(first, day(-6, 21))], WORDS[2]],
+    ['a series', [watched(first, day(0, 21), 'series')], WORDS[2]],
+  ])('words %s truthfully, with no title and no name', async (_, items, words) => {
+    await household([alex, sam]);
+    await device('alex');
+    await library(...items);
+
+    await morning(nextMorning);
+
+    expect(sends().map(({ title }) => title)).toEqual([words]);
+    expect(String(vi.mocked(sendNotification).mock.calls[0]![1])).toBe(JSON.stringify({ title: words }));
+    for (const text of WORDS) expect(text).not.toMatch(/alex|sam|title|tt\d/i);
+  });
+});
+
+describe('off means off', () => {
+  it('calls nothing with no device or no keys, and records nothing', async () => {
+    await household();
+    await library(watched(first));
+
+    await morning();
+    await device('alex');
+    await push('UTC', undefined);
+
+    expect(sends()).toEqual([]);
+    expect(await runs()).toEqual([]);
+  });
+
+  it('stops with the sign-in of the device, signed out or run out', async () => {
+    await household();
+    await device('alex');
+    await library(watched(first));
+    await db.update(sessions).set({ expiresAt: new Date(Date.now() - DAY) });
+    await morning();
+    expect(sends()).toEqual([]);
+
+    await db.delete(sessions);
+    expect(await db.$count(pushSubscriptions)).toBe(0);
+  });
+
+  it('asks nothing of an address that is no push service, and drops it', async () => {
+    await household();
+    await device('alex', 'next_morning', 'https://192.168.1.1/admin');
+    await library(watched(first));
+
+    await morning();
+
+    expect(sends()).toEqual([]);
+    expect(await db.$count(pushSubscriptions)).toBe(0);
+  });
+});
+
+describe('failure is harmless', () => {
+  const answered = (status: number) => new WebPushError('refused', status, {}, '', address('alex'));
+
+  it.each([404, 410])('deletes a subscription the push service says is gone (%i)', async (status) => {
+    await household();
+    await device('alex');
+    await library(watched(first));
+    vi.mocked(sendNotification).mockRejectedValue(answered(status));
+
+    await morning();
+
+    expect(await db.$count(pushSubscriptions)).toBe(0);
+    expect((await runs()).map(({ outcome }) => outcome)).toEqual(['succeeded']);
+  });
+
+  it.each([
+    ['down', new Error('connect ETIMEDOUT'), 'the push service did not answer'],
+    ['refusing', answered(500), 'the push service answered 500'],
+  ])('records a push service that is %s, and tries again the next morning', async (_, error, said) => {
+    const { config } = await household();
+    await device('alex');
+    await library(watched(first));
+    vi.mocked(sendNotification).mockRejectedValue(error);
+
+    await expect(morning()).rejects.toThrow(said);
+    expect(await runs()).toEqual([{ jobName: 'push', outcome: 'failed', error: `1 of the devices not reached: ${said}` }]);
+    expect(await db.$count(pushSubscriptions)).toBe(1);
+    expect(await db.$count(titlePushes)).toBe(0);
+
+    // The other jobs run and the rows are served
+    await library(watched(first), watched(second));
+    const app = createApp({ token: 'd'.repeat(64), config, authSecret });
+    expect((await app.request(`/${'d'.repeat(64)}/catalog/movie/stralgo-us-movies.json`)).status).toBe(200);
+    vi.mocked(sendNotification).mockResolvedValue({ statusCode: 201, body: '', headers: {} });
+    await morning(later(1));
+    expect(await db.$count(titlePushes)).toBe(2);
+  });
+
+  it('does not fail the look at the library that found the title', async () => {
+    await household();
+    await device('alex', 'right_after');
+    await library();
+    await syncAfterFinish(first, new Date(Date.now() - DAY));
+    vi.mocked(fetchLibrary).mockResolvedValue([watched(first, new Date())]);
+    vi.mocked(sendNotification).mockRejectedValue(new Error('down'));
+
+    await expect(
+      syncFinished(SYNC_FINISHED, () => jobs.sync!([]), (found) => eventRun(found)),
+    ).resolves.toBeUndefined();
+    expect((await runs()).map(({ outcome }) => outcome)).toEqual(['failed']);
+  });
+});

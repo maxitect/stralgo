@@ -1,0 +1,90 @@
+import { noticeId, notificationItems } from '../api/notification-items.js';
+import { pushAddressSchema } from '../api/schema/notifications.js';
+import { dayIn } from '../day.js';
+import { withJobRun } from '../db/job-run.js';
+import { forgetPushAddress, pushDevices, readPushes, writePushes } from '../db/push.js';
+import { params } from '../engine/params.js';
+import { playedAt } from '../engine/who.js';
+import { type PushKeys, sendPush } from '../sources/push.js';
+
+type Item = Awaited<ReturnType<typeof notificationItems>>['items'][number];
+type Device = Awaited<ReturnType<typeof pushDevices>>[number];
+
+const HOUR = 3_600_000;
+
+/** Whether the film was played in the evening or night just past. A night belongs to the day before it (SPEC §5.4). */
+function lastNight(played: Date, now: Date, timeZone: string) {
+  const shifted = (at: Date) => new Date(at.getTime() - params.who_day_starts_hour * HOUR);
+  const hour = new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(shifted(played));
+  return (
+    Number(hour) >= params.who_evening_starts_hour - params.who_day_starts_hour &&
+    dayIn(timeZone, shifted(played)) === dayIn(timeZone, new Date(shifted(now).getTime() - 24 * HOUR))
+  );
+}
+
+/**
+ * The words of a notification (SPEC §8.3). They name no title and nobody, since a locked phone shows them to whoever
+ * holds it, and they are true of what is new: a series, new picks or a changed category is no film of last night.
+ */
+function wording(fresh: Item[], rightAfter: boolean, now: Date, timeZone: string) {
+  const films = fresh.flatMap((item) => ('question' in item && item.question.item.stremioType === 'movie' ? [item.question.item] : []));
+  if (rightAfter) return films.length ? 'How was the film?' : 'Something new is waiting for you.';
+  const yesterday = films.some((film) => {
+    const at = playedAt(film);
+    return at && lastNight(at, now, timeZone);
+  });
+  return yesterday ? 'How was last night’s film?' : 'Something new is waiting for you.';
+}
+
+/** Notifies one account of what is new for it, on all its devices, at most once a day. Returns what failed. */
+async function notify(devices: Device[], keys: PushKeys, timeZone: string, now: Date, found?: string[]): Promise<string[]> {
+  const { userId, viewerId } = devices[0]!;
+  const told = await readPushes(userId);
+  if (told.some(({ sentAt }) => dayIn(timeZone, sentAt) === dayIn(timeZone, now))) return [];
+  const { items } = await notificationItems({ userId, viewerId }, now);
+  const before = new Set(told.map(noticeId));
+  const fresh = items.filter(
+    ({ id, read, notice }) =>
+      !read && !before.has(id) && (!found || (notice.kind === 'title' && found.includes(notice.titleId))),
+  );
+  if (!fresh.length) return [];
+
+  const message = { title: wording(fresh, !!found, now, timeZone) };
+  const failed: string[] = [];
+  let reached = false;
+  await Promise.all(
+    devices.map(async (device) => {
+      // Checked again as it is read: what the server requests is never taken on trust
+      const address = pushAddressSchema.safeParse(device.endpoint);
+      if (!address.success) return forgetPushAddress(device.endpoint);
+      try {
+        const outcome = await sendPush({ ...device, endpoint: address.data }, message, keys);
+        if (outcome === 'gone') await forgetPushAddress(device.endpoint);
+        else reached = true;
+      } catch (error) {
+        failed.push(error instanceof Error ? error.message : 'unknown');
+      }
+    }),
+  );
+  // With no device reached the next run tries again
+  if (reached) await writePushes(userId, fresh.map(({ notice }) => notice), now);
+  return failed;
+}
+
+/**
+ * Tells each account's devices that something waits in its notification centre (SPEC §10.4). The morning run tells of
+ * all that is new. With `found`, the titles a player told of and the library now shows, it is the run right after a
+ * viewing, for those who chose that. Without keys or a device, nothing is called and nothing recorded.
+ */
+export async function push(timeZone: string, keys: PushKeys | undefined, found?: string[], now = new Date()) {
+  if (!keys) return;
+  const devices = (await pushDevices(now)).filter(({ when }) => !found || when === 'right_after');
+  if (!devices.length) return;
+  await withJobRun(found ? 'push right after' : 'push', async () => {
+    const failed: string[] = [];
+    for (const own of Map.groupBy(devices, ({ userId }) => userId).values()) {
+      failed.push(...(await notify(own, keys, timeZone, now, found)));
+    }
+    if (failed.length) throw new Error(`${failed.length} of the devices not reached: ${[...new Set(failed)].join(', ')}`);
+  });
+}

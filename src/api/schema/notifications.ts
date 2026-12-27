@@ -21,3 +21,29 @@ export const notificationsSchema = whoSchema.pick({ now: true, viewers: true }).
 
 export const unreadSchema = z.object({ unread: z.number() });
 export const noticesSchema = z.object({ ids: z.array(z.string()).min(1) });
+
+// The push services of the browsers: Chrome, Firefox, Safari and Edge. The server posts to the address a browser
+// gives, so any other could be used to reach the household's network
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[\w-]+\.push\.apple\.com|[\w-]+\.notify\.windows\.com)$/;
+
+/** An `https` address of a known push service, as `URL` writes it, which is what gets requested. */
+export const pushAddressSchema = z.url().max(2048).transform((address, context) => {
+  const { protocol, username, password, hostname, port, href } = new URL(address);
+  if (protocol === 'https:' && !username && !password && !port && PUSH_HOSTS.test(hostname)) return href;
+  context.addIssue({ code: 'custom', message: 'not the address of a known push service' });
+  return z.NEVER;
+});
+
+/** What `PushSubscription.toJSON()` gives. */
+export const pushSubscriptionSchema = z.object({
+  endpoint: pushAddressSchema,
+  keys: z.object({
+    p256dh: z.string().regex(/^[\w-]{87}=?$/),
+    auth: z.string().regex(/^[\w-]{22}(==)?$/),
+  }),
+});
+
+export const pushWhenSchema = z.object({ when: z.enum(['next_morning', 'right_after']) });
+
+/** `key` is null on a server with no keys, which then offers nothing. `on` is about the caller's own device. */
+export const pushStateSchema = pushWhenSchema.extend({ key: z.string().nullable(), on: z.boolean() });

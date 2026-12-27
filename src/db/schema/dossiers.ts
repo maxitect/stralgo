@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, integer, pgEnum, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { aiProvider } from './ai.js';
 import { curatorRuns } from './curator.js';
 import { viewers } from './viewers.js';
 
@@ -42,6 +43,8 @@ export const dossierRefreshes = pgTable(
     id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
     // Null for the shared dossier
     viewerId: integer('viewer_id').references(() => viewers.id),
+    // Who was asked: only the API's tokens are billed
+    provider: aiProvider('provider').notNull().default('api'),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp('finished_at', { withTimezone: true }),
     // Why no version was saved

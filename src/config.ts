@@ -33,6 +33,10 @@ const viewer = z.strictObject({
   name,
 });
 
+// Who runs an AI feature until the admin chooses in the app (SPEC §8.3). `api`: the scheduler, through the Claude API.
+// `host`: Claude Code on the server, whose script asks for the work (SPEC §10.8)
+const runtime = z.enum(['api', 'host']).default('api');
+
 export const configSchema = z
   .strictObject({
     viewers: z
@@ -67,17 +71,17 @@ export const configSchema = z
     curator: z
       .strictObject({
         enabled: z.boolean().default(false),
-        // `api`: the scheduler runs the curator through the Claude API. `host`: an agent on the host does (SPEC §10.8)
-        runtime: z.enum(['api', 'host']).default('api'),
+        runtime,
       })
       .prefault({}),
     // The weekly rewrite of the dossiers is paid for, so it is off until asked for (SPEC §7.4)
-    dossierRefresh: z.strictObject({ enabled: z.boolean().default(false) }).prefault({}),
+    dossierRefresh: z.strictObject({ enabled: z.boolean().default(false), runtime }).prefault({}),
     // A Claude model sorts the titles into categories (SPEC §8.3). Paid for, so it is off until asked for, and limited:
     // a run ends, and a month is over, before the most that the next request can cost would pass its limit
     categories: z
       .strictObject({
         enabled: z.boolean().default(false),
+        runtime,
         maxPerRunUsd: z.number().positive().default(5),
         maxPerMonthUsd: z.number().positive().default(10),
       })

@@ -251,6 +251,8 @@ export const params = {
   category_new_per_run: 200,
   category_new_at_once: 4,
   category_new_minutes: 8,
+  // How long Claude Code on the server may take over one request
+  category_host_minutes: 5,
   // With more than that waiting, the daily run takes those first seen in the last days and leaves the rest
   category_new_days: 7,
   // How long until a batch is looked at again, and after which one that never reached the API is given up
@@ -258,4 +260,8 @@ export const params = {
   // The share of a category that may change in one run before it is called out, from this many titles on
   category_warn_share: 0.2,
   category_warn_min_titles: 5,
+  // SPEC §8.3, "AI features": how lately the server's script must have asked for work to be chosen for a feature, and how
+  // long it may keep work before that counts as never asked
+  host_report_days: 8,
+  host_answer_hours: 3,
 } as const;

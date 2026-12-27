@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { aiProvider } from './ai.js';
 import { users } from './auth.js';
 import { titles } from './titles.js';
 
@@ -65,6 +66,8 @@ export const categoryRuns = pgTable(
       .notNull()
       .references(() => categoryVersions.id),
     model: text('model').notNull(),
+    // Who was asked. An import asked nobody here, and keeps the default
+    provider: aiProvider('provider').notNull().default('api'),
     startedAt: time('started_at').notNull().defaultNow(),
     finishedAt: time('finished_at'),
   },

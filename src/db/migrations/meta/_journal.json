@@ -288,6 +288,13 @@
       "when": 1798337253825,
       "tag": "0040_notification_centre",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798354800541,
+      "tag": "0041_player_events",
+      "breakpoints": true
     }
   ]
 }

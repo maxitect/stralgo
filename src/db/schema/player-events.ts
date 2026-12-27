@@ -1,0 +1,19 @@
+import { sql } from 'drizzle-orm';
+import { check, date, integer, pgEnum, pgTable, primaryKey } from 'drizzle-orm/pg-core';
+
+export const playerAction = pgEnum('player_action', ['start', 'pause', 'stop']);
+
+// SPEC §8.1. How many events the players sent on a day, and nothing of what was played or when
+export const playerEventCounts = pgTable(
+  'player_event_counts',
+  {
+    /** The day in the configured timezone (SPEC §10.8). */
+    day: date('day').notNull(),
+    action: playerAction('action').notNull(),
+    events: integer('events').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.day, table.action] }),
+    check('player_event_counts_events_check', sql`${table.events} >= 1`),
+  ],
+);

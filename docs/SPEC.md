@@ -815,7 +815,7 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 | `kernel and bonus` | 9 / 7 | 4, 5 | +0.49* | +0.010 / −0.012 | 8 / 4 |
 
 - `places` moves next watches up the list by half their rank on average and still fails: it is one title short of the sign test and costs `viewer-1` order. Its rows, looked at although it had failed, show `viewer-2` 0.84 fewer liked or wanted titles per 20 of _For Us_ (0.05 to 1.73). It trades one aim for the other, as `played` and `blend` did. `bonus` is free and does nothing that can be seen. `kernel` lets weights and grades act and finds fewer next watches; its gain in order is inside the interval. Run again with `scripts/test-recent-watching.ts`.
-- **Checked with separate code**, written from the rule alone: as many titles gained and lost by every candidate, and the same changes in order to 0.001. One line of the table can be read two ways. Here the other 7 places of `places` may go to recent watches too; with none of them allowed it finds the same 23 of the 85, one fewer in `viewer-2`'s windows of 15 (6 of 30), and fails the same two points.
+- **Checked with separate code** for the splits, the taste, the sum of the score and the figures, written from the rule before this one was read: as many titles gained and lost by every candidate, and the same changes in order to 0.001. One line of the table can be read two ways. Here the other 7 places of `places` may go to recent watches too; with none of them allowed it finds the same 23 of the 85, one fewer in `viewer-2`'s windows of 15 (6 of 30), and fails the same two points.
 
 ### 9.3 Live measure
 

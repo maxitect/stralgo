@@ -4,13 +4,14 @@ import { createApp } from '../addon/app.js';
 import { authSecret, createAccount, password, sessionCookie } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { withJobRun } from '../db/job-run.js';
-import { jobRequests, jobRuns, recommendationRuns, sessions, stremioConnection } from '../db/schema/index.js';
-import { readConnection, saveConnection } from '../db/stremio-connection.js';
+import { jobRequests, jobRuns, librarySnapshots, recommendationRuns, sessions, stremioConnection } from '../db/schema/index.js';
+import { forgetConnection, readConnection, saveConnection } from '../db/stremio-connection.js';
 import { useTestDb } from '../db/test-db.js';
 import { activeViewers } from '../db/labels.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
 import { sync } from '../jobs/sync.js';
+import { libraryItemSchema } from '../sources/stremio.js';
 import { startSchema } from './schema/start.js';
 import { statusSchema } from './schema/status.js';
 import { stremioSchema } from './schema/stremio.js';
@@ -48,7 +49,7 @@ const library = (from: number, count: number) => Array.from({ length: count }, (
 /** What stands for link.stremio.com and api.strem.io, after `stremio-core`: an unapproved code answers error 101. */
 const stremio = {
   link: 'waiting' as 'waiting' | 'approved' | 'refused' | 'down',
-  data: 'library' as 'library' | 'ended' | 'down',
+  data: 'library' as 'library' | 'ended' | 'down' | 'echo',
   items: library(1, 4),
   codes: 0,
   reads: 0,
@@ -57,6 +58,8 @@ const stremio = {
 
 function standIn(input: string | URL, init?: RequestInit): Promise<Response> {
   const url = new URL(String(input));
+  // The code or the key would go along to wherever the reply leads
+  expect(init?.redirect).toBe('error');
   if (url.origin === 'https://link.stremio.com' && url.pathname === '/api/v2/create') {
     stremio.codes += 1;
     return Promise.resolve(Response.json({ result: { success: true, code: CODE, link: `https://link.stremio.com/${CODE}`, qrcode: 'https://link.stremio.com/qr' } }));
@@ -69,7 +72,9 @@ function standIn(input: string | URL, init?: RequestInit): Promise<Response> {
     return Promise.resolve(Response.json({ error: { code, message: 'Invalid or expired token' } }));
   }
   if (url.href === 'https://api.strem.io/api/datastoreGet') {
-    stremio.libraryReads.push((JSON.parse(String(init?.body)) as { authKey: string }).authKey);
+    const { authKey } = JSON.parse(String(init?.body)) as { authKey: string };
+    stremio.libraryReads.push(authKey);
+    if (stremio.data === 'echo') return Promise.resolve(new Response(authKey));
     if (stremio.data === 'down') return Promise.resolve(new Response('', { status: 503 }));
     if (stremio.data === 'ended') return Promise.resolve(Response.json({ error: { code: 1, message: 'Session does not exist' } }));
     return Promise.resolve(Response.json({ result: stremio.items }));
@@ -204,6 +209,12 @@ describe('connecting with a code', () => {
     expect(await stored()).toBe(0);
   });
 
+  it('says what the first jobs cost, until there are rows', async () => {
+    expect((await read()).firstJobsCost).toContain('about $1');
+    await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' });
+    expect((await read()).firstJobsCost).toBeNull();
+  });
+
   it('asks for the library alone where there are rows already', async () => {
     await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' });
     await connected();
@@ -280,6 +291,25 @@ describe('another account', () => {
     expect((await read()).attempt).toBeNull();
   });
 
+  it('is known by when each title was added, though it holds every title stored here', async () => {
+    stremio.items = library(1, 9).map((one) => ({ ...one, _ctime: '2026-01-01T12:00:00.000Z' }));
+    await connect();
+    stremio.link = 'approved';
+    expect((await check()).json).toEqual({ state: 'another' });
+    expect((await read()).attempt).toEqual({ state: 'another', shared: 0, stored: 4 });
+    expect(await stored()).toBe(0);
+  });
+
+  it('is confirmed twice by a double tap, and stored once', async () => {
+    stremio.items = library(4, 6);
+    await connect();
+    stremio.link = 'approved';
+    await check();
+    expect((await send('/api/stremio/confirm', {})).status).toBe(204);
+    expect((await send('/api/stremio/confirm', {})).status).toBe(204);
+    expect(await stored()).toBe(1);
+  });
+
   it('is not asked about for the same account, grown since', async () => {
     stremio.items = library(1, 9);
     await connected();
@@ -327,6 +357,39 @@ describe('the key that is used', () => {
     // Reconnecting mends it
     await connected();
     expect((await read()).unreadable).toBe(false);
+  });
+
+  it('is no longer called unreadable once it is forgotten', async () => {
+    const problem = async () => statusSchema.parse((await send('/api/status')).json).stremio.problem;
+    await connected();
+    vi.stubEnv('AUTH_SECRET', 'another-secret-for-tests-0123456789abcdef');
+    await run();
+    expect(await problem()).toBe('unreadable');
+    await send('/api/stremio/disconnect', { password });
+    expect(await problem()).toBe('no key');
+    vi.stubEnv('STREMIO_AUTH_KEY', 'key-from-the-server');
+    expect(await problem()).toBeNull();
+  });
+
+  it('writes nothing that was read with a key replaced or forgotten meanwhile', async () => {
+    await saveConnection('the-key-of-the-first-account');
+    const reading = (change: () => Promise<void>) =>
+      sync(async () => {
+        await change();
+        return library(1, 4).map((one) => libraryItemSchema.parse(one));
+      });
+    await expect(reading(() => saveConnection(KEY))).rejects.toThrow('nothing written');
+    await expect(reading(forgetConnection)).rejects.toThrow('nothing written');
+    expect(await db.$count(librarySnapshots)).toBe(0);
+  });
+
+  it('is in no run when a reply that is no JSON holds it', async () => {
+    await connected();
+    stremio.data = 'echo';
+    await run();
+    expect((await lastSync()).error).toMatch(/^Stremio did not answer/);
+    // Nor the part of it that a JSON error quotes
+    expect((await lastSync()).error).not.toContain(KEY.slice(0, 10));
   });
 
   it('says that a refused key was refused until a new one is connected', async () => {

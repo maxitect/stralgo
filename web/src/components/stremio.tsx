@@ -60,7 +60,15 @@ function WithPassword({ label, about, send }: { label: string; about: string; se
         <Button type="submit" variant="answer" className="px-6" disabled={sending}>
           {label}
         </Button>
-        <Button type="button" variant="quiet" onClick={() => setOpen(false)}>
+        <Button
+          type="button"
+          variant="quiet"
+          onClick={() => {
+            setPassword('');
+            setError(undefined);
+            setOpen(false);
+          }}
+        >
           Not now
         </Button>
       </div>
@@ -135,7 +143,7 @@ export function StremioConnection({ refused, changed }: { refused: boolean; chan
     if (sent.ok) await reload();
     return sent.ok ? undefined : sent.error;
   };
-  const { connected, environment, unreadable, attempt } = data;
+  const { connected, environment, unreadable, firstJobsCost, attempt } = data;
   const hasKey = !!connected || environment;
 
   return (
@@ -159,7 +167,10 @@ export function StremioConnection({ refused, changed }: { refused: boolean; chan
         <>
           <WithPassword
             label={hasKey || refused ? 'Reconnect' : 'Connect'}
-            about="It shows a code to approve in Stremio. No Stremio password is typed here."
+            about={
+              'It shows a code to approve in Stremio. No Stremio password is typed here.' +
+              (firstJobsCost ? ` Once connected, the first jobs run by themselves. One is paid: ${firstJobsCost}` : '')
+            }
             send={(password) => post('connect', { password })}
           />
           {connected && (
@@ -178,7 +189,7 @@ export function StremioConnection({ refused, changed }: { refused: boolean; chan
       {attempt?.state === 'another' && (
         <>
           <Notice bad>
-            Only {attempt.shared} of the {attempt.stored} titles stored here are in that account’s library. It looks like
+            Only {attempt.shared} of the {attempt.stored} titles stored here were added in that account. It looks like
             another account, and its history would be mixed with the one stored.
           </Notice>
           <Button

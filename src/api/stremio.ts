@@ -5,20 +5,20 @@ import type { AuthFor } from '../auth/auth.js';
 import type { configSchema } from '../config.js';
 import { getDb } from '../db/index.js';
 import { requestJob } from '../db/job-requests.js';
-import { latestRunItems } from '../db/latest-run.js';
+import { latestSucceededRun } from '../db/latest-run.js';
 import { libraryItems } from '../db/schema/index.js';
 import { forgetConnection, readConnection, saveConnection } from '../db/stremio-connection.js';
 import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { isImdbId } from '../jobs/library-row.js';
+import { isImdbId, toLibraryRow } from '../jobs/library-row.js';
 import { fetchLibrary, NO_ANSWER } from '../sources/stremio.js';
 import { createLink, readLink } from '../sources/stremio-link.js';
 import { passwordCheck } from './password.js';
 import type { errorSchema } from './schema/accounts.js';
 import { checkSchema, passwordSchema, type stremioSchema } from './schema/stremio.js';
 import { requestFirstJobs } from './start.js';
-import { dateFormat } from './status-jobs.js';
+import { dateFormat, embeddingCost } from './status-jobs.js';
 
 type Check = z.infer<typeof checkSchema>['state'];
 type Outcome = { state: Check } | { error: string };
@@ -39,12 +39,16 @@ type Attempt = {
   checking?: Promise<Outcome>;
 };
 
-/** How much of the stored library the fetched one holds. `sync` counts its items the same way. */
+/**
+ * How much of the stored library the fetched one holds. An item keeps the moment it was added, which no two accounts
+ * share, while they may well share popular titles. `sync` counts its items the same way.
+ */
 async function compare(fetched: Awaited<ReturnType<typeof fetchLibrary>>) {
-  const stored = await getDb().selectDistinct({ titleId: libraryItems.titleId }).from(libraryItems);
+  const stored = await getDb().select({ titleId: libraryItems.titleId, ctime: libraryItems.ctime }).from(libraryItems);
   const items = fetched.filter((item) => isImdbId(item._id) && (item.type === 'movie' || item.type === 'series'));
-  const ids = new Set(items.map((item) => item._id));
-  return { items: items.length, stored: stored.length, shared: stored.filter(({ titleId }) => ids.has(titleId)).length };
+  const added = new Map(items.map(toLibraryRow).map(({ titleId, ctime }) => [titleId, ctime?.getTime()]));
+  const shared = stored.filter(({ titleId, ctime }) => added.has(titleId) && added.get(titleId) === ctime?.getTime());
+  return { items: items.length, stored: stored.length, shared: shared.length };
 }
 
 /** Connecting Stremio with a code (SPEC §8.3), under `/api/stremio`. The one place a request calls Stremio. */
@@ -75,8 +79,8 @@ export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFo
     delete one.authKey;
     delete one.another;
     // With no rows yet, the jobs that follow `sync` must run again too. The connection is made whether or not
-    await latestRunItems()
-      .then((rows) => (rows ? requestJob('sync') : requestFirstJobs()))
+    await latestSucceededRun()
+      .then((run) => (run ? requestJob('sync') : requestFirstJobs()))
       .catch((error: unknown) => console.error(`Cannot ask for the library to be read: ${errorMessage(error)}`));
   }
 
@@ -124,16 +128,19 @@ export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFo
     .get('/', async (c) => {
       const connection = await readConnection();
       const one = mine(c);
+      // The request that began it says when Stremio gave no code
+      const link = await one?.code.catch(() => undefined);
       const environment = !!envSchema.pick({ STREMIO_AUTH_KEY: true }).parse(process.env).STREMIO_AUTH_KEY;
       return c.json({
         connected: connection ? dateFormat(config).format(connection.connectedAt) : null,
         environment,
         unreadable: !!connection && !connection.key,
-        attempt: !one || one.done
+        firstJobsCost: (await latestSucceededRun()) ? null : embeddingCost,
+        attempt: !one || one.done || !link
           ? null
           : one.another
             ? { state: 'another', ...one.another }
-            : { state: 'waiting', ...(await one.code) },
+            : { state: 'waiting', ...link },
       } satisfies z.infer<typeof stremioSchema>);
     })
     .post('/connect', async (c) => {
@@ -165,6 +172,8 @@ export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFo
     })
     .post('/confirm', async (c) => {
       const one = mine(c);
+      // Tapped twice
+      if (one?.done) return c.body(null, 204);
       if (!one?.another) return refuse(c, RUN_OUT);
       await store(one);
       return c.body(null, 204);

@@ -50,6 +50,7 @@ export const chainHead = pgEnum('chain_head', [
   'sync',
   'ratings',
   'imdb-genres',
+  'wiki-genres',
   'categories',
   'rebuild',
   'expand',

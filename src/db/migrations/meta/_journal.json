@@ -344,6 +344,13 @@
       "when": 1798385514058,
       "tag": "0048_versions_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798406573514,
+      "tag": "0049_pushes_after_viewing",
+      "breakpoints": true
     }
   ]
 }

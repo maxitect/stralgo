@@ -1,0 +1,1 @@
+ALTER TABLE "title_pushes" ADD COLUMN "after_viewing" boolean DEFAULT false NOT NULL;

@@ -94,6 +94,10 @@ export async function jobHistory() {
   return { runs: await latest(), ended: await latest(ne(jobRuns.outcome, 'running')) };
 }
 
+/** How often the job started in the last day, whoever asked for it. */
+export const runsInLastDay = (jobName: string) =>
+  getDb().$count(jobRuns, and(eq(jobRuns.jobName, jobName), gte(jobRuns.startedAt, sql`now() - interval '1 day'`)));
+
 /** When the job last succeeded. */
 export async function lastSuccess(jobName: string): Promise<Date | undefined> {
   const [found] = await getDb()

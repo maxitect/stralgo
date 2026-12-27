@@ -111,6 +111,20 @@ describe('finishing', () => {
     expect((await requests()).map(({ argument }) => argument)).toEqual(['tt9900003']);
   });
 
+  it('asks for no more titles at once than the limit, however many are told of', async () => {
+    const stops = Array.from({ length: 200 }, (_, i) => event(`movie/tt${1000 + i}`, 'stop', HOUR));
+    await send(stops);
+    const waiting = await requests();
+    expect(waiting).toHaveLength(params.finished_titles_waiting);
+    expect(await counts()).toEqual({ stop: 200 });
+    // One that waits already is still put off by its next event
+    const [first] = waiting;
+    await send([event(`movie/${first!.argument}`, 'stop', HOUR)]);
+    const moved = (await requests()).find(({ id }) => id === first!.id)!;
+    expect(moved.notBefore!.getTime()).toBeGreaterThan(first!.notBefore!.getTime());
+    expect(await requests()).toHaveLength(params.finished_titles_waiting);
+  });
+
   it.each([
     ['a stop just before the end', event(film, 'stop', atRatio(params.film_watched_ratio) - 1)],
     ['a stop with no known duration', event(film, 'stop', 600_000, 0)],

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import { getDb, getWriteDb } from './index.js';
@@ -62,31 +62,29 @@ export async function rebuildAfterAnswers(now = new Date()): Promise<void> {
 
 /**
  * Asks for one look at the library once a finished title's events stop (SPEC §4.4). Written through the pool of the
- * request path's writes: a player's event may not take a connection from the rows.
+ * request path's writes: a player's event may not take a connection from the rows. That pool has one connection, so
+ * no two events count the waiting titles at once, and a flood of made-up ones stops at the limit.
  */
 export const syncAfterFinish = (titleId: string, now: Date): Promise<void> =>
-  requestJob(
-    SYNC_FINISHED,
-    titleId,
-    new Date(now.getTime() + params.finished_sync_wait_minutes * 60_000),
-    getWriteDb(),
-  );
+  getWriteDb().transaction(async (tx) => {
+    const others = await tx.$count(
+      jobRequests,
+      and(eq(jobRequests.jobName, SYNC_FINISHED), isNull(jobRequests.startedAt), ne(jobRequests.argument, titleId)),
+    );
+    if (others >= params.finished_titles_waiting) return;
+    const notBefore = new Date(now.getTime() + params.finished_sync_wait_minutes * 60_000);
+    await requestJob(SYNC_FINISHED, titleId, notBefore, tx);
+  });
 
 /**
- * When the title's look was asked for. The requests of that job that have started are deleted, so that no record is
- * kept of when a title was finished (SPEC §10.5).
+ * Every title that waits for the look, and when it was asked for: one reading of the library serves them all. The
+ * requests are deleted, so that no record is kept of when a title was finished (SPEC §10.5).
  */
-export async function takeStarted(
-  jobName: typeof SYNC_FINISHED | typeof SYNC_AGAIN,
-  titleId: string,
-): Promise<Date | undefined> {
-  const taken = await getDb()
+export const takeFinished = (jobName: typeof SYNC_FINISHED | typeof SYNC_AGAIN) =>
+  getDb()
     .delete(jobRequests)
-    .where(and(eq(jobRequests.jobName, jobName), isNotNull(jobRequests.startedAt)))
-    .returning({ titleId: jobRequests.argument, requestedAt: jobRequests.requestedAt });
-  const times = taken.filter((request) => request.titleId === titleId).map(({ requestedAt }) => requestedAt.getTime());
-  return times.length ? new Date(Math.max(...times)) : undefined;
-}
+    .where(eq(jobRequests.jobName, jobName))
+    .returning({ titleId: jobRequests.argument, toldAt: jobRequests.requestedAt });
 
 /**
  * A loved person's films and series are brought in soon, not only at the weekly run (SPEC §4.2). That run takes those

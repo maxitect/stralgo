@@ -113,7 +113,7 @@ describe('a finished title a player told of', () => {
     expect(await requests()).toEqual([]);
   });
 
-  it('waits for a chain that is close, and forgets a look whose process died', async () => {
+  it('waits for a chain that is close, and is looked for with the next one when its process died', async () => {
     const told = new Date();
     await syncAfterFinish('tt9900015', told);
     const due = new Date(told.getTime() + wait);
@@ -125,6 +125,39 @@ describe('a finished title a player told of', () => {
     libraryIs(nextDay);
     await schedulerAt(due);
     expect(await requests()).toEqual([]);
+    expect([await snapshotsOf(finished), await snapshotsOf('tt9900015')]).toEqual([2, 2]);
+  });
+
+  it('shares one look, and one second look, with others finished close to it', async () => {
+    const told = new Date();
+    for (const [i, titleId] of [finished, 'tt9900015', 'tt9900001'].entries()) {
+      await syncAfterFinish(titleId, new Date(told.getTime() + i * MINUTE));
+    }
+    libraryIs(nextDay.map((item) => (item._id === finished ? item : today.find(({ _id }) => _id === item._id) ?? item)));
+    expect(await schedulerAt(new Date(told.getTime() + wait))).toBe(SYNC_FINISHED);
+    expect((await requests()).map(({ jobName }) => jobName)).toEqual([SYNC_AGAIN, SYNC_AGAIN]);
+    const later = new Date(Date.now() + again);
+    expect(await schedulerAt(later)).toBe(SYNC_AGAIN);
+    expect(await schedulerAt(later)).toBeUndefined();
+    expect(await requests()).toEqual([]);
+    expect(await syncs()).toEqual(['sync succeeded', 'sync succeeded']);
+  });
+
+  it('is left to the daily run once the players had their syncs of the day', async () => {
+    const run = { jobName: 'sync', outcome: 'succeeded', finishedAt: new Date() } as const;
+    const old = { ...run, startedAt: new Date(Date.now() - 25 * 60 * MINUTE) };
+    await db.insert(jobRuns).values([old, ...Array.from({ length: params.finished_syncs_per_day - 1 }, () => run)]);
+    vi.mocked(fetchLibrary).mockClear();
+    for (const calls of [1, 1]) {
+      const told = new Date();
+      await syncAfterFinish('tt9900015', told);
+      expect(await schedulerAt(new Date(told.getTime() + wait))).toBe(SYNC_FINISHED);
+      expect(fetchLibrary).toHaveBeenCalledTimes(calls);
+      await db.delete(jobRequests).where(eq(jobRequests.jobName, SYNC_AGAIN));
+      expect(await requests()).toEqual([]);
+    }
+    await jobs.sync!([]);
+    expect(fetchLibrary).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -180,6 +180,10 @@ export const params = {
   // more when nothing new of the title was there
   finished_sync_wait_minutes: 2,
   finished_sync_again_minutes: 10,
+  // The limits of what the events can ask for: titles that wait at once, and runs of `sync` in a day, the daily one and
+  // the second looks included
+  finished_titles_waiting: 20,
+  finished_syncs_per_day: 48,
   // SPEC §8.3: what one account may ask TMDB for from a page, searches and additions together
   lookups_per_minute: 10,
   lookups_per_day: 200,

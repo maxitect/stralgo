@@ -133,8 +133,8 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
     await withJobRun('embed added', () => embedAdded(ids));
   },
   // Asked for by a player's event. Each is recorded as the `sync` it runs
-  [SYNC_FINISHED]: (args) => syncFinished(SYNC_FINISHED, args, () => jobs.sync!([])),
-  [SYNC_AGAIN]: (args) => syncFinished(SYNC_AGAIN, args, () => jobs.sync!([])),
+  [SYNC_FINISHED]: () => syncFinished(SYNC_FINISHED, () => jobs.sync!([])),
+  [SYNC_AGAIN]: () => syncFinished(SYNC_AGAIN, () => jobs.sync!([])),
   enrich: async (args) => {
     const recheck = parseEnrichArgs(args);
     await withJobRun('enrich', () => enrich(undefined, undefined, recheck));

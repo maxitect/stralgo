@@ -49,6 +49,8 @@ export const statusSchema = z.object({
     visible: z.boolean(),
     last: z.object({ when: z.string(), size: z.string() }).nullable(),
   }),
+  /** What Stremio's players told on each of the last days that had any, the latest first. */
+  playerEvents: z.array(z.object({ day: z.string(), start: z.number(), pause: z.number(), stop: z.number() })),
   /** Every category run that is not over, however old. */
   categoryRuns: z.array(z.object({ id: z.number(), about: z.string() })),
 });

@@ -3,12 +3,13 @@ import { concepts as conceptList } from '../engine/concepts.js';
 import type { Context } from '../engine/eligibility.js';
 import { learnedPeople } from '../engine/people.js';
 import { answer, buildProfile, type ProfileInputs } from '../engine/profile.js';
+import type { ViewerTaste } from '../engine/score.js';
 import { hash } from '../engine/rotation.js';
 import type { RankerInput } from './baselines.js';
 import { imdbVotes, imdbWeightedRating, tmdbRecommendations } from './baselines.js';
 import { cell, estimate, type Figure, type Settings, withSettings } from './compare.js';
 import { medianRank } from './metrics.js';
-import { holdOut, MIN_PAIRS, orderedPairs, pairScore, voteBands } from './opinion-order.js';
+import { type Held, holdOut, MIN_PAIRS, orderedPairs, pairScore, voteBands } from './opinion-order.js';
 import { type Data, eligibility, eligibilityContext, positions, rankerInput, ranking, RECALL_K, totalsOf } from './run.js';
 import { type Phase, scoredFolds, windows } from './splits.js';
 
@@ -24,6 +25,12 @@ type Type = Data['titles'][number]['type'];
 type Tastes = NonNullable<RankerInput['tastes']>;
 
 const TYPES = ['movie', 'series'] as const;
+
+/** Another way of building one viewer's taste for the candidates, in place of the engine's (SPEC §9.2). */
+export type TasteBuilder = (
+  given: Pick<RankerInput, 'visible' | 'profile' | 'vectors' | 'today'> & { viewer: Viewer },
+  candidateIds: Iterable<string>,
+) => ViewerTaste;
 
 /** One way of running the engine. All but the profile and the settings is the same for every variant. */
 export type Variant = {
@@ -41,6 +48,8 @@ export type Variant = {
   never?: false;
   /** A second profile: each candidate scores the mean of its score under it and under the variant's own. */
   blend?: Variant['profile'];
+  /** Another taste, from the variant's own profile. */
+  taste?: TasteBuilder;
   /** A baseline in place of the engine. */
   baseline?: (input: RankerInput) => string[];
 };
@@ -106,11 +115,11 @@ export function variantInput(
   const stated = variant.draw ? sampleTastes(data, profile, variant.draw, `${viewer.id}`) : input.tastes;
   const tastes = stated && variant.tastes ? variant.tastes(stated, new Set(judged), data) : stated;
   const second = variant.blend && buildProfile(viewer, variant.blend(visible, viewer, date), date);
-  return { ...input, profile, tastes, second };
+  return { ...input, viewer, profile, tastes, second };
 }
 
 /** The whole ranking of the pool, and that of each type on its own. */
-function rankings(input: RankerInput & { second?: RankerInput['profile'] }, variant: Variant, pool: readonly string[]) {
+function rankings(input: RankerInput & { viewer: Viewer; second?: RankerInput['profile'] }, variant: Variant, pool: readonly string[]) {
   const types = new Map(input.titles.map((title) => [title.imdbId, title.type]));
   const place = (ids: readonly string[]) => new Map(ids.map((titleId, index) => [titleId, index + 1]));
   if (variant.baseline) {
@@ -118,7 +127,7 @@ function rankings(input: RankerInput & { second?: RankerInput['profile'] }, vari
     const ranked = variant.baseline({ ...input, pool: set }).filter((titleId) => set.has(titleId));
     return { all: place(ranked), typed: TYPES.map((type) => place(ranked.filter((id) => types.get(id) === type))) };
   }
-  let totals = totalsOf({ ...input, pool: new Set(pool) });
+  let totals = totalsOf({ ...input, pool: new Set(pool) }, undefined, variant.taste?.(input, pool));
   if (input.second) {
     const other = totalsOf({ ...input, pool: new Set(pool), profile: input.second });
     totals = new Map([...totals].map(([titleId, total]) => [titleId, (total + other.get(titleId)!) / 2]));
@@ -152,12 +161,19 @@ type Placed = { titleId: string; kind: 'liked' | 'favourite'; pair: readonly [st
  * The pairs of the held out answers of the phase's quarters and each variant's places for them, over the whole pool,
  * as opinion order reads it. `found` is the held out liked titles in the first 100.
  */
-export function orderRanks(data: FullData, viewer: Viewer, variants: readonly Variant[], phase: Phase, date: Date) {
+export function orderRanks(
+  data: FullData,
+  viewer: Viewer,
+  variants: readonly Variant[],
+  phase: Phase,
+  date: Date,
+  parts: readonly Held[] = scoredFolds(phase),
+) {
   const pairs: (Placed & { scores: number[] })[] = [];
   const titles: string[] = [];
   const found: boolean[][] = variants.map(() => []);
-  for (const fold of scoredFolds(phase)) {
-    const { held, visible } = holdOut(data.inputs, viewer.id, fold);
+  for (const part of parts) {
+    const { held, visible } = holdOut(data.inputs, viewer.id, part);
     const { pool } = rankerInput(data, viewer, visible, date);
     const placeable = held.filter(({ titleId }) => pool.has(titleId));
     const judged = placeable.map(({ titleId }) => titleId);
@@ -165,7 +181,7 @@ export function orderRanks(data: FullData, viewer: Viewer, variants: readonly Va
     const placed = variants.map((variant) =>
       withSettings(variant.settings ?? {}, () => {
         const input = variantInput(data, viewer, visible, variant, date, judged);
-        return positions((given) => [...rankings(given, variant, [...given.pool]).all.keys()], input);
+        return positions(({ pool }) => [...rankings(input, variant, [...pool]).all.keys()], input);
       }),
     );
     for (const { titleId, opinion } of placeable) {

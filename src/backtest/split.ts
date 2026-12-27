@@ -31,7 +31,7 @@ function before(title: Title, cutoff: Date, told: boolean): Title[] {
  * A title counts as finished by what had aired when it was last watched, so the split does not depend on the day it
  * runs. With one configured viewer every title is theirs. Returns no split when too few titles qualify.
  */
-export function splitHistory(inputs: ProfileInputs, viewer: Pick<typeof viewers.$inferSelect, 'id'>) {
+export function splitHistory(inputs: ProfileInputs, viewer: Pick<typeof viewers.$inferSelect, 'id'>, count = HIDDEN_COUNT) {
   const own = (title: Title) => title.seen.some((mark) => mark.viewerId === viewer.id);
   const turnedDown = (title: Title) => {
     const given = answer(title, viewer.id);
@@ -50,9 +50,9 @@ export function splitHistory(inputs: ProfileInputs, viewer: Pick<typeof viewers.
     })
     .sort((a, b) => b.lastWatched.getTime() - a.lastWatched.getTime() || a.titleId.localeCompare(b.titleId));
 
-  if (finished.length < HIDDEN_COUNT) return { finished: finished.length };
+  if (finished.length < count) return { finished: finished.length };
 
-  const latest = finished.slice(0, HIDDEN_COUNT);
+  const latest = finished.slice(0, count);
   const cutoff = latest.at(-1)!.lastWatched;
   const hidden = latest.map(({ titleId }) => titleId);
   return { finished: finished.length, split: { hidden, cutoff, visible: visibleBefore(inputs, viewer, hidden, cutoff) } };

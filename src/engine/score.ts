@@ -69,13 +69,13 @@ function unit(vector: ArrayLike<number>): Float32Array {
 }
 
 // The cosine of two unit vectors
-function dot(a: Float32Array, b: Float32Array): number {
+export function dot(a: Float32Array, b: Float32Array): number {
   let sum = 0;
   for (let i = 0; i < a.length; i++) sum += a[i]! * b[i]!;
   return sum;
 }
 
-const embedded = (entries: Profile['exemplars'], vectors: Vectors) =>
+export const embedded = (entries: Profile['exemplars'], vectors: Vectors) =>
   entries.flatMap(({ titleId, weight }) => {
     const vector = vectors.get(titleId);
     return vector ? [{ titleId, weight, vector: unit(vector) }] : [];

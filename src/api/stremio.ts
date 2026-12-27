@@ -3,15 +3,13 @@ import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import type { AuthFor } from '../auth/auth.js';
 import type { configSchema } from '../config.js';
-import { getDb } from '../db/index.js';
 import { requestJob } from '../db/job-requests.js';
 import { latestSucceededRun } from '../db/latest-run.js';
-import { libraryItems } from '../db/schema/index.js';
 import { forgetConnection, readConnection, saveConnection } from '../db/stremio-connection.js';
 import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { isImdbId, toLibraryRow } from '../jobs/library-row.js';
+import { compareWithStored } from '../jobs/compare-library.js';
 import { fetchLibrary, NO_ANSWER } from '../sources/stremio.js';
 import { createLink, readLink } from '../sources/stremio-link.js';
 import { passwordCheck } from './password.js';
@@ -38,18 +36,6 @@ type Attempt = {
   another?: { shared: number; stored: number };
   checking?: Promise<Outcome>;
 };
-
-/**
- * How much of the stored library the fetched one holds. An item keeps the moment it was added, which no two accounts
- * share, while they may well share popular titles. `sync` counts its items the same way.
- */
-async function compare(fetched: Awaited<ReturnType<typeof fetchLibrary>>) {
-  const stored = await getDb().select({ titleId: libraryItems.titleId, ctime: libraryItems.ctime }).from(libraryItems);
-  const items = fetched.filter((item) => isImdbId(item._id) && (item.type === 'movie' || item.type === 'series'));
-  const added = new Map(items.map(toLibraryRow).map(({ titleId, ctime }) => [titleId, ctime?.getTime()]));
-  const shared = stored.filter(({ titleId, ctime }) => added.has(titleId) && added.get(titleId) === ctime?.getTime());
-  return { items: items.length, stored: stored.length, shared: shared.length };
-}
 
 /** Connecting Stremio with a code (SPEC §8.3), under `/api/stremio`. The one place a request calls Stremio. */
 export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFor) {
@@ -106,7 +92,7 @@ export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFo
       forget(one);
       return { error: 'The library could not be read with the key Stremio gave. Nothing was changed. Start again.' };
     }
-    const { items, stored, shared } = await compare(fetched);
+    const { items, stored, shared } = await compareWithStored(fetched);
     // Cancelled, replaced or run out while Stremio answered
     if (attempt !== one) return { error: RUN_OUT };
     // `sync` would refuse to read it (SPEC §4.4)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isNew, score, type Scored, scoreLines } from './curator-score.js';
+import { isNew } from '../engine/curator.js';
+import { score, type Scored, scoreLines } from './curator-score.js';
 
 const day = '2027-01-03';
 const film = (homeReleaseDate: string | null, change: Partial<Scored['picks'][number]> = {}) => ({

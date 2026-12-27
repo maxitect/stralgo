@@ -1,7 +1,7 @@
 import type { curatorPicks, impressions, titles, viewers } from '../db/schema/index.js';
 import { anchorAudience, anchorNeighbours, pickAnchor } from './because.js';
 import { conceptNames } from './concepts.js';
-import { aboveMedian } from './curator.js';
+import { aboveMedian, isNew } from './curator.js';
 import { applyCaps, diversify, placeDraw } from './diversity.js';
 import { type Candidate, type Context, eligible } from './eligibility.js';
 import { params } from './params.js';
@@ -370,7 +370,8 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
   // SPEC §6.8 step 2: each pick is judged and scored as a title for the audience it was made for
   const picksRow = (): Row => {
     const byId = new Map(candidates.map((candidate) => [candidate.imdbId, candidate]));
-    const made = input.picks.flatMap(({ titleId, viewerId }) => {
+    const fresh = new Set<string>();
+    const made = input.picks.flatMap(({ titleId, viewerId, pickedAt }) => {
       // With one viewer every pick is theirs
       const audience =
         household.length === 1
@@ -384,6 +385,8 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
       const { total, breakdown, exemplars } = audience.item(titleId);
       const item = { titleId, total, breakdown, exemplars };
       const key = audience.serves.length > 1 ? null : audience.serves[0]!.id;
+      // New on the day of the run, so that the order holds all week, or since then (SPEC §6.8 step 2)
+      if ([pickedAt, date].some((day) => isNew(candidate, day.toISOString().slice(0, 10)))) fresh.add(titleId);
       return [{ audience: key, score: undecayed(item), item, of: audience }];
     });
     // SPEC §7.3: the pool of an audience is everything that may be recommended to it
@@ -398,14 +401,20 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
       .filter((pick) => kept.has(pick))
       .map((pick) => pick.item)
       .sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
-    // SPEC §6.7: a mixed row, and no exploration (§6.6)
-    const items = diversify(
-      open(ranked, placed, input.library),
-      input.vectors,
-      household.flatMap((viewer) => viewer.clusters.mixed),
-      (item) => byId.get(item.titleId)!.type,
-      params.row_size,
-    );
+    const groups = [ranked.filter(({ titleId }) => fresh.has(titleId)), ranked.filter(({ titleId }) => !fresh.has(titleId))];
+    const shown = new Set(open(groups.flat(), placed, input.library));
+    // SPEC §6.7: a mixed row, the new picks and then the older ones, and no exploration (§6.6)
+    const items = groups
+      .flatMap((group) =>
+        diversify(
+          group.filter((item) => shown.has(item)),
+          input.vectors,
+          household.flatMap((viewer) => viewer.clusters.mixed),
+          (item) => byId.get(item.titleId)!.type,
+          params.row_size,
+        ),
+      )
+      .slice(0, params.row_size);
     for (const { titleId } of items) placed.add(titleId);
     return { rowId: 'picks', items, offTaste: made.filter((pick) => !kept.has(pick)).map((pick) => pick.item.titleId) };
   };

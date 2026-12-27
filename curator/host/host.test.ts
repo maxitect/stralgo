@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { curatorCallSchema, readCalls } from '../../src/sources/curator-call.js';
+import { readHostWork } from '../../src/sources/host-call.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const script = (name: string) => fileURLToPath(new URL(name, import.meta.url));
@@ -24,6 +25,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'curator-host-'));
   writeFileSync(join(dir, 'log'), '');
   writeFileSync(join(dir, 'correction'), '');
+  writeFileSync(join(dir, 'brief'), '# Curator brief\n');
   writeFileSync(join(dir, 'reply'), stream(reply));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -145,7 +147,7 @@ describe('weekly.sh', () => {
       'docker',
       `for job; do :; done; echo "$job" >> '${dir}/log'
 case $job in
-curator-brief) echo '# Curator brief' ;;
+curator:ask) cat '${dir}/brief' ;;
 curator-check) cat > /dev/null; cat '${dir}/correction' ;;
 curator-ingest) cat > '${dir}/ingested' ;;
 curator-trace) cat > '${dir}/traced' ;;
@@ -164,16 +166,23 @@ esac`,
   it('runs brief, agent, check, ingest and rebuild in that order', () => {
     const result = run('weekly.sh', env());
     expect(result.status).toBe(0);
-    expect(log()).toBe('curator-brief\nagent\ncurator-check\ncurator-ingest\nrebuild\n');
+    expect(log()).toBe('curator:ask\nagent\ncurator-check\ncurator-ingest\nrebuild\n');
     expect(ingested()).toMatchObject([{ sent: '# Curator brief', reply }]);
     expect(result.stdout + result.stderr).not.toContain('Curator brief');
+  });
+
+  it('starts no agent when the app has nothing for it: the curator is off, left to the API or done for the week', () => {
+    writeFileSync(join(dir, 'brief'), '');
+    const result = run('weekly.sh', env());
+    expect(result).toMatchObject({ status: 0, stdout: '', stderr: '' });
+    expect(log()).toBe('curator:ask\n');
   });
 
   it('asks the agent once more when the check says so, with what is left, and ingests both calls', () => {
     writeFileSync(join(dir, 'correction'), '3 400 1.25\n\n# Correction round\n\nReplace 1.\n');
     const result = run('weekly.sh', env());
     expect(result.status).toBe(0);
-    expect(log()).toBe('curator-brief\nagent\ncurator-check\nagent\ncurator-ingest\nrebuild\n');
+    expect(log()).toBe('curator:ask\nagent\ncurator-check\nagent\ncurator-ingest\nrebuild\n');
     expect(readFileSync(join(dir, 'stdin'), 'utf8')).toBe('# Curator brief\n\n# Correction round\n\nReplace 1.\n\nSearch limit: 3 web searches.\n');
     expect(readFileSync(join(dir, 'seconds'), 'utf8')).toBe('400\n');
     expect(ingested()).toMatchObject([{ sent: '# Curator brief' }, { sent: '# Curator brief\n\n# Correction round\n\nReplace 1.' }]);
@@ -193,7 +202,7 @@ esac`,
   it('passes variables inside AS_AGENT and hides the lock from the agent and the jobs', () => {
     const held = `if (: >&9) 2>/dev/null; then echo lock-open >> '${dir}/log'; fi`;
     const claude = stub('held-agent', `${held}; cat > '${dir}/stdin'; cat '${dir}/reply'`);
-    const docker = stub('held-docker', `${held}; cat > /dev/null`);
+    const docker = stub('held-docker', `${held}; for job; do :; done; if [ "$job" = curator:ask ]; then echo brief; fi; cat > /dev/null`);
     const result = run('weekly.sh', env(0, { AS_AGENT: 'env CURATOR_MAX_SEARCHES=3', CLAUDE_BIN: claude, DOCKER: docker }));
     expect(result.status).toBe(0);
     expect(readFileSync(join(dir, 'stdin'), 'utf8')).toContain('Search limit: 3 web searches.');
@@ -204,13 +213,72 @@ esac`,
     const result = run('weekly.sh', env(1));
     expect(result.status).not.toBe(0);
     // Nothing but the trace of what the agent did
-    expect(log()).toBe('curator-brief\nagent\ncurator-trace\n');
+    expect(log()).toBe('curator:ask\nagent\ncurator-trace\n');
     expect(readCalls(readFileSync(join(dir, 'traced'), 'utf8'))).toMatchObject([{ error: 'The agent failed with status 1' }]);
   });
 
   it('does nothing while another run holds the lock', () => {
     const result = run('weekly.sh', env(0, { FLOCK_BIN: stub('busy', 'exit 1') }));
     expect(result.status).toBe(1);
+    expect(log()).toBe('');
+  });
+});
+
+describe('due.sh', () => {
+  const ask = (id: string) => JSON.stringify({ id, model: 'a-model', effort: 'medium', system: 'Sort them', schema: { type: 'object' }, input: `Titles of ${id}`, seconds: 60 });
+  const env = (extra: Record<string, string> = {}) => ({
+    DOCKER: stub(
+      'docker',
+      `for job; do :; done; echo "$job" >> '${dir}/log'
+case $job in
+*:ask) if [ -e "${dir}/$job" ]; then cat "${dir}/$job"; fi ;;
+*:take) cat > "${dir}/$job" ;;
+esac`,
+    ),
+    FLOCK_BIN: stub('flock', 'exit 0'),
+    HOME: dir,
+    AS_AGENT: '',
+    NODE_BIN: process.execPath,
+    CLAUDE_BIN: agent(),
+    TIMEOUT_BIN: timeoutStub(),
+    ...extra,
+  });
+  const structured = (value: object) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '', structured_output: value });
+  const taken = (job: string) => readHostWork(readFileSync(join(dir, job), 'utf8'));
+
+  it('starts no agent while the app has nothing for it', () => {
+    expect(run('due.sh', env())).toMatchObject({ status: 0, stdout: '', stderr: '' });
+    expect(log()).toBe('dossier-refresh:ask\ncategories:ask\ncurator:ask\n');
+  });
+
+  it('gives each request to the agent and the answers back to the app, with the requests', () => {
+    writeFileSync(join(dir, 'categories:ask'), `${ask('one')}\n${ask('two')}\n`);
+    writeFileSync(join(dir, 'reply'), structured({ titles: [] }));
+    const result = run('due.sh', env());
+    expect(result).toMatchObject({ status: 0, stdout: '', stderr: '' });
+    expect(log()).toBe('dossier-refresh:ask\ncategories:ask\nagent\nagent\ncategories:take\ncurator:ask\n');
+    expect(taken('categories:take')).toMatchObject([
+      { ask: { id: 'one' }, answer: { id: 'one', reply: '{"titles":[]}', error: null } },
+      { ask: { id: 'two' }, answer: { id: 'two', reply: '{"titles":[]}', error: null } },
+    ]);
+    expect(readFileSync(join(dir, 'stdin'), 'utf8')).toBe('Titles of two');
+    const args = readFileSync(join(dir, 'args'), 'utf8').split('\n');
+    expect(args[args.indexOf('--tools') + 1]).toBe('');
+    expect(args.join()).not.toContain('Titles of');
+  });
+
+  it('tells the app of an agent that fails or is not there, and goes on with the next feature', () => {
+    writeFileSync(join(dir, 'dossier-refresh:ask'), `${ask('1')}\n`);
+    writeFileSync(join(dir, 'brief'), '');
+    expect(run('due.sh', env({ CLAUDE_BIN: join(dir, 'nowhere') })).status).toBe(0);
+    expect(taken('dossier-refresh:take')).toMatchObject([{ answer: { error: 'The agent failed with status 127' } }]);
+    run('due.sh', env({ NODE_BIN: join(dir, 'nowhere') }));
+    expect(taken('dossier-refresh:take')).toMatchObject([{ ask: { id: '1' }, answer: undefined }]);
+    expect(log()).toContain('curator:ask');
+  });
+
+  it('does nothing while the run before is still at work', () => {
+    expect(run('due.sh', env({ FLOCK_BIN: stub('busy', 'exit 1') })).status).toBe(0);
     expect(log()).toBe('');
   });
 });

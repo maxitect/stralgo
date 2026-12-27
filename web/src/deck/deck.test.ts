@@ -210,6 +210,22 @@ describe('the deck', () => {
     expect(found.map(({ id, current }) => `${id} ${current}`)).toEqual(['tt2 disliked', 'tt1 liked', 'tt3 skip']);
   });
 
+  it('takes back with an answer what was added to it, and says so where that is refused', async () => {
+    const { fetcher, sent } = server(cards);
+    const deck = open(new Phone(), fetcher);
+    deck.start();
+    await settle();
+    const reverted: string[] = [];
+    deck.answer('not_interested');
+    deck.alsoUndo('tt1', async () => (reverted.push('tt1'), { ok: false, refused: true, error: 'It stays.' }));
+    deck.undo();
+    await settle();
+    expect(reverted).toEqual(['tt1']);
+    expect(sent.at(-1)![1]).toMatchObject({ title: 'tt1', opinion: null });
+    expect(deck.card()?.id).toBe('tt1');
+    expect(deck.undoError()).toBe('It stays.');
+  });
+
   it('drops an answer the server will never take, says so, and goes on', async () => {
     const phone = new Phone();
     const { fetcher, state } = server(cards);

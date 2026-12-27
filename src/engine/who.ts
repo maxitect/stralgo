@@ -56,6 +56,16 @@ const wasPlayedSince = (previous: Snapshot | undefined, now: Snapshot) =>
     : hasPlayed(now) && !isMarked(now);
 
 /**
+ * When the mark by hand that the household is asked about was first seen (SPEC §5.4), and undefined where there is
+ * none. It is a moment the household could be told, not one of a watch.
+ */
+export function markedSince(item: Parameters<typeof isMarked>[0], snapshots: readonly Snapshot[]): Date | undefined {
+  if (!isMarked(item, snapshots)) return undefined;
+  const states = snapshots.toSorted((a, b) => a.capturedAt.getTime() - b.capturedAt.getTime() || a.id - b.id);
+  return states[states.findLastIndex((state) => !isMarked(state, snapshots)) + 1]?.capturedAt;
+}
+
+/**
  * When a title played since `since` was first seen to be started, and to be done with (SPEC §5.4): both are moments the
  * household could be told, not moments of a play. `doneAt` is undefined while it is still being watched. Undefined when
  * nothing was played since then.

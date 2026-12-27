@@ -80,7 +80,7 @@ function Choices({ state, serverKey, subscribed }: { state: State; serverKey: st
         {!on
           ? 'Get a notification on this device when something new waits here. It names no title.'
           : when === 'right_after'
-            ? 'This device is notified each time you finish something, and in the morning of anything else new.'
+            ? 'This device is notified each time you finish a film or a series, and in the morning of anything else new.'
             : 'This device is notified when something new waits here, once a day at most.'}
       </p>
       {said && <Notice bad={said.bad}>{said.text}</Notice>}

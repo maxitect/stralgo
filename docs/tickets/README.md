@@ -140,3 +140,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T100](./T100-more-genre-sources.md) | Narrower genres from Wikipedia and Wikidata | T097 | ✔ | |
 | [T101](./T101-british-categories.md) | British comedies, sitcoms, gangsters and detectives | T100 | | |
 | [T102](./T102-fuller-taste-cards.md) | Fuller cards on Tastes: six posters, and the faces of people | T081, T082 | ✔ | |
+| [T103](./T103-not-my-watch.md) | What somebody else watched, I may not have seen | T082, T096 | | |

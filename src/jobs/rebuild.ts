@@ -17,6 +17,7 @@ import { peopleAffinity, viewerPeople } from '../engine/people.js';
 import { answer, buildProfile } from '../engine/profile.js';
 import { assembleRows, curatorSets, reason } from '../engine/rows.js';
 import { viewerTaste } from '../engine/score.js';
+import { wantedUnseen } from '../engine/seen.js';
 import type { TasteOf } from '../engine/scales.js';
 import { neverTitles, viewerConcepts } from '../engine/tastes.js';
 
@@ -122,6 +123,7 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
     dismissals: await readDismissals(),
     never: neverTitles(tastes.never.people, tastes.never.concepts, tastes.never.credits, tastes.byConcept),
     seenElsewhere: inputs.titles.filter((title) => title.seen.length),
+    wanted: wantedUnseen(inputs),
     opinions: inputs.titles.flatMap(({ titleId, opinions }) => (opinions ?? []).map((one) => ({ ...one, titleId }))),
     ...(await readPicks(curator.enabled, timezone, today)),
     poolMeans,

@@ -272,4 +272,7 @@ export const params = {
   // that another account's must hold to count as the same one
   stremio_code_minutes: 10,
   stremio_same_library_share: 0.5,
+  // SPEC §4.4, "Marks of our own": the items one run may write, and the failed writes after which it gives up
+  stremio_marks_per_run: 100,
+  stremio_marks_max_failures: 3,
 } as const;

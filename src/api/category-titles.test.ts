@@ -22,8 +22,10 @@ import { readListedTitles, readStatedTastes, readSubjectTitles } from '../db/tas
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { listed } from '../engine/concepts.js';
+import { notificationsSchema } from './schema/notifications.js';
 import type { summarySchema } from './schema/session.js';
 import type { categoryTitlesSchema, tasteCardSchema, tasteQuestionsSchema } from './schema/tastes.js';
+import { tasteChanges } from './taste-changes.js';
 
 const db = useTestDb();
 const people = [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }];
@@ -158,12 +160,23 @@ describe('answers about concepts that have left the list', () => {
     await db.execute(sql.raw(migration));
   }
   const answer = (concept: string, said: string) => as('alex', '', { subject: `c:${concept}`, answer: said, at: Date.now() });
-  const told = async () => (await (await as('alex', 'changes')).json()) as string[];
+  const request = async (path: string, body?: unknown) =>
+    app.request(`/api/notifications${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { cookie: cookies.get('alex')!, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const centre = async () => notificationsSchema.parse(await (await request('')).json()).items;
+  /** What is still to be told: in the notification centre, unless it was cleared there. */
+  const told = async () => [...(await tasteChanges((await db.select().from(viewers).where(eq(viewers.slug, 'alex')))[0]!.id)).values()].flat();
+  const shown = async () => (await centre()).flatMap((item) => (item.kind === 'tastes' ? item.changes : []));
+  const read = async () => request('/clear', { ids: (await centre()).map(({ id }) => id) });
   const acting = async () => (await readStatedTastes()).concepts.map(({ concept, answer }) => `${concept} ${answer}`);
 
   it('go over to the merged one when both were the same, and the viewer is told', async () => {
     await answered({ biography: 'never', 'true-story': 'never' });
     expect(await acting()).toEqual(['true-stories never']);
+    expect(await shown()).toEqual(await told());
     expect(await told()).toEqual([
       '“Life stories” and “Based on a true story” are one now: “True stories and real lives”. You said Never to both, and that still counts. There is nothing to do.',
     ]);
@@ -199,7 +212,9 @@ describe('answers about concepts that have left the list', () => {
   it('are dropped once read, but for those that wait for a new answer', async () => {
     await answered({ slapstick: 'never', survival: 'never', biography: 'love', 'true-story': 'love' });
     expect(await told()).toHaveLength(3);
-    expect((await as('alex', 'changes', {})).status).toBe(204);
+    expect(await shown()).toEqual(await told());
+    expect((await read()).status).toBe(204);
+    expect(await shown()).toEqual([]);
     expect(await told()).toEqual([expect.stringContaining('Please answer “Disasters” and “Survival”.')]);
     await answer('disasters', 'never');
     expect(await told()).toEqual([expect.stringContaining('Please answer “Survival”.')]);
@@ -218,7 +233,7 @@ describe('answers about concepts that have left the list', () => {
         .tastesToAnswer;
     expect((await asked()).slice(0, 2).sort()).toEqual(['c:disasters', 'c:survival-stories']);
     expect(await left()).toBe(2);
-    await as('alex', 'changes', {});
+    await read();
     expect((await asked()).slice(0, 2).sort()).toEqual(['c:disasters', 'c:survival-stories']);
     await answer('disasters', 'never');
     expect((await asked())[0]).toBe('c:survival-stories');

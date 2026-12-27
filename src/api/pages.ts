@@ -24,6 +24,7 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/more', page)
     .get('/about', page)
     .get('/start', page)
+    .get('/notifications', page)
     .get('/accounts', page)
     .get('/dismiss', page)
     .get('/dossier', page)

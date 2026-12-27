@@ -9,7 +9,6 @@ import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Lists } from '../deck/layout';
 import { preload } from '../deck/preload';
-import { TasteChanges } from '../deck/taste-changes';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
 
@@ -82,7 +81,6 @@ export default function TastesPage({ slug }: { slug: string }) {
 
   return (
     <DeckMain several>
-      <TasteChanges slug={slug} />
       <Lists label="Ask about" lists={tabs} current={deck.list()} choose={deck.choose}>
         <Find
           key={list}

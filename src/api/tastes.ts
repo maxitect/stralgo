@@ -21,13 +21,12 @@ import {
   correctionSchema,
   tasteAnswerSchema,
   type tasteCardSchema,
-  type tasteChangesSchema,
   tasteLists,
   type tasteQuestionsSchema,
   tasteSearchQuerySchema,
 } from './schema/tastes.js';
 import { categoryTitlesFor, correct } from './category-titles.js';
-import { forgetSettled, tasteChanges } from './taste-changes.js';
+import { forgetSettled } from './taste-changes.js';
 import { setCards, tasteAnswers, tasteQuestions, tasteSearch } from './tastes-questions.js';
 import type { Save } from './undo.js';
 
@@ -67,13 +66,6 @@ export const tastesApi = (save: Save) =>
       await rebuildAfterAnswers();
       const [card] = await setCards(c.var.viewer.id, [parsed.data.category]);
       return c.json(card! satisfies z.infer<typeof tasteCardSchema>);
-    })
-    .get('/:viewer/changes', async (c) =>
-      c.json((await tasteChanges(c.var.viewer.id)) satisfies z.infer<typeof tasteChangesSchema>),
-    )
-    .post('/:viewer/changes', async (c) => {
-      await forgetSettled(c.var.viewer.id);
-      return c.body(null, 204);
     })
     .post('/:viewer', async (c) => {
       const { viewer } = c.var;

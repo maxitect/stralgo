@@ -97,8 +97,6 @@ const viewerCases = (admin: string): Case[] => {
     { ...data('POST /api/tastes/:viewer', '/api/tastes/alex'), body: { json: { subject: 'c:drama', answer: 'love', at } } },
     data('GET /api/tastes/:viewer/titles', '/api/tastes/alex/titles?category=drama'),
     { ...data('POST /api/tastes/:viewer/titles', '/api/tastes/alex/titles'), body: { json: { category: 'drama', title, belongs: true } } },
-    data('GET /api/tastes/:viewer/changes', '/api/tastes/alex/changes'),
-    { ...data('POST /api/tastes/:viewer/changes', '/api/tastes/alex/changes'), body: { json: {} }, expected: theirs('401', admin, '204') },
     data('GET /api/who/:viewer', '/api/who/alex'),
     // An empty form and nothing to undo: these are the routes' own answers, so the caller got that far
     ...(['', '/undo'] as const).map((path): Case => ({
@@ -141,6 +139,12 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'GET /api/verdict-stats', path: '/api/verdict-stats', expected: ['401', '403', '403', '200'] },
   { route: 'GET /api/household', path: '/api/household', expected: ['401', '403', '403', '200'] },
   // The household's question: anyone signed in. An empty form is the route's own 400
+  // Everyone's own list
+  { route: 'GET /notifications', path: '/notifications', expected: signedIn('/notifications', '200') },
+  { route: 'GET /api/notifications', path: '/api/notifications', expected: ['401', '200', '200', '200'] },
+  { route: 'GET /api/notifications/unread', path: '/api/notifications/unread', expected: ['401', '200', '200', '200'] },
+  { route: 'POST /api/notifications/read', path: '/api/notifications/read', body: { json: { ids: ['who:tt1'] } }, expected: ['401', '204', '204', '204'] },
+  { route: 'POST /api/notifications/clear', path: '/api/notifications/clear', body: { json: { ids: ['who:tt1'] } }, expected: ['401', '204', '204', '204'] },
   { route: 'GET /api/who', path: '/api/who', expected: ['401', '200', '200', '200'] },
   { route: 'POST /api/who', path: '/api/who', body: { json: {} }, expected: ['401', '400', '400', '400'] },
   { route: 'POST /api/who/undo', path: '/api/who/undo', body: { json: {} }, expected: ['401', '400', '400', '400'] },

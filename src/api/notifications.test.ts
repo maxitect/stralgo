@@ -1,0 +1,333 @@
+import { eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { z } from 'zod';
+import { createApp } from '../addon/app.js';
+import { authSecret, createAccount, sessionCookie } from '../auth/test-session.js';
+import { configSchema } from '../config.js';
+import {
+  conceptTastes,
+  curatorPicks,
+  curatorRuns,
+  librarySnapshots,
+  picksNotices,
+  recommendationItems,
+  recommendationRuns,
+  seriesEpisodes,
+  tasteNotices,
+  titleNotices,
+  titles,
+  users,
+  viewers,
+} from '../db/schema/index.js';
+import { useTestDb } from '../db/test-db.js';
+import { ensureViewers } from '../db/viewers.js';
+import { sync } from '../jobs/sync.js';
+import type { libraryItemSchema } from '../sources/stremio.js';
+import { notificationsSchema, unreadSchema } from './schema/notifications.js';
+import { whoSchema } from './schema/who.js';
+
+const db = useTestDb();
+const [alex, sam] = [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }];
+const [film, series] = ['tt9900001', 'tt9900002'] as const;
+const DAY = 86_400_000;
+const ago = (days: number) => new Date(Date.now() - days * DAY);
+
+type Item = z.infer<typeof libraryItemSchema>;
+
+/** A title as Stremio tells of it, played `days` ago. */
+const played = (id: string, days: number, state: Partial<Item['state']> = {}, type = 'movie'): Item => ({
+  _id: id,
+  name: id === film ? 'First Film' : 'First Series',
+  type,
+  removed: false,
+  temp: false,
+  _ctime: ago(days).toISOString(),
+  _mtime: ago(days).toISOString(),
+  state: {
+    lastWatched: ago(days).toISOString(),
+    timeWatched: 950,
+    timeOffset: 950,
+    overallTimeWatched: 950,
+    timesWatched: 1,
+    flaggedWatched: 1,
+    duration: 1000,
+    video_id: null,
+    watched: null,
+    ...state,
+  },
+});
+
+/** Accounts made `since` days ago, so that what was watched after counts. */
+async function household(configured = [alex, sam], accounts: [string, 'admin' | 'user', string?][] = [['boss', 'admin', 'alex'], ['sam', 'user', 'sam']], since = 60) {
+  const config = configSchema.parse({ viewers: configured, region: 'GB' });
+  await ensureViewers(config);
+  const ids = new Map((await db.select().from(viewers)).map((one) => [one.slug, one.id]));
+  for (const [name, role, viewer] of accounts) await createAccount(name, role, viewer && ids.get(viewer));
+  await db.update(users).set({ notificationsFrom: ago(since) });
+  const cookies = new Map(await Promise.all(accounts.map(async ([name]) => [name, await sessionCookie(name)] as const)));
+  const app = createApp({ token: 'd'.repeat(64), config, authSecret });
+  const request = (who: string, path: string, body?: unknown) =>
+    app.request(path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { cookie: cookies.get(who)!, 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const items = async (who: string) => notificationsSchema.parse(await (await request(who, '/api/notifications')).json()).items;
+  return {
+    ids,
+    request,
+    items,
+    list: async (who: string) => (await items(who)).map(({ id }) => id),
+    unread: async (who: string) => unreadSchema.parse(await (await request(who, '/api/notifications/unread')).json()).unread,
+    read: (who: string, ids: string[]) => request(who, '/api/notifications/read', { ids }),
+    clear: (who: string, ids: string[]) => request(who, '/api/notifications/clear', { ids }),
+    /** What the home page asks. */
+    asked: async (who: string, slug: string) =>
+      whoSchema.parse(await (await request(who, `/api/who/${slug}`)).json()).questions.map(({ id, ask }) => `${ask}:${id}`),
+    answer: (who: string, title: string, viewers: string[]) => request(who, '/api/who', { title, viewers }),
+    rate: (who: string, slug: string, title: string) =>
+      request(who, `/api/rate/${slug}`, { title, opinion: 'loved', at: Date.now(), everyLevel: true }),
+  };
+}
+
+/** A series of ten episodes, all out long ago. */
+const episodes = () =>
+  db.insert(seriesEpisodes).values(
+    Array.from({ length: 10 }, (_, i) => ({ titleId: series, seasonNumber: 1, episodeNumber: i + 1, airDate: '2020-01-01' })),
+  );
+const upTo = (episode: number, days: number) =>
+  played(series, days, { timeWatched: episode * 10, overallTimeWatched: episode * 10, timeOffset: 0, timesWatched: 0, flaggedWatched: 0, video_id: `${series}:1:${episode}` }, 'series');
+
+/** A week's picks: a curator run, and the rows made after it. */
+async function pick(week: number, titleIds: string[]) {
+  const at = ago(7 * week);
+  const [run] = await db.insert(curatorRuns).values({ startedAt: at, finishedAt: at, status: 'succeeded', raw: '' }).returning();
+  await db.insert(curatorPicks).values(
+    titleIds.map((titleId, i) => ({ runId: run!.id, position: i + 1, title: titleId, year: 2026, type: 'movie' as const, reason: 'Good', titleId, outcome: 'valid' as const })),
+  );
+  return { id: run!.id, rows: () => rows(new Date(at.getTime() + DAY), titleIds) };
+}
+async function rows(createdAt: Date, titleIds: string[]) {
+  const [run] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded', createdAt }).returning();
+  if (titleIds.length) {
+    await db.insert(recommendationItems).values(titleIds.map((titleId, i) => ({ runId: run!.id, rowId: 'picks', rank: i + 1, titleId, reason: 'Good' })));
+  }
+}
+
+beforeEach(async () => {
+  vi.stubEnv('STREMIO_AUTH_KEY', 'dummy-key');
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  await db.insert(titles).values([
+    { imdbId: film, name: 'First Film', type: 'movie' },
+    { imdbId: series, name: 'First Series', type: 'series' },
+  ]);
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe('a newly watched title', () => {
+  it('is one item for each person, and a second sync adds none', async () => {
+    const home = await household();
+    const library = async () => [played(film, 0.1)];
+    await sync(library);
+    for (const who of ['boss', 'sam']) {
+      expect(await home.items(who)).toMatchObject([{ id: `who:${film}`, read: false, kind: 'question', question: { name: 'First Film', ask: 'who' } }]);
+    }
+    await sync(library);
+    for (const who of ['boss', 'sam']) expect(await home.list(who)).toEqual([`who:${film}`]);
+    expect(await db.$count(titleNotices)).toBe(0);
+  });
+
+  it('is settled by one answer, and then only those who watched are asked how it was', async () => {
+    const home = await household();
+    await sync(async () => [played(film, 0.1)]);
+    await home.answer('boss', film, ['sam']);
+    expect(await home.list('boss')).toEqual([]);
+    expect(await home.items('sam')).toMatchObject([{ id: `how:${film}`, read: false, question: { ask: 'how' } }]);
+    expect(await home.asked('sam', 'sam')).toEqual([`how:${film}`]);
+    await home.rate('sam', 'sam', film);
+    expect(await home.list('sam')).toEqual([]);
+    expect(await home.asked('sam', 'sam')).toEqual([]);
+  });
+
+  it('from before the account’s centre is not there, though the home page asks about it', async () => {
+    const home = await household(undefined, undefined, 3);
+    await sync(async () => [played(film, 4)]);
+    expect(await home.list('sam')).toEqual([]);
+    expect(await home.asked('sam', 'sam')).toEqual([`who:${film}`]);
+  });
+
+  it('is not one only marked by hand, nor one half watched', async () => {
+    const home = await household();
+    await sync(async () => [
+      played(film, 0.1, { timeWatched: 0, timeOffset: 0, overallTimeWatched: 0, flaggedWatched: 0 }),
+      played('tt9900003', 0.1, { timeOffset: 500, timesWatched: 0, flaggedWatched: 0 }),
+    ]);
+    expect(await home.list('sam')).toEqual([]);
+    expect(await home.asked('sam', 'sam')).toHaveLength(2);
+  });
+
+  it('with one viewer asks how it was, and never who', async () => {
+    const home = await household([alex], [['boss', 'admin', 'alex']]);
+    await sync(async () => [played(film, 0.1), upTo(2, 0.1)]);
+    await episodes();
+    expect(await home.list('boss')).toEqual([`how:${film}`]);
+  });
+
+  it('is asked about of an admin who is no viewer, as anyone may say who watched', async () => {
+    const home = await household(undefined, [['boss', 'admin'], ['sam', 'user', 'sam']]);
+    await sync(async () => [played(film, 0.1)]);
+    expect(await home.list('boss')).toEqual([`who:${film}`]);
+    await home.answer('boss', film, ['alex', 'sam']);
+    expect(await home.list('boss')).toEqual([]);
+  });
+
+  it('of a viewer who has left is still nobody’s rating to give', async () => {
+    const home = await household();
+    await ensureViewers({ viewers: [alex] });
+    await sync(async () => [played(film, 0.1)]);
+    expect(await home.list('sam')).toEqual([]);
+    expect(await home.list('boss')).toEqual([`how:${film}`]);
+  });
+});
+
+describe('a series', () => {
+  it('is asked about once as it is started, not while it is followed, and rated once at the end, here and on Home', async () => {
+    const home = await household();
+    await episodes();
+    await sync(async () => [upTo(1, 0.3)]);
+    expect(await home.list('sam')).toEqual([`who:${series}`]);
+    await home.answer('boss', series, ['alex', 'sam']);
+    for (const episode of [1, 2, 5]) {
+      await sync(async () => [upTo(episode, 0.2 - episode / 100)]);
+      expect(await home.list('sam')).toEqual([]);
+      expect(await home.asked('sam', 'sam')).toEqual([]);
+    }
+    await sync(async () => [upTo(10, 0.1)]);
+    expect(await home.list('sam')).toEqual([`how:${series}`]);
+    expect(await home.asked('sam', 'sam')).toEqual([`how:${series}`]);
+    await home.rate('sam', 'sam', series);
+    expect(await home.list('sam')).toEqual([]);
+    expect(await home.list('boss')).toEqual([`how:${series}`]);
+  });
+
+  it('is rated too when it seems dropped', async () => {
+    const home = await household();
+    await episodes();
+    await sync(async () => [upTo(2, 30)]);
+    await home.answer('boss', series, ['sam']);
+    expect(await home.list('sam')).toEqual([`how:${series}`]);
+    // 30 days since the last play, but 9 since it was given up
+    expect(await home.asked('sam', 'sam')).toEqual([`how:${series}`]);
+  });
+});
+
+describe('This Week’s Picks', () => {
+  it('are one item for everyone once they are in the rows, and the next week’s another', async () => {
+    const home = await household(undefined, [['boss', 'admin'], ['sam', 'user', 'sam']]);
+    const old = await pick(2, [film]);
+    expect(await home.list('sam')).toEqual([]);
+    await old.rows();
+    for (const who of ['boss', 'sam']) {
+      expect(await home.items(who)).toEqual([{ id: `picks:${old.id}`, read: false, kind: 'picks', row: "This Week's Picks", titles: ['First Film'] }]);
+    }
+    await home.clear('sam', [`picks:${old.id}`]);
+    await rows(ago(8), [film]);
+    expect(await home.list('sam')).toEqual([]);
+    const next = await pick(1, [series]);
+    expect(await home.list('sam')).toEqual([]);
+    await next.rows();
+    expect(await home.list('sam')).toEqual([`picks:${next.id}`]);
+    // A household that has turned the curator off
+    await rows(ago(1), []);
+    expect(await home.list('sam')).toEqual([]);
+  });
+
+  it('from before the account’s centre are not there', async () => {
+    const home = await household(undefined, undefined, 3);
+    await (await pick(1, [film])).rows();
+    expect(await home.list('sam')).toEqual([]);
+  });
+});
+
+describe('what a person read or cleared', () => {
+  it('is theirs alone, and an unknown item is nobody’s', async () => {
+    const home = await household();
+    await sync(async () => [played(film, 0.1)]);
+    const who = `who:${film}`;
+    expect([await home.unread('boss'), await home.unread('sam')]).toEqual([1, 1]);
+    expect((await home.read('boss', [who, 'who:tt9999999', 'picks:7', 'how:nonsense'])).status).toBe(204);
+    expect([await home.unread('boss'), await home.unread('sam')]).toEqual([0, 1]);
+    expect((await home.items('boss'))[0]!.read).toBe(true);
+    expect((await home.clear('boss', [who])).status).toBe(204);
+    expect(await home.list('boss')).toEqual([]);
+    expect(await home.list('sam')).toEqual([who]);
+    expect(await db.$count(titleNotices)).toBe(1);
+    // Clearing answers nothing
+    expect(await home.asked('boss', 'alex')).toEqual([who]);
+    // The names of the other's viewer or account change nothing: the session alone says whose list it is
+    for (const extra of [{ viewer: 'sam' }, { userId: 'sam' }]) {
+      await home.request('boss', '/api/notifications/clear', { ids: [who], ...extra });
+      expect((await home.request('boss', `/api/notifications?${new URLSearchParams(extra as Record<string, string>)}`).then((r) => r.json())).items).toEqual([]);
+    }
+    expect(await home.list('sam')).toEqual([who]);
+    expect(await home.unread('sam')).toBe(1);
+  });
+
+  it.each([[{}], [{ ids: [] }], [{ ids: 'who:tt1' }], [null]])('refuses %j', async (body) => {
+    const home = await household();
+    expect((await home.request('sam', '/api/notifications/read', body)).status).toBe(400);
+    expect((await home.request('sam', '/api/notifications/clear', body)).status).toBe(400);
+  });
+
+  it('keeps the changes of categories apart by day, and goes with the account', async () => {
+    const home = await household();
+    await db.insert(conceptTastes).values({ viewerId: home.ids.get('sam')!, concept: 'survival', answer: 'never' });
+    const [item] = await home.items('sam');
+    expect(item).toMatchObject({ id: 'tastes:2026-12-26', kind: 'tastes', changes: [expect.stringContaining('Please answer')] });
+    expect(await home.list('boss')).toEqual([]);
+    await home.read('sam', [item!.id]);
+    expect(await home.unread('sam')).toBe(0);
+    await home.clear('sam', [item!.id]);
+    expect(await home.list('sam')).toEqual([]);
+    // The answer still waits, which the home page says
+    expect(((await (await home.request('sam', '/api/summary/sam')).json()) as { tastesToAnswer: number }).tastesToAnswer).toBe(2);
+    await db.delete(users).where(eq(users.username, 'sam'));
+    expect(await db.$count(tasteNotices)).toBe(0);
+  });
+
+  it('is stored once an item, about a title or a run that exists, and never as cleared before it was read', async () => {
+    const home = await household();
+    const [user] = await db.select().from(users).where(eq(users.username, 'sam'));
+    const run = await pick(1, [film]);
+    const refused = (query: Promise<unknown>, code: string) => expect(query).rejects.toMatchObject({ cause: { code } });
+    const base = { userId: user!.id, readAt: ago(1), clearedAt: ago(0) };
+    const early = { clearedAt: ago(2) };
+    await db.insert(titleNotices).values([{ ...base, titleId: film, question: 'who' }, { ...base, titleId: film, question: 'how' }]);
+    await db.insert(picksNotices).values({ ...base, runId: run.id });
+    await db.insert(tasteNotices).values({ ...base, changedOn: '2026-12-26' });
+    await refused(db.insert(titleNotices).values({ ...base, titleId: film, question: 'who' }), '23505');
+    await refused(db.insert(picksNotices).values({ ...base, runId: run.id }), '23505');
+    await refused(db.insert(tasteNotices).values({ ...base, changedOn: '2026-12-26' }), '23505');
+    await refused(db.insert(titleNotices).values({ ...base, titleId: 'tt1', question: 'who' }), '23503');
+    await refused(db.insert(picksNotices).values({ ...base, runId: 999 }), '23503');
+    await refused(db.insert(titleNotices).values({ ...base, ...early, titleId: series, question: 'who' }), '23514');
+    await refused(db.update(picksNotices).set(early), '23514');
+    await refused(db.insert(tasteNotices).values({ ...base, ...early, changedOn: '2026-12-27' }), '23514');
+    expect(home.ids.size).toBe(2);
+  });
+});
+
+it('a new account does not start with the past', async () => {
+  const home = await household();
+  await db.insert(librarySnapshots).values({
+    titleId: film, name: 'First Film', stremioType: 'movie', removed: false, temp: false, mtime: ago(1), lastWatched: ago(1),
+    timeWatched: 950, timeOffset: 950, duration: 1000, overallTimeWatched: 950, timesWatched: 1, flaggedWatched: 1,
+  });
+  expect(await home.list('sam')).toEqual([`who:${film}`]);
+  await db.delete(users).where(eq(users.username, 'sam'));
+  await createAccount('sam', 'user', home.ids.get('sam'));
+  const cookie = await sessionCookie('sam');
+  const app = createApp({ token: 'd'.repeat(64), config: configSchema.parse({ viewers: [alex, sam], region: 'GB' }), authSecret });
+  const { items } = notificationsSchema.parse(await (await app.request('/api/notifications', { headers: { cookie } })).json());
+  expect(items).toEqual([]);
+});

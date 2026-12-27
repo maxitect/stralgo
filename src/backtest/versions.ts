@@ -88,7 +88,9 @@ export function versionAnswers(viewers: readonly { id: number }[], answers: read
   const needed = POINTS.map((points) => `${points} points ${answersNeeded(points)}`).join(', ');
   const footer =
     `Answers each side needs for a difference of yes to be two standard errors: ${needed}. ` +
-    'To see such a difference 8 times in 10 takes about twice as many.';
+    'To see such a difference 8 times in 10 takes about twice as many.\n' +
+    'Settle how many answers to wait for before you read this. Read every few answers, it calls a side ahead about ' +
+    'one time in six where there is no difference, against about one in twenty for a single reading.';
   if (!answers.length) return `No answers on a version yet: too few to tell.\n${footer}`;
   const versions = [...Map.groupBy(answers, (one) => one.version)].map(([version, ofVersion]) => {
     const perViewer = viewers.map(({ id }, index) =>

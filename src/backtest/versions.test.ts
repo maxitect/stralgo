@@ -55,6 +55,11 @@ describe('the report on a version', () => {
     expect(versionAnswers([{ id: 1 }], [])).toContain('10 points 200, 15 points 89, 20 points 50');
   });
 
+  it('warns of being read again and again, with answers or without', () => {
+    expect(versionAnswers([{ id: 1 }], [])).toContain('before you read this');
+    expect(versionAnswers([{ id: 1 }], many('present', 3, 4))).toContain('before you read this');
+  });
+
   it.each([
     [1, 0.3, 0.7],
     [2, 0.7, 0.9],

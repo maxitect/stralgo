@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
+import { saveChoice } from '../db/ai-settings.js';
 import { addDossierVersion, readDossiers } from '../db/dossiers.js';
 import { curatorRuns, jobRequests, viewers } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
@@ -229,5 +230,13 @@ describe('household notes and the refresh button', () => {
     expect(await db.select().from(jobRequests)).toMatchObject([{ jobName: 'dossier-refresh', argument: 'alex' }]);
     expect((await page.get()).subjects[0]!.waiting).toBe(true);
     vi.unstubAllEnvs();
+  });
+
+  it('leaves the request to the script on the server once that is chosen in the app', async () => {
+    const page = await household([alex]);
+    await saveChoice({ feature: 'dossier_refresh', enabled: true, provider: 'host' });
+    expect((await ask(page)).status).toBe(204);
+    expect(await db.select().from(jobRequests)).toMatchObject([{ jobName: 'dossier-refresh:ask', argument: 'alex' }]);
+    expect((await page.get()).subjects[0]!.waiting).toBe(true);
   });
 });

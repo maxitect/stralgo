@@ -158,7 +158,7 @@ function Refresh({ subject, refresh, reload }: { subject: Subject; refresh: Data
       <h2>Refresh</h2>
       <p className="text-sm text-muted-foreground">Writes the dossier afresh from all the answers. Your notes are not touched.</p>
       {subject.waiting && (
-        <p role="status">A refresh is asked for. It starts when the scheduler is free: reload in a few minutes.</p>
+        <p role="status">A refresh is asked for. It starts soon: reload in a few minutes.</p>
       )}
       {subject.last && (
         <p className="text-sm">

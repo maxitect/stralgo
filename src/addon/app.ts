@@ -9,6 +9,7 @@ import { access, type AccessEnv, safeNext } from '../auth/access.js';
 import { createAuth } from '../auth/auth.js';
 import { MAX_BODY } from '../auth/limits.js';
 import type { configSchema } from '../config.js';
+import { withAiChoices } from '../db/ai-settings.js';
 import { errorMessage } from '../error-message.js';
 import { catalogMetas } from './catalog.js';
 import { health } from './health.js';
@@ -36,17 +37,17 @@ const emptyNotFound = (c: Context) => c.body(null, 404, { 'Content-Length': '0' 
 
 /** Routes under the secret segment. */
 function addonRoutes(config: z.infer<typeof configSchema>) {
-  const manifest = buildManifest(config);
-  const rowTypes = new Map<string, string>(householdRows(config).map((row) => [row.id, row.type]));
+  // Read anew each time: the admin switches the curator, and with it a row, in the app (SPEC §8.3)
+  const rowType = async (id: string) => householdRows(await withAiChoices(config)).find((row) => row.id === id)?.type;
   const metas = async (c: Context, type: string, id: string, skip: number) => {
-    const found = rowTypes.get(id) === type ? await catalogMetas(id, skip) : [];
+    const found = (await rowType(id)) === type ? await catalogMetas(id, skip) : [];
     // An empty row is one that is waiting for a run, so no client may keep it
     if (!found.length) c.header('Cache-Control', 'no-store');
     return found;
   };
 
   return new Hono()
-    .get('/manifest.json', stremioHeaders, (c) => c.json(manifest))
+    .get('/manifest.json', stremioHeaders, async (c) => c.json(buildManifest(await withAiChoices(config))))
     .get('/catalog/:type/:file{[^/]+\\.json}', stremioHeaders, async (c) => {
       const { type, file } = c.req.param();
       const rowId = file.slice(0, -'.json'.length);

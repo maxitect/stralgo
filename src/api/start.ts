@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import { type AccessEnv, type Principal, viewersFor } from '../auth/access.js';
 import type { configSchema } from '../config.js';
+import { withAiChoices } from '../db/ai-settings.js';
 import { claimedViewerIds } from '../db/accounts.js';
 import { dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { latestJobRuns } from '../db/job-run.js';
@@ -12,7 +13,6 @@ import { libraryCounts } from '../db/library-counts.js';
 import { countRatings, hasEmbeddedTitles, isPutAway, setPutAway } from '../db/setup.js';
 import { countTastes } from '../db/tastes.js';
 import { params } from '../engine/params.js';
-import { refreshState } from '../jobs/dossier-state.js';
 import { rebuildHold, scheduleWith } from '../schedule.js';
 import { putAwaySchema, type startSchema } from './schema/start.js';
 
@@ -143,13 +143,10 @@ async function viewerSteps(principal: Principal): Promise<Start['viewers']> {
 
 /** The data of the setup flow (SPEC §8.3), under `/api/start`. */
 export function startApi(config: Config) {
-  const chains = scheduleWith(config.schedule, config.curator, {
-    refresh: refreshState(config) === 'on',
-    categories: config.categories.enabled,
-  });
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
       const { principal } = c.var;
+      const chains = scheduleWith(config.schedule, await withAiChoices(config));
       const jobs = await jobStates(principal.isAdmin);
       const titles = (await latestRunItems())?.items.length ?? 0;
       // One that waits for the answers to stop leaves Apply now to bring it forward

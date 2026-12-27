@@ -1,4 +1,4 @@
-import { loadConfig } from '../config.js';
+import { loadSettings } from '../db/ai-settings.js';
 import { saveTrace } from '../db/curator-traces.js';
 import { getDb } from '../db/index.js';
 import { withJobRun } from '../db/job-run.js';
@@ -113,11 +113,11 @@ export async function runRounds(
   return calls;
 }
 
-/** A run costs money, so it is refused unless the configuration asks for this runtime. */
-export function assertCuratorApi(): void {
-  const { enabled, runtime } = loadConfig().curator;
+/** A run costs money, so it is refused unless the curator is on and this runtime is chosen for it. */
+export async function assertCuratorApi(): Promise<void> {
+  const { enabled, runtime } = (await loadSettings()).curator;
   if (!enabled || runtime !== 'api') {
-    throw new Error('The curator job needs curator.enabled true and curator.runtime "api" in the configuration');
+    throw new Error('The curator job needs curator.enabled true and curator.runtime "api", in the configuration or as chosen in the app');
   }
 }
 

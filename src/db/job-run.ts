@@ -84,6 +84,7 @@ export async function jobHistory() {
     startedAt: jobRuns.startedAt,
     finishedAt: jobRuns.finishedAt,
     error: jobRuns.error,
+    rowsRead: jobRuns.rowsRead,
   };
   const latest = (where?: SQL) =>
     getDb()

@@ -4,6 +4,7 @@ import { posterUrl } from '../addon/catalog.js';
 import { householdRows } from '../addon/rows.js';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
+import { withAiChoices } from '../db/ai-settings.js';
 import { latestRunItems } from '../db/latest-run.js';
 import type { rowsPageSchema } from './schema/rows.js';
 
@@ -59,9 +60,9 @@ function sections(items: Item[], rows: ReturnType<typeof householdRows>) {
 
 /** The latest run for the Rows page (SPEC §8.3), under `/api/rows`. */
 export function rowsApi(config: z.infer<typeof configSchema>) {
-  const rows = householdRows(config);
   const date = new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeStyle: 'short', timeZone: config.timezone });
   return new Hono<AccessEnv>().get('/', async (c) => {
+    const rows = householdRows(await withAiChoices(config));
     const run = await latestRunItems();
     return c.json({
       run: run

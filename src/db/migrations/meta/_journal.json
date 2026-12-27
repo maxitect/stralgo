@@ -302,6 +302,13 @@
       "when": 1798358937933,
       "tag": "0042_phone_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798362435353,
+      "tag": "0043_ai_settings",
+      "breakpoints": true
     }
   ]
 }

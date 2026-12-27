@@ -56,6 +56,8 @@ type Event = {
   model?: string;
   is_error?: boolean;
   result?: string;
+  /** With `--json-schema`, the reply that fits it. */
+  structured_output?: unknown;
   total_cost_usd?: number;
   modelUsage?: Record<string, Partial<Record<'inputTokens' | 'cacheReadInputTokens' | 'cacheCreationInputTokens' | 'outputTokens' | 'webSearchRequests', number>>>;
   message?: { content?: unknown };
@@ -132,7 +134,7 @@ export function callOf(
     promptVersion: createHash('sha256').update(prompt).digest('hex').slice(0, 12),
     model: events.find((event) => event.type === 'system' && event.subtype === 'init')?.model ?? null,
     sent,
-    reply: end?.result ?? '',
+    reply: end?.structured_output === undefined ? (end?.result ?? '') : JSON.stringify(end.structured_output),
     error,
     searches,
     startedAt: startedAt.toISOString(),

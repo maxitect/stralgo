@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
+import { withAiChoices } from '../db/ai-settings.js';
 import { dayIn } from '../day.js';
 import { spent, unfinishedRuns } from '../db/categories.js';
 import { latestAttempt } from '../db/dossier-refresh.js';
@@ -9,7 +10,8 @@ import { jobHistory } from '../db/job-run.js';
 import { activeViewers } from '../db/labels.js';
 import { categoriesState } from '../jobs/categories.js';
 import { refreshState } from '../jobs/dossier-state.js';
-import { nextRun, scheduleWith } from '../schedule.js';
+import { params } from '../engine/params.js';
+import { chainOf, nextRun, scheduleWith } from '../schedule.js';
 import { KEY_REFUSED, NO_ANSWER } from '../sources/stremio.js';
 import type { statusJobSchema, stremioProblemSchema } from './schema/status.js';
 
@@ -82,10 +84,29 @@ const KNOWN: Known[] = [
 /** What the scheduler is asked to run for a job: one that waits with the same words stands for both. */
 export const requestOf = (id: string) => KNOWN.find((job) => job.id === id)?.request;
 
-/** The runs of `categories` are recorded with what they were asked for, such as `categories --all`. */
-const recordedAs = (id: string, name: string) => name === id || (id === 'categories' && name.startsWith('categories '));
+/**
+ * The runs of `categories` are recorded with what they were asked for, such as `categories --all`. Work that the server's
+ * script took is recorded before it is brought back: the curator's by its ingest.
+ */
+const recordedAs = (id: string, name: string) =>
+  name === id ||
+  (id === 'categories' && name.startsWith('categories ')) ||
+  name === (id === 'curator-ingest' ? 'curator:ask' : `${id}:ask`);
 
-const latestOf = (runs: Run[], id: string) =>
+const NOT_BROUGHT_BACK = 'Taken by the script on the server and not brought back';
+
+/** The latest runs. Work the server's script took is under way until it brings it back, and has failed after a while. */
+export async function latestRuns(now: Date) {
+  const { runs, ended } = await jobHistory();
+  const taken = (run: Run): Run => {
+    if (!run.jobName.endsWith(':ask') || !run.rowsRead || run.outcome !== 'succeeded') return run;
+    const late = now.getTime() - run.startedAt.getTime() > params.host_answer_hours * 60 * 60_000;
+    return late ? { ...run, outcome: 'failed', error: NOT_BROUGHT_BACK } : { ...run, outcome: 'running', finishedAt: null };
+  };
+  return { runs: runs.map(taken), ended: ended.map(taken).filter(({ outcome }) => outcome !== 'running') };
+}
+
+export const latestOf = (runs: Run[], id: string) =>
   runs.filter((run) => recordedAs(id, run.jobName)).sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0];
 
 export function stremioProblem(error: string | null): z.infer<typeof stremioProblemSchema> | null {
@@ -101,10 +122,18 @@ function noteOf(error: string): string {
   if (stremio === 'key') return 'Stremio no longer accepts the key.';
   if (stremio === 'unreachable') return 'Stremio did not answer. It is tried again at the next run.';
   if (/^[A-Z_ ]+(and [A-Z_ ]+)?(is )?not set\b/.test(error)) return 'A key it needs is not set in deploy/.env.';
+  if (error === NOT_BROUGHT_BACK) return 'The script on the server took the work and never brought it back. Its own log says why.';
   return 'The scheduler’s log says why.';
 }
 
-const usd = (amount: number) => `$${amount.toFixed(2)}`;
+/** How a run ended, or that it is under way. */
+export const describeRun = (run: Run, date: Intl.DateTimeFormat): NonNullable<Job['last']> => ({
+  when: date.format(run.finishedAt ?? run.startedAt),
+  outcome: run.outcome,
+  note: run.error === null ? null : noteOf(run.error),
+});
+
+export const usd = (amount: number) => `$${amount.toFixed(2)}`;
 
 export const dateFormat = ({ language, timezone }: Pick<Config, 'language' | 'timezone'>) =>
   new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone });
@@ -149,15 +178,20 @@ const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Jo
 };
 
 /** The jobs of this household, each with how it last ended, when it is due and what a page may ask of it. */
-export async function statusJobs(config: Config, now = new Date()): Promise<Job[]> {
-  const chains = scheduleWith(config.schedule, config.curator, {
-    refresh: config.dossierRefresh.enabled,
-    categories: config.categories.enabled,
-  });
+export async function statusJobs(configured: Config, now = new Date()): Promise<Job[]> {
+  const config = await withAiChoices(configured);
+  const chains = scheduleWith(config.schedule, config);
   const date = dateFormat(config);
-  const { runs, ended } = await jobHistory();
+  const { runs, ended } = await latestRuns(now);
   const requests = await askedRequests();
-  const hosted = config.curator.enabled && config.curator.runtime === 'host';
+  const byHost = ({ enabled, runtime }: { enabled: boolean; runtime: string }) => enabled && runtime === 'host';
+  const hosted = byHost(config.curator);
+  // What the server's script comes for, by the job whose time it has
+  const heads: Record<string, string | false> = {
+    'curator-brief': hosted && 'curator',
+    'dossier-refresh': byHost(config.dossierRefresh) && 'dossier-refresh',
+    categories: byHost(config.categories) && 'categories',
+  };
   // A job that is switched off is left out, with whatever it last did. A category run under way is still taken in
   const off: Record<string, boolean> = {
     categories: !config.categories.enabled && !(await unfinishedRuns()).length,
@@ -178,7 +212,7 @@ export async function statusJobs(config: Config, now = new Date()): Promise<Job[
 
   const jobs: Job[] = [];
   for (const { id, name, about, request, paid: costs } of KNOWN) {
-    const own = chains.filter((chain) => chain.jobs.includes(id));
+    const own = heads[id] ? [chainOf(heads[id], config.schedule)] : chains.filter((chain) => chain.jobs.includes(id));
     const last = latestOf(runs, id);
     if (off[id] || (!own.length && !last)) continue;
     const end = latestOf(ended, id);
@@ -186,20 +220,15 @@ export async function statusJobs(config: Config, now = new Date()): Promise<Job[
     const [jobName, argument = ''] = request ?? [];
     let run: Job['run'] = null;
     if (request) {
-      run = costs ? await paid[id]!(config, now) : { cost: null, blocked: null };
+      if (heads[id]) run = { cost: null, blocked: 'Claude Code on the server runs it, and comes for the work by itself.' };
+      else run = costs ? await paid[id]!(config, now) : { cost: null, blocked: null };
       if (costs && last?.outcome === 'running') run.blocked ??= 'It is running now.';
     }
     jobs.push({
       id,
       name,
       about,
-      last: last
-        ? {
-            when: date.format(last.finishedAt ?? last.startedAt),
-            outcome: last.outcome,
-            note: last.error === null ? null : noteOf(last.error),
-          }
-        : null,
+      last: last ? describeRun(last, date) : null,
       due: due ? date.format(due) : null,
       failed: end?.outcome === 'failed' && !doneSince(id, end),
       asked: requests.some((one) => one.jobName === jobName && one.argument === argument),

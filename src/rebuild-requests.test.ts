@@ -13,7 +13,9 @@ import { rebuildHold, scheduleWith, startScheduler } from './schedule.js';
 const db = useTestDb();
 
 const curator = { enabled: true, runtime: 'api' } as const;
-const chains = scheduleWith({}, curator, { refresh: true });
+const dossierRefresh = curator;
+const categories = { enabled: false, runtime: 'api', maxPerRunUsd: 1, maxPerMonthUsd: 1 } as const;
+const chains = scheduleWith({}, { curator, dossierRefresh, categories });
 const film = 'tt9900001';
 const wait = params.answers_rebuild_wait_minutes * 60_000;
 
@@ -155,6 +157,8 @@ describe('the scheduler and a requested rebuild', () => {
   const far = {
     timezone: 'UTC',
     curator: { enabled: false, runtime: 'api' } as const,
+    dossierRefresh: { enabled: false, runtime: 'api' } as const,
+    categories,
     schedule: { sync: time, ratings: time, rebuild: time, expand: time, backup: time },
   };
 

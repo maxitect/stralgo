@@ -642,6 +642,20 @@ it('says what is judged, what waits and what it costs, and sends nothing', async
   expect(printed.join('\n')).toMatch(/20 titles can reach a row: 0 judged, 20 not yet\n.*about \$0\.05, at most \$0\.1\d\n.*this month \$0\.00 of \$50\.00/);
 });
 
+it('shows the run over the catalogue that is under way beside a small one that came after it', async () => {
+  await films(1, 20);
+  const api = standIn(sport);
+  await run('all', api);
+  await films(21, 22, later(1));
+  await run('daily', api, later(2));
+  printed.length = 0;
+  await categoriesStatus(later(3));
+  const shown = printed.filter((line) => line.startsWith('categories: run '));
+  expect(shown).toHaveLength(2);
+  expect(shown[0]).toMatch(/run 1 \(all\) .*under way: 0 titles judged.*20 titles with the API since .*, at most \$0\.1\d/);
+  expect(shown[1]).toMatch(/run 2 \(new\) .*over .*: 2 titles judged/);
+});
+
 it.each([['--everything'], ['--titles'], ['--all', 'now']])('refuses the arguments %j', (...args) => {
   expect(() => parseCategoryArgs(args)).toThrow('Usage: categories');
 });

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, max, min, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, max, min, ne, sql } from 'drizzle-orm';
 import type { Judged } from '../engine/categories.js';
 import type { TitleFacts } from '../sources/categories.js';
 import { getDb } from './index.js';
@@ -223,7 +223,7 @@ export async function openRun(kind: Run['kind']): Promise<Run | undefined> {
   return found;
 }
 
-export async function startRun(run: Pick<Run, 'kind' | 'versionId' | 'model' | 'startedAt'>): Promise<Run> {
+export async function startRun(run: Pick<Run, 'kind' | 'versionId' | 'model' | 'startedAt'> & Partial<Pick<Run, 'provider'>>): Promise<Run> {
   const [made] = await getDb().insert(categoryRuns).values(run).returning();
   return made!;
 }
@@ -289,7 +289,16 @@ export async function setBatchId(callId: Call['id'], batchId: string) {
   await getDb().update(categoryCalls).set({ batchId }).where(eq(categoryCalls.id, callId));
 }
 
-export const openCalls = () => getDb().select().from(categoryCalls).where(isNull(categoryCalls.closedAt)).orderBy(asc(categoryCalls.id));
+const byHost = (host: boolean) => (host ? eq : ne)(categoryRuns.provider, 'host');
+
+/** The calls that are not answered yet: those of the server's script, or all others. */
+export const openCalls = (host = false): Promise<Call[]> =>
+  getDb()
+    .select(getTableColumns(categoryCalls))
+    .from(categoryCalls)
+    .innerJoin(categoryRuns, eq(categoryRuns.id, categoryCalls.runId))
+    .where(and(isNull(categoryCalls.closedAt), byHost(host)))
+    .orderBy(asc(categoryCalls.id));
 
 export const knownBatchIds = async () =>
   new Set((await getDb().select({ id: categoryCalls.batchId }).from(categoryCalls).where(isNotNull(categoryCalls.batchId))).map((one) => one.id));
@@ -435,6 +444,6 @@ export async function readJudgements(ofVersion: number) {
 export const unfinishedRuns = () =>
   getDb().select().from(categoryRuns).where(isNull(categoryRuns.finishedAt)).orderBy(asc(categoryRuns.id));
 
-/** Runs of the `new` or `listed` kind that a stopped process left open. */
-export const leftOpenRuns = () =>
-  getDb().select().from(categoryRuns).where(and(isNull(categoryRuns.finishedAt), ne(categoryRuns.kind, 'all')));
+/** Runs of the `new` or `listed` kind that are open: of the server's script, or left so by a stopped process. */
+export const leftOpenRuns = (host = false) =>
+  getDb().select().from(categoryRuns).where(and(isNull(categoryRuns.finishedAt), ne(categoryRuns.kind, 'all'), byHost(host)));

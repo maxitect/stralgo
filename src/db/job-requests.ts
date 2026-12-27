@@ -20,6 +20,8 @@ export const PAGE_JOBS = ['lookup', 'add', 'bring'];
 /** The first and the second look at the library after a player told of a finished title (SPEC §4.4). */
 export const SYNC_FINISHED = 'sync-finished';
 export const SYNC_AGAIN = 'sync-finished-again';
+/** A refresh of one dossier that waits for the server's script: the scheduler leaves it alone (SPEC §8.3). */
+export const HOST_REFRESH = 'dossier-refresh:ask';
 // What no chain may wait for. All but the rebuild call services that can be slow to answer
 const HELD_BEFORE_CHAINS = ['rebuild', 'embed-added', 'categories-next', SYNC_FINISHED, SYNC_AGAIN];
 
@@ -120,11 +122,19 @@ export const waitingRequests = (jobName: Request['jobName']) =>
     .from(jobRequests)
     .where(and(eq(jobRequests.jobName, jobName), isNull(jobRequests.startedAt)));
 
+/** Takes every waiting request of a job at once, for a run that is not the scheduler's. */
+export const takeRequests = (jobName: Request['jobName']) =>
+  getDb()
+    .update(jobRequests)
+    .set({ startedAt: sql`now()`, finishedAt: sql`now()` })
+    .where(and(eq(jobRequests.jobName, jobName), isNull(jobRequests.startedAt)))
+    .returning();
+
 /** The waiting requests that may start at the time. */
 const due = (now: Date, hold: RebuildHold, lane?: Lane) =>
   and(
     isNull(jobRequests.startedAt),
-    lane && (lane === 'page' ? inArray : notInArray)(jobRequests.jobName, PAGE_JOBS),
+    lane && (lane === 'page' ? inArray(jobRequests.jobName, PAGE_JOBS) : notInArray(jobRequests.jobName, [...PAGE_JOBS, HOST_REFRESH])),
     or(isNull(jobRequests.notBefore), lte(jobRequests.notBefore, now)),
     hold === 'all' ? notInArray(jobRequests.jobName, HELD_BEFORE_CHAINS) : undefined,
     hold === 'answers' ? or(ne(jobRequests.jobName, 'rebuild'), isNull(jobRequests.notBefore)) : undefined,

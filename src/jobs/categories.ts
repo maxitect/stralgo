@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { type configSchema, loadConfig } from '../config.js';
+import type { configSchema } from '../config.js';
+import { loadSettings } from '../db/ai-settings.js';
 import {
   type Call,
   catalogueRunStarted,
@@ -31,6 +32,7 @@ import {
   spent,
   startRun,
   type State,
+  unfinishedRuns,
   versionId,
 } from '../db/categories.js';
 import { getDb } from '../db/index.js';
@@ -45,9 +47,10 @@ import { weightedRating } from '../engine/score.js';
 import { conceptTitles } from '../engine/tastes.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { categoriesHash } from '../sources/categories.js';
-import { type Answer, type CategoryClient, categoryClient, categoryModel, mostUsd, RefusedError } from '../sources/category-api.js';
+import { categoriesHash, categoriesInput, categoriesPrompt, categoriesReplyFormat, readNamed } from '../sources/categories.js';
+import { type Answer, type CategoryClient, categoryClient, categoryModel, effort, mostUsd, RefusedError } from '../sources/category-api.js';
 import { definitions } from '../sources/category-definitions.js';
+import { type HostAsk, readHostWork } from '../sources/host-call.js';
 import { isImdbId } from './library-row.js';
 
 /** What the scheduler is asked to run after the job itself: it looks at the batch, and at titles that have come in. */
@@ -73,17 +76,25 @@ export const parseCategoryArgs = (args: string[]) =>
     )
     .parse(args);
 
-/** Whether the jobs may pay for judgements (SPEC §8.3). */
-export function categoriesState(config: Pick<z.infer<typeof configSchema>, 'categories'>): 'on' | 'off' | 'no key' {
+/** Whether the jobs may pay for judgements, or the server's script makes them (SPEC §8.3). */
+export function categoriesState(config: Pick<z.infer<typeof configSchema>, 'categories'>): 'on' | 'off' | 'no key' | 'host' {
   if (!config.categories.enabled) return 'off';
+  if (config.categories.runtime === 'host') return 'host';
   return apiKey() ? 'on' : 'no key';
 }
 
+/** Whether the API has titles still, or goes on with a run over the catalogue that began before the host was chosen. */
+export const apiUnderWay = async () => (await awaitsBatch()) || (await openRun('all')) !== undefined;
+
 const apiKey = () => envSchema.pick({ ANTHROPIC_API_KEY: true }).parse(process.env).ANTHROPIC_API_KEY;
 
-/** Asks for the titles that have come in to be judged, before the next rebuild. Nothing while it is switched off. */
+/**
+ * Asks for the titles that have come in to be judged, before the next rebuild. Nothing while it is switched off, or the
+ * server's script comes for them.
+ */
 export async function judgeSoon() {
-  if (loadConfig().categories.enabled) await requestJob(NEXT_JOB);
+  const { enabled, runtime } = (await loadSettings()).categories;
+  if (enabled && runtime !== 'host') await requestJob(NEXT_JOB);
 }
 
 type Options = { client?: CategoryClient; now?: Date };
@@ -313,16 +324,12 @@ async function handOver(run: Run, wanted: (state: State) => boolean, { settings,
 
 const RETRY_MS = [5_000, 15_000];
 
-/** Judges what has come in or changed, at once and not in a batch, within the job's time and the limits. */
-async function judgeNew({ settings, timezone, client, rules, now }: Work, retryMs: readonly number[]): Promise<number> {
-  if (!(await catalogueRunStarted())) {
-    log('no run over the catalogue yet, so nothing is sent: start it with "categories --all"');
-    return 0;
-  }
+/** The titles that a day's run takes: what has come in or changed since the run over the catalogue. */
+async function newTitles(now: Date, say: typeof log) {
   const version = await currentVersion();
   const reached = (await readStates(version)).filter(reaches(await poolMeans()));
   const old = reached.filter((state) => state.judged && state.judged.versionId !== version).length;
-  if (old) log(`${old} titles were judged by earlier definitions: "categories --all" judges them again`);
+  if (old) say(`${old} titles were judged by earlier definitions: "categories --all" judges them again`);
 
   const waiting = reached.filter((state) => askable(state) && changedSince(state));
   const catalogue = await openRun('all');
@@ -333,7 +340,21 @@ async function judgeNew({ settings, timezone, client, rules, now }: Work, retryM
     .filter((state) => !since || (state.firstSeenAt !== null && state.firstSeenAt >= since))
     .sort((a, b) => (b.firstSeenAt?.getTime() ?? 0) - (a.firstSeenAt?.getTime() ?? 0) || a.titleId.localeCompare(b.titleId))
     .slice(0, params.category_new_per_run);
-  if (!catalogue && waiting.length > fresh.length) log(`${waiting.length - fresh.length} titles wait for "categories --all" or another day`);
+  if (!catalogue && waiting.length > fresh.length) say(`${waiting.length - fresh.length} titles wait for "categories --all" or another day`);
+  return { version, fresh };
+}
+
+/** Judges what has come in or changed, at once and not in a batch, within the job's time and the limits. */
+async function judgeNew({ settings, timezone, client, rules, now }: Work, retryMs: readonly number[]): Promise<number> {
+  if (!(await catalogueRunStarted())) {
+    log('no run over the catalogue yet, so nothing is sent: start it with "categories --all"');
+    return 0;
+  }
+  if (await openRun('new')) {
+    log('Claude Code on the server has not brought its titles back yet, so nothing is sent');
+    return 0;
+  }
+  const { version, fresh } = await newTitles(now, log);
   if (!fresh.length) return 0;
 
   const run = await startRun({ kind: 'new', versionId: version, model: categoryModel, startedAt: now });
@@ -384,6 +405,13 @@ async function judgeNew({ settings, timezone, client, rules, now }: Work, retryM
   return judged;
 }
 
+/** Waits for the lock of `locked`: for what is brought back, which would be lost otherwise. */
+const lockedInTurn = <T>(run: () => Promise<T>) =>
+  getDb().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('stralgo.categories'))`);
+    return run();
+  });
+
 /** One at a time over all processes: a second one would pay for the same titles. */
 const locked = <T>(run: () => Promise<T>) =>
   // The lock lasts as long as this transaction, which writes nothing itself
@@ -392,18 +420,113 @@ const locked = <T>(run: () => Promise<T>) =>
     return rows[0]?.locked ? { done: await run() } : undefined;
   });
 
+/** Gives up what the server's script never brought back, as if it was never asked. */
+async function releaseHost(now: Date) {
+  const before = now.getTime() - minutes(params.host_answer_hours * 60);
+  for (const call of await openCalls(true)) {
+    if (call.openedAt.getTime() <= before) await giveUp(call, 0, 'unanswered', rulesOnce(), now);
+  }
+  await endHostRuns((run) => endRun(run.id, now));
+}
+
+async function endHostRuns(end: (run: Run) => Promise<unknown>) {
+  const open = new Set((await openCalls(true)).map((call) => call.runId));
+  for (const run of await leftOpenRuns(true)) if (!open.has(run.id)) await end(run);
+}
+
+/**
+ * The day's new titles for the server's script: the requests the API would get, booked in the same way at no cost
+ * (SPEC §10.4). Nothing before the run over the catalogue, which stays with the API, nor while the API has titles.
+ */
+export async function askHost(now = new Date()): Promise<HostAsk[]> {
+  // The job's standard output is what the script reads
+  const say = (text: string) => console.error(`categories: ${text}`);
+  const given = await locked(async () => {
+    await releaseHost(now);
+    if (!(await catalogueRunStarted())) return say('no run over the catalogue yet, so nothing is given out');
+    if ((await unfinishedRuns()).length) return say('a run is under way, so nothing is given out');
+    const { version, fresh } = await newTitles(now, say);
+    if (!fresh.length) return;
+    const run = await startRun({ kind: 'new', versionId: version, model: categoryModel, provider: 'host', startedAt: now });
+    const facts = await readFacts(fresh.map(({ titleId }) => titleId));
+    const asks: HostAsk[] = [];
+    for (const group of inRequests(fresh)) {
+      // On the plan of its own account, so no limit in dollars applies: `category_new_per_run` titles a day does
+      const call = await openCall({ runId: run.id, batched: false, reservedUsd: 0 }, [group], { perRun: 0, perMonth: Infinity }, 'UTC', now);
+      asks.push({
+        id: call!.key,
+        model: categoryModel,
+        effort,
+        system: categoriesPrompt,
+        schema: categoriesReplyFormat.schema,
+        input: categoriesInput(group.map(({ titleId }) => facts.get(titleId)!)),
+        seconds: params.category_host_minutes * 60,
+      });
+    }
+    return asks;
+  });
+  return given?.done ?? [];
+}
+
+/** Takes in what the server's script brought back, through the checks a reply of the API passes. */
+export async function takeFromHost(input: string, now = new Date()) {
+  const work = readHostWork(input);
+  return lockedInTurn(async () => {
+    const calls = new Map((await openCalls(true)).map((call) => [call.key, call]));
+    const rules = rulesOnce();
+    const failures: string[] = [];
+    let judged = 0;
+    for (const { ask, answer } of work) {
+      const call = calls.get(ask.id);
+      if (!call) {
+        failures.push('A request is not open any more');
+        continue;
+      }
+      if (!answer || answer.error) {
+        await giveUp(call, 0, 'unanswered', rules, now);
+        failures.push(answer?.error ?? 'Claude Code gave no answer');
+        continue;
+      }
+      const { categories: asked, sizes } = await askedIn(call);
+      try {
+        judged += await store(call, new Map([[0, hostAnswer(answer.reply, asked, sizes[0]!)]]), rules, now);
+      } catch (error) {
+        // The other answers are not lost with it
+        log(`an answer could not be stored: ${errorMessage(error)}`);
+        await giveUp(call, 0, 'failed', rules, now);
+      }
+    }
+    await endHostRuns((run) => finish(run, now));
+    if (failures.length) throw new Error(`${failures.length} of ${work.length} requests came back empty: ${[...new Set(failures)].join('; ')}`);
+    return { rowsWritten: judged };
+  });
+}
+
+function hostAnswer(reply: string, asked: readonly string[], size: number): Answer {
+  try {
+    return { usd: 0, named: readNamed(reply, asked, size) };
+  } catch {
+    return { usd: 0 };
+  }
+}
+
 type Order = { command: 'daily' | 'next' | 'all' } | { command: 'titles'; titleIds: string[] };
 
 /**
  * Judges titles (SPEC §8.3, §10.4). Every order first takes in what batches have brought. `all` starts a run over the
  * catalogue or goes on with it, `titles` one over the titles given, `next` goes on with an open run, and `daily` and
  * `next` judge what has come in. While it is switched off nothing is sent, and what was paid for is still taken in.
+ * While the server's script is chosen, a run over the catalogue that began before goes on, and no other work is done.
  */
 export async function categories(
   order: Order,
   { client, now = new Date(), retryMs = RETRY_MS }: Options & { retryMs?: readonly number[] } = {},
 ) {
-  const { timezone, categories: settings } = loadConfig();
+  const { timezone, categories: settings } = await loadSettings();
+  const hosted = settings.enabled && settings.runtime === 'host';
+  if (hosted && (order.command === 'titles' || (order.command === 'all' && !(await openRun('all'))))) {
+    throw new Error('A run over the catalogue or a list stays with the Claude API: choose it for the categories under "AI features" first');
+  }
   let made = client;
   const work: Work = {
     settings,
@@ -425,6 +548,7 @@ export async function categories(
   if ((settings.enabled && (order.command === 'all' || order.command === 'titles')) || (await underWay())) await nextLook();
 
   const result = await locked(async () => {
+    await releaseHost(now);
     let judged = (await attempt(() => collect(work))) ?? 0;
     if (!settings.enabled) {
       const run = await openRun('all');
@@ -449,7 +573,7 @@ export async function categories(
       // What stopped the batch would stop these too, or have them asked about at the full price
       if (!sent) return judged;
     }
-    if (order.command !== 'all') judged += (await attempt(() => judgeNew(work, retryMs))) ?? 0;
+    if (order.command !== 'all' && !hosted) judged += (await attempt(() => judgeNew(work, retryMs))) ?? 0;
     return judged;
   });
 
@@ -467,28 +591,34 @@ export const readTitleList = async (file: string) =>
 
 /** What is judged, what waits and what it costs. It sends nothing. */
 export async function categoriesStatus(now = new Date()) {
-  const { timezone, categories: settings } = loadConfig();
+  const config = await loadSettings();
+  const { timezone, categories: settings } = config;
   const version = await currentVersion();
   const states = (await readStates(version)).filter(reaches(await poolMeans()));
   const waiting = states.filter((state) => !state.judged || state.judged.versionId !== version || changedSince(state));
   const askableNow = waiting.filter(askable);
   const facts = await readFacts(askableNow.map(({ titleId }) => titleId));
   const most = inRequests(askableNow).reduce((sum, group) => sum + mostUsd(group.map(({ titleId }) => facts.get(titleId)!), true), 0);
-  const run = await latestRun();
-  const so = await spent(run?.id ?? 0, timezone, now);
+  const { month } = await spent(0, timezone, now);
   // Before the first batch: what the pilot measured (SPEC §11, D25)
   const mean = (await meanCostUsd()) ?? 0.0026;
-  log({ on: 'switched on', off: 'switched off', 'no key': 'ANTHROPIC_API_KEY is not set' }[categoriesState(loadConfig())]);
+  log({ on: 'switched on', off: 'switched off', 'no key': 'ANTHROPIC_API_KEY is not set', host: 'run by Claude Code on the server' }[categoriesState(config)]);
   log(`${states.length} titles can reach a row: ${states.length - waiting.length} judged, ${waiting.length} not yet`);
   log(`a run over those would cost about ${usd(askableNow.length * mean)}, at most ${usd(most)}`);
-  log(`this month ${usd(so.month)} of ${usd(settings.maxPerMonthUsd)}, a run may cost ${usd(settings.maxPerRunUsd)}`);
-  if (!run) return;
-  const { judged, failed, waiting: sent, paid, lastCall } = await runProgress(run.id);
-  log(
-    `run ${run.id} (${run.kind}) started ${run.startedAt.toISOString()}, ${run.finishedAt ? `over ${run.finishedAt.toISOString()}` : 'under way'}: ` +
-      `${judged} titles judged, ${failed} answers of no use, ${usd(paid)} paid` +
-      (sent ? `; ${sent} titles with the API since ${lastCall!.toISOString()}, at most ${usd(so.run - paid)}` : ''),
-  );
+  log(`this month ${usd(month)} of ${usd(settings.maxPerMonthUsd)}, a run may cost ${usd(settings.maxPerRunUsd)}`);
+  // A small run that is over must not hide a large one that is not
+  const open = await unfinishedRuns();
+  const latest = await latestRun();
+  const runs = latest && !open.some(({ id }) => id === latest.id) ? [...open, latest] : open;
+  for (const run of runs) {
+    const { judged, failed, waiting: sent, paid, lastCall } = await runProgress(run.id);
+    const { run: booked } = await spent(run.id, timezone, now);
+    log(
+      `run ${run.id} (${run.kind}) started ${run.startedAt.toISOString()}, ${run.finishedAt ? `over ${run.finishedAt.toISOString()}` : 'under way'}: ` +
+        `${judged} titles judged, ${failed} answers of no use, ${usd(paid)} paid` +
+        (sent ? `; ${sent} titles with ${run.provider === 'host' ? 'Claude Code' : 'the API'} since ${lastCall!.toISOString()}, at most ${usd(booked - paid)}` : ''),
+    );
+  }
 }
 
 // Public catalogue facts, but beside the other files that go between databases

@@ -4,6 +4,7 @@ import { Page, Shell } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
 import { AboutPage } from './pages/about';
 import { AccountsPage } from './pages/accounts';
+import { AiPage } from './pages/ai';
 import { DismissPage } from './pages/dismiss';
 import { DossierPage } from './pages/dossier';
 import { HomePage } from './pages/home';
@@ -58,6 +59,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/start') return <StartPage session={session} />;
     if (path === '/stats') return <StatsPage />;
     if (path === '/status') return <StatusPage />;
+    if (path === '/ai') return <AiPage />;
     if (path === '/label') return <LabelPage />;
     if (path === '/notifications') return <NotificationsPage session={session} />;
     if (path === '/people') return <PeoplePage />;

@@ -28,8 +28,14 @@ export async function latestAttempt(viewerId: Attempt['viewerId']): Promise<Atte
   return latest;
 }
 
-export async function startAttempt(viewerId: Attempt['viewerId'], startedAt: Date): Promise<number> {
-  const [row] = await getDb().insert(dossierRefreshes).values({ viewerId, startedAt }).returning({ id: dossierRefreshes.id });
+/** An attempt whose reply has not come back yet, or nothing. */
+export async function openAttempt(id: Attempt['id']): Promise<Attempt | undefined> {
+  const [found] = await getDb().select().from(dossierRefreshes).where(and(eq(dossierRefreshes.id, id), isNull(dossierRefreshes.finishedAt)));
+  return found;
+}
+
+export async function startAttempt(viewerId: Attempt['viewerId'], startedAt: Date, provider: Attempt['provider'] = 'api'): Promise<number> {
+  const [row] = await getDb().insert(dossierRefreshes).values({ viewerId, startedAt, provider }).returning({ id: dossierRefreshes.id });
   return row!.id;
 }
 

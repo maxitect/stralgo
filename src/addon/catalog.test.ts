@@ -183,9 +183,9 @@ describe('impressions', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect((await pending).status).toBe(500);
     vi.useRealTimers();
-    // The handler runs on after the response: let it read the row and finish
+    // The handler runs on after the response: let it read the settings and the row, and finish
     answer();
-    await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(4));
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(write).not.toHaveBeenCalled();
     spy.mockRestore();

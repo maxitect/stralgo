@@ -17,7 +17,7 @@ export const envSchema = z.object({
   TMDB_API_KEY: z.string().min(1).optional(),
   // Gemini API key. Required only by the job that embeds. A malformed header value would be quoted in fetch's error
   GEMINI_API_KEY: z.string().regex(/^[\x21-\x7e]+$/, { error: 'must be one line with no spaces' }).optional(),
-  // Claude API key. Required only by the curator job, with curator.runtime "api"
+  // Claude API key. Required only by the AI features that the Claude API runs (SPEC §8.3)
   ANTHROPIC_API_KEY: z.string().regex(/^[\x21-\x7e]+$/, { error: 'must be one line with no spaces' }).optional(),
   // The key pair that signs notifications (RFC 8292), unpadded base64url. Without both, none are offered or sent
   VAPID_PUBLIC_KEY: z.string().regex(/^[\w-]{87}$/, { error: 'must be a VAPID public key' }).optional(),

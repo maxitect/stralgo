@@ -240,14 +240,14 @@ Times are in the `timezone` of `config.json`.
 | Daily 05:30 | `sync`, then `enrich`, then `expand tmdb_related`, then `embed` |
 | Daily 05:45 | `ratings` |
 | Daily 05:50 | `imdb-genres`: a download of about 230 MB, to a temporary file |
-| Daily 05:55 | `categories`, only when it is [switched on](#sorting-titles-into-categories) |
+| Daily 05:55 | `categories`, only when it is [switched on](#ai-features) and run by the Claude API |
 | Daily 06:15 | `rebuild` |
 | Daily 08:30 | `push`: the [notifications](#phone-notifications). A missed one is not made up |
 | Daily 08:55 | `prune-lookups`. A missed one is not made up |
 | Daily 09:00 | `backfill`. A missed one is not made up |
-| Sunday 05:00 | `dossier-refresh`, only when it is [switched on](#refreshing-the-dossiers). A missed one is not made up |
+| Sunday 05:00 | `dossier-refresh`, only when it is [switched on](#ai-features) and run by the Claude API. A missed one is not made up |
 | Sunday 06:00 | `expand tmdb_discover tmdb_trending people`, then `embed` |
-| Sunday 06:30 | `curator`, only when it is [enabled](#enabling-the-curator) with the runtime `api` |
+| Sunday 06:30 | `curator`, only when it is [switched on](#ai-features) and run by the Claude API |
 | Sunday 07:00 | `backup` |
 
 A failed job stops the jobs after it and is logged; the scheduler carries on. When the scheduler starts, it runs whatever was missed while it was stopped. A failed job is not repeated until its next time.
@@ -264,13 +264,23 @@ docker compose -f deploy/compose.yaml restart scheduler
 
 No cron job or timer is needed on the machine.
 
+## AI features
+
+Three features use a language model, and all are optional: the [dossier refresh](#refreshing-the-dossiers), the [categories](#sorting-titles-into-categories) and the weekly [curator](#enabling-the-curator). The admin switches each on or off under _More_, _AI features_, and chooses who runs it: the Claude API, billed to `ANTHROPIC_API_KEY`, or [Claude Code on the server](#claude-code-on-the-server), on the plan it is signed in with. The page says what each cost this month, what the next run may cost at most, and what is missing where a provider cannot be chosen.
+
+A choice holds from the next run, with no restart, and starts none: what was due before it is not made up for. Off means that nothing new is sent. What was made stays, and what is under way is still taken in.
+
+`config.json` gives the values of a new instance, as `enabled` and `runtime` (`"api"` or `"host"`) under `curator`, `dossierRefresh` and `categories`. Once a feature was chosen in the app, its two values in the file no longer count. The limits in dollars of the categories are read from the file.
+
 ## Refreshing the dossiers
 
 Optional, billed and off by default. A Claude API call reads **every answer** of a viewer, what they said about people, genres and themes, what was watched, the dossier and your notes, and writes the dossier afresh ([SPEC §7.4](../docs/SPEC.md#74-taste-dossier)). All of that leaves your machine under the viewer's slug.
 
 1. Put `ANTHROPIC_API_KEY` in `deploy/.env`, as for [the curator](#enabling-the-curator).
-2. Add to `config.json`: `"dossierRefresh": { "enabled": true }`.
-3. Recreate the two containers: `docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler`.
+2. Recreate the two containers, so that they have the key: `docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler`.
+3. Switch it on under _More_, _AI features_.
+
+With [Claude Code on the server](#claude-code-on-the-server) it needs no key.
 
 Then the _Dossier_ page can ask for a refresh, which the scheduler starts within a few minutes, and on Sunday at 05:00 each dossier whose answers changed by 20 or more is refreshed. Each dossier is one request, so a household of two makes at most three, and a dossier is paid for at most once a day. As a guide, with about a thousand answers a request is 30,000 to 70,000 characters and costs well under US$0.50; 16,000 output tokens bounds each. The log gives the tokens of each. While it is on, the curator no longer revises dossiers. To run it by hand, with a viewer's slug or `us` for the shared dossier:
 
@@ -278,7 +288,7 @@ Then the _Dossier_ page can ask for a refresh, which the scheduler starts within
 docker compose -f deploy/compose.yaml run --rm scheduler job dossier-refresh us
 ```
 
-A version before this one does not know `dossierRefresh` and stops on it: take the line out before going back.
+A version before the one that brought it does not know `dossierRefresh` in `config.json`, or `runtime` in it, and stops on them: take the line out before going back.
 
 ## Sorting titles into categories
 
@@ -289,13 +299,14 @@ Optional, billed and off by default. The Tastes page asks about genres, themes a
 **Switch it on**
 
 1. Put `ANTHROPIC_API_KEY` in `deploy/.env`, as for [the curator](#enabling-the-curator).
-2. Add to `config.json`, with limits that leave room for the first run:
+2. Set limits in `config.json` that leave room for the first run:
 
    ```json
-   "categories": { "enabled": true, "maxPerRunUsd": 60, "maxPerMonthUsd": 60 }
+   "categories": { "maxPerRunUsd": 60, "maxPerMonthUsd": 60 }
    ```
 
 3. Recreate the two containers: `docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler`.
+4. Switch it on under _More_, _AI features_, with the Claude API. The first run is always the API's: [Claude Code on the server](#claude-code-on-the-server) sorts new titles only, and can be chosen after it.
 
 This alone pays for nothing: nothing is sent until you start the first run.
 
@@ -317,15 +328,15 @@ docker compose -f deploy/compose.yaml run --rm scheduler job categories --status
 docker compose -f deploy/compose.yaml logs --since 24h scheduler | grep categories
 ```
 
-`--status` gives the titles judged and waiting, what was paid, and the most that is still booked. When the run is over, the log names the categories that changed by more than a fifth and any known title that went wrong. If it stopped at a limit, raise the limit, recreate the containers and start `--all` again: it goes on where it stopped and pays for no title twice. The rows use the judgements from the next `rebuild`:
+`--status` gives the titles judged and waiting, what was paid, and every run that is not over, with how many titles are with the API and the most that is still booked. When the run is over, the log names the categories that changed by more than a fifth and any known title that went wrong. If it stopped at a limit, raise the limit, recreate the containers and start `--all` again: it goes on where it stopped and pays for no title twice. The rows use the judgements from the next `rebuild`:
 
 ```sh
 docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 ```
 
-Then lower the limits for everyday use, before the month ends since the monthly one starts afresh on the 1st, such as `"maxPerRunUsd": 5, "maxPerMonthUsd": 10`, and recreate the containers. From then on the scheduler judges what is new every morning before the rows are made. With the curator on [the host](#headless-claude-code-on-the-host-runtime-host), run `job categories` between the ingest and the rebuild to have its picks judged at once; otherwise they wait for the morning.
+Then lower the limits for everyday use, before the month ends since the monthly one starts afresh on the 1st, such as `"maxPerRunUsd": 5, "maxPerMonthUsd": 10`, and recreate the containers. From then on the scheduler judges what is new every morning before the rows are made. With the curator run by [Claude Code](#claude-code-on-the-server), its picks are judged the next morning, unless you run `job categories` between the ingest and the rebuild.
 
-**Switch it off.** Set `"enabled": false` and recreate the containers. Nothing more is sent. A batch that is on its way was paid for and is still taken in, and what is stored goes on counting. To stop a batch at once, cancel it in the Claude Console; what it had answered is paid for and kept.
+**Switch it off** under _More_, _AI features_. Nothing more is sent. A batch that is on its way was paid for and is still taken in, and what is stored goes on counting. To stop a batch at once, cancel it in the Claude Console; what it had answered is paid for and kept.
 
 **An update that changes a definition** does not pay by itself. The log then says how many titles were judged by earlier definitions, and `job categories --all` judges them again at the cost of a first run.
 
@@ -333,50 +344,62 @@ A wrong title is put right on the Tastes page, with _Wrong title?_. That needs n
 
 To carry judgements from another database of yours, write them there with `job categories --export`, then load the file as under [What is there](#what-is-there), with `job categories --import .private/labels/<file>.jsonl`.
 
-A version before this one does not know `categories` in `config.json` and stops on it: take the line out before going back.
+A version before the one that brought it does not know `categories` in `config.json`, or `runtime` in it, and stops on them: take the line out before going back.
 
 ## Enabling the curator
 
 The curator is optional. Once a week an agent with web search reads a brief about your household and proposes titles. The brief holds watch history, so it leaves your machine for whichever provider runs the agent. The chain is `curator-brief`, the agent, one correction if picks were rejected, too few of them are new or the reply cannot be read, `curator-ingest`, then `rebuild` if the ingest succeeded. What each run was told, searched, answered and cost is kept in the database: signed in as the admin, open `/api/curator-traces`, or run `job curator-score` for its counts. An agent that fails, runs out of time or returns nothing changes nothing: last week's picks stay.
 
-Set `curator.enabled` to `true` in `config.json`, then pick a runtime with `curator.runtime`. The brief needs a taste dossier for each viewer: write the first draft on the Dossier page, and correct it there.
+Switch it on under _More_, _AI features_, and choose who runs it. The brief needs a taste dossier for each viewer: write the first draft on the Dossier page, and correct it there.
 
-Turning the curator on or off adds or removes the _This Week's Picks_ row, which changes the manifest. `app` builds the manifest when it starts, and a plain `up -d` does not notice a change to `config.json` alone, so recreate the two containers, then upgrade or reinstall the addon as under [When an update adds or removes a row](#when-an-update-adds-or-removes-a-row):
+Turning the curator on or off adds or removes the _This Week's Picks_ row, which changes the manifest at once. Stremio does not notice by itself: upgrade or reinstall the addon as under [When an update adds or removes a row](#when-an-update-adds-or-removes-a-row). Until then the row stays empty, or is not shown.
 
-```sh
-docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler
-```
-
-### Claude API (`"runtime": "api"`, the default)
+### With the Claude API (the default)
 
 The scheduler runs it on Sunday at 06:30. It needs `TMDB_API_KEY` and `GEMINI_API_KEY`, to add the picks to the catalogue, and:
 
 - A Claude API key with credit, from platform.claude.com, as `ANTHROPIC_API_KEY` in `deploy/.env`. Web search must be enabled for the organisation.
 - An organisation that meets the model's 30-day data retention. An organisation on zero data retention cannot use it unless Anthropic has authorised it.
 
-A run is billed to that key. One run, its correction included, is capped at 15 searches, 32,000 output tokens a request, 6 requests and 20 minutes (`curator_*` in `src/engine/params.ts`), so at most 192,000 output tokens, plus what a model fallback or a retried request adds. **Input tokens and money have no limit of their own.** The money ceiling is the one you set: give the key a workspace of its own with a spend limit in the Claude Console. Apply the change, and run it once by hand if you do not want to wait for Sunday:
+A run is billed to that key. One run, its correction included, is capped at 15 searches, 32,000 output tokens a request, 6 requests and 20 minutes (`curator_*` in `src/engine/params.ts`), so at most 192,000 output tokens, plus what a model fallback or a retried request adds. **Input tokens and money have no limit of their own.** The money ceiling is the one you set: give the key a workspace of its own with a spend limit in the Claude Console. Recreate the containers so that they have the keys, and run it once by hand if you do not want to wait for Sunday:
 
 ```sh
 docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler
 docker compose -f deploy/compose.yaml run --rm scheduler job curator
 ```
 
-The scheduler runs the curator at most once for each Sunday, whatever became of the run: a failed or interrupted run is not repeated at the next start, so that it is not paid for twice. The first run waits for its Sunday, unless you run it by hand: a first deploy, or turning the curator on for the first time, pays for nothing at once. After that, a Sunday missed because the scheduler was down or the curator was off is made up at the next start. Without a key the `curator` job fails and the other jobs carry on. After a failure, run it by hand. The log gives the API's status and error type, never its message, which can quote the brief: the Claude Console shows the rest.
+The scheduler runs the curator at most once for each Sunday, whatever became of the run: a failed or interrupted run is not repeated at the next start, so that it is not paid for twice. The first run waits for its Sunday, unless you run it by hand: a first deploy, or turning the curator on for the first time, pays for nothing at once. After that, a Sunday missed because the scheduler was down is made up at the next start, but not one that passed before your latest choice under _AI features_. Without a key the `curator` job fails and the other jobs carry on. After a failure, run it by hand. The log gives the API's status and error type, never its message, which can quote the brief: the Claude Console shows the rest.
 
-### Headless Claude Code on the host (`"runtime": "host"`)
+### With Claude Code
 
-The scheduler leaves the curator out, and the host starts the chain with [`curator/host/weekly.sh`](../curator/host/weekly.sh), an example to adapt. It calls [`curator/host/run.sh`](../curator/host/run.sh), which runs Claude Code with web search as its only tool and prints one line of JSON: the reply, the searches and what was used.
-
-1. Set `"runtime": "host"` under `curator` in `config.json`, and recreate the containers: `docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler`.
-2. Create an unprivileged user for the agent, named `curator` or set as `AGENT_USER`: no sudo, not in the Docker group, no access to the database, no Stremio key, and no read access to `deploy/.env`.
-3. As that user, install Claude Code and Node.js 24.2 or later (an older one prints nothing from the last step), and sign in with its own Claude account: `claude auth login`. Give it read access to `curator/` and `src/sources/agent-output.ts`, or to copies of them named by `RUN_SH`, `CURATOR_PROMPT` and `CURATOR_EXTRACT`.
-4. From a user that may run Docker and may run `run.sh` as the agent's user with `sudo`, start `curator/host/weekly.sh` from the host's own timer, weekly. It needs `flock`, and the running stack. Where Docker needs root, set `DOCKER='sudo docker'`.
-
-The two scripts take the commands and paths they call as variables, named at the top of each. `sudo` resets the environment, so a variable set for `weekly.sh` does not reach `run.sh`: pass it inside `AS_AGENT`, such as `AS_AGENT='sudo -n -H -u curator env CLAUDE_BIN=<path to claude>'`. Never pass a token or a key that way, because the process list shows it.
+See [Claude Code on the server](#claude-code-on-the-server).
 
 ### Another agent
 
-The contract is the two jobs: `curator-brief` prints the brief, and `curator-ingest` reads the agent's JSON. An agent that prints its picks alone gets no correction and leaves no trace; for both, print the line that `run.sh` prints (`curatorCallSchema` in `src/sources/curator-call.ts`). Put any agent between them that takes the brief on standard input, follows [`curator/prompt.md`](../curator/prompt.md) and prints only the JSON object on standard output. Set `"runtime": "host"`, start from the two example scripts, and replace the command in `run.sh`. Give your agent web search and nothing else: web pages can carry instructions, and the brief is private. Run `rebuild` only when `curator-ingest` exits 0.
+The contract is the two jobs: `curator-brief` prints the brief, and `curator-ingest` reads the agent's JSON. An agent that prints its picks alone gets no correction and leaves no trace; for both, print the line that `run.sh` prints (`curatorCallSchema` in `src/sources/curator-call.ts`). Put any agent between them that takes the brief on standard input, follows [`curator/prompt.md`](../curator/prompt.md) and prints only the JSON object on standard output. Choose Claude Code under _AI features_, start from the example scripts, and replace the command in `run.sh`. `curator-brief` prints the brief each time it is asked, but not once the curator was switched off or left to the Claude API in the app, nor for a week whose round `curator:ask` gave out and whose picks are in; with `--date YYYY-MM-DD` it always does. `curator:ask`, which `weekly.sh` calls, prints it once a week and only while the curator is on and left to the script. Give your agent web search and nothing else: web pages can carry instructions, and the brief is private. Run `rebuild` only when `curator-ingest` exits 0.
+
+## Claude Code on the server
+
+Any of the three [AI features](#ai-features) can be run by headless Claude Code on the server itself, on the plan it is signed in with. The containers cannot reach it: a timer on the server starts [`curator/host/due.sh`](../curator/host/due.sh) every few minutes, which asks the app what there is to do. The app answers with nothing while a feature is off, run by the Claude API or not due, and then no agent is started. The scripts are examples to adapt.
+
+| Script | What it does |
+|---|---|
+| `due.sh` | Started by the timer. Asks for the work of the dossier refresh and the categories, gives it to `ask.ts`, brings the answers back, then starts `weekly.sh` |
+| `ask.ts` | Runs Claude Code once for each request, with no tool |
+| `weekly.sh` | One run of the curator, once the app says that the week's is due |
+| `run.sh` | Runs Claude Code for the curator, with web search as its only tool |
+| `job.sh` | What `due.sh` and `weekly.sh` share |
+
+1. Create an unprivileged user for the agent, named `curator` or set as `AGENT_USER`: no sudo, not in the Docker group, no access to the database, no Stremio key, and no read access to `deploy/.env`.
+2. As that user, install a current Claude Code and Node.js 24.2 or later (an older one prints nothing from the last step), and sign in with its own Claude account: `claude auth login`. Sign in with a plan: an account of the Claude Console is billed, and no limit here counts it. Give the user read access to `curator/` and `src/sources/agent-output.ts`, or to copies of them named by `ASK`, `RUN_SH`, `CURATOR_PROMPT` and `CURATOR_EXTRACT`.
+3. From a user that may run Docker, and may run `run.sh` and `node` with `ask.ts` as the agent's user with `sudo`, start `curator/host/due.sh` from the server's own timer, every 5 or 10 minutes. It needs `flock`, and the running stack. Where Docker needs root, set `DOCKER='sudo docker'`. A run that finds the one before still at work ends at once.
+4. Once the timer has run, choose _Claude Code_ under _More_, _AI features_. A script that has not asked for 8 days cannot be chosen.
+
+The work is due at the times of the [table above](#schedule), or as `schedule` in `config.json` moves them, and is given out once: categories sorted after 06:15 reach the rows the next morning, so put them earlier if the first `rebuild` should have them. A dossier refresh asked for on its page is taken at the timer's next turn. If the agent fails, the app is told and _Is it working?_ says so; the titles wait for the next morning, and the dossiers for another day.
+
+A timer you already have for `weekly.sh` keeps working with the script of this version, if it comes after the curator's time. **Replace a copy of an older `weekly.sh`.** It does not ask what is due. Once you have switched the curator off in the app, or left it to the Claude API, it is refused the brief and ends with an error before it starts an agent; beside `due.sh`, it may start an agent for a week that is under way, whose picks are then refused.
+
+The scripts take the commands and paths they call as variables, named at the top of each. `sudo` resets the environment, so a variable set for `due.sh` does not reach the agent's side: pass it inside `AS_AGENT`, such as `AS_AGENT='sudo -n -H -u curator env CLAUDE_BIN=<path to claude>'`. Never pass a token or a key that way, because the process list shows it.
 
 ## Updating
 

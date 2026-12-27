@@ -34,6 +34,8 @@ export const rateCardSchema = z.object({
   art: z.url(),
   /** Only the seen answers apply. */
   played: z.boolean(),
+  /** Marked as watched by hand and not answered: it comes before every other question. */
+  marked: z.boolean().optional(),
   /** In the list of answers alone. */
   opinion: z.enum(opinion.enumValues).optional(),
   /** In the list of those asked about again alone: the answer from before the present levels. */

@@ -243,6 +243,29 @@ describe('the deck', () => {
   });
 });
 
+describe('a card that leads two lists', () => {
+  const both = async () => {
+    const { fetcher } = server(cards);
+    const deck = createDeck({ kind: 'rate', slug: 'alex', lists: ['discover', 'library'], storage: new Phone().storage, fetcher });
+    deck.start();
+    await settle();
+    return deck;
+  };
+
+  it.each([
+    ['answered', (deck: Awaited<ReturnType<typeof both>>) => deck.answer('liked')],
+    ['answered from a search', (deck: Awaited<ReturnType<typeof both>>) => deck.set(cards[0]!, 'liked')],
+    ['not watched', (deck: Awaited<ReturnType<typeof both>>) => deck.drop('tt1', async () => ({ ok: true, data: undefined }))],
+  ])('goes from both once %s', async (_, settleIt) => {
+    const deck = await both();
+    settleIt(deck);
+    expect(deck.card()?.id).toBe('tt2');
+    deck.choose('library');
+    expect(deck.card()?.id).toBe('tt2');
+    deck.stop();
+  });
+});
+
 describe('the list of earlier answers', () => {
   /** A server that holds earlier answers, and looks at each as the API does. */
   function holding(ids: string[], batch = 24) {

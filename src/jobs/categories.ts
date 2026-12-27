@@ -488,7 +488,13 @@ export async function takeFromHost(input: string, now = new Date()) {
         continue;
       }
       const { categories: asked, sizes } = await askedIn(call);
-      judged += await store(call, new Map([[0, hostAnswer(answer.reply, asked, sizes[0]!)]]), rules, now);
+      try {
+        judged += await store(call, new Map([[0, hostAnswer(answer.reply, asked, sizes[0]!)]]), rules, now);
+      } catch (error) {
+        // The other answers are not lost with it
+        log(`an answer could not be stored: ${errorMessage(error)}`);
+        await giveUp(call, 0, 'failed', rules, now);
+      }
     }
     await endHostRuns((run) => finish(run, now));
     if (failures.length) throw new Error(`${failures.length} of ${work.length} requests came back empty: ${[...new Set(failures)].join('; ')}`);

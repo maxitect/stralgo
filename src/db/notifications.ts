@@ -1,0 +1,107 @@
+import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { getDb } from './index.js';
+import { latestSucceededRun } from './latest-run.js';
+import {
+  curatorPicks,
+  curatorRuns,
+  picksNotices,
+  recommendationItems,
+  recommendationRuns,
+  tasteNotices,
+  titleAudiences,
+  titleNotices,
+  titles,
+  users,
+} from './schema/index.js';
+
+export type Notice =
+  | ({ kind: 'title' } & Pick<typeof titleNotices.$inferSelect, 'titleId' | 'question'>)
+  | ({ kind: 'picks' } & Pick<typeof picksNotices.$inferSelect, 'runId'>)
+  | ({ kind: 'tastes' } & Pick<typeof tasteNotices.$inferSelect, 'changedOn'>);
+
+/** The moment an account's notification centre starts from: what was watched before it is not there. */
+export async function notificationsFrom(userId: string): Promise<Date> {
+  const [user] = await getDb().select({ from: users.notificationsFrom }).from(users).where(eq(users.id, userId));
+  return user!.from;
+}
+
+/** What the account has read, and what of it was cleared. */
+export async function readNotices(userId: string): Promise<(Notice & { clearedAt: Date | null })[]> {
+  const db = getDb();
+  return [
+    ...(await db.select().from(titleNotices).where(eq(titleNotices.userId, userId))).map((row) => ({ kind: 'title' as const, ...row })),
+    ...(await db.select().from(picksNotices).where(eq(picksNotices.userId, userId))).map((row) => ({ kind: 'picks' as const, ...row })),
+    ...(await db.select().from(tasteNotices).where(eq(tasteNotices.userId, userId))).map((row) => ({ kind: 'tastes' as const, ...row })),
+  ];
+}
+
+/** Marks items as read, or as cleared, for one account. One read before keeps its first time. */
+export async function writeNotices(userId: string, notices: Notice[], cleared: boolean) {
+  // One moment for both columns
+  const set = { userId, clearedAt: cleared ? sql`now()` : null };
+  await getDb().transaction(async (tx) => {
+    for (const notice of notices) {
+      const insert =
+        notice.kind === 'title'
+          ? tx.insert(titleNotices).values({ ...set, titleId: notice.titleId, question: notice.question })
+          : notice.kind === 'picks'
+            ? tx.insert(picksNotices).values({ ...set, runId: notice.runId })
+            : tx.insert(tasteNotices).values({ ...set, changedOn: notice.changedOn });
+      if (!cleared) {
+        await insert.onConflictDoNothing();
+        continue;
+      }
+      const target =
+        notice.kind === 'title'
+          ? [titleNotices.userId, titleNotices.titleId, titleNotices.question]
+          : notice.kind === 'picks'
+            ? [picksNotices.userId, picksNotices.runId]
+            : [tasteNotices.userId, tasteNotices.changedOn];
+      await insert.onConflictDoUpdate({ target, set: { clearedAt: sql`excluded.cleared_at` } });
+    }
+  });
+}
+
+/** When the household answered who watched each title. */
+export async function readDecisions(titleIds: string[]) {
+  const found = await getDb()
+    .select({ titleId: titleAudiences.titleId, at: titleAudiences.decidedAt })
+    .from(titleAudiences)
+    .where(inArray(titleAudiences.titleId, titleIds));
+  return new Map(found.map(({ titleId, at }) => [titleId, at]));
+}
+
+/**
+ * The picks on the home board that the latest curator run in it made, by rank, and when they first got there. Undefined
+ * when there are none.
+ */
+export async function shownPicks() {
+  const db = getDb();
+  const run = await latestSucceededRun();
+  if (!run) return undefined;
+  const [curated] = await db
+    .select({ id: curatorRuns.id, finishedAt: curatorRuns.finishedAt })
+    .from(curatorRuns)
+    .where(and(eq(curatorRuns.status, 'succeeded'), lte(curatorRuns.finishedAt, run.createdAt)))
+    .orderBy(desc(curatorRuns.startedAt), desc(curatorRuns.id))
+    .limit(1);
+  if (!curated) return undefined;
+  const items = await db
+    .select({ name: titles.name })
+    .from(recommendationItems)
+    .innerJoin(titles, eq(titles.imdbId, recommendationItems.titleId))
+    .innerJoin(
+      curatorPicks,
+      and(eq(curatorPicks.runId, curated.id), eq(curatorPicks.outcome, 'valid'), eq(curatorPicks.titleId, recommendationItems.titleId)),
+    )
+    .where(and(eq(recommendationItems.runId, run.id), eq(recommendationItems.rowId, 'picks')))
+    .orderBy(asc(recommendationItems.rank));
+  if (!items.length) return undefined;
+  const [first] = await db
+    .select({ at: recommendationRuns.createdAt })
+    .from(recommendationRuns)
+    .where(and(eq(recommendationRuns.outcome, 'succeeded'), gte(recommendationRuns.createdAt, curated.finishedAt)))
+    .orderBy(asc(recommendationRuns.createdAt))
+    .limit(1);
+  return { runId: curated.id, at: first!.at, names: items.map(({ name }) => name) };
+}

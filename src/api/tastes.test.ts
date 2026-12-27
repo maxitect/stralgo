@@ -61,7 +61,7 @@ async function app(configured = [alex, sam]) {
   };
 }
 
-type Card = { id: string; name: string; meta: string; titles: string[]; posters: string[]; answer?: string };
+type Card = { id: string; name: string; meta: string; titles: string[]; posters: string[]; photo?: string; answer?: string };
 const questions = async (response: Response) => (await response.json()) as { answered: number; questions: Card[] };
 const cards = async (response: Response) => (await response.json()) as Card[];
 const stored = async () =>
@@ -153,6 +153,26 @@ describe('tastes page', () => {
     ]);
     const held = await questions(await get(`alex/questions?list=people&held=${person},x,p99999999999`));
     expect(held.questions.map(({ id }) => id)).not.toContain(person);
+  });
+
+  it('gives a face its photo and six posters, and a director or one without a photo posters alone', async () => {
+    const asked = new Date();
+    await db.update(people).set({ profilePath: '/robin.jpg', profileFetchedAt: asked }).where(eq(people.id, ACTOR));
+    await db.update(people).set({ profilePath: '/kim.jpg', profileFetchedAt: asked }).where(eq(people.id, DIRECTOR));
+    const more = Array.from({ length: 6 }, (_, i) => `tt991000${i}`);
+    await db.insert(titles).values(more.map((imdbId, i) => ({ imdbId, type: 'movie' as const, name: `More ${i}` })));
+    await db.insert(titlePeople).values(more.map((titleId) => ({ titleId, personId: ACTOR, role: 'cast' as const, billingOrder: 0 })));
+    const { get } = await app();
+    const found = await questions(await get('alex/questions?list=people'));
+    const of = (id: number) => found.questions.find((card) => card.id === `p${id}`)!;
+    expect(of(ACTOR).photo).toBe('https://image.tmdb.org/t/p/h632/robin.jpg');
+    expect(of(ACTOR).posters).toHaveLength(6);
+    expect(of(DIRECTOR).photo).toBeUndefined();
+    expect(of(DIRECTOR).posters).toHaveLength(1);
+    expect(of(COMIC).photo).toBeUndefined();
+    expect(of(COMIC).posters).toHaveLength(1);
+    const searched = await cards(await get('alex/search?list=people&q=robin'));
+    expect(searched[0]!.photo).toBe('https://image.tmdb.org/t/p/h632/robin.jpg');
   });
 
   it('asks first about the concepts of most rated titles', async () => {
@@ -348,7 +368,7 @@ describe('the examples on a card', () => {
   it('are the most typical for a concept, one of each name', async () => {
     const { get } = await app();
     const { questions: cards } = await questions(await get('alex/questions?list=concepts'));
-    expect(shown(cards.find(({ id }) => id === 'c:thriller'))).toEqual(['tt9900105', 'tt9900103', 'tt9900104']);
+    expect(shown(cards.find(({ id }) => id === 'c:thriller'))).toEqual(['tt9900105', 'tt9900103', 'tt9900104', 'tt9900101']);
   });
 
   it('are the best known for a studio, those of its own before co-productions', async () => {
@@ -364,7 +384,7 @@ describe('the examples on a card', () => {
     const { get, post } = await app();
     await post('alex', answer(`c:studio-${studio}`, 'love'));
     const [card] = await cards(await get('alex/answers'));
-    expect(shown(card)).toEqual(['tt9900102', 'tt9900103', 'tt9900105']);
+    expect(shown(card)).toEqual(['tt9900102', 'tt9900103', 'tt9900105', 'tt9900101']);
   });
 });
 

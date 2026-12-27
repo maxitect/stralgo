@@ -182,3 +182,10 @@ export function orderConcepts(byConcept: ReadonlyMap<Slug, ReadonlySet<string>>,
     .filter(({ size }) => size > 0)
     .sort((a, b) => b.rated - a.rated || b.size - a.size || a.slug.localeCompare(b.slug));
 }
+
+/**
+ * Whether a person is known by face rather than by name (SPEC §8.3): in more of their titles in front of the camera
+ * than behind it, or billed high in enough of them.
+ */
+export const knownByFace = ({ titles, cast, behind, topBilled }: { titles: number; cast: number; behind: number; topBilled: number }) =>
+  cast > behind || (titles > 0 && topBilled >= titles * params.taste_face_share);

@@ -1,6 +1,6 @@
-import { posterUrl } from '../addon/catalog.js';
+import { photoUrl, posterUrl } from '../addon/catalog.js';
 import { readViewerOpinions } from '../db/opinions.js';
-import { readComedians, readKnownTitles, readMostSeenPeople, readNames, searchPeople } from '../db/people.js';
+import { readComedians, readKnownTitles, readMostSeenPeople, readNames, readPortraits, searchPeople } from '../db/people.js';
 import {
   countTastes,
   readAskedEntities,
@@ -18,7 +18,7 @@ import { folded, searchEntities } from '../db/title-search.js';
 import { params } from '../engine/params.js';
 import { placed } from '../engine/placed.js';
 import { askedChannels, askedStudios } from '../engine/studios.js';
-import { orderConcepts, orderPeople } from '../engine/tastes.js';
+import { knownByFace, orderConcepts, orderPeople } from '../engine/tastes.js';
 import { universes } from '../engine/universes.js';
 import { loadLearnedPeople } from '../jobs/learned-people.js';
 import type { tasteLists } from './schema/tastes.js';
@@ -27,7 +27,8 @@ import { conceptsToAnswer } from './taste-changes.js';
 
 // The page holds these ready, and asks for more while it still has some
 const batch = 24;
-const POSTERS = 3;
+// The page shows three where a second row does not fit
+const POSTERS = 6;
 const RESULTS = 20;
 
 const KINDS = { studio: 'Studio', channel: 'Channel' } as const;
@@ -39,6 +40,9 @@ const counted = (count: number, noun: string, plural = `${noun}s`) => `${count} 
 async function personCards(personIds: number[]) {
   const names = await readNames(personIds);
   const known = await readKnownTitles(personIds);
+  const faces = new Map(
+    (await readPortraits(personIds)).filter(knownByFace).map((one) => [one.personId, photoUrl(one.profilePath!)]),
+  );
   return personIds.map((personId) => {
     const titles = known.get(personId) ?? [];
     return {
@@ -47,6 +51,7 @@ async function personCards(personIds: number[]) {
       meta: counted(titles.length, 'title'),
       titles: titles.slice(0, POSTERS).map((title) => title.name),
       posters: titles.slice(0, POSTERS).map((title) => posterUrl(title.titleId)),
+      photo: faces.get(personId),
     };
   });
 }

@@ -114,7 +114,7 @@ describe('the answers of SPEC 6.1', () => {
   };
   const gone = removedBy('dismissed');
 
-  it.each(['favourite', 'liked', 'disliked', 'not_interested'] as const)(
+  it.each(['favourite', 'loved', 'liked', 'fine', 'disliked', 'not_interested'] as const)(
     'removes a title answered %s from the rows that serve that viewer alone',
     (opinion) => {
       expect(answered(opinion)).toEqual([gone, passes, gone]);

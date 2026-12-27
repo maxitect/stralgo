@@ -322,10 +322,11 @@ describe('anchorAudience', () => {
     expect(served({ audience: { viewerIds: [alex.id], source: 'guess' } })).toEqual([alex.id, sam.id]);
   });
 
-  it('leaves out a viewer who disliked the title or is not interested', () => {
+  it('leaves out a viewer who found the title only fine, disliked it or is not interested', () => {
+    expect(served({ opinions: [answered(sam, 'fine')] })).toEqual([alex.id]);
     expect(served({ opinions: [answered(sam, 'disliked')] })).toEqual([alex.id]);
     expect(served({ opinions: [answered(alex, 'not_interested')] })).toEqual([sam.id]);
-    for (const opinion of ['favourite', 'liked', 'interested', 'skip'] as const) {
+    for (const opinion of ['favourite', 'loved', 'liked', 'interested', 'skip'] as const) {
       expect(served({ opinions: [answered(sam, opinion)] })).toEqual([alex.id, sam.id]);
     }
   });

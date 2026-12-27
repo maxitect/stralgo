@@ -113,7 +113,9 @@ export const params = {
   cluster_max_iterations: 100,
   // SPEC §5.1: the value of a viewer's own answer
   opinion_favourite: 1,
+  opinion_loved: 1,
   opinion_liked: 1,
+  opinion_fine: 0,
   opinion_disliked: -0.8,
   opinion_interested: 0.4,
   opinion_not_interested: -0.4,
@@ -199,6 +201,8 @@ export const params = {
   // 0: learned people helped no viewer in the backtest (SPEC §6.4). Named favourites do not use it
   learned_affinity_scale: 0,
   named_person_affinity: 1,
+  // SPEC §5.3: the affinity for a person the viewer named an all-time favourite
+  favourite_person_affinity: 1.5,
   // SPEC §5.3: the affinity for a person the viewer answered `less` for
   less_person_affinity: -1,
   // SPEC §8.3: how many loose marks, a name or overview that bears them out among them, make a title about a concept
@@ -208,6 +212,8 @@ export const params = {
   taste_example_pool: 40,
   // SPEC §6.3: what a loved concept is worth, against 1 for a `less` one
   loved_concept_value: 1,
+  // The same for one that is an all-time favourite
+  favourite_concept_value: 2,
   // SPEC §6.6, the surprise: the days of each period it may show, how close the title must be among the viewer's
   // pool, and how well rated
   surprise_period_days: 21,

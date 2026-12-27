@@ -260,6 +260,20 @@ describe('opinions', () => {
     expect(weights(answered('liked', params.positive_half_life_days).exemplars)).toEqual({ [id(1)]: params.opinion_liked / 2 });
   });
 
+  it('takes a loved title as it takes a liked one', () => {
+    expect(answered('loved', 100)).toEqual(answered('liked', 100));
+  });
+
+  it('leaves a title that was fine out of both sets, whatever the library or a mark says', () => {
+    const mark = { viewerId: alex.id, createdAt: daysAgo(0) };
+    const finished = (opinions: Opinion[]) => two([title(1, watched, { seen: [mark], opinions })]);
+    expect(Object.keys(weights(profile(finished([])).exemplars))).toEqual([id(1)]);
+    expect(profile(finished([said('fine')]))).toMatchObject({ exemplars: [], antiExemplars: [], clusters: [] });
+    // Another viewer keeps the title as it was
+    expect(profile(finished([said('fine')]), sam)).toEqual(profile(finished([]), sam));
+    expect(buildProfile(alex, one([title(1, watched, { opinions: [said('fine')] })]), today).exemplars).toEqual([]);
+  });
+
   it('never lets a favourite decay', () => {
     expect(answered('favourite', 10 * params.positive_half_life_days).exemplars).toEqual(answered('favourite').exemplars);
     expect(answered('favourite').exemplars[0]!.kind).toBe('favourite');

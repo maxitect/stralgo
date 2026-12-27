@@ -4,7 +4,7 @@ title: "A search that forgives, and finds by director, actor and genre"
 type: feat
 milestone: M6
 epic: E10
-depends_on: [T105]
+depends_on: [T105, T116]
 serial: []
 migrations: true
 own_db: true
@@ -25,6 +25,8 @@ It also takes every letter as typed. A typo finds nothing, and neither does "spi
 
 **In**
 
+- **Search is on every page**, by a button in the header beside the bell, and no longer a part of _Rate_ or _Tastes_ alone. The searches there stay for quick answers and use the same code.
+- **It looks through everything**: titles, people, genres and concepts, universes, studios and channels. A title opens its page (T105). A person or a category opens what _Tastes_ knows of it, to answer there, until T117 gives it a page. Results come in groups, the best match first whatever its kind.
 - **The one search field finds titles by name, by person and by category.** "Guy Ritchie" gives the films he directed, an actor's name what they are in, and "heist" or "sitcom" the titles of that category.
 - **The results say why**: titles by name come first, then a group for each person found ("Directed by Guy Ritchie", "With Brad Pitt"), then the category. The best known titles come first in a group.
 - A group shows a few titles and opens to all of them that the catalogue holds.
@@ -51,6 +53,7 @@ It also takes every letter as typed. A typo finds nothing, and neither does "spi
 - A name of a film can be the name of a person or of a category ("Malcolm X", "Horror"): the title comes first.
 - Categories go by the same membership as everywhere: correction, IMDb's genre (T097), judgement, rules. A search must not work it out anew for the whole catalogue on each letter typed.
 - Two people with one name are two groups, told apart by what they are known for.
+- The header holds the brand, the viewer's name, the bell and now the search: look at 320 px and at a name of 32 letters, as T086 did.
 - A search runs while somebody types, on 28,000 titles and 78,000 people: under 200 ms on the production host's kind of machine, with the indexes it needs.
 - A result keeps what it has today: the viewer's answer, why it cannot be recommended, and by T103 the right answers to give.
 

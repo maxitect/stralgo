@@ -4,7 +4,7 @@ title: "Send a title to Stremio"
 type: feat
 milestone: M6
 epic: E10
-depends_on: [T105, T108]
+depends_on: [T105, T108, T116]
 serial: []
 migrations: true
 own_db: true
@@ -23,10 +23,12 @@ Somebody who finds a title in the app, by the search or on a card, has to look f
 
 **In**
 
-- **A row of the household's own**, "Picked by us" or a name of their choice (T091), at the top of the home board. **_Put on the TV_** on a title's card and in the results of a search puts it there, first in the row. It is there the next time that the home board loads the row.
+- **A row of the household's own**, "Picked by us" or a name of their choice (T091), at the top of the home board. **_Put on the TV_** in the part _Watch_ of a title's page, and in the results of a search, puts it there, first in the row. It is there the next time that the home board loads the row.
 - Every member may add a title and take one off. A card says when the title is in the row already, and a page or sheet lists them.
 - A title leaves the row once it was watched, by the rule of T104: a look does not count. It says who added it only in the app.
-- **_Open in Stremio_** on a title's card opens its page in Stremio on the device in hand: the app where it is installed, or else the web client.
+- **After _I'd watch it_ on _Rate_** a small _Put on the TV_ is offered, which can be passed over: rating stays as quick as it is.
+- The row stands first on the tab _Watch_ (T116).
+- **_Open in Stremio_** in the same part opens the title's page in Stremio on the device in hand: the app where it is installed, or else the web client.
 - The row is on the page of T108 like any other. It exists once a title was put in it.
 - `docs/SPEC.md`: the sections above, and a decision row in §11.
 

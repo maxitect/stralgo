@@ -143,13 +143,15 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T103](./T103-not-my-watch.md) | What somebody else watched, I may not have seen | T082, T096 | | |
 | [T104](./T104-a-look-is-no-watch.md) | A minute to check a film is not watching it | T103 | | |
 | [T105](./T105-more-about-a-title.md) | More about a title, its own card from the search, and a link to IMDb | T103 | | |
-| [T106](./T106-search-by-people.md) | A search that forgives, and finds by director, actor and genre | T105 | ✔ | |
+| [T106](./T106-search-by-people.md) | A search that forgives, and finds by director, actor and genre | T105, T116 | ✔ | |
 | [T107](./T107-search-by-description.md) | Search by description | T106 | ✔ | |
 | [T108](./T108-choose-the-rows.md) | Choose the rows, and a row for each favourite taste | T101, T104 | ✔ | |
-| [T109](./T109-send-to-stremio.md) | Send a title to Stremio | T105, T108 | ✔ | |
+| [T109](./T109-send-to-stremio.md) | Send a title to Stremio | T105, T108, T116 | ✔ | |
 | [T110](./T110-open-on-the-tv.md) | Open a title on the TV | T109 | ✔ | |
 | [T111](./T111-likes-to-stremio.md) | Watched, liked and loved in Stremio, as soon as it is rated | T080, T103 | ✔ | |
 | [T112](./T112-both-on-the-same-titles.md) | The same titles for both, and what you like in common | T103, T104, T105 | | |
 | [T113](./T113-loved-by-one-new-to-the-other.md) | Loved by one, new to the other: now and then in For Us | T103, T112 | | |
 | [T114](./T114-worth-showing-the-other.md) | The curator may say: show this to the other | T112, T113 | ✔ | |
 | [T115](./T115-stralgo-wins.md) | What stralgo says goes, in Stremio too | T104, T111 | ✔ | |
+| [T116](./T116-watch-tab.md) | A tab to pick something to watch | T105 | | |
+| [T117](./T117-sort-it-yourself.md) | Sort titles into categories yourself, and let the model learn from it | T100, T101, T106, T116 | ✔ | |

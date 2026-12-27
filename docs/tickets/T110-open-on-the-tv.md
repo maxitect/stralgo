@@ -24,7 +24,7 @@ T109 puts a title in a row, and somebody still has to find it there with the rem
 **In**
 
 - **A TV is paired once**, by the admin, on _Settings_: its address in the home network, then a _yes_ with the remote when the TV asks. Its name is chosen there. More than one TV can be paired.
-- **_Open on the TV_** on a title's card, where a TV is paired: it wakes the TV if that can be done, and opens the title's page in Stremio. It starts nothing: which stream to play is chosen on the TV.
+- **_Open on the TV_** in the part _Watch_ of a title's page, where a TV is paired: it wakes the TV if that can be done, and opens the title's page in Stremio. It starts nothing: which stream to play is chosen on the TV.
 - It says whether the TV took it, or that it cannot be reached.
 - **LG TVs with webOS**, with no developer mode.
 - **Where the title itself cannot be opened, Stremio is opened and the title is put first in the row of T109**, and the page says that this is what happened.

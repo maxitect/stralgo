@@ -25,7 +25,8 @@ A title found by the search can only be rated in its small row, where one cannot
 
 **In**
 
-- **On a card about one title, the name is a link to its page on IMDb**, `https://www.imdb.com/title/<id>/`, opened in a new window: _Rate_, _Would you watch these?_ and Home's questions. It looks like a link and says to a screen reader that it opens IMDb in a new window.
+- **Every title has a page of its own**, with an address, that every member can open from anywhere: at the top the picture and the facts below, then the answers of _Rate_ with the one given before. It has room for a part _Watch_, which T109 and T110 fill, and T116 decides which tab is marked. Where this ticket says "card" for a title that was opened, it means this page.
+- **On the page and on a card about one title, the name is a link to its page on IMDb**, `https://www.imdb.com/title/<id>/`, opened in a new window: _Rate_, _Would you watch these?_ and Home's questions. It looks like a link and says to a screen reader that it opens IMDb in a new window.
 - **In a list, a tap on the picture or the name opens the title's own card**: the results of the search on _Rate_, _Your answers_, _Rows_, _Who watched what_ and the notification centre. The card is that of _Rate_, with all it says, the answers, the answer given before, and the link to IMDb.
 - **The quick answers in the row of a result stay** as they are.
 - **Closing the card leads back** to the same results, with the same words in the field and at the same place, and an answer given on the card shows in the row. The back gesture of the phone closes it too.
@@ -41,7 +42,7 @@ A title found by the search can only be rated in its small row, where one cannot
 
 - **The cards do not scroll, and the buttons stay where they are**, at 390×664 as well (T081, T085). Fix the number of lines for every card, whatever a title has: two short lines are likely, such as "8.2 on IMDb (640K) · 2 h 36 min" and "Phil Lord · Ryan Gosling, …", cut off where they are too long. The picture gives way if something must.
 - On _Rows_ a tap shows a title's score and breakdown today: keep that, and lead from there to the card. A link has a height of 44 px, as the guide asks.
-- The deck on _Rate_ keeps its own card and its order while another title is open. Whether the card opens over the page or has an address of its own is open: every navigation is a page load here, and the search must not lose its place.
+- The deck on _Rate_ keeps its own card and its order while another title is open. The title's page has an address, so that a notification or a link can lead to it. Every navigation is a page load here, and coming back must find the search as it was: its words may be in the history's state, and in no address.
 - The answers of the card go through `web/src/deck/`, offline as well, as those of the row do. By T103 it offers those that are right for the viewer.
 - A result that comes from the look-up at TMDB is not in the catalogue yet, and has little to show: it keeps its row, and can be opened once it was added.
 - In the installed app a link to another site opens in a sheet of its own on an iPhone. Coming back must find the same card, with nothing answered and nothing lost.

@@ -67,6 +67,10 @@ export async function openQuestions(viewerId: number | undefined, today: Date) {
 
 type Open = Awaited<ReturnType<typeof openQuestions>>;
 
+/** Whether a mark was made since `since`: the first snapshot of a title can show an old one, which Stremio dates. */
+export const isMarkedSince = ({ item, marked }: Pick<Open['questions'][number], 'item' | 'marked'>, since: Date) =>
+  !!marked && marked >= since && lastPlayed(item) >= since;
+
 /** The questions as a page shows them, with the audience to highlight. */
 export async function questionCards({ timezone, language }: Household, { active, labelled }: Omit<Open, 'questions'>, shown: Open['questions']) {
   const ids = active.map(({ id }) => id);
@@ -98,11 +102,12 @@ export async function questionCards({ timezone, language }: Household, { active,
 /** What the home page asks: every title nobody has answered for, and how the viewer liked the recent ones. */
 export async function whoQuestions(household: Household, viewerId: number | undefined, today: Date) {
   const open = await openQuestions(viewerId, today);
-  const recent = today.getTime() - params.who_rating_days * 86_400_000;
-  const asked = open.questions.filter(
-    ({ item, ask, done, marked }) =>
-      ask === 'who' || (marked ?? ((item.stremioType === 'series' && done) || lastPlayed(item))).getTime() >= recent,
-  );
+  const recent = new Date(today.getTime() - params.who_rating_days * 86_400_000);
+  const asked = open.questions.filter((question) => {
+    const { item, ask, done, marked } = question;
+    if (ask === 'who') return true;
+    return marked ? isMarkedSince(question, recent) : ((item.stremioType === 'series' && done) || lastPlayed(item)) >= recent;
+  });
   return {
     perVisit: params.who_questions_per_visit,
     viewers: open.active.map((viewer) => ({ slug: viewer.slug, name: viewer.name })),

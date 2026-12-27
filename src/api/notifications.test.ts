@@ -25,6 +25,7 @@ import { ensureViewers } from '../db/viewers.js';
 import { sync } from '../jobs/sync.js';
 import type { libraryItemSchema } from '../sources/stremio.js';
 import { notificationsSchema, unreadSchema } from './schema/notifications.js';
+import { rateQuestionsSchema } from './schema/rate.js';
 import { whoSchema } from './schema/who.js';
 
 const db = useTestDb();
@@ -402,6 +403,16 @@ describe('a title marked as watched by hand', () => {
     await sync(async () => [film1({ ...byHand, timesWatched: 2 }), wholeSeries()]);
     expect(await home.list('sam')).toEqual([]);
     expect(await home.asked('sam', 'sam')).toEqual([]);
+  });
+
+  it('is no news when it was made before the account’s centre, though the first sync only shows it now', async () => {
+    const home = await household([alex], [['boss', 'admin', 'alex']], 10);
+    await sync(async () => [played(film, 400, byHand), played(series, 5, byHand, 'series')]);
+    expect(await home.list('boss')).toEqual([`how:${series}`]);
+    expect(await home.asked('boss', 'alex')).toEqual([`how:${series}`]);
+    // It still leads Rate, which has no such limit
+    const { questions } = rateQuestionsSchema.parse(await (await home.request('boss', '/api/rate/alex/questions?list=library')).json());
+    expect(questions.map(({ id }) => id).sort()).toEqual([film, series]);
   });
 
   it('leaves the bell and the home page once unmarked', async () => {

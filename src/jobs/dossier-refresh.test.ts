@@ -16,8 +16,10 @@ import {
   viewers,
 } from '../db/schema/index.js';
 import { writeConceptTaste } from '../db/tastes.js';
+import { saveSettings } from '../db/settings.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
+import { configSchema } from '../config.js';
 import { params } from '../engine/params.js';
 import type { DossierAgent } from '../sources/anthropic.js';
 import { checkDossierReply } from './dossier-check.js';
@@ -403,6 +405,20 @@ describe('when it runs', () => {
     await run('alex', failing);
     expect(failing).toHaveBeenCalledTimes(1);
     await expect(run('alex', failing, NEXT_DAY)).rejects.toThrow('not JSON');
+    expect(failing).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not pay again when a new time zone makes it another day', async () => {
+    await household([alex]);
+    const failing = vi.fn<DossierAgent>(async () => 'nothing');
+    // London is UTC in December: asked late on the 27th
+    const asked = new Date('2026-12-27T23:30:00Z');
+    await expect(run('alex', failing, asked)).rejects.toThrow('not JSON');
+    await saveSettings({ timezone: 'Pacific/Auckland' }, configSchema.parse({ viewers: [alex], region: 'GB' }), {}, asked);
+    await run('alex', failing, new Date('2026-12-28T10:00:00Z'));
+    await run('alex', failing, new Date('2026-12-28T12:00:00Z'));
+    expect(failing).toHaveBeenCalledTimes(1);
+    await expect(run('alex', failing, new Date('2026-12-29T23:30:00Z'))).rejects.toThrow('not JSON');
     expect(failing).toHaveBeenCalledTimes(2);
   });
 

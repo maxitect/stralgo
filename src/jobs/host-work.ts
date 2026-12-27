@@ -1,14 +1,16 @@
 import { sql } from 'drizzle-orm';
-import { type AiFeature, curatorRanSince, loadSettings, picksTakenSince, readChoices, reportHost, settingOf } from '../db/ai-settings.js';
+import { type AiFeature, curatorRanSince, picksTakenSince, readChoices, reportHost, settingOf } from '../db/ai-settings.js';
 import { getDb } from '../db/index.js';
 import { chainRanSince, withJobRun } from '../db/job-run.js';
-import { askJob, chainOf, lastDue } from '../schedule.js';
+import { loadSettings } from '../db/settings.js';
+import { askJob, chainOf, heldByMove, lastDue, movedAt } from '../schedule.js';
 
 const HEADS = { curator: 'curator', dossier_refresh: 'dossier-refresh', categories: 'categories' } as const;
 
 /**
  * Whether the feature's round is there for the server's script to take: its time has passed, and nobody has had it. A
- * round that was due before the admin chose is left out, for it was another provider's, or not wanted (SPEC §8.3).
+ * round that was due before the admin chose is left out, for it was another provider's, or not wanted (SPEC §8.3). So is
+ * one due before the clock was changed, or that the change doubled (SPEC §10.4).
  */
 export async function roundDue(
   feature: AiFeature,
@@ -18,6 +20,8 @@ export async function roundDue(
   const due = lastDue(chainOf(HEADS[feature], schedule), timezone, now);
   const choice = (await readChoices()).get(feature);
   if (choice && choice.chosenAt > due) return false;
+  const moved = await movedAt(HEADS[feature]);
+  if ((moved && moved > due) || (await heldByMove(HEADS[feature], due, timezone))) return false;
   if (await chainRanSince([askJob(HEADS[feature])], due, true)) return false;
   // `config.json` may have named the API when the week's picks were made, and an older script leaves only a trace
   return feature !== 'curator' || !((await chainRanSince(['curator'], due, true)) || (await curatorRanSince(due)));
@@ -63,10 +67,14 @@ export async function assertPicksWanted(now = new Date()): Promise<void> {
  * Refuses the brief to a script from before `curator:ask`, which would start its agent whatever was chosen in the app.
  * Until something is chosen there, it gets the brief as before.
  */
-export async function assertBriefWanted(): Promise<void> {
+export async function assertBriefWanted(now = new Date()): Promise<void> {
   const choice = (await readChoices()).get('curator');
   if (choice && !(choice.enabled && choice.provider === 'host')) {
     throw new Error('The curator is switched off or left to the Claude API. To read the brief all the same, give a day: curator-brief --date YYYY-MM-DD');
   }
-  await assertPicksWanted();
+  await assertPicksWanted(now);
+  const { timezone } = await loadSettings();
+  if (await heldByMove('curator', now, timezone)) {
+    throw new Error("The curator ran not long before its time was changed: its next run is the next week's");
+  }
 }

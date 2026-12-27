@@ -333,6 +333,24 @@ describe('what a page shows', () => {
     return { app, ids, page };
   }
 
+  it('is the app itself for someone it refuses, with the reason, so that there is a way on', async () => {
+    const { app, page } = await two();
+    for (const [path, status, reason] of [
+      ['/accounts', 403, 'Only the admin can open this.'],
+      ['/rate/sam', 403, 'These are another viewer’s pages.'],
+      ['/rate/nobody', 404, 'Nobody here has that page.'],
+    ] as const) {
+      expect((await app.request(path, { headers: { cookie: await sessionCookie('alex') } })).status).toBe(status);
+      const refused = await page('alex', path);
+      expect(refused).toContain(`<meta name="refused" content="${reason}" />`);
+      expect(refused).toContain('<div id="root"></div>');
+      expect(refused).not.toMatch(/sam\b/i);
+    }
+    expect(await page('alex', '/rate/alex')).not.toContain('name="refused"');
+    // A script gets the status alone
+    expect(await page('alex', '/api/accounts')).toBe('');
+  });
+
   it('is a viewer’s own alone', async () => {
     const { page } = await two();
     // The front end learns whose pages are the caller's from here alone

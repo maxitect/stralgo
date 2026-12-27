@@ -83,7 +83,12 @@ export const webManifest = (name: string) => (c: Context) =>
   );
 
 /** The page every route of the front end answers with. The front end then draws what the address names. */
-export const shell = (title: string) => (c: Context) => {
+export const shell = (title: string) => (c: Context) => render(c, title);
+
+/** What a page says to someone who may not open it: the front end draws it with the tabs, so there is a way on. */
+export const refusal = (title: string) => (c: Context, reason: string, status: 403 | 404) => render(c, title, reason, status);
+
+function render(c: Context, title: string, refused?: string, status: 200 | 403 | 404 = 200) {
   const nonce = randomBytes(16).toString('base64');
   const found = assets();
   c.header('Content-Security-Policy', policy(nonce));
@@ -97,6 +102,7 @@ export const shell = (title: string) => (c: Context) => {
           <meta name="color-scheme" content="light dark" />
           <meta property="csp-nonce" nonce="${nonce}" />
           <title>${title}</title>
+          ${refused && html`<meta name="refused" content="${refused}" />`}
           ${installHead}
           ${found?.css.map((file) => html`<link rel="stylesheet" href="/${file}" />`)}
           ${found && html`<script type="module" src="/${found.file}"></script>`}
@@ -106,8 +112,9 @@ export const shell = (title: string) => (c: Context) => {
           <noscript><p>These pages need JavaScript.</p></noscript>
         </body>
       </html>`,
+    status,
   );
-};
+}
 
 /** The built files. Each name holds a hash of its content, so a browser may keep it for good. */
 export const builtAssets = serveStatic({

@@ -23,6 +23,9 @@ import VerdictsPage from './pages/verdicts';
 /** The pages seen without a session, by address. */
 const BARE: Record<string, () => React.ReactNode> = { '/sign-in': SignInPage, '/setup': SetupPage, '/invite': InvitePage };
 
+// Why the server refused this page, if it did (`src/auth/access.ts`)
+const refused = document.querySelector<HTMLMetaElement>('meta[name=refused]')?.content;
+
 /** The page an address names, for whoever is signed in. Its route and access rule are in `src/`. */
 function SignedIn({ path }: { path: string }) {
   const { data: session, failed, reload } = useLoad<Session>('/api/session');
@@ -37,6 +40,14 @@ function SignedIn({ path }: { path: string }) {
   const viewer = currentViewer(session, path);
   const [, base, slug] = path.split('/');
   const page = () => {
+    if (refused) {
+      return (
+        <Page>
+          <h1>Not your page</h1>
+          <p>{refused}</p>
+        </Page>
+      );
+    }
     if (path === '/more') return <MorePage session={session} viewer={viewer} />;
     if (path === '/about') return <AboutPage />;
     if (path === '/accounts') return <AccountsPage />;

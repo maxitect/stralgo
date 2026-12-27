@@ -4,6 +4,7 @@ import { timeout } from 'hono/timeout';
 import type { z } from 'zod';
 import { apiRoutes } from '../api/index.js';
 import { pageRoutes } from '../api/pages.js';
+import { refusal } from '../api/shell.js';
 import { access, type AccessEnv, safeNext } from '../auth/access.js';
 import { createAuth } from '../auth/auth.js';
 import { MAX_BODY } from '../auth/limits.js';
@@ -92,7 +93,7 @@ export function createApp({ token, config, authSecret, setupCode }: Options) {
       // A database that accepts connections but never answers would otherwise hold the request open
       .use(timeout(10_000))
       // Before every route: it says who may call each page (SPEC §8.3)
-      .use(access(authFor))
+      .use(access(authFor, refusal(config.addon.name)))
       .use(bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.body(null, 413) }))
       .get('/health', async (c) => {
         c.header('Cache-Control', 'no-store');

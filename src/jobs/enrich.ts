@@ -47,8 +47,9 @@ const tmdb = { findByImdbId, fetchMovie, fetchSeries, fetchSeasonList, fetchSeas
 
 type Title = Pick<typeof titles.$inferSelect, 'imdbId' | 'tmdbId' | 'type'>;
 type Request = Parameters<typeof findByImdbId>[1];
-type Entity = typeof people.$inferSelect;
-type Person = Entity & Pick<typeof titlePeople.$inferSelect, 'role' | 'billingOrder'>;
+type Entity = Pick<typeof people.$inferSelect, 'id' | 'name'>;
+type Credited = Pick<Entity, 'id' | 'name'> & { profile_path?: string | null };
+type Person = Credited & Pick<typeof titlePeople.$inferSelect, 'role' | 'billingOrder'>;
 type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 
 function throttle(intervalMs: number) {
@@ -85,10 +86,10 @@ const unique = <T>(rows: T[], key: (row: T) => number | string): T[] =>
 
 const byId = <T extends Entity>(rows: T[]) => unique(rows, (row) => row.id);
 
-const topBilled = (cast: (Entity & { order: number })[]): Person[] => {
+const topBilled = (cast: (Credited & { order: number })[]): Person[] => {
   const billed = new Map<number, Person>();
-  for (const { id, name, order } of [...cast].sort((a, b) => a.order - b.order)) {
-    if (billed.size < CAST_SIZE && !billed.has(id)) billed.set(id, { id, name, role: 'cast', billingOrder: order });
+  for (const { id, name, profile_path, order } of [...cast].sort((a, b) => a.order - b.order)) {
+    if (billed.size < CAST_SIZE && !billed.has(id)) billed.set(id, { id, name, profile_path, role: 'cast', billingOrder: order });
   }
   return [...billed.values()];
 };
@@ -114,7 +115,7 @@ export async function fetchDetails(
     const movie = await client.fetchMovie(tmdbId, request);
     const directors = movie.credits.crew
       .filter((member) => member.job === 'Director')
-      .map(({ id, name }): Person => ({ id, name, role: 'director', billingOrder: null }));
+      .map(({ id, name, profile_path }): Person => ({ id, name, profile_path, role: 'director', billingOrder: null }));
     return {
       shared: movie,
       scalars: {
@@ -132,7 +133,7 @@ export async function fetchDetails(
   }
   const series = await client.fetchSeries(tmdbId, request);
   const creators = series.created_by.map(
-    ({ id, name }): Person => ({ id, name, role: 'creator', billingOrder: null }),
+    ({ id, name, profile_path }): Person => ({ id, name, profile_path, role: 'creator', billingOrder: null }),
   );
   return {
     shared: series,
@@ -152,7 +153,7 @@ export async function fetchDetails(
 
 async function upsertNames(
   tx: Transaction,
-  table: typeof collections | typeof companies | typeof genres | typeof keywords | typeof people | typeof networks,
+  table: typeof collections | typeof companies | typeof genres | typeof keywords | typeof networks,
   rows: Entity[],
 ) {
   if (!rows.length) return;
@@ -163,6 +164,31 @@ async function upsertNames(
       target: table.id,
       set: { name: sql`excluded.name` },
       setWhere: sql`${table.name} is distinct from excluded.name`,
+    });
+}
+
+/** As `upsertNames`, keeping each portrait the credits name. A reply that names none leaves what is stored. */
+async function upsertPeople(tx: Transaction, rows: Credited[]) {
+  if (!rows.length) return;
+  await tx
+    .insert(people)
+    .values(
+      byId(rows).map(({ id, name, profile_path }) => ({
+        id,
+        name,
+        profilePath: profile_path ?? null,
+        profileFetchedAt: profile_path === undefined ? null : sql`now()`,
+      })),
+    )
+    .onConflictDoUpdate({
+      target: people.id,
+      set: {
+        name: sql`excluded.name`,
+        profilePath: sql`case when excluded.profile_fetched_at is null then ${people.profilePath} else excluded.profile_path end`,
+        profileFetchedAt: sql`coalesce(excluded.profile_fetched_at, ${people.profileFetchedAt})`,
+      },
+      setWhere: sql`${people.name} is distinct from excluded.name or (excluded.profile_fetched_at is not null
+        and (${people.profileFetchedAt} is null or ${people.profilePath} is distinct from excluded.profile_path))`,
     });
 }
 
@@ -217,7 +243,7 @@ export async function writeDetails(
 
   await upsertNames(tx, genres, shared.genres);
   await upsertNames(tx, keywords, details.keywords);
-  await upsertNames(tx, people, details.people);
+  await upsertPeople(tx, details.people);
   await upsertNames(tx, networks, details.networks);
 
   if (shared.genres.length) {

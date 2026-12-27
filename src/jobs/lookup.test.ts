@@ -288,7 +288,10 @@ describe('adding a person', () => {
     const { id, found } = await searched('person', 'Harrison Ford');
     await add(await picked(id, 1, 'love'), client());
     const { tmdbId } = found.results[1]!;
-    expect(await db.select().from(people)).toEqual([{ id: tmdbId, name: 'Harrison Ford' }]);
+    const { imagePath } = found.results[1]!;
+    expect(await db.select().from(people)).toEqual([
+      { id: tmdbId, name: 'Harrison Ford', profilePath: imagePath, profileFetchedAt: expect.any(Date) },
+    ]);
     expect(await db.select().from(personTastes)).toMatchObject([{ personId: tmdbId, viewerId: alex, answer: 'love' }]);
     expect(await requests()).toEqual([`bring ${tmdbId}`, 'rebuild']);
     const [row] = await db.select().from(additions);

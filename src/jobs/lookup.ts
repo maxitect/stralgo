@@ -172,7 +172,7 @@ async function addTitle(pick: Picked, client: typeof tmdb) {
 
 async function addPerson({ addition, result, viewerId }: Picked) {
   const { tmdbId: personId, name } = result;
-  await insertPerson({ id: personId, name });
+  await insertPerson({ id: personId, name, profilePath: result.imagePath, profileFetchedAt: new Date() });
   await writePersonTaste({ viewerId, personId, answer: addition.taste!, answeredAt: addition.answeredAt });
   if (addition.taste === 'favourite' || addition.taste === 'love') await bringAfterLove(personId);
   if (addition.taste !== 'skip') await rebuildAfterAnswers();

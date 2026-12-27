@@ -17,7 +17,16 @@ const entityColumns = () => ({
 
 export const genres = pgTable('genres', entityColumns());
 export const keywords = pgTable('keywords', entityColumns());
-export const people = pgTable('people', entityColumns());
+export const people = pgTable(
+  'people',
+  {
+    ...entityColumns(),
+    // TMDB's portrait. Null with a time: TMDB has none
+    profilePath: text('profile_path'),
+    profileFetchedAt: timestamp('profile_fetched_at', { withTimezone: true }),
+  },
+  (table) => [check('people_profile_path_asked', sql`${table.profilePath} is null or ${table.profileFetchedAt} is not null`)],
+);
 export const networks = pgTable('networks', entityColumns());
 // TMDB's production companies
 export const companies = pgTable('companies', entityColumns());

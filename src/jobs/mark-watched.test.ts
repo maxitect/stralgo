@@ -554,6 +554,17 @@ describe('taking back', () => {
     expect(account.items.get('tt9900001')!.state).toMatchObject({ timesWatched: 0 });
   });
 
+  it('reads no watch from a device that plays part way with the mark that was taken back', async () => {
+    const account = stremio();
+    await answer('tt9900001');
+    await run();
+    await undo('tt9900001');
+    await run({}, LATER);
+    account.change('tt9900001', {}, { timesWatched: 1, timeWatched: 5000, timeOffset: 5000, overallTimeWatched: 5000, lastWatched: LATER.toISOString() });
+    await sync();
+    expect((await stored())[0]).toMatchObject({ timesWatched: 0, timeOffset: 5000 });
+  });
+
   it('never removes a mark made in Stremio', async () => {
     const account = stremio(libraryFilm('tt9900001', {}, { timesWatched: 1 }));
     await answer('tt9900001');

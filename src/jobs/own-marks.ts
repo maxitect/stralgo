@@ -26,9 +26,10 @@ export function withoutOwnMarks(row: LibraryRow, marks: readonly Mark[]): { row:
 
   const untouched = ofItem.find((mark) => isMarkTime(row.lastWatched, mark));
   const played = hasProgress(row);
-  // A play or a mark after ours takes its time. A play counts only as it flags the title, so a count beyond that one is ours
+  // A play or a mark after ours takes its time. A play counts only as it flags the title, so a count without the flag is
+  // ours, also once taken back: a device may still have held it
   const under =
-    ofItem.some((mark) => !mark.takenBackAt) && (row.timesWatched >= 2 || (played && row.flaggedWatched === 0));
+    (played && row.flaggedWatched === 0) || (row.timesWatched >= 2 && ofItem.some((mark) => !mark.takenBackAt));
   const ours = row.timesWatched > 0 && (!!untouched || under);
 
   const own = {

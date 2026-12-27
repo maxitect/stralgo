@@ -48,9 +48,10 @@ describe('the installed app', () => {
     const handlers = new Map<string, (event: unknown) => void>();
     const shown: string[] = [];
     const opened: string[] = [];
+    const options: unknown[] = [];
     new Function('self', script)({
       addEventListener: (type: string, handler: (event: unknown) => void) => handlers.set(type, handler),
-      registration: { showNotification: async (title: string) => void shown.push(title) },
+      registration: { showNotification: async (title: string, rest: unknown) => void (shown.push(title), options.push(rest)) },
       clients: { openWindow: async (path: string) => void opened.push(path) },
     });
     const waitUntil = () => {};
@@ -60,5 +61,7 @@ describe('the installed app', () => {
 
     expect(shown).toEqual(['How was the film?', 'Something new is waiting for you.']);
     expect(opened).toEqual(['/notifications']);
+    // No tag, so each stays beside the others, and nothing that names a title or a viewer
+    expect(options).toEqual([{ icon: '/icons/icon-192.png' }, { icon: '/icons/icon-192.png' }]);
   });
 });

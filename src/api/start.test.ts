@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { authSecret, createAccount, sessionCookie, signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
@@ -31,6 +31,11 @@ const sam = { slug: 'sam', name: 'Sam' };
 
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
+  // `useTestDb` reads the `.env` of the machine, which may hold a key
+  vi.stubEnv('STREMIO_AUTH_KEY', undefined);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 async function app(configured = [alex, sam]) {

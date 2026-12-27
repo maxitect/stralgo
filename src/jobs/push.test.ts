@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import { createApp } from '../addon/app.js';
 import { authSecret, createAccount, sessionCookie } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
+import { writeManualAudience } from '../db/audiences.js';
 import { claimRequest, finishRequest, SYNC_FINISHED, syncAfterFinish } from '../db/job-requests.js';
 import { writeOpinion } from '../db/opinions.js';
 import { jobRuns, pushSubscriptions, sessions, titlePushes, users, viewers } from '../db/schema/index.js';
@@ -146,14 +147,31 @@ describe('it does not nag', () => {
     expect(sends()).toHaveLength(2);
   });
 
-  it('sends one when two runs overlap, also with different things to tell', async () => {
+  it('sends one when two runs overlap', async () => {
     await household();
     await device('alex', 'right_after');
     await library(watched(first), watched(second));
 
-    await Promise.all([morning(), morning(), eventRun([first])]);
-
+    await Promise.all([morning(), morning()]);
     expect(sends()).toHaveLength(1);
+
+    await library(watched(first), watched(second), watched(third));
+    await Promise.all([eventRun([third]), eventRun([third]), morning()]);
+    expect(sends()).toHaveLength(2);
+    expect(await db.$count(titlePushes)).toBe(3);
+  });
+
+  it('tells of each title in one of the two, when the morning and an event run at once', async () => {
+    await household();
+    await device('alex', 'right_after');
+    await library(watched(first), watched(second));
+
+    await Promise.all([morning(), eventRun([first])]);
+
+    // One if the morning came first and told of both, two if the event did
+    const rows = await db.select().from(titlePushes);
+    expect(rows.map(({ titleId }) => titleId).sort()).toEqual([first, second]);
+    expect(sends()).toHaveLength(new Set(rows.map(({ afterViewing }) => afterViewing)).size);
   });
 
   it('sends nothing when it cannot be kept that it was sent', async () => {
@@ -241,6 +259,41 @@ describe('it comes when it was asked for', () => {
     expect(sends()).toHaveLength(1);
   });
 
+  describe('a film that is asked about twice, who watched it and then how it was', () => {
+    /** Told of right after with nobody named yet. Then the other viewer says that both watched it. */
+    async function toldThenNamed() {
+      const { ids } = await household([alex, sam]);
+      await device('sam', 'right_after');
+      await library(watched(first, new Date()));
+      await eventRun([first]);
+      await writeManualAudience(first, [ids.get('alex')!, ids.get('sam')!]);
+      expect(sends()).toHaveLength(1);
+    }
+    const questions = async () => (await db.select().from(titlePushes)).map(({ question }) => question).sort();
+
+    it('is not told of again the next morning', async () => {
+      await toldThenNamed();
+      await morning(later(1));
+      await morning(later(2));
+      expect(sends()).toHaveLength(1);
+    });
+
+    it('is told of when it was played again since, with no event', async () => {
+      await toldThenNamed();
+      const again = watched(first, later(1));
+      await library({ ...again, state: { ...again.state, timesWatched: 2, overallTimeWatched: 1900 } });
+      await morning(later(1.5));
+      expect(sends()).toHaveLength(2);
+      expect(await questions()).toEqual(['how', 'who']);
+    });
+
+    it('is told of when an event tells of it again', async () => {
+      await toldThenNamed();
+      await eventRun([first], later(1));
+      expect(sends()).toHaveLength(2);
+    });
+  });
+
   it('the next morning: nothing in the evening', async () => {
     await household();
     await device('alex');
@@ -253,15 +306,98 @@ describe('it comes when it was asked for', () => {
     expect(sends()).toHaveLength(1);
   });
 
-  it('keeps to one a day when the morning one was sent', async () => {
+  it.each([
+    ['right_after', 3],
+    ['next_morning', 1],
+  ] as const)('comes each time a title is finished, after the morning one, with %s: %i in all', async (when, count) => {
     await household();
-    await device('alex', 'right_after');
+    await device('alex', when);
     await library(watched(second));
     await morning();
 
-    await eventFor(first, watched(second), watched(first, new Date()));
+    const one = watched(first, new Date());
+    await eventFor(first, watched(second), one);
+    await eventFor(third, watched(second), one, watched(third, new Date()));
+
+    expect(sends()).toHaveLength(count);
+  });
+
+  it('gives one for titles that one look at the library finds', async () => {
+    await household();
+    await device('alex', 'right_after');
+    await library(watched(first), watched(second));
+
+    await eventRun([first, second]);
 
     expect(sends()).toHaveLength(1);
+    expect(await db.$count(titlePushes)).toBe(2);
+  });
+});
+
+describe('the morning stays at one a day', () => {
+  const midnight = (Math.floor(Date.now() / DAY) + 1) * DAY;
+  const at = (hours: number) => new Date(midnight + hours * 3_600_000);
+
+  it('is not used up by one sent after midnight', async () => {
+    await household();
+    await device('alex', 'right_after');
+    await library(watched(first));
+    await eventRun([first], at(0.5));
+    await library(watched(first), watched(second));
+
+    await morning(at(8.5));
+    expect(sends()).toHaveLength(2);
+
+    await library(watched(first), watched(second), watched(third));
+    await morning(at(9));
+    expect(sends()).toHaveLength(2);
+    await eventRun([third], at(9));
+    expect(sends()).toHaveLength(3);
+  });
+
+  it('is one a day over a change of the time zone, whatever was sent after a viewing', async () => {
+    await household();
+    await device('alex', 'right_after');
+    await library(watched(first));
+    await eventRun([first]);
+    await saveSettings({ timezone: 'Pacific/Auckland' }, configSchema.parse({ viewers: [alex], region: 'GB' }), {});
+    await library(watched(first), watched(second));
+    await push('Pacific/Auckland', keys);
+    expect(sends()).toHaveLength(2);
+
+    await library(watched(first), watched(second), watched(third));
+    await push('Pacific/Auckland', keys);
+    expect(sends()).toHaveLength(2);
+    await push('Pacific/Auckland', keys, undefined, later(1.5));
+    expect(sends()).toHaveLength(3);
+  });
+});
+
+describe('two notifications in the same moment', () => {
+  it('keeps what one told of when the other reaches no device', async () => {
+    await household();
+    await device('alex', 'right_after');
+    await library(watched(first), watched(second));
+    // The first send fails only once the second is on its way, so that both are stored by then
+    const otherSent = Promise.withResolvers<void>();
+    vi.mocked(sendNotification)
+      .mockImplementationOnce(async () => {
+        await otherSent.promise;
+        throw new Error('connect ETIMEDOUT');
+      })
+      .mockImplementationOnce(async () => {
+        otherSent.resolve();
+        return { statusCode: 201, body: '', headers: {} };
+      });
+    const now = new Date();
+
+    const outcomes = await Promise.allSettled([eventRun([first], now), eventRun([second], now)]);
+
+    expect(outcomes.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await db.$count(titlePushes)).toBe(1);
+    await morning(later(1));
+    expect(await db.$count(titlePushes)).toBe(2);
+    expect(sends()).toHaveLength(3);
   });
 });
 

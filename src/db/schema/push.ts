@@ -1,4 +1,4 @@
-import { date, integer, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, date, integer, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 import { sessions, users } from './auth.js';
 import { curatorRuns } from './curator.js';
 import { titleQuestion } from './notifications.js';
@@ -21,8 +21,8 @@ const userId = () =>
     .references(() => users.id, { onDelete: 'cascade' });
 const sentAt = () => timestamp('sent_at', { withTimezone: true }).notNull().defaultNow();
 
-// SPEC §8.3: the items of the notification centre an account was notified of, so that none is told of twice and one
-// notification goes out a day. One table for each thing an item is about, as for what was read
+// SPEC §8.3: the items of the notification centre an account was notified of, so that none is told of twice and the
+// morning sends one a day. One table for each thing an item is about, as for what was read
 export const titlePushes = pgTable(
   'title_pushes',
   {
@@ -32,6 +32,8 @@ export const titlePushes = pgTable(
       .references(() => titles.imdbId),
     question: titleQuestion('question').notNull(),
     sentAt: sentAt(),
+    // Sent right after a viewing: it does not use up the morning's one. Only a title is told of so
+    afterViewing: boolean('after_viewing').notNull().default(false),
   },
   (table) => [primaryKey({ columns: [table.userId, table.titleId, table.question] })],
 );

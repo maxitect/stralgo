@@ -65,7 +65,7 @@ export const pushDevices = (now: Date) =>
     .where(gt(sessions.expiresAt, now));
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
-type Told = Notice & { sentAt: Date };
+export type Told = Notice & { sentAt: Date; afterViewing?: boolean };
 
 /** What the account was notified of, and when. */
 async function readPushes(db: Tx, userId: string): Promise<Told[]> {
@@ -80,7 +80,11 @@ async function readPushes(db: Tx, userId: string): Promise<Told[]> {
  * Stores what the account is about to be notified of, and returns it: what `choose` takes, given all it was told of
  * before. It is stored before it is sent, and by one run at a time, so that no failure and no second run tells twice.
  */
-export function claimPushes<T extends { notice: Notice }>(userId: string, sentAt: Date, choose: (told: Told[]) => T[]): Promise<T[]> {
+export function claimPushes<T extends { notice: Notice }>(
+  userId: string,
+  { sentAt, afterViewing }: Pick<typeof titlePushes.$inferInsert, 'sentAt' | 'afterViewing'>,
+  choose: (told: Told[]) => T[],
+): Promise<T[]> {
   const set = { userId, sentAt };
   return getDb().transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`stralgo.push.${userId}`}))`);
@@ -88,7 +92,7 @@ export function claimPushes<T extends { notice: Notice }>(userId: string, sentAt
     for (const { notice } of chosen) {
       const insert =
         notice.kind === 'title'
-          ? tx.insert(titlePushes).values({ ...set, titleId: notice.titleId, question: notice.question })
+          ? tx.insert(titlePushes).values({ ...set, afterViewing, titleId: notice.titleId, question: notice.question })
           : notice.kind === 'picks'
             ? tx.insert(picksPushes).values({ ...set, runId: notice.runId })
             : tx.insert(tastePushes).values({ ...set, changedOn: notice.changedOn });
@@ -98,11 +102,20 @@ export function claimPushes<T extends { notice: Notice }>(userId: string, sentAt
   });
 }
 
-/** Takes back what was stored for a notification that reached no device, so that the next run tells of it. */
-export async function releasePushes(userId: string, sentAt: Date) {
+/**
+ * Takes back what was stored for a notification that reached no device, so that the next run tells of it. Item by item:
+ * two notifications of one account may be sent in the same moment.
+ */
+export async function releasePushes(userId: string, notices: Notice[]) {
   await getDb().transaction(async (tx) => {
-    for (const table of [titlePushes, picksPushes, tastePushes]) {
-      await tx.delete(table).where(and(eq(table.userId, userId), eq(table.sentAt, sentAt)));
+    for (const notice of notices) {
+      const taken =
+        notice.kind === 'title'
+          ? tx.delete(titlePushes).where(and(eq(titlePushes.userId, userId), eq(titlePushes.titleId, notice.titleId), eq(titlePushes.question, notice.question)))
+          : notice.kind === 'picks'
+            ? tx.delete(picksPushes).where(and(eq(picksPushes.userId, userId), eq(picksPushes.runId, notice.runId)))
+            : tx.delete(tastePushes).where(and(eq(tastePushes.userId, userId), eq(tastePushes.changedOn, notice.changedOn)));
+      await taken;
     }
   });
 }

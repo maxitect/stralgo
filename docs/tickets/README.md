@@ -134,3 +134,5 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T092](./T092-is-it-working.md) | Is it working? Jobs, the Stremio connection and backups, in the app | T063 | | |
 | [T095](./T095-connect-stremio.md) | Connect Stremio in the app, with a code | T064, T066 | ✔ | |
 | [T096](./T096-rate-marked-titles.md) | Marked as watched in Stremio, then asked how it was | T079, T086 | | |
+| [T097](./T097-imdb-genres-first.md) | Genres go by what IMDb says | T077, T089 | | |
+| [T098](./T098-offer-jev.md) | Jev as a choice for the categories | T090, T097 | ✔ | |

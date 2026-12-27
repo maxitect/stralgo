@@ -254,7 +254,7 @@ Times are in the household's time zone: the `timezone` of `config.json`, or the 
 
 A failed job stops the jobs after it and is logged; the scheduler carries on. When the scheduler starts, it runs whatever was missed while it was stopped. A failed job is not repeated until its next time.
 
-To move a time, change it under _More_, _Settings_: the scheduler takes it within a minute, and no paid job runs a second time for it. A time that was never saved there can also be set in `config.json` under the name of the job that starts the chain, as `HH:MM`, then restart the scheduler. `expand`, `dossier-refresh`, `curator` and `backup` move the Sunday runs, which stay on Sunday:
+To move a time, change it under _More_, _Settings_: the scheduler takes it within a minute, and no paid job runs a second time for it. A time that was never saved there can also be set in `config.json` under the name of the job that starts the chain, as `HH:MM`, then restart the scheduler. The file does not say when it was edited, so a paid job that ran today runs again if its new time there is later today. `expand`, `dossier-refresh`, `curator` and `backup` move the Sunday runs, which stay on Sunday:
 
 ```json
 "schedule": { "sync": "03:00", "rebuild": "04:00", "expand": "04:30" }

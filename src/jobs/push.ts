@@ -4,7 +4,6 @@ import { dayIn } from '../day.js';
 import { withJobRun } from '../db/job-run.js';
 import { claimPushes, forgetPushAddress, pushDevices, releasePushes } from '../db/push.js';
 import { params } from '../engine/params.js';
-import { playedAt } from '../engine/who.js';
 import { errorMessage } from '../error-message.js';
 import { type PushKeys, sendPush } from '../sources/push.js';
 
@@ -25,16 +24,15 @@ function lastNight(played: Date, now: Date, timeZone: string) {
 
 /**
  * The words of a notification (SPEC §8.3). They name no title and nobody, since a locked phone shows them to whoever
- * holds it, and they are true of what is new: a series, new picks or a changed category is no film of last night.
+ * holds it, and they are true of what is new: a series, a title only marked as watched, new picks or a changed category
+ * is no film of last night.
  */
 function wording(fresh: Item[], rightAfter: boolean, now: Date, timeZone: string) {
-  const films = fresh.flatMap((item) => ('question' in item && item.question.item.stremioType === 'movie' ? [item.question.item] : []));
+  const films = fresh.flatMap((item) =>
+    'question' in item && item.question.item.stremioType === 'movie' && item.question.played ? [item.question.played] : [],
+  );
   if (rightAfter) return films.length ? 'How was the film?' : 'Something new is waiting for you.';
-  const yesterday = films.some((film) => {
-    const at = playedAt(film);
-    return at && lastNight(at, now, timeZone);
-  });
-  return yesterday ? 'How was last night’s film?' : 'Something new is waiting for you.';
+  return films.some((played) => lastNight(played, now, timeZone)) ? 'How was last night’s film?' : 'Something new is waiting for you.';
 }
 
 /** Notifies one account of what is new for it, on all its devices, at most once a day. Returns what failed. */

@@ -78,6 +78,11 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     return list?.rest === undefined ? undefined : list.rest + list.queue.length;
   }
 
+  // A marked title leads every list, so what is settled in one goes from all
+  const takeOff = (id: string) => {
+    for (const list of queues.values()) list.queue = list.queue.filter((card) => card.id !== id);
+  };
+
   // The tab of the earlier answers goes with the last of them
   function moveOn() {
     if (current === AGAIN && left(AGAIN) === 0) choose(lists[0]!);
@@ -167,8 +172,9 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     left,
     choose,
     answer(opinion: string) {
-      const card = listOf(current).queue.shift();
+      const card = listOf(current).queue[0];
       if (!card) return;
+      takeOff(card.id);
       undoError = undefined;
       answered.add(card.id);
       undoable.push({ card, list: current });
@@ -180,7 +186,7 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     drop(id: string, revert: () => Promise<Sent<unknown>>) {
       const card = listOf(current).queue[0];
       if (card?.id !== id) return;
-      listOf(current).queue.shift();
+      takeOff(id);
       answered.add(id);
       undoable.push({ card, list: current, revert });
       changed();
@@ -215,7 +221,7 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       answered.add(card.id);
       // What a look at an earlier answer replaced is no longer what stands
       undoable = undoable.filter((one) => one.card.id !== card.id || !one.card.earlier);
-      for (const list of queues.values()) list.queue = list.queue.filter(({ id }) => id !== card.id);
+      takeOff(card.id);
       send(card, opinion, delta);
       void refill(current);
       moveOn();

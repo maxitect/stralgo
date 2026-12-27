@@ -46,7 +46,7 @@ async function app(configured = [alex, sam]) {
   };
 }
 
-type Card = { id: string; name: string; type: string; year?: string; genres: string[]; poster: string; played: boolean; opinion?: string; earlier?: string };
+type Card = { id: string; name: string; type: string; year?: string; genres: string[]; poster: string; played: boolean; opinion?: string; earlier?: string; marked?: boolean };
 const questions = async (response: Response) => (await response.json()) as { answered: number; questions: Card[]; left?: number };
 const stored = async () =>
   (await db.select().from(titleOpinions).orderBy(asc(titleOpinions.titleId), asc(titleOpinions.viewerId))).map(
@@ -317,5 +317,62 @@ describe('title_opinions', () => {
     await expect(db.insert(titleOpinions).values(row)).rejects.toThrow();
     await expect(db.insert(titleOpinions).values({ ...row, titleId: 'tt0000000' })).rejects.toThrow();
     await expect(db.insert(titleOpinions).values({ ...row, viewerId: 99 })).rejects.toThrow();
+  });
+});
+
+describe('a title marked as watched by hand, on Rate', () => {
+  let syncs = 0;
+  /** A snapshot of a mark, or of its undoing, each found a minute after the one before. */
+  const mark = (titleId: string, timesWatched = 1) =>
+    db.insert(librarySnapshots).values({
+      capturedAt: new Date(Date.now() + ++syncs * 60_000),
+      titleId, name: titleId, stremioType: titleId === series ? 'series' : 'movie', removed: true, temp: true, mtime: new Date(),
+      lastWatched: new Date(), timeWatched: 0, timeOffset: 0, duration: 0, overallTimeWatched: 0, timesWatched, flaggedWatched: 0,
+    });
+  const ids = async (get: Awaited<ReturnType<typeof app>>['get'], path: string) =>
+    (await questions(await get(path))).questions.map((card) => card.id);
+
+  it('comes before every other question of both lists, for every viewer while nobody has said who watched', async () => {
+    const { get } = await app();
+    await mark(series);
+    await mark(listed);
+    for (const list of ['discover', 'library']) {
+      for (const slug of ['alex', 'sam']) {
+        const found = (await questions(await get(`${slug}/questions?list=${list}`))).questions;
+        // The latest mark first
+        expect(found.slice(0, 2)).toMatchObject([
+          { id: listed, marked: true, played: true },
+          { id: series, marked: true, played: true },
+        ]);
+        expect(found.slice(2).some((card) => card.marked)).toBe(false);
+        expect(new Set(found.map((card) => card.id)).size).toBe(found.length);
+      }
+      expect(await ids(get, `sam/questions?list=${list}&held=${listed},${series}`)).not.toEqual(expect.arrayContaining([series]));
+    }
+  });
+
+  it('goes once answered or skipped, and with the audience or the mark', async () => {
+    const { get, post } = await app();
+    const first = (await db.select().from(viewers).orderBy(asc(viewers.position))).map((viewer) => viewer.id)[0]!;
+    await mark(series);
+    await mark(listed);
+    await post('sam', answer(series, 'skip'));
+    await post('sam', answer(listed, 'loved'));
+    for (const list of ['discover', 'library']) {
+      expect((await questions(await get(`sam/questions?list=${list}`))).questions.filter((card) => card.marked)).toEqual([]);
+    }
+    await writeManualAudience(series, [first]);
+    await mark(listed, 0);
+    expect((await questions(await get('alex/questions?list=library'))).questions.filter((card) => card.marked).map((card) => card.id))
+      .toEqual([series]);
+    await writeManualAudience(series, [(await db.select().from(viewers).orderBy(asc(viewers.position)))[1]!.id]);
+    expect((await questions(await get('alex/questions?list=library'))).questions.filter((card) => card.marked)).toEqual([]);
+  });
+
+  it('is first though the viewer had said they would watch it', async () => {
+    const { get, post } = await app();
+    await post('sam', answer(listed, 'interested'));
+    await mark(listed);
+    expect((await ids(get, 'sam/questions?list=discover'))[0]).toBe(listed);
   });
 });

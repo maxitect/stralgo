@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { params } from './params.js';
-import { watchedSince } from './who.js';
+import { markedSince, watchedSince } from './who.js';
 
 type Snapshot = Parameters<typeof watchedSince>[0][number];
 type Episode = Parameters<typeof watchedSince>[1][number];
@@ -131,5 +131,33 @@ describe('a series watched since', () => {
     const two = seasons({ episodes: 4, from: -900 }, { episodes: 8, from: -200 });
     const states = [series(-600, two, 4), series(2, two, 5)];
     expect(watchedSince(states, two, since, day(3))).toEqual({ startedAt: day(2), doneAt: undefined });
+  });
+});
+
+describe('a mark by hand', () => {
+  const unmarked = (on: number) => film(on, { ...unplayed });
+  const marked = (on: number, timesWatched = 1) => film(on, { ...unplayed, timesWatched });
+  const since = (...states: Snapshot[]) => markedSince(states.at(-1)!, states);
+
+  it('is dated by the snapshot that first shows it, and not by a later one', () => {
+    expect(since(unmarked(1), marked(3), marked(9, 2))).toEqual(day(3));
+    // Snapshots come in no order
+    expect(markedSince(marked(3), [marked(9), unmarked(1), marked(3)])).toEqual(day(3));
+  });
+
+  it('is gone once unmarked, and a new one has its own date', () => {
+    expect(since(marked(1), unmarked(2))).toBeUndefined();
+    expect(since(marked(1), unmarked(2), marked(5))).toEqual(day(5));
+  });
+
+  it('is not a play', () => {
+    expect(since(film(1, { timesWatched: 1, flaggedWatched: 1 }))).toBeUndefined();
+    // Marked, then really played
+    expect(since(marked(1), film(4, { timesWatched: 2, flaggedWatched: 1 }))).toBeUndefined();
+  });
+
+  it('is dated by itself on a film played in part before, and by the first snapshot where none is older', () => {
+    expect(since(film(1, { timesWatched: 0, flaggedWatched: 0 }), film(3, { timeOffset: 0, timesWatched: 1, flaggedWatched: 0 }))).toEqual(day(3));
+    expect(since(marked(1), marked(4, 2))).toEqual(day(1));
   });
 });

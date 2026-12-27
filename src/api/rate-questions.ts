@@ -8,9 +8,11 @@ import { searchTitles } from '../db/title-search.js';
 import { engagement, hasPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { pickQuestions, questionRegions, type PoolTitle } from '../engine/questions.js';
+import { markedSince } from '../engine/who.js';
 import { isImdbId } from '../jobs/library-row.js';
 import type { rateLists } from './schema/rate.js';
 import { titlesToLookAt } from './look-again.js';
+import { isRated } from './who-questions.js';
 import { whyNot } from './why-not.js';
 
 // The page holds these ready, and asks for more while it still has some
@@ -43,14 +45,15 @@ function questionPool() {
   return next;
 }
 
-async function cards(entries: { titleId: string; played?: boolean }[]) {
+async function cards(entries: { titleId: string; played?: boolean; marked?: boolean }[]) {
   const found = await readTitleCards(entries.map(({ titleId }) => titleId));
-  return entries.map(({ titleId, played = false }) => ({
+  return entries.map(({ titleId, played = false, marked }) => ({
     id: titleId,
     ...found.get(titleId)!,
     poster: posterUrl(titleId),
     art: artUrl(titleId),
     played,
+    marked,
   }));
 }
 
@@ -78,16 +81,27 @@ async function libraryEntries(today: Date) {
       played: hasPlayed(item),
       value: engagement(item, snapshots, episodes, today).value,
       lastWatched: item.lastWatched?.getTime() ?? 0,
+      markedAt: markedSince(item, snapshots)?.getTime(),
     }))
     .sort((a, b) => b.value - a.value || b.lastWatched - a.lastWatched || a.titleId.localeCompare(b.titleId));
 }
 
+/**
+ * The library titles that may be the viewer's, without those held: those marked by hand that the viewer has not rated,
+ * the latest mark first, and those not answered at all.
+ */
 async function fromLibrary(viewerId: number, held: string[], today: Date) {
-  const asked = new Set([...held, ...(await readViewerOpinions(viewerId)).map(({ titleId }) => titleId)]);
+  const given = new Map((await readViewerOpinions(viewerId)).map((one) => [one.titleId, one.opinion]));
   // A title nobody has labelled joins every profile (SPEC §5.3), so every viewer is asked
-  return (await libraryEntries(today))
-    .filter(({ titleId, audience }) => !asked.has(titleId) && (audience?.includes(viewerId) ?? true))
-    .slice(0, batch);
+  const open = (await libraryEntries(today)).filter(
+    ({ titleId, audience }) => !held.includes(titleId) && (audience?.includes(viewerId) ?? true),
+  );
+  const marked = open
+    .filter(({ titleId, markedAt }) => markedAt !== undefined && !isRated(given.get(titleId) ?? ''))
+    .sort((a, b) => b.markedAt! - a.markedAt!)
+    .map(({ titleId }) => ({ titleId, played: true, marked: true }));
+  const first = new Set(marked.map(({ titleId }) => titleId));
+  return { marked, rest: open.filter(({ titleId }) => !first.has(titleId) && !given.has(titleId)) };
 }
 
 /** The titles the viewer answered before the present levels, each with that answer, and how many more wait. */
@@ -105,8 +119,9 @@ async function askedAgain(viewer: { id: number; slug: string }, held: string[], 
 export async function rateQuestions(viewer: { id: number; slug: string }, list: (typeof rateLists)[number], held: string[], today: Date) {
   const answered = await countOpinions(viewer.id);
   if (list === 'again') return { answered, ...(await askedAgain(viewer, held, today)) };
-  const entries = list === 'discover' ? await discover(viewer.id, held) : await fromLibrary(viewer.id, held, today);
-  return { answered, questions: await cards(entries) };
+  const { marked, rest } = await fromLibrary(viewer.id, held, today);
+  const others = list === 'discover' ? await discover(viewer.id, held) : rest;
+  return { answered, questions: await cards([...marked, ...others].slice(0, batch)) };
 }
 
 /** Every answer of one viewer, the latest first. */

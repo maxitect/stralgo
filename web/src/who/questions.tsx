@@ -28,8 +28,12 @@ const BECAUSE = {
   weekend: 'Likeliest at the weekend',
 };
 
-const facts = ({ type, year, played }: Item) =>
-  [`${[type === 'series' ? 'Series' : 'Film', year].filter(Boolean).join(', ')}.`, played && `Played ${played}.`]
+const facts = ({ type, year, played, marked }: Item) =>
+  [
+    `${[type === 'series' ? 'Series' : 'Film', year].filter(Boolean).join(', ')}.`,
+    played && `Played ${played}.`,
+    marked && 'Marked as watched in Stremio.',
+  ]
     .filter(Boolean)
     .join(' ');
 

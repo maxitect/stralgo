@@ -2,7 +2,7 @@ import type { Principal } from '../auth/access.js';
 import { notificationsFrom, readDecisions, readNotices, shownPicks, type Notice } from '../db/notifications.js';
 import { watchedSince } from '../engine/who.js';
 import { tasteChanges } from './taste-changes.js';
-import { openQuestions } from './who-questions.js';
+import { isMarkedSince, openQuestions } from './who-questions.js';
 
 export const noticeId = (notice: Notice) => {
   switch (notice.kind) {
@@ -30,7 +30,8 @@ export async function notificationItems({ userId, viewerId }: Pick<Principal, 'u
   const watched = open.questions.flatMap((question) => {
     const seen = watchedSince(question.snapshots, question.episodes, from, today);
     // A series is asked about as it is started, a film once it is finished or left
-    const at = seen && (question.ask === 'who' && question.item.stremioType === 'series' ? seen.startedAt : seen.doneAt);
+    const played = seen && (question.ask === 'who' && question.item.stremioType === 'series' ? seen.startedAt : seen.doneAt);
+    const at = played ?? (isMarkedSince(question, from) ? question.marked : undefined);
     return at ? [{ question, at }] : [];
   });
   const decided = await readDecisions(watched.map(({ question }) => question.item.titleId));

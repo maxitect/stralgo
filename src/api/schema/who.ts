@@ -19,6 +19,8 @@ export const whoQuestionSchema = z.object({
   rated: z.boolean(),
   /** How it was may be asked: a series is over for them, finished or left. */
   over: z.boolean(),
+  /** Marked as watched in Stremio by hand, which says nothing of when. */
+  marked: z.boolean(),
   /** The audience to highlight. `when` is null when there is nothing to go by, and then it is everyone. */
   guess: z.object({ viewers: z.array(z.string()), when: z.enum(['weekday_day', 'weekday_evening', 'weekend']).nullable() }),
 });

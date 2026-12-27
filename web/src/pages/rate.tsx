@@ -45,7 +45,8 @@ export default function RatePage({ slug }: { slug: string }) {
   const left = deck.left(AGAIN);
   const tabs = left ? { ...TABS, [AGAIN]: `Look again (${left})` } : TABS;
   const earlier = card?.earlier;
-  const [title, about] = card ? [card.name, facts(card)] : WAITING[deck.waiting()];
+  const reason = card?.marked ? 'Marked as watched in Stremio. ' : '';
+  const [title, about] = card ? [card.name, `${reason}${facts(card)}`] : WAITING[deck.waiting()];
 
   const group = (label: string, id: string, answers: Record<string, string>, columns: string, text = 'text-[0.95rem]') => (
     <>
@@ -99,7 +100,7 @@ export default function RatePage({ slug }: { slug: string }) {
         {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}
         {group(earlier ? `Does “${SEEN[earlier]}” still fit? Tap it to keep it.` : 'I’ve seen it', 'seen', SEEN, SCALE, ON_SCALE)}
         {!card?.played && !earlier && group('I haven’t seen it', 'unseen', UNSEEN, 'grid grid-cols-2 gap-2')}
-        {card?.played && deck.list() === 'library' && <NotWatched key={card.id} slug={slug} card={card} deck={deck} />}
+        {card?.played && (card.marked || deck.list() === 'library') && <NotWatched key={card.id} slug={slug} card={card} deck={deck} />}
         <div className="flex justify-between">
           <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
             Undo

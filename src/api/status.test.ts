@@ -89,11 +89,14 @@ describe('a failed job', () => {
     expect((await run(admin, 'ratings')).status).toBe(409);
   });
 
-  it('is no longer named once the job that stands in for it succeeds', async () => {
+  it.each([
+    ['embed added', 'Prepare added titles', 'embed'],
+    ['push right after', 'Notify right after', 'push'],
+  ])('is no longer named once the job that stands in for it succeeds: %s', async (id, name, daily) => {
     const admin = app();
-    await failRun('embed added', 1000);
-    expect((await alert(admin)).failed).toEqual(['Prepare added titles']);
-    await withJobRun('embed', async () => {});
+    await failRun(id, 1000);
+    expect((await alert(admin)).failed).toEqual([name]);
+    await withJobRun(daily, async () => {});
     expect((await alert(admin)).failed).toEqual([]);
   });
 

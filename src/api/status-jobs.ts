@@ -169,10 +169,11 @@ export async function statusJobs(config: Config, now = new Date()): Promise<Job[
     'dossier-refresh': !config.dossierRefresh.enabled,
   };
 
-  // The daily `embed` takes in what the one for added titles could not
+  // The daily run takes in what the one for a few titles could not
+  const daily: Record<string, string> = { 'embed added': 'embed', 'push right after': 'push' };
   const doneSince = (id: string, end: Run) => {
-    const embed = latestOf(ended, 'embed');
-    return id === 'embed added' && embed?.outcome === 'succeeded' && embed.startedAt > end.startedAt;
+    const full = latestOf(ended, daily[id] ?? '');
+    return full?.outcome === 'succeeded' && full.startedAt > end.startedAt;
   };
 
   const jobs: Job[] = [];

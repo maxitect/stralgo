@@ -51,6 +51,12 @@ const watched = (id: string, at = new Date(Date.now() - DAY), type = 'movie'): I
   },
 });
 
+/** The title as a mark by hand leaves it, or as undoing the mark does. */
+const marked = (id: string, at = new Date(), state: Partial<Item['state']> = {}): Item => {
+  const item = watched(id, at);
+  return { ...item, state: { ...item.state, timeWatched: 0, timeOffset: 0, overallTimeWatched: 0, flaggedWatched: 0, ...state } };
+};
+
 /** The library holds these, and a sync reads it. */
 async function library(...items: Item[]) {
   vi.mocked(fetchLibrary).mockResolvedValue(items);
@@ -266,6 +272,58 @@ describe('it gives nothing away', () => {
     expect(sends().map(({ title }) => title)).toEqual([words]);
     expect(String(vi.mocked(sendNotification).mock.calls[0]![1])).toBe(JSON.stringify({ title: words }));
     for (const text of WORDS) expect(text).not.toMatch(/alex|sam|title|tt\d/i);
+  });
+});
+
+describe('a title marked as watched by hand', () => {
+  const tonight = new Date(Math.floor(Date.now() / DAY) * DAY + 21 * 3_600_000);
+  const nextMorning = new Date(tonight.getTime() + 11 * 3_600_000);
+
+  it.each([
+    ['with no play', [marked(first, tonight)]],
+    // Stremio keeps the play's own counters, so only the snapshots show the mark
+    [
+      'after an older play',
+      [watched(first, later(-20)), marked(first, later(-10), { timeWatched: 950, overallTimeWatched: 950, flaggedWatched: 1, timesWatched: 0 }), marked(first, tonight, { timeWatched: 950, overallTimeWatched: 950, flaggedWatched: 1 })],
+    ],
+  ])('%s is told of as something new, in the morning and right after', async (_, states) => {
+    await household([alex, sam]);
+    await device('alex', 'right_after');
+    await device('sam');
+    for (const state of states) await library(state);
+
+    await eventRun([first], tonight);
+    await morning(nextMorning);
+
+    expect(sends()).toEqual([
+      { to: address('alex'), title: WORDS[2] },
+      { to: address('sam'), title: WORDS[2] },
+    ]);
+  });
+
+  it('does not take the words from a film that was watched beside it', async () => {
+    await household();
+    await device('alex');
+    await library(marked(first, tonight), watched(second, tonight));
+
+    await morning(nextMorning);
+
+    expect(sends().map(({ title }) => title)).toEqual([WORDS[0]]);
+  });
+
+  it('is told of once, also when the mark is undone and made again', async () => {
+    await household();
+    await device('alex');
+    await library(marked(first));
+    await morning();
+    expect((await db.select().from(titlePushes)).map(({ titleId, question }) => ({ titleId, question }))).toEqual([{ titleId: first, question: 'how' }]);
+    await morning(later(1));
+    await library(marked(first, new Date(), { timesWatched: 0 }));
+    await morning(later(2));
+    await library(marked(first));
+    await morning(later(3));
+
+    expect(sends()).toHaveLength(1);
   });
 });
 

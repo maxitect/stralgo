@@ -50,7 +50,7 @@ export function WhoButtons({
           disabled={disabled}
           aria-pressed={current ? sameAudience(current, slugs) : undefined}
           className={cn(
-            'aria-pressed:border-2 aria-pressed:border-foreground aria-pressed:bg-secondary',
+            'aria-pressed:border-2 aria-pressed:border-foreground aria-pressed:bg-secondary aria-pressed:text-foreground',
             isGuess(slugs) && 'relative col-span-2 mt-2 min-h-16 border-2 border-dashed border-primary text-lg',
           )}
           {...tap(() => choose(slugs))}

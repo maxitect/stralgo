@@ -98,7 +98,7 @@ Each person can be told on their phone that something waits for them: a button a
 docker compose -f deploy/compose.yaml run --rm --no-deps -T --entrypoint node app --input-type=module -e \
   'import { generateVAPIDKeys } from "web-push";
    const { publicKey, privateKey } = generateVAPIDKeys();
-   console.log(`VAPID_PUBLIC_KEY=${publicKey}\nVAPID_PRIVATE_KEY=${privateKey}`);' >> deploy/.env
+   console.log(`\nVAPID_PUBLIC_KEY=${publicKey}\nVAPID_PRIVATE_KEY=${privateKey}`);' >> deploy/.env
 docker compose -f deploy/compose.yaml up -d
 ```
 

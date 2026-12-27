@@ -15,7 +15,18 @@ export type Kind = keyof typeof KINDS;
  * An answer kept on the phone until the server has it. The shape is that of the pages before this one, whose entries
  * may still be waiting: `title` is whatever the card is about, and `opinion` the answer, on both pages.
  */
-export type Entry = { title: string; name: string; opinion: string | null; at: number; delta: number; key: string };
+export type Entry = {
+  title: string;
+  name: string;
+  opinion: string | null;
+  at: number;
+  delta: number;
+  key: string;
+  /** Every present level was on offer. An entry of a page from before them does not say so. */
+  everyLevel?: true;
+  /** What an undoing puts back. */
+  earlier?: string;
+};
 
 export type Outbox = ReturnType<typeof createOutbox>;
 
@@ -79,12 +90,12 @@ export function createOutbox({ kind, slug, storage, fetcher, onChange, onStored,
     sending = true;
     clearTimeout(retry);
     while (entries.length) {
-      const { title, name, opinion, at } = entries[0]!;
+      const { title, name, opinion, at, everyLevel, earlier } = entries[0]!;
       try {
         const reply = await request<{ answered: number }>(fetcher, `/api/${kind}/${slug}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ [subject]: title, [field]: opinion, at }),
+          body: JSON.stringify({ [subject]: title, [field]: opinion, at, everyLevel, earlier }),
           keepalive: true,
         });
         forget();

@@ -58,7 +58,10 @@ export const Lists = ({ label, lists, current, choose, children }: ListsProps) =
         <ToggleGroupItem
           key={name}
           value={name}
-          className="h-auto min-h-11 w-full min-w-0 rounded-md px-0.5 font-semibold leading-tight whitespace-normal hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground"
+          className={cn(
+            'h-auto min-h-11 w-full min-w-0 rounded-md px-0.5 font-semibold leading-tight whitespace-normal hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-foreground',
+            Object.keys(lists).length > 3 && 'max-[359px]:text-[0.7rem]',
+          )}
         >
           {text}
         </ToggleGroupItem>

@@ -202,7 +202,7 @@ export const params = {
   learned_affinity_scale: 0,
   named_person_affinity: 1,
   // SPEC §5.3: the affinity for a person the viewer named an all-time favourite
-  favourite_person_affinity: 1.5,
+  favourite_person_affinity: 1.25,
   // SPEC §5.3: the affinity for a person the viewer answered `less` for
   less_person_affinity: -1,
   // SPEC §8.3: how many loose marks, a name or overview that bears them out among them, make a title about a concept

@@ -100,6 +100,15 @@ describe('a failed job', () => {
     expect((await alert(admin)).failed).toEqual([]);
   });
 
+  it('is named when it marks films in Stremio, unless that is switched off', async () => {
+    await failRun('mark-watched');
+    expect((await alert(app())).failed).toEqual([]);
+    const on = signedInApp({ token, config: { ...config, stremioMarks: { enabled: true } } });
+    expect((await alert(on)).failed).toEqual(['Mark seen films in Stremio']);
+    expect((await run(on, 'mark-watched')).status).toBeLessThan(300);
+    expect(await requests()).toEqual(['mark-watched']);
+  });
+
   it('is not said to be asked for by a rebuild that waits for the answers to stop', async () => {
     const admin = app();
     await failRun('rebuild');

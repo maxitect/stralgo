@@ -6,7 +6,7 @@ import type { Outbox } from './outbox';
 
 type DeckProps = {
   children: ReactNode;
-  /** Up to three posters side by side, not one. */
+  /** Up to six posters, or a photo, not one poster. */
   several?: boolean;
   /**
    * In a wide window, `--about` is the room kept for the name and what is said of it, so the answers stay put. On a

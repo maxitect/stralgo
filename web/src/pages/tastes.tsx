@@ -1,6 +1,5 @@
 import type { tasteCardSchema, tasteLists } from '@schema/tastes';
 import type { z } from 'zod';
-import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Answers } from '../deck/answers-sheet';
@@ -8,7 +7,7 @@ import { CategoryTitles } from '../deck/category-titles';
 import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Lists } from '../deck/layout';
-import { preload } from '../deck/preload';
+import { preloadTastes, TastePictures } from '../deck/taste-pictures';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
 
@@ -34,7 +33,9 @@ const ANSWERS = [
 ];
 const LABELS = { favourite: 'All-time favourite', love: 'Love it', fine: 'Fine', less: 'Less of this', never: 'Never', skip: 'Don’t know' };
 
-const describe = (card: TasteCard) => ({ about: [card.meta, card.titles.join(', ')].filter(Boolean).join(' · ') });
+// The first of the titles, however many the card has posters of
+const named = (card: TasteCard) => card.titles.slice(0, 3).join(', ');
+const describe = (card: TasteCard) => ({ poster: card.photo, about: [card.meta, named(card)].filter(Boolean).join(' · ') });
 
 const WAITING = {
   end: ['Nothing left to ask about.', 'Your answers are in the list, where any of them can be changed.'],
@@ -62,7 +63,7 @@ const searched = (list: string) => (list in SEARCHES ? (list as keyof typeof SEA
 const NONE_YET = ['Nothing to ask about for now.', 'More appear as the catalogue fills in. Your answers are in the list.'] as const;
 
 export default function TastesPage({ slug }: { slug: string }) {
-  const deck = useDeck<TasteCard>({ kind: 'tastes', slug, lists: LISTS, prepare: (card) => preload(card, card.posters) });
+  const deck = useDeck<TasteCard>({ kind: 'tastes', slug, lists: LISTS, prepare: preloadTastes });
   const card = deck.card();
   const { heading, tap } = useShown(card?.id);
   const count = deck.count();
@@ -106,23 +107,12 @@ export default function TastesPage({ slug }: { slug: string }) {
             {card && count !== undefined ? ` · ${count} answered` : ''}
             {card && card.titles.length > 0 && (
               <span className="block truncate min-[900px]:line-clamp-2 min-[900px]:whitespace-normal">
-                {card.titles.join(', ')}
+                {named(card)}
               </span>
             )}
           </>
         }
-        posters={
-          <div className="absolute inset-0 flex items-end justify-center gap-2.5 min-[900px]:items-center min-[900px]:justify-end">
-            {card?.posters.map((source, index) => (
-              <Poster
-                key={source}
-                src={source}
-                name={card.titles[index] ?? ''}
-                className="aspect-2/3 max-h-full w-[calc((100%-1.25rem)/3)] object-cover"
-              />
-            ))}
-          </div>
-        }
+        posters={<TastePictures key={card?.id} card={card} />}
       />
       <Dock>
         {earlier && (

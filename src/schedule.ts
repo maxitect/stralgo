@@ -28,6 +28,9 @@ export const schedule: readonly {
   { at: '05:45', jobs: ['ratings'] },
   // As above, and a much larger file
   { at: '05:50', jobs: ['imdb-genres'] },
+  // A chain of its own, with an end to its time: Wikidata and Wikipedia may be down or slow. Before the categories, which
+  // it guides. Any day will do for the titles that wait, so a missed run is not made up
+  { at: '05:52', noCatchUp: true, jobs: ['wiki-genres'] },
   // Only while the categories are on and not run by the host: what has come in is sorted before the rows are made. A
   // chain of its own, so that no failure reaches them. `once`: paid, so the first is never a catch-up
   { at: '05:55', once: true, jobs: ['categories'] },

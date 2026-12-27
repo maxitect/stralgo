@@ -260,6 +260,9 @@ export const params = {
   // The share of a category that may change in one run before it is called out, from this many titles on
   category_warn_share: 0.2,
   category_warn_min_titles: 5,
+  // SPEC §4.1: how long the daily reading of Wikidata and Wikipedia goes on, and after how long a title is read again
+  wiki_minutes: 5,
+  wiki_refresh_days: 90,
   // SPEC §8.3, "AI features": how lately the server's script must have asked for work to be chosen for a feature, and how
   // long it may keep work before that counts as never asked
   host_report_days: 8,

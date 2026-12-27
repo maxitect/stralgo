@@ -42,6 +42,7 @@ const KNOWN: Known[] = [
   { id: 'embed added', name: 'Prepare added titles', about: 'The same for titles added on a page.', request: ['embed'], paid: true },
   { id: 'ratings', name: 'Fetch ratings', about: 'Downloads the IMDb ratings.', request: ['ratings'] },
   { id: 'imdb-genres', name: 'Fetch genres', about: 'Downloads the IMDb genres.', request: ['imdb-genres'] },
+  { id: 'wiki-genres', name: 'Fetch narrower genres', about: 'Asks Wikidata and Wikipedia about the titles, some every day.', request: ['wiki-genres'] },
   {
     id: 'categories',
     name: 'Sort titles into categories',

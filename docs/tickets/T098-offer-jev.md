@@ -36,6 +36,7 @@ T090 tested Jev and did not offer it, by a limit that its own review found weakl
 
 ## Notes
 
+- Keep Jev's question and criteria for each category apart from the definitions that Claude reads, even while they say the same: T117 tunes them one by one.
 - `reports/T089.md`, "Contract", says where a provider is added. The wording of the questions, the client and the replies of the tests are with the orchestrator's reports T074 and T090.
 - IMDb's genres decide over Jev as they do over Claude (T097).
 - **Public facts about titles only.** No watch history, no answer and no viewer is sent.

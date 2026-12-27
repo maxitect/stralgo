@@ -25,3 +25,4 @@ export * from './ai.js';
 export * from './settings.js';
 export * from './stremio.js';
 export * from './stremio-marks.js';
+export * from './versions.js';

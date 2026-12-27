@@ -330,6 +330,20 @@
       "when": 1798380397600,
       "tag": "0046_stremio_marks",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798385513763,
+      "tag": "0047_versions",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798385514058,
+      "tag": "0048_versions_triggers",
+      "breakpoints": true
     }
   ]
 }

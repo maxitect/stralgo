@@ -138,13 +138,13 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'GET /api/session', path: '/api/session', expected: ['401', '200', '200', '200'] },
   { route: 'GET /api/verdict-stats', path: '/api/verdict-stats', expected: ['401', '403', '403', '200'] },
   { route: 'GET /api/household', path: '/api/household', expected: ['401', '403', '403', '200'] },
-  // The household's question: anyone signed in. An empty form is the route's own 400
   // Everyone's own list
   { route: 'GET /notifications', path: '/notifications', expected: signedIn('/notifications', '200') },
   { route: 'GET /api/notifications', path: '/api/notifications', expected: ['401', '200', '200', '200'] },
   { route: 'GET /api/notifications/unread', path: '/api/notifications/unread', expected: ['401', '200', '200', '200'] },
   { route: 'POST /api/notifications/read', path: '/api/notifications/read', body: { json: { ids: ['who:tt1'] } }, expected: ['401', '204', '204', '204'] },
   { route: 'POST /api/notifications/clear', path: '/api/notifications/clear', body: { json: { ids: ['who:tt1'] } }, expected: ['401', '204', '204', '204'] },
+  // The household's question: anyone signed in. An empty form is the route's own 400
   { route: 'GET /api/who', path: '/api/who', expected: ['401', '200', '200', '200'] },
   { route: 'POST /api/who', path: '/api/who', body: { json: {} }, expected: ['401', '400', '400', '400'] },
   { route: 'POST /api/who/undo', path: '/api/who/undo', body: { json: {} }, expected: ['401', '400', '400', '400'] },

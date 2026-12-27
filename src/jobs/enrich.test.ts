@@ -162,6 +162,25 @@ describe('enrich', () => {
     expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 1, rowsWritten: 1, rowsSkipped: 0 });
   });
 
+  it('keeps the photo the credits name for each person, and a reply that names none leaves it', async () => {
+    await add(FILM);
+    await run();
+    const [first] = movie(289).credits.cast;
+    const person = async () => (await db.select().from(people).where(eq(people.id, first!.id)))[0]!;
+    const stored = await person();
+    expect(stored).toMatchObject({ profilePath: first!.profile_path, profileFetchedAt: expect.any(Date) });
+
+    const client = fakeClient();
+    client.fetchMovie.mockImplementation(async (id) => {
+      const found = movie(id);
+      const cast = found.credits.cast.map((member) => ({ ...member, profile_path: undefined }));
+      return { ...found, credits: { ...found.credits, cast } };
+    });
+    await db.update(titles).set({ enrichedAt: null }).where(eq(titles.imdbId, FILM));
+    await run(client);
+    expect(await person()).toEqual(stored);
+  });
+
   it('asks in the language and region that were saved in the app', async () => {
     const file = loadConfig('config.example.json');
     await saveSettings({ region: 'FR', language: 'fr-FR' }, file, {});

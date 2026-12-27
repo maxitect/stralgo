@@ -36,6 +36,7 @@ It also takes every letter as typed. A typo finds nothing, and neither does "spi
 
 **Out**
 
+- Another search service, such as Meilisearch or Elasticsearch: the maintainer chose to stay with PostgreSQL (28 December 2026). If AC2 cannot be met with it, report that and stop. Search by meaning is T107.
 - Adding everything that a person made to the catalogue. The look-up at TMDB goes on by title here, and by person on _Tastes_.
 - Finding people, universes and studios on _Tastes_ by anything but their name. Typos are forgiven there as well.
 

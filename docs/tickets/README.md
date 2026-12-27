@@ -144,3 +144,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T104](./T104-a-look-is-no-watch.md) | A minute to check a film is not watching it | T103 | | |
 | [T105](./T105-more-about-a-title.md) | More about a title, and a link to IMDb | T103 | | |
 | [T106](./T106-search-by-people.md) | A search that forgives, and finds by director, actor and genre | T105 | ✔ | |
+| [T107](./T107-search-by-description.md) | Search by description | T106 | ✔ | |

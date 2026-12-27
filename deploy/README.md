@@ -188,7 +188,7 @@ For another person: on **Accounts**, set a new one. It also signs them out every
 docker compose -f deploy/compose.yaml run --rm scheduler job admin-password
 ```
 
-Changing `AUTH_SECRET` in `deploy/.env` and running `up -d` signs everybody out.
+Changing `AUTH_SECRET` in `deploy/.env` and running `up -d` signs everybody out. If Stremio was connected in the app, [connect it](#connecting-stremio) again.
 
 ### What is there
 

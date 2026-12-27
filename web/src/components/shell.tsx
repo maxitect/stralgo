@@ -2,6 +2,7 @@ import { ChevronLeft, Ellipsis, Heart, House, Star } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useWideWindow } from '@/lib/use-wide-window';
 import { cn } from '@/lib/utils';
+import { Bell } from './bell';
 import { Notice } from './notice';
 import { backToYours, type Session, type Viewer } from './session';
 
@@ -31,7 +32,7 @@ export const Bare = ({ children }: { children: ReactNode }) => (
 );
 
 // The pages with no tab of their own are reached from More
-const UNDER_MORE = ['/more', '/accounts', '/people', '/label', '/rows', '/stats', '/status', '/dossier', '/dismiss', '/about'];
+const UNDER_MORE = ['/more', '/accounts', '/people', '/label', '/rows', '/stats', '/status', '/dossier', '/dismiss', '/about', '/notifications'];
 
 type Props = { session: Session; viewer: Viewer | undefined; path: string; children: ReactNode };
 
@@ -71,17 +72,20 @@ export function Shell({ session, viewer, path, children }: Props) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" style={{ '--viewer': colour } as CSSProperties}>
       <Top back={path !== '/more' && (path === '/start' || path.startsWith('/verdicts') || UNDER_MORE.includes(path))}>
-        {viewer && (
-          <span className="flex items-center gap-2 font-semibold">
-            {viewer.name}
-            <span
-              aria-hidden="true"
-              className="grid size-9 place-items-center rounded-full bg-viewer font-extrabold text-viewer-foreground"
-            >
-              {viewer.name.slice(0, 1)}
-            </span>
-          </span>
-        )}
+        <span className="flex min-w-0 items-center gap-2 font-semibold">
+          {viewer && (
+            <>
+              <span className="truncate">{viewer.name}</span>
+              <span
+                aria-hidden="true"
+                className="grid size-9 shrink-0 place-items-center rounded-full bg-viewer font-extrabold text-viewer-foreground"
+              >
+                {viewer.name.slice(0, 1)}
+              </span>
+            </>
+          )}
+          <Bell here={path === '/notifications'} />
+        </span>
       </Top>
       {above && nav}
       {viewer && viewer.slug !== session.viewer && (

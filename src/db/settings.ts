@@ -44,7 +44,12 @@ const storedSchema = z.object({
   regions: keptRows(field.region),
   times: keptRows(z.object({ job: z.enum(chainHead.enumValues), at: field.time, chosen_at: date })),
   names: keptRows(z.object({ slug: z.string(), name: field.name })),
-  choices: keptRows(z.object({ feature: z.enum(aiFeature.enumValues), enabled: z.boolean(), provider: z.enum(aiProvider.enumValues) })),
+  // Paid for, so a choice of a provider that this version does not know is off, and not what the file has
+  choices: keptRows(
+    z
+      .object({ feature: z.enum(aiFeature.enumValues), enabled: z.boolean(), provider: kept(z.enum(aiProvider.enumValues)) })
+      .transform(({ feature, enabled, provider }) => ({ feature, enabled: enabled && !!provider, provider: provider ?? 'api' })),
+  ),
 });
 
 type Db = Pick<ReturnType<typeof getDb>, 'select' | 'execute'>;

@@ -1,4 +1,4 @@
-// Test of recent watching beside the ratings (T076, SPEC §9.2). Reads DATABASE_URL, writes nothing, prints no title.
+// Test of recent watching beside the ratings (T076, SPEC §9.2). Reads DATABASE_URL, writes only the configured viewers, prints no title.
 //   --sealed-ids <csv>    imdb_id,viewer of the answers no figure may read. Required
 //   --section splits      the windows and the answers, no figure of the engine
 //   --section mechanism   why the ratings cost next watches

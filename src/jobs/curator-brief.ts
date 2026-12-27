@@ -1,6 +1,7 @@
 import { eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { loadConfig } from '../config.js';
+import type { configSchema } from '../config.js';
+import { loadSettings } from '../db/settings.js';
 import { dayIn, localDate } from '../day.js';
 import { picksSince, turnedDownAnswers } from '../db/curator.js';
 import { readDismissals } from '../db/dismissals.js';
@@ -20,7 +21,7 @@ type Title = Pick<typeof titles.$inferSelect, 'imdbId' | 'name' | 'type' | 'rele
 type Dated = { titleId: Title['imdbId']; date: Date; forUs?: boolean };
 
 export type BriefInput = {
-  config: Pick<ReturnType<typeof loadConfig>, 'region' | 'language' | 'timezone'>;
+  config: Pick<z.infer<typeof configSchema>, 'region' | 'language' | 'timezone'>;
   profiles: ProfileInputs;
   /** Every title any list below names. */
   titles: readonly Title[];
@@ -223,7 +224,7 @@ async function loadBriefInput(date: string | undefined): Promise<BriefInput> {
     : [];
   // Newest first within a subject
   const versions = Map.groupBy(await readDossiers(), ({ viewerId }) => viewerId);
-  const config = loadConfig();
+  const config = await loadSettings();
   // A day more than the window, since its first day starts before midnight UTC east of Greenwich. The builder cuts
   const since = new Date(date ?? dayIn(config.timezone, new Date()));
   since.setUTCDate(since.getUTCDate() - params.curator_brief_weeks * 7 - 1);

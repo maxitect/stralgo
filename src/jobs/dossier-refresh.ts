@@ -1,13 +1,14 @@
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { type configSchema, loadConfig } from '../config.js';
-import { dayIn } from '../day.js';
+import type { configSchema } from '../config.js';
+import { localDate } from '../day.js';
 import { readDismissals } from '../db/dismissals.js';
 import { changedAnswers, finishAttempt, latestAttempt, openAttempt, startAttempt } from '../db/dossier-refresh.js';
 import { addDossierVersion, dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { getDb } from '../db/index.js';
 import { HOST_REFRESH, requestJob, takeRequests, waitingRequests } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
+import { dayTaken, loadSettings } from '../db/settings.js';
 import { readTitleCards } from '../db/opinions.js';
 import { loadProfileInputs } from '../db/profile-inputs.js';
 import { readViewerConceptTastes, readViewerPersonTastes } from '../db/tastes.js';
@@ -85,7 +86,12 @@ async function withTimeout<Result>(run: (signal: AbortSignal) => Promise<Result>
 
 type Options = { agent?: DossierAgent; now?: Date; timeoutMs?: number };
 
-const dayOf = (date: Date) => dayIn(loadConfig().timezone, date);
+/** How this run counts days, in the zone that holds as it starts. */
+async function clock() {
+  const { timezone } = await loadSettings();
+  return { timezone, taken: await dayTaken(timezone) };
+}
+type Clock = Awaited<ReturnType<typeof clock>>;
 
 /** The dossiers there are, each with the name the job knows it by, and the viewers whose answers it rests on. */
 async function subjectsOf() {
@@ -99,9 +105,9 @@ async function subjectsOf() {
 type Subject = Awaited<ReturnType<typeof subjectsOf>>[number];
 
 /** Why nothing is sent for the subject now, or nothing. `asked`: a person asked for it, whatever has changed. */
-async function unwanted({ viewerId, answeredBy }: Subject, asked: boolean, now: Date): Promise<string | undefined> {
+async function unwanted({ viewerId, answeredBy }: Subject, asked: boolean, now: Date, { taken }: Clock): Promise<string | undefined> {
   const last = await latestAttempt(viewerId);
-  if (last && dayOf(last.startedAt) === dayOf(now)) return 'already asked today, nothing is sent';
+  if (last && taken(last.startedAt, now)) return 'already asked today, nothing is sent';
   if (asked) return undefined;
   const changed = await changedAnswers(answeredBy, viewerId);
   if (changed >= params.dossier_refresh_min_changes) return undefined;
@@ -109,10 +115,10 @@ async function unwanted({ viewerId, answeredBy }: Subject, asked: boolean, now: 
 }
 
 /** What the model reads for a subject, and the version its reply would follow. */
-async function inputFor(viewerId: Subject['viewerId'], now: Date) {
+async function inputFor(viewerId: Subject['viewerId'], now: Date, { timezone }: Clock) {
   const data = await loadData();
   const base = data.versions.find((version) => version.viewerId === viewerId)?.version ?? 0;
-  return { base, ...composeDossierInput(data, viewerId, new Date(dayOf(now))) };
+  return { base, ...composeDossierInput(data, viewerId, localDate(timezone, now)) };
 }
 
 type Titles = Parameters<typeof checkDossierReply>[1];
@@ -138,10 +144,11 @@ async function refresh(only: string | undefined, { agent, now = new Date(), time
   const failures: string[] = [];
   let written = 0;
   let call = agent;
+  const time = await clock();
   for (const subject of asked) {
     const { viewerId, key } = subject;
     const log = (text: string) => console.log(`${JOB}: ${key}: ${text}`);
-    const why = await unwanted(subject, only !== undefined, now);
+    const why = await unwanted(subject, only !== undefined, now, time);
     if (why) {
       log(why);
       continue;
@@ -150,7 +157,7 @@ async function refresh(only: string | undefined, { agent, now = new Date(), time
     const used = { input: 0, output: 0 };
     let failure: string | undefined;
     try {
-      const input = await inputFor(viewerId, now);
+      const input = await inputFor(viewerId, now, time);
       call ??= dossierAgent({ apiKey: loadEnv().ANTHROPIC_API_KEY });
       const attempt = await startAttempt(viewerId, now);
       const started = Date.now();
@@ -197,17 +204,18 @@ export const askHost = (round: boolean, now = new Date()): Promise<HostAsk[]> =>
   locked(async () => {
     const requested = new Set((await takeRequests(HOST_REFRESH)).map(({ argument }) => argument));
     const asks: HostAsk[] = [];
+    const time = await clock();
     for (const subject of await subjectsOf()) {
       const { viewerId, key } = subject;
       if (!round && !requested.has(key)) continue;
-      const why = await unwanted(subject, requested.has(key), now);
+      const why = await unwanted(subject, requested.has(key), now, time);
       if (why) {
         // The job's standard output is what the script reads
         console.error(`${JOB}: ${key}: ${why}`);
         continue;
       }
       try {
-        const { base, markdown, titles } = await inputFor(viewerId, now);
+        const { base, markdown, titles } = await inputFor(viewerId, now, time);
         asks.push({
           id: String(await startAttempt(viewerId, now, 'host')),
           ...dossierRequest(),

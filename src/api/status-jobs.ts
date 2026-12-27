@@ -1,17 +1,16 @@
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
-import { withAiChoices } from '../db/ai-settings.js';
-import { dayIn } from '../day.js';
 import { spent, unfinishedRuns } from '../db/categories.js';
 import { latestAttempt } from '../db/dossier-refresh.js';
 import { dossierSubjects } from '../db/dossiers.js';
 import { askedRequests } from '../db/job-requests.js';
 import { jobHistory } from '../db/job-run.js';
+import { dayTaken } from '../db/settings.js';
 import { activeViewers } from '../db/labels.js';
 import { categoriesState } from '../jobs/categories.js';
 import { refreshState } from '../jobs/dossier-state.js';
 import { params } from '../engine/params.js';
-import { chainOf, nextRun, scheduleWith } from '../schedule.js';
+import { nextStart, scheduleWith } from '../schedule.js';
 import { KEY_REFUSED, NO_ANSWER } from '../sources/stremio.js';
 import type { statusJobSchema, stremioProblemSchema } from './schema/status.js';
 
@@ -161,7 +160,7 @@ const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Jo
   // asking for another would pay twice
   curator: async () => ({ cost: 'About $1.50 a run.', blocked: 'One paid run a week, and it starts by itself.' }),
   'dossier-refresh': async (config, now) => {
-    const day = (date: Date) => dayIn(config.timezone, date);
+    const taken = await dayTaken(config.timezone);
     const attempts = await Promise.all(
       dossierSubjects(await activeViewers()).map(({ viewerId }) => latestAttempt(viewerId)),
     );
@@ -170,7 +169,7 @@ const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Jo
       blocked:
         refreshState(config) === 'no key'
           ? 'The Claude API key is not set.'
-          : attempts.some((last) => last && day(last.startedAt) === day(now))
+          : attempts.some((last) => last && taken(last.startedAt, now))
             ? 'A dossier was asked for today already. Try again tomorrow.'
             : null,
     };
@@ -178,8 +177,7 @@ const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Jo
 };
 
 /** The jobs of this household, each with how it last ended, when it is due and what a page may ask of it. */
-export async function statusJobs(configured: Config, now = new Date()): Promise<Job[]> {
-  const config = await withAiChoices(configured);
+export async function statusJobs(config: Config, now = new Date()): Promise<Job[]> {
   const chains = scheduleWith(config.schedule, config);
   const date = dateFormat(config);
   const { runs, ended } = await latestRuns(now);
@@ -212,11 +210,12 @@ export async function statusJobs(configured: Config, now = new Date()): Promise<
 
   const jobs: Job[] = [];
   for (const { id, name, about, request, paid: costs } of KNOWN) {
-    const own = heads[id] ? [chainOf(heads[id], config.schedule)] : chains.filter((chain) => chain.jobs.includes(id));
+    const own: string[] = heads[id] ? [heads[id]] : chains.filter((chain) => chain.jobs.includes(id)).map(({ jobs }) => jobs[0]!.split(' ')[0]!);
     const last = latestOf(runs, id);
     if (off[id] || (!own.length && !last)) continue;
     const end = latestOf(ended, id);
-    const due = own.map((chain) => nextRun(chain, config.timezone, now)).sort((a, b) => a.getTime() - b.getTime())[0];
+    const next = await Promise.all(own.map((head) => nextStart(head, config.schedule, config.timezone, now)));
+    const due = next.sort((a, b) => a.getTime() - b.getTime())[0];
     const [jobName, argument = ''] = request ?? [];
     let run: Job['run'] = null;
     if (request) {

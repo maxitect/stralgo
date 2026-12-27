@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { loadConfig } from '../config.js';
+import { loadSettings } from '../db/settings.js';
 import { getDb } from '../db/index.js';
 import { readCredits, readFavourites } from '../db/people.js';
 import { jobRuns, libraryItems, titlePeople, titleRelated, titles, titleSources } from '../db/schema/index.js';
@@ -178,7 +178,7 @@ export async function expand(
 ) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the expand job needs it to read titles');
-  const { language, region, releaseRegions } = loadConfig();
+  const { language, region, releaseRegions } = await loadSettings();
   const request = { apiKey, language };
 
   const limit = retrying(tmdbTurn);

@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { loadConfig } from '../config.js';
+import { loadSettings } from '../db/settings.js';
 import { getDb } from '../db/index.js';
 import { imdbRatings, libraryItems, titles } from '../db/schema/index.js';
 import { params } from '../engine/params.js';
@@ -49,7 +49,7 @@ export function parseBackfillArgs(args: string[]): boolean {
 export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATCH) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the backfill job needs it to read title details');
-  const { language } = loadConfig();
+  const { language } = await loadSettings();
   const request = { apiKey, language };
   const limited = retrying(tmdbTurn);
   const movie = limited(client.fetchMovieProduction);

@@ -2,11 +2,10 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import { type AccessEnv, type Principal, viewersFor } from '../auth/access.js';
 import type { configSchema } from '../config.js';
-import { dayIn } from '../day.js';
-import { withAiChoices } from '../db/ai-settings.js';
 import { addDossierVersion, dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { requestJob, waitingRequests } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
+import { dayTaken } from '../db/settings.js';
 import { params } from '../engine/params.js';
 import { refreshStatus, requestRefresh } from '../jobs/dossier-refresh.js';
 import { refreshState } from '../jobs/dossier-state.js';
@@ -17,16 +16,12 @@ import {
   dossierRefreshSchema,
   type dossierSavedSchema,
 } from './schema/dossier.js';
+import { dateFormat } from './status-jobs.js';
 
 const REFUSED = `Not saved: a dossier holds 1 to ${params.dossier_max_chars} characters, and your notes up to ${params.dossier_notes_max_chars}. Your text is still here.`;
 
 /** The data of the Dossier page (SPEC §8.3), under `/api/dossier`. */
 export function dossierApi(config: z.infer<typeof configSchema>) {
-  const date = new Intl.DateTimeFormat(config.language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: config.timezone,
-  });
   // The dossiers of the caller's viewers, and for the admin the shared one
   const mine = async (principal: Principal) => {
     const ids = new Set((await viewersFor(principal)).map(({ id }) => id));
@@ -38,7 +33,8 @@ export function dossierApi(config: z.infer<typeof configSchema>) {
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
       const all = await readDossiers();
-      const today = dayIn(config.timezone, new Date());
+      const date = dateFormat(config);
+      const taken = await dayTaken(config.timezone);
       const subjects = [];
       const drafting = new Set((await waitingRequests('dossier-draft')).map(({ argument }) => argument));
       for (const { viewerId, slug, name } of await mine(c.var.principal)) {
@@ -58,7 +54,7 @@ export function dossierApi(config: z.infer<typeof configSchema>) {
             })),
           waiting,
           draftWaiting: drafting.has(slug || 'us'),
-          askedToday: !!last && dayIn(config.timezone, last.startedAt) === today,
+          askedToday: !!last && taken(last.startedAt, new Date()),
           last: last
             ? {
                 when: date.format(last.startedAt),
@@ -68,7 +64,7 @@ export function dossierApi(config: z.infer<typeof configSchema>) {
         });
       }
       return c.json({
-        refresh: refreshState(await withAiChoices(config)),
+        refresh: refreshState(config),
         limits: {
           body: params.dossier_max_chars,
           notes: params.dossier_notes_max_chars,
@@ -127,8 +123,7 @@ export function dossierApi(config: z.infer<typeof configSchema>) {
       if (!parsed.success) return c.body(null, 400);
       const { viewer } = parsed.data;
       if (!(await mine(c.var.principal)).some(({ slug }) => slug === viewer)) return c.body(null, 403);
-      const settings = await withAiChoices(config);
-      if (refreshState(settings) === 'on') await requestRefresh(viewer, settings.dossierRefresh);
+      if (refreshState(config) === 'on') await requestRefresh(viewer, config.dossierRefresh);
       return c.body(null, 204);
     });
 }

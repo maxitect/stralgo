@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { loadConfig } from '../config.js';
+import { loadSettings } from '../db/settings.js';
 import { getDb } from '../db/index.js';
 import { bringAfterLove, rebuildAfterAnswers, requestJob } from '../db/job-requests.js';
 import {
@@ -39,10 +39,10 @@ export const parseId = (args: string[]) => z.tuple([z.coerce.number().int().posi
 export const parseTitleIds = (args: string[]) =>
   z.tuple([z.string().transform((ids) => ids.split(',')).pipe(z.array(z.string().refine(isImdbId)))]).parse(args)[0];
 
-function request() {
+async function request() {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: a lookup needs it');
-  const { language, region, releaseRegions } = loadConfig();
+  const { language, region, releaseRegions } = await loadSettings();
   return { releaseRegions, request: { apiKey, language, region } };
 }
 
@@ -102,7 +102,7 @@ export async function lookup(id: number, client: typeof tmdb = tmdb) {
   const search = await startLookup(id);
   if (!search) return;
   try {
-    const { request: tmdbRequest } = request();
+    const { request: tmdbRequest } = await request();
     const find = search.subject === 'person' ? findPeople : findTitles;
     await finishLookup(id, (await find(search.query, limitedClient(client), tmdbRequest)).slice(0, RESULTS));
   } catch (error) {
@@ -129,7 +129,7 @@ async function storeTitle({ result }: Picked, client: typeof tmdb) {
   const titleType = type!;
   let titleId = await titleByTmdbId(titleType, tmdbId);
   if (!titleId) {
-    const { releaseRegions, request: tmdbRequest } = request();
+    const { releaseRegions, request: tmdbRequest } = await request();
     const gone = (error: unknown) => {
       if (isHttpStatus(error, 404)) return undefined;
       throw error;

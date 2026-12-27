@@ -15,6 +15,7 @@ import { PeoplePage } from './pages/people';
 import { PickViewerPage } from './pages/pick-viewer';
 import RatePage from './pages/rate';
 import { RowsPage } from './pages/rows';
+import { SettingsPage } from './pages/settings';
 import { StartPage } from './pages/start';
 import { InvitePage, SetupPage, SignInPage } from './pages/sign-in';
 import { StatsPage } from './pages/stats';
@@ -60,6 +61,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/stats') return <StatsPage />;
     if (path === '/status') return <StatusPage />;
     if (path === '/ai') return <AiPage />;
+    if (path === '/settings') return <SettingsPage />;
     if (path === '/label') return <LabelPage />;
     if (path === '/notifications') return <NotificationsPage session={session} />;
     if (path === '/people') return <PeoplePage />;

@@ -1,5 +1,4 @@
-import { loadConfig } from '../config.js';
-import { loadSettings } from '../db/ai-settings.js';
+import { loadSettings } from '../db/settings.js';
 import { loadEnv, pushKeys } from '../env.js';
 import { withJobRun } from '../db/job-run.js';
 import { errorMessage } from '../error-message.js';
@@ -67,7 +66,7 @@ const MAX_HOST_CHARS = 5_000_000;
 /** Notifies the devices: in the morning of all that is new, after a viewing of the titles found. */
 async function notifyDevices(found?: string[]) {
   const keys = pushKeys(loadEnv());
-  if (keys) await push(loadConfig().timezone, keys, found);
+  if (keys) await push((await loadSettings()).timezone, keys, found);
 }
 
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {

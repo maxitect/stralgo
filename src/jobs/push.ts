@@ -3,6 +3,7 @@ import { pushAddressSchema } from '../api/schema/notifications.js';
 import { dayIn } from '../day.js';
 import { withJobRun } from '../db/job-run.js';
 import { claimPushes, forgetPushAddress, pushDevices, releasePushes } from '../db/push.js';
+import { dayTaken } from '../db/settings.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import { type PushKeys, sendPush } from '../sources/push.js';
@@ -43,8 +44,9 @@ async function notify(devices: Device[], keys: PushKeys, timeZone: string, now: 
     ({ read, notice }) => !read && (!found || (notice.kind === 'title' && found.includes(notice.titleId))),
   );
   if (!unread.length) return [];
+  const taken = await dayTaken(timeZone);
   const fresh = await claimPushes(userId, now, (told) => {
-    if (told.some(({ sentAt }) => dayIn(timeZone, sentAt) === dayIn(timeZone, now))) return [];
+    if (told.some(({ sentAt }) => taken(sentAt, now))) return [];
     const before = new Set(told.map(noticeId));
     return unread.filter(({ id }) => !before.has(id));
   });

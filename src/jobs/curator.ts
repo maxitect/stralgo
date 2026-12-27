@@ -1,4 +1,4 @@
-import { loadSettings } from '../db/ai-settings.js';
+import { loadSettings } from '../db/settings.js';
 import { saveTrace } from '../db/curator-traces.js';
 import { getDb } from '../db/index.js';
 import { withJobRun } from '../db/job-run.js';

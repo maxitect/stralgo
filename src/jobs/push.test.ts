@@ -8,6 +8,7 @@ import { configSchema } from '../config.js';
 import { claimRequest, finishRequest, SYNC_FINISHED, syncAfterFinish } from '../db/job-requests.js';
 import { writeOpinion } from '../db/opinions.js';
 import { jobRuns, pushSubscriptions, sessions, titlePushes, users, viewers } from '../db/schema/index.js';
+import { saveSettings } from '../db/settings.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
@@ -127,6 +128,21 @@ describe('it does not nag', () => {
     await morning();
     expect(sends()).toHaveLength(1);
     await morning(later(1));
+    expect(sends()).toHaveLength(2);
+  });
+
+  it('sends no second one when a new time zone makes it another day', async () => {
+    await household();
+    await device('alex');
+    await library(watched(first));
+    await morning();
+    expect(sends()).toHaveLength(1);
+    await saveSettings({ timezone: 'Pacific/Auckland' }, configSchema.parse({ viewers: [alex], region: 'GB' }), {});
+    await library(watched(first), watched(second));
+    // Fourteen hours on by the clock of the new zone, and no hour later by any other
+    await push('Pacific/Auckland', keys);
+    expect(sends()).toHaveLength(1);
+    await push('Pacific/Auckland', keys, undefined, later(1.5));
     expect(sends()).toHaveLength(2);
   });
 

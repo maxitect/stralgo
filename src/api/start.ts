@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import { type AccessEnv, type Principal, viewersFor } from '../auth/access.js';
 import type { configSchema } from '../config.js';
-import { withAiChoices } from '../db/ai-settings.js';
 import { claimedViewerIds } from '../db/accounts.js';
 import { dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { latestJobRuns } from '../db/job-run.js';
@@ -67,7 +66,7 @@ async function householdSteps(config: Config, principal: Principal): Promise<Ste
     'done',
     '/accounts',
   );
-  const household = step('household', 'Your household', `${names}, in ${config.region}, from config.json`, 'done');
+  const household = step('household', 'Your household', `${names}, in ${config.region}`, 'done');
   // SPEC §4.5: one viewer has nobody to invite or to tell apart
   if (viewers.length < 2) return [account, household];
   const claimed = await claimedViewerIds();
@@ -146,7 +145,7 @@ export function startApi(config: Config) {
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
       const { principal } = c.var;
-      const chains = scheduleWith(config.schedule, await withAiChoices(config));
+      const chains = scheduleWith(config.schedule, config);
       const jobs = await jobStates(principal.isAdmin);
       const titles = (await latestRunItems())?.items.length ?? 0;
       // One that waits for the answers to stop leaves Apply now to bring it forward

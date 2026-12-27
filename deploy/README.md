@@ -50,6 +50,8 @@ cp config.example.json config.json
 
 Edit it: one entry in `viewers` for each person who watches, your two-letter `region`, and your IANA `timezone`. Everything except `viewers` and `region` is optional, and an unknown field stops the start with a message naming it. `docs/SPEC.md` section 10.8 lists every field and its default. The example has the AI curator on (`curator.enabled`). It runs on Sundays, sends a brief about your household to the Claude API and is billed to your key, but only with `ANTHROPIC_API_KEY` in `deploy/.env`; set it to `false` if you do not want it. See [Enabling the curator](#enabling-the-curator).
 
+The file gives a new instance its values. The admin changes these in the app, under _More_, _Settings_, with no restart: the viewers' names, the names of the rows, `region`, `releaseRegions`, `language`, `timezone`, the job times of `schedule` and the limits of `categories`; and under _AI features_, `enabled` and `runtime`. **What was saved in the app wins from then on: editing that value in the file does nothing.** The _Settings_ page marks each such field _Saved here_. Which viewers there are, their slugs and the addon's id and name are read from the file alone. A version before the _Settings_ page reads the file alone too: after going back, what was saved does nothing, but for a viewer's name, which the file's replaces at the next start.
+
 The containers read the file as an unprivileged user, so it must stay readable by everyone (mode 644). It holds no secret.
 
 ## .env
@@ -233,7 +235,7 @@ docker compose -f deploy/compose.yaml -f deploy/local/compose.override.yaml up -
 
 ## Schedule
 
-Times are in the `timezone` of `config.json`.
+Times are in the household's time zone: the `timezone` of `config.json`, or the one saved under _Settings_.
 
 | Time | Jobs |
 |---|---|
@@ -252,7 +254,7 @@ Times are in the `timezone` of `config.json`.
 
 A failed job stops the jobs after it and is logged; the scheduler carries on. When the scheduler starts, it runs whatever was missed while it was stopped. A failed job is not repeated until its next time.
 
-To move a time, set it in `config.json` under the name of the job that starts the chain, as `HH:MM`, then restart the scheduler. `expand`, `dossier-refresh`, `curator` and `backup` move the Sunday runs, which stay on Sunday:
+To move a time, change it under _More_, _Settings_: the scheduler takes it within a minute, and no paid job runs a second time for it. A time that was never saved there can also be set in `config.json` under the name of the job that starts the chain, as `HH:MM`, then restart the scheduler. The file does not say when it was edited, so a paid job that ran today runs again if its new time there is later today. `expand`, `dossier-refresh`, `curator` and `backup` move the Sunday runs, which stay on Sunday:
 
 ```json
 "schedule": { "sync": "03:00", "rebuild": "04:00", "expand": "04:30" }
@@ -270,7 +272,7 @@ Three features use a language model, and all are optional: the [dossier refresh]
 
 A choice holds from the next run, with no restart, and starts none: what was due before it is not made up for. Off means that nothing new is sent. What was made stays, and what is under way is still taken in.
 
-`config.json` gives the values of a new instance, as `enabled` and `runtime` (`"api"` or `"host"`) under `curator`, `dossierRefresh` and `categories`. Once a feature was chosen in the app, its two values in the file no longer count. The limits in dollars of the categories are read from the file.
+`config.json` gives the values of a new instance, as `enabled` and `runtime` (`"api"` or `"host"`) under `curator`, `dossierRefresh` and `categories`. Once a feature was chosen in the app, its two values in the file no longer count. The limits in dollars of the categories can be changed under _Settings_.
 
 ## Refreshing the dossiers
 
@@ -294,12 +296,12 @@ A version before the one that brought it does not know `dossierRefresh` in `conf
 
 Optional, billed and off by default. The Tastes page asks about genres, themes and universes, and an answer acts on the titles that belong to them. Without this, rules over TMDB's and IMDb's tags decide which those are: free, but about one in five is wrong and many are missing. With it, a Claude model judges each title once, and the answer is stored ([SPEC §8.3](../docs/SPEC.md#83-admin-pages)). Only public facts about titles leave your machine, nothing about who watches.
 
-**What it costs.** About US$2.60 for 1,000 titles in the first run, which takes those that can reach your rows: about 16,000 of a catalogue of 28,000, so about $43. New titles after that cost about $1 a week if 200 arrive. Two limits in `config.json` hold it: `maxPerRunUsd` and `maxPerMonthUsd`. Before a request is sent, the most it could cost must fit in both, so they are never passed; costs are worked out from the prices of December 2026 (`PRICE` in `src/sources/category-api.ts`), and the Claude Console shows the bill. For a second lock, give the key a workspace of its own with a spend limit.
+**What it costs.** About US$2.60 for 1,000 titles in the first run, which takes those that can reach your rows: about 16,000 of a catalogue of 28,000, so about $43. New titles after that cost about $1 a week if 200 arrive. Two limits hold it, `maxPerRunUsd` and `maxPerMonthUsd`, under _Settings_ in the app (`config.json` gives a new instance its values). Before a request is sent, the most it could cost must fit in both, so they are never passed; costs are worked out from the prices of December 2026 (`PRICE` in `src/sources/category-api.ts`), and the Claude Console shows the bill. For a second lock, give the key a workspace of its own with a spend limit.
 
 **Switch it on**
 
 1. Put `ANTHROPIC_API_KEY` in `deploy/.env`, as for [the curator](#enabling-the-curator).
-2. Set limits in `config.json` that leave room for the first run:
+2. Set limits that leave room for the first run, under _More_, _Settings_. Where they were never saved there, `config.json` can hold them:
 
    ```json
    "categories": { "maxPerRunUsd": 60, "maxPerMonthUsd": 60 }

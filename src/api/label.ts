@@ -10,7 +10,7 @@ import { type labelPageSchema, labelSchema } from './schema/label.js';
 
 /** The Label page's data (SPEC §4.5, §8.3), under `/api/label`. */
 export function labelApi(config: z.infer<typeof configSchema>) {
-  const date = new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeZone: config.timezone });
+  const date = () => new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeZone: config.timezone });
   const form = labelSchema(config.viewers.map(({ slug }) => slug));
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
@@ -22,7 +22,7 @@ export function labelApi(config: z.infer<typeof configSchema>) {
         year: year ?? null,
         poster: posterUrl(titleId),
         engagement,
-        lastWatched: lastWatched ? date.format(lastWatched) : null,
+        lastWatched: lastWatched ? date().format(lastWatched) : null,
         audience: viewers.filter(({ id }) => audience.includes(id)).map(({ slug }) => slug),
         seen,
       });

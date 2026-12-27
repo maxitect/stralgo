@@ -2,7 +2,6 @@ import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
 import { householdRows } from '../addon/rows.js';
 import type { configSchema } from '../config.js';
-import { withAiChoices } from '../db/ai-settings.js';
 import { readDismissState, recentActions, replaceable } from '../db/dismissals.js';
 import { activeViewers } from '../db/labels.js';
 import { latestRun } from '../db/latest-run.js';
@@ -58,7 +57,7 @@ export async function dismissEntries(
   const rows = query
     ? []
     : await Promise.all(
-        householdRows(await withAiChoices(config))
+        householdRows(config)
           .filter((row) => !others.has(row.id))
           .map(async (row) => ({
             heading: rowHeading(row),

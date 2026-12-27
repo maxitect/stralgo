@@ -24,6 +24,7 @@ import {
   titlePeople,
   titles,
 } from '../db/schema/index.js';
+import { saveSettings } from '../db/settings.js';
 import { useTestDb } from '../db/test-db.js';
 import { libraryItemSchema } from '../sources/stremio.js';
 import { findSchema, movieSchema, releaseDatesSchema, seasonSchema, seriesSchema } from '../sources/tmdb.js';
@@ -159,6 +160,16 @@ describe('enrich', () => {
     const { language, region } = loadConfig('config.example.json');
     expect(client.fetchMovie).toHaveBeenCalledWith(289, { apiKey: 'dummy-key', language, region });
     expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 1, rowsWritten: 1, rowsSkipped: 0 });
+  });
+
+  it('asks in the language and region that were saved in the app', async () => {
+    const file = loadConfig('config.example.json');
+    await saveSettings({ region: 'FR', language: 'fr-FR' }, file, {});
+    await add(FILM);
+    const client = fakeClient();
+    await run(client);
+
+    expect(client.fetchMovie).toHaveBeenCalledWith(289, { apiKey: 'dummy-key', language: 'fr-FR', region: 'FR' });
   });
 
   it('writes a series: last episode runtime, creators and networks', async () => {

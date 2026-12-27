@@ -109,3 +109,14 @@ export async function lastSuccess(jobName: string): Promise<Date | undefined> {
     .limit(1);
   return found?.finishedAt ?? undefined;
 }
+
+/** When a run of any of the jobs last started, however it ended. */
+export async function lastStart(jobNames: string[]): Promise<Date | undefined> {
+  const [found] = await getDb()
+    .select({ startedAt: jobRuns.startedAt })
+    .from(jobRuns)
+    .where(inArray(jobRuns.jobName, jobNames))
+    .orderBy(desc(jobRuns.startedAt))
+    .limit(1);
+  return found?.startedAt;
+}

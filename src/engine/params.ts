@@ -264,4 +264,8 @@ export const params = {
   // long it may keep work before that counts as never asked
   host_report_days: 8,
   host_answer_hours: 3,
+  // SPEC §10.4: after a change of the times or the time zone, how long after its last start a paid chain does not start
+  // by itself. Daily ones also not on the same calendar day
+  moved_daily_gap_hours: 20,
+  moved_weekly_gap_hours: 72,
 } as const;

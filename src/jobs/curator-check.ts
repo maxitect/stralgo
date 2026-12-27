@@ -1,6 +1,6 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
-import { loadConfig } from '../config.js';
+import { loadSettings } from '../db/settings.js';
 import { dayIn } from '../day.js';
 import { picksSince, turnedDownAnswers } from '../db/curator.js';
 import { readDismissals } from '../db/dismissals.js';
@@ -44,8 +44,8 @@ export const tmdb = { searchMovies, searchSeries, fetchExternalIds, fetchMovie, 
 type Access = { api: typeof tmdb; request: Parameters<typeof resolveTitle>[1]; releaseRegions: readonly string[] };
 
 /** TMDB in turn with the other jobs, with the key and the household's settings. */
-function tmdbAccess(client: typeof tmdb): Access {
-  const { language, region, releaseRegions } = loadConfig();
+async function tmdbAccess(client: typeof tmdb): Promise<Access> {
+  const { language, region, releaseRegions } = await loadSettings();
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the curator-ingest job needs it to resolve picks');
   const limit = retrying(tmdbTurn);
@@ -295,11 +295,12 @@ function withReplacements(checked: readonly Checked[], replacements: readonly Ch
  * first, in their order.
  */
 export async function checkReplies(replies: readonly string[], client: typeof tmdb, now: Date) {
-  const { output, replacements } = readReplies(replies, loadConfig().viewers);
-  const access = tmdbAccess(client);
+  const { viewers, timezone } = await loadSettings();
+  const { output, replacements } = readReplies(replies, viewers);
+  const access = await tmdbAccess(client);
   const seen = new Set<string>();
   let checked = await withDates(await validate(output.picks, await resolvePicks(output.picks, access), now, seen), access);
-  const day = dayIn(loadConfig().timezone, now);
+  const day = dayIn(timezone, now);
   if (replacements.length) {
     const found = await resolvePicks(replacements, access, checked.length);
     // A title of the first round given again is no replacement
@@ -378,7 +379,7 @@ export async function correctionFor(call: CuratorCall, client = tmdb, now = new 
   let json: string;
   try {
     json = extractJson(call.reply);
-    readReplies([json], loadConfig().viewers);
+    readReplies([json], (await loadSettings()).viewers);
   } catch (error) {
     return askAgain(call.reply, error instanceof MalformedReply ? error.wrong : [errorMessage(error)]);
   }

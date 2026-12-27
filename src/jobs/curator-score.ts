@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { loadConfig } from '../config.js';
+import { loadSettings } from '../db/settings.js';
 import { dayIn } from '../day.js';
 import { readScoredPicks, readTraces } from '../db/curator-traces.js';
 import type { curatorPicks, titles } from '../db/schema/index.js';
@@ -73,7 +73,7 @@ export const costOf = (calls: readonly { costUsd: number | null }[]): number | n
 /** Prints the score of a trace, or of the latest. */
 export async function curatorScores(args: string[]): Promise<void> {
   const [id] = z.union([z.tuple([]), z.tuple([z.coerce.number().int().positive()])], { error: 'Usage: curator-score [trace id]' }).parse(args);
-  const [trace] = await scoredTraces(id === undefined ? { limit: 1 } : { id }, loadConfig().timezone);
+  const [trace] = await scoredTraces(id === undefined ? { limit: 1 } : { id }, (await loadSettings()).timezone);
   if (!trace) throw new Error('There is no such trace');
   const cost = costOf(trace.calls);
   console.log(

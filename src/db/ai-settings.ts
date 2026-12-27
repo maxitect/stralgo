@@ -1,6 +1,4 @@
 import { and, eq, gte, sql, sum } from 'drizzle-orm';
-import type { z } from 'zod';
-import { type configSchema, loadConfig } from '../config.js';
 import { params } from '../engine/params.js';
 import { getDb } from './index.js';
 import { lastSuccess } from './job-run.js';
@@ -10,27 +8,9 @@ type Choice = typeof aiChoices.$inferSelect;
 export type AiFeature = Choice['feature'];
 /** Where `config.json` keeps each feature. */
 export const settingOf = { curator: 'curator', dossier_refresh: 'dossierRefresh', categories: 'categories' } as const;
-type Settings = Pick<z.infer<typeof configSchema>, (typeof settingOf)[AiFeature]>;
 
 export const readChoices = async (): Promise<Map<AiFeature, Choice>> =>
   new Map((await getDb().select().from(aiChoices)).map((choice) => [choice.feature, choice]));
-
-const over = <Setting extends Settings[keyof Settings]>(setting: Setting, choice: Choice | undefined): Setting =>
-  choice ? { ...setting, enabled: choice.enabled, runtime: choice.provider } : setting;
-
-/** The configuration with what the admin chose in the app in the place of its own (SPEC §8.3, "AI features"). */
-export async function withAiChoices<Config extends Settings>(config: Config): Promise<Config> {
-  const chosen = await readChoices();
-  return {
-    ...config,
-    curator: over(config.curator, chosen.get('curator')),
-    dossierRefresh: over(config.dossierRefresh, chosen.get('dossier_refresh')),
-    categories: over(config.categories, chosen.get('categories')),
-  };
-}
-
-/** The configuration as it holds now, for a job. Read it when the job starts: a later change is for the next run. */
-export const loadSettings = () => withAiChoices(loadConfig());
 
 export async function saveChoice(choice: Pick<Choice, 'feature' | 'enabled' | 'provider'>, chosenAt = new Date()): Promise<void> {
   await getDb()

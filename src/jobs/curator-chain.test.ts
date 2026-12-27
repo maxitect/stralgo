@@ -43,13 +43,22 @@ const page = (title: string, names: object) => ({
   results: [{ id: tmdbId(title), popularity: 1, ...names }],
 });
 
+// New at home, so that no pick has to give way to a newer one
+const released = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+
 const clients: Parameters<typeof ingestStep>[1] = {
   tmdb: {
     searchMovies: async (title) => moviePageSchema.parse(page(title, { title, release_date: '2025-03-01' })),
     searchSeries: async (name) => seriesPageSchema.parse(page(name, { name, first_air_date: '2025-03-01' })),
     fetchExternalIds: async (_, id) => externalIdsSchema.parse({ id, imdb_id: `tt99${String(id).padStart(5, '0')}` }),
-    fetchMovie: async (id) => ({ ...film, id, title: nameOf(id) }),
-    fetchSeries: async (id) => ({ ...series, id, name: nameOf(id) }),
+    fetchMovie: async (id) => ({
+      ...film,
+      id,
+      title: nameOf(id),
+      release_dates: { results: [{ iso_3166_1: 'GB', release_dates: [{ type: 4, release_date: `${released}T00:00:00.000Z` }] }] },
+      release_date: released,
+    }),
+    fetchSeries: async (id) => ({ ...series, id, name: nameOf(id), first_air_date: released }),
   },
   embed: vi.fn<typeof embedDocuments>(async (documents) => ({
     vectors: documents.map(() => Array.from({ length: currentModel.dimension }, (_, i) => (i === 0 ? 1 : 0))),

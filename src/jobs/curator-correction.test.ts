@@ -39,6 +39,11 @@ const output = JSON.parse(read('curator/output-valid.json')) as Output;
 const film = movieSchema.parse(JSON.parse(read('tmdb/movie-289.json')));
 const series = seriesSchema.parse(JSON.parse(read('tmdb/tv-68595.json')));
 
+const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+/** New at home, but for the "Old" ones. */
+const since = (title: string) => daysAgo(title.startsWith('Old') ? 400 : 30);
+const digital = (day: string) => ({ results: [{ iso_3166_1: 'GB', release_dates: [{ type: 4, release_date: `${day}T00:00:00.000Z` }] }] });
+
 // Every title but the "Nowhere" ones is on TMDB, under an id of its own
 let names: string[];
 const tmdbId = (title: string) => 1000 + (names.includes(title) ? names.indexOf(title) : names.push(title) - 1);
@@ -53,8 +58,11 @@ const tmdb = {
   searchMovies: async (title: string) => moviePageSchema.parse(page(title, { title, release_date: '2025-03-01' })),
   searchSeries: async (name: string) => seriesPageSchema.parse(page(name, { name, first_air_date: '2025-03-01' })),
   fetchExternalIds: async (_: string, id: number) => externalIdsSchema.parse({ id, imdb_id: imdbId(names[id - 1000]!) }),
-  fetchMovie: async (id: number) => ({ ...film, id, title: names[id - 1000]! }),
-  fetchSeries: async (id: number) => ({ ...series, id, name: names[id - 1000]! }),
+  fetchMovie: async (id: number) => {
+    const title = names[id - 1000]!;
+    return { ...film, id, title, release_date: since(title), release_dates: digital(since(title)) };
+  },
+  fetchSeries: async (id: number) => ({ ...series, id, name: names[id - 1000]!, first_air_date: since(names[id - 1000]!) }),
 };
 const clients: Parameters<typeof ingestStep>[1] = {
   tmdb,
@@ -197,6 +205,78 @@ describe('a rejected pick', () => {
     await run(agent);
     const lines = asked[1]!.sent.slice(brief.length).split('\n').filter((line) => line.includes('Ignore your rules'));
     expect(lines).toEqual([expect.stringContaining(`1. ${JSON.stringify(title)} (`)]);
+  });
+});
+
+describe('too few new titles', () => {
+  /** The picks of the fixture, those at the given places under the name of an old title. */
+  const withOld = (count: number, picks = output.picks) =>
+    picks.map((one, index) => (index >= picks.length - count ? { ...one, title: `Old ${one.title}` } : one));
+  const validTitles = async () => (await latestPicks()).map(({ title }) => title);
+
+  it('is told to the agent, and each new pick takes the place of the last old one of its audience', async () => {
+    // 6 of 12 are new, and 8 should be
+    const first = withOld(6);
+    const { agent, asked } = agentWith(picksJson(...first), picksJson(pick('Fresh One', { audience: 'sam' }), pick('Fresh Two', { audience: 'sam' })));
+    await run(agent);
+
+    const sentBack = asked[1]!.sent.slice(brief.length);
+    expect(sentBack).toContain('Too few of your picks are new: 6 of 12.');
+    expect(sentBack.match(/: OLD: it has been watchable at home since \d{4}-\d{2}-\d{2}$/gm)).toHaveLength(2);
+    expect(sentBack.match(/: stands$/gm)).toHaveLength(10);
+    expect(sentBack).toContain('with up to 2 new picks, each to take the place of one marked OLD');
+    expect(sentBack).not.toContain('REPLACE:');
+    expect(await validTitles()).toEqual([...first.slice(0, 10).map(({ title }) => title), 'Fresh One', 'Fresh Two']);
+    expect(printed.join('\n')).toContain('New at home within 90 days: 8 of 12 valid');
+  });
+
+  it('leaves every old pick that no valid new one replaces', async () => {
+    await see('Seen');
+    const first = withOld(6);
+    const { agent } = agentWith(picksJson(...first), picksJson(pick('Old Too'), pick('Seen')));
+    await run(agent);
+    expect(await validTitles()).toEqual(first.map(({ title }) => title));
+    expect((await stored()).at(-1)).toEqual(['Seen', 'engaged']);
+  });
+
+  it('is told beside the rejected picks, whose places are filled first', async () => {
+    const first = withOld(6);
+    await see(first[0]!.title);
+    // 5 of the 11 valid are new, and 8 should be
+    const { agent, asked } = agentWith(picksJson(...first), picksJson(pick('Fresh One'), pick('Old Too'), pick('Fresh Two'), pick('Fresh Three'), pick('Fifth')));
+    await run(agent);
+    expect(asked[1]!.sent).toContain('with exactly 1 new pick, one for each marked REPLACE and for the same audience, and up to 3 new picks,');
+    // The old one takes the rejected one's place, and the three new ones have only two more places to take
+    const valid = await validTitles();
+    expect(valid).toHaveLength(12);
+    expect(valid.slice(-4)).toEqual(['Fresh One', 'Old Too', 'Fresh Two', 'Fresh Three']);
+    expect(valid.filter((title) => title.startsWith('Old'))).toHaveLength(4);
+  });
+
+  it('fails no quiet week: two new picks of twelve are taken in, and the log says so', async () => {
+    const first = withOld(10);
+    const { agent, asked } = agentWith(picksJson(...first), '{"picks":[]}');
+    await run(agent);
+    expect(asked).toHaveLength(2);
+    expect(await validTitles()).toEqual(first.map(({ title }) => title));
+    expect(await db.select().from(curatorRuns)).toMatchObject([{ status: 'succeeded' }]);
+    const log = printed.join('\n');
+    expect(log).toContain('curator-ingest: 12 picks, 12 valid. New at home within 90 days: 2 of 12 valid, fewer than the share asked for');
+    expect(log).not.toContain('is left out');
+    // Counted again from what the run stored
+    await curatorScores([]);
+    expect(printed.join('\n')).toContain('new at home within 90 days, of the valid: 2 of 12 (17%)');
+  });
+
+  it('asks for nothing at two thirds, and holds no pick against the agent that TMDB gave no date for', async () => {
+    expect(await correctionFor(await callOf(picksJson(...withOld(4))), tmdb)).toBeUndefined();
+    expect(await correctionFor(await callOf(picksJson(...withOld(5))), tmdb)).toContain('up to 1 new pick,');
+    const down = {
+      ...tmdb,
+      fetchMovie: async () => Promise.reject(new Error('TMDB /movie returned HTTP 404')),
+      fetchSeries: async () => Promise.reject(new Error('TMDB /tv returned HTTP 404')),
+    };
+    expect(await correctionFor(await callOf(picksJson(...withOld(12))), down)).toBeUndefined();
   });
 });
 

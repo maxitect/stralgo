@@ -17,7 +17,6 @@ import { checkReplies, correctionFor, tmdb } from './curator-check.js';
 import { repliesOf } from './curator-ingest.js';
 import { runRounds } from './curator.js';
 import { costOf, score, type Scored, scoreLines } from './curator-score.js';
-import { fetchDetails } from './enrich.js';
 
 const usage =
   'Usage: curator-compare --prompt <file> --prompt <file> --limit <USD> --out <private directory> [--runs 3] [--brief <file>]…';
@@ -53,26 +52,18 @@ async function judge(calls: readonly CuratorCall[], client: typeof tmdb, now: Da
   const day = dayIn(loadConfig().timezone, now);
   const searches = calls.flatMap((call) => call.searches).filter(({ error }) => error === null).length;
   try {
-    const { checked, access } = await checkReplies(repliesOf(calls), client, now);
+    const { checked } = await checkReplies(repliesOf(calls), client, now);
     const ids = checked.flatMap(({ found }) => (found ? [found.imdbId] : []));
-    const held = new Map(
-      (await getDb().select().from(titles).where(inArray(titles.imdbId, ids))).map((title) => [title.imdbId, title]),
+    const held = new Set(
+      (await getDb().select({ imdbId: titles.imdbId }).from(titles).where(inArray(titles.imdbId, ids))).map(({ imdbId }) => imdbId),
     );
-    const picks: Scored['picks'][number][] = [];
-    for (const { pick, found, outcome } of checked) {
-      const title = found && held.get(found.imdbId);
-      const dates =
-        title?.enrichedAt || outcome !== 'valid'
-          ? title
-          : (await fetchDetails(pick.type, found!.tmdbId, access.api, access.request, access.releaseRegions)).scalars;
-      picks.push({
-        outcome,
-        type: pick.type,
-        releaseDate: dates?.releaseDate ?? null,
-        homeReleaseDate: dates?.homeReleaseDate ?? null,
-        known: title !== undefined,
-      });
-    }
+    const picks = checked.map(({ pick, found, outcome, dates }) => ({
+      outcome,
+      type: pick.type,
+      releaseDate: dates?.releaseDate ?? null,
+      homeReleaseDate: dates?.homeReleaseDate ?? null,
+      known: found !== undefined && held.has(found.imdbId),
+    }));
     // As the ingest would have it
     const failed = picks.filter(({ outcome }) => outcome === 'valid').length < params.curator_min_picks;
     return { picks, searches, day, failed };

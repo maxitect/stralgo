@@ -46,9 +46,9 @@ const pickSchema = (viewers: Viewers) =>
     sources: z.array(source).min(1).max(MAX_SOURCES),
   });
 
-/** The picks that replace rejected ones (SPEC §7.2 step 2). Anything beside them is left out. */
+/** The picks that replace rejected or older ones, maybe none (SPEC §7.2 step 2). Anything beside them is left out. */
 export const curatorReplacementSchema = (viewers: Viewers) =>
-  z.object({ picks: z.array(pickSchema(viewers)).min(1).max(MAX_PICKS) });
+  z.object({ picks: z.array(pickSchema(viewers)).max(MAX_PICKS) });
 
 /** The curator's output (SPEC §7.2 step 3). */
 export function curatorOutputSchema(viewers: Viewers) {

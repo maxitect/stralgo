@@ -136,3 +136,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T096](./T096-rate-marked-titles.md) | Marked as watched in Stremio, then asked how it was | T079, T086 | | |
 | [T097](./T097-imdb-genres-first.md) | Genres go by what IMDb says | T077, T089 | | |
 | [T098](./T098-offer-jev.md) | Jev as a choice for the categories | T090, T097 | ✔ | |
+| [T099](./T099-right-after-each-time.md) | Right after we finish, each time | T087, T091, T096 | ✔ | |

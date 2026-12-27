@@ -90,6 +90,9 @@ export function InvitePage() {
         <NewPasswordField />
         <Button type="submit">Create my account</Button>
       </Form>
+      <a href="/sign-in" className="inline-flex min-h-11 items-center self-start underline underline-offset-3">
+        I have an account
+      </a>
     </Bare>
   );
 }

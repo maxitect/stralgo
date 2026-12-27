@@ -152,5 +152,12 @@ describe('a mark by hand', () => {
 
   it('is not a play', () => {
     expect(since(film(1, { timesWatched: 1, flaggedWatched: 1 }))).toBeUndefined();
+    // Marked, then really played
+    expect(since(marked(1), film(4, { timesWatched: 2, flaggedWatched: 1 }))).toBeUndefined();
+  });
+
+  it('is dated by itself on a film played in part before, and by the first snapshot where none is older', () => {
+    expect(since(film(1, { timesWatched: 0, flaggedWatched: 0 }), film(3, { timeOffset: 0, timesWatched: 1, flaggedWatched: 0 }))).toEqual(day(3));
+    expect(since(marked(1), marked(4, 2))).toEqual(day(1));
   });
 });

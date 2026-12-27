@@ -35,6 +35,7 @@ The maintainer played the first minute of a new film to see whether a good copy 
 - **Home asks how a film was once it is finished**, and not while it is under way. "Finished" is `film_watched_ratio = 0.8`, as elsewhere.
 - **A film left part way**, between the two, is asked about once it was left for `film_stale_days`, and the question says so and can be answered with "I didn't finish it", which keeps today's weight for a film that was given up.
 - Questions that wait today and fall under the rule go away by themselves.
+- **A skip given after a look does not last.** Today a skip ends the question for good. Where a title was skipped, or its question cleared from the bell, while it had only been looked at, it is asked about again once it is finished.
 - `docs/SPEC.md`: the sections above, and a decision row in §11.
 
 **Out**
@@ -67,7 +68,9 @@ Nothing here holds up the build or the merge.
   - _Verify (unit):_ its engagement is neutral after 30 days, and it is eligible for every row.
 - [ ] **AC3**: A film is asked about when it is finished.
   - _Verify (unit):_ at half way nothing is asked, at 80% it is, and one left at half way is asked about after 14 days with "I didn't finish it".
-- [ ] **AC4**: Nothing else moves.
+- [ ] **AC4**: A skip after a look does not last.
+  - _Verify (unit):_ a film skipped or cleared at one minute is asked about once when it is finished later, on Home and in the bell. One skipped after it was finished is not asked about again.
+- [ ] **AC5**: Nothing else moves.
   - _Verify (db):_ on a copy of the real library, the titles whose kind changes, by count and kind, and the rows before and after. _Verify (unit):_ finished, rewatched and marked titles, and given ratings, are as before.
-- [ ] **AC5**: Gates and the PLAN §5.3 definition of done pass.
+- [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
   - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

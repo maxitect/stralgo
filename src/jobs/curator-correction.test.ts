@@ -39,7 +39,8 @@ const output = JSON.parse(read('curator/output-valid.json')) as Output;
 const film = movieSchema.parse(JSON.parse(read('tmdb/movie-289.json')));
 const series = seriesSchema.parse(JSON.parse(read('tmdb/tv-68595.json')));
 
-const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+let now: Date;
+const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
 /** New at home, but for the "Old" ones. */
 const since = (title: string) => daysAgo(title.startsWith('Old') ? 400 : 30);
 const digital = (day: string) => ({ results: [{ iso_3166_1: 'GB', release_dates: [{ type: 4, release_date: `${day}T00:00:00.000Z` }] }] });
@@ -121,6 +122,7 @@ const traceCalls = () => db.select().from(curatorTraceCalls).orderBy(asc(curator
 
 let printed: string[];
 beforeEach(async () => {
+  now = new Date();
   names = [];
   printed = [];
   for (const key of ['TMDB_API_KEY', 'GEMINI_API_KEY']) vi.stubEnv(key, 'synthetic-key');
@@ -496,6 +498,9 @@ describe('the jobs of the host’s script', () => {
 });
 
 describe('the comparison of two prompts', () => {
+  // A comparison keeps its calls under the day they were made, so midnight must not fall inside a test
+  beforeEach(() => void (now = new Date('2027-01-03T12:00:00Z')));
+
   const files = () => {
     const dir = mkdtempSync(join(tmpdir(), 'curator-compare-'));
     for (const name of ['a', 'b']) writeFileSync(join(dir, `${name}.md`), `Prompt ${name}`);
@@ -530,7 +535,7 @@ describe('the comparison of two prompts', () => {
     const before = await counts();
     const { made, agentFor } = agents();
     const dir = files();
-    await curatorCompare(argsFor(dir, '100'), agentFor, tmdb);
+    await curatorCompare(argsFor(dir, '100'), agentFor, tmdb, () => now);
 
     expect(printed[0]).toMatch(/^4 runs, 0 of them kept from before\. Highest cost of the rest: \$44\.36\. Limit: \$100\.00/);
     // b is corrected each time
@@ -544,7 +549,7 @@ describe('the comparison of two prompts', () => {
     // Started again the same day, it pays for nothing and scores the same
     const again = agents();
     printed = [];
-    await curatorCompare(argsFor(dir, '0.01'), again.agentFor, tmdb);
+    await curatorCompare(argsFor(dir, '0.01'), again.agentFor, tmdb, () => now);
     expect(again.made).toEqual([]);
     expect(printed[0]).toContain('4 runs, 4 of them kept from before. Highest cost of the rest: $0.00');
     expect(printed.join('\n')).toContain('valid picks: 24 of 24 (100%)');
@@ -552,7 +557,7 @@ describe('the comparison of two prompts', () => {
     // One lost from the middle cannot be paid for: the later ones are still scored
     rmSync(join(dir, 'out', readdirSync(join(dir, 'out')).find((name) => name.endsWith('-1.jsonl'))!));
     printed = [];
-    await curatorCompare(argsFor(dir, '0.01'), again.agentFor, tmdb);
+    await curatorCompare(argsFor(dir, '0.01'), again.agentFor, tmdb, () => now);
     expect(again.made).toEqual([]);
     expect(printed.filter((line) => line.startsWith('Stopped'))).toHaveLength(1);
     expect(printed.join('\n')).toMatch(/runs: 1, 0 failed[^]*runs: 2, 0 failed|runs: 2, 0 failed[^]*runs: 1, 0 failed/);
@@ -561,12 +566,12 @@ describe('the comparison of two prompts', () => {
   it('starts no run that could pass the limit', async () => {
     const dir = files();
     const { made, agentFor } = agents();
-    await curatorCompare(argsFor(dir, '5'), agentFor, tmdb);
+    await curatorCompare(argsFor(dir, '5'), agentFor, tmdb, () => now);
     expect(made).toEqual([]);
     expect(printed.join('\n')).toContain('Stopped at the limit: $0.00 spent');
 
     // One run at its most is about $11.10, and each costs $1
-    await curatorCompare(argsFor(dir, '12.5', '5'), agentFor, tmdb);
+    await curatorCompare(argsFor(dir, '12.5', '5'), agentFor, tmdb, () => now);
     expect(made).toEqual(['Prompt a', 'Prompt b']);
     expect(printed.join('\n')).toContain('8 runs not made');
   });
@@ -574,7 +579,7 @@ describe('the comparison of two prompts', () => {
   it('books a failed run at the most it can cost, and makes it again the next time', async () => {
     const dir = files();
     const failing = (): CuratorAgent => async () => Promise.reject(new Error('Claude API request failed: 529'));
-    await curatorCompare(argsFor(dir, '12', '1'), failing, tmdb);
+    await curatorCompare(argsFor(dir, '12', '1'), failing, tmdb, () => now);
     expect(printed.join('\n')).toContain('Stopped at the limit: $11.09 spent');
     expect(readdirSync(join(dir, 'out')).every((name) => name.endsWith('.partial'))).toBe(true);
   });

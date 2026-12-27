@@ -332,6 +332,19 @@ describe('the list of earlier answers', () => {
     expect(deck.card()?.id).toBe('tt1');
   });
 
+  it('undoes no look at an answer that was changed since in the list of answers', async () => {
+    const { fetcher, sent } = holding(['tt1', 'tt2', 'tt3']);
+    const deck = await started(fetcher);
+    deck.answer('loved');
+    deck.answer('liked');
+    deck.set({ id: 'tt2', name: 'tt2', current: 'liked' }, 'fine');
+    deck.undo();
+    await settle();
+    expect(sent.at(-1)).toMatchObject({ title: 'tt1', opinion: null, earlier: 'liked' });
+    expect(deck.card()?.id).toBe('tt1');
+    expect(deck.canUndo()).toBe(false);
+  });
+
   it('drops a card whose answer is taken back in the list of answers', async () => {
     const { fetcher, sent } = holding(['tt1', 'tt2']);
     const deck = await started(fetcher);

@@ -278,6 +278,16 @@ describe('the answers from before the present levels', () => {
     expect(await brings()).toBe(1);
   });
 
+  it('stay as last answered when the look is undone after a new answer, which has a date of its own', async () => {
+    const { post } = await app();
+    for (const subject of [person, channel]) {
+      await post('alex', again(subject, 'favourite', 9000));
+      await post('alex', again(subject, 'less', 9500));
+      await post('alex', again(subject, null, 9900, 'love'));
+      expect(await stored()).toContain(`${subject} 1 less 9500`);
+    }
+  });
+
   it('ask for no rebuild when kept', async () => {
     const { post } = await app();
     await post('alex', again(person, 'love', 8000));

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, lt, lte, notExists, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNull, lt, lte, notExists, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
 import { currentModel, genres, imdbRatings, libraryItems, opinionDismissals, opinionsAskedAgain, titleEmbeddings, titleGenres, titleOpinions, titles } from './schema/index.js';
 
@@ -46,12 +46,15 @@ export async function writeOpinion(
   return previous;
 }
 
-/** Puts back an answer that was asked about again, as if it had not been. One given since stays. */
+/**
+ * Puts back an answer that was asked about again, as if it had not been. One given since stays: it has a date of its
+ * own, where a look at an old one leaves the date before the look.
+ */
 export async function restoreOpinion(answer: Pick<Opinion, 'titleId' | 'viewerId' | 'opinion'>, undoneAt: Date) {
   await getDb()
     .update(titleOpinions)
     .set({ opinion: answer.opinion, confirmedAt: null })
-    .where(and(key(answer), lte(saidAt, at(undoneAt))));
+    .where(and(key(answer), lte(saidAt, at(undoneAt)), gt(titleOpinions.confirmedAt, titleOpinions.updatedAt)));
 }
 
 /** Loads an exported row. It replaces only an older one, and keeps its own times. Returns whether it was written. */

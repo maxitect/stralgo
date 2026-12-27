@@ -213,6 +213,8 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     set(card: Listed<DeckCard>, opinion: string) {
       const delta = card.current ? 0 : 1;
       answered.add(card.id);
+      // What a look at an earlier answer replaced is no longer what stands
+      undoable = undoable.filter((one) => one.card.id !== card.id || !one.card.earlier);
       for (const list of queues.values()) list.queue = list.queue.filter(({ id }) => id !== card.id);
       send(card, opinion, delta);
       void refill(current);

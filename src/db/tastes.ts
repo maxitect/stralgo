@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { categoryTitles } from '../engine/categories.js';
 import { conceptNames, entityKey, listed, parseEntityKey, retired } from '../engine/concepts.js';
 import { conceptTitles } from '../engine/tastes.js';
@@ -131,15 +131,18 @@ export async function deleteConceptTaste(key: Pick<ConceptTaste, 'viewerId' | 'c
   await getDb().delete(table).where(where);
 }
 
+/** A look at an old answer leaves its date before the look, where one given since has a date of its own. */
+const lookedAt = (table: TasteTable) => gt(table.confirmedAt, table.answeredAt);
+
 /** Puts back an answer that was asked about again, as if it had not been. One given since stays. */
 export async function restorePersonTaste({ answer, ...key }: Pick<PersonTaste, 'viewerId' | 'personId' | 'answer'>, at: Date) {
   const { table, where } = personTasteBy(key, at);
-  await getDb().update(table).set({ answer, confirmedAt: null }).where(where);
+  await getDb().update(table).set({ answer, confirmedAt: null }).where(and(where, lookedAt(table)));
 }
 
 export async function restoreConceptTaste({ answer, ...key }: Pick<ConceptTaste, 'viewerId' | 'concept' | 'answer'>, at: Date) {
   const { table, where } = conceptTasteBy(key, at);
-  await getDb().update(table).set({ answer, confirmedAt: null }).where(where);
+  await getDb().update(table).set({ answer, confirmedAt: null }).where(and(where, lookedAt(table)));
 }
 
 export async function isKnownEntity({ kind, id }: NonNullable<ReturnType<typeof parseEntityKey>>): Promise<boolean> {

@@ -274,6 +274,15 @@ describe('the answers from before the present levels', () => {
     expect(await stored()).toEqual([`${film} 1 loved 1000`]);
   });
 
+  it('stay as last answered when the look is undone after a new answer, which has a date of its own', async () => {
+    const { post } = await app();
+    await old(film, 'liked');
+    await post('alex', again(film, 'loved', 9000));
+    await post('alex', again(film, 'fine', 9500));
+    await post('alex', again(film, null, 9900, 'liked'));
+    expect(await stored()).toEqual([`${film} 1 fine 9500`]);
+  });
+
   it('count an answer that a page from before the levels sent late as one of them', async () => {
     const { get, post } = await app();
     await post('alex', answer(film, 'liked', 1000));

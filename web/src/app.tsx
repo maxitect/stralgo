@@ -2,6 +2,7 @@ import { Loading } from '@/components/load';
 import { currentViewer, type Session } from '@/components/session';
 import { Page, Shell } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
+import { AboutPage } from './pages/about';
 import { AccountsPage } from './pages/accounts';
 import { DismissPage } from './pages/dismiss';
 import { DossierPage } from './pages/dossier';
@@ -36,6 +37,7 @@ function SignedIn({ path }: { path: string }) {
   const [, base, slug] = path.split('/');
   const page = () => {
     if (path === '/more') return <MorePage session={session} viewer={viewer} />;
+    if (path === '/about') return <AboutPage />;
     if (path === '/accounts') return <AccountsPage />;
     if (path === '/dismiss') return <DismissPage session={session} viewer={viewer} />;
     if (path === '/dossier') return <DossierPage session={session} viewer={viewer} />;

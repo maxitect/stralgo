@@ -56,6 +56,9 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
           </ul>
         </section>
       )}
+      <ul className="min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:gap-2.5">
+        <RowLink href="/about" title="About" about="Where the films, series, ratings and pictures come from" />
+      </ul>
       <section className="flex flex-col gap-2 rounded-lg border bg-card p-4 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:items-center min-[900px]:gap-4">
         <p className="text-sm text-muted-foreground min-[900px]:mr-auto">Signed in as {session.username}.</p>
         {error && <Notice bad>{error}</Notice>}

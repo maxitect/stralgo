@@ -112,7 +112,7 @@ export default function TastesPage({ slug }: { slug: string }) {
                 key={source}
                 src={source}
                 name={card.titles[index] ?? ''}
-                className="aspect-2/3 max-h-full w-[28%] object-cover min-[900px]:w-[calc((100%-1.25rem)/3)]"
+                className="aspect-2/3 max-h-full w-[calc((100%-1.25rem)/3)] object-cover"
               />
             ))}
           </div>

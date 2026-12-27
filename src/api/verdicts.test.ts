@@ -96,6 +96,7 @@ describe('the cards', () => {
       rating: '7.4',
       reason: 'Reason 1',
       poster: `https://images.metahub.space/poster/medium/${id(1)}/img`,
+      art: `https://images.metahub.space/background/small/${id(1)}/img`,
     });
   });
 

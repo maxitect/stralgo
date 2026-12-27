@@ -157,6 +157,7 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   accounts('/viewer', '204'),
   { route: 'GET /', path: '/', expected: signedIn('/', '200') },
   { route: 'GET /more', path: '/more', expected: signedIn('/more', '200') },
+  { route: 'GET /about', path: '/about', expected: signedIn('/about', '200') },
   { route: 'GET /accounts', path: '/accounts', expected: household_('/accounts', '200') },
   { route: 'GET /dossier', path: '/dossier', expected: signedIn('/dossier', '200') },
   { route: 'GET /dismiss', path: '/dismiss', expected: signedIn('/dismiss', '200') },

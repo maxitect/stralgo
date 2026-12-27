@@ -10,6 +10,7 @@ const ANSWERS = {
   less: 'Less of this',
   never: 'Never',
 } satisfies Partial<Record<(typeof taste.enumValues)[number], string>>;
+const NOTHING_TO_DO = 'There is nothing to do.';
 const quoted = (names: readonly string[]) => names.map((name) => `“${name}”`).join(' and ');
 const namesOf = (slugs: readonly string[]) => quoted(slugs.map((slug) => conceptNames.get(slug)!));
 
@@ -43,7 +44,9 @@ export async function tasteChanges(viewerId: number): Promise<z.infer<typeof tas
   return (await changesFor(viewerId)).map(({ from, to, given, asked }) => {
     const old = Object.values(from);
     const said = given.map(({ name, answer }) => (old.length > 1 ? `${ANSWERS[answer]} to “${name}”` : ANSWERS[answer])).join(' and ');
-    if (!to.length) return `${quoted(old)} is no longer asked about. You said ${said}, which does nothing any more.`;
+    if (!to.length) {
+      return `The category ${quoted(old)} was removed. You said ${said}, which is no longer used. Your answers to other categories still count. ${NOTHING_TO_DO}`;
+    }
     const what =
       old.length > 1
         ? `${quoted(old)} are one now: ${namesOf(to)}.`
@@ -53,9 +56,9 @@ export async function tasteChanges(viewerId: number): Promise<z.infer<typeof tas
     // What the migration carried over: the same answer to both halves
     const [first, second] = given;
     if (second && first!.answer === second.answer && !asked.length) {
-      return `${what} You said ${ANSWERS[first!.answer]} to both, and that still counts.`;
+      return `${what} You said ${ANSWERS[first!.answer]} to both, and that still counts. ${NOTHING_TO_DO}`;
     }
-    const next = asked.length ? `Please answer ${namesOf(asked)}.` : `Your answer to ${namesOf(to)} does.`;
+    const next = asked.length ? `Please answer ${namesOf(asked)}.` : `Your answer to ${namesOf(to)} does. ${NOTHING_TO_DO}`;
     return `${what} You said ${said}, which no longer counts. ${next}`;
   });
 }

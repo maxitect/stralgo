@@ -26,7 +26,7 @@ function ViewerTasks({ viewer }: { viewer: Viewer }) {
         title="Set your tastes"
         about={
           data.tastesToAnswer
-            ? `Genres have changed, and some of your answers no longer count. ${data.tastesToAnswer} to answer again.`
+            ? `Categories have changed, and some of your answers no longer count. ${data.tastesToAnswer} to answer again.`
             : `${data.tastes} answered. “Never” keeps a genre out of your rows.`
         }
       />

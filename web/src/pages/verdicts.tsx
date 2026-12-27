@@ -1,9 +1,8 @@
 import type { verdictCardSchema } from '@schema/verdicts';
 import type { z } from 'zod';
-import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
-import { Card, DeckMain, Dock, ONE_POSTER } from '../deck/layout';
-import { preload } from '../deck/preload';
+import { Card, DeckMain, Dock } from '../deck/layout';
+import { Picture, preloadPicture } from '../deck/picture';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
 
@@ -26,7 +25,7 @@ export default function VerdictsPage({ slug }: { slug: string }) {
     kind: 'verdicts',
     slug,
     lists: LISTS,
-    prepare: (card) => preload(card, [card.poster]),
+    prepare: preloadPicture,
   });
   const card = deck.card();
   const { heading, tap } = useShown(card?.id);
@@ -56,7 +55,7 @@ export default function VerdictsPage({ slug }: { slug: string }) {
         heading={heading}
         title={title}
         about={about}
-        posters={card && <Poster key={card.id} src={card.poster} name={card.name} className={ONE_POSTER} />}
+        posters={card && <Picture key={card.id} card={card} />}
       />
       <Dock>
         <div role="group" aria-labelledby="question" className="grid grid-cols-3 gap-2">

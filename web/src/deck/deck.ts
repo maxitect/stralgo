@@ -121,7 +121,11 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     version: () => version,
     start() {
       changed();
-      for (const name of lists) void refill(name);
+      // The list on screen first, so that the pictures of the others do not hold back its own
+      const [shown, ...others] = lists;
+      void refill(shown!).then(() => {
+        for (const name of others) void refill(name);
+      });
       void outbox.pump();
     },
     stop() {

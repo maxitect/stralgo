@@ -165,7 +165,7 @@ describe('answers about concepts that have left the list', () => {
     await answered({ biography: 'never', 'true-story': 'never' });
     expect(await acting()).toEqual(['true-stories never']);
     expect(await told()).toEqual([
-      '“Life stories” and “Based on a true story” are one now: “True stories and real lives”. You said Never to both, and that still counts.',
+      '“Life stories” and “Based on a true story” are one now: “True stories and real lives”. You said Never to both, and that still counts. There is nothing to do.',
     ]);
   });
 
@@ -173,7 +173,7 @@ describe('answers about concepts that have left the list', () => {
     [{ biography: 'love', 'true-story': 'never' }, 'You said Love it to “Life stories” and Never to “Based on a true story”, which no longer counts. Please answer “True stories and real lives”.'],
     [{ school: 'less' }, 'You said Less of this to “School and teenagers”, which no longer counts. Please answer “School and growing up”.'],
     [{ survival: 'never' }, '“Survival and disaster” is two now: “Disasters” and “Survival”. You said Never, which no longer counts. Please answer “Disasters” and “Survival”.'],
-    [{ slapstick: 'love' }, '“Slapstick” is no longer asked about. You said Love it, which does nothing any more.'],
+    [{ slapstick: 'love' }, 'The category “Slapstick” was removed. You said Love it, which is no longer used. Your answers to other categories still count. There is nothing to do.'],
   ])('act on nothing else, and the viewer is told: %j', async (answers, text) => {
     await answered(answers);
     expect(await acting()).toEqual([]);
@@ -185,7 +185,7 @@ describe('answers about concepts that have left the list', () => {
   it('point to the answer the viewer has given since', async () => {
     await answered({ magic: 'love', fantasy: 'never' });
     expect(await acting()).toEqual(['fantasy never']);
-    expect((await told())[0]).toBe('“Magic and witches” is part of “Fantasy” now. You said Love it, which no longer counts. Your answer to “Fantasy” does.');
+    expect((await told())[0]).toBe('“Magic and witches” is part of “Fantasy” now. You said Love it, which no longer counts. Your answer to “Fantasy” does. There is nothing to do.');
   });
 
   it('are told of until read, and a skip never', async () => {

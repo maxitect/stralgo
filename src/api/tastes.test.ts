@@ -1,7 +1,6 @@
 import { asc, inArray } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
-import { NOTICES } from './notices.js';
 import { configSchema } from '../config.js';
 import {
   collections,
@@ -121,7 +120,6 @@ describe('tastes page', () => {
       const html = await response.text();
       expect(html).not.toMatch(/\b(Alex|Sam|Robin)\b/);
       expect(html).not.toContain(token);
-      for (const notice of NOTICES) expect(html).toContain(notice);
     }
   });
 

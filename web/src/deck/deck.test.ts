@@ -91,6 +91,27 @@ describe('the deck', () => {
     expect(deck.ready()).toBe(true);
   });
 
+  it('prepares the cards of the list on screen before those of the others', async () => {
+    const prepared: string[] = [];
+    const fetcher = (async (path: string) => {
+      const list = new URL(path, 'http://x').searchParams.get('list')!;
+      if (list === 'discover') await new Promise((done) => setTimeout(done, 1000));
+      return Response.json({ now: Date.now(), answered: 0, questions: [{ id: list, name: list }] });
+    }) as typeof fetch;
+    const deck = createDeck({
+      kind: 'rate',
+      slug: 'alex',
+      lists: ['discover', 'library'],
+      storage: new Phone().storage,
+      fetcher,
+      prepare: ({ id }) => void prepared.push(id),
+    });
+    deck.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect([...new Set(prepared)]).toEqual(['discover', 'library']);
+    deck.stop();
+  });
+
   it('retries by itself', async () => {
     const phone = new Phone();
     const { fetcher, sent, state } = server(cards);

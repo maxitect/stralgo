@@ -47,6 +47,7 @@ export const rules: Record<string, Rule> = {
   'GET /invite': open,
   'GET /': signedIn,
   'GET /more': signedIn,
+  'GET /about': signedIn,
   'GET /start': signedIn,
   'GET /rate': signedIn,
   'GET /tastes': signedIn,

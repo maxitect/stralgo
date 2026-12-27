@@ -1,7 +1,6 @@
 import { asc } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
-import { NOTICES } from './notices.js';
 import { configSchema } from '../config.js';
 import { writeManualAudience } from '../db/audiences.js';
 import {
@@ -94,7 +93,6 @@ describe('rate page', () => {
       const html = await response.text();
       expect(html).not.toMatch(/\b(Alex|Sam)\b/);
       expect(html).not.toContain(token);
-      for (const notice of NOTICES) expect(html).toContain(notice);
     }
   });
 
@@ -118,6 +116,7 @@ describe('rate page', () => {
       year: '2001',
       genres: ['Drama'],
       poster: `https://images.metahub.space/poster/medium/${film}/img`,
+      art: `https://images.metahub.space/background/small/${film}/img`,
       played: false,
     });
     expect((await get('alex/questions?list=nothing')).status).toBe(400);

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema } from '../config.js';
 import { saveChoice } from './ai-settings.js';
@@ -77,6 +78,43 @@ describe('what is saved', () => {
   it('that no longer passes its check is left out, so that nothing stops', async () => {
     await db.insert(householdSettings).values({ language: 'not a language', timezone: 'Europe/Atlantis', timezoneChosenAt: new Date() });
     expect(await currentSettings(example)).toEqual(example);
+  });
+
+  it('and was then edited by hand costs only itself, whatever it is', async () => {
+    await saveSettings({ region: 'FR', releaseRegions: ['FR'], times: { rebuild: '09:15' } }, example, times);
+    await db.update(viewers).set({ name: '', nameChosen: true }).where(eq(viewers.slug, 'alex'));
+    // Node knows this zone and PostgreSQL does not, so that a query with it would fail
+    await db.update(householdSettings).set({ timezone: 'US/Pacific-New', timezoneChosenAt: new Date() });
+    const now = await currentSettings(example);
+    expect(now).toEqual({ ...example, region: 'FR', releaseRegions: ['FR'], schedule: { ...example.schedule, rebuild: '09:15' } });
+    expect(await savedSettings()).toEqual(['region', 'releaseRegions', 'times.rebuild']);
+  });
+
+  it('by two admins at once is saved whole, and neither undoes the other', async () => {
+    await Promise.all([
+      ...[['FR', 'BE'], ['DE', 'AT'], ['ES', 'PT']].map((releaseRegions) => saveSettings({ releaseRegions }, example, times)),
+      saveSettings({ rows: { picks: 'Fresh picks' } }, example, times),
+      saveSettings({ rows: { because: 'Since you saw' } }, example, times),
+    ]);
+    const now = await currentSettings(example);
+    expect(['FR,BE', 'DE,AT', 'ES,PT']).toContain(now.releaseRegions.join());
+    expect(now.rows).toEqual({ ...example.rows, picks: 'Fresh picks', because: 'Since you saw' });
+  });
+
+  it('is told from what holds at that moment, not from what the caller last read', async () => {
+    await saveSettings({ timezone: 'Asia/Tokyo', language: 'fr-FR' }, example, times);
+    // Back to the value of the file, by a request that still held it
+    await saveSettings({ language: example.language }, example, times);
+    expect(await currentSettings(example)).toEqual({ ...example, timezone: 'Asia/Tokyo' });
+  });
+
+  it('as a region alone takes the release regions with it, where they were that region alone', async () => {
+    await saveSettings({ region: 'FR' }, alone, times);
+    expect(await currentSettings(alone)).toMatchObject({ region: 'FR', releaseRegions: ['FR'] });
+    await saveSettings({ region: 'DE', releaseRegions: ['FR'] }, alone, times);
+    expect(await currentSettings(alone)).toMatchObject({ region: 'DE', releaseRegions: ['FR'] });
+    await saveSettings({ region: 'ES' }, alone, times);
+    expect(await currentSettings(alone)).toMatchObject({ region: 'ES', releaseRegions: ['FR'] });
   });
 
   it('dates a change of the clock, for what may be done once a day', async () => {

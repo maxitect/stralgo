@@ -9,6 +9,7 @@ import { access, type AccessEnv, safeNext } from '../auth/access.js';
 import { createAuth } from '../auth/auth.js';
 import { MAX_BODY } from '../auth/limits.js';
 import type { configSchema } from '../config.js';
+import { getDb, getWriteDb } from '../db/index.js';
 import { currentSettings } from '../db/settings.js';
 import { errorMessage } from '../error-message.js';
 import { catalogMetas } from './catalog.js';
@@ -35,8 +36,10 @@ const stremioHeaders: MiddlewareHandler = async (c, next) => {
 // Without the length, Node sends an empty body chunked
 const emptyNotFound = (c: Context) => c.body(null, 404, { 'Content-Length': '0' });
 
+type Refresh = (db?: ReturnType<typeof getDb>) => Promise<unknown>;
+
 /** Routes under the secret segment. `refresh` brings `config` up to what was saved in the app. */
-function addonRoutes(config: z.infer<typeof configSchema>, refresh: () => Promise<unknown>) {
+function addonRoutes(config: z.infer<typeof configSchema>, refresh: Refresh) {
   // Read anew each time: the admin renames rows, and switches the curator's, in the app (SPEC §8.3)
   const rowType = async (id: string) => {
     await refresh();
@@ -72,7 +75,8 @@ function addonRoutes(config: z.infer<typeof configSchema>, refresh: () => Promis
       const { data: event } = parsePlayerEvent(type, id, extra.slice(0, -'.json'.length));
       if (!event) return emptyNotFound(c);
       // Not awaited: Stremio does not use the reply, and no write may hold up a request
-      void refresh()
+      // Through the pool of its write, so that a flood of events takes no connection from the rows
+      void refresh(getWriteDb())
         .catch((error: unknown) => console.error(`Cannot read the settings: ${errorMessage(error)}`))
         .then(() => recordPlayerEvent(event, config.timezone));
       c.header('Cache-Control', 'no-store');
@@ -111,7 +115,7 @@ export function createApp({ token, config: file, authSecret, setupCode, pushKey 
   // The one object every route reads, brought up to date before each request that depends on it: what the admin saves
   // in the app holds with no restart (SPEC §10.8)
   const config = { ...file };
-  const refresh = async () => Object.assign(config, await currentSettings(file));
+  const refresh: Refresh = async (db) => Object.assign(config, await currentSettings(file, db));
   return (
     new Hono<AccessEnv>()
       .use(requestLog(token))

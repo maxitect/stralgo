@@ -5,16 +5,23 @@ import { sameDayOrMoved } from '../day.js';
 import { params } from '../engine/params.js';
 import * as field from '../settings-fields.js';
 import { getDb } from './index.js';
+import { isListedTimeZone } from './time-zone.js';
 import { aiChoices, aiFeature, aiProvider, chainHead, householdSettings, jobTimes, releaseRegions, viewers } from './schema/index.js';
 
 type Config = z.infer<typeof configSchema>;
 
+const leftOut = (why: string | undefined) => console.error(`settings: a saved value is left out: ${why}`);
+
 /** A value that no longer passes its check counts for nothing, so that it never stops the server. */
 const kept = <Schema extends z.ZodType>(schema: Schema) =>
   schema.nullable().catch(({ error }) => {
-    console.error(`settings: a saved value is left out: ${error.issues[0]?.message}`);
+    leftOut(error.issues[0]?.message);
     return null;
   });
+
+/** The same for the rows of a table: each stands or falls alone. */
+const keptRows = <Schema extends z.ZodType>(schema: Schema) =>
+  z.array(kept(schema)).transform((rows) => rows.flatMap((row) => (row === null ? [] : [row])));
 
 const date = z.coerce.date();
 
@@ -34,15 +41,24 @@ const storedSchema = z.object({
       category_month_usd: kept(field.dollars),
     })
     .nullable(),
-  regions: z.array(field.region),
-  times: z.array(z.object({ job: z.enum(chainHead.enumValues), at: field.time, chosen_at: date })),
-  names: z.array(z.object({ slug: z.string(), name: field.name })),
-  choices: z.array(z.object({ feature: z.enum(aiFeature.enumValues), enabled: z.boolean(), provider: z.enum(aiProvider.enumValues) })),
+  regions: keptRows(field.region),
+  times: keptRows(z.object({ job: z.enum(chainHead.enumValues), at: field.time, chosen_at: date })),
+  names: keptRows(z.object({ slug: z.string(), name: field.name })),
+  choices: keptRows(z.object({ feature: z.enum(aiFeature.enumValues), enabled: z.boolean(), provider: z.enum(aiProvider.enumValues) })),
 });
 
+type Db = Pick<ReturnType<typeof getDb>, 'select' | 'execute'>;
+
+// The list of zones changes only with the version of PostgreSQL, and is slow to read
+const listed = new Map<string, boolean>();
+async function isListed(zone: string, db: Db): Promise<boolean> {
+  if (!listed.has(zone)) listed.set(zone, await isListedTimeZone(zone, db));
+  return listed.get(zone)!;
+}
+
 /** What the admin saved in the app, in one query, since the catalog reads it at each request. */
-async function readStored() {
-  const [found] = await getDb()
+async function readStored(db: Db = getDb()) {
+  const [found] = await db
     .select({
       household: sql<unknown>`(select to_json(h) from ${householdSettings} h)`,
       regions: sql<unknown>`(select coalesce(json_agg(r.region order by r.position), '[]') from ${releaseRegions} r)`,
@@ -51,7 +67,13 @@ async function readStored() {
       choices: sql<unknown>`(select coalesce(json_agg(c), '[]') from ${aiChoices} c)`,
     })
     .from(sql`(select 1) as one`);
-  return storedSchema.parse(found);
+  const stored = storedSchema.parse(found);
+  const { household } = stored;
+  if (household?.timezone && !(await isListed(household.timezone, db))) {
+    leftOut('PostgreSQL does not list the time zone');
+    household.timezone = null;
+  }
+  return stored;
 }
 type Stored = Awaited<ReturnType<typeof readStored>>;
 
@@ -97,8 +119,8 @@ function overlay(config: Partial<Config>, { household, regions, times, names, ch
  * The settings that hold now: `config.json`'s, with what the admin saved in the app in their place (SPEC §10.8). For a
  * request or a running process, which have read the file already.
  */
-export async function currentSettings<Given extends Partial<Config>>(config: Given): Promise<Given> {
-  return { ...config, ...overlay(config, await readStored()) };
+export async function currentSettings<Given extends Partial<Config>>(config: Given, db?: Db): Promise<Given> {
+  return { ...config, ...overlay(config, await readStored(db)) };
 }
 
 /** The settings that hold now, for a job. Read them when the job starts: a later change is for the next run. */
@@ -144,45 +166,50 @@ export async function savedSettings(): Promise<string[]> {
 
 export type Change = {
   viewers?: Config['viewers'];
-  rows?: Config['rows'];
+  rows?: Partial<Config['rows']>;
   region?: string;
   releaseRegions?: string[];
   language?: string;
   timezone?: string;
   times?: Partial<Record<(typeof chainHead.enumValues)[number], string>>;
-  limits?: Pick<Config['categories'], 'maxPerRunUsd' | 'maxPerMonthUsd'>;
+  limits?: Partial<Pick<Config['categories'], 'maxPerRunUsd' | 'maxPerMonthUsd'>>;
 };
 
 /**
- * Saves what differs from the settings that hold, and nothing else, so that the file still counts for the rest.
- * `held` are those settings, with the time of every chain in `times`.
+ * Saves what differs from the settings that hold, and nothing else, so that the file still counts for the rest. Those
+ * are read here, one save after another, so that two at once cannot mix. `times` are the times of the chains that
+ * neither the file nor the app moved.
  */
-export async function saveSettings(change: Change, held: Config, times: Record<string, string>, now = new Date()): Promise<void> {
-  const differs = <Value>(value: Value | undefined, holds: Value) => (value === undefined || value === holds ? undefined : value);
-  const values = {
-    region: differs(change.region, held.region),
-    language: differs(change.language, held.language),
-    timezone: differs(change.timezone, held.timezone),
-    rowShared: differs(change.rows?.shared, held.rows.shared),
-    rowViewer: differs(change.rows?.viewer, held.rows.viewer),
-    rowSingle: differs(change.rows?.single, held.rows.single),
-    rowPicks: differs(change.rows?.picks, held.rows.picks),
-    rowBecause: differs(change.rows?.because, held.rows.because),
-    categoryRunUsd: differs(change.limits?.maxPerRunUsd, held.categories.maxPerRunUsd),
-    categoryMonthUsd: differs(change.limits?.maxPerMonthUsd, held.categories.maxPerMonthUsd),
-  };
-  const columns = { ...values, ...(values.timezone && { timezoneChosenAt: now }) };
-  const regions = change.releaseRegions && change.releaseRegions.join() !== held.releaseRegions.join() ? change.releaseRegions : undefined;
-  await getDb().transaction(async (tx) => {
+export const saveSettings = (change: Change, config: Config, times: Record<string, string>, now = new Date()): Promise<void> =>
+  getDb().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('stralgo.settings'))`);
+    const held = await currentSettings(config, tx);
+    const differs = <Value>(value: Value | undefined, holds: Value) => (value === undefined || value === holds ? undefined : value);
+    const values = {
+      region: differs(change.region, held.region),
+      language: differs(change.language, held.language),
+      timezone: differs(change.timezone, held.timezone),
+      rowShared: differs(change.rows?.shared, held.rows.shared),
+      rowViewer: differs(change.rows?.viewer, held.rows.viewer),
+      rowSingle: differs(change.rows?.single, held.rows.single),
+      rowPicks: differs(change.rows?.picks, held.rows.picks),
+      rowBecause: differs(change.rows?.because, held.rows.because),
+      categoryRunUsd: differs(change.limits?.maxPerRunUsd, held.categories.maxPerRunUsd),
+      categoryMonthUsd: differs(change.limits?.maxPerMonthUsd, held.categories.maxPerMonthUsd),
+    };
+    const columns = { ...values, ...(values.timezone && { timezoneChosenAt: now }) };
     if (Object.values(columns).some((value) => value !== undefined)) {
       await tx.insert(householdSettings).values(columns).onConflictDoUpdate({ target: householdSettings.id, set: columns });
     }
-    if (regions) {
+    // Release regions that are the region alone, as they are by default, go with it
+    const follow = values.region && held.releaseRegions.join() === held.region ? [values.region] : undefined;
+    const regions = change.releaseRegions ?? follow;
+    if (regions && regions.join() !== held.releaseRegions.join()) {
       await tx.delete(releaseRegions);
       await tx.insert(releaseRegions).values(regions.map((region, position) => ({ region, position })));
     }
     for (const job of chainHead.enumValues) {
-      const at = differs(change.times?.[job], times[job]);
+      const at = differs(change.times?.[job], held.schedule[job] ?? times[job]);
       if (at === undefined) continue;
       await tx
         .insert(jobTimes)
@@ -194,4 +221,3 @@ export async function saveSettings(change: Change, held: Config, times: Record<s
       await tx.update(viewers).set({ name, nameChosen: true }).where(eq(viewers.slug, slug));
     }
   });
-}

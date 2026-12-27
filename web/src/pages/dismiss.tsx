@@ -146,7 +146,7 @@ export function DismissPage({ session, viewer }: { session: Session; viewer: Vie
       </p>
       <p className="text-sm text-muted-foreground">A change shows in the rows once they are rebuilt.</p>
       {said && (
-        <div className="sticky top-2 z-10">
+        <div className="sticky top-[calc(0.5rem+env(safe-area-inset-top,0px))] z-10">
           <Notice bad={said.bad}>{said.text}</Notice>
         </div>
       )}

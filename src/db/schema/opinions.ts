@@ -1,8 +1,21 @@
-import { index, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { check, index, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 import { titles } from './titles.js';
 import { viewers } from './viewers.js';
 
-export const opinion = pgEnum('opinion', ['favourite', 'liked', 'disliked', 'interested', 'not_interested', 'skip']);
+export const opinion = pgEnum('opinion', [
+  'favourite',
+  'loved',
+  'liked',
+  'fine',
+  'disliked',
+  'interested',
+  'not_interested',
+  'skip',
+]);
+
+/** The answers from before the present levels that are asked about again (SPEC §8.3): they said less than one can now. */
+export const opinionsAskedAgain = ['liked'] as const satisfies readonly (typeof opinion.enumValues)[number][];
 
 // Milliseconds, so that a time survives the trip through JavaScript and an export
 const time = (name: string) => timestamp(name, { withTimezone: true, precision: 3 }).notNull().defaultNow();
@@ -19,7 +32,14 @@ export const titleOpinions = pgTable(
       .references(() => viewers.id),
     opinion: opinion('opinion').notNull(),
     createdAt: time('created_at'),
+    /** What the answer's age counts from (SPEC §5.2). Refining an answer from before the present levels leaves it. */
     updatedAt: time('updated_at'),
+    /** When it was given or kept with every present level on offer. Null for one from before, which is asked again. */
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true, precision: 3 }),
   },
-  (table) => [primaryKey({ columns: [table.titleId, table.viewerId] }), index().on(table.viewerId)],
+  (table) => [
+    primaryKey({ columns: [table.titleId, table.viewerId] }),
+    index().on(table.viewerId),
+    check('title_opinions_confirmed_check', sql`${table.confirmedAt} >= ${table.updatedAt}`),
+  ],
 );

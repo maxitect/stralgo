@@ -12,8 +12,9 @@ import { DeckSheet } from './answers-sheet';
 type Card = z.infer<typeof tasteCardSchema>;
 type Title = z.infer<typeof categoryTitlesSchema>[number];
 
-const standing = ({ belongs, corrected, fixed }: Title) => {
-  if (!corrected) return belongs ? '' : 'Not in it';
+const standing = ({ belongs, corrected, fixed, imdbGenre }: Title) => {
+  if (!corrected && belongs) return imdbGenre ? `IMDb lists it as ${imdbGenre}` : '';
+  if (!corrected) return 'Not in it';
   return `${belongs ? 'Put in' : 'Taken out'} ${fixed ? 'by someone else here' : 'by hand'}`;
 };
 const change = ({ belongs, corrected }: Title) => {

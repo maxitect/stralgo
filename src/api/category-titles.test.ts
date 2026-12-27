@@ -6,13 +6,20 @@ import { createApp } from '../addon/app.js';
 import { authSecret, createAccount, sessionCookie } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import {
+  categoryCalls,
+  categoryCallTitles,
   categoryCorrections,
+  categoryDefinitions,
+  categoryRuns,
+  categoryVersions,
   conceptTastes,
   genres,
   imdbRatings,
   jobRequests,
   keywords,
   titleGenres,
+  titleImdbGenres,
+  titleJudgements,
   titleKeywords,
   titles,
   users,
@@ -100,6 +107,31 @@ describe('correcting a category', () => {
     expect(await members()).toEqual([drama, comedy]);
     await put('alex', comedy, false);
     expect(await corrections()).toEqual([]);
+  });
+
+  it('says when IMDb is the reason, against the judgement, and gives way to a person', async () => {
+    await household();
+    const [version] = await db.insert(categoryVersions).values({ hash: 'x' }).returning();
+    await db.insert(categoryDefinitions).values({ versionId: version!.id, category: 'drama', definition: 'x' });
+    const [ran] = await db.insert(categoryRuns).values({ kind: 'all', versionId: version!.id, model: 'x', startedAt: new Date() }).returning();
+    const [call] = await db
+      .insert(categoryCalls)
+      .values({ runId: ran!.id, batched: false, reservedUsd: 0, openedAt: new Date() })
+      .returning();
+    await db.insert(categoryCallTitles).values({ callId: call!.id, titleId: drama, inputHash: 'x', request: 0, number: 1 });
+    await db.insert(titleJudgements).values({ titleId: drama, callId: call!.id });
+    expect(await members()).toEqual([]);
+
+    await db.insert(titleImdbGenres).values([{ titleId: drama, genre: 'Drama' }, { titleId: comedy, genre: 'Comedy' }]);
+    expect(await listOf('alex')).toMatchObject([{ id: drama, belongs: true, imdbGenre: 'Drama', corrected: false }]);
+    expect(await listOf('alex', 'comedy')).toMatchObject([{ id: comedy, belongs: false, imdbGenre: null }]);
+    await put('alex', drama, false);
+    expect(await listOf('sam')).toMatchObject([{ id: drama, belongs: false, corrected: true }]);
+    expect(await members()).toEqual([]);
+    // Taken back, it is IMDb's genre that decides again
+    await put('alex', drama, true);
+    expect(await corrections()).toEqual([]);
+    expect(await members()).toEqual([drama]);
   });
 
   it('of someone else is the admin’s alone to undo, for a member with and without an account of their own', async () => {

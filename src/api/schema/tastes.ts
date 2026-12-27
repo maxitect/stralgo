@@ -64,6 +64,8 @@ export const categoryTitlesSchema = z.array(
     about: z.string(),
     poster: z.url(),
     belongs: z.boolean(),
+    /** The genre that puts it in, where IMDb gives it one that is the same thing as the category. */
+    imdbGenre: z.string().nullable(),
     /** A person decided it, against what the title was sorted by. `fixed`: only the admin may change it. */
     corrected: z.boolean(),
     fixed: z.boolean(),

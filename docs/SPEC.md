@@ -846,6 +846,32 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 - `places` moves next watches up the list by half their rank on average and still fails: it is one title short of the sign test and costs `viewer-1` order. Its rows, looked at although it had failed, show `viewer-2` 0.84 fewer liked or wanted titles per 20 of _For Us_ (0.05 to 1.73). It trades one aim for the other, as `played` and `blend` did. `bonus` is free and does nothing that can be seen. `kernel` lets weights and grades act and finds fewer next watches; its gain in order is inside the interval. Run again with `scripts/test-recent-watching.ts`.
 - **Checked with separate code** for the splits, the taste, the sum of the score and the figures, written from the rule before this one was read: as many titles gained and lost by every candidate, and the same changes in order to 0.001. One line of the table can be read two ways. Here the other 7 places of `places` may go to recent watches too; with none of them allowed it finds the same 23 of the 85, one fewer in `viewer-2`'s windows of 15 (6 of 30), and fails the same two points.
 
+**Taste at the top of a row** (T084) asks what orders the first 20 titles of a row, and whether a scale of taste that keeps the size of a difference does better than the percentile rank of 6.2. The measures, the two scales, the splits and the rule were written down before any figure was computed.
+
+- **What to test.** Among about 16,000 titles the 100 best by taste differ by 0.006 of rank, so by 0.003 of score, while full freshness is worth 0.10 and a loved lead 0.08. By that arithmetic taste admits a title to the top, and the other parts order it.
+- **What orders a row.** Read on the six film and series rows as `rebuild` fills them, with every answer but the sealed ones, no impression and no pick. A row's titles are taken in score order before the re-rank, without those an earlier row holds. For each part of the score:
+  1. *Its share of the order*: over every pair of the first 20, the sum of the part's difference times the difference in score, divided by the sum of the squared differences in score. The shares sum to 1. One below 0 means the part works against the order.
+  2. *Its share of the choice*: how many of the first 20 leave when the part is taken from the first 100 titles by score, and those are sorted again.
+  - Taste orders the top of a row when it comes first by both. If it does in at least four of the six rows, the test ends there and nothing changes.
+- **The scales.** Neither is tuned, no other is tried, and no weight changes. Both keep the order of taste itself.
+
+| Scale | `taste` | Why |
+|---|---|---|
+| `standard` | `0.5 + z / √12`, where `z` is the raw taste of 6.2 less its mean over the pool, divided by its standard deviation there. Not cut off at 0 or 1 | The mean and the spread of the percentile rank, for each viewer, so `w_taste` is worth as much over the whole pool and two viewers stay comparable. Only the shape differs: the best titles stand as far apart as their raw taste does |
+| `chance` | The chance that the viewer likes a title of this raw taste: `1 / (1 + exp(−(a + b × raw)))`, fitted to the likes and dislikes of their profile, each title's raw taste read without itself, the two sides given equal weight in all. The targets are Platt's, `(n + 1) / (n + 2)` for the `n` likes and `1 / (n + 2)` for the `n` dislikes, so that a clean split has a finite fit. With fewer than 10 titles on a side, or a fit that falls as taste rises, the percentile rank stays | It means the same for each viewer: 0.5 is as likely liked as not. It also says how much a difference in taste is worth to that viewer |
+
+- **Splits.** Those of the test above: windows of 5 (50 and 35 hidden titles), with windows of 15 as a check; every open answer, a quarter held out in turn. The 180 answers given after 25 December 2026 (5 and 175) have been read by no figure. They stay sealed, and are read once, at the end, for a scale that has met points 1 to 4.
+- **Better.** A scale is adopted only if all of this holds:
+  1. *Nothing gets worse.* For each viewer, the 95% paired intervals of recall@100 and of the mean change in log2 rank on the windows of 5, of recall@100 on those of 15, and of liked over disliked over all pairs, do not lie wholly on the worse side. Liked over disliked does not fall by more than 0.02.
+  2. *Something gets better.* Next watches: over both viewers together, a two-sided sign test below 0.05 on titles gained and lost, with the interval of recall@100 wholly above zero. Or order: liked over disliked with an interval wholly above zero for a viewer.
+  3. *The rows stay good.* In the first 20 places of _For Us_ and of each own row, held out titles that were liked or wanted are not fewer, and refused ones not more, beyond the interval.
+  4. *The viewers stay comparable.* The shared score takes the lower one. Of the first 100 titles of the _For Us_ film row and of the series row, taken together, the same viewer is not the lower one for more than 80%, or for more than now if that is higher.
+  5. *It is better on answers not used to choose.* On the sealed answers, liked over disliked has an interval wholly above zero for a viewer with at least 10 pairs, and falls for no such viewer by more than 0.02.
+  - If both pass, the one with the larger gain on the sealed answers stands. If none does, nothing changes. A scale that passes points 1 to 4 for its next watches alone is not adopted either, since no unread watches exist to confirm it.
+  - If one is adopted, `w_quality`, `w_fresh` and `w_people` are each run at half and at one and a half times on it, for information. Changing one is another test.
+- **What it can show.** The sealed answers are of `viewer-2` in practice, and of order alone. They say nothing about `viewer-1`'s order or anyone's next watches. The order by taste alone is the same on any scale, so only the whole score is tested. The hidden watches have been used by every earlier test. A surprise (6.6) reads its `surprise_min_taste` as a rank, which an adopted scale would have to keep; in this test it reads the new scale.
+- **Comparisons planned.** Two scales, one test of next watches each and two of order: 6.
+
 ### 9.3 Live measure
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.

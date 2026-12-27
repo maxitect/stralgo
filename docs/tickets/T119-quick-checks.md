@@ -24,8 +24,15 @@ A run of CI takes 10 to 13 minutes, and each ticket waits for two or three of th
 **In**
 
 - **CI in two tiers.** On every pull request and push to `main`: install, types, lint and build. With the label `full-ci`, and on a run started by hand: the migrations and the whole suite as well.
+- **An audit first**: what each step of CI and of the local gates finds, what it costs, what runs twice, and what no longer finds anything. Its table goes into the report, and what follows is built from it.
+- **CI finds out what a change needs**, from the files it touches, by a small script that the local gates read as well:
+  - documents alone: nothing but a quick look that they are only documents;
+  - code: types, lint and build, each only where its files changed (the server, the front end);
+  - with the label, the tests that the change can reach (`vitest --changed`), and all of them where it touches the dependencies, the workflow, the test helpers, the migrations or the configuration, or where the run was started by hand.
+- **When in doubt it runs more**: a label, a list or a base that cannot be read means the full tier.
+- **One check to read**, named `ci`, that is green only when all that had to run has passed. What was left out reports as passed, so that nothing waits for ever.
 - A new push to a pull request cancels the run before it. A push to `main` cancels none.
-- **The local gates catch what CI caught**: `pnpm test` gives the same result with and without a `config.json` and an `.env`. T089 passed on a machine that had both and failed in CI, which was a real fault.
+- **The local gates run everything**, always, so that a run of CI without the label leaves nothing untested. They catch what CI caught as well: `pnpm test` gives the same result with and without a `config.json` and an `.env`. T089 passed on a machine that had both and failed in CI, which was a real fault.
 - **The suite itself gets faster**, without a test less: see the notes.
 - `CLAUDE.md`, _Commands_, and `docs/tickets/INSTRUCTIONS.md` §2.2: what runs where, and when to set the label.
 
@@ -45,19 +52,24 @@ A run of CI takes 10 to 13 minutes, and each ticket waits for two or three of th
 - The orchestrator's `merge.sh` waits for the checks of a pull request and reads a check named `ci`: keep that name for the essentials. Read the script first; it lies outside this repository and is not changed here.
 - **Which tickets need the label?** Say it in `INSTRUCTIONS.md`: those that change the start of the app, the configuration, the environment, `Dockerfile`, `deploy/` or the workflow itself. The orchestrator sets it.
 - A pull request from somebody else has had no local gates: for a fork, or an author who is not a member, the full tier runs without a label.
-- For how it was done elsewhere, see the workflow that the orchestrator names in the brief.
+- Tests that read the source tree, or files that are no import (`fixtures/`, `config.example.json`, `deploy/`, SQL), are never picked by `--changed`: list them, and run them whenever anything runs.
+- Gate by job and not by a `paths:` filter on the workflow: a job that was left out reports success, a workflow that was left out reports nothing.
+- A push to `main` is a squash of what was tested: decide by the audit whether it needs more than the essentials. A nightly full run costs nobody any time and finds what the picking missed: weigh it.
+- For how it was done elsewhere, see the workflows that the orchestrator names in the brief.
 
 ## Acceptance criteria
 
 - [ ] **AC1**: CI is quick.
   - _Verify (cli):_ on this ticket's own pull request, the essentials take under two minutes, and the full tier, by the label, passes.
-- [ ] **AC2**: The suite is quick.
+- [ ] **AC2**: It picks rightly.
+  - _Verify (unit):_ the script, for a change of documents alone, of one module, of a migration, of a fixture, of the lockfile, of the workflow, and with a base that cannot be read. _Verify (cli):_ of the last 20 merged pull requests, what it would have run and for how long, and that the fault of T089 would have been caught with the label.
+- [ ] **AC3**: The suite is quick.
   - _Verify (cli):_ `pnpm test` on the developer's machine before and after, three runs each: a third of the time or less, with the same number of tests. The effect of each of the three measures.
-- [ ] **AC3**: It is steady.
+- [ ] **AC4**: It is steady.
   - _Verify (cli):_ ten runs in random order pass.
-- [ ] **AC4**: Nothing slips through.
+- [ ] **AC5**: Nothing slips through.
   - _Verify (cli):_ with `config.json` and `.env` in place, moved aside, and filled with stand-in values, the result is the same. The fault of T089, put back for a trial, fails the local gates.
-- [ ] **AC5**: The guard holds.
+- [ ] **AC6**: The guard holds.
   - _Verify (unit):_ no test touches a database whose name is not that of a test database, for any number of workers.
-- [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
+- [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
   - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

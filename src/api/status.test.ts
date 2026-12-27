@@ -8,6 +8,7 @@ import { configSchema } from '../config.js';
 import { openCall, startRun, versionId } from '../db/categories.js';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { withJobRun } from '../db/job-run.js';
+import { countPlayerEvent } from '../db/player-events.js';
 import { categoryCallTitles, dossierRefreshes, jobRequests, jobRuns, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { activeViewers } from '../db/labels.js';
@@ -140,6 +141,16 @@ describe('the Stremio connection', () => {
     }
     await syncAgainst(() => Response.json({ error: { message: 'Something else' } }));
     expect((await read(admin)).stremio.problem).toBe('other');
+  });
+});
+
+describe('what the players tell', () => {
+  it('is counted for the admin by day and kind', async () => {
+    const admin = app();
+    expect((await read(admin)).playerEvents).toEqual([]);
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: config.timezone }).format(new Date());
+    for (const action of ['start', 'start', 'stop'] as const) await countPlayerEvent({ day, action });
+    expect((await read(admin)).playerEvents).toEqual([{ day: expect.any(String), start: 2, pause: 0, stop: 1 }]);
   });
 });
 

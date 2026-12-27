@@ -6,9 +6,11 @@ import type { z } from 'zod';
 import { type AccessEnv, clientIp, isSecure } from '../auth/access.js';
 import { type AuthFor, CLIENT_IP_HEADER } from '../auth/auth.js';
 import type { configSchema } from '../config.js';
+import { dayIn } from '../day.js';
 import { runProgress, unfinishedRuns } from '../db/categories.js';
 import { requestJob } from '../db/job-requests.js';
 import { jobHistory, lastSuccess } from '../db/job-run.js';
+import { playerEventDays } from '../db/player-events.js';
 import { envSchema } from '../env.js';
 import { latestDump } from '../jobs/backup.js';
 import type { errorSchema } from './schema/accounts.js';
@@ -23,6 +25,8 @@ const RUN_KINDS = {
   listed: 'A run for a list of titles',
   import: 'An import',
 };
+
+const PLAYER_EVENT_DAYS = 14;
 
 const backupDir = () => envSchema.pick({ BACKUP_DIR: true }).parse(process.env).BACKUP_DIR;
 
@@ -46,6 +50,12 @@ async function categoryRuns(date: Intl.DateTimeFormat): Promise<Status['category
       };
     }),
   );
+}
+
+async function playerEvents({ language, timezone }: z.infer<typeof configSchema>): Promise<Status['playerEvents']> {
+  const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' });
+  const days = await playerEventDays(dayIn(timezone, new Date()), PLAYER_EVENT_DAYS);
+  return days.map((counted) => ({ ...counted, day: date.format(new Date(counted.day)) }));
 }
 
 /** The data of the status page (SPEC §8.3), under `/api/status`. */
@@ -86,6 +96,7 @@ export function statusApi(config: z.infer<typeof configSchema>, authFor: AuthFor
           visible: dump !== undefined && !elsewhere,
           last: dump ? { when: date.format(dump.mtime), size: size(dump.size) } : null,
         },
+        playerEvents: await playerEvents(config),
         categoryRuns: await categoryRuns(date),
       } satisfies Status);
     })

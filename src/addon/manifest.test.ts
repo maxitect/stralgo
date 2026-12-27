@@ -27,7 +27,8 @@ describe('manifest', () => {
 
   it('lists the shared rows, each viewer’s in turn, then the last watched', async () => {
     const body = await manifest({});
-    expect(body.resources).toEqual(['catalog']);
+    // Without `types` in the resource, stremio-core takes it to support none
+    expect(body.resources).toEqual(['catalog', { name: 'player', types: ['movie', 'series'], idPrefixes: ['tt'] }]);
     expect(body).toMatchObject({ id: 'community.stralgo', name: 'Stralgo' });
     expect(rows(body)).toEqual([
       ...pair('for-us', 'For Us'),

@@ -5,8 +5,8 @@ import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 
 /**
- * Logs the first titles of a served row, once per title, row and day (SPEC §6.6). The one write on a request path:
- * it never rejects, so the caller need not wait for it.
+ * Logs the first titles of a served row, once per title, row and day (SPEC §6.6). It never rejects, so the
+ * caller need not wait for it.
  */
 export async function recordImpressions(rowId: string, titleIds: readonly string[], timeZone: string): Promise<void> {
   try {

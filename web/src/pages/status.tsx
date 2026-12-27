@@ -135,6 +135,51 @@ function Stremio({ stremio }: Pick<Data, 'stremio'>) {
   );
 }
 
+function PlayerEvents({ days }: { days: Data['playerEvents'] }) {
+  return (
+    <section className={PANEL}>
+      <h2>What the players tell</h2>
+      <p className="text-sm">
+        When a title ends, the library is read soon after. Not every device tells: what none told of is found by the
+        daily run.
+      </p>
+      {days.length ? (
+        <table className="w-full border-collapse text-sm tabular-nums">
+          <thead>
+            <tr className="border-b">
+              <th scope="col" className="py-1.5 text-left">
+                Day
+              </th>
+              {['Started', 'Paused', 'Stopped'].map((action) => (
+                <th key={action} scope="col" className="py-1.5 text-right">
+                  {action}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {days.map(({ day, start, pause, stop }) => (
+              <tr key={day} className="border-b">
+                <th scope="row" className="py-1.5 text-left font-normal">
+                  {day}
+                </th>
+                <td className="py-1.5 text-right">{start}</td>
+                <td className="py-1.5 text-right">{pause}</td>
+                <td className="py-1.5 text-right">{stop}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p>
+          Nothing in the last 14 days. An addon installed before version 0.3.0 has to be upgraded in Stremio: “When an
+          update adds or removes a row” in deploy/README.md.
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** The dump is asked for with the password again, and saved by the browser. */
 function Download() {
   const [password, setPassword] = useState('');
@@ -233,6 +278,7 @@ export function StatusPage() {
           <div className="flex min-w-0 flex-col gap-5">
             <Stremio stremio={data.stremio} />
             <Backups backups={data.backups} job={data.jobs.find((job) => job.id === 'backup')} done={done} />
+            <PlayerEvents days={data.playerEvents} />
           </div>
           <section className={PANEL}>
             <h2>Jobs</h2>

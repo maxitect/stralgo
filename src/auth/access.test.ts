@@ -261,6 +261,7 @@ describe('every route', { timeout: 60_000 }, () => {
       'GET /:token/manifest.json',
       'GET /:token/catalog/:type/:file{[^/]+\\.json}',
       'GET /:token/catalog/:type/:id/:extra{skip=\\d+\\.json}',
+      'GET /:token/player/:type/:id/:extra{[^/]+\\.json}',
     ];
     const expected = [...viewerCases('200'), ...cases('303')].map(({ route }) => route);
 

@@ -1,0 +1,58 @@
+import { z } from 'zod';
+import { MAX_PASSWORD } from '../../auth/limits.js';
+
+/** Why the library was not read. Only `key` and `no key` ask the admin to do anything. */
+export const stremioProblemSchema = z.enum(['key', 'no key', 'unreachable', 'other']);
+
+export const statusAlertSchema = z.object({
+  /** The names of the jobs that failed at their last run. */
+  failed: z.array(z.string()),
+  stremio: stremioProblemSchema.nullable(),
+});
+
+export const statusJobSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  about: z.string(),
+  last: z
+    .object({
+      when: z.string(),
+      outcome: z.enum(['succeeded', 'failed', 'running']),
+      /** What went wrong, in fixed words. An error is never sent: it may hold an address. */
+      note: z.string().nullable(),
+    })
+    .nullable(),
+  due: z.string().nullable(),
+  failed: z.boolean(),
+  /** Asked for and not started yet. */
+  asked: z.boolean(),
+  /** What a page can ask of the job, if anything. */
+  run: z
+    .object({
+      /** What the run may cost: a paid job starts only once this was agreed to. */
+      cost: z.string().nullable(),
+      /** Why it cannot be asked for now. */
+      blocked: z.string().nullable(),
+    })
+    .nullable(),
+});
+
+export const statusSchema = z.object({
+  jobs: z.array(statusJobSchema),
+  stremio: z.object({
+    /** When the library was last read. */
+    read: z.string().nullable(),
+    problem: stremioProblemSchema.nullable(),
+  }),
+  backups: z.object({
+    /** Whether this process sees the directory the dumps are written to. */
+    visible: z.boolean(),
+    last: z.object({ when: z.string(), size: z.string() }).nullable(),
+  }),
+  /** Every category run that is not over, however old. */
+  categoryRuns: z.array(z.object({ id: z.number(), about: z.string() })),
+});
+
+export const runJobSchema = z.object({ job: z.string().max(100), paid: z.boolean().default(false) });
+
+export const downloadSchema = z.object({ password: z.string().max(MAX_PASSWORD) });

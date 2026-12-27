@@ -15,6 +15,7 @@ import { rowsApi } from './rows.js';
 import { sessionApi } from './session.js';
 import { startApi } from './start.js';
 import { statsApi } from './stats.js';
+import { statusApi } from './status.js';
 import { tastesApi } from './tastes.js';
 import { answerSaver } from './undo.js';
 import { verdictsApi, verdictStatsApi } from './verdicts.js';
@@ -39,6 +40,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/rows', rowsApi(config))
     .route('/stats', statsApi(config))
     .route('/curator-traces', curatorTracesApi(config))
+    .route('/status', statusApi(config, authFor))
     .route('/verdicts', verdictsApi(config))
     .route('/verdict-stats', verdictStatsApi(config));
   // One viewer has nothing to label (SPEC §4.5): the route does not exist

@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, ne, type SQL, sql } from 'drizzle-orm';
 import { errorMessage } from '../error-message.js';
 import { getDb } from './index.js';
 import { jobRunCounter, jobRunCounts, jobRuns } from './schema/index.js';
@@ -72,3 +72,35 @@ export const latestJobRuns = (jobNames: string[]) =>
     .from(jobRuns)
     .where(inArray(jobRuns.jobName, jobNames))
     .orderBy(jobRuns.jobName, desc(jobRuns.startedAt), desc(jobRuns.id));
+
+/**
+ * The latest run of every job that has run, and its latest run that ended: a run under way says nothing yet of whether
+ * the job works.
+ */
+export async function jobHistory() {
+  const columns = {
+    jobName: jobRuns.jobName,
+    outcome: jobRuns.outcome,
+    startedAt: jobRuns.startedAt,
+    finishedAt: jobRuns.finishedAt,
+    error: jobRuns.error,
+  };
+  const latest = (where?: SQL) =>
+    getDb()
+      .selectDistinctOn([jobRuns.jobName], columns)
+      .from(jobRuns)
+      .where(where)
+      .orderBy(jobRuns.jobName, desc(jobRuns.startedAt), desc(jobRuns.id));
+  return { runs: await latest(), ended: await latest(ne(jobRuns.outcome, 'running')) };
+}
+
+/** When the job last succeeded. */
+export async function lastSuccess(jobName: string): Promise<Date | undefined> {
+  const [found] = await getDb()
+    .select({ finishedAt: jobRuns.finishedAt })
+    .from(jobRuns)
+    .where(and(eq(jobRuns.jobName, jobName), eq(jobRuns.outcome, 'succeeded')))
+    .orderBy(desc(jobRuns.finishedAt))
+    .limit(1);
+  return found?.finishedAt ?? undefined;
+}

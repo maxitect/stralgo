@@ -33,7 +33,11 @@ function build(db: ReturnType<typeof getAuthDb>, secret: string, secure: boolean
     user: { additionalFields: { viewerId: { type: 'number', required: false, input: false } } },
     // A phone stays signed in while it is used
     session: { expiresIn: 90 * DAY, updateAge: DAY },
-    rateLimit: { enabled: true, storage: 'memory', customRules: { '/sign-in/*': { window: 60, max: 5 } } },
+    rateLimit: {
+      enabled: true,
+      storage: 'memory',
+      customRules: { '/sign-in/*': { window: 60, max: 5 }, '/verify-password': { window: 60, max: 5 } },
+    },
     advanced: {
       cookiePrefix: 'stralgo',
       useSecureCookies: secure,

@@ -141,7 +141,8 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   },
   // Recorded with its sources, so that the daily and the weekly run are told apart (SPEC §10.4)
   expand: async (args) => {
-    const sources = parseSources(args);
+    // A page asks with one argument that holds them all
+    const sources = parseSources(args.flatMap((arg) => arg.split(' ')));
     await withJobRun(['expand', ...sources].join(' '), () => expand(sources));
     await judgeSoon();
   },

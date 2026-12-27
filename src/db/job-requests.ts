@@ -100,6 +100,9 @@ const due = (now: Date, hold: RebuildHold, lane?: Lane) =>
     hold === 'answers' ? or(ne(jobRequests.jobName, 'rebuild'), isNull(jobRequests.notBefore)) : undefined,
   );
 
+/** Every job asked for that starts as soon as its turn comes: not a rebuild that waits for the answers to stop. */
+export const askedRequests = () => getDb().select().from(jobRequests).where(due(new Date(), 'none'));
+
 export async function hasWaitingRequest(now = new Date(), hold: RebuildHold = 'none', lane?: Lane): Promise<boolean> {
   const found = await getDb().select({ id: jobRequests.id }).from(jobRequests).where(due(now, hold, lane)).limit(1);
   return found.length > 0;

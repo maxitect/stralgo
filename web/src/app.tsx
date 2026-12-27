@@ -16,6 +16,7 @@ import { RowsPage } from './pages/rows';
 import { StartPage } from './pages/start';
 import { InvitePage, SetupPage, SignInPage } from './pages/sign-in';
 import { StatsPage } from './pages/stats';
+import { StatusPage } from './pages/status';
 import TastesPage from './pages/tastes';
 import VerdictsPage from './pages/verdicts';
 
@@ -44,6 +45,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/rows') return <RowsPage />;
     if (path === '/start') return <StartPage session={session} />;
     if (path === '/stats') return <StatsPage />;
+    if (path === '/status') return <StatusPage />;
     if (path === '/label') return <LabelPage />;
     if (path === '/people') return <PeoplePage />;
     if (base === 'rate' || base === 'tastes') {

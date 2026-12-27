@@ -10,7 +10,7 @@ x-config: &config
   bind:
     create_host_path: false
 
-# Where the weekly dumps go: deploy/backups unless an override moves it, for both services that mount it
+# Where the weekly dumps go: deploy/backups unless an override moves it, for all three services that mount it
 x-backups: &backups ./backups:/backups
 
 # `app` and `scheduler` are one image in two modes
@@ -43,6 +43,8 @@ services:
     <<: *stralgo
     build: ..
     command: [serve]
+    # A merged list is replaced, not added to. The dumps are read-only here: the status page offers the newest
+    volumes: [*config, './backups:/backups:ro']
     ports:
       - '127.0.0.1:8080:8080'
     depends_on:

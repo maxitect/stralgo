@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { errorMessage } from '../error-message.js';
 
 export { decodeWatched } from '../engine/watched.js';
 
@@ -15,6 +16,13 @@ const unsettable = <T extends z.ZodType>(schema: T) =>
 
 const timestamp = z.iso.datetime({ offset: true });
 const count = z.number().int().nonnegative();
+
+/**
+ * How a failed read of the library begins, as `job_runs.error` keeps it. Only a refused key asks for anything to be done
+ * (SPEC §8.3). An ended key is answered with status 200 and "Session does not exist".
+ */
+export const KEY_REFUSED = 'Stremio refused the key';
+export const NO_ANSWER = 'Stremio did not answer';
 
 export const libraryItemStateSchema = z.object({
   lastWatched: unsettable(timestamp),
@@ -52,18 +60,28 @@ export async function fetchLibrary(
   authKey: string,
   onPayload?: (items: unknown[]) => void,
 ): Promise<z.infer<typeof libraryItemSchema>[]> {
-  const response = await fetch(API_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ authKey, collection: 'libraryItem', all: true }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    throw new Error(`Stremio datastoreGet returned HTTP ${response.status}`);
+  let response: Response;
+  let reply: unknown;
+  try {
+    response = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ authKey, collection: 'libraryItem', all: true }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    // An error page instead of a reply is an outage too
+    reply = response.ok ? await response.json() : undefined;
+  } catch (error) {
+    throw new Error(`${NO_ANSWER}: ${errorMessage(error)}`, { cause: error });
   }
-  const body = libraryResponseSchema.parse(await response.json());
+  if (!response.ok) {
+    throw new Error(`${NO_ANSWER}: HTTP ${response.status}`);
+  }
+  const body = libraryResponseSchema.parse(reply);
   if ('error' in body) {
-    throw new Error(`Stremio datastoreGet failed: ${body.error.message.replaceAll(authKey, '<authKey>')}`);
+    const message = body.error.message.replaceAll(authKey, '<authKey>');
+    const what = /session does not exist/i.test(message) ? KEY_REFUSED : 'Stremio datastoreGet failed';
+    throw new Error(`${what}: ${message}`);
   }
   onPayload?.(body.result);
   return z.array(libraryItemSchema).parse(body.result);

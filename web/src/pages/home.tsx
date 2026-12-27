@@ -1,6 +1,7 @@
 import type { householdSchema, summarySchema } from '@schema/session';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
+import { StatusAlert } from '@/components/status-alert';
 import { RowLink } from '@/components/row-link';
 import type { Session, Viewer } from '@/components/session';
 import { Page } from '@/components/shell';
@@ -65,6 +66,7 @@ export function HomePage({ session, viewer }: Props) {
     // Two columns in a wide window: what is asked, and what is left to do
     <Page className="min-[900px]:grid min-[900px]:max-w-6xl min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[900px]:items-start min-[900px]:gap-x-12">
       <div className="contents min-[900px]:col-span-full min-[900px]:flex min-[900px]:flex-col min-[900px]:gap-2.5 min-[900px]:empty:hidden">
+        {session.isAdmin && <StatusAlert />}
         {viewer && <Waiting slug={viewer.slug} />}
       </div>
       <div className="contents min-[900px]:flex min-[900px]:min-w-0 min-[900px]:flex-col min-[900px]:gap-5">

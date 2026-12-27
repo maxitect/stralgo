@@ -341,6 +341,38 @@ export const concepts = [
   concept('road-trip', 'Road trips', { keywords: ['road trip', 'road movie'] }),
 ];
 
+/**
+ * The concepts that are the same thing as one of IMDb's genres: a title that has the genre belongs (SPEC §8.3). The
+ * other genres guide the model and the rules, and decide nothing. Music goes to talk shows with a band, News to
+ * satire and Game-Show to contests over weeks; true stories are more than Biography; Adult, Film-Noir and Short have
+ * no concept.
+ */
+export const imdbCounterparts: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    action: 'Action',
+    adventure: 'Adventure',
+    animation: 'Animation',
+    comedy: 'Comedy',
+    crime: 'Crime',
+    documentary: 'Documentary',
+    drama: 'Drama',
+    family: 'Family',
+    fantasy: 'Fantasy',
+    'science-fiction': 'Sci-Fi',
+    history: 'History',
+    horror: 'Horror',
+    mystery: 'Mystery',
+    romance: 'Romance',
+    thriller: 'Thriller',
+    war: 'War',
+    western: 'Western',
+    reality: 'Reality-TV',
+    'talk-shows': 'Talk-Show',
+    musicals: 'Musical',
+    sport: 'Sport',
+  }),
+);
+
 /** Every code-listed set of titles an answer can name. Their slugs are one namespace. */
 export const listed = [...concepts, ...universes];
 

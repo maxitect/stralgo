@@ -1,11 +1,11 @@
 import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
 import type { Principal } from '../auth/access.js';
-import { deleteCorrection, readCorrections, writeCorrection } from '../db/categories.js';
+import { deleteCorrection, readCorrections, readOfImdbGenre, writeCorrection } from '../db/categories.js';
 import { readTitleCards } from '../db/opinions.js';
 import { readListedTitles, readTitleSizes } from '../db/tastes.js';
 import { searchTitles } from '../db/title-search.js';
-import { listed } from '../engine/concepts.js';
+import { imdbCounterparts, listed } from '../engine/concepts.js';
 import { examples, kindOf } from './tastes-questions.js';
 import type { categoryTitlesSchema, correctionSchema } from './schema/tastes.js';
 
@@ -37,6 +37,8 @@ export async function categoryTitlesFor(category: string, query: string, princip
     ids = [...new Set([...onCard, ...corrections.keys(), ...best])].slice(0, SHOWN + corrections.size);
   }
   const cards = await readTitleCards(ids);
+  const genre = imdbCounterparts.get(category);
+  const ofGenre = genre ? await readOfImdbGenre(genre, ids) : undefined;
   return ids.flatMap((id) => {
     const card = cards.get(id);
     if (!card) return [];
@@ -48,6 +50,7 @@ export async function categoryTitlesFor(category: string, query: string, princip
         about: [card.type === 'movie' ? 'Film' : 'Series', card.year].filter(Boolean).join(' · '),
         poster: posterUrl(id),
         belongs: members.has(id),
+        imdbGenre: genre && ofGenre?.has(id) ? genre : null,
         corrected: correction !== undefined,
         fixed: isFixed(correction, principal),
       },

@@ -5,7 +5,7 @@ import { categoryClient, costUsd, mostUsd, RefusedError } from './category-api.j
 import { standIn } from './test-category-api.js';
 
 const known = ['sport', 'drama'];
-const film: TitleFacts = { name: 'Film 1', year: 2001, type: 'film', genres: [], keywords: [], overview: 'About 1.' };
+const film: TitleFacts = { name: 'Film 1', year: 2001, type: 'film', genres: ['Drama'], imdbGenres: ['Sport'], keywords: [], overview: 'About 1.' };
 
 const named = (category: string, number = 1) =>
   JSON.stringify({ titles: [{ number, categories: [{ category, verdict: 'about', reason: 'x' }] }] });
@@ -26,11 +26,11 @@ describe('the client of the categories', () => {
   });
 
   it('asks the chosen model, in the pilot’s settings', async () => {
-    const sent: object[] = [];
+    const sent: { system: string; messages: { content: string }[] }[] = [];
     const client = categoryClient({
       apiKey: 'k',
       fetch: async (_url, init) => {
-        sent.push(JSON.parse(String(init!.body)) as object);
+        sent.push(JSON.parse(String(init!.body)) as (typeof sent)[number]);
         return Response.json({ stop_reason: 'end_turn', content: [{ type: 'text', text: named('sport') }], usage: { input_tokens: 1000, output_tokens: 100 } });
       },
     });
@@ -39,6 +39,8 @@ describe('the client of the categories', () => {
       { model: 'claude-sonnet-5-6', max_tokens: params.category_max_tokens, output_config: { effort: 'medium', format: { type: 'json_schema' } } },
     ]);
     expect(Object.keys(sent[0]!)).not.toContain('tools');
+    expect(sent[0]!.system).toContain('it is what IMDb lists the title as');
+    expect(JSON.parse(sent[0]!.messages[0]!.content)).toMatchObject([{ genres: ['Drama'], imdbGenres: ['Sport'] }]);
   });
 
   it('sends what is paid for once, also when the reply is lost or the API is busy', async () => {

@@ -60,6 +60,17 @@ export async function readJudged(categories: string[]): Promise<Judged> {
   };
 }
 
+/** Those of the titles that IMDb gives the genre. */
+export const readOfImdbGenre = async (genre: string, titleIds: string[]) =>
+  new Set(
+    (
+      await getDb()
+        .select({ titleId: titleImdbGenres.titleId })
+        .from(titleImdbGenres)
+        .where(and(eq(titleImdbGenres.genre, genre), inArray(titleImdbGenres.titleId, titleIds)))
+    ).map((one) => one.titleId),
+  );
+
 export const readCorrections = (categories: string[]) =>
   getDb().select().from(categoryCorrections).where(inArray(categoryCorrections.category, categories));
 
@@ -207,7 +218,8 @@ export async function readFacts(titleIds: string[]): Promise<Map<string, TitleFa
         name: row.name,
         year: row.releaseDate ? Number(row.releaseDate.slice(0, 4)) : null,
         type: row.type === 'movie' ? 'film' : 'series',
-        genres: [...new Set([...tmdb(row.imdbId), ...imdb(row.imdbId)])],
+        genres: tmdb(row.imdbId),
+        imdbGenres: imdb(row.imdbId),
         keywords: words(row.imdbId),
         overview: row.overview,
       },

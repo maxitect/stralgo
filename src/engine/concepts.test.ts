@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { concepts } from './concepts.js';
+import { categoryTitles, imdbTitles } from './categories.js';
+import { concepts, imdbCounterparts } from './concepts.js';
 import { conceptTitles, type ConceptTags } from './tastes.js';
 
 // Public titles and what is publicly said of them, as TMDB and IMDb tag them
@@ -29,17 +30,19 @@ const tags: ConceptTags = {
   collections: facts,
   texts: facts,
 };
-const members = conceptTitles(concepts, tags);
+const byRules = conceptTitles(concepts, tags);
+const withImdb = categoryTitles(byRules, imdbTitles(tags.imdbGenres), { covers: new Map(), named: [], corrections: [] });
 
-const results = Object.entries(testSet).map(([slug, { belongs, not }]) => {
-  const found = members.get(slug as (typeof concepts)[number]['slug'])!;
-  const missed = belongs.filter(([id]) => !found.has(id));
-  const wrong = not.filter(([id]) => found.has(id));
-  return { slug, belongs, missed, wrong, right: belongs.length - missed.length };
-});
+const resultsOf = (members: ReturnType<typeof conceptTitles>) =>
+  Object.entries(testSet).map(([slug, { belongs, not }]) => {
+    const found = members.get(slug as (typeof concepts)[number]['slug'])!;
+    const missed = belongs.filter(([id]) => !found.has(id));
+    const wrong = not.filter(([id]) => found.has(id));
+    return { slug, belongs, missed, wrong, right: belongs.length - missed.length };
+  });
+type Result = ReturnType<typeof resultsOf>[number];
 const names = (list: z.infer<typeof titles>) => list.map(([, , name]) => name);
-const total = (pick: (one: (typeof results)[number]) => number) => results.reduce((sum, one) => sum + pick(one), 0);
-const taken = (one: (typeof results)[number]) => one.right + one.wrong.length;
+const taken = (one: Result) => one.right + one.wrong.length;
 
 describe('the test set of concepts', () => {
   it('covers every concept, with recorded facts of every title', () => {
@@ -48,6 +51,23 @@ describe('the test set of concepts', () => {
     const listed = Object.values(testSet).flatMap(({ belongs, not }) => [...belongs, ...not]);
     expect(listed.filter(([id]) => !recorded.has(id))).toEqual([]);
   });
+
+  // A genre that fails this is no counterpart of the concept (SPEC §8.3)
+  it.each([['Music', 'music'], ['News', 'news'], ['Game-Show', 'game-shows']])(
+    'names titles that IMDb gives the genre %s and that are not of the concept, which stay out',
+    (genre, slug) => {
+      const given = new Set(facts.flatMap((one) => (one.imdbGenres.includes(genre) ? [one.titleId] : [])));
+      const named = testSet[slug]!.not.filter(([id]) => given.has(id));
+      expect(named).not.toEqual([]);
+      expect(imdbCounterparts.has(slug)).toBe(false);
+      expect(names(named.filter(([id]) => withImdb.get(slug)!.has(id)))).toEqual([]);
+    },
+  );
+});
+
+describe.each([['by the rules alone', byRules], ['with the genres of IMDb', withImdb]])('the test set of concepts, %s,', (_way, members) => {
+  const results = resultsOf(members);
+  const total = (pick: (one: Result) => number) => results.reduce((sum, one) => sum + pick(one), 0);
 
   it('is taken in rightly: nine of ten for the list, and eight of ten for each concept', () => {
     expect(total((one) => one.right) / total(taken)).toBeGreaterThanOrEqual(0.9);

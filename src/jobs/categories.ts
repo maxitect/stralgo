@@ -40,7 +40,7 @@ import { requestJob } from '../db/job-requests.js';
 import { poolMeans } from '../db/pool-means.js';
 import { categoryVerdict } from '../db/schema/index.js';
 import { readConceptTags, readListedTitles } from '../db/tastes.js';
-import { categoryChanges, categoryTitles, disagreements, expectedOfNamed } from '../engine/categories.js';
+import { categoryChanges, categoryTitles, disagreements, expectedOfNamed, imdbTitles } from '../engine/categories.js';
 import { listed } from '../engine/concepts.js';
 import { params } from '../engine/params.js';
 import { weightedRating } from '../engine/score.js';
@@ -126,10 +126,11 @@ function inRequests(states: readonly State[]): Group[] {
   ];
 }
 
-/** The catalogue by the rules alone, read once in a job. */
+/** The catalogue by the rules and by IMDb's genres, read once in a job. */
 function rulesOnce() {
-  let read: Promise<Map<string, Set<string>>> | undefined;
-  return () => (read ??= readConceptTags(listed).then((tags) => conceptTitles(listed, tags)));
+  let read: Promise<Record<'byRules' | 'byImdb', ReturnType<typeof imdbTitles>>> | undefined;
+  return () =>
+    (read ??= readConceptTags(listed).then((tags) => ({ byRules: conceptTitles(listed, tags), byImdb: imdbTitles(tags.imdbGenres) })));
 }
 type Rules = ReturnType<typeof rulesOnce>;
 
@@ -145,7 +146,10 @@ async function settle(
 ) {
   let changes: ReturnType<typeof categoryChanges> = [];
   if (judged.size) {
-    const among = new Map([...(await rules())].map(([slug, ids]) => [slug, new Set([...judged.keys()].filter((id) => ids.has(id)))]));
+    const { byRules, byImdb } = await rules();
+    const among = (members: typeof byRules) =>
+      new Map([...members].map(([slug, ids]) => [slug, new Set([...judged.keys()].filter((id) => ids.has(id)))]));
+    const [ruled, given] = [among(byRules), among(byImdb)];
     const was = await readJudged(slugs);
     const covers = new Set(await categoriesOfVersion(run.versionId));
     const is = {
@@ -153,7 +157,7 @@ async function settle(
       covers: new Map([...judged.keys()].map((titleId) => [titleId, covers])),
       named: [...judged].flatMap(([titleId, named]) => named.map((one) => ({ titleId, ...one }))),
     };
-    changes = categoryChanges(categoryTitles(among, was), categoryTitles(among, is), judged.keys());
+    changes = categoryChanges(categoryTitles(ruled, given, was), categoryTitles(ruled, given, is), judged.keys());
   }
   await closeCall(call, { costUsd: cost, outcomes, judged, changes, now });
 }

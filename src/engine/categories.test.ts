@@ -1,33 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { categoryChanges, categoryTitles, type Judged } from './categories.js';
-import { conceptNames, concepts, listed, retired } from './concepts.js';
+import { categoryChanges, categoryTitles, imdbTitles, type Judged } from './categories.js';
+import { conceptNames, concepts, imdbCounterparts, listed, retired } from './concepts.js';
 import { askedChannels, askedStudios } from './studios.js';
 
 const members = (titles: Record<string, string[]>) => new Map(Object.entries(titles).map(([slug, ids]) => [slug, new Set(ids)]));
 const all = new Set(['sport', 'crime']);
 const nothing: Judged = { covers: new Map(), named: [], corrections: [] };
+const unlisted = imdbTitles([]);
 const about = (titleId: string, category: string) => ({ titleId, category, verdict: 'about' as const });
 
 describe('the titles of a category', () => {
   const rules = members({ sport: ['a', 'b'], crime: ['a'] });
 
   it('are those of the rules while nothing is judged', () => {
-    expect(categoryTitles(rules, nothing)).toEqual(rules);
+    expect(categoryTitles(rules, unlisted, nothing)).toEqual(rules);
   });
 
   it('follow the judgement, which takes out as well as in, and leave a title not judged to the rules', () => {
     const judged = { ...nothing, covers: new Map([['a', all]]), named: [about('a', 'crime')] };
-    expect(categoryTitles(rules, judged)).toEqual(members({ sport: ['b'], crime: ['a'] }));
+    expect(categoryTitles(rules, unlisted, judged)).toEqual(members({ sport: ['b'], crime: ['a'] }));
   });
 
   it('do not hold what the model was unsure of', () => {
     const named = [{ titleId: 'a', category: 'sport', verdict: 'unsure' as const }];
-    expect(categoryTitles(rules, { ...nothing, covers: new Map([['a', all]]), named }).get('sport')).toEqual(new Set(['b']));
+    expect(categoryTitles(rules, unlisted, { ...nothing, covers: new Map([['a', all]]), named }).get('sport')).toEqual(new Set(['b']));
   });
 
   it('are left to the rules in a category that came after the title was judged', () => {
     const covers = new Map([['a', new Set(['crime'])]]);
-    expect(categoryTitles(rules, { ...nothing, covers }).get('sport')).toEqual(new Set(['a', 'b']));
+    expect(categoryTitles(rules, unlisted, { ...nothing, covers }).get('sport')).toEqual(new Set(['a', 'b']));
   });
 
   it('are what a person says, against judgement and rules', () => {
@@ -38,7 +39,44 @@ describe('the titles of a category', () => {
       { titleId: 'c', category: 'left-the-list', belongs: true },
     ];
     const judged = { covers: new Map([['a', all]]), named: [about('a', 'crime')], corrections };
-    expect(categoryTitles(rules, judged)).toEqual(members({ sport: ['c'], crime: [] }));
+    expect(categoryTitles(rules, unlisted, judged)).toEqual(members({ sport: ['c'], crime: [] }));
+  });
+});
+
+describe('a genre of IMDb', () => {
+  const genres = (titleId: string, ...names: string[]) => names.map((genre) => ({ titleId, genre }));
+  const judged = (...named: Judged['named']): Judged => ({
+    covers: new Map([['a', new Set(imdbCounterparts.keys())]]),
+    named,
+    corrections: [],
+  });
+
+  it.each([...imdbCounterparts])('decides that a title is of %s, against the judgement and the rules, but not against a person', (slug, genre) => {
+    const rules = members({ [slug]: [] });
+    const imdb = imdbTitles([...genres('a', genre), ...genres('b', genre)]);
+    // One title was judged not to be of it, the other is not by the rules
+    expect(categoryTitles(rules, imdb, judged())).toEqual(members({ [slug]: ['a', 'b'] }));
+    const corrections = ['a', 'b'].map((titleId) => ({ titleId, category: slug, belongs: false }));
+    expect(categoryTitles(rules, imdb, { ...judged(), corrections })).toEqual(members({ [slug]: [] }));
+  });
+
+  it('that is missing is no "no": the judgement and the rules hold, with three others and with fewer', () => {
+    const rules = members({ thriller: ['b'], crime: [] });
+    for (const names of [['Action', 'Adventure', 'Drama'], ['Action']]) {
+      const imdb = imdbTitles([...genres('a', ...names), ...genres('b', ...names)]);
+      const found = categoryTitles(rules, imdb, judged(about('a', 'thriller')));
+      expect(found).toEqual(members({ thriller: ['a', 'b'], crime: [] }));
+    }
+  });
+
+  it('decides nothing where no concept is the same thing', () => {
+    const names = ['Adult', 'Biography', 'Film-Noir', 'Game-Show', 'Music', 'News', 'Short'];
+    expect([...imdbTitles(genres('a', ...names)).values()].filter(({ size }) => size)).toEqual([]);
+  });
+
+  it('is named for concepts of the list alone', () => {
+    const slugs = new Set(concepts.map(({ slug }) => slug));
+    expect([...imdbCounterparts.keys()].filter((slug) => !slugs.has(slug))).toEqual([]);
   });
 });
 

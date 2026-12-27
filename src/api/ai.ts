@@ -93,7 +93,7 @@ async function categoriesPart(config: Config, runs: Runs, now: Date): Promise<Pa
   const left = Math.max(0, Math.min(maxPerRunUsd, maxPerMonthUsd - month));
   return {
     name: 'Categories',
-    about: 'A model says which genres, themes and universes each new title belongs to. Without it, rules decide.',
+    about: 'A model says which genres, themes and universes each new title belongs to, beyond the genres IMDb gives it. Without it, rules decide.',
     limits: `At most ${params.category_new_per_run} new titles a day.`,
     head: 'categories',
     last: latestOf(runs, 'categories'),

@@ -16,6 +16,7 @@ import {
   jobRuns,
   titleCategories,
   titleGenres,
+  titleImdbGenres,
   titleJudgements,
   titleKeywords,
   keywords,
@@ -532,6 +533,27 @@ describe('a title is judged again', () => {
     expect(await judged()).toHaveLength(2);
   });
 
+  it('not for what IMDb gives it, which acts on the stored judgement, nor for how the model is told of it', async () => {
+    const api = await setup();
+    const { categoryVersions } = await import('../db/schema/index.js');
+    // The wording of the first paid run, from before the model was told of IMDb's genres
+    expect(await db.select({ hash: categoryVersions.hash }).from(categoryVersions)).toEqual([
+      { hash: '3d50899c04217258d3a46d357082bee3ad492d7b3818695662d39b06833f4ef1' },
+    ]);
+    const stored = async () => [await db.select().from(titleJudgements), await db.select().from(titleCategories)];
+    const before = await stored();
+    await db.insert(titleImdbGenres).values([{ titleId: id(1), genre: 'Horror' }, { titleId: id(2), genre: 'Music' }]);
+    expect(await membersOf('horror')).toEqual([id(1)]);
+    expect(await membersOf('music')).toEqual([]);
+    expect(await membersOf('sport')).toEqual([id(1), id(2)]);
+    for (const command of ['daily', 'all', 'next'] as const) await run(command, api, later(10));
+    expect(api.calls).toEqual([]);
+    await categoriesStatus(NOW);
+    expect(printed.join('\n')).toContain('2 titles can reach a row: 2 judged, 0 not yet');
+    expect(printed.join()).not.toContain('earlier definitions');
+    expect(await stored()).toEqual(before);
+  });
+
   it('when a definition changes, by a run started by hand', async () => {
     const api = await setup();
     // As if today's definitions were others
@@ -558,6 +580,16 @@ describe('what a run is checked by', () => {
     expect(changes.filter((one) => one.category === 'sport' && one.joined)).toHaveLength(6);
     expect(changes.filter((one) => one.category === 'comedy' && !one.joined)).toHaveLength(6);
     expect(printed.join('\n')).toContain('changed by more than a fifth: comedy +0 -6, sport +6 -0');
+  });
+
+  it('records no title as leaving a category that IMDb puts it in', async () => {
+    const api = standIn(sport);
+    await films(1, 1);
+    await db.insert(genres).values({ id: 27, name: 'Horror' });
+    await db.insert(titleGenres).values({ titleId: id(1), genreId: 27 });
+    await db.insert(titleImdbGenres).values({ titleId: id(1), genre: 'Horror' });
+    await afterFirstRun(api);
+    expect(await db.select().from(categoryRunChanges)).toMatchObject([{ category: 'sport', joined: true }]);
   });
 
   it('names every judgement that goes against a named case or a correction, which stands', async () => {

@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { categoryTitles, disagreements, expectedOfNamed, namedCases } from '../engine/categories.js';
+import { categoryTitles, disagreements, expectedOfNamed, imdbTitles, namedCases } from '../engine/categories.js';
 import { listed } from '../engine/concepts.js';
 import { categoriesHash, categoriesInput, categoriesPrompt, categoriesReplyFormat, categoriesReplySchema, namedByNumber } from './categories.js';
 import { definitions } from './category-definitions.js';
@@ -35,9 +36,9 @@ describe('the reply', () => {
 });
 
 it('numbers the titles of a request from 1', () => {
-  const facts = { name: 'Alex', year: 2001, type: 'film', genres: [], keywords: [], overview: null } as const;
+  const facts = { name: 'Alex', year: 2001, type: 'film', genres: [], imdbGenres: ['Sport'], keywords: [], overview: null } as const;
   expect(JSON.parse(categoriesInput([facts, { ...facts, name: 'Sam' }]))).toMatchObject([
-    { number: 1, name: 'Alex' },
+    { number: 1, name: 'Alex', genres: [], imdbGenres: ['Sport'] },
     { number: 2, name: 'Sam' },
   ]);
 });
@@ -55,9 +56,14 @@ describe('the named cases', () => {
     expect(disagreements(judged, expectedOfNamed)).toEqual([]);
   });
 
-  it('go into the categories they were judged for, whatever the rules say', () => {
+  it('go into the categories they were judged for, whatever the rules say, with IMDb’s genres too', () => {
+    const facts = JSON.parse(readFileSync('fixtures/concepts/facts.json', 'utf8')) as { titleId: string; imdbGenres: string[] }[];
+    const rows = facts
+      .filter(({ titleId }) => recorded.titles.includes(titleId))
+      .flatMap(({ titleId, imdbGenres }) => imdbGenres.map((genre) => ({ titleId, genre })));
+    expect(new Set(rows.map(({ titleId }) => titleId)).size).toBe(namedCases.length);
     const rules = new Map(listed.map(({ slug }) => [slug, new Set(slug === 'sport' || slug === 'medical' ? recorded.titles : [])]));
-    const found = categoryTitles(rules, { ...judged, corrections: [] });
+    const found = categoryTitles(rules, imdbTitles(rows), { ...judged, corrections: [] });
     for (const { titleId, in: inside, out } of namedCases) {
       for (const slug of inside) expect(found.get(slug), slug).toContain(titleId);
       for (const slug of out) expect(found.get(slug), slug).not.toContain(titleId);
@@ -76,8 +82,17 @@ describe('the named cases', () => {
 
 describe('the wording', () => {
   // Each title is judged again, and paid for again, when this changes. Change it here only if that is meant
+  const paidFor = '3d50899c04217258d3a46d357082bee3ad492d7b3818695662d39b06833f4ef1';
+
   it('is the one the titles were judged by', () => {
-    expect(categoriesHash).toBe('3d50899c04217258d3a46d357082bee3ad492d7b3818695662d39b06833f4ef1');
+    expect(categoriesHash).toBe(paidFor);
+  });
+
+  it('tells of IMDb’s genres, and is the one the titles were judged by but for that', () => {
+    const guide = /\n\n"imdbGenres" is apart from those hints.*/;
+    expect(categoriesPrompt).toMatch(guide);
+    const before = categoriesPrompt.replace(guide, '') + JSON.stringify(categoriesReplyFormat);
+    expect(createHash('sha256').update(before).digest('hex')).toBe(paidFor);
   });
 });
 

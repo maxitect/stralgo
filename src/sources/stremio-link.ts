@@ -20,7 +20,7 @@ const keySchema = z.object({ authKey: z.string().min(1) });
  */
 async function ask<Result extends z.ZodType>(path: string, result: Result) {
   try {
-    const response = await fetch(`${LINK_URL}/${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const response = await fetch(`${LINK_URL}/${path}`, { redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!response.ok) return undefined;
     return reply(result).safeParse(await response.json()).data;
   } catch {

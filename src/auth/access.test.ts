@@ -209,6 +209,9 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'GET /stats', path: '/stats', expected: household_('/stats', '200') },
   { route: 'GET /people', path: '/people', expected: household_('/people', '200') },
   { route: 'GET /status', path: '/status', expected: household_('/status', '200') },
+  { route: 'GET /ai', path: '/ai', expected: household_('/ai', '200') },
+  { route: 'GET /api/ai', path: '/api/ai', expected: ['401', '403', '403', '200'] },
+  { route: 'POST /api/ai', path: '/api/ai', body: { json: {} }, expected: ['401', '403', '403', '400'] },
   { route: 'GET /api/status', path: '/api/status', expected: ['401', '403', '403', '200'] },
   { route: 'GET /api/status/alert', path: '/api/status/alert', expected: ['401', '403', '403', '200'] },
   // An empty form is the route's own 400

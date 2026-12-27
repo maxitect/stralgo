@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { type AccessEnv, type Principal, viewersFor } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { dayIn } from '../day.js';
+import { withAiChoices } from '../db/ai-settings.js';
 import { addDossierVersion, dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { requestJob, waitingRequests } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
@@ -67,7 +68,7 @@ export function dossierApi(config: z.infer<typeof configSchema>) {
         });
       }
       return c.json({
-        refresh: refreshState(config),
+        refresh: refreshState(await withAiChoices(config)),
         limits: {
           body: params.dossier_max_chars,
           notes: params.dossier_notes_max_chars,
@@ -126,7 +127,7 @@ export function dossierApi(config: z.infer<typeof configSchema>) {
       if (!parsed.success) return c.body(null, 400);
       const { viewer } = parsed.data;
       if (!(await mine(c.var.principal)).some(({ slug }) => slug === viewer)) return c.body(null, 403);
-      if (refreshState(config) === 'on') await requestRefresh(viewer);
+      if (refreshState(await withAiChoices(config)) === 'on') await requestRefresh(viewer);
       return c.body(null, 204);
     });
 }

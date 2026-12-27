@@ -4,6 +4,7 @@ import type { AccessEnv } from '../auth/access.js';
 import type { AuthFor } from '../auth/auth.js';
 import type { configSchema } from '../config.js';
 import { accountsApi } from './accounts.js';
+import { aiApi } from './ai.js';
 import { curatorTracesApi } from './curator-traces.js';
 import { dismissApi } from './dismiss.js';
 import { dossierApi } from './dossier.js';
@@ -43,6 +44,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/stats', statsApi(config))
     .route('/curator-traces', curatorTracesApi(config))
     .route('/status', statusApi(config, authFor))
+    .route('/ai', aiApi(config))
     .route('/verdicts', verdictsApi(config))
     .route('/verdict-stats', verdictStatsApi(config));
   // One viewer has nothing to label (SPEC §4.5): the route does not exist

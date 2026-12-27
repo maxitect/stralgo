@@ -38,15 +38,15 @@ async function lastSyncProblem() {
   return stremioProblem(sync?.error ?? null);
 }
 
-async function categoryRuns(date: Intl.DateTimeFormat): Promise<Status['categoryRuns']> {
+export async function categoryRuns(date: Intl.DateTimeFormat): Promise<Status['categoryRuns']> {
   return Promise.all(
-    (await unfinishedRuns()).map(async ({ id, kind, startedAt }) => {
+    (await unfinishedRuns()).map(async ({ id, kind, provider, startedAt }) => {
       const { judged, waiting } = await runProgress(id);
       return {
         id,
         about:
           `${RUN_KINDS[kind]}, started ${date.format(startedAt)}: ${judged} titles sorted` +
-          (waiting ? `, ${waiting} with the API.` : '.'),
+          (waiting ? `, ${waiting} with ${provider === 'host' ? 'Claude Code' : 'the API'}.` : '.'),
       };
     }),
   );

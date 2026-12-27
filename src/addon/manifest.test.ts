@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { configSchema } from '../config.js';
+import { useTestDb } from '../db/test-db.js';
 import { createApp } from './app.js';
 import { authSecret } from '../auth/test-session.js';
 import { manifestSchema } from './schemas.js';
+
+useTestDb();
 
 const token = 'a'.repeat(64);
 const alex = { slug: 'alex', name: 'Alex' };

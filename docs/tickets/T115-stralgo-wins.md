@@ -27,11 +27,11 @@ T080 and T111 only add to Stremio: a mark, a like or a love that somebody set th
 - **Likes and loves**: what stralgo answers replaces what stands there. _Fine_ and _didn't like it_ take a like or a love away.
 - **Watched**: a film that somebody here has seen is marked, also where it was played in part and left. A film that nobody here has seen, because an answer was changed to _I'd watch it_ or _wouldn't watch it_, loses its mark.
 - **A title without an answer here is never touched.**
-- **What was there before is kept** with each change, and can be put back: for one title, and for all by a command.
 - `docs/SPEC.md`: the sections above, and a decision row in §11. `deploy/README.md`.
 
 **Out**
 
+- Putting back what stood in Stremio before: the maintainer does not mind losing likes that were set there (28 December 2026). The text of the switch says that it cannot be undone.
 - Taking answers from Stremio, removing titles from its library, and the marks of single episodes.
 
 ## Notes
@@ -59,11 +59,9 @@ Nothing here holds up the build or the merge.
   - _Verify (unit):_ play times, counts, bitfields and unknown fields are the same before and after, for each kind of item. A film played after the answer, or in the last two weeks, is not touched.
 - [ ] **AC3**: The other viewer counts.
   - _Verify (unit):_ what one has seen stays marked when the other changes an answer. One viewer and two.
-- [ ] **AC4**: It can be put back.
-  - _Verify (unit):_ for one title and for all, the item and the like are as they were, unless they were changed in Stremio since.
-- [ ] **AC5**: It asks first, and does not fight.
+- [ ] **AC4**: It asks first, and does not fight.
   - _Verify (unit):_ nothing changes before the _yes_, the numbers it names are those it changes, and a like set in Stremio afterwards stays until the answer changes.
-- [ ] **AC6**: What stralgo learns from stays.
+- [ ] **AC5**: What stralgo learns from stays.
   - _Verify (db):_ on a copy of the real library with a stand-in, after the switch, a run and a `sync`, profiles and rows are the same as before.
-- [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
+- [ ] **AC6**: Gates and the PLAN §5.3 definition of done pass.
   - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

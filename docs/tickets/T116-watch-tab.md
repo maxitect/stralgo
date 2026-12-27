@@ -23,7 +23,7 @@ The app has four tabs: Home, Rate, Tastes and More. All of them ask something of
 
 **In**
 
-- **A fifth tab, _Watch_, in the middle**: Home, Rate, Watch, Tastes, More. On a phone its icon stands in a filled circle in the main colour, larger than the others, so that it is the one that the eye finds first. It keeps its name below, like the others.
+- **A fifth tab, _Watch_, in the middle**: Home, Rate, Watch, Tastes, More. **On a phone it is a round button that stands out of the bar**, as many apps have for what matters most (the maintainer's wish, with an example, 28 December 2026): about 72 px across, some 24 px of it above the bar's edge, with a large icon and no word below. Calm: a filled circle in the main colour with a thin ring in the colour of the page, no glow and no gradient. The other four keep icon and name.
 - **Every member can open it**, with the rows that serve them: the shared ones and their own. Rows of another viewer stay with the admin.
 - Each row as a line of posters to swipe, with its name, in the order of the home board, and the household's own row (T109) first once there is one. A tap on a poster opens the title's page, which says why it is recommended.
 - _In common_ (T112) is linked from here once it exists.
@@ -38,7 +38,9 @@ The app has four tabs: Home, Rate, Tastes and More. All of them ask something of
 ## Notes
 
 - Five tabs at 320 px leave 64 px for each: the names are short and must not wrap. Keep a target of 44 px.
-- **The circle must cover nothing.** On _Rate_ and _Tastes_ the links _Undo_, _Your answers_ and _Don't know_ stand right above the bar, and _Your answers_ in the very middle, where a circle that sticks out would lie on it. These pages do not scroll, so nothing can move away from under it. Let it rise above the bar by a few pixels at most, or not at all, and show both to the orchestrator as mock-ups at 390×664.
+- **Make room for the circle, and not the other way round.** On _Rate_ and _Tastes_ the links _Undo_, _Your answers_ and _Don't know_ stand right above the bar, with _Your answers_ in the very middle, and these pages do not scroll. Move it, for example beside _Undo_, so that the middle of that line is free. Pages that scroll end with enough room below their last line. A message or a sheet at the foot of the page keeps clear of it, or lies above it.
+- The circle has a name for a screen reader, since it shows none.
+- It rises above the bar and so does the area that takes a tap, but no further than the circle itself.
 - When _Watch_ is open it is marked as the others are, by more than its colour, since the circle is there always.
 - In a wide window the circle goes, and _Watch_ is a tab like the rest.
 - In a wide window the bar stands in the header at a fixed width beside the name and the bell (T086): make room, and look at 900 px and 1200 px.

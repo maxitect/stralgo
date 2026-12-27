@@ -73,6 +73,8 @@ const KNOWN: Known[] = [
     paid: true,
   },
   { id: 'dossier-draft', name: 'Draft a dossier', about: 'Writes a first dossier from the answers.', request: ['dossier-draft'] },
+  { id: 'push', name: 'Notify the phones', about: 'Tells each device that something waits in Notifications.' },
+  { id: 'push right after', name: 'Notify right after', about: 'The same, once a finished title is found.' },
   { id: 'prune-lookups', name: 'Tidy old searches', about: 'Drops searches over a day old.', request: ['prune-lookups'] },
   { id: 'backfill', name: 'Fill in older titles', about: 'Fetches what titles stored earlier lack.', request: ['backfill'] },
 ];
@@ -162,13 +164,16 @@ export async function statusJobs(config: Config, now = new Date()): Promise<Job[
     curator: !(config.curator.enabled && config.curator.runtime === 'api'),
     'curator-brief': !hosted,
     'curator-ingest': !hosted,
+    // A household with no device notified records no run
+    push: !latestOf(runs, 'push'),
     'dossier-refresh': !config.dossierRefresh.enabled,
   };
 
-  // The daily `embed` takes in what the one for added titles could not
+  // The daily run takes in what the one for a few titles could not
+  const daily: Record<string, string> = { 'embed added': 'embed', 'push right after': 'push' };
   const doneSince = (id: string, end: Run) => {
-    const embed = latestOf(ended, 'embed');
-    return id === 'embed added' && embed?.outcome === 'succeeded' && embed.startedAt > end.startedAt;
+    const full = latestOf(ended, daily[id] ?? '');
+    return full?.outcome === 'succeeded' && full.startedAt > end.startedAt;
   };
 
   const jobs: Job[] = [];

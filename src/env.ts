@@ -19,6 +19,9 @@ export const envSchema = z.object({
   GEMINI_API_KEY: z.string().regex(/^[\x21-\x7e]+$/, { error: 'must be one line with no spaces' }).optional(),
   // Claude API key. Required only by the curator job, with curator.runtime "api"
   ANTHROPIC_API_KEY: z.string().regex(/^[\x21-\x7e]+$/, { error: 'must be one line with no spaces' }).optional(),
+  // The key pair that signs notifications (RFC 8292), unpadded base64url. Without both, none are offered or sent
+  VAPID_PUBLIC_KEY: z.string().regex(/^[\w-]{87}$/, { error: 'must be a VAPID public key' }).optional(),
+  VAPID_PRIVATE_KEY: z.string().regex(/^[\w-]{43}$/, { error: 'must be a VAPID private key' }).optional(),
   // Where the backup job writes: the compose file mounts a directory there
   BACKUP_DIR: z.string().min(1).default('/backups'),
 });
@@ -30,6 +33,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): z.infer<typeof
   }
   return result.data;
 }
+
+/** Both halves of the notification keys, or nothing. */
+export const pushKeys = ({ VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey }: z.infer<typeof envSchema>) =>
+  publicKey && privateKey ? { publicKey, privateKey } : undefined;
 
 export function loadAuthSecret(source: NodeJS.ProcessEnv = process.env): string {
   const result = z.object({ AUTH_SECRET: authSecret }).safeParse(source);

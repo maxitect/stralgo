@@ -127,6 +127,7 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'GET /assets/*', path: '/assets/none.js', expected: all('404') },
   { route: 'GET /icons/*', path: '/icons/none.png', expected: all('404') },
   { route: 'GET /manifest.webmanifest', path: '/manifest.webmanifest', expected: all('200') },
+  { route: 'GET /sw.js', path: '/sw.js', expected: all('200') },
   { route: 'GET /setup', path: '/setup', expected: all('404') },
   { route: 'GET /sign-in', path: '/sign-in', expected: all('200') },
   { route: 'GET /invite', path: '/invite', expected: all('200') },
@@ -145,6 +146,11 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'POST /api/notifications/read', path: '/api/notifications/read', body: { json: { ids: ['who:tt1'] } }, expected: ['401', '204', '204', '204'] },
   { route: 'POST /api/notifications/clear', path: '/api/notifications/clear', body: { json: { ids: ['who:tt1'] } }, expected: ['401', '204', '204', '204'] },
   // The household's question: anyone signed in. An empty form is the route's own 400
+  { route: 'GET /api/notifications/push', path: '/api/notifications/push', expected: ['401', '200', '200', '200'] },
+  // This app has no notification keys, so there is nothing to switch on. An empty form changes no choice
+  { route: 'POST /api/notifications/push', path: '/api/notifications/push', body: { json: {} }, expected: ['401', '404', '404', '404'] },
+  { route: 'POST /api/notifications/push/off', path: '/api/notifications/push/off', body: { json: {} }, expected: ['401', '204', '204', '204'] },
+  { route: 'POST /api/notifications/push/when', path: '/api/notifications/push/when', body: { json: {} }, expected: ['401', '400', '400', '400'] },
   { route: 'GET /api/who', path: '/api/who', expected: ['401', '200', '200', '200'] },
   { route: 'POST /api/who', path: '/api/who', body: { json: {} }, expected: ['401', '400', '400', '400'] },
   { route: 'POST /api/who/undo', path: '/api/who/undo', body: { json: {} }, expected: ['401', '400', '400', '400'] },

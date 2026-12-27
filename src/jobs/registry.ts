@@ -1,4 +1,5 @@
 import { loadConfig } from '../config.js';
+import { loadEnv, pushKeys } from '../env.js';
 import { withJobRun } from '../db/job-run.js';
 import { errorMessage } from '../error-message.js';
 import { SYNC_AGAIN, SYNC_FINISHED } from '../db/job-requests.js';
@@ -35,6 +36,7 @@ import { imdbGenres } from './imdb-genres.js';
 import { add, bring, embedAdded, lookup, parseId, parseTitleIds } from './lookup.js';
 import { exportLabels, importLabels } from './labels.js';
 import { exportOpinions, importOpinions } from './opinions.js';
+import { push } from './push.js';
 import { ratings } from './ratings.js';
 import { rebuild } from './rebuild.js';
 import { sync } from './sync.js';
@@ -47,6 +49,12 @@ async function mayJudge(): Promise<boolean> {
   if (state === 'on' || (state === 'off' && (await awaitsBatch()))) return true;
   console.log(`categories: ${state === 'off' ? 'switched off' : 'ANTHROPIC_API_KEY is not set'}, nothing is sent`);
   return false;
+}
+
+/** Notifies the devices: in the morning of all that is new, after a viewing of the titles found. */
+async function notifyDevices(found?: string[]) {
+  const keys = pushKeys(loadEnv());
+  if (keys) await push(loadConfig().timezone, keys, found);
 }
 
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
@@ -133,8 +141,10 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
     await withJobRun('embed added', () => embedAdded(ids));
   },
   // Asked for by a player's event. Each is recorded as the `sync` it runs
-  [SYNC_FINISHED]: () => syncFinished(SYNC_FINISHED, () => jobs.sync!([])),
-  [SYNC_AGAIN]: () => syncFinished(SYNC_AGAIN, () => jobs.sync!([])),
+  [SYNC_FINISHED]: () => syncFinished(SYNC_FINISHED, () => jobs.sync!([]), notifyDevices),
+  [SYNC_AGAIN]: () => syncFinished(SYNC_AGAIN, () => jobs.sync!([]), notifyDevices),
+  // Records itself, and only when there is a device to notify
+  push: () => notifyDevices(),
   enrich: async (args) => {
     const recheck = parseEnrichArgs(args);
     await withJobRun('enrich', () => enrich(undefined, undefined, recheck));

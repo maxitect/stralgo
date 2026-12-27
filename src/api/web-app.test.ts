@@ -36,4 +36,29 @@ describe('the installed app', () => {
     expect(page).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
     expect(page).toContain('<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />');
   });
+
+  it('has a service worker that shows each push and opens the notification centre on a tap', async () => {
+    expect((await app.request('/setup')).headers.get('content-security-policy')).toContain("worker-src 'self'");
+    const response = await app.request('/sw.js');
+    expect(response.headers.get('content-type')).toContain('text/javascript');
+    const script = await response.text();
+    // Nothing is kept for later: no page and no answer
+    expect(script).not.toContain('fetch');
+
+    const handlers = new Map<string, (event: unknown) => void>();
+    const shown: string[] = [];
+    const opened: string[] = [];
+    new Function('self', script)({
+      addEventListener: (type: string, handler: (event: unknown) => void) => handlers.set(type, handler),
+      registration: { showNotification: async (title: string) => void shown.push(title) },
+      clients: { openWindow: async (path: string) => void opened.push(path) },
+    });
+    const waitUntil = () => {};
+    handlers.get('push')!({ waitUntil, data: { json: () => ({ title: 'How was the film?' }) } });
+    handlers.get('push')!({ waitUntil, data: null });
+    handlers.get('notificationclick')!({ waitUntil, notification: { close: () => {} } });
+
+    expect(shown).toEqual(['How was the film?', 'Something new is waiting for you.']);
+    expect(opened).toEqual(['/notifications']);
+  });
 });

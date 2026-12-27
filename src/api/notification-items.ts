@@ -4,7 +4,7 @@ import { watchedSince } from '../engine/who.js';
 import { tasteChanges } from './taste-changes.js';
 import { openQuestions } from './who-questions.js';
 
-const noticeId = (notice: Notice) => {
+export const noticeId = (notice: Notice) => {
   switch (notice.kind) {
     case 'title':
       return `${notice.question}:${notice.titleId}`;

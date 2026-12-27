@@ -90,6 +90,20 @@ The first start builds the image and creates the database tables, and `/health` 
 
 The jobs run by themselves as soon as the scheduler starts. The first rows take a few minutes; the catalogue expansion after them can take an hour or more. If a job failed (a wrong key, for example), the page says which: fix `deploy/.env`, run `up -d`, and use _Run the first jobs again_ on the page. A restart before the first account makes a new code, so read the last line of the log. To see more: `docker compose -f deploy/compose.yaml logs -f scheduler`, or run one job by hand with `docker compose -f deploy/compose.yaml run --rm scheduler job <name>`.
 
+## Phone notifications
+
+Each person can be told on their phone that something waits for them: a button at the foot of the notification centre, which appears once the server has a key pair (`VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` in `deploy/.env`). After the first run, this adds one without showing it. Run it once: with a new pair, everybody switches notifications on again.
+
+```sh
+docker compose -f deploy/compose.yaml run --rm --no-deps -T --entrypoint node app --input-type=module -e \
+  'import { generateVAPIDKeys } from "web-push";
+   const { publicKey, privateKey } = generateVAPIDKeys();
+   console.log(`\nVAPID_PUBLIC_KEY=${publicKey}\nVAPID_PRIVATE_KEY=${privateKey}`);' >> deploy/.env
+docker compose -f deploy/compose.yaml up -d
+```
+
+`deploy/update.sh` adds a pair by itself to an instance that has none. Keep the private key as secret as the other values of the file. An iPhone (iOS 16.4 or later) offers notifications only to the app added to the Home Screen. The server must be able to reach the push services of the phones' makers.
+
 ## HTTPS
 
 `app` listens on `127.0.0.1:8080` only. Put a reverse proxy or a tunnel in front of it. Do not put a login page in front of the addon: Stremio sends no credentials, so the token in the path is the protection.
@@ -228,6 +242,7 @@ Times are in the `timezone` of `config.json`.
 | Daily 05:50 | `imdb-genres`: a download of about 230 MB, to a temporary file |
 | Daily 05:55 | `categories`, only when it is [switched on](#sorting-titles-into-categories) |
 | Daily 06:15 | `rebuild` |
+| Daily 08:30 | `push`: the [notifications](#phone-notifications). A missed one is not made up |
 | Daily 08:55 | `prune-lookups`. A missed one is not made up |
 | Daily 09:00 | `backfill`. A missed one is not made up |
 | Sunday 05:00 | `dossier-refresh`, only when it is [switched on](#refreshing-the-dossiers). A missed one is not made up |
@@ -369,7 +384,7 @@ The contract is the two jobs: `curator-brief` prints the brief, and `curator-ing
 ./deploy/update.sh
 ```
 
-It pulls the code, carries on with the `update.sh` it has just pulled, adds an `AUTH_SECRET` to `deploy/.env` if it has none, builds the image, migrates the database, runs `rebuild`, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If `rebuild` fails, as it does on a fresh install with nothing to rank, the update warns and goes on. If Docker needs root, keep `git` running as yourself:
+It pulls the code, carries on with the `update.sh` it has just pulled, adds an `AUTH_SECRET` to `deploy/.env` if it has none, builds the image, adds a key pair for [phone notifications](#phone-notifications) if it has none, migrates the database, runs `rebuild`, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If `rebuild` fails, as it does on a fresh install with nothing to rank, the update warns and goes on. If Docker needs root, keep `git` running as yourself:
 
 ```sh
 DOCKER='sudo docker' ./deploy/update.sh

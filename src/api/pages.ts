@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { type AccessEnv, viewersFor } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { hasAccounts } from '../db/accounts.js';
+import { serviceWorker } from './service-worker.js';
 import { appIcons, builtAssets, shell, webManifest } from './shell.js';
 
 /** The addresses of the front end. Who may open each is decided by `access`, which goes in front. */
@@ -20,6 +21,7 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/assets/*', builtAssets)
     .get('/icons/*', appIcons)
     .get('/manifest.webmanifest', webManifest(config.addon.name))
+    .get('/sw.js', serviceWorker)
     .get('/', page)
     .get('/more', page)
     .get('/about', page)

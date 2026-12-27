@@ -38,6 +38,9 @@ export const schedule: readonly {
   // Only with `dossierRefresh.enabled`. A chain of its own and early, so that neither a failure nor a slow reply
   // reaches the curator's. Paid, so a start-up never runs it
   { at: '05:00', weekday: 'SUN', noCatchUp: true, jobs: ['dossier-refresh'] },
+  // The next morning's notifications, after the daily `sync` and the rows. A missed one is not made up: it would come
+  // at whatever time the scheduler started
+  { at: '08:30', noCatchUp: true, background: true, jobs: ['push'] },
   // Searches a page asked TMDB for, with their words, are kept for a day (SPEC §8.3)
   { at: '08:55', noCatchUp: true, background: true, jobs: ['prune-lookups'] },
   // Fills in what titles stored earlier lack, a batch a day, after every other chain so that it holds none up

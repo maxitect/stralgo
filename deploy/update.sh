@@ -37,6 +37,18 @@ if [ -f deploy/.env ] && ! grep -q '^AUTH_SECRET=.' deploy/.env; then
 fi
 
 compose build
+
+# Notifications need a key pair. An instance that has neither half gets one here, made by the image just built.
+# The private key is written and never shown
+if [ -f deploy/.env ] && ! grep -q '^VAPID_P[A-Z]*_KEY=.' deploy/.env; then
+  keys=$(compose run --rm --no-deps -T --entrypoint node app --input-type=module -e \
+    'import { generateVAPIDKeys } from "web-push";
+     const { publicKey, privateKey } = generateVAPIDKeys();
+     console.log(`VAPID_PUBLIC_KEY=${publicKey}\nVAPID_PRIVATE_KEY=${privateKey}`);')
+  printf '\n%s\n' "$keys" >>deploy/.env
+  echo 'update: added a new VAPID key pair to deploy/.env'
+fi
+
 compose run --rm app job migrate
 # Rows that are new in this version stay empty until a run holds them. A fresh install has nothing to rank yet
 compose run --rm app job rebuild || echo 'update: rebuild failed, the rows are as the last run left them' >&2

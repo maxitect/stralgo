@@ -346,16 +346,16 @@ export const listed = [...concepts, ...universes];
 
 /**
  * Concepts that left the list, and what stands in their place (SPEC §8.3). A new slug, so that no answer is taken for
- * one about something else: the viewer is told instead.
+ * one about something else: the viewer is told instead, once for all the changes of one day `on`.
  */
 export const retired = [
-  { from: { biography: 'Life stories', 'true-story': 'Based on a true story' }, to: ['true-stories'] },
-  { from: { school: 'School and teenagers', 'coming-of-age': 'Coming of age' }, to: ['growing-up'] },
-  { from: { magic: 'Magic and witches' }, to: ['fantasy'] },
-  { from: { survival: 'Survival and disaster' }, to: ['disasters', 'survival-stories'] },
-  { from: { slapstick: 'Slapstick' }, to: [] },
-  { from: { 'black-and-white': 'Silent and black and white' }, to: [] },
-] as const satisfies { from: Record<string, string>; to: string[] }[];
+  { from: { biography: 'Life stories', 'true-story': 'Based on a true story' }, to: ['true-stories'], on: '2026-12-26' },
+  { from: { school: 'School and teenagers', 'coming-of-age': 'Coming of age' }, to: ['growing-up'], on: '2026-12-26' },
+  { from: { magic: 'Magic and witches' }, to: ['fantasy'], on: '2026-12-26' },
+  { from: { survival: 'Survival and disaster' }, to: ['disasters', 'survival-stories'], on: '2026-12-26' },
+  { from: { slapstick: 'Slapstick' }, to: [], on: '2026-12-26' },
+  { from: { 'black-and-white': 'Silent and black and white' }, to: [], on: '2026-12-26' },
+] as const satisfies { from: Record<string, string>; to: string[]; on: string }[];
 
 export const conceptNames = new Map(listed.map(({ slug, name }) => [slug, name]));
 

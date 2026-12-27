@@ -1,6 +1,6 @@
-import type { libraryItems } from '../db/schema/index.js';
+import type { libraryItems, librarySnapshots } from '../db/schema/index.js';
 import { commonestAudience } from './attribution.js';
-import { isMarked } from './engagement.js';
+import { doneWatching, hasPlayed, isMarked } from './engagement.js';
 import { params } from './params.js';
 
 type Item = Parameters<typeof isMarked>[0] & Pick<typeof libraryItems.$inferSelect, 'lastWatched' | 'mtime'>;
@@ -42,4 +42,39 @@ export function likeliestAudience(
   );
   if (alike.length < params.who_min_labels) return everyone;
   return { viewerIds: commonestAudience(alike.map((one) => one.viewerIds), viewerIds)!, when };
+}
+
+type Snapshot = typeof librarySnapshots.$inferSelect;
+
+/** Whether the title was played between two snapshots, or before its first. A mark by hand adds no play. */
+const wasPlayedSince = (previous: Snapshot | undefined, now: Snapshot) =>
+  previous
+    ? now.timeWatched !== previous.timeWatched ||
+      now.overallTimeWatched !== previous.overallTimeWatched ||
+      now.flaggedWatched !== previous.flaggedWatched ||
+      (now.timeOffset > 0 && now.timeOffset !== previous.timeOffset)
+    : hasPlayed(now) && !isMarked(now);
+
+/**
+ * When a title played since `since` was first seen to be started, and to be done with (SPEC §5.4): both are moments the
+ * household could be told, not moments of a play. `doneAt` is undefined while it is still being watched. Undefined when
+ * nothing was played since then.
+ */
+export function watchedSince(
+  snapshots: readonly Snapshot[],
+  episodes: Parameters<typeof doneWatching>[1],
+  since: Date,
+  today: Date,
+): { startedAt: Date; doneAt: Date | undefined } | undefined {
+  const states = snapshots.toSorted((a, b) => a.capturedAt.getTime() - b.capturedAt.getTime() || a.id - b.id);
+  const first = states.findIndex((state, i) => state.lastWatched && state.lastWatched >= since && wasPlayedSince(states[i - 1], state));
+  if (first === -1) return undefined;
+  const startedAt = states[first]!.capturedAt;
+  if (!doneWatching(states.at(-1)!, episodes, today)) return { startedAt, doneAt: undefined };
+  // The first time it was, so that a later play or a new snapshot makes it no newer
+  for (const [i, state] of states.entries()) {
+    const done = i >= first && doneWatching(state, episodes, states[i + 1]?.capturedAt ?? today);
+    if (done) return { startedAt, doneAt: done > state.capturedAt ? done : state.capturedAt };
+  }
+  return { startedAt, doneAt: undefined };
 }

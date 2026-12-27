@@ -127,8 +127,17 @@ function progress(item: Item, episodes: readonly Episode[], date: Date) {
   const finale = regular.reduce((max, e) => (e.seasonNumber === last?.season ? Math.max(max, e.episodeNumber) : max), 0);
 
   const caughtUp = aired.length > 0 && watched === aired.length;
+  const next = regular
+    .filter((e) => last && (e.seasonNumber > last.season || (e.seasonNumber === last.season && e.episodeNumber > last.episode)))
+    .filter((e) => !markedIds.has(`${e.seasonNumber}:${e.episodeNumber}`))
+    .toSorted((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber)
+    .at(0);
   return {
     last,
+    /** The first episode after `last` that is not marked, aired or not. */
+    next,
+    /** Whether that is in a season already begun. */
+    midSeason: next !== undefined && (next.seasonNumber === last?.season || marked.some((video) => video.season === next.seasonNumber)),
     aired: aired.length,
     watched,
     finished: caughtUp || (finale > 0 && last?.episode === finale),
@@ -203,6 +212,39 @@ function series(item: Item, snapshots: readonly Snapshot[], episodes: readonly E
 /** How much a library item says "more like this", in [-1, 1] (SPEC §5.1). Episodes are those of the item's series. */
 export function engagement(item: Item, snapshots: readonly Snapshot[], episodes: readonly Episode[], today: Date) {
   return item.stremioType === 'series' ? series(item, snapshots, episodes, today) : film(item, today);
+}
+
+const later = (date: Date, days: number) => new Date(date.getTime() + days * DAY_MS);
+
+/**
+ * When whoever watched the title was done with it, by the date (SPEC §5.4): finished, or left as long ago as §5.1
+ * says. Undefined while they are still watching. A series waits for a season that is still coming out, and one finished
+ * before and taken up again is judged by what is watched now.
+ */
+export function doneWatching(item: Item, episodes: readonly Episode[], date: Date): Date | undefined {
+  const { kind } = engagement(item, [], episodes, date);
+  const played = lastPlayed(item);
+  switch (kind) {
+    case 'watchlist':
+    case 'in_progress':
+      return undefined;
+    case 'unfinished':
+    case 'abandoned':
+    case 'sampled':
+      return later(played, params.film_stale_days);
+    case 'dropped_early':
+    case 'drifted': {
+      const { next } = progress(item, episodes, date);
+      if (!next) return later(played, params.series_stale_days);
+      if (!next.airDate) return undefined;
+      // After a break in the season, nobody has left before they had time for the new episode
+      const out = new Date(next.airDate);
+      const left = later(out > played ? out : played, params.series_stale_days);
+      return left <= date ? left : undefined;
+    }
+    default:
+      return item.stremioType === 'series' && !isMarked(item) && progress(item, episodes, date).midSeason ? undefined : played;
+  }
 }
 
 /** The age SPEC §5.2 decays by: since the last play, or since a watchlist title was added. A mark has its own. */

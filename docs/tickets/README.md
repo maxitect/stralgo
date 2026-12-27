@@ -151,3 +151,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T111](./T111-likes-to-stremio.md) | Watched, liked and loved in Stremio, as soon as it is rated | T080, T103 | ✔ | |
 | [T112](./T112-both-on-the-same-titles.md) | The same titles for both, and what you like in common | T103, T104, T105 | | |
 | [T113](./T113-loved-by-one-new-to-the-other.md) | Loved by one, new to the other: now and then in For Us | T103, T112 | | |
+| [T114](./T114-worth-showing-the-other.md) | The curator may say: show this to the other | T112, T113 | ✔ | |

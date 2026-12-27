@@ -127,6 +127,8 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
     expected: [signIn(`/${base}`), `303 /${base}/alex`, `303 /${base}/sam`, adminOwnPages === '200' ? '200' : `303 /${base}/${adminOwnPages}`],
   })),
   { route: 'GET /assets/*', path: '/assets/none.js', expected: all('404') },
+  { route: 'GET /icons/*', path: '/icons/none.png', expected: all('404') },
+  { route: 'GET /manifest.webmanifest', path: '/manifest.webmanifest', expected: all('200') },
   { route: 'GET /setup', path: '/setup', expected: all('404') },
   { route: 'GET /sign-in', path: '/sign-in', expected: all('200') },
   { route: 'GET /invite', path: '/invite', expected: all('200') },
@@ -330,6 +332,24 @@ describe('what a page shows', () => {
       (await app.request(path, { headers: { cookie: await sessionCookie(username) } })).text();
     return { app, ids, page };
   }
+
+  it('is the app itself for someone it refuses, with the reason, so that there is a way on', async () => {
+    const { app, page } = await two();
+    for (const [path, status, reason] of [
+      ['/accounts', 403, 'Only the admin can open this.'],
+      ['/rate/sam', 403, 'These are another viewer’s pages.'],
+      ['/rate/nobody', 404, 'Nobody here has that page.'],
+    ] as const) {
+      expect((await app.request(path, { headers: { cookie: await sessionCookie('alex') } })).status).toBe(status);
+      const refused = await page('alex', path);
+      expect(refused).toContain(`<meta name="refused" content="${reason}" />`);
+      expect(refused).toContain('<div id="root"></div>');
+      expect(refused).not.toMatch(/sam\b/i);
+    }
+    expect(await page('alex', '/rate/alex')).not.toContain('name="refused"');
+    // A script gets the status alone
+    expect(await page('alex', '/api/accounts')).toBe('');
+  });
 
   it('is a viewer’s own alone', async () => {
     const { page } = await two();

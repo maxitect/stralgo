@@ -42,6 +42,8 @@ const viewerData: Rule = { access: 'viewer', data: true };
  */
 export const rules: Record<string, Rule> = {
   'GET /assets/*': open,
+  'GET /icons/*': open,
+  'GET /manifest.webmanifest': open,
   'GET /setup': open,
   'GET /sign-in': open,
   'GET /invite': open,
@@ -188,9 +190,9 @@ async function readPrincipal(c: Context, authFor: AuthFor): Promise<Principal | 
   return { userId: id, username: username ?? '', isAdmin: role === 'admin', viewerId: viewerId ?? null };
 }
 
-/** The one place that decides who may call a route. Register it before every route. */
+/** The one place that decides who may call a route. Register it before every route. `refuse` draws a page's refusal. */
 export const access =
-  (authFor: AuthFor): MiddlewareHandler<AccessEnv> =>
+  (authFor: AuthFor, refuse: (c: Context, reason: string, status: 403 | 404) => Response | Promise<Response>): MiddlewareHandler<AccessEnv> =>
   async (c, next) => {
     const route = matchedRoutes(c).find(({ method }) => method !== 'ALL');
     // The addon's routes, the old page addresses and `/health` have rules of their own
@@ -216,14 +218,16 @@ export const access =
       return c.redirect(`/sign-in?${new URLSearchParams({ next: safeNext(`${pathname}${search}`) })}`, 303);
     }
     c.set('principal', principal);
-    if (rule.access === 'admin' && !principal.isAdmin) return c.text('Only the admin can open this.', 403);
+    if (rule.access === 'admin' && !principal.isAdmin) {
+      return rule.data ? c.body(null, 403) : refuse(c, 'Only the admin can open this.', 403);
+    }
     if (rule.access === 'viewer') {
       // Not a route parameter yet: no handler of the route has been reached
       const slug = c.req.path.split('/')[route.path.split('/').indexOf(':viewer')];
       const found = (await activeViewers()).find((one) => one.slug === slug);
-      if (!found) return c.body(null, 404);
+      if (!found) return rule.data ? c.body(null, 404) : refuse(c, 'Nobody here has that page.', 404);
       if (!canActFor(principal, found.id, await claimedViewerIds())) {
-        return rule.data ? c.body(null, 403) : c.text('These are another viewer’s pages.', 403);
+        return rule.data ? c.body(null, 403) : refuse(c, 'These are another viewer’s pages.', 403);
       }
       c.set('viewer', found);
     }

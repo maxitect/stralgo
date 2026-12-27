@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import { type AccessEnv, viewersFor } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { hasAccounts } from '../db/accounts.js';
-import { builtAssets, shell } from './shell.js';
+import { appIcons, builtAssets, shell, webManifest } from './shell.js';
 
 /** The addresses of the front end. Who may open each is decided by `access`, which goes in front. */
 export function pageRoutes(config: z.infer<typeof configSchema>) {
@@ -18,6 +18,8 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
 
   const pages = new Hono<AccessEnv>()
     .get('/assets/*', builtAssets)
+    .get('/icons/*', appIcons)
+    .get('/manifest.webmanifest', webManifest(config.addon.name))
     .get('/', page)
     .get('/more', page)
     .get('/about', page)

@@ -97,7 +97,7 @@ export const Card = ({ posters, title, about, heading, outbox, empty }: CardProp
     </div>
     <div
       className={cn(
-        'relative min-h-24 flex-1 min-[900px]:@container-size min-[900px]:col-start-1 min-[900px]:row-span-5 min-[900px]:row-start-2',
+        'relative min-h-20 flex-1 min-[900px]:@container-size min-[900px]:col-start-1 min-[900px]:row-span-5 min-[900px]:row-start-2',
         empty && 'min-[900px]:hidden',
       )}
     >

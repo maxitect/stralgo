@@ -12,6 +12,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { InstallSteps } from '@/components/install';
 import { Button } from '@/components/ui/button';
 import { RowLink } from '@/components/row-link';
 import { Notice } from '@/components/notice';
@@ -57,6 +58,7 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
           </ul>
         </section>
       )}
+      <InstallSteps />
       <ul className="min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:gap-2.5">
         <RowLink href="/about" title="About" about="Where the films, series, ratings and pictures come from" />
       </ul>

@@ -21,7 +21,10 @@ import {
   imdbRatings,
   jobRequests,
   jobRuns,
+  genres,
   titleCategories,
+  titleGenres,
+  titleImdbGenres,
   titleJudgements,
   titles,
   titleSources,
@@ -29,7 +32,7 @@ import {
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
-import { categoriesHash } from '../sources/categories.js';
+import { categoriesHash, categoriesPrompt } from '../sources/categories.js';
 import { definitions } from '../sources/category-definitions.js';
 import { type HostAsk, hostAskSchema, printAsks } from '../sources/host-call.js';
 import { standIn } from '../sources/test-category-api.js';
@@ -331,6 +334,17 @@ describe('categories sorted by Claude Code', () => {
   const judged = async () => (await db.select().from(titleJudgements).orderBy(asc(titleJudgements.titleId))).map(({ titleId }) => titleId);
 
   beforeEach(() => choose('categories'));
+
+  it('come with IMDb’s genres as IMDb’s, as for the API', async () => {
+    await films(1, 1);
+    await db.insert(genres).values({ id: 18, name: 'Drama' });
+    await db.insert(titleGenres).values({ titleId: id(1), genreId: 18 });
+    await db.insert(titleImdbGenres).values(['Drama', 'Horror'].map((genre) => ({ titleId: id(1), genre })));
+    await catalogueRun();
+    const [ask] = await askCategories(NOW);
+    expect(JSON.parse(ask!.input)).toMatchObject([{ number: 1, genres: ['Drama'], imdbGenres: ['Drama', 'Horror'] }]);
+    expect(ask!.system).toBe(categoriesPrompt);
+  });
 
   it('are stored through the checks of the API, at no cost, and each title once', async () => {
     await films(1, 12);

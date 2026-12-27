@@ -563,7 +563,10 @@
       ["tt2015381","movie","Guardians of the Galaxy (2014)"],
       ["tt4574334","series","Stranger Things (2016)"],
       ["tt0108778","series","Friends (1994)"],
-      ["tt0903747","series","Breaking Bad (2008)"]
+      ["tt0903747","series","Breaking Bad (2008)"],
+      ["tt3444938","series","The Tonight Show Starring Jimmy Fallon (2014)"],
+      ["tt0320037","series","Jimmy Kimmel Live! (2003)"],
+      ["tt0106052","series","Late Night with Conan O'Brien (1993)"]
     ]
   },
   "reality": {
@@ -636,7 +639,8 @@
     ],
     "not": [
       ["tt1870479","series","The Newsroom (2012)"],
-      ["tt7203552","series","The Morning Show (2019)"]
+      ["tt7203552","series","The Morning Show (2019)"],
+      ["tt0983514","series","Kitchen Nightmares (2007)"]
     ]
   },
   "politics": {

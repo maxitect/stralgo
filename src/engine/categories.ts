@@ -1,4 +1,5 @@
-import type { categoryCorrections, titleCategories } from '../db/schema/index.js';
+import type { categoryCorrections, titleCategories, titleImdbGenres } from '../db/schema/index.js';
+import { imdbCounterparts } from './concepts.js';
 
 type Slug = (typeof titleCategories.$inferSelect)['category'];
 type Members = ReadonlyMap<Slug, ReadonlySet<string>>;
@@ -11,15 +12,27 @@ export type Judged = {
   corrections: readonly Pick<typeof categoryCorrections.$inferSelect, 'titleId' | 'category' | 'belongs'>[];
 };
 
+/** The titles that IMDb's genres decide for (SPEC §8.3), by the categories with a counterpart among them. */
+export function imdbTitles(rows: readonly (typeof titleImdbGenres.$inferSelect)[]): Members {
+  const byGenre = Map.groupBy(rows, ({ genre }) => genre);
+  return new Map([...imdbCounterparts].map(([slug, genre]) => [slug, new Set(byGenre.get(genre)?.map(({ titleId }) => titleId))]));
+}
+
 /**
- * The titles of each category (SPEC §8.3): a person's correction first, then the stored judgement, then the rules for
- * a title that was not judged for the category.
+ * The titles of each category (SPEC §8.3): a person's correction first, then IMDb's genre, then the stored judgement,
+ * then the rules for a title that was not judged for the category. A genre that is missing decides nothing, since IMDb
+ * names three at most.
  */
-export function categoryTitles(byRules: Members, { covers, named, corrections }: Judged): Map<Slug, Set<string>> {
+export function categoryTitles(
+  byRules: Members,
+  byImdb: Members,
+  { covers, named, corrections }: Judged,
+): Map<Slug, Set<string>> {
   const found = new Map(
     [...byRules].map(([slug, titleIds]) => [slug, new Set([...titleIds].filter((id) => !covers.get(id)?.has(slug)))]),
   );
   for (const { titleId, category, verdict } of named) if (verdict === 'about') found.get(category)?.add(titleId);
+  for (const [slug, titleIds] of found) for (const titleId of byImdb.get(slug) ?? []) titleIds.add(titleId);
   for (const { titleId, category, belongs } of corrections) {
     if (belongs) found.get(category)?.add(titleId);
     else found.get(category)?.delete(titleId);

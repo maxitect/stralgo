@@ -268,4 +268,8 @@ export const params = {
   // by itself. Daily ones also not on the same calendar day
   moved_daily_gap_hours: 20,
   moved_weekly_gap_hours: 72,
+  // SPEC §8.3, "Connecting Stremio": how long a code may be approved and confirmed, and the share of the stored library
+  // that another account's must hold to count as the same one
+  stremio_code_minutes: 10,
+  stremio_same_library_share: 0.5,
 } as const;

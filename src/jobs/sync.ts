@@ -2,7 +2,7 @@ import { and, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
 import { libraryItems, librarySnapshots, titles, titleSources, titleType } from '../db/schema/index.js';
-import { envSchema } from '../env.js';
+import { stremioKey, UNREADABLE_KEY } from '../db/stremio-connection.js';
 import { fetchLibrary } from '../sources/stremio.js';
 import { diffLibraryItem } from './diff-library-item.js';
 import { isImdbId, toLibraryRow } from './library-row.js';
@@ -12,10 +12,20 @@ const isTitleType = (type: string) => titleTypeSchema.safeParse(type).success;
 
 /** Copies the Stremio library into the knowledge base (SPEC §4.4). Reads the account, never writes to it. */
 export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
-  const { STREMIO_AUTH_KEY: authKey } = envSchema.pick({ STREMIO_AUTH_KEY: true }).parse(process.env);
-  if (!authKey) throw new Error('STREMIO_AUTH_KEY is not set: the sync job needs it to read the library');
+  const held = await stremioKey();
+  if (held.key === null) {
+    throw new Error(
+      held.unreadable
+        ? `${UNREADABLE_KEY}: connect Stremio again`
+        : 'STREMIO_AUTH_KEY is not set and Stremio was not connected in the app',
+    );
+  }
 
-  const fetched = await fetchItems(authKey);
+  const fetched = await fetchItems(held.key);
+  // The two accounts' histories would be mixed (SPEC §8.3)
+  if ((await stremioKey()).key !== held.key) {
+    throw new Error('The Stremio key was changed while the library was read: nothing written');
+  }
   const imdbItems = fetched.filter((item) => isImdbId(item._id));
   const items = imdbItems.filter((item) => isTitleType(item.type));
   const otherTypes = imdbItems.map((item) => item.type).filter((type) => !isTitleType(type));

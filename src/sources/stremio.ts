@@ -52,6 +52,11 @@ const libraryResponseSchema = z.union([
   z.object({ result: z.array(z.unknown()) }),
 ]);
 
+// The parser's own error quotes a part of the reply, which may hold the key
+const unreadableReply = () => {
+  throw new Error('its reply could not be read');
+};
+
 /**
  * Reads the whole library, removed items included. Read-only.
  * `onPayload` receives the unparsed items before they are validated, for captures.
@@ -67,10 +72,12 @@ export async function fetchLibrary(
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ authKey, collection: 'libraryItem', all: true }),
+      // Followed, a redirect would hand the key to another host
+      redirect: 'error',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     // An error page instead of a reply is an outage too
-    reply = response.ok ? await response.json() : undefined;
+    reply = response.ok ? await response.json().catch(unreadableReply) : undefined;
   } catch (error) {
     throw new Error(`${NO_ANSWER}: ${errorMessage(error)}`, { cause: error });
   }

@@ -217,6 +217,18 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'POST /api/settings', path: '/api/settings', body: { json: {} }, expected: ['401', '403', '403', '400'] },
   { route: 'POST /api/settings/recheck', path: '/api/settings/recheck', body: { json: {} }, expected: ['401', '403', '403', '204'] },
   { route: 'GET /api/status', path: '/api/status', expected: ['401', '403', '403', '200'] },
+  { route: 'GET /api/stremio', path: '/api/stremio', expected: ['401', '403', '403', '200'] },
+  // No password, and nothing begun: the routes' own answers
+  ...(['connect', 'disconnect'] as const).map(
+    (name): Case => ({ route: `POST /api/stremio/${name}`, path: `/api/stremio/${name}`, body: { json: {} }, expected: ['401', '403', '403', '400'] }),
+  ),
+  ...(
+    [
+      ['check', '409'],
+      ['confirm', '409'],
+      ['cancel', '204'],
+    ] as const
+  ).map(([name, status]): Case => ({ route: `POST /api/stremio/${name}`, path: `/api/stremio/${name}`, body: { json: {} }, expected: ['401', '403', '403', status] })),
   { route: 'GET /api/status/alert', path: '/api/status/alert', expected: ['401', '403', '403', '200'] },
   // An empty form is the route's own 400
   { route: 'POST /api/status/run', path: '/api/status/run', body: { json: {} }, expected: ['401', '403', '403', '400'] },

@@ -11,6 +11,7 @@ import { categoriesState } from '../jobs/categories.js';
 import { refreshState } from '../jobs/dossier-state.js';
 import { params } from '../engine/params.js';
 import { nextStart, scheduleWith } from '../schedule.js';
+import { readConnection, stremioKey, UNREADABLE_KEY } from '../db/stremio-connection.js';
 import { KEY_REFUSED, NO_ANSWER } from '../sources/stremio.js';
 import type { statusJobSchema, stremioProblemSchema } from './schema/status.js';
 
@@ -112,7 +113,20 @@ export function stremioProblem(error: string | null): z.infer<typeof stremioProb
   if (error === null) return null;
   if (error.startsWith(KEY_REFUSED)) return 'key';
   if (error.startsWith('STREMIO_AUTH_KEY is not set')) return 'no key';
+  if (error.startsWith(UNREADABLE_KEY)) return 'unreadable';
   return error.startsWith(NO_ANSWER) ? 'unreachable' : 'other';
+}
+
+/** Why the library is not read, as things stand: an account connected since the last read has not failed yet. */
+export async function lastSyncProblem() {
+  const held = await stremioKey();
+  if (held.key === null) return held.unreadable ? 'unreadable' : 'no key';
+  const connection = await readConnection();
+  const sync = (await jobHistory()).ended.find(({ jobName }) => jobName === 'sync');
+  if (connection && sync && connection.connectedAt > sync.startedAt) return null;
+  const problem = stremioProblem(sync?.error ?? null);
+  // There is a key now, and it can be read
+  return problem === 'unreadable' || problem === 'no key' ? null : problem;
 }
 
 // The known causes. An error's own text is never sent to a page: it may hold an address or a title
@@ -120,6 +134,8 @@ function noteOf(error: string): string {
   const stremio = stremioProblem(error);
   if (stremio === 'key') return 'Stremio no longer accepts the key.';
   if (stremio === 'unreachable') return 'Stremio did not answer. It is tried again at the next run.';
+  if (stremio === 'no key') return 'No Stremio account is connected.';
+  if (stremio === 'unreadable') return 'The stored Stremio key cannot be read.';
   if (/^[A-Z_ ]+(and [A-Z_ ]+)?(is )?not set\b/.test(error)) return 'A key it needs is not set in deploy/.env.';
   if (error === NOT_BROUGHT_BACK) return 'The script on the server took the work and never brought it back. Its own log says why.';
   return 'The scheduler’s log says why.';
@@ -138,7 +154,8 @@ export const dateFormat = ({ language, timezone }: Pick<Config, 'language' | 'ti
   new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone });
 
 // What may be spent, and why a paid run may not be asked for now: its own limits and once-only rules (SPEC §10.4)
-const embedding = async () => ({ cost: 'A few cents for new titles, about $1 if every title has to be done again.', blocked: null });
+export const embeddingCost = 'A few cents for new titles, about $1 if every title has to be done again.';
+const embedding = async () => ({ cost: embeddingCost, blocked: null });
 const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Job['run']>>> = {
   embed: embedding,
   // It is `embed` that is asked for

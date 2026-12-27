@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
 import { Page } from '@/components/shell';
+import { StremioConnection } from '@/components/stremio';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,8 +33,9 @@ const REFRESH_MS = 5000;
 const OUTCOMES = { succeeded: 'Worked', failed: 'Failed', running: 'Running since' };
 
 const PROBLEMS: Record<z.infer<typeof stremioProblemSchema>, string> = {
-  key: 'Stremio no longer accepts the key. Renew it, or nothing new that is watched will be seen.',
-  'no key': 'No Stremio key is set, so nothing that is watched is seen.',
+  key: 'Stremio no longer accepts the key. Reconnect, or nothing new that is watched will be seen.',
+  'no key': 'Stremio is not connected, so nothing that is watched is seen.',
+  unreadable: 'The stored Stremio key cannot be read. Connect again, or nothing new that is watched will be seen.',
   unreachable: 'Stremio did not answer at the last read. There is nothing to do: it is tried again.',
   other: 'The library was not read at the last run. The scheduler’s log says why.',
 };
@@ -114,23 +116,14 @@ function JobItem({ job, runs, done }: { job: Job; runs: Data['categoryRuns']; do
   );
 }
 
-function Stremio({ stremio }: Pick<Data, 'stremio'>) {
-  const asksForKey = stremio.problem === 'key' || stremio.problem === 'no key';
+function Stremio({ stremio, done }: Pick<Data, 'stremio'> & { done: () => void }) {
+  const asksForKey = stremio.problem === 'key' || stremio.problem === 'no key' || stremio.problem === 'unreadable';
   return (
     <section className={PANEL}>
       <h2>Stremio</h2>
       <p>{stremio.read ? `The library was last read ${stremio.read}.` : 'The library has not been read yet.'}</p>
       {stremio.problem && (asksForKey ? <Notice bad>{PROBLEMS[stremio.problem]}</Notice> : <p>{PROBLEMS[stremio.problem]}</p>)}
-      {asksForKey && (
-        <ol className="list-decimal pl-5 text-sm">
-          <li>Get a new key from a session of its own: “Getting a Stremio auth key” in deploy/README.md.</li>
-          <li>Put it in STREMIO_AUTH_KEY in deploy/.env on the server.</li>
-          <li>
-            Run <code className="break-words">docker compose -f deploy/compose.yaml up -d</code> there.
-          </li>
-          <li>Come back and choose “Run again” under “Read the watch history”.</li>
-        </ol>
-      )}
+      <StremioConnection refused={stremio.problem === 'key'} changed={done} />
     </section>
   );
 }
@@ -276,7 +269,7 @@ export function StatusPage() {
       ) : (
         <div className="flex flex-col gap-5 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start">
           <div className="flex min-w-0 flex-col gap-5">
-            <Stremio stremio={data.stremio} />
+            <Stremio stremio={data.stremio} done={done} />
             <Backups backups={data.backups} job={data.jobs.find((job) => job.id === 'backup')} done={done} />
             <PlayerEvents days={data.playerEvents} />
           </div>

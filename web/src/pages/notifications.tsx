@@ -107,9 +107,20 @@ function List({ reply, slug }: { reply: Reply; slug: string | undefined }) {
   );
 }
 
+/** Takes this server's notifications off the device: what they told of is on the page. */
+async function clearShown() {
+  // An iPhone's browser has no service worker's notifications outside the installed app
+  const registration = await navigator.serviceWorker?.getRegistration('/');
+  for (const shown of (await registration?.getNotifications?.()) ?? []) shown.close();
+}
+
 /** What is new for whoever is signed in, and what waits for their answer (SPEC §8.3). */
 export function NotificationsPage({ session }: { session: Session }) {
   const { data, failed, reload } = useLoad<Reply>('/api/notifications');
+  useEffect(() => {
+    // One left on the device is cleared at the next visit
+    if (data) void clearShown().catch(() => {});
+  }, [data]);
   return (
     <Page>
       <h1>Notifications</h1>

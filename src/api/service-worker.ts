@@ -2,7 +2,8 @@ import type { Context } from 'hono';
 
 // The service worker of the notifications (SPEC §8.3). It keeps no page and no answer: it shows what is pushed and
 // opens the notification centre when that is tapped. Every push shows a notification, since a phone takes the
-// permission away from a site whose push shows none
+// permission away from a site whose push shows none. They carry no tag, so that none takes the place of one not read;
+// the notification centre clears them
 const script = `self.addEventListener('install', () => self.skipWaiting());
 
 self.addEventListener('push', (event) => {
@@ -12,7 +13,7 @@ self.addEventListener('push', (event) => {
   } catch {
     // Shown with the words above
   }
-  event.waitUntil(self.registration.showNotification(title, { icon: '/icons/icon-192.png', tag: 'stralgo' }));
+  event.waitUntil(self.registration.showNotification(title, { icon: '/icons/icon-192.png' }));
 });
 
 self.addEventListener('notificationclick', (event) => {

@@ -141,3 +141,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T101](./T101-british-categories.md) | British comedies, sitcoms, gangsters and detectives | T100 | | |
 | [T102](./T102-fuller-taste-cards.md) | Fuller cards on Tastes: six posters, and the faces of people | T081, T082 | ✔ | |
 | [T103](./T103-not-my-watch.md) | What somebody else watched, I may not have seen | T082, T096 | | |
+| [T104](./T104-a-look-is-no-watch.md) | A minute to check a film is not watching it | T103 | | |

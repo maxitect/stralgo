@@ -36,7 +36,10 @@ function wording(fresh: Item[], rightAfter: boolean, now: Date, timeZone: string
   return films.some((played) => lastNight(played, now, timeZone)) ? 'How was last night’s film?' : 'Something new is waiting for you.';
 }
 
-/** Notifies one account of what is new for it, on all its devices, at most once a day. Returns what failed. */
+/**
+ * Notifies one account of what is new for it, on all its devices: the morning at most once a day, right after a viewing
+ * each time there is something (SPEC §8.3). Returns what failed.
+ */
 async function notify(devices: Device[], keys: PushKeys, timeZone: string, now: Date, found?: string[]): Promise<string[]> {
   const { userId, viewerId } = devices[0]!;
   const { items } = await notificationItems({ userId, viewerId }, now);
@@ -45,8 +48,8 @@ async function notify(devices: Device[], keys: PushKeys, timeZone: string, now: 
   );
   if (!unread.length) return [];
   const taken = await dayTaken(timeZone);
-  const fresh = await claimPushes(userId, now, (told) => {
-    if (told.some(({ sentAt }) => taken(sentAt, now))) return [];
+  const fresh = await claimPushes(userId, { sentAt: now, afterViewing: !!found }, (told) => {
+    if (!found && told.some(({ sentAt, afterViewing }) => !afterViewing && taken(sentAt, now))) return [];
     const before = new Set(told.map(noticeId));
     return unread.filter(({ id }) => !before.has(id));
   });
@@ -69,7 +72,7 @@ async function notify(devices: Device[], keys: PushKeys, timeZone: string, now: 
     }),
   );
   // With no device reached the next run tries again
-  if (!reached) await releasePushes(userId, now);
+  if (!reached) await releasePushes(userId, fresh.map(({ notice }) => notice));
   return failed;
 }
 

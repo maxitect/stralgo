@@ -7,6 +7,8 @@ function loggedPath(url: string, token: string): string {
   const [first = '', ...rest] = rawSegments(url);
   if (first === 'health' && !rest.length) return '/health';
   if (!matchesToken(first, token)) return '<rejected>';
+  // It names what was played, and the line has the time
+  if (rest[0] === 'player') return '/<token>/player/<omitted>';
   const tail = ['', ...rest].join('/');
   // The token repeated further along, in any spelling. No route the addon lists has a percent sign in it
   const repeatsToken = tail.includes('%') || tail.toLowerCase().includes(token.toLowerCase());

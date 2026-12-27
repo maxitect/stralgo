@@ -14,6 +14,7 @@ import { catalogMetas } from './catalog.js';
 import { health } from './health.js';
 import { recordImpressions } from './impressions.js';
 import { buildManifest } from './manifest.js';
+import { parsePlayerEvent, recordPlayerEvent } from './player-events.js';
 import { requestLog } from './request-log.js';
 import { householdRows } from './rows.js';
 import { matchesToken, rawSegments } from './token.js';
@@ -50,7 +51,7 @@ function addonRoutes(config: z.infer<typeof configSchema>) {
       const { type, file } = c.req.param();
       const rowId = file.slice(0, -'.json'.length);
       const served = await metas(c, type, rowId, 0);
-      // Not awaited: the catalog must not wait for the one write on a request path.
+      // Not awaited: the catalog must not wait for a write.
       // A request that has timed out is finalised already, and served nothing
       if (!c.finalized) void recordImpressions(rowId, served.map((meta) => meta.id), config.timezone);
       return c.json({ metas: served });
@@ -58,6 +59,15 @@ function addonRoutes(config: z.infer<typeof configSchema>) {
     .get('/catalog/:type/:id/:extra{skip=\\d+\\.json}', stremioHeaders, async (c) => {
       const { type, id, extra } = c.req.param();
       return c.json({ metas: await metas(c, type, id, Number(extra.slice('skip='.length, -'.json'.length))) });
+    })
+    .get('/player/:type/:id/:extra{[^/]+\\.json}', stremioHeaders, (c) => {
+      const { type, id, extra } = c.req.param();
+      const { data: event } = parsePlayerEvent(type, id, extra.slice(0, -'.json'.length));
+      if (!event) return emptyNotFound(c);
+      // Not awaited: Stremio does not use the reply, and no write may hold up a request
+      void recordPlayerEvent(event, config.timezone);
+      c.header('Cache-Control', 'no-store');
+      return c.json({ success: true });
     });
 }
 

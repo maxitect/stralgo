@@ -6,7 +6,14 @@ export const manifestSchema = z.strictObject({
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
   name: z.string().min(1),
   description: z.string().min(1),
-  resources: z.tuple([z.literal('catalog')]),
+  resources: z.tuple([
+    z.literal('catalog'),
+    z.strictObject({
+      name: z.literal('player'),
+      types: z.array(z.enum(titleType.enumValues)),
+      idPrefixes: z.array(z.string()),
+    }),
+  ]),
   types: z.array(z.enum(titleType.enumValues)),
   catalogs: z.array(
     z.strictObject({

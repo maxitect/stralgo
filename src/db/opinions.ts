@@ -20,11 +20,12 @@ const at = (date: Date) => sql.param(date, titleOpinions.updatedAt);
 /**
  * Stores a viewer's answer. An older one than is stored is left out: it was queued, or comes from an export.
  * `confirmedAt` is null for an answer of a page that did not offer every level. An answer to one that is asked about
- * again keeps its age (SPEC §5.2). Returns what a stored answer wrote over, both fields null when there was none.
+ * again keeps its age (SPEC §5.2), as `keepAge` says of one that `toLookAt` does not name. Returns what a stored answer wrote over, both fields null when there was none.
  */
 export async function writeOpinion(
   { confirmedAt, ...answer }: Required<Omit<Opinion, 'createdAt' | 'confirmedAt'>> & Pick<Opinion, 'confirmedAt'>,
   db: Db = getDb(),
+  keepAge = false,
 ): Promise<Previous | undefined> {
   const [previous] = await db
     .insert(titleOpinions)
@@ -33,7 +34,7 @@ export async function writeOpinion(
       target: [titleOpinions.titleId, titleOpinions.viewerId],
       set: {
         opinion: sql`excluded.opinion`,
-        updatedAt: sql`case when ${toLookAt} and excluded.confirmed_at is not null then ${titleOpinions.updatedAt} else excluded.updated_at end`,
+        updatedAt: sql`case when (${toLookAt} or ${sql.raw(String(keepAge))}) and excluded.confirmed_at is not null then ${titleOpinions.updatedAt} else excluded.updated_at end`,
         confirmedAt: sql`excluded.confirmed_at`,
       },
       setWhere: lte(saidAt, excludedSaidAt),

@@ -46,7 +46,7 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
   let stored: number | undefined;
   const answered = new Set<string>();
   // `revert` takes back an answer that did not go through the outbox
-  let undoable: { card: Card; list: string; revert?: () => Promise<Sent<unknown>> }[] = [];
+  let undoable: { card: Card; list: string; revert?: () => Promise<Sent<unknown>>; also?: () => Promise<Sent<unknown>> }[] = [];
   let undoError: string | undefined;
   // Times are the server's, so that a phone's wrong clock cannot put an answer out of order
   let offset: number | undefined;
@@ -192,6 +192,11 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       changed();
       void refill(current);
     },
+    /** What the undo of a card's answer takes back with it. */
+    alsoUndo(id: string, revert: () => Promise<Sent<unknown>>) {
+      const last = undoable.findLast((one) => one.card.id === id);
+      if (last) last.also = revert;
+    },
     undo() {
       const last = undoable.pop();
       if (!last) return;
@@ -205,6 +210,11 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
         // An earlier answer is put back, and any other leaves none
         send(last.card, null, last.card.earlier ? 0 : -1, last.card.earlier);
         back();
+        void last.also?.().then((sent) => {
+          if (sent.ok) return;
+          undoError = sent.error;
+          changed();
+        });
         return;
       }
       void last.revert().then((sent) => {

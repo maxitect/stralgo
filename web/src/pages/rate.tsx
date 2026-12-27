@@ -1,4 +1,5 @@
 import type { rateCardSchema, rateLists } from '@schema/rate';
+import { useState } from 'react';
 import type { z } from 'zod';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,7 @@ import { Picture, preloadPicture } from '../deck/picture';
 import { ON_SCALE, SCALE, SEEN } from '../deck/seen';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
+import { AskWho } from '../who/ask-who';
 import { NotWatched } from '../who/not-watched-button';
 
 type RateCard = z.infer<typeof rateCardSchema>;
@@ -21,8 +23,16 @@ const UNSEEN = { interested: 'I’d watch it', not_interested: 'Wouldn’t watch
 // Every answer, as the list of answers names it
 const LABELS = { ...SEEN, ...UNSEEN, skip: 'Skipped' };
 
-// A title that was played is offered the seen answers alone
-const allows = (card: RateCard, answer: string) => !(card.played && answer in UNSEEN);
+// A title the viewer has seen is offered the seen answers alone
+const allows = (card: RateCard, answer: string) => !(card.seen && answer in UNSEEN);
+
+// Who watched a played title that was not this viewer's watch, so that the question is clear
+const watched = ({ watchedBy }: RateCard) => {
+  if (!watchedBy) return '';
+  return watchedBy.length
+    ? `${new Intl.ListFormat('en-GB').format(watchedBy)} watched it. `
+    : 'Nobody has said who watched it. ';
+};
 
 const facts = (card: RateCard) =>
   [card.type === 'series' ? 'Series' : 'Film', card.year, card.genres.join(', ')].filter(Boolean).join(' · ');
@@ -46,7 +56,12 @@ export default function RatePage({ slug }: { slug: string }) {
   const tabs = left ? { ...TABS, [AGAIN]: `Look again (${left})` } : TABS;
   const earlier = card?.earlier;
   const reason = card?.marked ? 'Marked as watched in Stremio. ' : '';
-  const [title, about] = card ? [card.name, `${reason}${facts(card)}`] : WAITING[deck.waiting()];
+  const [title, about] = card ? [card.name, `${reason}${watched(card)}${facts(card)}`] : WAITING[deck.waiting()];
+  const [asking, setAsking] = useState<RateCard>();
+  // "Not seen" is also an answer to "did you watch this?", and where nobody has said who did, it asks
+  const answered = (one: RateCard, answer: string) => {
+    if (answer in UNSEEN && one.watchedBy?.length === 0) setAsking(one);
+  };
 
   const group = (label: string, id: string, answers: Record<string, string>, columns: string, text = 'text-[0.95rem]') => (
     <>
@@ -62,7 +77,10 @@ export default function RatePage({ slug }: { slug: string }) {
             disabled={!card || !allows(card, value)}
             aria-pressed={earlier && value === earlier}
             className={text}
-            {...tap(() => deck.answer(value))}
+            {...tap(() => {
+              deck.answer(value);
+              answered(card!, value);
+            })}
           >
             {name}
           </Button>
@@ -83,7 +101,8 @@ export default function RatePage({ slug }: { slug: string }) {
           path={(query) => `search?q=${encodeURIComponent(query)}`}
           labels={LABELS}
           allows={allows}
-          describe={(one) => ({ poster: one.poster, about: [facts(one), note(one)].filter(Boolean).join(' · ') })}
+          describe={(one) => ({ poster: one.poster, about: [watched(one).trim(), facts(one), note(one)].filter(Boolean).join(' · ') })}
+          onAnswer={answered}
           empty="Nothing by that name in the catalogue."
           lookup={{ subject: 'title', labels: { ...SEEN, ...UNSEEN } }}
         />
@@ -99,13 +118,20 @@ export default function RatePage({ slug }: { slug: string }) {
       <Dock>
         {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}
         {group(earlier ? `Does “${SEEN[earlier]}” still fit? Tap it to keep it.` : 'I’ve seen it', 'seen', SEEN, SCALE, ON_SCALE)}
-        {!card?.played && !earlier && group('I haven’t seen it', 'unseen', UNSEEN, 'grid grid-cols-2 gap-2')}
-        {card?.played && (card.marked || deck.list() === 'library') && <NotWatched key={card.id} slug={slug} card={card} deck={deck} />}
+        {!card?.seen && group('I haven’t seen it', 'unseen', UNSEEN, 'grid grid-cols-2 gap-2')}
+        {card?.played && !card.watchedBy?.length && (card.marked || deck.list() === 'library') && <NotWatched key={card.id} slug={slug} card={card} deck={deck} />}
         <div className="flex justify-between">
           <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
             Undo
           </Button>
-          <Answers deck={deck} field="opinion" labels={LABELS} allows={allows} describe={(one) => ({ poster: one.poster, about: facts(one) })} />
+          <Answers
+            deck={deck}
+            field="opinion"
+            labels={LABELS}
+            allows={allows}
+            describe={(one) => ({ poster: one.poster, about: `${watched(one)}${facts(one)}` })}
+            onAnswer={answered}
+          />
           {/* An earlier answer counts until it is looked at, so there is nothing to skip */}
           {!earlier && (
             <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
@@ -114,6 +140,7 @@ export default function RatePage({ slug }: { slug: string }) {
           )}
         </div>
       </Dock>
+      {asking && <AskWho key={asking.id} slug={slug} card={asking} deck={deck} close={() => setAsking(undefined)} />}
     </DeckMain>
   );
 }

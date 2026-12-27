@@ -69,6 +69,7 @@ export const rules: Record<string, Rule> = {
   'GET /stats': adminOnly,
   'GET /status': adminOnly,
   'GET /ai': adminOnly,
+  'GET /settings': adminOnly,
   'GET /label': adminOnly,
 
   'POST /api/setup': open,
@@ -90,6 +91,9 @@ export const rules: Record<string, Rule> = {
   'POST /api/status/download': adminData,
   'GET /api/ai': adminData,
   'POST /api/ai': adminData,
+  'GET /api/settings': adminData,
+  'POST /api/settings': adminData,
+  'POST /api/settings/recheck': adminData,
   'GET /api/label': adminData,
   'GET /api/start': signedInData,
   'POST /api/start/put-away': signedInData,

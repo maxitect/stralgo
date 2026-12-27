@@ -1,0 +1,310 @@
+import type { settingsPageSchema, settingsSaveSchema } from '@schema/settings';
+import { type FormEvent, type ReactNode, useState } from 'react';
+import type { z } from 'zod';
+import { Loading } from '@/components/load';
+import { Notice } from '@/components/notice';
+import { Page } from '@/components/shell';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { postJson } from '@/lib/api';
+import { useLoad } from '@/lib/use-load';
+
+type Settings = z.infer<typeof settingsPageSchema>;
+type Save = z.input<typeof settingsSaveSchema>;
+
+const panel = 'flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4';
+
+/** A field with why it was refused, and whether `config.json` still counts for it. */
+function Setting({ label, id, errors, saved, hint, ...input }: {
+  label: string;
+  id: string;
+  errors: Record<string, string>;
+  saved?: boolean;
+  hint?: string;
+} & React.ComponentProps<typeof Input>) {
+  const error = errors[id];
+  const about = [hint && `${id}-hint`, saved && `${id}-saved`, error && `${id}-error`].filter(Boolean).join(' ');
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className="font-semibold">
+        {label}
+      </label>
+      <Input id={id} name={id} aria-invalid={!!error} aria-describedby={about || undefined} {...input} />
+      {hint && (
+        <span id={`${id}-hint`} className="text-sm text-muted-foreground">
+          {hint}
+        </span>
+      )}
+      {saved && (
+        <span id={`${id}-saved`} className="text-sm text-muted-foreground">
+          Saved here
+        </span>
+      )}
+      {error && (
+        <span id={`${id}-error`} role="alert" className="text-sm font-bold text-destructive">
+          {label} {error}.
+        </span>
+      )}
+    </div>
+  );
+}
+
+type SectionProps = {
+  title: string;
+  /** What a change does and when it shows. */
+  about: string;
+  /** What the fields hold, so that they start anew once it has changed. */
+  held: unknown;
+  body: (fields: Record<string, string>) => Save;
+  /** The name of the field that was refused, from its place in what was sent. */
+  fieldOf?: (place: string) => string;
+  reload: () => Promise<unknown>;
+  children: (errors: Record<string, string>) => ReactNode;
+  after?: ReactNode;
+};
+
+function Section({ title, about, held, body, fieldOf = (place) => place, reload, children, after }: SectionProps) {
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [said, setSaid] = useState<{ text: string; bad?: boolean }>();
+  const [busy, setBusy] = useState(false);
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    setBusy(true);
+    setSaid(undefined);
+    const sent = await postJson('/api/settings', body(fields));
+    if (sent.ok) await reload();
+    setErrors(sent.ok ? {} : Object.fromEntries(Object.entries(sent.fields ?? {}).map(([place, why]) => [fieldOf(place), why])));
+    setSaid(sent.ok ? { text: 'Saved.' } : { text: sent.error, bad: true });
+    setBusy(false);
+  };
+  const id = title.toLowerCase().replaceAll(' ', '-');
+  return (
+    <section aria-labelledby={id} className={panel}>
+      <h2 id={id}>{title}</h2>
+      <p className="text-sm text-muted-foreground">{about}</p>
+      {/* The server says what is wrong, at the field */}
+      <form noValidate onSubmit={(event) => void save(event)} className="flex flex-col gap-3">
+        <fieldset disabled={busy} className="contents">
+          <div key={JSON.stringify(held)} className="flex flex-col gap-3">
+            {children(errors)}
+          </div>
+          {said && <Notice bad={said.bad}>{said.text}</Notice>}
+          <Button type="submit" aria-label={`Save ${title.toLowerCase()}`} className="min-[900px]:self-start min-[900px]:px-8">
+            Save
+          </Button>
+        </fieldset>
+      </form>
+      {after}
+    </section>
+  );
+}
+
+function Recheck({ recheck, reload }: { recheck: Settings['recheck']; reload: () => Promise<unknown> }) {
+  const [error, setError] = useState<string>();
+  const [sending, setSending] = useState(false);
+  const ask = async () => {
+    setSending(true);
+    const sent = await postJson('/api/settings/recheck');
+    setError(sent.ok ? undefined : sent.error);
+    await reload();
+    setSending(false);
+  };
+  const { films, minutes, waiting } = recheck;
+  return (
+    <div className="flex flex-col gap-2 border-t pt-3">
+      <p className="text-sm">
+        After a new region, ask for the home release dates again: {films} {films === 1 ? 'film' : 'films'}, about {minutes}{' '}
+        {minutes === 1 ? 'minute' : 'minutes'}, run by the scheduler. Then make the rows, or wait for tomorrow’s.
+      </p>
+      {waiting && <Notice>Asked for. It starts when the scheduler is free.</Notice>}
+      {error && <Notice bad>{error}</Notice>}
+      <Button variant="answer" className="min-[900px]:self-start min-[900px]:px-8" disabled={sending || waiting} onClick={() => void ask()}>
+        Ask for home release dates again
+      </Button>
+    </div>
+  );
+}
+
+const ROWS = [
+  { key: 'shared', label: 'Shared rows', people: 2 },
+  { key: 'viewer', label: 'Each viewer’s rows', hint: '{name} stands for the viewer’s name', people: 2 },
+  { key: 'single', label: 'Your rows', people: 1 },
+  { key: 'picks', label: 'Weekly picks', people: 0 },
+  { key: 'because', label: 'Because you watched', people: 0 },
+] as const;
+
+const LIMITS = [
+  { key: 'maxPerRunUsd', label: 'Dollars a run' },
+  { key: 'maxPerMonthUsd', label: 'Dollars a month' },
+] as const;
+
+function Sections({ settings, reload }: { settings: Settings; reload: () => Promise<unknown> }) {
+  const { viewers, rows, region, releaseRegions, language, timezone, times, limits, saved, recheck } = settings;
+  const here = (name: string) => saved.includes(name);
+  // A row only a household of one or of several has
+  const shownRows = ROWS.filter(({ people }) => !people || (people === 1) === (viewers.length === 1));
+  return (
+    <div className="flex flex-col gap-5 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start">
+      <Section
+        title="Viewers’ names"
+        about="Shows in the app at once. In the names of the rows in Stremio, after the addon is installed again there."
+        held={viewers}
+        reload={reload}
+        body={(fields) => ({ group: 'viewers', viewers: viewers.map(({ slug }) => ({ slug, name: fields[`viewers.${slug}`]!.trim() })) })}
+        fieldOf={(place) => `viewers.${viewers[Number(place.split('.')[1])]?.slug}`}
+      >
+        {(errors) =>
+          viewers.map(({ slug, name }, index) => (
+            <Setting
+              key={slug}
+              id={`viewers.${slug}`}
+              label={viewers.length > 1 ? `Viewer ${index + 1}` : 'Your name'}
+              defaultValue={name}
+              errors={errors}
+              saved={here(`viewers.${slug}`)}
+              maxLength={60}
+              autoComplete="off"
+            />
+          ))
+        }
+      </Section>
+
+      <Section
+        title="Names of the rows"
+        about="The app shows them at once. Stremio keeps the old names until the addon is installed again there."
+        held={rows}
+        reload={reload}
+        body={(fields) => ({
+          group: 'rows',
+          rows: {
+            ...rows,
+            ...Object.fromEntries(shownRows.map(({ key }) => [key, fields[`rows.${key}`]!.trim()])),
+          },
+        })}
+      >
+        {(errors) =>
+          shownRows.map(({ key, label, ...row }) => (
+            <Setting
+              key={key}
+              id={`rows.${key}`}
+              label={label}
+              hint={'hint' in row ? row.hint : undefined}
+              defaultValue={rows[key]}
+              errors={errors}
+              saved={here(`rows.${key}`)}
+              maxLength={60}
+              autoComplete="off"
+            />
+          ))
+        }
+      </Section>
+
+      <Section
+        title="Region and language"
+        about="Dates in the app change at once. New releases are looked for in the region from the next weekly run, and the rows change at the next rebuild. Titles looked up from now on come in the language; those stored keep theirs."
+        held={[region, releaseRegions, language]}
+        reload={reload}
+        body={(fields) => ({
+          group: 'place',
+          region: fields.region!.trim().toUpperCase(),
+          releaseRegions: (fields.releaseRegions!.trim() || fields.region!.trim()).toUpperCase().split(/[\s,]+/).filter(Boolean),
+          language: fields.language!.trim(),
+        })}
+        fieldOf={(place) => place.split('.')[0]!}
+        after={<Recheck recheck={recheck} reload={reload} />}
+      >
+        {(errors) => (
+          <>
+            <Setting id="region" label="Region" hint="Two letters, such as GB" defaultValue={region} errors={errors} saved={here('region')} autoCapitalize="characters" autoComplete="off" />
+            <Setting id="releaseRegions" label="Release regions" hint="Where a film’s home release counts, such as GB, US" defaultValue={releaseRegions.join(', ')} errors={errors} saved={here('releaseRegions')} autoCapitalize="characters" autoComplete="off" />
+            <Setting id="language" label="Language" hint="Such as en-GB" defaultValue={language} errors={errors} saved={here('language')} autoCapitalize="none" autoComplete="off" />
+          </>
+        )}
+      </Section>
+
+      <Section
+        title="Time zone"
+        about="Holds at once: the jobs run at their times in it, and views and answers are counted under its days, so today may be counted under another day. A paid job that has just run does not run again for it."
+        held={timezone}
+        reload={reload}
+        body={(fields) => ({ group: 'timezone', timezone: fields.timezone!.trim() })}
+      >
+        {(errors) => (
+          <>
+            <Setting id="timezone" label="Time zone" hint="Such as Europe/London" defaultValue={timezone} errors={errors} saved={here('timezone')} list="zones" autoCapitalize="none" autoComplete="off" />
+            <datalist id="zones">
+              {['UTC', ...Intl.supportedValuesOf('timeZone')].map((zone) => (
+                <option key={zone} value={zone} />
+              ))}
+            </datalist>
+          </>
+        )}
+      </Section>
+
+      <Section
+        title="Times of the jobs"
+        about="The scheduler takes a new time within a minute, with no restart. A time that has passed today waits for its next turn. A paid job that has just run does not run again."
+        held={times}
+        reload={reload}
+        body={(fields) => ({ group: 'times', times: Object.fromEntries(times.map(({ job }) => [job, fields[`times.${job}`]!])) })}
+      >
+        {(errors) =>
+          times.map(({ job, name, weekly, at }) => (
+            <Setting
+              key={job}
+              id={`times.${job}`}
+              label={weekly ? `${name} (Sundays)` : name}
+              type="time"
+              defaultValue={at}
+              errors={errors}
+              saved={here(`times.${job}`)}
+            />
+          ))
+        }
+      </Section>
+
+      <Section
+        title="Spending limits"
+        about="What sorting titles into categories may cost through the Claude API. Holds from the next run. The weekly picks and the dossiers have no limit in dollars here: set one for the key in the Claude Console."
+        held={limits}
+        reload={reload}
+        body={(fields) => ({
+          group: 'limits',
+          limits: { maxPerRunUsd: Number(fields['limits.maxPerRunUsd']), maxPerMonthUsd: Number(fields['limits.maxPerMonthUsd']) },
+        })}
+      >
+        {(errors) =>
+          LIMITS.map(({ key, label }) => (
+            <Setting
+              key={key}
+              id={`limits.${key}`}
+              label={label}
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="any"
+              defaultValue={limits[key]}
+              errors={errors}
+              saved={here(`limits.${key}`)}
+            />
+          ))
+        }
+      </Section>
+    </div>
+  );
+}
+
+export function SettingsPage() {
+  const { data, failed, reload } = useLoad<Settings>('/api/settings');
+  return (
+    <Page wide className="min-[900px]:max-w-5xl">
+      <h1>Settings</h1>
+      <p>
+        What is saved here holds from then on, with no restart. For a field marked “Saved here”, <code>config.json</code> on
+        the server no longer counts. The others are still as the file has them.
+      </p>
+      {!data ? <Loading failed={failed} retry={reload} /> : <Sections settings={data} reload={reload} />}
+    </Page>
+  );
+}

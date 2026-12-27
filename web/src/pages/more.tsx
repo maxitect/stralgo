@@ -57,6 +57,7 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
             <RowLink href="/ai" title="AI features" about="What a language model does, who runs it and what it costs" />
             {session.labelled && <RowLink href="/dossier#shared" title="Shared dossier" about="What you enjoy together" />}
             <RowLink href="/accounts" title="Accounts" about="People, invites and passwords" />
+            <RowLink href="/settings" title="Settings" about="Names, language and region, times and spending limits" />
           </ul>
         </section>
       )}

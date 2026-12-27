@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema } from './config.js';
+import { saveChoice } from './db/ai-settings.js';
 import { claimRequest, hasWaitingRequest, requestJob } from './db/job-requests.js';
 import { jobRequests, jobRuns } from './db/schema/index.js';
 import { useTestDb } from './db/test-db.js';
@@ -12,7 +13,8 @@ const db = useTestDb();
 // 10:00 in London: both of today's times have passed, at 05:30 and 06:15 UTC
 const NOW = new Date('2026-12-23T10:00:00Z');
 const curatorOff = { enabled: false, runtime: 'api' } as const;
-const london = { timezone: 'Europe/London', schedule: {}, curator: curatorOff };
+const off = { curator: curatorOff, dossierRefresh: curatorOff, categories: { ...curatorOff, maxPerRunUsd: 1, maxPerMonthUsd: 1 } };
+const london = { timezone: 'Europe/London', schedule: {}, ...off };
 
 const ran: string[] = [];
 const fakeJobs = (failing?: string) =>
@@ -76,13 +78,13 @@ describe('the table', () => {
   });
 
   it('takes a chain time from the configuration', () => {
-    expect(scheduleWith({ rebuild: '07:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '07:00', '06:00', '07:00', '08:30', '08:55', '09:00']);
-    expect(scheduleWith({ expand: '03:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '06:15', '03:00', '07:00', '08:30', '08:55', '09:00']);
-    expect(scheduleWith({ backup: '08:00' }, curatorOff).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '06:15', '06:00', '08:00', '08:30', '08:55', '09:00']);
+    expect(scheduleWith({ rebuild: '07:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '07:00', '06:00', '07:00', '08:30', '08:55', '09:00']);
+    expect(scheduleWith({ expand: '03:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '06:15', '03:00', '07:00', '08:30', '08:55', '09:00']);
+    expect(scheduleWith({ backup: '08:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '06:15', '06:00', '08:00', '08:30', '08:55', '09:00']);
   });
 
   it('rejects a time for a job that starts no chain', () => {
-    expect(() => scheduleWith({ enrich: '07:00' }, curatorOff)).toThrow('schedule.enrich starts no chain');
+    expect(() => scheduleWith({ enrich: '07:00' }, off)).toThrow('schedule.enrich starts no chain');
   });
 
   it('rejects a time that is not HH:MM', () => {
@@ -163,7 +165,7 @@ describe('the curator', () => {
   const config = (curator: object, timezone = 'Europe/London') =>
     configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB', timezone, curator });
   const curatorChain = (curator: object, times = {}) =>
-    scheduleWith(times, config(curator).curator).filter((chain) => chain.jobs.includes('curator'));
+    scheduleWith(times, config(curator)).filter((chain) => chain.jobs.includes('curator'));
 
   it.each([
     ['Europe/London', '2026-12-27T06:30:00.000Z'],
@@ -303,7 +305,7 @@ describe('start-up', () => {
 
 describe('the dossier refresh', () => {
   const chainsOf = (refresh: boolean, times = {}) =>
-    scheduleWith(times, curatorOff, { refresh }).filter((chain) => chain.jobs.includes('dossier-refresh'));
+    scheduleWith(times, { ...off, dossierRefresh: { enabled: refresh, runtime: 'api' } }).filter((chain) => chain.jobs.includes('dossier-refresh'));
 
   it('is scheduled only when switched on, on Sunday well before the curator', () => {
     expect(chainsOf(false)).toEqual([]);
@@ -318,7 +320,7 @@ describe('the dossier refresh', () => {
     expect(ran).toEqual(['dossier-refresh', 'curator']);
   });
 
-  const on = { ...london, dossierRefresh: { enabled: true } };
+  const on = { ...london, dossierRefresh: { enabled: true, runtime: 'api' } as const };
 
   it('is not run by a start of the scheduler, although its Sunday was missed and it has run before', async () => {
     await record('dossier-refresh', '2026-12-13T05:00:01Z');
@@ -407,7 +409,7 @@ describe('what a page waits for', () => {
 });
 
 describe('the categories', () => {
-  const on = { ...london, categories: { enabled: true, maxPerRunUsd: 1, maxPerMonthUsd: 1 } };
+  const on = { ...london, categories: { ...off.categories, enabled: true } };
   const startOn = async () => {
     const scheduler = await startScheduler(on, fakeJobs(), NOW);
     await scheduler.caughtUp;
@@ -416,8 +418,8 @@ describe('the categories', () => {
   };
 
   it('are judged only when switched on, after the genres and before the rows', () => {
-    expect(scheduleWith({}, curatorOff)).not.toContainEqual(CATEGORIES_CHAIN);
-    const jobs = scheduleWith({}, curatorOff, { categories: true }).flatMap((chain) => chain.jobs);
+    expect(scheduleWith({}, off)).not.toContainEqual(CATEGORIES_CHAIN);
+    const jobs = scheduleWith({}, on).flatMap((chain) => chain.jobs);
     expect(jobs.slice(jobs.indexOf('imdb-genres'), jobs.indexOf('rebuild') + 1)).toEqual(['imdb-genres', 'categories', 'rebuild']);
   });
 
@@ -437,5 +439,77 @@ describe('the categories', () => {
     const run = chainQueue(fakeJobs('categories'));
     await Promise.all([run(CATEGORIES_CHAIN!), run(REBUILD_CHAIN!)]);
     expect(ran).toEqual(['categories', 'rebuild']);
+  });
+});
+
+describe('a choice made in the app', () => {
+  const on = { enabled: true, runtime: 'api' } as const;
+  const all = { ...london, curator: on, dossierRefresh: on, categories: { ...off.categories, enabled: true } };
+  const heads = ['curator', 'dossier-refresh', 'categories'] as const;
+  const features = { curator: 'curator', 'dossier-refresh': 'dossier_refresh', categories: 'categories' } as const;
+  const realTimeout = setTimeout;
+  const pause = (ms: number) => new Promise((resolve) => realTimeout(resolve, ms));
+  afterEach(() => vi.useRealTimers());
+
+  it.each(heads)('switches %s off, on and to the host at its next time, with no restart', async (head) => {
+    const start = new Date('2026-12-26T23:59:58Z').getTime();
+    // The database is waited for in real time
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: start });
+    // Nothing is missed, so only the clock starts a chain
+    for (const { jobs } of schedule) for (const name of jobs) await record(name, '2026-12-26T23:59:57Z');
+    const config = { ...all, timezone: 'UTC', schedule: { [head]: '00:00' } };
+    const scheduler = await startScheduler(config, fakeJobs(), new Date(), 60_000);
+    let sunday = 0;
+    /** Whether the feature's chain runs at its time in the next week. */
+    const runsNext = async () => {
+      ran.length = 0;
+      vi.setSystemTime(start + sunday++ * 7 * 86_400_000);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await pause(200);
+      return ran.includes(head);
+    };
+    const feature = features[head];
+    try {
+      expect(await runsNext()).toBe(true);
+      await saveChoice({ feature, enabled: false, provider: 'api' });
+      expect(await runsNext()).toBe(false);
+      await saveChoice({ feature, enabled: true, provider: 'api' });
+      expect(await runsNext()).toBe(true);
+      await saveChoice({ feature, enabled: true, provider: 'host' });
+      expect(await runsNext()).toBe(false);
+    } finally {
+      scheduler.stop();
+    }
+  });
+
+  it.each(heads)('to switch %s on or over starts no run, not even at a restart', async (head) => {
+    const feature = features[head];
+    // It ran a while ago, and its last time was missed
+    await record(head, '2026-12-06T06:30:01Z');
+    await saveChoice({ feature, enabled: true, provider: 'api' }, new Date('2026-12-23T09:00:00Z'));
+    const scheduler = await startScheduler(all, fakeJobs(), NOW);
+    await scheduler.caughtUp;
+    scheduler.stop();
+    expect(ran).not.toContain(head);
+    expect(ran).toContain('rebuild');
+  });
+
+  it.each(['curator', 'categories'] as const)('of longer ago leaves a missed run of %s to be made up', async (head) => {
+    await record(head, '2026-12-06T06:30:01Z');
+    await saveChoice({ feature: features[head], enabled: true, provider: 'api' }, new Date('2026-12-10T09:00:00Z'));
+    const scheduler = await startScheduler({ ...all, curator: curatorOff, categories: off.categories }, fakeJobs(), NOW);
+    await scheduler.caughtUp;
+    scheduler.stop();
+    expect(ran).toContain(head);
+  });
+
+  it('is asked for again when a waiting chain gets its turn', async () => {
+    let wanted = true;
+    const run = chainQueue(fakeJobs(), async (chain) => chain !== CURATOR_CHAIN || wanted);
+    const first = run(DAILY_CHAIN!);
+    const second = run(CURATOR_CHAIN!);
+    wanted = false;
+    await Promise.all([first, second]);
+    expect(ran).toEqual(DAILY);
   });
 });

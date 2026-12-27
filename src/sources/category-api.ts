@@ -6,8 +6,8 @@ import {
   categoriesInput,
   categoriesPrompt,
   categoriesReplyFormat,
-  categoriesReplySchema,
-  namedByNumber,
+  type namedByNumber,
+  readNamed,
   type TitleFacts,
 } from './categories.js';
 
@@ -16,7 +16,7 @@ import {
 
 // SPEC §11, D25
 export const categoryModel = 'claude-sonnet-5-6';
-const effort = 'medium';
+export const effort = 'medium';
 // USD per million tokens: https://platform.claude.com/docs/en/about-claude/pricing, 26 December 2026
 const PRICE = { input: 2, output: 10 };
 const BATCH_SHARE = 0.5;
@@ -109,7 +109,7 @@ function answerOf(message: z.infer<typeof messageSchema>, categories: readonly s
   if (stop_reason !== 'end_turn') return { usd };
   const text = content.flatMap((block) => (block.type === 'text' ? [block.text ?? ''] : [])).join('');
   try {
-    return { usd, named: namedByNumber(categoriesReplySchema(categories).parse(JSON.parse(text)), size) };
+    return { usd, named: readNamed(text, categories, size) };
   } catch {
     // Paid for all the same
     return { usd };

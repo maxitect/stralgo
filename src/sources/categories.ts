@@ -73,6 +73,10 @@ export function namedByNumber(reply: CategoriesReply, size: number) {
   return found;
 }
 
+/** What a reply's text names, whoever ran the model. It throws unless the reply is whole and fits what was asked. */
+export const readNamed = (text: string, categories: readonly string[], size: number) =>
+  namedByNumber(categoriesReplySchema(categories).parse(JSON.parse(text)), size);
+
 /** The titles of one request, numbered from 1. */
 export const categoriesInput = (titles: readonly TitleFacts[]) =>
   JSON.stringify(titles.map((title, index) => ({ number: index + 1, ...title })));

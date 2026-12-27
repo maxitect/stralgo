@@ -29,6 +29,12 @@ export type CuratorAgent = (sent: string, signal: AbortSignal, searches: number,
 /** The start of a prompt's SHA-256: another wording is another version. */
 export const versionOf = (prompt: string) => createHash('sha256').update(prompt).digest('hex').slice(0, 12);
 
+/** The prices of the dearest model that may serve a request. */
+function dearest() {
+  const prices = Object.values(PRICES);
+  return { input: Math.max(...prices.map((price) => price.input)), output: Math.max(...prices.map((price) => price.output)) };
+}
+
 // What one search returns: up to 9,300 in the first real run (D27)
 const TOKENS_A_RESULT = 10_000;
 
@@ -40,11 +46,10 @@ const TOKENS_A_RESULT = 10_000;
  */
 export function mostUsd(sent: string): number {
   const { searches, requests } = runLimits();
-  const prices = Object.values(PRICES);
-  const dearest = { input: Math.max(...prices.map((price) => price.input)), output: Math.max(...prices.map((price) => price.output)) };
+  const { input: inputPrice, output: outputPrice } = dearest();
   const steps = searches + requests!;
   const input = steps * Buffer.byteLength(sent) + ((searches * (searches + 1)) / 2) * TOKENS_A_RESULT;
-  return (input * dearest.input + requests! * params.curator_max_tokens * dearest.output) / 1e6 + searches * SEARCH_USD;
+  return (input * inputPrice + requests! * params.curator_max_tokens * outputPrice) / 1e6 + searches * SEARCH_USD;
 }
 
 // An API error's message can echo the request, which holds the brief: only its status and codes go on
@@ -201,6 +206,23 @@ export type Tokens = { input: number; output: number };
 /** A dossier's input in, the reply's JSON out (SPEC §7.4). It throws unless the reply is complete. */
 export type DossierAgent = (input: string, signal: AbortSignal, used: Tokens) => Promise<string>;
 
+/** What a dossier is asked for with, whoever runs the model. */
+export function dossierRequest() {
+  // Without the helper's `parse`, which would throw on a reply cut off and hide its stop reason
+  const { schema } = betaZodOutputFormat(dossierReplySchema);
+  return { model, effort, system: readFileSync(new URL('../../curator/dossier-prompt.md', import.meta.url), 'utf8'), schema } as const;
+}
+
+/** What the refresh's tokens cost, at the price of its model. */
+export const refreshUsd = ({ input, output }: Tokens) => (input * PRICES[model]!.input + output * PRICES[model]!.output) / 1e6;
+
+/** About the most one dossier can cost: the longest input at two characters a token, a full reply, the dearest model. */
+export const mostRefreshUsd = () => {
+  const characters = params.dossier_refresh_max_input_chars + dossierRequest().system.length;
+  const { input, output } = dearest();
+  return ((characters / 2) * input + params.dossier_refresh_max_tokens * output) / 1e6;
+};
+
 /**
  * The curator's client and settings with no tool: one request that answers in the given JSON schema. It is not retried,
  * so that a dossier is never paid for twice.
@@ -208,11 +230,9 @@ export type DossierAgent = (input: string, signal: AbortSignal, used: Tokens) =>
 export function dossierAgent({ apiKey, fetch }: { apiKey?: string; fetch?: typeof globalThis.fetch }): DossierAgent {
   // Without this the SDK would look for a token or a sign-in profile
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set: the dossier refresh needs it');
-  const system = readFileSync(new URL('../../curator/dossier-prompt.md', import.meta.url), 'utf8');
+  const { system, schema } = dossierRequest();
   const client = new Anthropic({ apiKey, authToken: null, logLevel: 'off', maxRetries: 0, fetch });
-  // Without the helper's `parse`, which would throw on a reply cut off and hide its stop reason
-  const { type, schema } = betaZodOutputFormat(dossierReplySchema);
-  const format = { type, schema };
+  const format = { type: 'json_schema' as const, schema };
 
   return async (input, signal, used) => {
     const stream = client.beta.messages.stream(

@@ -1,12 +1,13 @@
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadConfig } from '../config.js';
+import { loadSettings } from '../db/ai-settings.js';
 import { dayIn } from '../day.js';
 import { readDismissals } from '../db/dismissals.js';
-import { changedAnswers, finishAttempt, latestAttempt, startAttempt } from '../db/dossier-refresh.js';
+import { changedAnswers, finishAttempt, latestAttempt, openAttempt, startAttempt } from '../db/dossier-refresh.js';
 import { addDossierVersion, dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { getDb } from '../db/index.js';
-import { requestJob, waitingRequests } from '../db/job-requests.js';
+import { HOST_REFRESH, requestJob, takeRequests, waitingRequests } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
 import { readTitleCards } from '../db/opinions.js';
 import { loadProfileInputs } from '../db/profile-inputs.js';
@@ -16,9 +17,10 @@ import { tasteAbout } from '../engine/concepts.js';
 import { params } from '../engine/params.js';
 import { loadEnv } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { type DossierAgent, dossierAgent } from '../sources/anthropic.js';
+import { type DossierAgent, dossierAgent, dossierRequest } from '../sources/anthropic.js';
+import { type HostAsk, readHostWork } from '../sources/host-call.js';
 import { checkDossierReply } from './dossier-check.js';
-import { composeDossierInput, type DossierData } from './dossier-input.js';
+import { composeDossierInput, type DossierData, sides } from './dossier-input.js';
 
 const JOB = 'dossier-refresh';
 /** How the shared dossier is named to the job. No viewer can have this slug. */
@@ -84,53 +86,80 @@ async function withTimeout<Result>(run: (signal: AbortSignal) => Promise<Result>
 
 type Options = { agent?: DossierAgent; now?: Date; timeoutMs?: number };
 
+const dayOf = (date: Date) => dayIn(loadConfig().timezone, date);
+
+/** The dossiers there are, each with the name the job knows it by, and the viewers whose answers it rests on. */
+async function subjectsOf() {
+  const viewers = await activeViewers();
+  return dossierSubjects(viewers).map(({ viewerId, slug }) => ({
+    viewerId,
+    key: viewerId === null ? SHARED : slug,
+    answeredBy: viewerId === null ? viewers.map(({ id }) => id) : [viewerId],
+  }));
+}
+type Subject = Awaited<ReturnType<typeof subjectsOf>>[number];
+
+/** Why nothing is sent for the subject now, or nothing. `asked`: a person asked for it, whatever has changed. */
+async function unwanted({ viewerId, answeredBy }: Subject, asked: boolean, now: Date): Promise<string | undefined> {
+  const last = await latestAttempt(viewerId);
+  if (last && dayOf(last.startedAt) === dayOf(now)) return 'already asked today, nothing is sent';
+  if (asked) return undefined;
+  const changed = await changedAnswers(answeredBy, viewerId);
+  if (changed >= params.dossier_refresh_min_changes) return undefined;
+  return `${changed} answers changed, fewer than ${params.dossier_refresh_min_changes}, nothing is sent`;
+}
+
+/** What the model reads for a subject, and the version its reply would follow. */
+async function inputFor(viewerId: Subject['viewerId'], now: Date) {
+  const data = await loadData();
+  const base = data.versions.find((version) => version.viewerId === viewerId)?.version ?? 0;
+  return { base, ...composeDossierInput(data, viewerId, new Date(dayOf(now))) };
+}
+
+type Titles = Parameters<typeof checkDossierReply>[1];
+
+/** Checks a reply and saves it as the next version, whoever ran the model. */
+async function save(text: string, viewerId: Subject['viewerId'], { base, titles }: { base: number; titles: Titles }) {
+  const { body, note } = checkDossierReply(text, titles);
+  const version = await addDossierVersion({ viewerId, body, note, source: 'refresh', base });
+  if (!version) throw new Error('The dossier was edited while the job ran, so the edit stands');
+  return `version ${version} saved, ${body.length} characters`;
+}
+
 /**
  * Rewrites dossiers from all the answers, one call each (SPEC §7.4). With no argument, those whose answers have changed
  * enough since their latest version. With one, that subject whatever has changed. A subject is paid for once a day.
  * The registry calls it only while the refresh is on.
  */
 async function refresh(only: string | undefined, { agent, now = new Date(), timeoutMs = params.dossier_refresh_timeout_minutes * 60_000 }: Options) {
-  const { timezone } = loadConfig();
-  const viewers = await activeViewers();
-  const subjects = dossierSubjects(viewers).map((one) => ({ ...one, key: one.viewerId === null ? SHARED : one.slug }));
+  const subjects = await subjectsOf();
   const asked = only === undefined ? subjects : subjects.filter(({ key }) => key === only);
   if (!asked.length) throw new Error('No such dossier');
 
-  const day = (date: Date) => dayIn(timezone, date);
   const failures: string[] = [];
   let written = 0;
   let call = agent;
-  for (const { viewerId, key } of asked) {
+  for (const subject of asked) {
+    const { viewerId, key } = subject;
     const log = (text: string) => console.log(`${JOB}: ${key}: ${text}`);
-    const last = await latestAttempt(viewerId);
-    if (last && day(last.startedAt) === day(now)) {
-      log('already asked today, nothing is sent');
+    const why = await unwanted(subject, only !== undefined, now);
+    if (why) {
+      log(why);
       continue;
-    }
-    if (only === undefined) {
-      const changed = await changedAnswers(viewerId === null ? viewers.map(({ id }) => id) : [viewerId], viewerId);
-      if (changed < params.dossier_refresh_min_changes) {
-        log(`${changed} answers changed, fewer than ${params.dossier_refresh_min_changes}, nothing is sent`);
-        continue;
-      }
     }
 
     const used = { input: 0, output: 0 };
     let failure: string | undefined;
     try {
-      const data = await loadData();
-      const base = data.versions.find((version) => version.viewerId === viewerId)?.version ?? 0;
-      const input = composeDossierInput(data, viewerId, new Date(day(now)));
+      const input = await inputFor(viewerId, now);
       call ??= dossierAgent({ apiKey: loadEnv().ANTHROPIC_API_KEY });
       const attempt = await startAttempt(viewerId, now);
       const started = Date.now();
       try {
         const text = await withTimeout((signal) => call!(input.markdown, signal, used), timeoutMs);
-        const { body, note } = checkDossierReply(text, input.titles);
-        const version = await addDossierVersion({ viewerId, body, note, source: 'refresh', base });
-        if (!version) throw new Error('The dossier was edited while the job ran, so the edit stands');
+        const saved = await save(text, viewerId, input);
         written += 1;
-        log(`version ${version} saved, ${body.length} characters`);
+        log(saved);
       } catch (error) {
         failure = errorMessage(error);
         throw error;
@@ -149,23 +178,93 @@ async function refresh(only: string | undefined, { agent, now = new Date(), time
 }
 
 /** One refresh at a time, across processes: a second one must not pay for the same dossier. */
-export function dossierRefresh(only?: string, options: Options = {}) {
+const locked = <Result>(run: () => Promise<Result>) =>
   // The lock lasts as long as this transaction, which writes nothing itself
-  return getDb().transaction(async (tx) => {
+  getDb().transaction(async (tx) => {
     const { rows } = await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext('stralgo.dossier-refresh')) as locked`);
     if (!rows[0]?.locked) throw new Error('Another dossier refresh is running');
-    return refresh(only, options);
+    return run();
   });
+
+export const dossierRefresh = (only?: string, options: Options = {}) => locked(() => refresh(only, options));
+
+const keptSchema = z.object({ base: z.int(), titles: z.array(z.tuple([z.string(), z.object({ label: z.string(), name: z.string(), side: z.enum(sides) })])) });
+
+/**
+ * The dossiers for the server's script to have rewritten: those a page asked for, and with `round` those the weekly run
+ * would take. Each counts as the day's attempt from here on.
+ */
+export const askHost = (round: boolean, now = new Date()): Promise<HostAsk[]> =>
+  locked(async () => {
+    const requested = new Set((await takeRequests(HOST_REFRESH)).map(({ argument }) => argument));
+    const asks: HostAsk[] = [];
+    for (const subject of await subjectsOf()) {
+      const { viewerId, key } = subject;
+      if (!round && !requested.has(key)) continue;
+      const why = await unwanted(subject, requested.has(key), now);
+      if (why) {
+        // The job's standard output is what the script reads
+        console.error(`${JOB}: ${key}: ${why}`);
+        continue;
+      }
+      try {
+        const { base, markdown, titles } = await inputFor(viewerId, now);
+        asks.push({
+          id: String(await startAttempt(viewerId, now, 'host')),
+          ...dossierRequest(),
+          input: markdown,
+          seconds: params.dossier_refresh_timeout_minutes * 60,
+          keep: { base, titles: [...titles] } satisfies z.infer<typeof keptSchema>,
+        });
+      } catch (error) {
+        console.error(`${JOB}: ${key}: not asked for: ${errorMessage(error)}`);
+      }
+    }
+    return asks;
+  });
+
+/** Saves what the server's script brought back, through the checks a reply of the API passes. */
+export async function takeFromHost(input: string) {
+  const work = readHostWork(input);
+  const failures: string[] = [];
+  for (const { ask, answer } of work) {
+    const attempt = await openAttempt(Number(ask.id));
+    if (attempt?.provider !== 'host') {
+      failures.push('A request is not open any more');
+      continue;
+    }
+    let failure: string | null = null;
+    try {
+      if (!answer || answer.error) throw new Error(answer?.error ?? 'Claude Code gave no answer');
+      const { base, titles } = keptSchema.parse(ask.keep);
+      console.log(`${JOB}: ${await save(answer.reply, attempt.viewerId, { base, titles: new Map(titles) })}`);
+    } catch (error) {
+      failure = errorMessage(error);
+      failures.push(failure);
+    }
+    await finishAttempt(attempt.id, { error: failure, inputTokens: answer?.inputTokens ?? 0, outputTokens: answer?.outputTokens ?? 0 });
+  }
+  if (failures.length) throw new Error(failures.join('; '));
+  return { rowsRead: work.length, rowsWritten: work.length };
 }
 
-/** Asks the scheduler to refresh one dossier now. */
-export const requestRefresh = (viewerSlug: string) => requestJob(JOB, viewerSlug || SHARED);
+/** Asks for one dossier to be refreshed now, by whoever is chosen for it. */
+export async function requestRefresh(viewerSlug: string) {
+  const { runtime } = (await loadSettings()).dossierRefresh;
+  await requestJob(runtime === 'host' ? HOST_REFRESH : JOB, viewerSlug || SHARED);
+}
+
+/** Drops the refreshes that wait, once another provider is chosen or none: a choice starts no run (SPEC §8.3). */
+export async function dropRequests() {
+  for (const name of [JOB, HOST_REFRESH]) await takeRequests(name);
+}
 
 /** What the page says of one dossier's refresh. */
 export async function refreshStatus(viewer: { viewerId: number | null; slug: string }) {
   const key = viewer.slug || SHARED;
+  const requests = [...(await waitingRequests(JOB)), ...(await waitingRequests(HOST_REFRESH))];
   return {
-    waiting: (await waitingRequests(JOB)).some(({ argument }) => argument === key),
+    waiting: requests.some(({ argument }) => argument === key),
     last: await latestAttempt(viewer.viewerId),
   };
 }

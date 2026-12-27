@@ -1,6 +1,7 @@
 import { Cron } from 'croner';
 import type { z } from 'zod';
 import type { configSchema } from './config.js';
+import { type AiFeature, readChoices, withAiChoices } from './db/ai-settings.js';
 import { claimRequest, finishRequest, hasWaitingRequest, type Lane, type RebuildHold } from './db/job-requests.js';
 import { chainRanSince } from './db/job-run.js';
 import { params } from './engine/params.js';
@@ -25,17 +26,17 @@ export const schedule: readonly {
   { at: '05:45', jobs: ['ratings'] },
   // As above, and a much larger file
   { at: '05:50', jobs: ['imdb-genres'] },
-  // Only with `categories.enabled`: what has come in is sorted before the rows are made. A chain of its own, so that no
+  // Only while the categories are on and not run by the host: what has come in is sorted before the rows are made. A chain of its own, so that no
   // failure reaches them. `once`: paid, so the first is never a catch-up
   { at: '05:55', once: true, jobs: ['categories'] },
   { at: '06:15', jobs: ['rebuild'] },
   // After the first rows, so that its long first run does not hold them up
   { at: '06:00', weekday: 'SUN', jobs: ['expand tmdb_discover tmdb_trending people', 'embed'] },
-  // Only with the curator enabled and its runtime `api`. `once`: a run costs money, so one that started is not repeated,
+  // Only while the curator is on and not run by the host. `once`: a run costs money, so one that started is not repeated,
   // and the first ever is never a catch-up
   { at: '06:30', weekday: 'SUN', once: true, jobs: ['curator'] },
   { at: '07:00', weekday: 'SUN', jobs: ['backup'] },
-  // Only with `dossierRefresh.enabled`. A chain of its own and early, so that neither a failure nor a slow reply
+  // Only while the refresh is on and not run by the host. A chain of its own and early, so that neither a failure nor a slow reply
   // reaches the curator's. Paid, so a start-up never runs it
   { at: '05:00', weekday: 'SUN', noCatchUp: true, jobs: ['dossier-refresh'] },
   // The next morning's notifications, after the daily `sync` and the rows. A missed one is not made up: it would come
@@ -54,29 +55,42 @@ const REQUEST_JOB = 'requested';
 const PAGE_POLL_MS = 2_000;
 
 type Chain = (typeof schedule)[number];
-type Curator = z.infer<typeof configSchema>['curator'];
+type Config = z.infer<typeof configSchema>;
+type Features = Pick<Config, 'curator' | 'dossierRefresh' | 'categories'>;
 type Jobs = Record<string, (args: string[]) => Promise<void>>;
 
 const headOf = (chain: Chain) => chain.jobs[0]!.split(' ')[0]!;
 
-/** The table with the configuration's times. A time is keyed by the name of the job that starts the chain. */
-export function scheduleWith(
-  times: Record<string, string>,
-  curator: Curator,
-  { refresh = false, categories = false } = {},
-): Chain[] {
+/** The chain that starts with the job, at the configuration's time for it. */
+export function chainOf(head: string, times: Record<string, string>): Chain {
+  const chain = schedule.find((one) => headOf(one) === head)!;
+  return { ...chain, at: times[head] ?? chain.at };
+}
+
+/** The AI feature a chain belongs to, by the job that starts it (SPEC §8.3). */
+const FEATURES: Record<string, AiFeature> = { curator: 'curator', 'dossier-refresh': 'dossier_refresh', categories: 'categories' };
+
+/** Whether the scheduler runs the chain: that of an AI feature only while it is on, and never what the host runs. */
+export function runsHere(chain: Chain, { curator, dossierRefresh, categories }: Features): boolean {
+  const feature = FEATURES[headOf(chain)];
+  if (!feature) return true;
+  const { enabled, runtime } = { curator, dossier_refresh: dossierRefresh, categories }[feature];
+  return enabled && runtime !== 'host';
+}
+
+/** The whole table with the configuration's times. A time is keyed by the name of the job that starts the chain. */
+function timetable(times: Record<string, string>): Chain[] {
   const heads = schedule.map(headOf);
   const unknown = Object.keys(times).filter((name) => !heads.includes(name));
   if (unknown.length) {
     throw new Error(`Invalid configuration: schedule.${unknown[0]} starts no chain. Use one of: ${heads.join(', ')}`);
   }
-  const scheduled = curator.enabled && curator.runtime === 'api';
-  return schedule
-    .filter((chain) => scheduled || headOf(chain) !== 'curator')
-    .filter((chain) => refresh || headOf(chain) !== 'dossier-refresh')
-    .filter((chain) => categories || headOf(chain) !== 'categories')
-    .map((chain) => ({ ...chain, at: times[headOf(chain)] ?? chain.at }));
+  return heads.map((head) => chainOf(head, times));
 }
+
+/** The chains the scheduler runs with these settings. */
+export const scheduleWith = (times: Record<string, string>, features: Features): Chain[] =>
+  timetable(times).filter((chain) => runsHere(chain, features));
 
 function cron({ at, weekday }: Pick<Chain, 'at' | 'weekday'>, timezone: string, run?: () => void): Cron {
   const [hour, minute] = at.split(':').map(Number);
@@ -89,15 +103,22 @@ export const nextRun = (chain: Pick<Chain, 'at' | 'weekday'>, timezone: string, 
 export const lastDue = (chain: Pick<Chain, 'at' | 'weekday'>, timezone: string, now: Date): Date =>
   cron(chain, timezone).previousRuns(1, now)[0]!;
 
-/** Runs chains one at a time. A failed job ends its chain. A chain already waiting is not queued twice. */
-export function chainQueue(jobs: Jobs): (chain: Chain) => Promise<void> {
+/**
+ * Runs chains one at a time. A failed job ends its chain. A chain already waiting is not queued twice. `wanted` is asked
+ * when the chain's turn comes.
+ */
+export function chainQueue(
+  jobs: Jobs,
+  wanted: (chain: Chain) => Promise<boolean> = async () => true,
+): (chain: Chain) => Promise<void> {
   const waiting = new Set<Chain>();
   let tail = Promise.resolve();
   return (chain) => {
     if (waiting.has(chain)) return tail;
     waiting.add(chain);
     tail = tail.then(async () => {
-      for (const entry of chain.jobs) {
+      const entries = (await wanted(chain)) ? chain.jobs : [];
+      for (const entry of entries) {
         const [name, ...args] = entry.split(' ');
         try {
           await jobs[name!]!(args);
@@ -164,43 +185,67 @@ function servePages(jobs: Jobs, pollMs: number): () => void {
  * Schedules every chain, and runs at once those whose last due time passed without a run. A `once` chain that has never
  * run waits for its time: turning it on must not pay for a run at once. It also runs the jobs that pages ask for, in
  * the same queue, so that none runs beside a chain, but for those a person waits for, which have a lane of their own.
+ *
+ * Whether an AI feature is on, and who runs it, is read when its chain is due and again when its turn comes. So a choice
+ * made in the app needs no restart, and one made while the host runs a feature starts no second run here (SPEC §8.3).
  */
 export async function startScheduler(
-  {
-    timezone,
-    schedule: times,
-    curator,
-    dossierRefresh,
-    categories,
-  }: Pick<z.infer<typeof configSchema>, 'timezone' | 'schedule' | 'curator'> &
-    Partial<Pick<z.infer<typeof configSchema>, 'dossierRefresh' | 'categories'>>,
+  { timezone, schedule: times, ...features }: Pick<Config, 'timezone' | 'schedule'> & Features,
   jobs: Jobs,
   now = new Date(),
   pollMs = REQUEST_POLL_MS,
   pagePollMs = PAGE_POLL_MS,
 ) {
-  const chains = scheduleWith(times, curator, { refresh: dossierRefresh?.enabled, categories: categories?.enabled });
-  const hold = () => rebuildHold(chains, timezone, new Date());
-  const run = chainQueue({
-    ...jobs,
-    [REQUEST_JOB]: async () => void (await runRequest(jobs, hold(), 'queue')),
-  });
-  const crons = chains.map((chain) => cron(chain, timezone, () => void run(chain)));
+  const all = timetable(times);
+  const chainsNow = async () => {
+    const settings = await withAiChoices(features);
+    return all.filter((chain) => runsHere(chain, settings));
+  };
+  // While the settings cannot be read, nothing runs that they could have switched off. Every other chain does
+  const wanted = async (chain: Chain) => {
+    if (!FEATURES[headOf(chain)]) return true;
+    try {
+      return (await chainsNow()).includes(chain);
+    } catch (error) {
+      console.error(`schedule: ${headOf(chain)} is left out, its settings cannot be read: ${errorMessage(error)}`);
+      return false;
+    }
+  };
+  const hold = async () => rebuildHold(await chainsNow(), timezone, new Date());
+  const run = chainQueue(
+    { ...jobs, [REQUEST_JOB]: async () => void (await runRequest(jobs, await hold(), 'queue')) },
+    wanted,
+  );
+  const fire = async (chain: Chain) => {
+    if (await wanted(chain)) await run(chain);
+  };
+  const crons = all.map((chain) => cron(chain, timezone, () => void fire(chain)));
+  const here = await chainsNow();
+  const choices = await readChoices();
   const caughtUp: Promise<void>[] = [];
-  for (const [index, chain] of chains.entries()) {
+  for (const [index, chain] of all.entries()) {
     const label = chain.jobs.join(', ');
     const when = chain.weekday ? `${chain.weekday} ${chain.at}` : chain.at;
+    if (!here.includes(chain)) {
+      console.log(`schedule: ${label} at ${when} ${timezone}, for now switched off or run by the host`);
+      continue;
+    }
     console.log(`schedule: ${label} at ${when} ${timezone}, next run ${crons[index]!.nextRun()!.toISOString()}`);
     if (chain.noCatchUp) continue;
-    if (await chainRanSince(chain.jobs, lastDue(chain, timezone, now), chain.once)) continue;
+    const due = lastDue(chain, timezone, now);
+    if (await chainRanSince(chain.jobs, due, chain.once)) continue;
     if (chain.once && !(await chainRanSince(chain.jobs, new Date(0), true))) continue;
+    // What was due before the choice was not wanted then, or was another provider's
+    const choice = choices.get(FEATURES[headOf(chain)]!);
+    if (choice && choice.chosenAt > due) continue;
     console.log(`schedule: ${label} missed its last run, running now`);
     caughtUp.push(run(chain));
   }
   const requested: Chain = { at: '', jobs: [REQUEST_JOB] };
   // Looks first, so that an idle poll adds nothing to the queue
   const poll = setInterval(() => {
-    hasWaitingRequest(new Date(), hold(), 'queue')
+    hold()
+      .then((held) => hasWaitingRequest(new Date(), held, 'queue'))
       .then((waiting) => (waiting ? run(requested) : undefined))
       .catch((error: unknown) => console.error(`schedule: cannot read the requested jobs: ${errorMessage(error)}`));
   }, pollMs);

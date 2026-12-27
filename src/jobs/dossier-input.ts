@@ -23,7 +23,8 @@ export type DossierData = {
 };
 
 /** What the evidence says of a title: only the first two, and for a household only if they agree, support a point. */
-export type Side = 'liked' | 'against' | 'wanted' | 'differ' | 'unsure';
+export const sides = ['liked', 'against', 'wanted', 'differ', 'unsure'] as const;
+export type Side = (typeof sides)[number];
 
 /** The list of the reply where a title may stand as evidence. The job checks it, so the input says it. */
 const sideMarks: Record<Side, string> = {

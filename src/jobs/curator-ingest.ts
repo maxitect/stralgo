@@ -1,5 +1,5 @@
 import { desc, eq, inArray, isNull, sql, TransactionRollbackError } from 'drizzle-orm';
-import { loadConfig } from '../config.js';
+import { loadSettings } from '../db/ai-settings.js';
 import { saveTrace } from '../db/curator-traces.js';
 import { addDossierVersion, lockDossier } from '../db/dossiers.js';
 import { getDb } from '../db/index.js';
@@ -166,6 +166,7 @@ async function store(
     .orderBy(desc(curatorRuns.startedAt), desc(curatorRuns.id))
     .limit(1);
 
+  const refresh = refreshState(await loadSettings());
   const write = async (tx: Transaction) => {
     for (const { pick, found } of valid) {
       const { imdbId, tmdbId, name, popularity } = found!;
@@ -180,7 +181,7 @@ async function store(
       .onConflictDoNothing();
     const runId = await record(tx, run(), checked);
     // While the refresh is on, that job alone rewrites dossiers (SPEC §7.4)
-    if (updates?.length && refreshState(loadConfig()) === 'on') return { runId, skipped: ['the refresh job owns the dossiers'] };
+    if (updates?.length && refresh === 'on') return { runId, skipped: ['the refresh job owns the dossiers'] };
     return { runId, skipped: await reviseDossiers(tx, updates ?? [], runId, last?.finishedAt) };
   };
 
@@ -300,11 +301,11 @@ export async function curatorTraceFromStdin(): Promise<void> {
 }
 
 /** The start of the stream, up to just past the most an ingest takes. */
-export async function readInput(stream: NodeJS.ReadableStream) {
+export async function readInput(stream: NodeJS.ReadableStream, most = MAX_INPUT_CHARS) {
   let input = '';
   for await (const chunk of stream.setEncoding('utf8')) {
     input += chunk;
-    if (input.length > MAX_INPUT_CHARS) break;
+    if (input.length > most) break;
   }
   return input;
 }

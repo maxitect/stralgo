@@ -1,4 +1,5 @@
 import { loadConfig } from '../config.js';
+import { loadSettings } from '../db/ai-settings.js';
 import { loadEnv, pushKeys } from '../env.js';
 import { withJobRun } from '../db/job-run.js';
 import { errorMessage } from '../error-message.js';
@@ -9,6 +10,8 @@ import { adminPassword } from './admin-password.js';
 import { backfill, parseBackfillArgs } from './backfill.js';
 import { backup } from './backup.js';
 import {
+  apiUnderWay,
+  askHost as askCategories,
   awaitsBatch,
   categories,
   categoriesState,
@@ -19,6 +22,7 @@ import {
   NEXT_JOB,
   parseCategoryArgs,
   readTitleList,
+  takeFromHost as takeCategories,
 } from './categories.js';
 import { assertCuratorApi, briefStep, curator, ingestStep, traceStep } from './curator.js';
 import { curatorBrief, parseBriefArgs } from './curator-brief.js';
@@ -27,29 +31,38 @@ import { curatorCompare, parseCompareArgs } from './curator-compare.js';
 import { curatorIngestFromStdin, curatorTraceFromStdin, readInput } from './curator-ingest.js';
 import { curatorScores } from './curator-score.js';
 import { dossierDraft } from './dossier-draft.js';
-import { dossierRefresh, parseRefreshArgs } from './dossier-refresh.js';
+import { askHost as askRefresh, dossierRefresh, parseRefreshArgs, takeFromHost as takeRefresh } from './dossier-refresh.js';
 import { refreshState } from './dossier-state.js';
 import { embed } from './embed.js';
 import { enrich, parseEnrichArgs } from './enrich.js';
 import { expand, parseSources } from './expand.js';
 import { imdbGenres } from './imdb-genres.js';
 import { add, bring, embedAdded, lookup, parseId, parseTitleIds } from './lookup.js';
+import { giveToHost } from './host-work.js';
 import { exportLabels, importLabels } from './labels.js';
 import { exportOpinions, importOpinions } from './opinions.js';
 import { push } from './push.js';
 import { ratings } from './ratings.js';
 import { rebuild } from './rebuild.js';
+import { printAsks } from '../sources/host-call.js';
 import { sync } from './sync.js';
 import { syncFinished } from './sync-finished.js';
 import { exportVerdicts, importVerdicts } from './verdicts.js';
 
-/** Runs nothing while the categories are off or without a key, but for taking in a batch that was paid for. */
+/**
+ * Runs nothing while the categories are off, without a key or left to the server's script, but for taking in a batch that
+ * was paid for and, with that script, going on with the run over the catalogue it was part of.
+ */
 async function mayJudge(): Promise<boolean> {
-  const state = categoriesState(loadConfig());
-  if (state === 'on' || (state === 'off' && (await awaitsBatch()))) return true;
-  console.log(`categories: ${state === 'off' ? 'switched off' : 'ANTHROPIC_API_KEY is not set'}, nothing is sent`);
+  const state = categoriesState(await loadSettings());
+  if (state === 'on' || (state === 'off' && (await awaitsBatch())) || (state === 'host' && (await apiUnderWay()))) return true;
+  const why = { off: 'switched off', 'no key': 'ANTHROPIC_API_KEY is not set', host: 'left to Claude Code on the server' }[state];
+  console.log(`categories: ${why}, nothing is sent`);
   return false;
 }
+
+// Three dossiers at their longest, sent and answered, with room to spare
+const MAX_HOST_CHARS = 5_000_000;
 
 /** Notifies the devices: in the morning of all that is new, after a viewing of the titles found. */
 async function notifyDevices(found?: string[]) {
@@ -95,10 +108,26 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   },
   // Refused before `job_runs`: a run that never started must not count as the week's
   curator: async () => {
-    assertCuratorApi();
+    await assertCuratorApi();
     await withJobRun('curator', () =>
       curator({ brief: briefStep, check: (call) => correctionFor(call), ingest: ingestStep, trace: traceStep, rebuild: rebuildWithPicks }),
     );
+  },
+  // What the server's script asks for, nothing printed when there is nothing to do, and what it brings back (SPEC §10.8)
+  'curator:ask': async () => {
+    const brief = await giveToHost('curator', async (round) => (round ? briefStep() : undefined));
+    if (brief) process.stdout.write(`${brief}\n`);
+  },
+  'dossier-refresh:ask': async () => void process.stdout.write(printAsks((await giveToHost('dossier_refresh', (round) => askRefresh(round))) ?? [])),
+  'dossier-refresh:take': async () => {
+    const work = await readInput(process.stdin, MAX_HOST_CHARS);
+    await withJobRun('dossier-refresh', () => takeRefresh(work));
+  },
+  'categories:ask': async () =>
+    void process.stdout.write(printAsks((await giveToHost('categories', async (round) => (round ? askCategories() : undefined))) ?? [])),
+  'categories:take': async () => {
+    const work = await readInput(process.stdin, MAX_HOST_CHARS);
+    await withJobRun('categories', () => takeCategories(work));
   },
   // The host's script asks for these between the agent and the ingest. They are not recorded in `job_runs`
   'curator-check': async () => curatorCheck(await readInput(process.stdin)),
@@ -124,9 +153,11 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   // Switched off or without a key, nothing runs and nothing is recorded (SPEC §7.4)
   'dossier-refresh': async (args) => {
     const subject = parseRefreshArgs(args);
-    const state = refreshState(loadConfig());
+    const config = await loadSettings();
+    const state = config.dossierRefresh.enabled && config.dossierRefresh.runtime === 'host' ? 'host' : refreshState(config);
     if (state !== 'on') {
-      console.log(`dossier-refresh: ${state === 'off' ? 'switched off' : 'ANTHROPIC_API_KEY is not set'}, nothing is sent`);
+      const why = { off: 'switched off', 'no key': 'ANTHROPIC_API_KEY is not set', host: 'left to Claude Code on the server' }[state];
+      console.log(`dossier-refresh: ${why}, nothing is sent`);
       return;
     }
     await withJobRun('dossier-refresh', () => dossierRefresh(subject));

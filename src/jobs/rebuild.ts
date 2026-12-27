@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { loadConfig } from '../config.js';
+import { loadSettings } from '../db/ai-settings.js';
 import { localDate } from '../day.js';
 import { latestPicks, picksSince } from '../db/curator.js';
 import { readDismissals } from '../db/dismissals.js';
@@ -99,12 +100,11 @@ export function household({ inputs, types, vectors, credits, favourites, tastes,
   });
 }
 
+type Options = { now?: Date; timezone?: string; curator?: ReturnType<typeof loadConfig>['curator'] };
+
 /** Writes a new recommendation run holding the rows of the day in the configured time zone (SPEC §2.3). */
-export async function rebuild({
-  now = new Date(),
-  timezone = loadConfig().timezone,
-  curator = loadConfig().curator,
-} = {}) {
+export async function rebuild({ now = new Date(), timezone = loadConfig().timezone, curator: given }: Options = {}) {
+  const curator = given ?? (await loadSettings()).curator;
   const today = localDate(timezone, now);
   const { inputs, catalogue, poolMeans, favourites, tastes, impressions } = await loadRowsInputs();
   if (!inputs.viewers.length) throw new Error('No active viewer: nothing to rank for');

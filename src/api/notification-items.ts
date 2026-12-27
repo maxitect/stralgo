@@ -30,7 +30,8 @@ export async function notificationItems({ userId, viewerId }: Pick<Principal, 'u
   const watched = open.questions.flatMap((question) => {
     const seen = watchedSince(question.snapshots, question.episodes, from, today);
     // A series is asked about as it is started, a film once it is finished or left
-    const at = seen && (question.ask === 'who' && question.item.stremioType === 'series' ? seen.startedAt : seen.doneAt);
+    const played = seen && (question.ask === 'who' && question.item.stremioType === 'series' ? seen.startedAt : seen.doneAt);
+    const at = played ?? (question.marked && question.marked >= from ? question.marked : undefined);
     return at ? [{ question, at }] : [];
   });
   const decided = await readDecisions(watched.map(({ question }) => question.item.titleId));

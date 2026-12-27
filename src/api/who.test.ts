@@ -83,13 +83,14 @@ beforeEach(async () => {
 });
 
 describe('who watched this', () => {
-  it('asks who watched a title marked as watched by hand, and not how they liked it', async () => {
+  it('asks who watched a title marked as watched by hand, and then how they liked it', async () => {
     const page = await household();
     // Later than the play, with the count and no time played
     await play(listed, 0, { timeWatched: 0, flaggedWatched: 0, timesWatched: 1 });
     expect(asked(await page.questions())).toEqual([`${listed} who`, `${newest} who`, `${older} who`]);
     await writeManualAudience(listed, [page.ids.alex!]);
-    expect(asked(await page.questions('alex'))).toEqual([`${newest} who`, `${older} who`]);
+    expect(asked(await page.questions('alex'))).toEqual([`${listed} how`, `${newest} who`, `${older} who`]);
+    expect(asked(await page.questions('sam'))).toEqual([`${newest} who`, `${older} who`]);
   });
 
   it('asks about each played title with no audience, the latest first, and about no other', async () => {

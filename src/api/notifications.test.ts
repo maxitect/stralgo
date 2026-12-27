@@ -1,3 +1,4 @@
+import { deflateSync } from 'node:zlib';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
@@ -156,14 +157,11 @@ describe('a newly watched title', () => {
     expect(await home.asked('sam', 'sam')).toEqual([`who:${film}`]);
   });
 
-  it('is not one only marked by hand, nor one half watched', async () => {
+  it('is not one half watched', async () => {
     const home = await household();
-    await sync(async () => [
-      played(film, 0.1, { timeWatched: 0, timeOffset: 0, overallTimeWatched: 0, flaggedWatched: 0 }),
-      played('tt9900003', 0.1, { timeOffset: 500, timesWatched: 0, flaggedWatched: 0 }),
-    ]);
+    await sync(async () => [played(film, 0.1, { timeOffset: 500, timesWatched: 0, flaggedWatched: 0 })]);
     expect(await home.list('sam')).toEqual([]);
-    expect(await home.asked('sam', 'sam')).toHaveLength(2);
+    expect(await home.asked('sam', 'sam')).toEqual([`who:${film}`]);
   });
 
   it('with one viewer asks how it was, and never who', async () => {
@@ -331,4 +329,87 @@ it('a new account does not start with the past', async () => {
   const app = createApp({ token: 'd'.repeat(64), config: configSchema.parse({ viewers: [alex, sam], region: 'GB' }), authSecret });
   const { items } = notificationsSchema.parse(await (await app.request('/api/notifications', { headers: { cookie } })).json());
   expect(items).toEqual([]);
+});
+
+describe('a title marked as watched by hand', () => {
+  const byHand = { timeWatched: 0, timeOffset: 0, overallTimeWatched: 0, flaggedWatched: 0, timesWatched: 1 };
+  const unmarked = { ...byHand, timesWatched: 0 };
+  const film1 = (state: Partial<Item['state']> = byHand) => played(film, 0.1, state);
+  const wholeSeries = () => played(series, 0.1, byHand, 'series');
+  const marks = () => sync(async () => [film1(), wholeSeries()]);
+
+  it('is one item each, film or series: who, then how for each person named, and a second sync adds none', async () => {
+    const home = await household();
+    await episodes();
+    await marks();
+    for (const who of ['boss', 'sam']) expect((await home.list(who)).sort()).toEqual([`who:${film}`, `who:${series}`]);
+    expect(await home.items('sam')).toContainEqual(
+      expect.objectContaining({ id: `who:${film}`, question: expect.objectContaining({ marked: true, played: null, over: true }) }),
+    );
+    await marks();
+    expect(await home.list('sam')).toHaveLength(2);
+    await home.answer('boss', film, ['alex', 'sam']);
+    await home.answer('boss', series, ['sam']);
+    expect(await home.list('boss')).toEqual([`how:${film}`]);
+    expect((await home.list('sam')).sort()).toEqual([`how:${film}`, `how:${series}`]);
+    expect((await home.asked('sam', 'sam')).sort()).toEqual([`how:${film}`, `how:${series}`]);
+  });
+
+  it('asks how it was at once with one viewer', async () => {
+    const home = await household([alex], [['boss', 'admin', 'alex']]);
+    await episodes();
+    await marks();
+    expect((await home.list('boss')).sort()).toEqual([`how:${film}`, `how:${series}`]);
+  });
+
+  it('is asked about though the series was part watched before the mark', async () => {
+    const home = await household();
+    await episodes();
+    await sync(async () => [upTo(2, 0.3)]);
+    await home.answer('boss', series, ['sam']);
+    expect(await home.list('sam')).toEqual([]);
+    await sync(async () => [played(series, 0.1, { timeWatched: 20, overallTimeWatched: 20, timeOffset: 0, flaggedWatched: 0, video_id: `${series}:1:2`, watched: `${series}:1:2:2:${deflateSync(Buffer.from([3])).toString('base64')}` }, 'series')]);
+    expect(await home.list('sam')).toEqual([`how:${series}`]);
+    expect(await home.asked('sam', 'sam')).toEqual([`how:${series}`]);
+  });
+
+  it('is not in the bell from before the account’s centre, and Home stops asking how it was in time', async () => {
+    const home = await household();
+    await sync(async () => [film1()]);
+    await home.answer('boss', film, ['sam']);
+    await db.update(users).set({ notificationsFrom: new Date(Date.now() + DAY) });
+    expect(await home.list('sam')).toEqual([]);
+    expect(await home.asked('sam', 'sam')).toEqual([`how:${film}`]);
+    // Counted from the mark, whenever Stremio says it was last watched
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 29 * DAY });
+    const cookie = await sessionCookie('sam');
+    const app = createApp({ token: 'd'.repeat(64), config: configSchema.parse({ viewers: [alex, sam], region: 'GB' }), authSecret });
+    const reply = await app.request('/api/who/sam', { headers: { cookie } });
+    expect(whoSchema.parse(await reply.json()).questions).toEqual([]);
+    vi.useRealTimers();
+  });
+
+  it('asks nothing of whoever has rated or skipped it, however often it is marked', async () => {
+    const home = await household();
+    await sync(async () => [film1(unmarked), played(series, 0.1, unmarked, 'series')]);
+    await home.rate('sam', 'sam', film);
+    await home.request('sam', '/api/rate/sam', { title: series, opinion: 'skip', at: Date.now() });
+    await marks();
+    expect(await home.list('sam')).toEqual([]);
+    expect(await home.asked('sam', 'sam')).toEqual([]);
+    expect((await home.list('boss')).sort()).toEqual([`who:${film}`, `who:${series}`]);
+    await home.answer('boss', film, ['alex', 'sam']);
+    await sync(async () => [film1({ ...byHand, timesWatched: 2 }), wholeSeries()]);
+    expect(await home.list('sam')).toEqual([]);
+    expect(await home.asked('sam', 'sam')).toEqual([]);
+  });
+
+  it('leaves the bell and the home page once unmarked', async () => {
+    const home = await household();
+    await sync(async () => [film1()]);
+    expect(await home.list('sam')).toEqual([`who:${film}`]);
+    await sync(async () => [film1(unmarked)]);
+    expect(await home.list('sam')).toEqual([]);
+    expect(await home.asked('sam', 'sam')).toEqual([]);
+  });
 });

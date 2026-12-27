@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, index, integer, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import { viewers } from './viewers.js';
 
 // SPEC §10.3: the tables of the sign-in library. Their ids, the columns stralgo never reads and the made-up
@@ -7,6 +7,9 @@ import { viewers } from './viewers.js';
 const time = (name: string) => timestamp(name, { withTimezone: true });
 const created = () => time('created_at').notNull().defaultNow();
 const updated = () => time('updated_at').notNull().defaultNow();
+
+/** When a person is notified (SPEC §8.3). */
+export const pushWhen = pgEnum('push_when', ['next_morning', 'right_after']);
 
 export const users = pgTable(
   'users',
@@ -31,6 +34,7 @@ export const users = pgTable(
     // What was watched before is not in the account's notification centre: the day it got one, so that a new account
     // does not start with everyone's past
     notificationsFrom: time('notifications_from').notNull().defaultNow(),
+    pushWhen: pushWhen('push_when').notNull().default('next_morning'),
   },
   (table) => [uniqueIndex('users_one_admin').on(table.role).where(sql`${table.role} = 'admin'`)],
 );

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { loadConfig } from '../config.js';
+import { loadSettings } from '../db/settings.js';
 import { dayIn } from '../day.js';
 import { readTraces } from '../db/curator-traces.js';
 import { getDb } from '../db/index.js';
@@ -49,7 +49,7 @@ const usd = (amount: number) => `$${amount.toFixed(2)}`;
 
 /** What the score needs of a trial, asked of the database and TMDB and written nowhere. */
 async function judge(calls: readonly CuratorCall[], client: typeof tmdb, now: Date): Promise<Scored> {
-  const day = dayIn(loadConfig().timezone, now);
+  const day = dayIn((await loadSettings()).timezone, now);
   const searches = calls.flatMap((call) => call.searches).filter(({ error }) => error === null).length;
   try {
     const { checked } = await checkReplies(repliesOf(calls), client, now);
@@ -104,11 +104,12 @@ export async function curatorCompare(
   }
   mkdirSync(out, { recursive: true, mode: 0o700 });
 
+  const { timezone } = await loadSettings();
   const trials = Array.from({ length: runs }, (_, index) => index + 1).flatMap((run) =>
     briefs.flatMap((brief) =>
       prompts.map((prompt) => {
         // The web of another day is another trial
-        const name = `${dayIn(loadConfig().timezone, now())}-${prompt.version}-${versionOf(brief)}-${run}`;
+        const name = `${dayIn(timezone, now())}-${prompt.version}-${versionOf(brief)}-${run}`;
         return { prompt, brief, name, file: join(out, `${name}.jsonl`) };
       }),
     ),

@@ -1,5 +1,5 @@
 import { desc, eq, inArray, isNull, sql, TransactionRollbackError } from 'drizzle-orm';
-import { loadSettings } from '../db/ai-settings.js';
+import { loadSettings } from '../db/settings.js';
 import { saveTrace } from '../db/curator-traces.js';
 import { addDossierVersion, lockDossier } from '../db/dossiers.js';
 import { getDb } from '../db/index.js';

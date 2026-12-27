@@ -12,7 +12,7 @@ import { conceptsToAnswer } from './taste-changes.js';
 
 /** Who is signed in, and what the home page lists (SPEC §8.3), under `/api`. */
 export function sessionApi(config: z.infer<typeof configSchema>) {
-  const day = new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeZone: config.timezone });
+  const day = () => new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeZone: config.timezone });
   return new Hono<AccessEnv>()
     .get('/session', async (c) => {
       const { principal } = c.var;
@@ -34,7 +34,7 @@ export function sessionApi(config: z.infer<typeof configSchema>) {
         rated: await countOpinions(viewer.id),
         tastes: await countTastes(viewer.id),
         tastesToAnswer: (await conceptsToAnswer(viewer.id)).length,
-        dossier: current ? day.format(current.createdAt) : null,
+        dossier: current ? day().format(current.createdAt) : null,
       } satisfies z.infer<typeof summarySchema>);
     })
     .get('/household', async (c) => {

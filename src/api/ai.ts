@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
-import { type AiFeature, curatorSpent, hostReports, refreshTokens, saveChoice, settingOf, withAiChoices } from '../db/ai-settings.js';
+import { type AiFeature, curatorSpent, hostReports, refreshTokens, saveChoice, settingOf } from '../db/ai-settings.js';
 import { catalogueRunStarted, spent } from '../db/categories.js';
 import { dossierSubjects } from '../db/dossiers.js';
 import { activeViewers } from '../db/labels.js';
@@ -11,7 +11,7 @@ import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { dropRequests } from '../jobs/dossier-refresh.js';
 import { roundDue } from '../jobs/host-work.js';
-import { chainOf, nextRun } from '../schedule.js';
+import { nextStart } from '../schedule.js';
 import { mostRefreshUsd, mostUsd, refreshUsd } from '../sources/anthropic.js';
 import type { errorSchema } from './schema/accounts.js';
 import { aiChoiceSchema, type aiFeatureSchema, type aiPageSchema } from './schema/ai.js';
@@ -120,8 +120,7 @@ const PARTS: Record<AiFeature, (config: Config, runs: Runs, now: Date) => Promis
   categories: categoriesPart,
 };
 
-async function features(configured: Config, now = new Date()): Promise<Feature[]> {
-  const config = await withAiChoices(configured);
+async function features(config: Config, now = new Date()): Promise<Feature[]> {
   const { runs } = await latestRuns(now);
   const reports = await hostReports(now);
   const date = dateFormat(config);
@@ -143,7 +142,7 @@ async function features(configured: Config, now = new Date()): Promise<Feature[]
           ? null
           : runtime === 'host' && (await roundDue(id, config, now))
             ? 'As soon as the script on the server asks.'
-            : date.format(nextRun(chainOf(head, config.schedule), config.timezone, now)),
+            : date.format(await nextStart(head, config.schedule, config.timezone, now)),
       } satisfies Feature;
     }),
   );

@@ -18,13 +18,13 @@ import { type dismissPageSchema, dismissSchema, searchSchema } from './schema/di
 
 /** The data of the "Not for me" page (SPEC §8.3), under `/api/dismiss`. */
 export function dismissApi(config: z.infer<typeof configSchema>) {
-  const date = new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeStyle: 'short', timeZone: config.timezone });
+  const date = () => new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeStyle: 'short', timeZone: config.timezone });
   const form = dismissSchema(config.viewers.map(({ slug }) => slug));
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
       const query = searchSchema.parse(c.req.query('q') ?? '');
       const mine = await viewersFor(c.var.principal);
-      const found = await dismissEntries(config, query, mine, c.var.principal.isAdmin, date);
+      const found = await dismissEntries(config, query, mine, c.var.principal.isAdmin, date());
       return c.json(found satisfies z.infer<typeof dismissPageSchema>);
     })
     .post('/', async (c) => {

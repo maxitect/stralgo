@@ -4,7 +4,8 @@ import { createApp } from '../addon/app.js';
 import { manifestSchema } from '../addon/schemas.js';
 import { authSecret, createAccount, sessionCookie, signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
-import { type AiFeature, readChoices, reportHost, saveChoice, withAiChoices } from '../db/ai-settings.js';
+import { type AiFeature, readChoices, reportHost, saveChoice } from '../db/ai-settings.js';
+import { currentSettings } from '../db/settings.js';
 import { openCall, startRun, versionId } from '../db/categories.js';
 import { requestJob } from '../db/job-requests.js';
 import { categoryCalls, categoryRuns, curatorTraceCalls, curatorTraces, dossierRefreshes, jobRequests, jobRuns, titles, viewers } from '../db/schema/index.js';
@@ -210,8 +211,8 @@ describe('an instance that is updated', () => {
     });
     // The migration stores no choice
     expect(await readChoices()).toEqual(new Map());
-    expect(await withAiChoices(config)).toEqual(config);
-    const heads = scheduleWith({}, await withAiChoices(config)).map(({ jobs }) => jobs[0]);
+    expect(await currentSettings(config)).toEqual(config);
+    const heads = scheduleWith({}, await currentSettings(config)).map(({ jobs }) => jobs[0]);
     expect(heads.includes('curator')).toBe(curator.on && curator.runtime === 'api');
     expect(heads.includes('dossier-refresh')).toBe(refresh);
     expect(heads.includes('categories')).toBe(categories);

@@ -9,7 +9,7 @@ import { access, type AccessEnv, safeNext } from '../auth/access.js';
 import { createAuth } from '../auth/auth.js';
 import { MAX_BODY } from '../auth/limits.js';
 import type { configSchema } from '../config.js';
-import { withAiChoices } from '../db/ai-settings.js';
+import { currentSettings } from '../db/settings.js';
 import { errorMessage } from '../error-message.js';
 import { catalogMetas } from './catalog.js';
 import { health } from './health.js';
@@ -35,10 +35,13 @@ const stremioHeaders: MiddlewareHandler = async (c, next) => {
 // Without the length, Node sends an empty body chunked
 const emptyNotFound = (c: Context) => c.body(null, 404, { 'Content-Length': '0' });
 
-/** Routes under the secret segment. */
-function addonRoutes(config: z.infer<typeof configSchema>) {
-  // Read anew each time: the admin switches the curator, and with it a row, in the app (SPEC §8.3)
-  const rowType = async (id: string) => householdRows(await withAiChoices(config)).find((row) => row.id === id)?.type;
+/** Routes under the secret segment. `refresh` brings `config` up to what was saved in the app. */
+function addonRoutes(config: z.infer<typeof configSchema>, refresh: () => Promise<unknown>) {
+  // Read anew each time: the admin renames rows, and switches the curator's, in the app (SPEC §8.3)
+  const rowType = async (id: string) => {
+    await refresh();
+    return householdRows(config).find((row) => row.id === id)?.type;
+  };
   const metas = async (c: Context, type: string, id: string, skip: number) => {
     const found = (await rowType(id)) === type ? await catalogMetas(id, skip) : [];
     // An empty row is one that is waiting for a run, so no client may keep it
@@ -47,7 +50,10 @@ function addonRoutes(config: z.infer<typeof configSchema>) {
   };
 
   return new Hono()
-    .get('/manifest.json', stremioHeaders, async (c) => c.json(buildManifest(await withAiChoices(config))))
+    .get('/manifest.json', stremioHeaders, async (c) => {
+      await refresh();
+      return c.json(buildManifest(config));
+    })
     .get('/catalog/:type/:file{[^/]+\\.json}', stremioHeaders, async (c) => {
       const { type, file } = c.req.param();
       const rowId = file.slice(0, -'.json'.length);
@@ -66,7 +72,9 @@ function addonRoutes(config: z.infer<typeof configSchema>) {
       const { data: event } = parsePlayerEvent(type, id, extra.slice(0, -'.json'.length));
       if (!event) return emptyNotFound(c);
       // Not awaited: Stremio does not use the reply, and no write may hold up a request
-      void recordPlayerEvent(event, config.timezone);
+      void refresh()
+        .catch((error: unknown) => console.error(`Cannot read the settings: ${errorMessage(error)}`))
+        .then(() => recordPlayerEvent(event, config.timezone));
       c.header('Cache-Control', 'no-store');
       return c.json({ success: true });
     });
@@ -98,8 +106,12 @@ type Options = {
   pushKey?: string;
 };
 
-export function createApp({ token, config, authSecret, setupCode, pushKey }: Options) {
+export function createApp({ token, config: file, authSecret, setupCode, pushKey }: Options) {
   const authFor = createAuth(authSecret);
+  // The one object every route reads, brought up to date before each request that depends on it: what the admin saves
+  // in the app holds with no restart (SPEC §10.8)
+  const config = { ...file };
+  const refresh = async () => Object.assign(config, await currentSettings(file));
   return (
     new Hono<AccessEnv>()
       .use(requestLog(token))
@@ -113,6 +125,11 @@ export function createApp({ token, config, authSecret, setupCode, pushKey }: Opt
         return c.json(await health());
       })
       .route('/', pageRoutes(config))
+      // Signing in needs none, and must not wait for the pool the rows are read from
+      .use('/api/*', async (c, next) => {
+        if (c.var.principal) await refresh();
+        await next();
+      })
       .route('/api', apiRoutes(config, authFor, setupCode, pushKey))
       .get('/:old/admin', oldPageAddress(token))
       .get('/:old/admin/*', oldPageAddress(token))
@@ -121,7 +138,7 @@ export function createApp({ token, config, authSecret, setupCode, pushKey }: Opt
         if (!matchesToken(rawSegments(c.req.url)[0] ?? '', token)) return emptyNotFound(c);
         await next();
       })
-      .route('/:token', addonRoutes(config))
+      .route('/:token', addonRoutes(config, refresh))
       .notFound(emptyNotFound)
       .onError((error, c) => {
         console.error(`Request failed: ${errorMessage(error)}`);

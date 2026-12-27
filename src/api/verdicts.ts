@@ -75,8 +75,8 @@ export const verdictsApi = (config: Config) =>
       return c.json({ answered });
     });
 
-/** The verdicts of the last weeks by week and row, for the Stats page, under `/api/verdict-stats` (SPEC §9.5). */
-export function verdictStatsApi(config: Config) {
+/** How the figures name and order the rows, as they are named now. */
+function figureRows(config: Config) {
   // The picks keep their name in the figures after the curator is switched off
   const rows = householdRows({ ...config, curator: { ...config.curator, enabled: true } });
   // The two rows of a pair share a name, so the type tells them apart
@@ -91,10 +91,15 @@ export function verdictStatsApi(config: Config) {
     const index = rows.findIndex((row) => row.id === rowId);
     return index < 0 ? rows.length : index;
   };
-  // A week is a calendar day, so it is formatted as the UTC day it was parsed as
-  const date = new Intl.DateTimeFormat(config.language, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return { name, order };
+}
 
+/** The verdicts of the last weeks by week and row, for the Stats page, under `/api/verdict-stats` (SPEC §9.5). */
+export function verdictStatsApi(config: Config) {
   return new Hono<AccessEnv>().get('/', async (c) => {
+    const { name, order } = figureRows(config);
+    // A week is a calendar day, so it is formatted as the UTC day it was parsed as
+    const date = new Intl.DateTimeFormat(config.language, { day: 'numeric', month: 'short', timeZone: 'UTC' });
     const monday = new Date(`${dayIn(config.timezone, new Date())}T00:00:00Z`);
     monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7) - 7 * (WEEKS - 1));
     const found = await weeklyVerdicts(config.timezone, monday.toISOString().slice(0, 10));

@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { and, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { loadConfig } from '../config.js';
+import { loadSettings } from '../db/settings.js';
 import { getDb } from '../db/index.js';
 import {
   collections,
@@ -428,6 +428,12 @@ async function refreshEpisodes(client: typeof tmdb, request: Request) {
   return counts;
 }
 
+/** How many films `--recheck-home-release` asks about again, and about how many minutes TMDB's pace makes of it. */
+export async function recheckEstimate() {
+  const films = await getDb().$count(titles, and(inBackfillWindow, isNotNull(titles.tmdbId), isNotNull(titles.enrichedAt)));
+  return { films, minutes: Math.max(1, Math.ceil((films * REQUEST_INTERVAL_MS) / 60_000)) };
+}
+
 /** Whether `--recheck-home-release` was asked for. Any other argument is refused. */
 export function parseEnrichArgs(args: string[]): boolean {
   return z.array(z.literal('--recheck-home-release')).parse(args).length > 0;
@@ -437,7 +443,7 @@ export function parseEnrichArgs(args: string[]): boolean {
 export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES, recheckHomeRelease = false) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the enrich job needs it to read title details');
-  const { language, region, releaseRegions } = loadConfig();
+  const { language, region, releaseRegions } = await loadSettings();
 
   const wait = tmdbTurn;
   const limited: typeof tmdb = {

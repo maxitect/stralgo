@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { configSchema } from '../config.js';
-import { loadSettings } from '../db/ai-settings.js';
+import { loadSettings } from '../db/settings.js';
 import {
   type Call,
   catalogueRunStarted,

@@ -147,3 +147,5 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T107](./T107-search-by-description.md) | Search by description | T106 | ✔ | |
 | [T108](./T108-choose-the-rows.md) | Choose the rows, and a row for each favourite taste | T101, T104 | ✔ | |
 | [T109](./T109-send-to-stremio.md) | Send a title to Stremio | T105, T108 | ✔ | |
+| [T110](./T110-open-on-the-tv.md) | Open a title on the TV | T109 | ✔ | ✔ |
+| [T111](./T111-likes-to-stremio.md) | Liked and loved in stralgo, liked and loved in Stremio | T080, T103 | ✔ | |

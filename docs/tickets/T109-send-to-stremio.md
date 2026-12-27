@@ -32,7 +32,7 @@ Somebody who finds a title in the app, by the search or on a card, has to look f
 
 **Out**
 
-- Opening a title on the TV from the phone. The server cannot reach a television at home, and it takes something that runs in the household's own network. It waits for the maintainer's word on their TV.
+- Opening a title on the TV from the phone (T110).
 - Adding the title to the Stremio library, starting playback, and where to watch.
 
 ## Notes

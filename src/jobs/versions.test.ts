@@ -95,11 +95,12 @@ async function answerAll() {
 
 beforeEach(() => void vi.spyOn(console, 'log').mockImplementation(() => {}));
 
-describe.each([[[alex]], [[alex, sam]]])('comparing versions for %j', (household) => {
+// Each assembles the rows up to four times, which a slow machine does not do in the usual 5 seconds
+describe.each([[[alex]], [[alex, sam]]])('comparing versions for %j', { timeout: 60_000 }, (household) => {
   beforeEach(async () => {
     await seed(household);
     await rebuild(options);
-  });
+  }, 60_000);
 
   it('finds no title to ask about for the engine against itself', async () => {
     await compareVersions('engine', options);

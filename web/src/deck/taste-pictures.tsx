@@ -48,8 +48,9 @@ function Posters({ card }: { card: Pictured }) {
 }
 
 /**
- * What a card of _Tastes_ shows: the photo of a person known by face, from edge to edge on a phone and no taller than
- * wide, as the art on _Rate_, or else posters.
+ * What a card of _Tastes_ shows: the photo of a person known by face, or else posters. On a phone the photo goes from
+ * edge to edge and no taller than wide, as the art on _Rate_. Where the room is low it is narrower, so that a portrait
+ * is never cut to less than the face.
  */
 export function TastePictures({ card }: { card?: Pictured }) {
   const [failed, setFailed] = useState(() => !!card && withoutPhoto.has(card));
@@ -61,7 +62,7 @@ export function TastePictures({ card }: { card?: Pictured }) {
           src={card.photo}
           alt={card.name}
           onError={() => setFailed(true)}
-          className="absolute bottom-0 -left-4 aspect-square max-h-full w-[calc(100%+2rem)] max-w-none object-cover object-[50%_20%] min-[30rem]:rounded-md min-[900px]:inset-0 min-[900px]:m-auto min-[900px]:aspect-2/3 min-[900px]:w-[min(100cqw,100cqh*2/3)]"
+          className="absolute bottom-0 left-1/2 aspect-square max-h-full w-[min(100cqw+2rem,100cqh*1.3)] max-w-none -translate-x-1/2 object-cover object-[50%_28%] [@container(min-aspect-ratio:6/5)]:rounded-md min-[30rem]:rounded-md min-[900px]:inset-0 min-[900px]:m-auto min-[900px]:aspect-2/3 min-[900px]:w-[min(100cqw,100cqh*2/3)] min-[900px]:translate-x-0"
         />
       ) : (
         card && <Posters card={card} />

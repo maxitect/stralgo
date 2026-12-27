@@ -274,6 +274,13 @@
       "when": 1798324110380,
       "tag": "0038_curator_traces_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798329474171,
+      "tag": "0039_more_rating_levels",
+      "breakpoints": true
     }
   ]
 }

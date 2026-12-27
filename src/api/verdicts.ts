@@ -5,16 +5,15 @@ import { householdRows } from '../addon/rows.js';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { dayIn } from '../day.js';
-import { titleType } from '../db/schema/index.js';
 import { latestSucceededRun } from '../db/latest-run.js';
 import { addVerdict, isRunItem, readRecentVerdicts, readRunCards, weeklyVerdicts } from '../db/verdicts.js';
-import { splitRowId } from '../engine/rows.js';
 import {
   verdictAnswerSchema,
   type verdictCardSchema,
   type verdictQuestionsSchema,
   type verdictStatsSchema,
 } from './schema/verdicts.js';
+import { servingRows } from './serving-rows.js';
 import { verdictOrder } from './verdict-order.js';
 
 type Config = z.infer<typeof configSchema>;
@@ -24,13 +23,6 @@ const CARDS = 20;
 // SPEC §9.5
 const SHARE_FROM = 10;
 const WEEKS = 12;
-
-/** The rows a viewer sees: the shared ones, the picks, their own and `because` (SPEC §2.3). */
-const servingRows = (slug: string) => [
-  'picks',
-  'because',
-  ...['for-us', `for-${slug}`].flatMap((id) => titleType.enumValues.map((type) => splitRowId(id, type))),
-];
 
 async function questions({ timezone }: Config, viewer: { id: number; slug: string }, held: string[], now: Date) {
   const run = await latestSucceededRun();

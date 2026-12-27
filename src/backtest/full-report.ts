@@ -46,8 +46,8 @@ function shape(data: FullData, phase: Phase) {
     const count = (opinion: string) => given.filter((one) => one === opinion).length;
     const found = windows(data.inputs, viewer);
     return [
-      `${label}: ${phase} phase reads ${given.length} answers (favourite ${count('favourite')}, liked ${count('liked')}, ` +
-        `disliked ${count('disliked')}, interested ${count('interested')}, not interested ${count('not_interested')}); ` +
+      `${label}: ${phase} phase reads ${given.length} answers (favourite ${count('favourite')}, loved ${count('loved')}, liked ${count('liked')}, ` +
+        `fine ${count('fine')}, disliked ${count('disliked')}, interested ${count('interested')}, not interested ${count('not_interested')}); ` +
         `${found.length} windows, ${found.length * 15} hidden titles`,
     ];
   });
@@ -220,7 +220,7 @@ function tasteTables(data: FullData, date: Date, phase: Phase) {
       const hidden = windows(data.inputs, viewer).flatMap((one) => one.hidden);
       const count = (answer: string) => concepts.filter((one) => one.answer === answer).length;
       return [
-        `${label}: people loved ${loved.length}, less ${less.length}; concepts, studios and channels loved ${count('love')}, ` +
+        `${label}: people loved ${loved.length}, less ${less.length}; concepts, studios and channels loved ${count('favourite') + count('love')}, ` +
           `less ${count('less')}, never ${count('never')}; ${hidden.filter((id) => theirs.has(id)).length} of ${hidden.length} hidden titles have a loved person`,
       ];
     })}`,

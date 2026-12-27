@@ -3,7 +3,10 @@ import { check, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'dr
 import { companies, networks, people } from './metadata.js';
 import { viewers } from './viewers.js';
 
-export const taste = pgEnum('taste', ['love', 'fine', 'less', 'never', 'skip']);
+export const taste = pgEnum('taste', ['favourite', 'love', 'fine', 'less', 'never', 'skip']);
+
+/** The answers from before the present levels that are asked about again (SPEC §8.3): they said less than one can now. */
+export const tastesAskedAgain = ['love', 'fine'] as const satisfies readonly (typeof taste.enumValues)[number][];
 
 const viewerId = () =>
   integer('viewer_id')
@@ -11,6 +14,8 @@ const viewerId = () =>
     .references(() => viewers.id);
 // Milliseconds, so that a time survives the trip through JavaScript
 const answeredAt = () => timestamp('answered_at', { withTimezone: true, precision: 3 }).notNull().defaultNow();
+// When it was given or kept with every present level on offer. Null for one from before, which is asked again
+const confirmedAt = () => timestamp('confirmed_at', { withTimezone: true, precision: 3 });
 
 // SPEC §8.3: what each viewer says about a person, the latest answer only. The default serves the `favourite_people`
 // view alone, through which the previous version adds a favourite
@@ -23,8 +28,12 @@ export const personTastes = pgTable(
       .references(() => people.id),
     answer: taste('answer').notNull().default('love'),
     answeredAt: answeredAt(),
+    confirmedAt: confirmedAt(),
   },
-  (table) => [primaryKey({ columns: [table.viewerId, table.personId] })],
+  (table) => [
+    primaryKey({ columns: [table.viewerId, table.personId] }),
+    check('person_tastes_confirmed_check', sql`${table.confirmedAt} >= ${table.answeredAt}`),
+  ],
 );
 
 // SPEC §8.3: a studio is a production company, a channel a network
@@ -37,8 +46,12 @@ export const companyTastes = pgTable(
       .references(() => companies.id),
     answer: taste('answer').notNull(),
     answeredAt: answeredAt(),
+    confirmedAt: confirmedAt(),
   },
-  (table) => [primaryKey({ columns: [table.viewerId, table.companyId] })],
+  (table) => [
+    primaryKey({ columns: [table.viewerId, table.companyId] }),
+    check('company_tastes_confirmed_check', sql`${table.confirmedAt} >= ${table.answeredAt}`),
+  ],
 );
 
 export const networkTastes = pgTable(
@@ -50,8 +63,12 @@ export const networkTastes = pgTable(
       .references(() => networks.id),
     answer: taste('answer').notNull(),
     answeredAt: answeredAt(),
+    confirmedAt: confirmedAt(),
   },
-  (table) => [primaryKey({ columns: [table.viewerId, table.networkId] })],
+  (table) => [
+    primaryKey({ columns: [table.viewerId, table.networkId] }),
+    check('network_tastes_confirmed_check', sql`${table.confirmedAt} >= ${table.answeredAt}`),
+  ],
 );
 
 /** The concepts and universes are lists in `src/engine/`, so there is no table to point at. */
@@ -62,9 +79,11 @@ export const conceptTastes = pgTable(
     concept: text('concept').notNull(),
     answer: taste('answer').notNull(),
     answeredAt: answeredAt(),
+    confirmedAt: confirmedAt(),
   },
   (table) => [
     primaryKey({ columns: [table.viewerId, table.concept] }),
     check('concept_tastes_concept_slug', sql`${table.concept} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
+    check('concept_tastes_confirmed_check', sql`${table.confirmedAt} >= ${table.answeredAt}`),
   ],
 );

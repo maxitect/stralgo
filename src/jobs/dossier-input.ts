@@ -36,7 +36,9 @@ const sideMarks: Record<Side, string> = {
 
 const ANSWERS: [Opinion, string][] = [
   ['favourite', 'all-time favourite'],
+  ['loved', 'loved it'],
   ['liked', 'liked it'],
+  ['fine', 'it was fine'],
   ['disliked', "didn't like it"],
   ['interested', 'want to watch'],
   ['not_interested', "don't want to"],
@@ -45,15 +47,24 @@ const ANSWERS: [Opinion, string][] = [
 const answerWords = new Map(ANSWERS);
 const answerSides: Record<Opinion, Side> = {
   favourite: 'liked',
+  loved: 'liked',
   liked: 'liked',
+  fine: 'unsure',
   disliked: 'against',
   interested: 'wanted',
   not_interested: 'against',
   skip: 'unsure',
 };
 
-const TASTES: Taste[] = ['love', 'fine', 'less', 'never', 'skip'];
-const tasteWords: Record<Taste, string> = { love: 'love', fine: 'fine', less: 'less', never: 'never', skip: "don't know" };
+const TASTES: Taste[] = ['favourite', 'love', 'fine', 'less', 'never', 'skip'];
+const tasteWords: Record<Taste, string> = {
+  favourite: 'all-time favourite',
+  love: 'love',
+  fine: 'fine',
+  less: 'less',
+  never: 'never',
+  skip: "don't know",
+};
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 const withoutHeadings = (text: string) => text.replace(/^(\s*)#/gm, '$1\\#');

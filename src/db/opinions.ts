@@ -1,6 +1,6 @@
-import { and, asc, count, desc, eq, inArray, lt, lte, notExists, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNull, lt, lte, notExists, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
-import { currentModel, genres, imdbRatings, libraryItems, opinionDismissals, titleEmbeddings, titleGenres, titleOpinions, titles } from './schema/index.js';
+import { currentModel, genres, imdbRatings, libraryItems, opinionDismissals, opinionsAskedAgain, titleEmbeddings, titleGenres, titleOpinions, titles } from './schema/index.js';
 
 type Opinion = typeof titleOpinions.$inferInsert;
 type Db = Pick<ReturnType<typeof getDb>, 'insert'>;
@@ -8,26 +8,53 @@ type Db = Pick<ReturnType<typeof getDb>, 'insert'>;
 const key = ({ titleId, viewerId }: Pick<Opinion, 'titleId' | 'viewerId'>) =>
   and(eq(titleOpinions.titleId, titleId), eq(titleOpinions.viewerId, viewerId));
 
-type Previous = { opinion: Opinion['opinion'] | null; updatedAt: Date | null };
+/** `same`: the answer and its age are as they were, so nothing but the look at it is new. */
+type Previous = { opinion: Opinion['opinion'] | null; updatedAt: Date | null; same: boolean };
+
+const toLookAt = and(isNull(titleOpinions.confirmedAt), inArray(titleOpinions.opinion, [...opinionsAskedAgain]))!;
+// When the viewer last had a say, which decides between two answers. The age of one may count from earlier
+const saidAt = sql`coalesce(${titleOpinions.confirmedAt}, ${titleOpinions.updatedAt})`;
+const excludedSaidAt = sql`coalesce(excluded.confirmed_at, excluded.updated_at)`;
+const at = (date: Date) => sql.param(date, titleOpinions.updatedAt);
 
 /**
  * Stores a viewer's answer. An older one than is stored is left out: it was queued, or comes from an export.
- * Returns what a stored answer wrote over, both fields null when there was none.
+ * `confirmedAt` is null for an answer of a page that did not offer every level. An answer to one that is asked about
+ * again keeps its age (SPEC §5.2). Returns what a stored answer wrote over, both fields null when there was none.
  */
-export async function writeOpinion(answer: Required<Omit<Opinion, 'createdAt'>>, db: Db = getDb()): Promise<Previous | undefined> {
+export async function writeOpinion(
+  { confirmedAt, ...answer }: Required<Omit<Opinion, 'createdAt' | 'confirmedAt'>> & Pick<Opinion, 'confirmedAt'>,
+  db: Db = getDb(),
+): Promise<Previous | undefined> {
   const [previous] = await db
     .insert(titleOpinions)
-    .values({ ...answer, createdAt: answer.updatedAt })
+    .values({ ...answer, createdAt: answer.updatedAt, confirmedAt: confirmedAt === undefined ? answer.updatedAt : confirmedAt })
     .onConflictDoUpdate({
       target: [titleOpinions.titleId, titleOpinions.viewerId],
-      set: { opinion: sql`excluded.opinion`, updatedAt: sql`excluded.updated_at` },
-      setWhere: lte(titleOpinions.updatedAt, sql`excluded.updated_at`),
+      set: {
+        opinion: sql`excluded.opinion`,
+        updatedAt: sql`case when ${toLookAt} and excluded.confirmed_at is not null then ${titleOpinions.updatedAt} else excluded.updated_at end`,
+        confirmedAt: sql`excluded.confirmed_at`,
+      },
+      setWhere: lte(saidAt, excludedSaidAt),
     })
     .returning({
       opinion: sql`old.opinion`.mapWith(titleOpinions.opinion),
       updatedAt: sql`old.updated_at`.mapWith(titleOpinions.updatedAt),
+      same: sql<boolean>`coalesce(old.opinion = new.opinion and old.updated_at = new.updated_at, false)`,
     });
   return previous;
+}
+
+/**
+ * Puts back an answer that was asked about again, as if it had not been. One given since stays: it has a date of its
+ * own, where a look at an old one leaves the date before the look.
+ */
+export async function restoreOpinion(answer: Pick<Opinion, 'titleId' | 'viewerId' | 'opinion'>, undoneAt: Date) {
+  await getDb()
+    .update(titleOpinions)
+    .set({ opinion: answer.opinion, confirmedAt: null })
+    .where(and(key(answer), lte(saidAt, at(undoneAt)), gt(titleOpinions.confirmedAt, titleOpinions.updatedAt)));
 }
 
 /** Loads an exported row. It replaces only an older one, and keeps its own times. Returns whether it was written. */
@@ -37,8 +64,13 @@ export async function loadOpinion(row: Required<Opinion>, db: Db = getDb()): Pro
     .values(row)
     .onConflictDoUpdate({
       target: [titleOpinions.titleId, titleOpinions.viewerId],
-      set: { opinion: sql`excluded.opinion`, createdAt: sql`excluded.created_at`, updatedAt: sql`excluded.updated_at` },
-      setWhere: lt(titleOpinions.updatedAt, sql`excluded.updated_at`),
+      set: {
+        opinion: sql`excluded.opinion`,
+        createdAt: sql`excluded.created_at`,
+        updatedAt: sql`excluded.updated_at`,
+        confirmedAt: sql`excluded.confirmed_at`,
+      },
+      setWhere: lt(saidAt, excludedSaidAt),
     })
     .returning({ titleId: titleOpinions.titleId });
   return written.length > 0;
@@ -57,10 +89,10 @@ export const lockTitle = (tx: Tx, titleId: string) =>
  * Takes an answer back, unless a later one has replaced it. One that "Not for {viewer}" wrote over is taken back
  * too, so that undoing that does not bring it back.
  */
-export async function deleteOpinion(answer: Pick<Opinion, 'titleId' | 'viewerId'>, at: Date) {
+export async function deleteOpinion(answer: Pick<Opinion, 'titleId' | 'viewerId'>, undoneAt: Date) {
   await getDb().transaction(async (tx) => {
     await lockTitle(tx, answer.titleId);
-    await tx.delete(titleOpinions).where(and(key(answer), lte(titleOpinions.updatedAt, at)));
+    await tx.delete(titleOpinions).where(and(key(answer), lte(saidAt, at(undoneAt))));
     await tx
       .update(opinionDismissals)
       .set({ previousOpinion: null, previousUpdatedAt: null })
@@ -68,7 +100,7 @@ export async function deleteOpinion(answer: Pick<Opinion, 'titleId' | 'viewerId'
         and(
           eq(opinionDismissals.titleId, answer.titleId),
           eq(opinionDismissals.viewerId, answer.viewerId),
-          lte(opinionDismissals.previousUpdatedAt, at),
+          lte(opinionDismissals.previousUpdatedAt, undoneAt),
         ),
       );
   });
@@ -87,6 +119,14 @@ export const readViewerOpinions = (viewerId: number) =>
     .select()
     .from(titleOpinions)
     .where(eq(titleOpinions.viewerId, viewerId))
+    .orderBy(desc(saidAt), asc(titleOpinions.titleId));
+
+/** The viewer's answers from before the present levels that they have not looked at again, the latest first. */
+export const readOpinionsToLookAt = (viewerId: number) =>
+  getDb()
+    .select({ titleId: titleOpinions.titleId, opinion: titleOpinions.opinion })
+    .from(titleOpinions)
+    .where(and(eq(titleOpinions.viewerId, viewerId), toLookAt))
     .orderBy(desc(titleOpinions.updatedAt), asc(titleOpinions.titleId));
 
 export async function isKnownTitle(titleId: string): Promise<boolean> {

@@ -3,14 +3,14 @@ import { params } from '../engine/params.js';
 import { getDb } from './index.js';
 import { imdbRatings, people, personTastes, titleGenres, titlePeople, titles, viewers } from './schema/index.js';
 
-/** The people the active viewers love: their named favourites (SPEC §5.3). */
+/** The people the active viewers love, or name an all-time favourite (SPEC §5.3). */
 export const readFavourites = () =>
   getDb()
-    .select({ viewerId: personTastes.viewerId, personId: personTastes.personId, name: people.name })
+    .select({ viewerId: personTastes.viewerId, personId: personTastes.personId, name: people.name, answer: personTastes.answer })
     .from(personTastes)
     .innerJoin(people, eq(people.id, personTastes.personId))
     .innerJoin(viewers, eq(viewers.id, personTastes.viewerId))
-    .where(and(eq(viewers.active, true), eq(personTastes.answer, 'love')))
+    .where(and(eq(viewers.active, true), inArray(personTastes.answer, ['favourite', 'love'])))
     .orderBy(asc(viewers.position), asc(people.name), asc(people.id));
 
 // Guests are left out (SPEC §5.3): a spot on a talk show is not what a person is known for

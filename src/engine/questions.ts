@@ -24,7 +24,9 @@ export type QuestionInputs = {
 /** How much an answer says for or against a title, to compare the viewers by. */
 const polarity: Record<Exclude<Opinion, 'skip'>, number> = {
   favourite: 1,
+  loved: 1,
   liked: 1,
+  fine: 0,
   interested: 0.5,
   not_interested: -0.5,
   disliked: -1,

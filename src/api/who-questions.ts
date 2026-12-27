@@ -10,7 +10,7 @@ import type { Household } from './who.js';
 
 // More than a visit shows, so that the ones put off can be left out
 const HELD = 30;
-const SEEN = new Set(['favourite', 'liked', 'disliked']);
+const SEEN = new Set(['favourite', 'loved', 'liked', 'fine', 'disliked']);
 
 /** Every played library title, the latest first. */
 export const playedTitles = async () =>

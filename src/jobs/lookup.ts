@@ -174,7 +174,7 @@ async function addPerson({ addition, result, viewerId }: Picked) {
   const { tmdbId: personId, name } = result;
   await insertPerson({ id: personId, name });
   await writePersonTaste({ viewerId, personId, answer: addition.taste!, answeredAt: addition.answeredAt });
-  if (addition.taste === 'love') await bringAfterLove(personId);
+  if (addition.taste === 'favourite' || addition.taste === 'love') await bringAfterLove(personId);
   if (addition.taste !== 'skip') await rebuildAfterAnswers();
   return { outcome: 'added' as const, titleId: null };
 }

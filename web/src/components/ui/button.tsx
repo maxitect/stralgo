@@ -18,9 +18,9 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
         link: "text-primary underline-offset-4 hover:underline",
-        // One of several answers: none looks chosen before a tap
+        // One of several answers: none looks chosen before a tap, but for one given earlier that is asked about again
         answer:
-          "h-auto min-h-13 flex-col gap-0 rounded-lg border bg-card px-2 py-1.5 text-base leading-tight font-semibold whitespace-normal hover:bg-accent",
+          "h-auto min-h-13 flex-col gap-0 rounded-lg border bg-card px-2 py-1.5 text-base leading-tight font-semibold whitespace-normal hover:bg-accent aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground",
         quiet:
           "h-auto min-h-11 rounded-md px-2 text-muted-foreground underline underline-offset-3",
       },

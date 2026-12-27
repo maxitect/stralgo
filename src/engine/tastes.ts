@@ -115,20 +115,26 @@ export function neverTitles(
 type ConceptAnswer = Pick<typeof conceptTastes.$inferSelect, 'concept' | 'answer'>;
 
 /**
- * The `concept` component of each title one viewer's `love` or `less` answers name (SPEC §6.3):
- * `loved_concept_value` with any loved concept, less 1 with any `less` one, so that further matches add nothing.
- * `loved` is the first loved one in the order of the answers, and `less` lists those that count against the title.
+ * The `concept` component of each title one viewer's `favourite`, `love` or `less` answers name (SPEC §6.3):
+ * `favourite_concept_value` with any favourite, else `loved_concept_value` with any loved concept, less 1 with any
+ * `less` one, so that further matches add nothing. `loved` is the first favourite in the order of the answers, else the
+ * first loved one, and `less` lists those that count against the title.
  */
 export function viewerConcepts(answers: readonly ConceptAnswer[], byConcept: ReadonlyMap<Slug, ReadonlySet<string>>) {
   const found = new Map<string, { value: number; loved?: Slug; less: Slug[] }>();
-  for (const { concept, answer } of answers) {
-    if (answer !== 'love' && answer !== 'less') continue;
+  const worth = { favourite: params.favourite_concept_value, love: params.loved_concept_value } as const;
+  const of = (wanted: ConceptAnswer['answer']) => answers.filter(({ answer }) => answer === wanted);
+  // The favourites first, so that a title takes the most it is worth
+  for (const { concept, answer } of [...of('favourite'), ...of('love'), ...of('less')]) {
     for (const titleId of byConcept.get(concept) ?? []) {
       let part = found.get(titleId);
       if (!part) found.set(titleId, (part = { value: 0, less: [] }));
-      if (answer === 'love') part.loved ??= concept;
-      else part.less.push(concept);
-      part.value = (part.loved ? params.loved_concept_value : 0) - (part.less.length ? 1 : 0);
+      if (answer === 'favourite' || answer === 'love') {
+        if (!part.loved) Object.assign(part, { loved: concept, value: worth[answer] });
+      } else {
+        if (!part.less.length) part.value -= 1;
+        part.less.push(concept);
+      }
     }
   }
   return found;

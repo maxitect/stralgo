@@ -1,4 +1,4 @@
-import { asc, inArray } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
@@ -10,6 +10,7 @@ import {
   currentModel,
   embeddingModels,
   imdbRatings,
+  jobRequests,
   titleEmbeddings,
   genres,
   keywords,
@@ -37,6 +38,7 @@ const alex = { slug: 'alex', name: 'Alex' };
 const sam = { slug: 'sam', name: 'Sam' };
 const [first, second, third] = ['tt9900001', 'tt9900002', 'tt9900003'] as const;
 const [ACTOR, DIRECTOR, COMIC] = [7001, 7002, 7003];
+const [STUDIO, CHANNEL] = [8001, 8002];
 const person = `p${ACTOR}`;
 
 async function app(configured = [alex, sam]) {
@@ -220,6 +222,78 @@ describe('tastes page', () => {
     ]);
     expect(await cards(await get('alex/search?q=%20'))).toEqual([]);
     for (const query of ['%00', 'a'.repeat(101)]) expect((await get(`alex/search?q=${query}`)).status).toBe(400);
+  });
+});
+
+describe('the answers from before the present levels', () => {
+  const again = (subject: string, value: string | null, at: number, earlier?: string) => ({ ...answer(subject, value, at), everyLevel: true, earlier });
+  const waiting = async (get: (path: string) => Promise<Response> | Response) => {
+    const reply = (await (await get('alex/questions?list=again')).json()) as { questions: { id: string; earlier: string }[]; left: number };
+    return [...reply.questions.map(({ id, earlier }) => `${id} ${earlier}`), `${reply.left} more`];
+  };
+  const brings = () => db.$count(jobRequests, eq(jobRequests.jobName, 'bring'));
+  const studio = `c:studio-${STUDIO}`;
+  const channel = `c:channel-${CHANNEL}`;
+
+  beforeEach(async () => {
+    await db.insert(companies).values({ id: STUDIO, name: 'Invented Studio' });
+    await db.insert(networks).values({ id: CHANNEL, name: 'Invented Channel' });
+    const given = { viewerId: 1, answeredAt: new Date(1000) };
+    await db.insert(personTastes).values([
+      { ...given, personId: ACTOR, answer: 'love' },
+      { ...given, personId: COMIC, answer: 'less' },
+      { ...given, personId: DIRECTOR, viewerId: 2, answer: 'love' },
+    ]);
+    await db.insert(conceptTastes).values({ ...given, concept: 'horror', answer: 'fine' });
+    await db.insert(companyTastes).values({ ...given, companyId: STUDIO, answer: 'fine' });
+    await db.insert(networkTastes).values({ ...given, networkId: CHANNEL, answer: 'love' });
+  });
+
+  it('are asked again where they were loved or fine, the loved first, and none given since', async () => {
+    const { get, post } = await app();
+    await post('alex', again('c:comedy', 'love', 5000));
+    expect((await waiting(get)).toSorted()).toEqual(['0 more', `${channel} love`, 'c:horror fine', `${studio} fine`, `${person} love`].toSorted());
+    expect((await waiting(get)).slice(0, 2).every((one) => one.endsWith('love'))).toBe(true);
+  });
+
+  it('do not come back once kept or refined, keep their date, and are put back by an undo', async () => {
+    const { get, post } = await app();
+    const mine = async () => (await stored()).filter((row) => row.split(' ')[1] === '1');
+    const before = await mine();
+    for (const [subject, earlier] of [[person, 'love'], ['c:horror', 'fine'], [studio, 'fine'], [channel, 'love']] as const) {
+      await post('alex', again(subject, earlier, 8000));
+      expect(await mine()).toEqual(before);
+      expect((await waiting(get)).join()).not.toContain(subject);
+      await post('alex', again(subject, null, 8500, earlier));
+      expect((await waiting(get)).join()).toContain(`${subject} ${earlier}`);
+      await post('alex', again(subject, 'favourite', 9000));
+      expect(await mine()).toContain(`${subject} 1 favourite 1000`);
+      expect((await waiting(get)).join()).not.toContain(subject);
+      await post('alex', again(subject, null, 9500, earlier));
+      expect(await mine()).toEqual(before);
+    }
+    // They were loved already, so their titles are here
+    expect(await brings()).toBe(0);
+    await post('alex', again(`p${COMIC}`, 'favourite', 9900));
+    expect(await brings()).toBe(1);
+  });
+
+  it('stay as last answered when the look is undone after a new answer, which has a date of its own', async () => {
+    const { post } = await app();
+    for (const subject of [person, channel]) {
+      await post('alex', again(subject, 'favourite', 9000));
+      await post('alex', again(subject, 'less', 9500));
+      await post('alex', again(subject, null, 9900, 'love'));
+      expect(await stored()).toContain(`${subject} 1 less 9500`);
+    }
+  });
+
+  it('ask for no rebuild when kept', async () => {
+    const { post } = await app();
+    await post('alex', again(person, 'love', 8000));
+    expect(await db.$count(jobRequests)).toBe(0);
+    await post('alex', again('c:horror', 'love', 8000));
+    expect(await db.$count(jobRequests)).toBe(1);
   });
 });
 

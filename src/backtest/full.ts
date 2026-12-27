@@ -82,7 +82,7 @@ export function sampleTastes(
   });
   const loved = lifts.filter((one) => one.count >= MIN_LIKED_OF_CONCEPT).sort((a, b) => b.lift - a.lift);
   const less = lifts.filter((one) => one.size >= MIN_POOL_OF_CONCEPT).sort((a, b) => a.lift - b.lift);
-  const favourite = learnedPeople(profile, data.credits).map((person) => ({ personId: person.personId }));
+  const favourite = learnedPeople(profile, data.credits).map((person) => ({ personId: person.personId, answer: 'love' as const }));
   const disliked = new Set(profile.antiExemplars.map((entry) => entry.titleId));
   const inLiked = new Set(liked);
   const unwanted = [...Map.groupBy(data.credits.filter((c) => disliked.has(c.titleId)), (c) => c.personId)]
@@ -185,7 +185,7 @@ export function orderRanks(
       }),
     );
     for (const { titleId, opinion } of placeable) {
-      if (opinion !== 'favourite' && opinion !== 'liked') continue;
+      if (opinion !== 'favourite' && opinion !== 'loved' && opinion !== 'liked') continue;
       placed.forEach((one, index) => found[index]!.push((one.get(titleId) ?? Infinity) <= RECALL_K));
     }
     for (const [kind, list] of Object.entries(orderedPairs(placeable))) {
@@ -331,7 +331,7 @@ function answers(change: (title: Title, given: Opinion) => Opinion | undefined) 
 }
 
 const NEGATIVE = new Set(['disliked', 'not_interested']);
-const POSITIVE = new Set(['favourite', 'liked', 'interested']);
+const POSITIVE = new Set(['favourite', 'loved', 'liked', 'interested']);
 
 export const noAnswers: Variant = { name: 'no answers', profile: answers(() => undefined) };
 

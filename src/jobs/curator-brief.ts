@@ -39,7 +39,7 @@ export type BriefInput = {
 };
 
 // What the curator hears, the binding answer first
-const HEARD = ['never', 'love', 'less'] as const;
+const HEARD = ['never', 'favourite', 'love', 'less'] as const;
 
 const DAY_MS = 86_400_000;
 
@@ -163,7 +163,7 @@ export function composeBrief(input: BriefInput, today: Date) {
           const listed = said.slice(0, answer === 'never' ? nevers : params.curator_brief_tastes);
           const more = said.length - listed.length;
           const names = listed.map(({ name }) => oneLine(name)).join('; ');
-          return said.length ? [`- ${answer}, ${about}: ${names}${more ? ` (and ${more} more)` : ''}`] : [];
+          return said.length ? [`- ${kindLabels[answer] ?? answer}, ${about}: ${names}${more ? ` (and ${more} more)` : ''}`] : [];
         }),
       );
       return lines.length ? [[`### ${slug}`, ...lines].join('\n')] : [];

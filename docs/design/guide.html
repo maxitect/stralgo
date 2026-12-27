@@ -121,12 +121,13 @@ td,th{vertical-align:top;padding-right:.75rem}
 
 <h2>Answers</h2>
 <ul>
-<li>No answer looks chosen before a tap: every answer is the same outline button. The focus ring shows for the keyboard only (<code>:focus-visible</code>).</li>
+<li>No answer looks chosen before a tap: every answer is the same outline button, but for an earlier one under Look again. The focus ring shows for the keyboard only (<code>:focus-visible</code>).</li>
 <li>A guess (Home) is first and full width, with a dashed edge, the words "Our guess" and why. It stores nothing.</li>
 <li>One tap saves, the next question takes its place, and the region is announced. Home says in a line what was saved, with Undo; Rate, Tastes and Would you watch these keep Undo under the answers. When the buttons are replaced too (Home, Rate), focus moves to the new heading.</li>
-<li>Rate: "I've seen it" (All-time favourite, Liked it, Didn't like it) and "I haven't seen it" (I'd watch it, Wouldn't watch it). "Wouldn't watch it" is the new wording for <code>not_interested</code>, which "Don't want to" let people read as "seen, not again".</li>
+<li>Rate: "I've seen it" (All-time favourite, Loved it, Liked it, It was fine, Didn't like it: one row, as a scale from best to worst, so that five take no more height than three: 0.8 to 0.9rem text and 0.375rem between them, each still over 60px wide and 52px high) and "I haven't seen it" (I'd watch it, Wouldn't watch it). "Wouldn't watch it" is the new wording for <code>not_interested</code>, which "Don't want to" let people read as "seen, not again".</li>
 <li>A played library title offers the seen answers, "I didn't watch this" and skip. If nobody is left in its audience, ask who did.</li>
-<li>Tastes: Love it, Fine, Less of this ("rarely, surprise me"), Never ("keep it out"), Don't know.</li>
+<li>Look again (T082): a tab of its own on Rate and Tastes, with the number left in brackets, there only while any are. The earlier answer is the one filled button, with "Does “Liked it” still fit? Tap it to keep it." above. There is no skip.</li>
+<li>Tastes: All-time favourite, Love it, Fine, Less of this ("rarely, surprise me"), Never ("keep it out"), Don't know.</li>
 <li>Carried over from today's pages (SPEC §8.3): answers kept on the phone until saved, sent in order, stale ones refused, a second tap within 350ms dropped, and a list to change any answer.</li>
 <li>With three or more viewers, "Who watched?" has Everyone, one button each, and "More than one of you, not everyone", which opens ticks and Save.</li>
 </ul>

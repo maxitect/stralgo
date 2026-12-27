@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Sent } from '@/lib/api';
-import { createDeck, type DeckCard } from './deck';
+import { AGAIN, createDeck, type DeckCard } from './deck';
 import { createOutbox, outboxStatus } from './outbox';
 import { createTapGuard } from './use-tap';
 
@@ -240,6 +240,119 @@ describe('the deck', () => {
 
     expect(phone.keys()).toHaveLength(1);
     expect(outboxStatus(deck.outbox)).toEqual({ text, action });
+  });
+});
+
+describe('the list of earlier answers', () => {
+  /** A server that holds earlier answers, and looks at each as the API does. */
+  function holding(ids: string[], batch = 24) {
+    const waiting = new Map(ids.map((id) => [id, 'liked']));
+    const sent: Body[] = [];
+    const fetcher = (async (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        const body = JSON.parse(init.body as string) as Body;
+        sent.push(body);
+        if (body.opinion) waiting.delete(body.title as string);
+        else if (body.earlier) waiting.set(body.title as string, body.earlier as string);
+        else waiting.delete(body.title as string);
+        return Response.json({ answered: ids.length });
+      }
+      const url = new URL(path, 'http://x');
+      if (url.pathname.endsWith('/answers')) return Response.json(ids.map((id) => ({ id, name: id, opinion: 'liked' })));
+      const held = url.searchParams.get('held')!.split(',');
+      const open = url.searchParams.get('list') === AGAIN ? [...waiting].filter(([id]) => !held.includes(id)) : [];
+      return Response.json({
+        now: Date.now(),
+        answered: ids.length,
+        questions: open.slice(0, batch).map(([id, earlier]) => ({ id, name: id, earlier })),
+        ...(url.searchParams.get('list') === AGAIN && { left: Math.max(0, open.length - batch) }),
+      });
+    }) as typeof fetch;
+    return { fetcher, sent };
+  }
+  const started = async (fetcher: typeof fetch, phone = new Phone()) => {
+    const deck = createDeck({ kind: 'rate', slug: 'alex', lists: ['discover', AGAIN], storage: phone.storage, fetcher });
+    deck.start();
+    await settle();
+    deck.choose(AGAIN);
+    await settle();
+    return deck;
+  };
+
+  it('counts what is left, beyond what the phone holds, and adds nothing to the answers given', async () => {
+    const { fetcher, sent } = holding(Array.from({ length: 40 }, (_, i) => `tt${i}`));
+    const deck = await started(fetcher);
+    expect(deck.left(AGAIN)).toBe(40);
+    for (let i = 0; i < 15; i++) {
+      deck.answer('liked');
+      expect(deck.left(AGAIN)).toBe(39 - i);
+      await settle();
+      expect(deck.left(AGAIN)).toBe(39 - i);
+    }
+    expect(deck.count()).toBe(40);
+    expect(sent[0]).toEqual({ title: 'tt0', opinion: 'liked', at: expect.any(Number) as number, everyLevel: true });
+    deck.refresh();
+    expect(deck.left(AGAIN)).toBe(25);
+    await settle();
+    expect(deck.left(AGAIN)).toBe(25);
+  });
+
+  it('puts the earlier answer back on an undo, with its card in front', async () => {
+    const { fetcher, sent } = holding(['tt1', 'tt2']);
+    const deck = await started(fetcher);
+    deck.answer('loved');
+    expect(deck.card()?.id).toBe('tt2');
+    deck.undo();
+    await settle();
+    expect(deck.card()).toMatchObject({ id: 'tt1', earlier: 'liked' });
+    expect(deck.left(AGAIN)).toBe(2);
+    expect(deck.count()).toBe(2);
+    expect(sent.at(-1)).toMatchObject({ title: 'tt1', opinion: null, earlier: 'liked' });
+  });
+
+  it('lists an answer undone and not saved yet as it was before', async () => {
+    const { fetcher } = holding(['tt1']);
+    const deck = await started((path, init) => (init?.method === 'POST' ? Promise.reject(new TypeError('offline')) : fetcher(path, init)));
+    deck.answer('loved');
+    expect((await deck.listed('answers', 'opinion')).map(({ current }) => current)).toEqual(['loved']);
+    deck.undo();
+    expect((await deck.listed('answers', 'opinion')).map(({ current }) => current)).toEqual(['liked']);
+  });
+
+  it('goes with its last card, and comes back with an undo', async () => {
+    const { fetcher } = holding(['tt1', 'tt2']);
+    const deck = await started(fetcher);
+    deck.answer('liked');
+    deck.set({ id: 'tt2', name: 'tt2', current: 'liked' } as DeckCard, 'loved');
+    expect(deck.left(AGAIN)).toBe(0);
+    expect(deck.list()).toBe('discover');
+    await settle();
+    deck.undo();
+    expect(deck.list()).toBe(AGAIN);
+    expect(deck.card()?.id).toBe('tt1');
+  });
+
+  it('undoes no look at an answer that was changed since in the list of answers', async () => {
+    const { fetcher, sent } = holding(['tt1', 'tt2', 'tt3']);
+    const deck = await started(fetcher);
+    deck.answer('loved');
+    deck.answer('liked');
+    deck.set({ id: 'tt2', name: 'tt2', current: 'liked' }, 'fine');
+    deck.undo();
+    await settle();
+    expect(sent.at(-1)).toMatchObject({ title: 'tt1', opinion: null, earlier: 'liked' });
+    expect(deck.card()?.id).toBe('tt1');
+    expect(deck.canUndo()).toBe(false);
+  });
+
+  it('drops a card whose answer is taken back in the list of answers', async () => {
+    const { fetcher, sent } = holding(['tt1', 'tt2']);
+    const deck = await started(fetcher);
+    deck.takeBack({ id: 'tt1', name: 'tt1' });
+    await settle();
+    expect(deck.card()?.id).toBe('tt2');
+    expect(deck.left(AGAIN)).toBe(1);
+    expect(sent.at(-1)).toEqual({ title: 'tt1', opinion: null, at: expect.any(Number) as number, everyLevel: true });
   });
 });
 

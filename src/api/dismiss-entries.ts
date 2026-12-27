@@ -15,7 +15,9 @@ const RECENT = 30;
 
 const ANSWERS = {
   favourite: 'all-time favourite',
+  loved: 'loved it',
   liked: 'liked it',
+  fine: 'it was fine',
   disliked: 'didn’t like it',
   interested: 'wants to watch',
   not_interested: 'doesn’t want to',

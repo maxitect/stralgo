@@ -4,12 +4,16 @@ import { type Fetch, request, RequestError } from './request';
 
 const REFILL_BELOW = 12;
 
-export type DeckCard = { id: string; name: string };
+/** `earlier`: the answer it has from before the present levels, on a card that asks whether that still fits. */
+export type DeckCard = { id: string; name: string; earlier?: string };
+
+/** The list of the cards with an `earlier` answer, on the pages that have one (SPEC §8.3). */
+export const AGAIN = 'again';
 
 /** A card of the list of answers, or of a search: with the answer it has, if any. */
 export type Listed<Card> = Card & { current?: string };
 
-type Questions<Card> = { now: number; answered: number; questions: Card[] };
+type Questions<Card> = { now: number; answered: number; questions: Card[]; left?: number };
 
 type Options<Card> = {
   kind: Kind;
@@ -22,7 +26,8 @@ type Options<Card> = {
   prepare?: (card: Card) => void;
 };
 
-type List<Card> = { queue: Card[]; end?: boolean; loading?: boolean; failures: number };
+/** `rest`: how many wait at the server, beside the queue, where it says so. */
+type List<Card> = { queue: Card[]; rest?: number; end?: boolean; loading?: boolean; failures: number };
 
 export type Deck<Card extends DeckCard> = ReturnType<typeof createDeck<Card>>;
 
@@ -62,9 +67,20 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
   }
   let lastAt = outbox.entries.at(-1)?.at ?? 0;
 
-  function send({ id, name }: DeckCard, opinion: string | null, delta: number) {
+  function send({ id, name }: DeckCard, opinion: string | null, delta: number, earlier?: string) {
     lastAt = Math.max(Date.now() + (offset ?? 0), lastAt + 1);
-    outbox.add({ title: id, name, opinion, at: lastAt, delta });
+    outbox.add({ title: id, name, opinion, at: lastAt, delta, everyLevel: kind !== 'verdicts' || undefined, earlier });
+  }
+
+  /** How many cards of a list wait, on the phone and at the server, once it has said. */
+  function left(name: string) {
+    const list = queues.get(name);
+    return list?.rest === undefined ? undefined : list.rest + list.queue.length;
+  }
+
+  // The tab of the earlier answers goes with the last of them
+  function moveOn() {
+    if (current === AGAIN && left(AGAIN) === 0) choose(lists[0]!);
   }
 
   async function refill(name: string) {
@@ -82,14 +98,19 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       offset ??= reply.now - Date.now();
       if (!outbox.entries.length || stored === undefined) stored = reply.answered;
       const queued = new Set(list.queue.map(({ id }) => id));
-      const fresh = reply.questions.filter(({ id }) => !answered.has(id) && !queued.has(id));
+      const takenBack = new Set(outbox.entries.flatMap(({ title, opinion, earlier }) => (opinion || earlier ? [] : [title])));
+      const fresh = reply.questions.filter(
+        ({ id, earlier }) => !answered.has(id) && !queued.has(id) && !(earlier && takenBack.has(id)),
+      );
       for (const card of fresh) prepare?.(card);
       list.queue.push(...fresh);
+      list.rest = reply.left;
       list.end = !fresh.length;
       list.failures = 0;
       list.loading = false;
       outbox.state.shutOut = 0;
       changed();
+      moveOn();
       if (name !== current) void refill(name);
     } catch (error) {
       list.failures += 1;
@@ -143,6 +164,7 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     canUndo: () => undoable.length > 0,
     /** Why the last undo did nothing. */
     undoError: () => undoError,
+    left,
     choose,
     answer(opinion: string) {
       const card = listOf(current).queue.shift();
@@ -150,8 +172,9 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       undoError = undefined;
       answered.add(card.id);
       undoable.push({ card, list: current });
-      send(card, opinion, 1);
+      send(card, opinion, card.earlier ? 0 : 1);
       void refill(current);
+      moveOn();
     },
     /** Takes the card off after an answer the server already has, such as "I didn't watch this". */
     drop(id: string, revert: () => Promise<Sent<unknown>>) {
@@ -173,7 +196,8 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
         choose(last.list);
       };
       if (!last.revert) {
-        send(last.card, null, -1);
+        // An earlier answer is put back, and any other leaves none
+        send(last.card, null, last.card.earlier ? 0 : -1, last.card.earlier);
         back();
         return;
       }
@@ -189,17 +213,24 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     set(card: Listed<DeckCard>, opinion: string) {
       const delta = card.current ? 0 : 1;
       answered.add(card.id);
+      // What a look at an earlier answer replaced is no longer what stands
+      undoable = undoable.filter((one) => one.card.id !== card.id || !one.card.earlier);
       for (const list of queues.values()) list.queue = list.queue.filter(({ id }) => id !== card.id);
       send(card, opinion, delta);
       void refill(current);
+      moveOn();
     },
     /** Removes an answer from a list. What was answered stays, and may be asked about again. */
     takeBack(card: DeckCard) {
       answered.delete(card.id);
       undoable = undoable.filter((one) => one.card.id !== card.id);
-      for (const list of queues.values()) list.end = false;
+      for (const list of queues.values()) {
+        list.queue = list.queue.filter(({ id, earlier }) => id !== card.id || !earlier);
+        list.end = false;
+      }
       send(card, null, -1);
       void refill(current);
+      moveOn();
     },
     /** The cards of the list of answers or of a search, each with its answer as it stands on this phone. */
     async listed(path: string, field: 'opinion' | 'answer'): Promise<Listed<Card>[]> {
@@ -207,10 +238,10 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       const before = [...outbox.entries];
       const cards = await request<(Card & Partial<Record<typeof field, string>>)[]>(fetcher, `/api/${kind}/${slug}/${path}`);
       // What was not saved then, or is not now, is newer than what the server sent
-      const unsaved = new Map([...before, ...outbox.entries].map(({ title, opinion }) => [title, opinion]));
+      const unsaved = new Map([...before, ...outbox.entries].map(({ title, opinion, earlier }) => [title, opinion ?? earlier]));
       const listed = cards.map((card) => ({
         ...card,
-        current: unsaved.has(card.id) ? (unsaved.get(card.id) ?? undefined) : card[field],
+        current: unsaved.has(card.id) ? unsaved.get(card.id) : card[field],
       }));
       if (path !== 'answers') return listed;
       // The server's list lacks a card whose first answer is not saved yet
@@ -230,7 +261,9 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     /** A page left open goes stale: another phone may have answered. The title on screen stays. */
     refresh() {
       for (const list of queues.values()) {
-        list.queue.length = Math.min(list.queue.length, 1);
+        const kept = list.queue.slice(0, 1);
+        if (list.rest !== undefined) list.rest += list.queue.length - kept.length;
+        list.queue = kept;
         list.end = false;
       }
       changed();

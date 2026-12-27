@@ -5,6 +5,8 @@ import type { buildProfile } from './profile.js';
 type Credit = Pick<typeof titlePeople.$inferSelect, 'titleId' | 'personId' | 'role' | 'billingOrder'>;
 type Profile = Pick<ReturnType<typeof buildProfile>, 'exemplars' | 'antiExemplars'>;
 type Named = Pick<typeof personTastes.$inferSelect, 'personId'>;
+/** A person answered `love`, or `favourite` where the answer says so. */
+type Loved = Named & Partial<Pick<typeof personTastes.$inferSelect, 'answer'>>;
 type Part = Pick<Credit, 'personId' | 'role'> & { weight: number };
 
 export const isGuest = ({ role, billingOrder }: Pick<Credit, 'role' | 'billingOrder'>) =>
@@ -81,13 +83,13 @@ export function learnedPeople(profile: Profile, credits: readonly Credit[]) {
 }
 
 /**
- * One viewer's affinity for each person they have one for, from -1 to 1. `favourites` and `less` are the people that
- * viewer answered `love` and `less` for.
+ * One viewer's affinity for each person they have one for, from -1 to `favourite_person_affinity`. `favourites` are the
+ * people that viewer answered `favourite` or `love` for, and `less` those they answered `less` for.
  */
 export function peopleAffinity(
   profile: Profile,
   credits: readonly Credit[],
-  favourites: readonly Named[],
+  favourites: readonly Loved[],
   less: readonly Named[] = [],
 ) {
   const affinity = new Map<number, number>(
@@ -96,8 +98,9 @@ export function peopleAffinity(
       Math.min(1, person.affinity / params.people_full_affinity) * params.learned_affinity_scale,
     ]),
   );
-  for (const { personId } of favourites) {
-    affinity.set(personId, Math.max(params.named_person_affinity, affinity.get(personId) ?? 0));
+  for (const { personId, answer } of favourites) {
+    const named = answer === 'favourite' ? params.favourite_person_affinity : params.named_person_affinity;
+    affinity.set(personId, Math.max(named, affinity.get(personId) ?? 0));
   }
   for (const { personId } of less) affinity.set(personId, params.less_person_affinity);
   return affinity;
@@ -105,18 +108,20 @@ export function peopleAffinity(
 
 type Valued = Pick<Part, 'personId' | 'role'> & { value: number };
 
-// The strongest first, plus a share of each further one, up to 1
-function side(people: readonly Valued[]) {
+// The strongest first, plus a share of each further one, up to 1, or up to a favourite's affinity where there is one
+function side(people: readonly Valued[], affinity: ReadonlyMap<number, number>) {
   const [strongest, ...others] = people;
   if (!strongest) return 0;
   const further = others.reduce((total, other) => total + Math.abs(other.value), 0);
-  return Math.min(1, Math.abs(strongest.value) + params.people_further_share * further);
+  const cap = Math.max(1, ...people.map(({ personId }) => affinity.get(personId) ?? 0));
+  return Math.min(cap, Math.abs(strongest.value) + params.people_further_share * further);
 }
 
 /**
- * The `people` component of one candidate, from -1 to `people_liked_share` (SPEC §6.3): what the liked people in it
- * add, less what the `less` ones take, and only that share of what is left above 0. `person` is the strongest liked
- * one, with the role they have in the candidate. `less` lists the people who count against it.
+ * The `people` component of one candidate, from -1 to `people_liked_share` times the affinity of a favourite
+ * (SPEC §6.3): what the liked people in it add, less what the `less` ones take, and only that share of what is left
+ * above 0. `person` is the strongest liked one, with the role they have in the candidate. `less` lists the people who
+ * count against it.
  */
 export function peopleComponent(credits: readonly Credit[], affinity: ReadonlyMap<number, number>) {
   const valued = partsOf(credits)
@@ -125,7 +130,7 @@ export function peopleComponent(credits: readonly Credit[], affinity: ReadonlyMa
   const liked = valued.filter(({ value }) => value > 0);
   const against = valued.filter(({ value }) => value < 0);
   const [person] = liked;
-  const net = side(liked) - side(against);
+  const net = side(liked, affinity) - side(against, affinity);
   return {
     value: net > 0 ? params.people_liked_share * net : net,
     person: person && { personId: person.personId, role: person.role },

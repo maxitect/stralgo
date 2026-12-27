@@ -7,6 +7,7 @@ import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
 import { postJson, type Sent } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
+import { ON_SCALE, SCALE, SEEN } from '../deck/seen';
 import { useShown } from '../deck/use-shown';
 import { AnswerButtons } from './answer-buttons';
 import { bringBack, isPutOff, putOff } from './later';
@@ -20,7 +21,6 @@ type Step = { at: number; ask: 'who' | 'how' | 'who else'; others?: Person[] };
 type Said = { text: string; bad?: boolean; undo?: () => Promise<Sent<unknown>>; back?: Step };
 
 const phone = () => localStorage;
-const RATINGS = { favourite: 'All-time favourite', liked: 'Liked it', disliked: 'Didn’t like it' };
 const BECAUSE = {
   weekday_day: 'Likeliest on a weekday in the daytime',
   weekday_evening: 'Likeliest on a weekday evening',
@@ -84,7 +84,7 @@ function Visit({ reply, slug }: { reply: Reply; slug: string | undefined }) {
     );
 
   const rate = (opinion: string, text: string) => {
-    const answer = (value: string | null) => postJson(`/api/rate/${slug}`, { title: item!.id, opinion: value, at: clock() });
+    const answer = (value: string | null) => postJson(`/api/rate/${slug}`, { title: item!.id, opinion: value, at: clock(), everyLevel: true });
     return send(
       () => answer(opinion),
       () => move(next(), { text, undo: () => answer(null) }),
@@ -158,9 +158,9 @@ function Visit({ reply, slug }: { reply: Reply; slug: string | undefined }) {
       return (
         <>
           {stage('How did you like it?', `${item.name}. ${facts(item)}`)}
-          <div className="grid gap-2.5">
-            {Object.entries(RATINGS).map(([value, text]) => (
-              <Button key={value} variant="answer" disabled={busy} {...tap(() => rate(value, `Saved: ${text}.`))}>
+          <div className={SCALE}>
+            {Object.entries(SEEN).map(([value, text]) => (
+              <Button key={value} variant="answer" className={ON_SCALE} disabled={busy} {...tap(() => rate(value, `Saved: ${text}.`))}>
                 {text}
               </Button>
             ))}

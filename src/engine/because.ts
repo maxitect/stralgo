@@ -17,11 +17,13 @@ const finishedKinds: ReadonlySet<ReturnType<typeof engagement>['kind']> = new Se
 // Whatever Stremio calls it: a series with no episodes listed is never finished
 const isSeries = ({ episodes }: Pick<Title, 'episodes'>) => episodes.length > 0;
 
-const rejections: ReadonlySet<string> = new Set(['disliked', 'not_interested']);
+// Only all right is no reason to want more of it
+const unwanted: ReadonlySet<string> = new Set(['fine', 'disliked', 'not_interested']);
 
 /**
  * The viewers the anchor's row serves: those whose profile the anchor is in (SPEC §5.3), less those whose answer on
- * the date is that they disliked it or are not interested. A later play replaces the latter (SPEC §5.1).
+ * the date is that it was fine, that they disliked it or that they are not interested. A later play replaces the latter
+ * (SPEC §5.1).
  */
 export const anchorAudience = (
   anchor: Pick<Title, 'titleId' | 'item' | 'audience' | 'seen' | 'opinions' | 'snapshots' | 'episodes'>,
@@ -32,7 +34,7 @@ export const anchorAudience = (
     .filter(({ id }) => {
       if (!audienceShare(anchor, id, viewers.length)) return false;
       const opinion = answer(anchor, id)?.opinion;
-      return !opinion || !rejections.has(opinion) || outplayed(anchor, id, viewers.length, date);
+      return !opinion || !unwanted.has(opinion) || outplayed(anchor, id, viewers.length, date);
     })
     .map(({ id }) => id);
 

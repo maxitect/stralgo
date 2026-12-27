@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { opinion } from '../../db/schema/index.js';
+import { opinion, opinionsAskedAgain } from '../../db/schema/index.js';
 
-export const rateLists = ['discover', 'library'] as const;
+export const rateLists = ['discover', 'library', 'again'] as const;
 
 export const rateSearchQuerySchema = z
   .string()
@@ -10,11 +10,17 @@ export const rateSearchQuerySchema = z
   .refine((text) => !text.includes('\0'))
   .default('');
 
-/** One answer, or its undoing (`null`), with the time it was tapped on the phone. */
+/**
+ * One answer, or its undoing (`null`), with the time it was tapped on the phone. Undoing an answer to a title that was
+ * asked about again puts back `earlier`, and any other leaves none.
+ */
 export const rateAnswerSchema = z.object({
   title: z.string().regex(/^tt\d+$/),
   opinion: z.enum(opinion.enumValues).nullable(),
   at: z.number().int().positive(),
+  /** Every present level was on offer. A page from before them does not say so, and its answers are asked again. */
+  everyLevel: z.boolean().default(false),
+  earlier: z.enum(opinionsAskedAgain).optional(),
 });
 
 export const rateCardSchema = z.object({
@@ -30,6 +36,8 @@ export const rateCardSchema = z.object({
   played: z.boolean(),
   /** In the list of answers alone. */
   opinion: z.enum(opinion.enumValues).optional(),
+  /** In the list of those asked about again alone: the answer from before the present levels. */
+  earlier: z.enum(opinionsAskedAgain).optional(),
   /** In a search alone: why it cannot be recommended. */
   note: z.string().optional(),
 });
@@ -39,4 +47,6 @@ export const rateQuestionsSchema = z.object({
   now: z.number(),
   answered: z.number(),
   questions: z.array(rateCardSchema),
+  /** In the list of those asked about again: how many wait beside those held and sent. */
+  left: z.number().optional(),
 });

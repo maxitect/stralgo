@@ -1,6 +1,16 @@
-import { and, count, desc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
-import { companyTastes, conceptTastes, dossierRefreshes, networkTastes, personTastes, tasteDossiers, titleOpinions } from './schema/index.js';
+import {
+  companyTastes,
+  conceptTastes,
+  dossierRefreshes,
+  networkTastes,
+  opinionsAskedAgain,
+  personTastes,
+  tasteDossiers,
+  tastesAskedAgain,
+  titleOpinions,
+} from './schema/index.js';
 
 type Attempt = typeof dossierRefreshes.$inferSelect;
 
@@ -30,6 +40,15 @@ export async function finishAttempt(id: number, end: Pick<Attempt, 'error' | 'in
     .where(eq(dossierRefreshes.id, id));
 }
 
+type Answers = typeof personTastes | typeof conceptTastes | typeof companyTastes | typeof networkTastes;
+
+/**
+ * Whether a taste was given since, or changed on looking at it again, which leaves its date. Kept, it is one of those
+ * that are asked about again still.
+ */
+const tasteSince = (table: Answers, since: Date) =>
+  or(gt(table.answeredAt, since), and(gt(table.confirmedAt, since), notInArray(table.answer, [...tastesAskedAgain])));
+
 /**
  * The answers of these viewers given or changed since the subject's latest version was written: on titles (a skip says
  * nothing), people, genres and themes. An answer taken back is not counted.
@@ -48,29 +67,36 @@ export async function changedAnswers(viewerIds: number[], viewerId: Attempt['vie
       .select({ count: count() })
       .from(titleOpinions)
       .where(
-        and(inArray(titleOpinions.viewerId, viewerIds), gt(titleOpinions.updatedAt, since), ne(titleOpinions.opinion, 'skip')),
+        and(
+          inArray(titleOpinions.viewerId, viewerIds),
+          ne(titleOpinions.opinion, 'skip'),
+          or(
+            gt(titleOpinions.updatedAt, since),
+            and(gt(titleOpinions.confirmedAt, since), notInArray(titleOpinions.opinion, [...opinionsAskedAgain])),
+          ),
+        ),
       ),
     await db
       .select({ count: count() })
       .from(personTastes)
-      .where(and(inArray(personTastes.viewerId, viewerIds), gt(personTastes.answeredAt, since), ne(personTastes.answer, 'skip'))),
+      .where(and(inArray(personTastes.viewerId, viewerIds), tasteSince(personTastes, since), ne(personTastes.answer, 'skip'))),
     await db
       .select({ count: count() })
       .from(conceptTastes)
       .where(
-        and(inArray(conceptTastes.viewerId, viewerIds), gt(conceptTastes.answeredAt, since), ne(conceptTastes.answer, 'skip')),
+        and(inArray(conceptTastes.viewerId, viewerIds), tasteSince(conceptTastes, since), ne(conceptTastes.answer, 'skip')),
       ),
     await db
       .select({ count: count() })
       .from(companyTastes)
       .where(
-        and(inArray(companyTastes.viewerId, viewerIds), gt(companyTastes.answeredAt, since), ne(companyTastes.answer, 'skip')),
+        and(inArray(companyTastes.viewerId, viewerIds), tasteSince(companyTastes, since), ne(companyTastes.answer, 'skip')),
       ),
     await db
       .select({ count: count() })
       .from(networkTastes)
       .where(
-        and(inArray(networkTastes.viewerId, viewerIds), gt(networkTastes.answeredAt, since), ne(networkTastes.answer, 'skip')),
+        and(inArray(networkTastes.viewerId, viewerIds), tasteSince(networkTastes, since), ne(networkTastes.answer, 'skip')),
       ),
   ];
   return counted.reduce((total, [row]) => total + row!.count, 0);

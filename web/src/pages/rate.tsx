@@ -3,19 +3,20 @@ import type { z } from 'zod';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { Answers } from '../deck/answers-sheet';
+import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Lists } from '../deck/layout';
 import { Picture, preloadPicture } from '../deck/picture';
+import { ON_SCALE, SCALE, SEEN } from '../deck/seen';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
 import { NotWatched } from '../who/not-watched-button';
 
 type RateCard = z.infer<typeof rateCardSchema>;
 
-const LISTS = ['discover', 'library'] satisfies typeof rateLists;
+const LISTS = ['discover', 'library', AGAIN] satisfies typeof rateLists;
 const TABS = { discover: 'Discover', library: 'From the library' };
 
-const SEEN = { favourite: 'All-time favourite', liked: 'Liked it', disliked: 'Didn’t like it' };
 const UNSEEN = { interested: 'I’d watch it', not_interested: 'Wouldn’t watch it' };
 // Every answer, as the list of answers names it
 const LABELS = { ...SEEN, ...UNSEEN, skip: 'Skipped' };
@@ -41,24 +42,28 @@ export default function RatePage({ slug }: { slug: string }) {
   const card = deck.card();
   const { heading, tap } = useShown(card?.id);
   const count = deck.count();
+  const left = deck.left(AGAIN);
+  const tabs = left ? { ...TABS, [AGAIN]: `Look again (${left})` } : TABS;
+  const earlier = card?.earlier;
   const [title, about] = card ? [card.name, facts(card)] : WAITING[deck.waiting()];
 
-  const group = (label: string, id: string, answers: Record<string, string>, columns: string) => (
+  const group = (label: string, id: string, answers: Record<string, string>, columns: string, text = 'text-[0.95rem]') => (
     <>
       <h2 id={id} className="text-sm font-semibold text-muted-foreground">
         {label}
       </h2>
       <div role="group" aria-labelledby={id} className={columns}>
-        {Object.entries(answers).map(([value, text]) => (
+        {Object.entries(answers).map(([value, name]) => (
           <Button
             key={value}
             variant="answer"
             data-answer={value}
             disabled={!card || !allows(card, value)}
-            className="text-[0.95rem]"
+            aria-pressed={earlier && value === earlier}
+            className={text}
             {...tap(() => deck.answer(value))}
           >
-            {text}
+            {name}
           </Button>
         ))}
       </div>
@@ -67,7 +72,7 @@ export default function RatePage({ slug }: { slug: string }) {
 
   return (
     <DeckMain>
-      <Lists label="Which titles" lists={TABS} current={deck.list()} choose={deck.choose}>
+      <Lists label="Which titles" lists={tabs} current={deck.list()} choose={deck.choose}>
         <Find
           deck={deck}
           slug={slug}
@@ -92,17 +97,20 @@ export default function RatePage({ slug }: { slug: string }) {
       />
       <Dock>
         {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}
-        {group('I’ve seen it', 'seen', SEEN, 'grid grid-cols-3 gap-2')}
-        {!card?.played && group('I haven’t seen it', 'unseen', UNSEEN, 'grid grid-cols-2 gap-2')}
+        {group(earlier ? `Does “${SEEN[earlier]}” still fit? Tap it to keep it.` : 'I’ve seen it', 'seen', SEEN, SCALE, ON_SCALE)}
+        {!card?.played && !earlier && group('I haven’t seen it', 'unseen', UNSEEN, 'grid grid-cols-2 gap-2')}
         {card?.played && deck.list() === 'library' && <NotWatched key={card.id} slug={slug} card={card} deck={deck} />}
         <div className="flex justify-between">
           <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
             Undo
           </Button>
           <Answers deck={deck} field="opinion" labels={LABELS} allows={allows} describe={(one) => ({ poster: one.poster, about: facts(one) })} />
-          <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
-            Don’t know it, skip
-          </Button>
+          {/* An earlier answer counts until it is looked at, so there is nothing to skip */}
+          {!earlier && (
+            <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
+              Don’t know it, skip
+            </Button>
+          )}
         </div>
       </Dock>
     </DeckMain>

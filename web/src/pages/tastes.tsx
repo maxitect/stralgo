@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Answers } from '../deck/answers-sheet';
 import { CategoryTitles } from '../deck/category-titles';
+import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Lists } from '../deck/layout';
 import { preload } from '../deck/preload';
@@ -14,7 +15,7 @@ import { useShown } from '../deck/use-shown';
 
 type TasteCard = z.infer<typeof tasteCardSchema>;
 
-const LISTS = ['concepts', 'people', 'studios'] satisfies (typeof tasteLists)[number][];
+const LISTS = ['concepts', 'people', 'studios', AGAIN] satisfies (typeof tasteLists)[number][];
 const TABS = { concepts: 'Genres and concepts', people: 'People', studios: 'Universes and studios' };
 
 // An answer reaches the titles known to be theirs, so the line under the buttons promises no more
@@ -22,15 +23,17 @@ const NEVER = {
   concepts: 'a genre',
   people: 'their films and series',
   studios: 'what is known to be theirs',
+  [AGAIN]: 'it',
 };
 
 const ANSWERS = [
+  { value: 'favourite', label: 'All-time favourite' },
   { value: 'love', label: 'Love it' },
   { value: 'fine', label: 'Fine' },
   { value: 'less', label: 'Less of this', hint: 'rarely, surprise me' },
   { value: 'never', label: 'Never', hint: 'keep it out' },
 ];
-const LABELS = { love: 'Love it', fine: 'Fine', less: 'Less of this', never: 'Never', skip: 'Don’t know' };
+const LABELS = { favourite: 'All-time favourite', love: 'Love it', fine: 'Fine', less: 'Less of this', never: 'Never', skip: 'Don’t know' };
 
 const describe = (card: TasteCard) => ({ about: [card.meta, card.titles.join(', ')].filter(Boolean).join(' · ') });
 
@@ -53,6 +56,8 @@ const SEARCHES = {
     empty: 'Nothing by that name in the catalogue.',
   },
 };
+// The list of the earlier answers has no search of its own
+const searched = (list: string) => (list in SEARCHES ? (list as keyof typeof SEARCHES) : 'concepts');
 
 // Universes, studios and channels are filled in over several days, so an empty tab is not the last word
 const NONE_YET = ['Nothing to ask about for now.', 'More appear as the catalogue fills in. Your answers are in the list.'] as const;
@@ -62,6 +67,9 @@ export default function TastesPage({ slug }: { slug: string }) {
   const card = deck.card();
   const { heading, tap } = useShown(card?.id);
   const count = deck.count();
+  const left = deck.left(AGAIN);
+  const tabs = left ? { ...TABS, [AGAIN]: `Look again (${left})` } : TABS;
+  const earlier = card?.earlier;
   const waiting = card ? undefined : deck.waiting();
   const [title, about] = card
     ? [card.name, card.meta]
@@ -75,14 +83,14 @@ export default function TastesPage({ slug }: { slug: string }) {
   return (
     <DeckMain several>
       <TasteChanges slug={slug} />
-      <Lists label="Ask about" lists={TABS} current={deck.list()} choose={deck.choose}>
+      <Lists label="Ask about" lists={tabs} current={deck.list()} choose={deck.choose}>
         <Find
           key={list}
           deck={deck}
           slug={slug}
-          {...SEARCHES[list]}
+          {...SEARCHES[searched(list)]}
           answerField="answer"
-          path={(query) => `search?list=${list}&q=${encodeURIComponent(query)}`}
+          path={(query) => `search?list=${searched(list)}&q=${encodeURIComponent(query)}`}
           labels={LABELS}
           describe={describe}
           extra={wrongTitle}
@@ -119,13 +127,24 @@ export default function TastesPage({ slug }: { slug: string }) {
         }
       />
       <Dock>
-        <div role="group" aria-label="Your answer" className="grid grid-cols-2 gap-2">
+        {earlier && (
+          <h2 id="still" className="text-sm font-semibold text-muted-foreground">
+            Does “{LABELS[earlier]}” still fit? Tap it to keep it.
+          </h2>
+        )}
+        <div
+          role="group"
+          {...(earlier ? { 'aria-labelledby': 'still' } : { 'aria-label': 'Your answer' })}
+          className="grid grid-cols-6 gap-2"
+        >
           {ANSWERS.map(({ value, label, hint }) => (
             <Button
               key={value}
               variant="answer"
               data-answer={value}
               disabled={!card}
+              aria-pressed={earlier && value === earlier}
+              className={hint ? 'col-span-3' : 'col-span-2 text-[0.95rem]'}
               {...tap(() => deck.answer(value))}
             >
               {label}
@@ -144,9 +163,12 @@ export default function TastesPage({ slug }: { slug: string }) {
             Undo
           </Button>
           <Answers deck={deck} field="answer" labels={LABELS} describe={describe} extra={wrongTitle} />
-          <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
-            Don’t know
-          </Button>
+          {/* An earlier answer counts until it is looked at, so there is nothing to skip */}
+          {!earlier && (
+            <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
+              Don’t know
+            </Button>
+          )}
         </div>
       </Dock>
     </DeckMain>

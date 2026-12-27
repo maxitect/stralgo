@@ -68,7 +68,7 @@ export function variantRows(data: FullData, visible: ProfileInputs, variant: Var
         types: new Map(data.titles.map((title) => [title.imdbId, title.type])),
         vectors: data.vectors,
         credits: data.credits,
-        favourites: tastes.flatMap(({ viewerId, loved = [] }) => loved.map((one) => ({ viewerId, personId: one.personId }))),
+        favourites: tastes.flatMap(({ viewerId, loved = [] }) => loved.map(({ personId, answer }) => ({ viewerId, personId, answer }))),
         tastes: {
           less: tastes.flatMap(({ viewerId, less = [] }) => less.map((one) => ({ viewerId, personId: one.personId }))),
           concepts: tastes.flatMap(({ viewerId, concepts = [] }) => concepts.map((one) => ({ viewerId, ...one }))),
@@ -126,11 +126,13 @@ function baselineRows(
 
 const GROUPS = ['for us', 'own', 'because'] as const;
 type Group = (typeof GROUPS)[number];
-const KINDS = ['liked', 'wanted', 'disliked', 'would not watch'] as const;
+const KINDS = ['liked', 'wanted', 'fine', 'disliked', 'would not watch'] as const;
 
 const KIND = {
   favourite: 'liked',
+  loved: 'liked',
   liked: 'liked',
+  fine: 'fine',
   interested: 'wanted',
   disliked: 'disliked',
   not_interested: 'would not watch',

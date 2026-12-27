@@ -6,6 +6,7 @@ import { hasPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { watchableDate, weightedRating } from '../engine/score.js';
 
+const SEEN_ANSWERS = new Set(['favourite', 'loved', 'liked', 'fine', 'disliked']);
 const SEEN = 'Seen, so it is not recommended.';
 const NOT_OUT = 'Not out at home yet, so it is not recommended for now.';
 const UNDER_FLOOR = 'Under the quality floor (IMDb rating or too few votes), so it is not recommended.';
@@ -35,9 +36,7 @@ export async function whyNot(titleIds: string[], viewerId: number, today: Date):
   const seen = new Set([
     ...played.filter(hasPlayed).map((item) => item.titleId),
     ...elsewhere.map((mark) => mark.titleId),
-    ...answers.flatMap(({ titleId, opinion }) =>
-      opinion === 'favourite' || opinion === 'liked' || opinion === 'disliked' ? [titleId] : [],
-    ),
+    ...answers.flatMap(({ titleId, opinion }) => (SEEN_ANSWERS.has(opinion) ? [titleId] : [])),
   ]);
   const means = await poolMeans();
   return new Map(

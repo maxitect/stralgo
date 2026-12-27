@@ -243,7 +243,18 @@ describe('viewerConcepts', () => {
     expect(found.get('both')).toEqual({ value: love - 1, loved: 'heist', less: ['horror'] });
   });
 
-  it('reads `love` and `less` alone', () => {
+  it('counts a favourite above a love, over a `less`, and names it first', () => {
+    const found = viewerConcepts([...answers, { concept: 'spies', answer: 'favourite' as const }], byConcept);
+    expect(params.favourite_concept_value).toBeGreaterThan(params.loved_concept_value);
+    expect(found.get('loved')).toEqual({ value: params.favourite_concept_value, loved: 'spies', less: [] });
+    // Where no favourite matches, the scores are those of before
+    expect(found.get('both')).toEqual(viewerConcepts(answers, byConcept).get('both'));
+    const over = viewerConcepts([{ concept: 'heist', answer: 'favourite' }, answers[2]!], byConcept);
+    expect(over.get('both')!.value).toBe(params.favourite_concept_value - 1);
+    expect(over.get('both')!.value).toBeGreaterThan(0);
+  });
+
+  it('reads `favourite`, `love` and `less` alone', () => {
     const other = (['fine', 'never', 'skip'] as const).map((answer) => ({ concept: 'heist', answer }));
     expect(viewerConcepts(other, byConcept)).toEqual(new Map());
   });

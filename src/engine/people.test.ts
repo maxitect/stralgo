@@ -161,6 +161,36 @@ describe('the component', () => {
     expect(breakdown.people).toBeCloseTo(expected);
   });
 
+  describe('an all-time favourite', () => {
+    const credits = [made('tt1', DIRECTOR), made('tt1', CREATOR, 'creator'), cast('tt1', LEAD, 0), cast('tt1', FIFTH, 4)];
+    const people = (loved: Parameters<typeof peopleAffinity>[2], less: number[] = []) =>
+      viewerPeople(peopleAffinity(profile([]), credits, loved, less.map((personId) => ({ personId }))), credits);
+    const title = { imdbId: 'tt1', type: 'movie' as const, releaseDate: null, homeReleaseDate: null, rating: undefined };
+    const total = (...given: Parameters<typeof people>) =>
+      score({ taste: new Map(), people: people(...given) }, title, { library: new Map(), poolMeans: {} }, new Date(Date.UTC(2026, 0, 1))).total;
+
+    it.each([
+      ['director', DIRECTOR],
+      ['lead', LEAD],
+      ['fifth in the cast', FIFTH],
+    ])('raises the score above a loved %s', (_, personId) => {
+      expect(total([{ personId, answer: 'favourite' }])).toBeGreaterThan(total([{ personId, answer: 'love' }]));
+      expect(total([{ personId, answer: 'love' }])).toBe(total([{ personId }]));
+    });
+
+    it('raises it beside others who are loved, whose side is full', () => {
+      const others = [{ personId: CREATOR }, { personId: LEAD }];
+      expect(total([{ personId: DIRECTOR, answer: 'favourite' }, ...others])).toBeGreaterThan(total([{ personId: DIRECTOR }, ...others]));
+      // Loved people alone stay at 1, however many
+      expect(people([{ personId: DIRECTOR }, ...others]).get('tt1')!.value).toBe(params.people_liked_share);
+    });
+
+    it('wins over a `less` of the same role, which cancels a love', () => {
+      expect(total([{ personId: DIRECTOR }], [CREATOR])).toBe(0);
+      expect(total([{ personId: DIRECTOR, answer: 'favourite' }], [CREATOR])).toBeGreaterThan(0);
+    });
+  });
+
   it('takes the strongest person plus a share of each further one', () => {
     const affinity = new Map([
       [DIRECTOR, 0.5],

@@ -66,7 +66,7 @@ export function removeViewer(titleId: string, viewerId: number, instead: number[
       .delete(titleOpinions)
       .where(alone ? answer : and(answer, notInArray(titleOpinions.opinion, ['interested', 'not_interested'])))
       .returning();
-    if (alone) await tx.insert(titleOpinions).values({ titleId, viewerId, opinion: 'skip', createdAt: at, updatedAt: at });
+    if (alone) await tx.insert(titleOpinions).values({ titleId, viewerId, opinion: 'skip', createdAt: at, updatedAt: at, confirmedAt: at });
     const [mark] = await tx
       .delete(externalWatches)
       .where(and(eq(externalWatches.titleId, titleId), eq(externalWatches.viewerId, viewerId), eq(externalWatches.fromDismiss, false)))

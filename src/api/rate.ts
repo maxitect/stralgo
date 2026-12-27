@@ -5,7 +5,7 @@ import type { configSchema } from '../config.js';
 import { localDate } from '../day.js';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
-import { countOpinions, deleteOpinion, isKnownTitle, writeOpinion } from '../db/opinions.js';
+import { countOpinions, deleteOpinion, isKnownTitle, restoreOpinion, writeOpinion } from '../db/opinions.js';
 import { removeViewer } from '../db/who.js';
 import { rateAnswers, rateQuestions, rateSearch } from './rate-questions.js';
 import {
@@ -27,7 +27,7 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const list = rateLists.find((one) => one === c.req.query('list'));
       if (!list) return c.body(null, 400);
       const held = (c.req.query('held') ?? '').split(',').filter(Boolean);
-      const found = await rateQuestions(c.var.viewer.id, list, held, new Date());
+      const found = await rateQuestions(c.var.viewer, list, held, new Date());
       return c.json({ now: Date.now(), ...found } satisfies z.infer<typeof rateQuestionsSchema>);
     })
     .get('/:viewer/answers', async (c) => c.json((await rateAnswers(c.var.viewer.id)) satisfies z.infer<typeof rateCardSchema>[]))
@@ -42,16 +42,21 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const { viewer } = c.var;
       const parsed = rateAnswerSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success || !(await isKnownTitle(parsed.data.title))) return c.body(null, 400);
-      const { title: titleId, opinion, at } = parsed.data;
+      const { title: titleId, opinion, at, everyLevel, earlier } = parsed.data;
       const key = { titleId, viewerId: viewer.id };
+      let same = false;
       await save(
         `${viewer.id}:${titleId}`,
         at,
-        opinion && ((updatedAt) => writeOpinion({ ...key, opinion, updatedAt })),
-        (updatedAt) => deleteOpinion(key, updatedAt),
+        opinion &&
+          (async (updatedAt) => {
+            const previous = await writeOpinion({ ...key, opinion, updatedAt, confirmedAt: everyLevel ? updatedAt : null });
+            same = !!previous?.same;
+          }),
+        (undoneAt) => (earlier ? restoreOpinion({ ...key, opinion: earlier }, undoneAt) : deleteOpinion(key, undoneAt)),
       );
-      // A skip changes no row
-      if (opinion !== 'skip') await rebuildAfterAnswers();
+      // A skip changes no row, nor does an answer kept as it was
+      if (opinion !== 'skip' && !same) await rebuildAfterAnswers();
       return c.json({ answered: await countOpinions(viewer.id) });
     })
     .post('/:viewer/not-watched', async (c) => {

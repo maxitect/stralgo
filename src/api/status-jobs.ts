@@ -140,7 +140,7 @@ export const dateFormat = ({ language, timezone }: Pick<Config, 'language' | 'ti
 
 // What may be spent, and why a paid run may not be asked for now: its own limits and once-only rules (SPEC §10.4)
 const embedding = async () => ({ cost: 'A few cents for new titles, about $1 if every title has to be done again.', blocked: null });
-export const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Job['run']>>> = {
+const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Job['run']>>> = {
   embed: embedding,
   // It is `embed` that is asked for
   'embed added': embedding,

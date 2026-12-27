@@ -93,9 +93,11 @@ type Options = {
   authSecret: string;
   /** Makes the first account, while there is none. */
   setupCode?: string;
+  /** The public half of the notification keys. Without it no device is offered notifications. */
+  pushKey?: string;
 };
 
-export function createApp({ token, config, authSecret, setupCode }: Options) {
+export function createApp({ token, config, authSecret, setupCode, pushKey }: Options) {
   const authFor = createAuth(authSecret);
   return (
     new Hono<AccessEnv>()
@@ -110,7 +112,7 @@ export function createApp({ token, config, authSecret, setupCode }: Options) {
         return c.json(await health());
       })
       .route('/', pageRoutes(config))
-      .route('/api', apiRoutes(config, authFor, setupCode))
+      .route('/api', apiRoutes(config, authFor, setupCode, pushKey))
       .get('/:old/admin', oldPageAddress(token))
       .get('/:old/admin/*', oldPageAddress(token))
       // Everything registered from here on needs the token as its first path segment

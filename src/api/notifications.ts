@@ -3,15 +3,24 @@ import type { z } from 'zod';
 import type { AccessEnv, Principal } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { writeNotices } from '../db/notifications.js';
+import { pushState, removePushSubscription, savePushSubscription, setPushWhen } from '../db/push.js';
 import { notificationItems } from './notification-items.js';
-import { noticesSchema, type notificationSchema, type notificationsSchema, type unreadSchema } from './schema/notifications.js';
+import {
+  noticesSchema,
+  type notificationSchema,
+  type notificationsSchema,
+  pushSubscriptionSchema,
+  type pushStateSchema,
+  pushWhenSchema,
+  type unreadSchema,
+} from './schema/notifications.js';
 import { forgetSettled } from './taste-changes.js';
 import { questionCards } from './who-questions.js';
 
 type Config = Pick<z.infer<typeof configSchema>, 'timezone' | 'language' | 'rows'>;
 
 /** The notification centre of whoever is signed in (SPEC §8.3), under `/api/notifications`. */
-export function notificationsApi(config: Config) {
+export function notificationsApi(config: Config, pushKey?: string) {
   async function mark(principal: Principal, body: unknown, cleared: boolean) {
     const parsed = noticesSchema.safeParse(body);
     if (!parsed.success) return false;
@@ -47,5 +56,30 @@ export function notificationsApi(config: Config) {
       return c.json({ unread: items.filter(({ read }) => !read).length } satisfies z.infer<typeof unreadSchema>);
     })
     .post('/read', async (c) => c.body(null, (await mark(c.var.principal, await body(c.req), false)) ? 204 : 400))
-    .post('/clear', async (c) => c.body(null, (await mark(c.var.principal, await body(c.req), true)) ? 204 : 400));
+    .post('/clear', async (c) => c.body(null, (await mark(c.var.principal, await body(c.req), true)) ? 204 : 400))
+    // A device is known by its sign-in alone: no address or body names another's
+    .get('/push', async (c) => {
+      const { sessionId, userId } = c.var.principal;
+      const state = await pushState(sessionId, userId);
+      return c.json({ ...state, key: pushKey ?? null } satisfies z.infer<typeof pushStateSchema>);
+    })
+    .post('/push', async (c) => {
+      if (!pushKey) return c.body(null, 404);
+      const parsed = pushSubscriptionSchema.safeParse(await body(c.req));
+      if (!parsed.success) return c.json({ error: 'This server cannot notify that browser.' }, 400);
+      const { sessionId, userId } = c.var.principal;
+      const { endpoint, keys } = parsed.data;
+      if (await savePushSubscription(sessionId, userId, { endpoint, ...keys })) return c.body(null, 204);
+      return c.json({ error: 'That device is in use by another account.' }, 409);
+    })
+    .post('/push/off', async (c) => {
+      await removePushSubscription(c.var.principal.sessionId);
+      return c.body(null, 204);
+    })
+    .post('/push/when', async (c) => {
+      const parsed = pushWhenSchema.safeParse(await body(c.req));
+      if (!parsed.success) return c.body(null, 400);
+      await setPushWhen(c.var.principal.userId, parsed.data.when);
+      return c.body(null, 204);
+    });
 }

@@ -24,7 +24,7 @@ import { whoApi } from './who.js';
 import { undoStore } from './who-undo.js';
 
 /** The JSON the front end reads and writes. Who may call each route is decided by `access`, which goes in front. */
-export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor, setupCode: string | undefined) {
+export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor, setupCode: string | undefined, pushKey?: string) {
   const save = answerSaver();
   const undos = undoStore();
   const api = new Hono<AccessEnv>()
@@ -32,7 +32,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/', accountsApi(authFor, setupCode))
     .route('/rate', rateApi(save, undos, config))
     .route('/who', whoApi(config, undos))
-    .route('/notifications', notificationsApi(config))
+    .route('/notifications', notificationsApi(config, pushKey))
     .route('/tastes', tastesApi(save))
     .route('/start', startApi(config))
     .route('/lookup', lookupApi(config))

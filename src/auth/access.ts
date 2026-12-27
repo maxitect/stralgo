@@ -8,7 +8,7 @@ import type { viewers } from '../db/schema/index.js';
 import { type AuthFor, CLIENT_IP_HEADER } from './auth.js';
 
 /** Who is signed in. `viewerId` is whose pages are theirs, if anyone's. */
-export type Principal = { userId: string; username: string; isAdmin: boolean; viewerId: number | null };
+export type Principal = { userId: string; sessionId: string; username: string; isAdmin: boolean; viewerId: number | null };
 
 type Viewer = typeof viewers.$inferSelect;
 
@@ -44,6 +44,8 @@ export const rules: Record<string, Rule> = {
   'GET /assets/*': open,
   'GET /icons/*': open,
   'GET /manifest.webmanifest': open,
+  // The service worker of the notifications. It holds no data, and a browser may ask for it with no session
+  'GET /sw.js': open,
   'GET /setup': open,
   'GET /sign-in': open,
   'GET /invite': open,
@@ -116,6 +118,11 @@ export const rules: Record<string, Rule> = {
   'GET /api/notifications/unread': signedInData,
   'POST /api/notifications/read': signedInData,
   'POST /api/notifications/clear': signedInData,
+  // The caller's own device, known by its sign-in
+  'GET /api/notifications/push': signedInData,
+  'POST /api/notifications/push': signedInData,
+  'POST /api/notifications/push/off': signedInData,
+  'POST /api/notifications/push/when': signedInData,
   'GET /api/who': signedInData,
   'GET /api/who/:viewer': viewerData,
   'POST /api/who': signedInData,
@@ -191,7 +198,7 @@ async function readPrincipal(c: Context, authFor: AuthFor): Promise<Principal | 
   appendCookies(c, headers);
   if (!response) return undefined;
   const { id, username, role, viewerId } = response.user;
-  return { userId: id, username: username ?? '', isAdmin: role === 'admin', viewerId: viewerId ?? null };
+  return { userId: id, sessionId: response.session.id, username: username ?? '', isAdmin: role === 'admin', viewerId: viewerId ?? null };
 }
 
 /** The one place that decides who may call a route. Register it before every route. `refuse` draws a page's refusal. */

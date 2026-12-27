@@ -7,7 +7,7 @@ import { closeDb } from './db/index.js';
 import { migrateDb } from './db/migrate.js';
 import { assertTimeZone } from './db/time-zone.js';
 import { ensureViewers } from './db/viewers.js';
-import { loadAuthSecret, loadEnv } from './env.js';
+import { loadAuthSecret, loadEnv, pushKeys } from './env.js';
 import { errorMessage } from './error-message.js';
 import { jobs } from './jobs/registry.js';
 import { startScheduler } from './schedule.js';
@@ -37,7 +37,7 @@ async function main([mode, jobName, ...jobArgs]: string[]): Promise<void> {
       const setupCode = (await hasAccounts()) ? undefined : newSetupCode();
       // The one secret that is logged: it makes the first account and is useless from then on
       if (setupCode) console.log(`No account yet. Open /setup and create the admin with this one-time code: ${setupCode}`);
-      const app = createApp({ token: env.ADDON_TOKEN, config, authSecret: authSecret!, setupCode });
+      const app = createApp({ token: env.ADDON_TOKEN, config, authSecret: authSecret!, setupCode, pushKey: pushKeys(env)?.publicKey });
       const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => console.log(`Listening on port ${port}`));
       onStop(() => server.close(() => void closeDb()));
       return;

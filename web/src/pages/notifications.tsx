@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
+import { PushSettings } from '@/components/push';
 import type { Session } from '@/components/session';
 import { Page } from '@/components/shell';
 import { Button } from '@/components/ui/button';
@@ -113,6 +114,7 @@ export function NotificationsPage({ session }: { session: Session }) {
     <Page>
       <h1>Notifications</h1>
       {data ? <List reply={data} slug={session.viewer ?? undefined} /> : <Loading failed={failed} retry={reload} />}
+      {data && <PushSettings />}
     </Page>
   );
 }

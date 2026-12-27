@@ -1,7 +1,22 @@
 import { readFileSync } from 'node:fs';
 import { asc, desc, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { collections, companies, imdbRatings, jobRuns, librarySnapshots, titleCompanies, titles } from '../db/schema/index.js';
+import { configSchema } from '../config.js';
+import {
+  collections,
+  companies,
+  imdbRatings,
+  jobRuns,
+  librarySnapshots,
+  people,
+  personTastes,
+  titleCompanies,
+  titlePeople,
+  titles,
+  viewers,
+} from '../db/schema/index.js';
+import { ensureViewers } from '../db/viewers.js';
+import { params } from '../engine/params.js';
 import { useTestDb } from '../db/test-db.js';
 import { movieProductionSchema, seriesProductionSchema } from '../sources/tmdb.js';
 import { backfill, parseBackfillArgs } from './backfill.js';
@@ -22,6 +37,7 @@ const films: Record<number, ReturnType<typeof movie>> = {
 const fakeClient = () => ({
   fetchMovieProduction: vi.fn(async (id: number) => films[id]!),
   fetchSeriesProduction: vi.fn(async () => seriesProductionSchema.parse(load('tv-4613'))),
+  fetchPerson: vi.fn(async (id: number): Promise<{ id: number; profile_path: string | null }> => ({ id, profile_path: `/${id}.jpg` })),
 });
 
 const run = (client = fakeClient(), limit?: number) => withJobRun('backfill', () => backfill(client, limit));
@@ -175,6 +191,73 @@ describe('backfill', () => {
     await expect(run(client)).rejects.toThrow('HTTP 403');
     expect(client.fetchMovieProduction.mock.calls.length).toBeLessThan(OUTAGE_FAILURES * 2);
     expect((await db.select().from(titles).where(eq(titles.imdbId, 'tt0000011')))[0]!.productionFetchedAt).toBeNull();
+  });
+
+  describe('photos', () => {
+    // A person in the titles, each of which is asked about already
+    const actor = async (personId: number, titleCount: number, billingOrder = 0) => {
+      await db.insert(people).values({ id: personId, name: `Person ${personId}` });
+      for (let i = 0; i < titleCount; i++) {
+        const imdbId = `tt2${personId}${i}`.padEnd(9, '0');
+        await add(imdbId, personId * 10 + i, 'movie', { productionFetchedAt: new Date() });
+        await db.insert(titlePeople).values({ titleId: imdbId, personId, role: 'cast', billingOrder });
+      }
+    };
+    const portraits = () => db.select().from(people).orderBy(asc(people.id));
+
+    it('asks once for each who can be asked about, one without a photo and one gone included', async () => {
+      await actor(1, params.taste_photo_min_titles);
+      await actor(2, params.taste_photo_min_titles);
+      await actor(3, params.taste_photo_min_titles);
+      await actor(4, params.taste_photo_min_titles - 1);
+      await actor(5, params.taste_photo_min_titles, params.guest_billing_order);
+      // Answered about, in no title
+      await db.insert(people).values({ id: 6, name: 'Person 6' });
+      await ensureViewers(configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB' }));
+      const [viewer] = await db.select().from(viewers);
+      await db.insert(personTastes).values({ viewerId: viewer!.id, personId: 6, answer: 'love' });
+      const client = fakeClient();
+      client.fetchPerson.mockImplementation(async (id) => {
+        if (id === 3) throw new Error('TMDB /person/3 returned HTTP 404');
+        return { id, profile_path: id === 2 ? null : `/${id}.jpg` };
+      });
+      await run(client);
+      expect((await portraits()).map((one) => [one.id, one.profilePath, one.profileFetchedAt !== null])).toEqual([
+        [1, '/1.jpg', true],
+        [2, null, true],
+        [3, null, true],
+        [4, null, false],
+        [5, null, false],
+        [6, '/6.jpg', true],
+      ]);
+
+      const first = await portraits();
+      const next = fakeClient();
+      await run(next);
+      expect(next.fetchPerson).not.toHaveBeenCalled();
+      expect(await portraits()).toEqual(first);
+      expect(await lastRun()).toMatchObject({ rowsRead: 0, rowsWritten: 0 });
+    });
+
+    it('goes on past one that fails, and asks that one again', async () => {
+      await actor(1, params.taste_photo_min_titles);
+      await actor(2, params.taste_photo_min_titles);
+      const client = fakeClient();
+      client.fetchPerson.mockImplementation(async (id) => {
+        if (id === 1) throw new Error('TMDB /person/1 returned HTTP 400');
+        return { id, profile_path: '/2.jpg' };
+      });
+      await run(client);
+      expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 2, rowsWritten: 1 });
+      const next = fakeClient();
+      await run(next);
+      expect(next.fetchPerson.mock.calls.map(([id]) => id)).toEqual([1]);
+    });
+
+    it('refuses a photo with no time it was asked for', async () => {
+      await expect(db.insert(people).values({ id: 1, name: 'Person 1', profilePath: '/1.jpg' })).rejects.toThrow();
+      await db.insert(people).values({ id: 1, name: 'Person 1', profilePath: '/1.jpg', profileFetchedAt: new Date() });
+    });
   });
 
   it('takes `--all` and no other argument', () => {

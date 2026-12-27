@@ -215,6 +215,22 @@ docker compose -f deploy/compose.yaml run --rm --no-deps --user root -v "$PWD/ex
 
 A file of answers loads with `job opinions:import` in the same way, and one of verdicts with `job verdicts:import`.
 
+### Compare two versions of the engine
+
+To find out whether your household likes the rows of another version of the engine better, without serving them:
+
+```bash
+docker compose -f deploy/compose.yaml run --rm --no-deps scheduler job versions
+```
+
+The titles only one of the two versions would put near the top are then asked about first on _Would you watch these?_, with nothing that tells which version chose them. Nobody has to answer a number of them. Until a viewer has answered them all (about 100 with `standard`), the usual cards wait, so the figures on _Stats_ for the rows you are served gather few or no verdicts. To read the result, which says when there are too few answers to tell:
+
+```bash
+docker compose -f deploy/compose.yaml run --rm --no-deps scheduler job versions:report
+```
+
+`job versions chance` compares another version, and `job versions engine` stops the asking and brings the usual cards back at once; the answers given so far stay in the report. Run it again to ask about today's rows. No row on the TV changes (SPEC §9.7).
+
 ## Settings for your machine
 
 Anything that only your machine needs goes in `deploy/local/compose.override.yaml`, which git ignores: an existing Docker network, labels for your proxy, other memory limits, or removing the published port when your proxy reaches `app` over a Docker network. For example:

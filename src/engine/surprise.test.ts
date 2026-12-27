@@ -172,6 +172,17 @@ describe('a surprise', () => {
 
   const shared = inSpell('for-us');
 
+  it('reads the rank of a title where taste is on another scale', () => {
+    const ranked = (rank: number) => {
+      const own = alex();
+      // The scaled values say nothing of how close to the top of the pool a title is
+      return { ...own, taste: new Map([...own.taste].map(([titleId, match]) => [titleId, { ...match, taste: 0.5, rank }])) };
+    };
+    const shown = (rank: number) => days.some((date) => surprises(assembleRows(input({ viewers: [ranked(rank)] }), date)).length);
+    expect(shown(params.surprise_min_taste)).toBe(true);
+    expect(shown(params.surprise_min_taste - 0.01)).toBe(false);
+  });
+
   it('needs the other viewer in a shared row as any title does', () => {
     const low = sam({ taste: { [HELD]: 0.1, [SECOND]: 0.1 } });
     const forUs = (viewers: RowViewer[]) =>

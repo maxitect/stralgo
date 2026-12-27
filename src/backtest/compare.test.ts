@@ -169,3 +169,44 @@ describe('the report', () => {
     expect(comparisonReport(data(2), { sides }, { anonymise: true, date })).toBe(report);
   });
 });
+
+describe('the paired difference of log rank', () => {
+  it('is that of the same hidden titles ranked by both sides', () => {
+    const made = data(1);
+    // The side with answers ranks every title one place lower down than the other
+    let run = 0;
+    const rank = ({ pool }: RankerInput) => (run++ === 1 ? ['x1', 'x2', ...[...pool].filter((id) => id[0] !== 'x')] : [...pool]);
+    const { figures } = compareViewer(made, made.inputs.viewers[0]!, { sides }, { date, ranker: { name: 'spy', rank } });
+    const found = figures.find((figure) => figure.name === 'mean log2 rank')!;
+    expect(found.difference!.value).toBeCloseTo(found.other!.value - found.base!.value);
+    expect(found.difference!.value).toBeGreaterThan(0);
+    // Paired: every hidden title goes down on every draw, so the interval keeps to one side of zero
+    expect(found.difference!.low).toBeGreaterThanOrEqual(0);
+  });
+
+  it('is one for every rank doubled, less the lower, with nothing for a title that neither side ranks', () => {
+    const base = data(1);
+    const more = Array.from({ length: 14 }, (_, index) => `y${index}`);
+    const made: Data = {
+      ...base,
+      vectors: new Map([...base.vectors, ...more.map((id) => [id, Float32Array.of(1, 1)] as const)]),
+      ratings: new Map([...base.ratings, ...more.map((id) => [id, { averageRating: 7, voteCount: 5000 }] as const)]),
+      titles: [...base.titles, ...more.map((imdbId) => ({ ...base.titles[0]!, imdbId }))],
+    };
+    // f06 to f20 are hidden. One side ranks the first 14 at 1 to 14, the other at 2 to 28, and neither ranks f20
+    const hidden = Array.from({ length: 14 }, (_, index) => `f${String(index + 6).padStart(2, '0')}`);
+    const near = () => hidden;
+    const far = () => hidden.flatMap((id, index) => [more[index]!, id]);
+    const difference = (order: (() => string[])[]) => {
+      let run = 0;
+      const rank = () => order[run++ % 2]!();
+      const { figures } = compareViewer(made, made.inputs.viewers[0]!, { sides }, { date, ranker: { name: 'spy', rank } });
+      return figures.find((figure) => figure.name === 'mean log2 rank')!.difference!;
+    };
+    // log2 of twice a rank is one more: 14 of the 15 titles go down by one
+    expect(difference([near, far]).value).toBeCloseTo(14 / 15);
+    expect(difference([far, near]).value).toBeCloseTo(-14 / 15);
+    // Drawn on the same titles, a difference is at most one on any draw
+    expect(difference([near, far]).high).toBeCloseTo(1);
+  });
+});

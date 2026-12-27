@@ -84,7 +84,11 @@ export function pickSurprise(
             curatorPicks.has(titleId) ||
             library.get(titleId) === 'watchlist' ||
             !wellRated(titleId) ||
-            holders.some((viewer) => (viewer.taste.get(titleId)?.taste ?? 0) < params.surprise_min_taste)
+            holders.some((viewer) => {
+              const match = viewer.taste.get(titleId);
+              // A rank, whatever scale the score takes the taste on
+              return (match?.rank ?? match?.taste ?? 0) < params.surprise_min_taste;
+            })
           ) {
             return [];
           }

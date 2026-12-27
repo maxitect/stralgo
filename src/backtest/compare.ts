@@ -2,7 +2,7 @@ import { seeded } from '../engine/clusters.js';
 import { params } from '../engine/params.js';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
 import type { Ranker } from './baselines.js';
-import { medianRank, recallAtK } from './metrics.js';
+import { meanLog2Rank, medianRank, recallAtK } from './metrics.js';
 import { foldOf, holdOut, MIN_PAIRS, orderedPairs, pairScore, voteBands } from './opinion-order.js';
 import { type Data, eligibility, eligibilityContext, positions, rankerInput, rankers, RECALL_K } from './run.js';
 import { splitHistory } from './split.js';
@@ -134,6 +134,8 @@ function hiddenFigures(data: Data, viewer: Viewer, { sides, seal }: Comparison, 
     lost: hidden.filter((_, index) => base![index] && !other![index]).length,
     figures: [
       figure(`recall@${RECALL_K}`, (ranks) => recallAtK(ranks, RECALL_K).recall),
+      // The difference is paired: both sides are measured on the same draws of the hidden titles (SPEC §9.2)
+      figure('mean log2 rank', meanLog2Rank),
       figure('median rank', medianRank),
     ],
   };

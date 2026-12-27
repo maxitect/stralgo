@@ -275,4 +275,10 @@ export const params = {
   // SPEC §4.4, "Marks of our own": the items one run may write, and the failed writes after which it gives up
   stremio_marks_per_run: 100,
   stremio_marks_max_failures: 3,
+  // SPEC §9.2: the likes and dislikes the curve of the chance of a like needs on each side
+  chance_min_answers: 10,
+  // SPEC §9.7: the places of a row two versions of the engine are compared by, and the answers each needs before one
+  // can be called ahead
+  version_depth: 20,
+  version_min_answers: 20,
 } as const;

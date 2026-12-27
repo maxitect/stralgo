@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
 import { viewerTaste } from '../engine/score.js';
 import type { TasteBuilder } from './full.js';
-import { likeCurve, scales } from './scales.js';
+import { likeCurve } from '../engine/scales.js';
+import { scales } from './scales.js';
 import { answer, day, viewers } from './test-history.js';
 
 const alex = viewers[0]!;
@@ -46,6 +47,12 @@ describe('the scales', () => {
     expect(order((id) => other.get(id)!)).toEqual(order((id) => base.get(id)!.taste));
     const exemplars = scales.find((one) => one.name === name)!.taste!(input, pool).get('c5')!.exemplars;
     expect(exemplars).toEqual(base.get('c5')!.exemplars);
+  });
+
+  it.each(['standard', 'chance'])('%s keeps the engine’s percentile rank beside its own taste', (name) => {
+    const input = given(30, 20);
+    const found = scales.find((one) => one.name === name)!.taste!(input, pool);
+    for (const [titleId, one] of engine(input)) expect(found.get(titleId)!.rank).toBe(one.taste);
   });
 
   it('standard has the mean and the spread of a percentile rank', () => {

@@ -125,6 +125,41 @@ describe('a paid run after a change of the clock', () => {
   });
 });
 
+describe('the longest jump there is', () => {
+  // The first zone to see a day and the last, 25 hours apart, with the first and the last minute of the day
+  const east = { ...config, timezone: 'Pacific/Kiritimati', schedule: { curator: '00:00', categories: '00:00' } };
+  const west = { timezone: 'Pacific/Pago_Pago', times: { curator: '23:59', categories: '23:59' } };
+  const startedIn = async (at: Date) => {
+    vi.useFakeTimers({ now: at, shouldAdvanceTime: true, toFake: ['Date'] });
+    const scheduler = await startScheduler({ ...east, categories: { ...east.categories, enabled: true } }, fakeJobs(), at);
+    await scheduler.caughtUp;
+    scheduler.stop();
+    vi.useRealTimers();
+  };
+
+  it('west has the week’s run once, and the day’s', async () => {
+    // Sunday 27 December begins there on Saturday at 10:00 UTC
+    const first = new Date('2026-12-26T10:00:01Z');
+    for (const job of ['curator', 'categories']) await record(job, first);
+    await saveSettings(west, east, {}, new Date('2026-12-26T10:30:00Z'));
+    // It is Friday there. Every hour until the Sunday is over in the last zone
+    for (let hour = 0; hour < 50; hour += 1) await startedIn(new Date(first.getTime() + (hour + 1) * 3_600_000));
+    expect(curatorRuns()).toBe(0);
+    // Its Friday night is held, and the nights after it are days of their own
+    expect(ran.filter((job) => job === 'categories')).toHaveLength(2);
+    expect((await nextStart('curator', west.times, west.timezone, new Date('2026-12-28T11:00:00Z'))).toISOString()).toBe('2027-01-04T10:59:00.000Z');
+  });
+
+  it('back east, after a run in the last minute of the week, has it once too', async () => {
+    await saveSettings(west, east, {}, new Date('2026-12-20T00:00:00Z'));
+    await record('curator', new Date('2026-12-28T10:59:01Z'));
+    await saveSettings({ timezone: east.timezone, times: { curator: '23:59' } }, east, {}, new Date('2026-12-28T11:30:00Z'));
+    for (let hour = 1; hour < 60; hour += 3) await startedIn(new Date(Date.parse('2026-12-28T11:30:00Z') + hour * 3_600_000));
+    expect(curatorRuns()).toBe(0);
+    expect((await nextStart('curator', { curator: '23:59' }, east.timezone, new Date('2026-12-29T00:00:00Z'))).toISOString()).toBe('2027-01-03T09:59:00.000Z');
+  });
+});
+
 describe('a running scheduler', () => {
   it('takes a new time with no restart, and runs no paid job a second time for it', async () => {
     await record('curator', new Date('2026-12-20T06:30:01Z'));

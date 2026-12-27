@@ -22,6 +22,10 @@ export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
   }
 
   const fetched = await fetchItems(held.key);
+  // The two accounts' histories would be mixed (SPEC §8.3)
+  if ((await stremioKey()).key !== held.key) {
+    throw new Error('The Stremio key was changed while the library was read: nothing written');
+  }
   const imdbItems = fetched.filter((item) => isImdbId(item._id));
   const items = imdbItems.filter((item) => isTitleType(item.type));
   const otherTypes = imdbItems.map((item) => item.type).filter((type) => !isTitleType(type));

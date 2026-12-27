@@ -138,3 +138,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T098](./T098-offer-jev.md) | Jev as a choice for the categories | T090, T097 | ✔ | |
 | [T099](./T099-right-after-each-time.md) | Right after we finish, each time | T087, T091, T096 | ✔ | |
 | [T100](./T100-more-genre-sources.md) | Narrower genres from Wikipedia and Wikidata | T097 | ✔ | |
+| [T101](./T101-british-categories.md) | British comedies, sitcoms, gangsters and detectives | T100 | | |

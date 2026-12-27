@@ -7,7 +7,7 @@ import { AnswerButtons } from './answer-buttons';
 import { notWatched, undoNotWatched } from './not-watched';
 import { type Person, whoQuestion } from './options';
 
-type Props<Card extends DeckCard> = { slug: string; card: Card; deck: Deck<Card> };
+type Props<Card extends DeckCard> = { slug: string; card: Card & { marked?: boolean }; deck: Deck<Card> };
 
 /** "I didn't watch this" on a played title of the library list, asking who did when nobody else is on it. */
 export function NotWatched<Card extends DeckCard>({ slug, card, deck }: Props<Card>) {
@@ -47,7 +47,7 @@ export function NotWatched<Card extends DeckCard>({ slug, card, deck }: Props<Ca
         open={!!others}
         onOpenChange={(open) => !open && setOthers(undefined)}
         title={`Who did watch ${card.name}?`}
-        description="Somebody did: the title was played."
+        description={`Somebody did: ${card.marked ? 'it was marked as watched' : 'the title was played'}.`}
       >
         {others && asked && (
           <AnswerButtons

@@ -119,8 +119,9 @@ function side(people: readonly Valued[], affinity: ReadonlyMap<number, number>) 
 
 /**
  * The `people` component of one candidate, from -1 to `people_liked_share` times the affinity of a favourite
- * (SPEC §6.3): what the liked people in it add, less what the `less` ones take, and only that share of what is left above 0. `person` is the strongest liked
- * one, with the role they have in the candidate. `less` lists the people who count against it.
+ * (SPEC §6.3): what the liked people in it add, less what the `less` ones take, and only that share of what is left
+ * above 0. `person` is the strongest liked one, with the role they have in the candidate. `less` lists the people who
+ * count against it.
  */
 export function peopleComponent(credits: readonly Credit[], affinity: ReadonlyMap<number, number>) {
   const valued = partsOf(credits)

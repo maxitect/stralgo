@@ -22,7 +22,8 @@ const unwanted: ReadonlySet<string> = new Set(['fine', 'disliked', 'not_interest
 
 /**
  * The viewers the anchor's row serves: those whose profile the anchor is in (SPEC §5.3), less those whose answer on
- * the date is that it was fine, that they disliked it or that they are not interested. A later play replaces the latter (SPEC §5.1).
+ * the date is that it was fine, that they disliked it or that they are not interested. A later play replaces the latter
+ * (SPEC §5.1).
  */
 export const anchorAudience = (
   anchor: Pick<Title, 'titleId' | 'item' | 'audience' | 'seen' | 'opinions' | 'snapshots' | 'episodes'>,

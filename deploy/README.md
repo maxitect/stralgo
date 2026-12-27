@@ -8,9 +8,19 @@ One Docker Compose project: `app` (the addon), `scheduler` (the daily jobs) and 
 - A hostname with HTTPS in front of the machine, because Stremio clients require it.
 - A TMDB API key: create a free account at themoviedb.org, then Settings > API. Take the API key, not the read access token.
 - A Gemini API key from a billed account ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)), for the title embeddings: the free tier is too small. Embedding 50,000 titles costs about $1.50. The rows hold only titles with an embedding: without the key the `embed` job fails, and on a new instance every row stays empty.
-- An auth key for your Stremio account, from a session that only stralgo uses (below). It gives full access to the account: keep it as you would a password.
+- Your Stremio account, to approve a code in ([Connecting Stremio](#connecting-stremio)). The key this gives stralgo has full access to the account.
+
+### Connecting Stremio
+
+Once the instance runs: open _More_, _Is it working?_, and choose _Connect_ (or _Reconnect_) under _Stremio_. Type your stralgo password again, then open the link, or scan the picture with your phone, and approve the code in the household's Stremio account. The page says _Connected_ and the library is read. No Stremio password is typed into stralgo.
+
+The key is stored in the database, encrypted under `AUTH_SECRET`. Restore a dump under the same `AUTH_SECRET`, or connect again afterwards. _Disconnect_ forgets the key here and signs nothing out at Stremio.
+
+This uses the sign-in by code of Stremio's TV apps, which Stremio does not document. If it stops working, set a key on the server instead, as below. Whether signing out on the device that approved the code ends the key is not known: if `sync` then says `Session does not exist`, connect again.
 
 ### Getting a Stremio auth key
+
+Only if you do not connect Stremio in the app.
 
 A key ends when the sign-in session it came from ends. **Do not copy the key of the browser or app you use every day:** signing out there kills the key, and the `sync` job then fails with `Session does not exist`. Give stralgo a session of its own.
 
@@ -73,7 +83,7 @@ Run the block once, before the first start: the database keeps the password it w
 
 | Name | Value |
 |---|---|
-| `STREMIO_AUTH_KEY` | Uncomment, and paste the auth key ([from a session of its own](#getting-a-stremio-auth-key)) |
+| `STREMIO_AUTH_KEY` | Leave it: [connect Stremio](#connecting-stremio) in the app. Or uncomment and paste an auth key ([from a session of its own](#getting-a-stremio-auth-key)) |
 | `TMDB_API_KEY` | Uncomment, and paste the TMDB key |
 | `GEMINI_API_KEY` | Uncomment, and paste the Gemini key |
 | `ANTHROPIC_API_KEY` | Only for what is optional and billed: [the curator](#enabling-the-curator), [the dossier refresh](#refreshing-the-dossiers) and [sorting titles into categories](#sorting-titles-into-categories) |
@@ -465,7 +475,7 @@ In Stremio, uninstall the old addon, then install the new address as in [Install
 
 ### Refresh the Stremio auth key
 
-Do this when `sync` fails: `/health` lists it as `failed`, and its log says `Session does not exist` or another error from Stremio. The addon keeps serving the last recommendations meanwhile.
+Do this when `sync` fails: `/health` lists it as `failed`, and its log says `Session does not exist` or another error from Stremio. The addon keeps serving the last recommendations meanwhile. In the app, [connect Stremio](#connecting-stremio) again: that is all. For a key set on the server:
 
 1. Get a new key, [from a session of its own](#getting-a-stremio-auth-key).
 2. Put it in `STREMIO_AUTH_KEY` in `deploy/.env`, with an editor.

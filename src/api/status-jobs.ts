@@ -51,6 +51,12 @@ const KNOWN: Known[] = [
   },
   { id: 'rebuild', name: 'Make the rows', about: 'Ranks the titles for the rows on the TV.', request: ['rebuild'] },
   {
+    id: 'mark-watched',
+    name: 'Mark seen films in Stremio',
+    about: 'Marks as watched the films answered as seen, after the rows are made.',
+    request: ['mark-watched'],
+  },
+  {
     id: 'expand tmdb_discover tmdb_trending people',
     name: 'Look for new releases',
     about: 'Adds new and popular titles, and those of the people you love.',
@@ -216,6 +222,7 @@ export async function statusJobs(config: Config, now = new Date()): Promise<Job[
     // A household with no device notified records no run
     push: !latestOf(runs, 'push'),
     'dossier-refresh': !config.dossierRefresh.enabled,
+    'mark-watched': !config.stremioMarks.enabled,
   };
 
   // The daily run takes in what the one for a few titles could not

@@ -29,6 +29,7 @@ describe('configSchema', () => {
       curator: { enabled: false, runtime: 'api' },
       dossierRefresh: { enabled: false, runtime: 'api' },
       categories: { enabled: false, runtime: 'api', maxPerRunUsd: 5, maxPerMonthUsd: 10 },
+      stremioMarks: { enabled: false },
       schedule: {},
     });
   });

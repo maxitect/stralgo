@@ -398,7 +398,7 @@ On taste alone no value found more hidden titles than 5 for either viewer. The f
 
 A change stays only if it helps at least one viewer and hurts neither, over the windows together and on the official split. `like_neighbours = 10` does, and loses no window for either viewer. It worsens the official split's median rank. 7, 8, 12 and 15 neighbours give totals of 14 for `viewer-1` and 11 to 12 for `viewer-2`, so 10 is no lucky value. `anti_weight` 0 passes on hits too (13 and 11). It was not taken: hidden titles are all liked ones, so the backtest cannot show what the penalty is for, and it adds nothing to 10 neighbours. 0.5 stays. A lower `w_fresh` gives less recent rows but finds fewer hidden titles, so 0.10 stays, although most places go to titles of the last two years. The backtest cannot judge `w_intent`, because no watchlist title is in its pool.
 
-`taste` is rescaled to `[0, 1]` across the candidate pool by percentile rank, per viewer, so that viewers' scores are comparable.
+`taste` is rescaled to `[0, 1]` across the candidate pool by percentile rank, per viewer, so that viewers' scores are comparable. A rank does not keep how far apart two titles are, so at the top of a row the other parts of the score decide the order. Two scales that keep it were tried on 27 December 2026 and not taken (9.2, D31).
 
 ### 6.3 Other components
 
@@ -871,6 +871,38 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
   - If one is adopted, `w_quality`, `w_fresh` and `w_people` are each run at half and at one and a half times on it, for information. Changing one is another test.
 - **What it can show.** The sealed answers are of `viewer-2` in practice, and of order alone. They say nothing about `viewer-1`'s order or anyone's next watches. The order by taste alone is the same on any scale, so only the whole score is tested. The hidden watches have been used by every earlier test. A surprise (6.6) reads its `surprise_min_taste` as a rank, which an adopted scale would have to keep; in this test it reads the new scale.
 - **Comparisons planned.** Two scales, one test of next watches each and two of order: 6.
+- **Result: what orders a row** (27 Dec 2026). The cause is confirmed: taste comes first by both measures in none of the six rows. Its share of the order, and how many of the first 20 leave without it, against the part with the largest of each:
+
+| Row | order: taste | largest | choice: taste | largest |
+|---|---|---|---|---|
+| _For Us_, films | 0.28 | people 0.43 | 8 | quality 10 |
+| _For Us_, series | −0.26 | watchlist 0.94 | 11 | quality 13 |
+| `viewer-1`, films | 0.25 | watchlist 0.41 | 7 | people 14 |
+| `viewer-1`, series | 0.00 | quality 0.66 | 5 | freshness and people 10 |
+| `viewer-2`, films | 0.45 | watchlist 0.55 | 6 | people 16 |
+| `viewer-2`, series | −0.08 | people 0.96 | 9 | quality 11 |
+
+- Of the 20 titles highest by taste among a row's first 100, 3 to 7 are in its first 20. Taste is not idle: the first 20 hold titles that differ in it by 0.07 to 0.12 of score, which the other parts make up for.
+- **Result: the scales.** Neither passes, so nothing changes (D31, section 11), and the sealed answers were not read. Figures of `viewer-1` / `viewer-2`; * marks a 95% interval that leaves out zero.
+
+| | hits of 50 / 35 | gained, lost, together | mean change in log2 rank | hits, windows of 15, of 45 / 30 | liked over disliked | the lower score in _For Us_, of 200 |
+|---|---|---|---|---|---|---|
+| engine | 10 / 7 | | | 7 / 6 | 0.744 / 0.706 | 99 / 101 |
+| `standard` | 5 / 4 | 0, 7 (p = 0.02) | +0.60* / +0.78* | 6 / 1* | +0.003 / −0.001 | 103 / 97 |
+| `chance` | 9 / 7 | 1, 2 | +0.06 / −0.06 | 7 / 6 | +0.001 / +0.016 | 50 / 150 |
+
+- `standard` does let taste order the top (its share of the order 0.65 to 1.41), and fails point 1: it finds about half as many next watches, for both viewers, and orders the answers no better. The first 20 of the six rows then hold 27 titles that came home since 2025, against 42 now. That fits the earlier finding that a lower `w_fresh` loses next watches (6.2), but this test does not show the cause.
+- `chance` fails point 2: nothing gets worse and nothing gets better beyond its interval. The nearest is `viewer-2`'s order, +0.016 (−0.004 to +0.035). It leaves the other parts in charge of the top.
+- The rows, first 20 places before and after: `standard` changes 10 to 17 titles a row and `chance` 7 to 11. Held out titles liked or wanted, and refused, per 20 places:
+
+| | engine | `standard` | `chance` |
+|---|---|---|---|
+| `viewer-1`, _For Us_ | 4.00, 0.51 | 3.33, 0.00* | 4.30, 0.51 |
+| `viewer-1`, own | 3.49, 0.13 | 3.34, 0.13 | 3.68, 0.25 |
+| `viewer-2`, _For Us_ | 2.52, 0.52 | 2.29, 0.25 | 2.79, 0.52 |
+| `viewer-2`, own | 0.45, 0.26 | 1.42*, 0.26 | 0.68, 0.38 |
+
+- `standard` takes the places of loved people from 13.5 and 11.3 to 5.5 and 5.4 of 20 in the viewers' own rows, and `viewer-2` finds more liked titles there. So the household may like its rows better while its next watches are found less often. Only verdicts on both (9.5) can say, and both scales can be run again with `scripts/test-taste-scale.ts`.
 
 ### 9.3 Live measure
 
@@ -1159,4 +1191,5 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 | D26 | Titles are judged once and stored (26 Dec 2026), in place of better rules over tags: 45% of the titles missing from their categories carry no tag that says so. A correction goes before the judgement, and the judgement before the rules, which stay for everyone who does not pay. The list changed with it: _Life stories_ and _Based on a true story_ are one, as are _School_ and _Coming of age_; _Magic_ is part of _Fantasy_; _Survival and disaster_ is two; _Slapstick_ and _Black and white_ are gone. Studios and channels are asked about from a short list by hand | Built 26 Dec 2026 and off by default. The five new or changed definitions were not in the pilot of D25: they are tried on labelled titles before the first paid run. 16,464 titles of the maintainer's catalogue can reach a row, about $43 at the pilot's cost, at most $121 if every reply ran to its limit |
 | D29 | More levels of answer (27 Dec 2026), the maintainer's request: _Loved it_ and _It was fine_ on _Rate_, _All-time favourite_ on _Tastes_. _Fine_ is worth 0, and _Loved it_ what _Liked it_ is until a scorer uses grades. A favourite person counts 1.25 times a loved one and a favourite concept twice (6.4). No stored answer changed: those that said less than one can now are asked again, once, without a new date (8.3) | Built 27 Dec 2026. On a copy of the real library with 1,431 answers on titles and 577 tastes, the migration left every stored answer as it was, and the 280 places of the rows the same titles, scores and reasons before and after. The least worth that shows was taken for both kinds, since many of a viewer's places are of people they love already (D24) |
 | D30 | Recent watching beside hundreds of ratings (27 Dec 2026). The ratings cost next watches because rated titles take the places among the 10 nearest: taking the 10 from the library alone brings back 14 of the 16 hits lost, and as many titles at random none (9.2). Four ways to give watching its say back were written down first: 3 of the 10 places kept for recent watches, a term of its own for closeness to a recent watch, a kernel in which weight and grade act, and the last two together | Decided 27 Dec 2026 by the rule set before the figures: **change nothing**. Keeping 3 places gained 5 next watches of 85 and lost none, too few to rule out luck, and lowered `viewer-1`'s order of liked over disliked by 0.030 (0.005 to 0.055). The others gained no more than they lost. The 180 answers given after 25 December 2026 were not read by any figure of this test and stay blind for the next one |
+| D31 | The scale of taste (27 Dec 2026). Measured: in none of the six film and series rows does taste decide the first 20 places, by its share of the order or of the choice; quality, loved people, freshness and the watchlist do (9.2). Two scales that keep the size of a difference were written down with the rule before any figure: a standard score with the mean and spread of the percentile rank, and the chance of a like fitted to the viewer's own answers | Decided 27 Dec 2026 by that rule: **change nothing**. The standard score puts taste in charge of the top and loses next watches (17 to 9 of 85, 7 titles lost and none gained), with no gain in order. The chance of a like changes no figure beyond its interval. The 180 answers given after 25 December 2026 were not read and stay blind. Look again with verdicts on both scales: the standard score's rows hold fewer titles of loved people and, for `viewer-2`, more liked ones |
 | D32 | What the notification centre stores (27 Dec 2026): only what an account read or cleared, one table for each thing an item is about. The items are worked out from the data at each reading, so a question answered anywhere is gone from every list at once, and nothing has to be kept in step (8.3). Reading them takes 13 to 23 ms on a copy of the real library, once a page. A series is over by the kinds of 5.1, but for one still coming out or taken up again (5.4) | Decided 27 Dec 2026 by the build. Look again if the list is needed more often than once a page |

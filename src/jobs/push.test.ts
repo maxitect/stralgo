@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import { createApp } from '../addon/app.js';
 import { authSecret, createAccount, sessionCookie } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
+import { writeManualAudience } from '../db/audiences.js';
 import { claimRequest, finishRequest, SYNC_FINISHED, syncAfterFinish } from '../db/job-requests.js';
 import { writeOpinion } from '../db/opinions.js';
 import { jobRuns, pushSubscriptions, sessions, titlePushes, users, viewers } from '../db/schema/index.js';
@@ -256,6 +257,41 @@ describe('it comes when it was asked for', () => {
     await morning(later(1));
 
     expect(sends()).toHaveLength(1);
+  });
+
+  describe('a film that is asked about twice, who watched it and then how it was', () => {
+    /** Told of right after with nobody named yet. Then the other viewer says that both watched it. */
+    async function toldThenNamed() {
+      const { ids } = await household([alex, sam]);
+      await device('sam', 'right_after');
+      await library(watched(first, new Date()));
+      await eventRun([first]);
+      await writeManualAudience(first, [ids.get('alex')!, ids.get('sam')!]);
+      expect(sends()).toHaveLength(1);
+    }
+    const questions = async () => (await db.select().from(titlePushes)).map(({ question }) => question).sort();
+
+    it('is not told of again the next morning', async () => {
+      await toldThenNamed();
+      await morning(later(1));
+      await morning(later(2));
+      expect(sends()).toHaveLength(1);
+    });
+
+    it('is told of when it was played again since, with no event', async () => {
+      await toldThenNamed();
+      const again = watched(first, later(1));
+      await library({ ...again, state: { ...again.state, timesWatched: 2, overallTimeWatched: 1900 } });
+      await morning(later(1.5));
+      expect(sends()).toHaveLength(2);
+      expect(await questions()).toEqual(['how', 'who']);
+    });
+
+    it('is told of when an event tells of it again', async () => {
+      await toldThenNamed();
+      await eventRun([first], later(1));
+      expect(sends()).toHaveLength(2);
+    });
   });
 
   it('the next morning: nothing in the evening', async () => {

@@ -2,7 +2,7 @@ import { noticeId, notificationItems } from '../api/notification-items.js';
 import { pushAddressSchema } from '../api/schema/notifications.js';
 import { dayIn } from '../day.js';
 import { withJobRun } from '../db/job-run.js';
-import { claimPushes, forgetPushAddress, pushDevices, releasePushes } from '../db/push.js';
+import { claimPushes, forgetPushAddress, pushDevices, releasePushes, type Told } from '../db/push.js';
 import { dayTaken } from '../db/settings.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
@@ -37,6 +37,17 @@ function wording(fresh: Item[], rightAfter: boolean, now: Date, timeZone: string
 }
 
 /**
+ * Whether an event already told of the viewing that the item asks about. Told of while nobody had said who watched it, a
+ * film is asked about once more when somebody has: how it was. That is nothing new to a phone.
+ */
+function toldRightAfter(item: Item, told: Told[]) {
+  if (!('question' in item) || item.question.item.stremioType !== 'movie') return false;
+  const { item: { titleId }, marked, played } = item.question;
+  const seen = marked ?? played;
+  return told.some((one) => one.kind === 'title' && one.afterViewing && one.titleId === titleId && !!seen && seen <= one.sentAt);
+}
+
+/**
  * Notifies one account of what is new for it, on all its devices: the morning at most once a day, right after a viewing
  * each time there is something (SPEC §8.3). Returns what failed.
  */
@@ -51,7 +62,7 @@ async function notify(devices: Device[], keys: PushKeys, timeZone: string, now: 
   const fresh = await claimPushes(userId, { sentAt: now, afterViewing: !!found }, (told) => {
     if (!found && told.some(({ sentAt, afterViewing }) => !afterViewing && taken(sentAt, now))) return [];
     const before = new Set(told.map(noticeId));
-    return unread.filter(({ id }) => !before.has(id));
+    return unread.filter((item) => !before.has(item.id) && (!!found || !toldRightAfter(item, told)));
   });
   if (!fresh.length) return [];
 

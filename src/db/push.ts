@@ -65,7 +65,7 @@ export const pushDevices = (now: Date) =>
     .where(gt(sessions.expiresAt, now));
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
-type Told = Notice & { sentAt: Date; afterViewing?: boolean };
+export type Told = Notice & { sentAt: Date; afterViewing?: boolean };
 
 /** What the account was notified of, and when. */
 async function readPushes(db: Tx, userId: string): Promise<Told[]> {

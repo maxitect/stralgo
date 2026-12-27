@@ -4,13 +4,19 @@ The user message is the brief. Its header gives the date, the region, the langua
 
 ## Task
 
-Research with web search, then choose 12 to 18 picks. Look for:
+Research with web search, then choose 12 to 18 picks. New titles lead:
 
-- series and films that have just become watchable at home in the region named in the brief;
-- recent releases that critics or audiences rate highly;
-- older titles that a critic or an informed source compares to something the viewers liked.
+- **At least two thirds of the picks are new titles**: they became watchable at home, in the region named in the brief, in the last 90 days before the date in the brief.
+- An older title is the exception, for an exceptional fit: a critic or an informed source compares it to something the viewers liked, or it matches a dossier unusually well. Its `reason` says why now.
 
-Read the brief before searching, and search for what fits these viewers, not for general popularity lists. Use at most the number of searches the message allows.
+A program checks which picks are new, by these dates:
+
+- For a film, the day of its first digital, physical or TV release. A film that has been on sale or for rent for longer is not new because a streaming service has just added it. With no such release known, it is the day four months after its first cinema release.
+- For a series, the day its first episode ever aired, anywhere. A new season does not make a series new. You may offer a series with a new season that no list in the brief names, as one of the older titles, and its `reason` says that the season is out.
+
+Read the brief before searching, and search for what fits these viewers, not for general popularity lists. Use at most the number of searches the message allows, and most of them to find new titles: the series that premiered and the films that came out digitally in each of the last three months, by the genres, countries and makers these viewers like. Confirm the date of each new pick in what you find. If fewer new titles than two thirds would suit the viewers, give those that do and no others to fill the share: a pick they would not like is worse than an older one.
+
+List the new picks first and then the older ones, each from the strongest to the weakest.
 
 ## Rules for a pick
 

@@ -25,7 +25,8 @@ export const playedTitles = async () => (await playedLibrary()).map(({ item }) =
 /**
  * What is not answered yet (SPEC §5.4): who watched each played title, and, for a viewer, how they liked each one they
  * watched. `done` is when a title was finished or left, and a series is asked about only once it was, or once it is
- * marked. `marked` is when a mark by hand was first seen: a viewer who has rated such a title is asked nothing of it.
+ * marked. `marked` is when a mark by hand was first seen: a viewer who has rated such a title is asked nothing of it, and it
+ * has no `played`, the time of a play.
  */
 export async function openQuestions(viewerId: number | undefined, today: Date) {
   const active = await activeViewers();
@@ -60,7 +61,7 @@ export async function openQuestions(viewerId: number | undefined, today: Date) {
     const seen = ids.filter((id) => given.some((one) => one.viewerId === id && SEEN.has(one.opinion)));
     // A rating may be from before Stremio: when all have one, nothing is left to ask about but everything
     const known = ask === 'who' && seen.length < ids.length ? seen : [];
-    return [{ item, snapshots, episodes, ask, rated, known, done, over, marked }];
+    return [{ item, snapshots, episodes, ask, rated, known, done, over, marked, played: marked ? null : playedAt(item) }];
   });
   return { active, labelled, questions };
 }
@@ -78,17 +79,16 @@ export async function questionCards({ timezone, language }: Household, { active,
   const slugs = (found: number[]) => found.map((id) => slug.get(id)!);
   const cards = await readTitleCards(shown.map(({ item }) => item.titleId));
   const day = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: timezone });
-  return shown.map(({ item, ask, rated, known, over, marked }) => {
+  return shown.map(({ item, ask, rated, known, over, marked, played }) => {
     const { name, type, year } = cards.get(item.titleId)!;
-    const at = playedAt(item);
-    const guess = likeliestAudience(at, labelled, ids, timezone);
+    const guess = likeliestAudience(played, labelled, ids, timezone);
     return {
       id: item.titleId,
       name,
       type,
       year,
       poster: posterUrl(item.titleId),
-      played: at && day.format(at),
+      played: played && day.format(played),
       ask,
       known: slugs(known),
       rated,

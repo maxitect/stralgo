@@ -415,6 +415,15 @@ describe('a title marked as watched by hand', () => {
     expect(questions.map(({ id }) => id).sort()).toEqual([film, series]);
   });
 
+  it('gives no day of a play, though it was played, unmarked and marked again', async () => {
+    const home = await household();
+    const counters = { timeOffset: 0, timeWatched: 950, overallTimeWatched: 950, flaggedWatched: 1 };
+    await sync(async () => [played(film, 20)]);
+    await sync(async () => [played(film, 10, { ...counters, timesWatched: 0 })]);
+    await sync(async () => [played(film, 0.1, { ...counters, timesWatched: 1 })]);
+    expect(await home.items('sam')).toMatchObject([{ id: `who:${film}`, question: { marked: true, played: null } }]);
+  });
+
   it('leaves the bell and the home page once unmarked', async () => {
     const home = await household();
     await sync(async () => [film1()]);

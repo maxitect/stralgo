@@ -1,5 +1,5 @@
 import type { whoSavedSchema, whoSchema } from '@schema/who';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
@@ -7,6 +7,7 @@ import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
 import { postJson, type Sent } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
+import { cn } from '@/lib/utils';
 import { ON_SCALE, SCALE, SEEN } from '../deck/seen';
 import { useShown } from '../deck/use-shown';
 import { AnswerButtons } from './answer-buttons';
@@ -32,9 +33,19 @@ const facts = ({ type, year, played }: Item) =>
     .filter(Boolean)
     .join(' ');
 
-/** The questions of one visit: `slug` is whose page it is, if anyone's. */
-function Visit({ reply, slug }: { reply: Reply; slug: string | undefined }) {
-  const [items] = useState(() => reply.questions.filter(({ id }) => !isPutOff(phone, id)).slice(0, reply.perVisit));
+type Props = {
+  reply: Pick<Reply, 'now' | 'viewers' | 'questions'>;
+  /** Whose page it is, if anyone's. */
+  slug: string | undefined;
+  /** In the notification centre, where each question is an item of a list: what stands beside its title. */
+  aside?: ReactNode;
+};
+
+/** Questions, one at a time. */
+export function Visit({ reply, slug, aside }: Props) {
+  const inList = aside !== undefined;
+  const Title = inList ? 'h2' : 'h1';
+  const items = reply.questions;
   const first = (at: number): Step => ({ at, ask: items[at]?.ask ?? 'who' });
   const [step, setStep] = useState(() => first(0));
   const [said, setSaid] = useState<Said>();
@@ -75,7 +86,9 @@ function Visit({ reply, slug }: { reply: Reply; slug: string | undefined }) {
       ({ saved, viewers }) => {
         const who = names(reply.viewers.filter((one) => viewers.includes(one.slug)).map(({ name }) => name));
         if (!saved) return move(next(), { text: `Already answered: ${who} watched it.` });
-        const rate = slug && viewers.includes(slug) && !item!.rated && !item!.known.includes(slug);
+        const rate = slug && viewers.includes(slug) && !item!.rated && !item!.known.includes(slug) && item!.over;
+        // It is on the screen, so the bell need not count it
+        if (inList && rate) void postJson('/api/notifications/read', { ids: [`how:${item!.id}`] });
         move(rate ? { at: step.at, ask: 'how' } : next(), {
           text: `Saved: ${who} watched it.`,
           undo: () => postJson('/api/who/undo', { title: item!.id }),
@@ -115,24 +128,30 @@ function Visit({ reply, slug }: { reply: Reply; slug: string | undefined }) {
 
   const stage = (title: string, about: string) => (
     <>
-      <div role="img" aria-label={`Question ${step.at + 1} of ${items.length}`} className="flex items-center gap-1.5">
-        {items.map(({ id }, i) => (
-          <i key={id} className={`h-1.5 w-6 rounded-full ${i <= step.at ? 'bg-viewer' : 'bg-border'}`} />
-        ))}
-      </div>
-      <div className="flex items-end gap-4">
+      {!inList && (
+        <div role="img" aria-label={`Question ${step.at + 1} of ${items.length}`} className="flex items-center gap-1.5">
+          {items.map(({ id }, i) => (
+            <i key={id} className={`h-1.5 w-6 rounded-full ${i <= step.at ? 'bg-viewer' : 'bg-border'}`} />
+          ))}
+        </div>
+      )}
+      <div className={cn('flex gap-4', !inList && 'items-end')}>
         <Poster
           key={item!.id}
           src={item!.poster}
           name={item!.name}
-          className="h-54 w-36 shrink-0 min-[900px]:aspect-2/3 min-[900px]:h-auto min-[900px]:w-[min(18rem,50%)]"
+          className={cn(
+            'shrink-0',
+            inList ? 'h-24 w-16' : 'h-54 w-36 min-[900px]:aspect-2/3 min-[900px]:h-auto min-[900px]:w-[min(18rem,50%)]',
+          )}
         />
-        <div className="min-w-0">
-          <h1 ref={heading} tabIndex={-1} className="break-words min-[1200px]:text-[2.5rem]">
+        <div className="min-w-0 flex-1">
+          <Title ref={heading} tabIndex={-1} className={cn('break-words', !inList && 'min-[1200px]:text-[2.5rem]')}>
             {title}
-          </h1>
+          </Title>
           <p className="text-muted-foreground">{about}</p>
         </div>
+        {aside}
       </div>
     </>
   );
@@ -145,6 +164,7 @@ function Visit({ reply, slug }: { reply: Reply; slug: string | undefined }) {
 
   const question = () => {
     if (!item) {
+      if (inList) return null;
       return (
         <>
           <h2 ref={heading} tabIndex={-1}>
@@ -157,7 +177,7 @@ function Visit({ reply, slug }: { reply: Reply; slug: string | undefined }) {
     if (step.ask === 'how') {
       return (
         <>
-          {stage('How did you like it?', `${item.name}. ${facts(item)}`)}
+          {inList ? stage(`How was ${item.name}?`, facts(item)) : stage('How did you like it?', `${item.name}. ${facts(item)}`)}
           <div className={SCALE}>
             {Object.entries(SEEN).map(([value, text]) => (
               <Button key={value} variant="answer" className={ON_SCALE} disabled={busy} {...tap(() => rate(value, `Saved: ${text}.`))}>
@@ -208,13 +228,18 @@ function Visit({ reply, slug }: { reply: Reply; slug: string | undefined }) {
           tap={tap}
           choose={whoWatched}
         />
-        <div className="flex">{quiet('Ask me later', later)}</div>
+        {!inList && <div className="flex">{quiet('Ask me later', later)}</div>}
       </>
     );
   };
 
   return (
-    <section aria-label="Questions" className="flex flex-col gap-3.5">
+    <section aria-label={inList ? items[0]!.name : 'Questions'} className="flex flex-col gap-3.5">
+      {inList && !item && (
+        <h2 ref={heading} tabIndex={-1} className="break-words">
+          {items[0]!.name}
+        </h2>
+      )}
       {said && (
         <Notice
           bad={said.bad}
@@ -234,8 +259,14 @@ function Visit({ reply, slug }: { reply: Reply; slug: string | undefined }) {
   );
 }
 
+/** The questions of one visit to the home page. */
+function Asked({ reply, slug }: { reply: Reply; slug: string | undefined }) {
+  const [questions] = useState(() => reply.questions.filter(({ id }) => !isPutOff(phone, id)).slice(0, reply.perVisit));
+  return <Visit reply={{ ...reply, questions }} slug={slug} />;
+}
+
 /** "Who watched this?" on the home page (SPEC §5.4). */
 export function WhoQuestions({ slug }: { slug: string | undefined }) {
   const { data, failed, reload } = useLoad<Reply>(slug ? `/api/who/${slug}` : '/api/who');
-  return data ? <Visit reply={data} slug={slug} /> : <Loading failed={failed} retry={reload} />;
+  return data ? <Asked reply={data} slug={slug} /> : <Loading failed={failed} retry={reload} />;
 }

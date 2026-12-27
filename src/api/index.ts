@@ -9,6 +9,7 @@ import { dismissApi } from './dismiss.js';
 import { dossierApi } from './dossier.js';
 import { labelApi } from './label.js';
 import { lookupApi } from './lookup.js';
+import { notificationsApi } from './notifications.js';
 import { peopleApi } from './people.js';
 import { rateApi } from './rate.js';
 import { rowsApi } from './rows.js';
@@ -31,6 +32,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/', accountsApi(authFor, setupCode))
     .route('/rate', rateApi(save, undos, config))
     .route('/who', whoApi(config, undos))
+    .route('/notifications', notificationsApi(config))
     .route('/tastes', tastesApi(save))
     .route('/start', startApi(config))
     .route('/lookup', lookupApi(config))

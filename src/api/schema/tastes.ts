@@ -77,9 +77,6 @@ export const correctionSchema = z.object({
   belongs: z.boolean(),
 });
 
-/** What the viewer is told about concepts they answered that have left the list, until they have answered anew. */
-export const tasteChangesSchema = z.array(z.string());
-
 export const tasteQuestionsSchema = z.object({
   now: z.number(),
   answered: z.number(),

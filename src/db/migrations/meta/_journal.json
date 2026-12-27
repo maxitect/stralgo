@@ -281,6 +281,13 @@
       "when": 1798329474171,
       "tag": "0039_more_rating_levels",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798337253825,
+      "tag": "0040_notification_centre",
+      "breakpoints": true
     }
   ]
 }

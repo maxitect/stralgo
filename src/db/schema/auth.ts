@@ -28,6 +28,9 @@ export const users = pgTable(
     viewerId: integer('viewer_id')
       .unique()
       .references(() => viewers.id),
+    // What was watched before is not in the account's notification centre: the day it got one, so that a new account
+    // does not start with everyone's past
+    notificationsFrom: time('notifications_from').notNull().defaultNow(),
   },
   (table) => [uniqueIndex('users_one_admin').on(table.role).where(sql`${table.role} = 'admin'`)],
 );

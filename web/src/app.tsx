@@ -9,6 +9,7 @@ import { DossierPage } from './pages/dossier';
 import { HomePage } from './pages/home';
 import { LabelPage } from './pages/label';
 import { MorePage } from './pages/more';
+import { NotificationsPage } from './pages/notifications';
 import { PeoplePage } from './pages/people';
 import { PickViewerPage } from './pages/pick-viewer';
 import RatePage from './pages/rate';
@@ -58,6 +59,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/stats') return <StatsPage />;
     if (path === '/status') return <StatusPage />;
     if (path === '/label') return <LabelPage />;
+    if (path === '/notifications') return <NotificationsPage session={session} />;
     if (path === '/people') return <PeoplePage />;
     if (base === 'rate' || base === 'tastes') {
       if (!slug) return <PickViewerPage session={session} base={base} />;

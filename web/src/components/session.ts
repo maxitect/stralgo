@@ -19,6 +19,8 @@ function kept<T>(use: (storage: Storage) => T): T | undefined {
 /** Whose pages these are: the address's viewer, else the one being answered for, else the caller's own. */
 export function currentViewer(session: Session, path: string): Viewer | undefined {
   const find = (slug: string | null | undefined) => session.viewers.find((one) => one.slug === slug);
+  // The notification centre is the caller's alone
+  if (path === '/notifications') return find(session.viewer);
   const named = find(/^\/(?:rate|tastes|verdicts)\/([^/]+)/.exec(path)?.[1]);
   if (named) {
     if (named.slug === session.viewer) backToYours();

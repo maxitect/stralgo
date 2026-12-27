@@ -62,7 +62,7 @@ async function household(configured = [alex, sam], accounts: [string, 'admin' | 
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
   await ensureViewers(config);
   const ids = new Map((await db.select().from(viewers)).map((one) => [one.slug, one.id]));
-  for (const [name, role, viewer] of accounts) await createAccount(name, role, viewer && ids.get(viewer));
+  for (const [name, role, viewer] of accounts) await createAccount(name, role, viewer === undefined ? undefined : ids.get(viewer));
   await db.update(users).set({ notificationsFrom: ago(since) });
   const cookies = new Map(await Promise.all(accounts.map(async ([name]) => [name, await sessionCookie(name)] as const)));
   const app = createApp({ token: 'd'.repeat(64), config, authSecret });
@@ -265,9 +265,10 @@ describe('what a person read or cleared', () => {
     // Clearing answers nothing
     expect(await home.asked('boss', 'alex')).toEqual([who]);
     // The names of the other's viewer or account change nothing: the session alone says whose list it is
-    for (const extra of [{ viewer: 'sam' }, { userId: 'sam' }]) {
-      await home.request('boss', '/api/notifications/clear', { ids: [who], ...extra });
-      expect((await home.request('boss', `/api/notifications?${new URLSearchParams(extra as Record<string, string>)}`).then((r) => r.json())).items).toEqual([]);
+    for (const field of ['viewer', 'userId']) {
+      await home.request('boss', '/api/notifications/clear', { ids: [who], [field]: 'sam' });
+      const reply = await home.request('boss', `/api/notifications?${field}=sam`);
+      expect(notificationsSchema.parse(await reply.json()).items).toEqual([]);
     }
     expect(await home.list('sam')).toEqual([who]);
     expect(await home.unread('sam')).toBe(1);

@@ -23,7 +23,7 @@ The app has four tabs: Home, Rate, Tastes and More. All of them ask something of
 
 **In**
 
-- **A fifth tab, _Watch_**, between Home and Rate: Home, Watch, Rate, Tastes, More.
+- **A fifth tab, _Watch_, in the middle**: Home, Rate, Watch, Tastes, More. On a phone its icon stands in a filled circle in the main colour, larger than the others, so that it is the one that the eye finds first. It keeps its name below, like the others.
 - **Every member can open it**, with the rows that serve them: the shared ones and their own. Rows of another viewer stay with the admin.
 - Each row as a line of posters to swipe, with its name, in the order of the home board, and the household's own row (T109) first once there is one. A tap on a poster opens the title's page, which says why it is recommended.
 - _In common_ (T112) is linked from here once it exists.
@@ -38,6 +38,9 @@ The app has four tabs: Home, Rate, Tastes and More. All of them ask something of
 ## Notes
 
 - Five tabs at 320 px leave 64 px for each: the names are short and must not wrap. Keep a target of 44 px.
+- **The circle must cover nothing.** On _Rate_ and _Tastes_ the links _Undo_, _Your answers_ and _Don't know_ stand right above the bar, and _Your answers_ in the very middle, where a circle that sticks out would lie on it. These pages do not scroll, so nothing can move away from under it. Let it rise above the bar by a few pixels at most, or not at all, and show both to the orchestrator as mock-ups at 390×664.
+- When _Watch_ is open it is marked as the others are, by more than its colour, since the circle is there always.
+- In a wide window the circle goes, and _Watch_ is a tab like the rest.
 - In a wide window the bar stands in the header at a fixed width beside the name and the bell (T086): make room, and look at 900 px and 1200 px.
 - The tab that one came from must survive a page load, since every navigation is one. The browser's storage may hold "answers not yet saved and whose pages the admin is on" (`CLAUDE.md`): take a parameter of the address or the history's own state, and give a title's page the same address whatever the tab.
 - `UNDER_MORE` in `web/src/components/shell.tsx` and the rules in `src/auth/access.ts` change: what a member may read of the rows is new. A member's reply holds no row, reason or score of another viewer.
@@ -60,6 +63,6 @@ Nothing here holds up the build or the merge.
 - [ ] **AC3**: The right tab is marked.
   - _Verify (browser):_ a title opened from each tab, from the search and from a notification.
 - [ ] **AC4**: Five tabs fit.
-  - _Verify (browser):_ at 320, 375, 390, 900 and 1280 px, with a long name in the header, in the installed app's size too.
+  - _Verify (browser):_ the circle covers no text and no button on any page at 390×664, and every tab can be tapped. At 320, 375, 390, 900 and 1280 px, with a long name in the header, in the installed app's size too.
 - [ ] **AC5**: Gates and the PLAN §5.3 definition of done pass.
   - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

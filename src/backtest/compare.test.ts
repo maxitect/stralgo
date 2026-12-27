@@ -169,3 +169,18 @@ describe('the report', () => {
     expect(comparisonReport(data(2), { sides }, { anonymise: true, date })).toBe(report);
   });
 });
+
+describe('the paired difference of log rank', () => {
+  it('is that of the same hidden titles ranked by both sides', () => {
+    const made = data(1);
+    // The side with answers ranks every title one place lower down than the other
+    let run = 0;
+    const rank = ({ pool }: RankerInput) => (run++ === 1 ? ['x1', 'x2', ...[...pool].filter((id) => id[0] !== 'x')] : [...pool]);
+    const { figures } = compareViewer(made, made.inputs.viewers[0]!, { sides }, { date, ranker: { name: 'spy', rank } });
+    const found = figures.find((figure) => figure.name === 'mean log2 rank')!;
+    expect(found.difference!.value).toBeCloseTo(found.other!.value - found.base!.value);
+    expect(found.difference!.value).toBeGreaterThan(0);
+    // Paired: every hidden title goes down on every draw, so the interval keeps to one side of zero
+    expect(found.difference!.low).toBeGreaterThanOrEqual(0);
+  });
+});

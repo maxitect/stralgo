@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { meanSimilarity, medianRank, recallAtK } from './metrics.js';
+import { meanLog2Rank, meanSimilarity, medianRank, recallAtK } from './metrics.js';
 
 const ranks = [101, 1, undefined, 100, 50];
 
@@ -22,5 +22,14 @@ describe('meanSimilarity', () => {
   it('is the mean over every pair, whatever the lengths', () => {
     expect(meanSimilarity([[2, 0], [1, 0], [0, 3]])).toBeCloseTo(1 / 3, 10);
     expect(meanSimilarity([[1, 0]])).toBeUndefined();
+  });
+});
+
+describe('mean log2 rank', () => {
+  it('is the mean of log2 of the ranks, a title with none counting as one past the pool', () => {
+    // log2 of 1, 8 and 64 is 0, 3 and 6
+    expect(meanLog2Rank([1, 8, 64], 100)).toBe(3);
+    // Unranked in a pool of 31 is rank 32, so 5, and with 2 gives 3
+    expect(meanLog2Rank([2, undefined], 31)).toBe(3);
   });
 });

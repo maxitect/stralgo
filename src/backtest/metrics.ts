@@ -15,6 +15,11 @@ export function medianRank(ranks: Ranks, poolSize: number): number {
   return (sorted[Math.floor(middle)]! + sorted[Math.ceil(middle)]!) / 2;
 }
 
+/** The mean of log2 of the ranks, an unranked title counting as one past the pool: a place gained near the top counts most. */
+export function meanLog2Rank(ranks: Ranks, poolSize: number): number {
+  return ranks.reduce<number>((sum, rank) => sum + Math.log2(rank ?? poolSize + 1), 0) / ranks.length;
+}
+
 /** The mean cosine similarity of every pair, or nothing for fewer than two vectors. */
 export function meanSimilarity(vectors: readonly ArrayLike<number>[]): number | undefined {
   const units = vectors.map((vector) => unit(Array.from(vector)));

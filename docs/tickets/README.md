@@ -2,7 +2,7 @@
 
 The execution protocol is in [`INSTRUCTIONS.md`](./INSTRUCTIONS.md) and the ticket format is in [`_TEMPLATE.md`](./_TEMPLATE.md). The build runs through the `/orchestrate` skill (`/orchestrate docs/tickets solo`), configured by [`orchestrate.env`](./orchestrate.env).
 
-This index is a map, and holds no status: the skill works status out from branches and pull requests. A ticket can start once everything in its **Depends on** column has merged. **Mig** marks tickets that create migrations, which never run in parallel. **Human** marks tickets that need the user to act.
+This index is a map, and holds no status: the skill works status out from branches and pull requests. A ticket can start once everything in its **Depends on** column has merged. **Mig** marks tickets that create migrations, which are merged one at a time (`INSTRUCTIONS.md` §1.5). **Human** marks tickets that need the user to act.
 
 ## M0: Foundations and risk spikes
 

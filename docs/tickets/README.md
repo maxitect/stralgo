@@ -145,3 +145,5 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T105](./T105-more-about-a-title.md) | More about a title, its own card from the search, and a link to IMDb | T103 | | |
 | [T106](./T106-search-by-people.md) | A search that forgives, and finds by director, actor and genre | T105 | ✔ | |
 | [T107](./T107-search-by-description.md) | Search by description | T106 | ✔ | |
+| [T108](./T108-choose-the-rows.md) | Choose the rows, and a row for each favourite taste | T101, T104 | ✔ | |
+| [T109](./T109-send-to-stremio.md) | Send a title to Stremio | T105, T108 | ✔ | |

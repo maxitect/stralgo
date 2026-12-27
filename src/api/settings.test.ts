@@ -92,6 +92,32 @@ describe('a change', () => {
     expect(await db.select().from(householdSettings)).toEqual([]);
   });
 
+  it('of one field leaves the rest as another admin has saved it meanwhile', async () => {
+    await save({ group: 'viewers', viewers: [{ slug: 'alex', name: 'Ash' }] });
+    await save({ group: 'viewers', viewers: [{ slug: 'sam', name: 'Sandy' }] });
+    await save({ group: 'rows', rows: { picks: 'Picked' } });
+    await save({ group: 'place', region: 'FR' });
+    const page = await read();
+    expect(page.viewers.map(({ name }) => name)).toEqual(['Ash', 'Sandy']);
+    expect(page.rows).toEqual({ ...config.rows, picks: 'Picked' });
+    expect(page).toMatchObject({ region: 'FR', releaseRegions: ['FR'], language: 'en-GB' });
+  });
+
+  it('of the time zone is to one of the zones on offer', async () => {
+    const { zones } = await read();
+    expect(zones).toEqual(expect.arrayContaining(['UTC', 'Europe/London', 'Pacific/Kiritimati']));
+    // Node knows it, PostgreSQL does not
+    expect(zones).not.toContain('US/Pacific-New');
+    expect((await save({ group: 'timezone', timezone: 'US/Pacific-New' })).status).toBe(400);
+  });
+
+  it('is possible beside a name in the file that is longer than the app takes', async () => {
+    const long = 'x'.repeat(80);
+    app = signedInApp({ token, config: { ...config, rows: { ...config.rows, shared: long } } });
+    expect((await read()).rows.shared).toBe(long);
+    expect((await save({ group: 'rows', rows: { picks: 'Picked' } })).status).toBe(204);
+  });
+
   it('can ask for the home release dates again', async () => {
     expect((await post('/api/settings/recheck', {})).status).toBe(204);
     expect((await waitingRequests('enrich')).map(({ argument }) => argument)).toEqual(['--recheck-home-release']);

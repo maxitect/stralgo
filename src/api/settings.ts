@@ -5,7 +5,7 @@ import type { configSchema } from '../config.js';
 import { requestJob, waitingRequests } from '../db/job-requests.js';
 import type { chainHead } from '../db/schema/index.js';
 import { savedSettings, saveSettings } from '../db/settings.js';
-import { isListedTimeZone } from '../db/time-zone.js';
+import { isListedTimeZone, timeZones } from '../db/time-zone.js';
 import { recheckEstimate } from '../jobs/enrich.js';
 import { chainHeads, chainOf } from '../schedule.js';
 import { type settingsPageSchema, type settingsRefusedSchema, settingsSaveSchema } from './schema/settings.js';
@@ -50,6 +50,7 @@ export function settingsApi(config: Config) {
         releaseRegions,
         language,
         timezone,
+        zones: await timeZones(),
         times: timesOf(config),
         limits: { maxPerRunUsd: categories.maxPerRunUsd, maxPerMonthUsd: categories.maxPerMonthUsd },
         saved: await savedSettings(),
@@ -65,7 +66,7 @@ export function settingsApi(config: Config) {
       }
       const change = parsed.data;
       if ('timezone' in change && !(await isListedTimeZone(change.timezone))) {
-        return refuse({ timezone: 'is a time zone that PostgreSQL does not list' });
+        return refuse({ timezone: 'is a name the database does not know: choose one from the list' });
       }
       const unknown = ('viewers' in change ? change.viewers : []).findIndex(
         ({ slug }) => !config.viewers.some((viewer) => viewer.slug === slug),

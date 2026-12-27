@@ -55,13 +55,22 @@ type SectionProps = {
   about: string;
   /** What the fields hold, so that they start anew once it has changed. */
   held: unknown;
-  body: (fields: Record<string, string>) => Save;
+  /** What to send, from the fields that were changed. */
+  body: (changed: Record<string, string>) => Save;
   /** The name of the field that was refused, from its place in what was sent. */
-  fieldOf?: (place: string) => string;
+  fieldOf?: (place: string, sent: Save) => string;
   reload: () => Promise<unknown>;
   children: (errors: Record<string, string>) => ReactNode;
   after?: ReactNode;
 };
+
+/** Only what was changed is sent, so that a page left open undoes nothing that was saved elsewhere. */
+const changedIn = (form: HTMLFormElement) =>
+  Object.fromEntries(
+    [...form.elements].flatMap((input) =>
+      input instanceof HTMLInputElement && input.value !== input.defaultValue ? [[input.name, input.value]] : [],
+    ),
+  );
 
 function Section({ title, about, held, body, fieldOf = (place) => place, reload, children, after }: SectionProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -69,12 +78,18 @@ function Section({ title, about, held, body, fieldOf = (place) => place, reload,
   const [busy, setBusy] = useState(false);
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const fields = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    const changed = changedIn(event.currentTarget);
+    if (!Object.keys(changed).length) {
+      setErrors({});
+      setSaid({ text: 'Nothing was changed.' });
+      return;
+    }
+    const change = body(changed);
     setBusy(true);
     setSaid(undefined);
-    const sent = await postJson('/api/settings', body(fields));
+    const sent = await postJson('/api/settings', change);
     if (sent.ok) await reload();
-    setErrors(sent.ok ? {} : Object.fromEntries(Object.entries(sent.fields ?? {}).map(([place, why]) => [fieldOf(place), why])));
+    setErrors(sent.ok ? {} : Object.fromEntries(Object.entries(sent.fields ?? {}).map(([place, why]) => [fieldOf(place, change), why])));
     setSaid(sent.ok ? { text: 'Saved.' } : { text: sent.error, bad: true });
     setBusy(false);
   };
@@ -126,6 +141,10 @@ function Recheck({ recheck, reload }: { recheck: Settings['recheck']; reload: ()
   );
 }
 
+/** The changed fields of a group, by their names in it: `rows.picks` is `picks`. */
+const within = <Value,>(group: string, changed: Record<string, string>, read: (text: string) => Value) =>
+  Object.fromEntries(Object.entries(changed).map(([field, text]) => [field.slice(group.length + 1), read(text)]));
+
 const ROWS = [
   { key: 'shared', label: 'Shared rows', people: 2 },
   { key: 'viewer', label: 'Each viewer’s rows', hint: '{name} stands for the viewer’s name', people: 2 },
@@ -140,7 +159,7 @@ const LIMITS = [
 ] as const;
 
 function Sections({ settings, reload }: { settings: Settings; reload: () => Promise<unknown> }) {
-  const { viewers, rows, region, releaseRegions, language, timezone, times, limits, saved, recheck } = settings;
+  const { viewers, rows, region, releaseRegions, language, timezone, zones, times, limits, saved, recheck } = settings;
   const here = (name: string) => saved.includes(name);
   // A row only a household of one or of several has
   const shownRows = ROWS.filter(({ people }) => !people || (people === 1) === (viewers.length === 1));
@@ -151,8 +170,11 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
         about="Shows in the app at once. In the names of the rows in Stremio, after the addon is installed again there."
         held={viewers}
         reload={reload}
-        body={(fields) => ({ group: 'viewers', viewers: viewers.map(({ slug }) => ({ slug, name: fields[`viewers.${slug}`]!.trim() })) })}
-        fieldOf={(place) => `viewers.${viewers[Number(place.split('.')[1])]?.slug}`}
+        body={(changed) => ({
+          group: 'viewers',
+          viewers: Object.entries(changed).map(([field, name]) => ({ slug: field.slice('viewers.'.length), name: name.trim() })),
+        })}
+        fieldOf={(place, sent) => `viewers.${'viewers' in sent ? sent.viewers[Number(place.split('.')[1])]?.slug : ''}`}
       >
         {(errors) =>
           viewers.map(({ slug, name }, index) => (
@@ -175,13 +197,7 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
         about="The app shows them at once. Stremio keeps the old names until the addon is installed again there."
         held={rows}
         reload={reload}
-        body={(fields) => ({
-          group: 'rows',
-          rows: {
-            ...rows,
-            ...Object.fromEntries(shownRows.map(({ key }) => [key, fields[`rows.${key}`]!.trim()])),
-          },
-        })}
+        body={(changed) => ({ group: 'rows', rows: within('rows', changed, (name) => name.trim()) })}
       >
         {(errors) =>
           shownRows.map(({ key, label, ...row }) => (
@@ -205,11 +221,11 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
         about="Dates in the app change at once. New releases are looked for in the region from the next weekly run, and the rows change at the next rebuild. Titles looked up from now on come in the language; those stored keep theirs."
         held={[region, releaseRegions, language]}
         reload={reload}
-        body={(fields) => ({
+        body={({ region, releaseRegions, language }) => ({
           group: 'place',
-          region: fields.region!.trim().toUpperCase(),
-          releaseRegions: (fields.releaseRegions!.trim() || fields.region!.trim()).toUpperCase().split(/[\s,]+/).filter(Boolean),
-          language: fields.language!.trim(),
+          region: region?.trim().toUpperCase(),
+          releaseRegions: releaseRegions?.toUpperCase().split(/[\s,]+/).filter(Boolean),
+          language: language?.trim(),
         })}
         fieldOf={(place) => place.split('.')[0]!}
         after={<Recheck recheck={recheck} reload={reload} />}
@@ -217,7 +233,7 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
         {(errors) => (
           <>
             <Setting id="region" label="Region" hint="Two letters, such as GB" defaultValue={region} errors={errors} saved={here('region')} autoCapitalize="characters" autoComplete="off" />
-            <Setting id="releaseRegions" label="Release regions" hint="Where a film’s home release counts, such as GB, US" defaultValue={releaseRegions.join(', ')} errors={errors} saved={here('releaseRegions')} autoCapitalize="characters" autoComplete="off" />
+            <Setting id="releaseRegions" label="Release regions" hint="Where a film’s home release counts, such as GB, US. Where it is the region alone, it changes with it" defaultValue={releaseRegions.join(', ')} errors={errors} saved={here('releaseRegions')} autoCapitalize="characters" autoComplete="off" />
             <Setting id="language" label="Language" hint="Such as en-GB" defaultValue={language} errors={errors} saved={here('language')} autoCapitalize="none" autoComplete="off" />
           </>
         )}
@@ -225,16 +241,16 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
 
       <Section
         title="Time zone"
-        about="Holds at once: the jobs run at their times in it, and views and answers are counted under its days, so today may be counted under another day. A paid job that has just run does not run again for it."
+        about="Holds at once: the jobs run at their times in it, and views and answers are counted under its days, so today may be counted under another day. A job whose time has passed there today waits for its next turn. A paid job that has just run does not run again for it."
         held={timezone}
         reload={reload}
-        body={(fields) => ({ group: 'timezone', timezone: fields.timezone!.trim() })}
+        body={(changed) => ({ group: 'timezone', timezone: changed.timezone!.trim() })}
       >
         {(errors) => (
           <>
             <Setting id="timezone" label="Time zone" hint="Such as Europe/London" defaultValue={timezone} errors={errors} saved={here('timezone')} list="zones" autoCapitalize="none" autoComplete="off" />
             <datalist id="zones">
-              {['UTC', ...Intl.supportedValuesOf('timeZone')].map((zone) => (
+              {zones.map((zone) => (
                 <option key={zone} value={zone} />
               ))}
             </datalist>
@@ -247,7 +263,7 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
         about="The scheduler takes a new time within a minute, with no restart. A time that has passed today waits for its next turn. A paid job that has just run does not run again."
         held={times}
         reload={reload}
-        body={(fields) => ({ group: 'times', times: Object.fromEntries(times.map(({ job }) => [job, fields[`times.${job}`]!])) })}
+        body={(changed) => ({ group: 'times', times: within('times', changed, (at) => at) })}
       >
         {(errors) =>
           times.map(({ job, name, weekly, at }) => (
@@ -269,10 +285,7 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
         about="What sorting titles into categories may cost through the Claude API. Holds from the next run. The weekly picks and the dossiers have no limit in dollars here: set one for the key in the Claude Console."
         held={limits}
         reload={reload}
-        body={(fields) => ({
-          group: 'limits',
-          limits: { maxPerRunUsd: Number(fields['limits.maxPerRunUsd']), maxPerMonthUsd: Number(fields['limits.maxPerMonthUsd']) },
-        })}
+        body={(changed) => ({ group: 'limits', limits: within('limits', changed, Number) })}
       >
         {(errors) =>
           LIMITS.map(({ key, label }) => (

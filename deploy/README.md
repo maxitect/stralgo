@@ -302,6 +302,20 @@ docker compose -f deploy/compose.yaml run --rm scheduler job dossier-refresh us
 
 A version before the one that brought it does not know `dossierRefresh` in `config.json`, or `runtime` in it, and stops on them: take the line out before going back.
 
+## Marking seen films in Stremio
+
+Off by default. Switched on, a film that somebody answers as seen (favourite, loved, liked, fine or disliked) is marked as watched in your Stremio account, so it shows as watched for everyone who shares it. Series are left out. stralgo does not read its own marks back as watching, and takes a mark back when the answer is undone or changed to an unseen one (`docs/SPEC.md` 4.4).
+
+1. In `config.json`, set `"stremioMarks": { "enabled": true }`, then recreate the containers.
+2. Films answered from then on are marked about half an hour after the answers stop. For the earlier ones, look first, then send, 100 a run, until none is left:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm scheduler job mark-watched --dry-run --earlier
+docker compose -f deploy/compose.yaml run --rm scheduler job mark-watched --earlier
+```
+
+The marks made are recorded in the database and `sync` relies on that record. After restoring a backup from before some marks were made, or before going back to an older version, expect those films to be read as watched by the household.
+
 ## Sorting titles into categories
 
 Optional, billed and off by default. The Tastes page asks about genres, themes and universes, and an answer acts on the titles that belong to them. Without this, rules over TMDB's and IMDb's tags decide which those are: free, but about one in five is wrong and many are missing. With it, a Claude model judges each title once, and the answer is stored ([SPEC §8.3](../docs/SPEC.md#83-admin-pages)). Only public facts about titles leave your machine, nothing about who watches.

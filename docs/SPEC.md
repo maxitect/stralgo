@@ -219,6 +219,16 @@ The file held 1.75 million rows (8.8 MB gzipped, 30.5 MB unpacked) on 23 Dec 202
 
 The sync is idempotent. Running it twice with no change upstream writes nothing. It fails without writing when Stremio returns fewer than half the stored items, so that a truncated response never looks like a mass deletion. An item Stremio stops returning is left as it is, counted and logged.
 
+**Marks of our own.** With `stremioMarks.enabled` (10.8), off by default, the `mark-watched` job marks in Stremio the films that a viewer answered as seen (8.3: all-time favourite, loved, liked, fine or disliked). This is the one write to the account. Stremio has one library for the household, so the film then shows as watched for everyone, also when one viewer alone has seen it.
+
+- **Films only.** A series marked as a whole gets a count and no episodes (1.3); showing its episodes as watched needs the bitfield, whose bits could not be told from the household's after a later play.
+- **What is written.** The item is read just before, and only `timesWatched` (to 1), `lastWatched` (now) and `_mtime` change; every other field goes back as it came. An item with a position, play time, a play flag, a count or a bitfield is never written. A film in no library is created as Stremio itself creates one to mark it: `removed` and `temp` both true, so that it shows neither in the library nor in Continue Watching (`stremio-core`, tag `stremio-core-web-v0.72.0`).
+- **When.** After each `rebuild`, which every stored answer asks for (10.4), so about `answers_rebuild_wait_minutes` after the answers stop. A run writes at most `stremio_marks_per_run = 100` items and gives up after `stremio_marks_max_failures = 3` failed writes; what was not written waits for the next run. No request handler calls Stremio for it.
+- **Earlier answers.** Answers dated before the switch was turned on (`stremio_marking`) are sent only by `job mark-watched --earlier`. `--dry-run` prints what a run would write and writes nothing. Turning the switch off forgets the date.
+- **One account.** Nothing is written unless the library read holds `stremio_same_library_share` of the stored one (8.3), nor once the key is replaced during a run.
+- **Never read back.** Every mark is stored in `stremio_marks` before it is sent, and `sync` takes it out of what it stores, so no reader of the library (5, 6, 7, 9) meets it: a film that exists for the mark alone is not stored, and a marked library item is stored as it was. The mark is recognised by the item's `_ctime` and the `lastWatched` that was written. A play after it is read as the household's, with the mark's one count taken off.
+- **Taken back.** When nobody's answer says any more that the film was seen, a mark that still stands untouched is removed: the count to 0 and `lastWatched` to what it was. A title played or marked again since, or marked in Stremio before, is left alone. The item itself is never removed. A mark removed in Stremio is not sent again.
+
 **After a finished title.** The daily run is the one that must find everything. A player's event (1.6, 8.1) only makes it sooner: a `stop` at `film_watched_ratio` (5.1) of the duration or later, of a film or an episode, asks for one `sync`, `finished_sync_wait_minutes = 2` after the last such event of the title. Titles finished close together share it: one reading serves every title that waits. The library stays the one record of what was watched, and an event is never a watch by itself. The app may write the library a little after its event, so when no state of the title was stored since the event, also because Stremio did not answer, the library is read once more `finished_sync_again_minutes = 10` later. After that the daily run finds it, as it finds what no event told of. Anybody with the address can send events, so at most `finished_titles_waiting = 20` titles wait at once, and none is looked for once `sync` ran `finished_syncs_per_day = 48` times in the last 24 hours, the daily run included, which itself always runs.
 
 ### 4.5 Viewers and attribution
@@ -263,7 +273,7 @@ All of section 5 is pure: the functions take rows and the current date, and retu
 
 ### 5.1 Engagement
 
-`engagement(item, snapshots, episodes, today)` returns a value in `[-1, 1]` and a `kind`. Positive means "more like this". The snapshots are the item's history (needed to see a rewatch); the episodes are the series' aired episodes.
+`engagement(item, snapshots, episodes, today)` returns a value in `[-1, 1]` and a `kind`. Positive means "more like this". The snapshots are the item's history (needed to see a rewatch); the episodes are the series' aired episodes. Neither holds a mark that stralgo sent itself (4.4, _Marks of our own_): only what the household did is stored.
 
 **Films.** Let `c = max(timeOffset / duration, flaggedWatched)` and `stale` mean `lastWatched` is more than `film_stale_days = 14` days ago.
 
@@ -355,7 +365,7 @@ Pure, like section 5. The input is: the candidate titles with vectors and rating
 
 A candidate is removed before scoring if any of these hold:
 
-- It is in the library with any engagement kind other than `watchlist` (so a removed title that was never played is out too).
+- It is in the library with any engagement kind other than `watchlist` (so a removed title that was never played is out too). A film that stralgo marked in Stremio (4.4) is not in the stored library for that, so one viewer's answer takes it from no other viewer.
 - It was dismissed as "not for us" (section 8.3) and the row is a shared one (_For Us_, _Because You Watched_ however few its anchor serves, picks for `us`), or any active viewer has marked it "seen elsewhere". "Not for {viewer}" acts through the answer it records (next rule).
 - A viewer the row serves answered it as an all-time favourite, loved, liked, fine, disliked or not wanted. It stays eligible for rows that do not serve them. An _interested_ answer and a skip remove nothing.
 - It matches a _never_ (8.3) of any viewer the row serves; _Because You Watched_, a shared row, takes every viewer's. A concept or a universe matches the titles that 8.3 puts in it: by a person's correction, else by the stored judgement, else by the rules; a studio, one it co-produced; a channel, one it aired. A person matches a title whose stored cast holds them below `guest_billing_order`, or that they directed or created. Curator picks and watchlist titles are removed too.
@@ -1032,7 +1042,7 @@ Relational tables in third normal form, under the rules of `.claude/rules/databa
 | Phone notifications | `push_subscriptions`, `title_pushes`, `picks_pushes`, `taste_pushes` |
 | Lookups | `lookups`, `lookup_results`, `lookup_result_titles`, `additions` |
 | Setup | `setup_put_away` |
-| Stremio | `stremio_connection` (one row) |
+| Stremio | `stremio_connection` (one row), `stremio_marks` (never deleted from), `stremio_marking` (one row) |
 | AI features | `ai_choices`, `ai_host_reports` |
 | Settings saved in the app | `household_settings` (one row), `release_regions`, `job_times`, and `viewers.name_chosen` |
 | Notification centre | `title_notices`, `picks_notices`, `taste_notices` |
@@ -1077,6 +1087,7 @@ Some columns look like copies and are not:
 | `embed` | Vectors for new or changed titles | After `enrich` and `expand`, last in the daily and the Sunday chain |
 | `categories` | Judges what has come in or changed, and takes in batches (8.3). Scheduled only while on and run by the API; `--all` starts the run over the catalogue | Daily 05:55 |
 | `rebuild` | A new recommendation run | Daily 06:15, and after a curator ingest |
+| `mark-watched` | Marks and unmarks films in Stremio (4.4). Records nothing while off or with nothing to do | After each `rebuild` |
 | `push` | Notifies the devices of what is new (8.3). A missed one is not made up | Daily 08:30 |
 | `prune-lookups` | Drops the lookups of 8.3 that are over a day old. One with an addition that never ended is kept for a week | Daily 08:55 |
 | `backfill` | Collection and production companies of titles enriched before they were stored (4.1), 5,000 a run; `--all` asks about every one left | Daily 09:00 |
@@ -1187,6 +1198,7 @@ It gives a new instance its values. What the admin saves in the app (8.3, _Setti
 | `curator.enabled` | `false` |
 | `curator.runtime` | `api` |
 | `dossierRefresh.enabled`, `dossierRefresh.runtime` | `false`, `api` |
+| `stremioMarks.enabled` | `false` |
 | `categories.enabled`, `categories.runtime` | `false`, `api` |
 | `categories.maxPerRunUsd`, `categories.maxPerMonthUsd` | `5`, `10` |
 | `schedule` | empty |
@@ -1253,3 +1265,4 @@ It gives a new instance its values. What the admin saves in the app (8.3, _Setti
 | D37 | Jev, TypeSafe's classification model, for the categories (27 Dec 2026). It was to be a third choice beside the Claude API and Claude Code: about $5 against $40 for the titles that can reach a row, at its standard price of $0.042 per million input tokens. `jev-1.16.0` was tried on today's definitions, with a new cut of 0.65 taken from 5,337 labels, and compared with Sonnet's stored judgements on 300 other titles, each labelled whole and blind before any answer of Jev was seen. Of the genres and themes it names 81.6% belong, against 89.6%, and it finds 88.8% of the right ones, against 93.4%. Its errors are 11.2 points more of the pairs in play (9.0 to 13.4). On the five definitions that changed with D26 alone the gap is 5.7 points (-1.2 to 13.2) | Decided 27 Dec 2026 by the rule set before the first call, which was a lower end of the errors' gap above 7.5 points: **not offered**. It hangs on that limit, which came from the pairs judged one by one in an earlier test. These titles were labelled whole, and on the 32 titles labelled whole in that test the gap was already 10.1 (3.0 to 17.7). So Jev makes more errors than Sonnet by these labels, but it is not shown to do worse than it did before. At the earlier cut of 0.75, seen only afterwards, the lower end is 6.9 and Jev would have passed. The labels are a Claude model's, which may favour Sonnet. Look again with labels by a person, a new version of Jev, or a wish to pay less for less |
 | D38 | The household's settings in the app (27 Dec 2026), the maintainer's request of 26 December. As for the AI features (D36): only what differs from the settings that hold is stored, so that an update changes nothing and the file still counts for the rest. One row with a column for each setting, and a table for the release regions and for the times. A viewer's name stays in `viewers`, marked as chosen, so that a start does not write the file's over it. A change of the time or zone is dated, and no paid chain runs a second time for it (10.4) | Decided 27 Dec 2026 by the build. The gaps of 20 and 72 hours are starting values. There is no way back to the file's value but to save it again |
 | D39 | Connecting Stremio with a code (27 Dec 2026), the maintainer's request of 26 December. The sign-in by code of Stremio's TV apps, built from `stremio-core` since Stremio documents it nowhere; `STREMIO_AUTH_KEY` stays as the way back. The key is kept encrypted under `AUTH_SECRET`, the one secret in the database, so that a dump alone holds no usable one. The routes call Stremio themselves (8.3). _Disconnect_ only forgets, as it is not known what a `logout` with such a key would end | Built and tried against a stand-in. What an approved code answers, and whether signing out on the approving device ends the key, are checked after the deploy |
+| D40 | Titles answered as seen are marked as watched in Stremio (27 Dec 2026), the maintainer's request of 26 December, also when one viewer alone has seen it. It is the app's first write to the account: `sync` still only reads, and `mark-watched` is the one job that writes (4.4). Off by default. Films only, as a series' episodes cannot be marked without a bitfield that later plays would mix with. The mark is taken out at `sync`, the one place every reader of the library stands behind, and not in the engine | Built and tried against a stand-in and on a copy of the real library: 361 films marked, the rows of both viewers unchanged. No write to a real account yet; how each device shows a mark is checked after the deploy |

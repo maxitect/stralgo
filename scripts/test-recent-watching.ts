@@ -6,18 +6,15 @@
 //   --section rows        the rows of the engine and of --candidate, by the held out answers
 //   --section sealed      the one reading of the sealed answers, for --candidate
 //   --date <day>          the day taken as today for the order and the rows
-import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { cell, type Figure } from '../src/backtest/compare.js';
-import { type FullData, type Hidden, hiddenRanks, orderFigures, orderRanks, type Variant, type Viewer } from '../src/backtest/full.js';
+import type { FullData, Variant } from '../src/backtest/full.js';
 import { rowTable } from '../src/backtest/full-rows.js';
-import { loadFullData } from '../src/backtest/load.js';
+import { loadSealedData } from '../src/backtest/load.js';
 import { candidates, mechanism, placesOfRecent, watchFigures } from '../src/backtest/recent.js';
 import { eligibility, eligibilityContext, rankerInput } from '../src/backtest/run.js';
-import { sealAnswers, windows } from '../src/backtest/splits.js';
-import { loadConfig } from '../src/config.js';
+import { windows } from '../src/backtest/splits.js';
+import { engine, FIFTEENS, FIVES, label, orderLines, ranksOf, watchLines } from '../src/backtest/trial.js';
 import { closeDb } from '../src/db/index.js';
-import { ensureViewers } from '../src/db/viewers.js';
 import { answer, buildProfile } from '../src/engine/profile.js';
 
 const { values: args } = parseArgs({
@@ -29,15 +26,7 @@ const { values: args } = parseArgs({
   },
 });
 
-const FIVES = { size: 5, behind: 10, most: Infinity };
-const FIFTEENS = { size: 15, behind: 15, most: 4 };
-const engine: Variant = { name: 'engine' };
 const date = new Date(args.date);
-
-const figure = ({ name, base, other, difference }: Figure, digits = 3) =>
-  `    ${name.padEnd(28)}${cell(base, digits).padEnd(26)}${cell(other, digits).padEnd(26)}${cell(difference, digits, true)}`;
-
-const label = (index: number) => `viewer-${index + 1}`;
 
 function splits(data: FullData) {
   return data.inputs.viewers.map((viewer, i) => {
@@ -45,24 +34,6 @@ function splits(data: FullData) {
     const counts = [FIVES, FIFTEENS].map((shape) => `${windows(data.inputs, viewer, shape).length} windows of ${shape.size}`);
     return `${label(i)}: ${given} answers read, ${counts.join(', ')}`;
   });
-}
-
-type Ranks = Hidden[][];
-
-/** The hidden titles of each viewer under a variant. */
-const ranksOf = (data: FullData, variant: Variant, shape = FIVES): Ranks =>
-  data.inputs.viewers.map((viewer) => hiddenRanks(data, viewer, variant, windows(data.inputs, viewer, shape)));
-
-function watchLines(name: string, base: Ranks, other: Ranks) {
-  const row = (who: string, one: Hidden[], two: Hidden[]) => {
-    const { hits, hidden, titles, gained, lost, p, recall, logRank } = watchFigures(one, two);
-    return [
-      `  ${who}: hits ${hits[0]} and ${hits[1]} of ${hidden} (${titles} titles); ${gained} gained, ${lost} lost, p = ${p.toFixed(3)}`,
-      figure(recall),
-      figure(logRank, 2),
-    ];
-  };
-  return [name, ...base.flatMap((one, i) => row(label(i), one, other[i]!)), ...row('together', base.flat(), other.flat())];
 }
 
 function placeLines(data: FullData) {
@@ -96,15 +67,6 @@ function mechanismLines(data: FullData) {
   ];
 }
 
-function orderLines(data: FullData, viewer: Viewer, i: number, variants: Variant[], parts?: Parameters<typeof orderRanks>[5]) {
-  const order = orderRanks(data, viewer, [engine, ...variants], 'all', date, parts);
-  const count = (kind: string) => order.pairs.filter((pair) => pair.kind === kind).length;
-  return [
-    `${label(i)}: ${order.titles.length} answers held out, ${count('liked')} pairs of liked over disliked`,
-    ...variants.flatMap((variant, at) => [`  ${variant.name}`, ...orderFigures(data, order, at + 1).map((one) => figure(one))]),
-  ];
-}
-
 function candidateLines(data: FullData) {
   return [
     ...[FIVES, FIFTEENS].flatMap((shape) => {
@@ -115,7 +77,7 @@ function candidateLines(data: FullData) {
       ];
     }),
     '### Order of the answers',
-    ...data.inputs.viewers.flatMap((viewer, i) => orderLines(data, viewer, i, candidates)),
+    ...data.inputs.viewers.flatMap((viewer, i) => orderLines(data, viewer, i, candidates, date)),
   ];
 }
 
@@ -128,19 +90,7 @@ function chosen(): Variant {
 async function main() {
   if (!args['sealed-ids']) throw new Error('--sealed-ids needs the list of the sealed answers');
   if (Number.isNaN(date.getTime())) throw new Error('--date needs a date');
-  await ensureViewers(loadConfig());
-  const all = await loadFullData();
-  const ids = new Map(all.inputs.viewers.map((viewer) => [viewer.slug, viewer.id]));
-  const [, ...lines] = readFileSync(args['sealed-ids'], 'utf8').trim().split('\n');
-  const sealed = new Set(
-    lines.map((line) => {
-      const [titleId, slug = ''] = line.split(',');
-      if (!ids.has(slug)) throw new Error('A sealed answer is of no configured viewer');
-      return `${titleId},${ids.get(slug)}`;
-    }),
-  );
-  const isSealed = (titleId: string, viewerId: number) => sealed.has(`${titleId},${viewerId}`);
-  const data = { ...all, inputs: sealAnswers(all.inputs, isSealed) };
+  const { all, data, isSealed, count } = await loadSealedData(args['sealed-ids']);
 
   const sections: Record<string, () => string[]> = {
     splits: () => splits(data),
@@ -150,12 +100,12 @@ async function main() {
     // The held out titles leave whole, so no profile reads a sealed answer here either
     sealed: () =>
       data.inputs.viewers.flatMap((viewer, i) =>
-        orderLines(all, viewer, i, [chosen()], [(titleId: string) => isSealed(titleId, viewer.id)]),
+        orderLines(all, viewer, i, [chosen()], date, [(titleId: string) => isSealed(titleId, viewer.id)]),
       ),
   };
   const section = sections[args.section ?? ''];
   if (!section) throw new Error(`--section is one of ${Object.keys(sections).join(', ')}`);
-  console.log([`95% intervals from 2000 resamples; base, other, difference; ${lines.length} answers sealed`, ...section()].join('\n'));
+  console.log([`95% intervals from 2000 resamples; base, other, difference; ${count} answers sealed`, ...section()].join('\n'));
 }
 
 main()

@@ -167,8 +167,10 @@ export const params = {
   curator_correction_searches: 3,
   curator_correction_below: 12,
   curator_correction_min_minutes: 2,
-  // SPEC §9.6: a pick is new when it became watchable at home at most this many days before the run
+  // SPEC §7.2: a pick is new when it became watchable at home at most this many days before the run, and the share of a
+  // run's valid picks that should be. `curator/prompt.md` says both in words
   curator_new_days: 90,
+  curator_new_share: 2 / 3,
   // SPEC §10.4: the quiet after the last answer before the rows are rebuilt, and around a scheduled chain the time in
   // which a requested rebuild does not start. Before it, none starts at all; after it, none that answers asked for
   answers_rebuild_wait_minutes: 30,

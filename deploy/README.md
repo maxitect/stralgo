@@ -322,7 +322,7 @@ A version before this one does not know `categories` in `config.json` and stops 
 
 ## Enabling the curator
 
-The curator is optional. Once a week an agent with web search reads a brief about your household and proposes titles. The brief holds watch history, so it leaves your machine for whichever provider runs the agent. The chain is `curator-brief`, the agent, one correction if picks were rejected or the reply cannot be read, `curator-ingest`, then `rebuild` if the ingest succeeded. What each run was told, searched, answered and cost is kept in the database: signed in as the admin, open `/api/curator-traces`, or run `job curator-score` for its counts. An agent that fails, runs out of time or returns nothing changes nothing: last week's picks stay.
+The curator is optional. Once a week an agent with web search reads a brief about your household and proposes titles. The brief holds watch history, so it leaves your machine for whichever provider runs the agent. The chain is `curator-brief`, the agent, one correction if picks were rejected, too few of them are new or the reply cannot be read, `curator-ingest`, then `rebuild` if the ingest succeeded. What each run was told, searched, answered and cost is kept in the database: signed in as the admin, open `/api/curator-traces`, or run `job curator-score` for its counts. An agent that fails, runs out of time or returns nothing changes nothing: last week's picks stay.
 
 Set `curator.enabled` to `true` in `config.json`, then pick a runtime with `curator.runtime`. The brief needs a taste dossier for each viewer: write the first draft on the Dossier page, and correct it there.
 

@@ -17,7 +17,7 @@ import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { extractJson } from '../sources/agent-output.js';
 import { type CuratorCall, readCalls } from '../sources/curator-call.js';
-import { type Checked, checkReplies, tmdb } from './curator-check.js';
+import { type Checked, checkReplies, isNewPick, tmdb } from './curator-check.js';
 import { refreshState } from './dossier-state.js';
 import { embedDocuments } from '../sources/embeddings.js';
 import { pendingDocuments, saveVectors } from './embed.js';
@@ -55,7 +55,9 @@ async function fetchMissing(
     const { found, pick, outcome } = entry;
     if (outcome !== 'valid' || enriched.has(found!.imdbId)) continue;
     try {
-      details.set(found!.imdbId, await fetchDetails(pick.type, found!.tmdbId, api, request, releaseRegions));
+      const fetched = entry.details ?? (await fetchDetails(pick.type, found!.tmdbId, api, request, releaseRegions));
+      details.set(found!.imdbId, fetched);
+      checked[index] = { ...entry, dates: fetched.scalars };
     } catch (error) {
       if (isHttpStatus(error, 401)) throw error;
       console.warn(`curator-ingest: pick ${index + 1} has no details: ${errorMessage(error)}`);
@@ -216,10 +218,11 @@ async function ingest(replies: readonly string[], clients: Clients, now: Date, e
     ...outcome,
   });
   let checked: Checked[] = [];
+  let day = '';
   try {
     if (input.length > MAX_INPUT_CHARS) throw new Error(`The input is over ${MAX_INPUT_CHARS} characters`);
     const found = await checkReplies(replies, clients.tmdb, now);
-    checked = found.checked;
+    ({ checked, day } = found);
     requireEnoughPicks(checked);
     const details = await fetchMissing(checked, found.access);
     requireEnoughPicks(checked);
@@ -238,8 +241,12 @@ async function ingest(replies: readonly string[], clients: Clients, now: Date, e
   const counts = Object.entries(Object.groupBy(checked, (pick) => pick.outcome))
     .map(([outcome, picks]) => `${picks.length} ${outcome}`)
     .join(', ');
-  console.log(`curator-ingest: ${checked.length} picks, ${counts}`);
   const valid = checked.filter((pick) => pick.outcome === 'valid').length;
+  const fresh = checked.filter((pick) => isNewPick(pick, day)).length;
+  console.log(
+    `curator-ingest: ${checked.length} picks, ${counts}. New at home within ${params.curator_new_days} days: ` +
+      `${fresh} of ${valid} valid${fresh < valid * params.curator_new_share ? ', fewer than the share asked for' : ''}`,
+  );
   return { rowsRead: checked.length, rowsWritten: valid, rowsSkipped: checked.length - valid };
 }
 

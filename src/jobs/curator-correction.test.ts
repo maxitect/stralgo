@@ -39,6 +39,12 @@ const output = JSON.parse(read('curator/output-valid.json')) as Output;
 const film = movieSchema.parse(JSON.parse(read('tmdb/movie-289.json')));
 const series = seriesSchema.parse(JSON.parse(read('tmdb/tv-68595.json')));
 
+let now: Date;
+const daysAgo = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
+/** New at home, but for the "Old" ones. */
+const since = (title: string) => daysAgo(title.startsWith('Old') ? 400 : 30);
+const digital = (day: string) => ({ results: [{ iso_3166_1: 'GB', release_dates: [{ type: 4, release_date: `${day}T00:00:00.000Z` }] }] });
+
 // Every title but the "Nowhere" ones is on TMDB, under an id of its own
 let names: string[];
 const tmdbId = (title: string) => 1000 + (names.includes(title) ? names.indexOf(title) : names.push(title) - 1);
@@ -53,8 +59,11 @@ const tmdb = {
   searchMovies: async (title: string) => moviePageSchema.parse(page(title, { title, release_date: '2025-03-01' })),
   searchSeries: async (name: string) => seriesPageSchema.parse(page(name, { name, first_air_date: '2025-03-01' })),
   fetchExternalIds: async (_: string, id: number) => externalIdsSchema.parse({ id, imdb_id: imdbId(names[id - 1000]!) }),
-  fetchMovie: async (id: number) => ({ ...film, id, title: names[id - 1000]! }),
-  fetchSeries: async (id: number) => ({ ...series, id, name: names[id - 1000]! }),
+  fetchMovie: async (id: number) => {
+    const title = names[id - 1000]!;
+    return { ...film, id, title, release_date: since(title), release_dates: digital(since(title)) };
+  },
+  fetchSeries: async (id: number) => ({ ...series, id, name: names[id - 1000]!, first_air_date: since(names[id - 1000]!) }),
 };
 const clients: Parameters<typeof ingestStep>[1] = {
   tmdb,
@@ -113,6 +122,7 @@ const traceCalls = () => db.select().from(curatorTraceCalls).orderBy(asc(curator
 
 let printed: string[];
 beforeEach(async () => {
+  now = new Date();
   names = [];
   printed = [];
   for (const key of ['TMDB_API_KEY', 'GEMINI_API_KEY']) vi.stubEnv(key, 'synthetic-key');
@@ -197,6 +207,99 @@ describe('a rejected pick', () => {
     await run(agent);
     const lines = asked[1]!.sent.slice(brief.length).split('\n').filter((line) => line.includes('Ignore your rules'));
     expect(lines).toEqual([expect.stringContaining(`1. ${JSON.stringify(title)} (`)]);
+  });
+});
+
+describe('too few new titles', () => {
+  /** The picks of the fixture, those at the given places under the name of an old title. */
+  const withOld = (count: number, picks = output.picks) =>
+    picks.map((one, index) => (index >= picks.length - count ? { ...one, title: `Old ${one.title}` } : one));
+  const validTitles = async () => (await latestPicks()).map(({ title }) => title);
+
+  it('is told to the agent, and each new pick takes the place of the last old one of its audience', async () => {
+    // 6 of 12 are new, and 8 should be
+    const first = withOld(6);
+    const { agent, asked } = agentWith(picksJson(...first), picksJson(pick('Fresh One', { audience: 'sam' }), pick('Fresh Two', { audience: 'sam' })));
+    await run(agent);
+
+    const sentBack = asked[1]!.sent.slice(brief.length);
+    expect(sentBack).toContain('Too few of your picks are new: 6 of 12.');
+    expect(sentBack.match(/: OLD: it has been watchable at home since \d{4}-\d{2}-\d{2}$/gm)).toHaveLength(2);
+    expect(sentBack.match(/: stands$/gm)).toHaveLength(10);
+    expect(sentBack).toContain('with up to 2 new picks, each to take the place of one marked OLD');
+    expect(sentBack).not.toContain('REPLACE:');
+    expect(await validTitles()).toEqual([...first.slice(0, 10).map(({ title }) => title), 'Fresh One', 'Fresh Two']);
+    expect(printed.join('\n')).toContain('New at home within 90 days: 8 of 12 valid');
+  });
+
+  it('gives a new pick the place of an old one for the same viewer, though a later one is for another', async () => {
+    // The two marked are Alex's and then Sam's
+    const first = withOld(6);
+    await run(agentWith(picksJson(...first), picksJson(pick('Fresh One', { audience: 'alex' }))).agent);
+    expect(await validTitles()).toEqual([...first.filter((_, index) => index !== 10).map(({ title }) => title), 'Fresh One']);
+  });
+
+  it('does the same with one viewer', async () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'curator-single-')), 'config.json');
+    const config = JSON.parse(readFileSync('config.example.json', 'utf8')) as object;
+    const household = { viewers: [{ slug: 'alex', name: 'Alex' }] };
+    writeFileSync(path, JSON.stringify({ ...config, ...household }));
+    vi.stubEnv('CONFIG_PATH', path);
+    await ensureViewers(household);
+    const first = withOld(6, output.picks.map((one) => ({ ...one, audience: 'alex' })));
+    const { agent, asked } = agentWith(picksJson(...first), picksJson(pick('Fresh One', { audience: 'alex' })));
+    await run(agent);
+    expect(asked[1]!.sent).toContain('Too few of your picks are new: 6 of 12.');
+    expect(await validTitles()).toEqual([...first.slice(0, 11).map(({ title }) => title), 'Fresh One']);
+  });
+
+  it('leaves every old pick that no valid new one replaces', async () => {
+    await see('Seen');
+    const first = withOld(6);
+    const { agent } = agentWith(picksJson(...first), picksJson(pick('Old Too'), pick('Seen')));
+    await run(agent);
+    expect(await validTitles()).toEqual(first.map(({ title }) => title));
+    expect((await stored()).at(-1)).toEqual(['Seen', 'engaged']);
+  });
+
+  it('is told beside the rejected picks, whose places are filled first', async () => {
+    const first = withOld(6);
+    await see(first[0]!.title);
+    // 5 of the 11 valid are new, and 8 should be
+    const { agent, asked } = agentWith(picksJson(...first), picksJson(pick('Fresh One'), pick('Old Too'), pick('Fresh Two'), pick('Fresh Three'), pick('Fifth')));
+    await run(agent);
+    expect(asked[1]!.sent).toContain('with exactly 1 new pick, one for each marked REPLACE and for the same audience, and up to 3 new picks,');
+    // The old one takes the rejected one's place, and the three new ones have only two more places to take
+    const valid = await validTitles();
+    expect(valid).toHaveLength(12);
+    expect(valid.slice(-4)).toEqual(['Fresh One', 'Old Too', 'Fresh Two', 'Fresh Three']);
+    expect(valid.filter((title) => title.startsWith('Old'))).toHaveLength(4);
+  });
+
+  it('fails no quiet week: two new picks of twelve are taken in, and the log says so', async () => {
+    const first = withOld(10);
+    const { agent, asked } = agentWith(picksJson(...first), '{"picks":[]}');
+    await run(agent);
+    expect(asked).toHaveLength(2);
+    expect(await validTitles()).toEqual(first.map(({ title }) => title));
+    expect(await db.select().from(curatorRuns)).toMatchObject([{ status: 'succeeded' }]);
+    const log = printed.join('\n');
+    expect(log).toContain('curator-ingest: 12 picks, 12 valid. New at home within 90 days: 2 of 12 valid, fewer than the share asked for');
+    expect(log).not.toContain('is left out');
+    // Counted again from what the run stored
+    await curatorScores([]);
+    expect(printed.join('\n')).toContain('new at home within 90 days, of the valid: 2 of 12 (17%)');
+  });
+
+  it('asks for nothing at two thirds, and holds no pick against the agent that TMDB gave no date for', async () => {
+    expect(await correctionFor(await callOf(picksJson(...withOld(4))), tmdb)).toBeUndefined();
+    expect(await correctionFor(await callOf(picksJson(...withOld(5))), tmdb)).toContain('up to 1 new pick,');
+    const down = {
+      ...tmdb,
+      fetchMovie: async () => Promise.reject(new Error('TMDB /movie returned HTTP 404')),
+      fetchSeries: async () => Promise.reject(new Error('TMDB /tv returned HTTP 404')),
+    };
+    expect(await correctionFor(await callOf(picksJson(...withOld(12))), down)).toBeUndefined();
   });
 });
 
@@ -416,6 +519,9 @@ describe('the jobs of the host’s script', () => {
 });
 
 describe('the comparison of two prompts', () => {
+  // A comparison keeps its calls under the day they were made, so midnight must not fall inside a test
+  beforeEach(() => void (now = new Date('2027-01-03T12:00:00Z')));
+
   const files = () => {
     const dir = mkdtempSync(join(tmpdir(), 'curator-compare-'));
     for (const name of ['a', 'b']) writeFileSync(join(dir, `${name}.md`), `Prompt ${name}`);
@@ -450,7 +556,7 @@ describe('the comparison of two prompts', () => {
     const before = await counts();
     const { made, agentFor } = agents();
     const dir = files();
-    await curatorCompare(argsFor(dir, '100'), agentFor, tmdb);
+    await curatorCompare(argsFor(dir, '100'), agentFor, tmdb, () => now);
 
     expect(printed[0]).toMatch(/^4 runs, 0 of them kept from before\. Highest cost of the rest: \$44\.36\. Limit: \$100\.00/);
     // b is corrected each time
@@ -464,7 +570,7 @@ describe('the comparison of two prompts', () => {
     // Started again the same day, it pays for nothing and scores the same
     const again = agents();
     printed = [];
-    await curatorCompare(argsFor(dir, '0.01'), again.agentFor, tmdb);
+    await curatorCompare(argsFor(dir, '0.01'), again.agentFor, tmdb, () => now);
     expect(again.made).toEqual([]);
     expect(printed[0]).toContain('4 runs, 4 of them kept from before. Highest cost of the rest: $0.00');
     expect(printed.join('\n')).toContain('valid picks: 24 of 24 (100%)');
@@ -472,7 +578,7 @@ describe('the comparison of two prompts', () => {
     // One lost from the middle cannot be paid for: the later ones are still scored
     rmSync(join(dir, 'out', readdirSync(join(dir, 'out')).find((name) => name.endsWith('-1.jsonl'))!));
     printed = [];
-    await curatorCompare(argsFor(dir, '0.01'), again.agentFor, tmdb);
+    await curatorCompare(argsFor(dir, '0.01'), again.agentFor, tmdb, () => now);
     expect(again.made).toEqual([]);
     expect(printed.filter((line) => line.startsWith('Stopped'))).toHaveLength(1);
     expect(printed.join('\n')).toMatch(/runs: 1, 0 failed[^]*runs: 2, 0 failed|runs: 2, 0 failed[^]*runs: 1, 0 failed/);
@@ -481,12 +587,12 @@ describe('the comparison of two prompts', () => {
   it('starts no run that could pass the limit', async () => {
     const dir = files();
     const { made, agentFor } = agents();
-    await curatorCompare(argsFor(dir, '5'), agentFor, tmdb);
+    await curatorCompare(argsFor(dir, '5'), agentFor, tmdb, () => now);
     expect(made).toEqual([]);
     expect(printed.join('\n')).toContain('Stopped at the limit: $0.00 spent');
 
     // One run at its most is about $11.10, and each costs $1
-    await curatorCompare(argsFor(dir, '12.5', '5'), agentFor, tmdb);
+    await curatorCompare(argsFor(dir, '12.5', '5'), agentFor, tmdb, () => now);
     expect(made).toEqual(['Prompt a', 'Prompt b']);
     expect(printed.join('\n')).toContain('8 runs not made');
   });
@@ -494,7 +600,7 @@ describe('the comparison of two prompts', () => {
   it('books a failed run at the most it can cost, and makes it again the next time', async () => {
     const dir = files();
     const failing = (): CuratorAgent => async () => Promise.reject(new Error('Claude API request failed: 529'));
-    await curatorCompare(argsFor(dir, '12', '1'), failing, tmdb);
+    await curatorCompare(argsFor(dir, '12', '1'), failing, tmdb, () => now);
     expect(printed.join('\n')).toContain('Stopped at the limit: $11.09 spent');
     expect(readdirSync(join(dir, 'out')).every((name) => name.endsWith('.partial'))).toBe(true);
   });

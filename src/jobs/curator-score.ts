@@ -3,10 +3,8 @@ import { loadConfig } from '../config.js';
 import { dayIn } from '../day.js';
 import { readScoredPicks, readTraces } from '../db/curator-traces.js';
 import type { curatorPicks, titles } from '../db/schema/index.js';
+import { isNew } from '../engine/curator.js';
 import { params } from '../engine/params.js';
-import { watchableDate } from '../engine/score.js';
-
-const DAY_MS = 86_400_000;
 
 type Pick_ = Pick<typeof curatorPicks.$inferSelect, 'outcome' | 'type'> &
   Pick<typeof titles.$inferSelect, 'releaseDate' | 'homeReleaseDate'> & {
@@ -16,13 +14,6 @@ type Pick_ = Pick<typeof curatorPicks.$inferSelect, 'outcome' | 'type'> &
 
 /** What a run is scored on. A run that ended before its picks were checked has none. */
 export type Scored = { picks: readonly Pick_[]; searches: number; day: string; failed: boolean };
-
-/** Whether the title became watchable at home in the last `curator_new_days` days before the day, that one included. */
-export function isNew(title: Parameters<typeof watchableDate>[0], day: string): boolean {
-  const since = watchableDate(title);
-  if (since === null || since > day) return false;
-  return (Date.parse(day) - Date.parse(since)) / DAY_MS <= params.curator_new_days;
-}
 
 /** SPEC §9.6, over one run or several: counts, so that runs of different lengths add up. */
 export function score(runs: readonly Scored[]) {

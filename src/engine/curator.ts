@@ -1,4 +1,15 @@
 import type { viewers } from '../db/schema/index.js';
+import { params } from './params.js';
+import { watchableDate } from './score.js';
+
+const DAY_MS = 86_400_000;
+
+/** Whether the title became watchable at home in the last `curator_new_days` days before the day, that one included. */
+export function isNew(title: Parameters<typeof watchableDate>[0], day: string): boolean {
+  const since = watchableDate(title);
+  if (since === null || since > day) return false;
+  return (Date.parse(day) - Date.parse(since)) / DAY_MS <= params.curator_new_days;
+}
 
 /** A viewer, or null for the viewers together. */
 type Audience = (typeof viewers.$inferSelect)['id'] | null;

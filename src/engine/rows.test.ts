@@ -534,6 +534,20 @@ describe('curator picks', () => {
     expect(ids(rows, 'picks').toSorted()).toEqual(picks.map((one) => one.titleId));
   });
 
+  it('counts the new and the older picks together towards the watchlist cap', () => {
+    const fresh = { releaseDate: null, homeReleaseDate: '2026-06-01' };
+    const rows = assembleRows(
+      input({
+        viewers: household({ 1: 0.9, 2: 0.8, 3: 0.4, 4: 0.3 }, { 1: 0.9, 2: 0.8, 3: 0.4, 4: 0.3 }),
+        candidates: [...pool, title(1), title(2), title(3, fresh), title(4, fresh)],
+        library: new Map([1, 3, 4].map((n) => [id(n), 'watchlist' as const])),
+        ...run([1, 2, 3, 4].map((n) => pick(n))),
+      }),
+      today,
+    );
+    expect(ids(rows, 'picks')).toEqual([3, 4, 2].map(id));
+  });
+
   it('is first and ordered by the lone viewer’s score, whoever a pick names', () => {
     const rows = assembleRows(
       input({
@@ -545,6 +559,47 @@ describe('curator picks', () => {
     );
     expect(rows[0]!.rowId).toBe('picks');
     expect(ids(rows, 'picks')).toEqual([id(2), id(1)]);
+  });
+
+  it.each([
+    ['Alex and Sam', 2],
+    ['Alex alone', 1],
+  ])('shows the new picks before the older ones, each by score, and drops a new one below the median, for %s', (_, count) => {
+    // Good titles are most of the pool, so that being new and picked does not lift a bad one over the median
+    const good = Array.from({ length: 400 }, (_, index) => title(3001 + index));
+    const tastes = {
+      ...Object.fromEntries(good.map((_, index) => [3001 + index, 0.2])),
+      ...{ 1: 0.9, 2: 0.8, 3: 0.3, 4: 0.5, 5: 0.4, 6: 0.6, 7: 0 },
+    };
+    const rows = assembleRows(
+      input({
+        viewers: household(tastes, tastes).slice(0, count),
+        candidates: [
+          ...pool,
+          ...good,
+          title(1),
+          title(2, { type: 'series' }),
+          // 90 days before the run: still new, though it is 93 days before today
+          title(3, { releaseDate: null, homeReleaseDate: '2026-03-14' }),
+          title(4, { type: 'series', releaseDate: '2026-04-01' }),
+          // Watchable since the run was made
+          title(5, { releaseDate: null, homeReleaseDate: '2026-06-14' }),
+          // A day too old
+          title(6, { releaseDate: null, homeReleaseDate: '2026-03-13' }),
+          title(7, { releaseDate: null, homeReleaseDate: '2026-06-01', rating: { averageRating: 3, voteCount: 50_000 } }),
+        ],
+        ...run([1, 2, 3, 4, 5, 6, 7].map((n) => pick(n)), 3 / 7),
+      }),
+      today,
+    );
+    const total = (titleId: string) => item(rows, Number(titleId.slice(2)))!.total;
+    const shown = ids(rows, 'picks');
+    expect(shown.slice(0, 3).toSorted()).toEqual([3, 4, 5].map(id));
+    expect(shown.slice(3)).toEqual([1, 2, 6].map(id));
+    for (const group of [shown.slice(0, 3), shown.slice(3)]) expect(group).toEqual(group.toSorted((a, b) => total(b) - total(a)));
+    // By score alone the best of the older ones would lead
+    expect(total(id(1))).toBeGreaterThan(total(shown[0]!));
+    expect(rows.find((row) => row.rowId === 'picks')!.offTaste).toEqual([id(7)]);
   });
 
   it.each([

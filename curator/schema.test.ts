@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
+import { params } from '../src/engine/params.js';
 import { curatorOutputSchema } from './schema.js';
 
 const household = curatorOutputSchema([{ slug: 'alex' }, { slug: 'sam' }]);
@@ -96,5 +97,14 @@ describe('curatorOutputSchema', () => {
   it('rejects an unknown key, at the top and in a pick', () => {
     expect(accepts({ ...valid, extra: true })).toBe(false);
     expect(accepts(withPick({ ...{ imdbId: 'tt9900001' } } as object))).toBe(false);
+  });
+});
+
+describe('the prompt', () => {
+  it('asks for the share and the days that the checks count by', () => {
+    const prompt = readFileSync('curator/prompt.md', 'utf8');
+    expect(params.curator_new_share).toBe(2 / 3);
+    expect(prompt).toContain('At least two thirds of the picks are new titles');
+    expect(prompt).toContain(`in the last ${params.curator_new_days} days before the date in the brief`);
   });
 });

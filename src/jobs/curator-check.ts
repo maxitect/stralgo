@@ -148,19 +148,19 @@ async function known(ids: string[], now: Date) {
     .from(externalWatches)
     .innerJoin(viewers, eq(viewers.id, externalWatches.viewerId))
     .where(and(inArray(externalWatches.titleId, ids), eq(viewers.active, true)));
-  const liked = await db
+  const seen = await db
     .select({ titleId: titleOpinions.titleId })
     .from(titleOpinions)
     .innerJoin(viewers, eq(viewers.id, titleOpinions.viewerId))
     .where(
       and(
         inArray(titleOpinions.titleId, ids),
-        inArray(titleOpinions.opinion, ['favourite', 'liked']),
+        inArray(titleOpinions.opinion, ['favourite', 'loved', 'liked', 'fine']),
         eq(viewers.active, true),
       ),
     );
   return {
-    engaged: new Set([...inLibrary, ...[...seenElsewhere, ...liked].map((row) => row.titleId)]),
+    engaged: new Set([...inLibrary, ...[...seenElsewhere, ...seen].map((row) => row.titleId)]),
     turnedDown: [...(await turnedDownAnswers(ids)), ...(await readDismissals(ids))],
   };
 }

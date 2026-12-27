@@ -5,6 +5,7 @@ import { conceptNames, retired } from '../engine/concepts.js';
 import type { tasteChangesSchema } from './schema/tastes.js';
 
 const ANSWERS = {
+  favourite: 'All-time favourite',
   love: 'Love it',
   fine: 'Fine',
   less: 'Less of this',

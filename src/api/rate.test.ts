@@ -1,4 +1,4 @@
-import { asc } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
@@ -8,7 +8,10 @@ import {
   embeddingModels,
   genres,
   imdbRatings,
+  jobRequests,
   librarySnapshots,
+  recommendationItems,
+  recommendationRuns,
   titleEmbeddings,
   titleGenres,
   titleOpinions,
@@ -43,8 +46,8 @@ async function app(configured = [alex, sam]) {
   };
 }
 
-type Card = { id: string; name: string; type: string; year?: string; genres: string[]; poster: string; played: boolean; opinion?: string };
-const questions = async (response: Response) => (await response.json()) as { answered: number; questions: Card[] };
+type Card = { id: string; name: string; type: string; year?: string; genres: string[]; poster: string; played: boolean; opinion?: string; earlier?: string };
+const questions = async (response: Response) => (await response.json()) as { answered: number; questions: Card[]; left?: number };
 const stored = async () =>
   (await db.select().from(titleOpinions).orderBy(asc(titleOpinions.titleId), asc(titleOpinions.viewerId))).map(
     (row) => `${row.titleId} ${row.viewerId} ${row.opinion} ${row.updatedAt.getTime()}`,
@@ -182,7 +185,7 @@ describe('rate page', () => {
   it('rejects an invalid answer, viewer or title, and writes nothing', async () => {
     const { post } = await app();
     const invalid: [string, unknown][] = [
-      ['alex', answer(film, 'loved')],
+      ['alex', answer(film, 'adored')],
       ['alex', answer('tt0000000', 'liked')],
       ['alex', answer('nothing', 'liked')],
       ['alex', { title: film, opinion: 'liked' }],
@@ -203,7 +206,101 @@ describe('rate page', () => {
   });
 });
 
+describe('the answers from before the present levels', () => {
+  const again = (title: string, opinion: string | null, at: number, earlier?: string) => ({ title, opinion, at, everyLevel: true, earlier });
+  const waiting = async (get: (path: string) => Promise<Response> | Response, held = '') => {
+    const { questions: found, left } = await questions(await get(`alex/questions?list=again&held=${held}`));
+    return [...found.map((card) => `${card.id} ${card.earlier}`), `${left} more`];
+  };
+  const old = (titleId: string, opinion: 'liked' | 'disliked' | 'favourite', ms = 1000, viewerId = 1) =>
+    db.insert(titleOpinions).values({ titleId, viewerId, opinion, createdAt: new Date(ms), updatedAt: new Date(ms) });
+  const rebuilds = () => db.$count(jobRequests);
+
+  it('are asked again where they were liked, each viewer’s own, and none given since', async () => {
+    const { get, post } = await app();
+    await old(film, 'liked', 2000);
+    await old(series, 'liked', 1000);
+    await old(finished, 'disliked');
+    await old(finished, 'liked', 1000, 2);
+    await post('alex', again(listed, 'liked', 5000));
+    expect(await waiting(get)).toEqual([`${film} liked`, `${series} liked`, '0 more']);
+    expect(await waiting(get, film)).toEqual([`${series} liked`, '0 more']);
+  });
+
+  it('do not come back once kept, which changes neither the answer, its date nor the rows', async () => {
+    const { get, post } = await app();
+    await old(film, 'liked');
+    expect(await (await post('alex', again(film, 'liked', 9000))).json()).toEqual({ answered: 1 });
+    expect(await stored()).toEqual([`${film} 1 liked 1000`]);
+    expect(await waiting(get)).toEqual(['0 more']);
+    expect(await rebuilds()).toBe(0);
+    // Never asked as if it had no answer either
+    expect((await questions(await get('alex/questions?list=discover'))).questions.map(({ id }) => id)).toEqual([series]);
+  });
+
+  it('keep their date when refined, and are rebuilt from', async () => {
+    const { get, post } = await app();
+    await old(film, 'liked');
+    await post('alex', again(film, 'loved', 9000));
+    expect(await stored()).toEqual([`${film} 1 loved 1000`]);
+    expect(await waiting(get)).toEqual(['0 more']);
+    expect(await rebuilds()).toBe(1);
+    // A later change of mind is an answer of its own day, and an older one still changes nothing
+    await post('alex', again(film, 'fine', 8000));
+    expect(await stored()).toEqual([`${film} 1 loved 1000`]);
+    await post('alex', again(film, 'fine', 10_000));
+    expect(await stored()).toEqual([`${film} 1 fine 10000`]);
+  });
+
+  it.each(['liked', 'loved'])('come back as they were when an answer of %s is undone', async (opinion) => {
+    const { get, post } = await app();
+    await old(film, 'liked');
+    await post('alex', again(film, opinion, 9000));
+    await post('alex', again(film, null, 9500, 'liked'));
+    // A request that was still on its way
+    await post('alex', again(film, opinion, 9000));
+    expect(await stored()).toEqual([`${film} 1 liked 1000`]);
+    expect(await waiting(get)).toEqual([`${film} liked`, '0 more']);
+    await post('alex', again(film, 'favourite', 9900));
+    expect(await stored()).toEqual([`${film} 1 favourite 1000`]);
+    expect(await waiting(get)).toEqual(['0 more']);
+  });
+
+  it('are not touched by the undoing of an answer that a later one replaced', async () => {
+    const { post } = await app();
+    await old(film, 'liked');
+    await post('alex', again(film, 'loved', 9000));
+    await post('alex', again(film, null, 8000, 'liked'));
+    expect(await stored()).toEqual([`${film} 1 loved 1000`]);
+  });
+
+  it('count an answer that a page from before the levels sent late as one of them', async () => {
+    const { get, post } = await app();
+    await post('alex', answer(film, 'liked', 1000));
+    expect(await waiting(get)).toEqual([`${film} liked`, '0 more']);
+  });
+
+  it('start with those that shape the present rows most', async () => {
+    const { get } = await app();
+    await old(film, 'liked', 3000);
+    await old(series, 'liked', 2000);
+    // The one title in the rows is closest to the series
+    await db.update(titleEmbeddings).set({
+      embedding: Array.from({ length: currentModel.dimension }, (_, at) => (at === 1 ? 1 : at === 0 ? 0.1 : 0)),
+    }).where(eq(titleEmbeddings.titleId, listed));
+    const [run] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' }).returning();
+    await db.insert(recommendationItems).values({ runId: run!.id, rowId: 'for-alex-movie', rank: 1, titleId: listed, score: 1, reason: 'Synthetic' });
+    expect(await waiting(get)).toEqual([`${series} liked`, `${film} liked`, '0 more']);
+  });
+});
+
 describe('title_opinions', () => {
+  it('holds no look before the answer', async () => {
+    const given = { titleId: film, viewerId: 1, opinion: 'liked' as const, updatedAt: new Date(2000) };
+    await expect(db.insert(titleOpinions).values({ ...given, confirmedAt: new Date(1000) })).rejects.toThrow();
+    await db.insert(titleOpinions).values({ ...given, confirmedAt: new Date(2000) });
+  });
+
   const row = { titleId: film, viewerId: 1, opinion: 'liked' as const };
 
   it('holds one row per title and viewer, each pointing at both', async () => {

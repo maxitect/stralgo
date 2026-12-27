@@ -21,7 +21,7 @@ export type RankerInput = {
   credits: (typeof titlePeople.$inferSelect)[];
   /** What the viewer said of people and concepts */
   tastes?: {
-    loved: Pick<typeof personTastes.$inferSelect, 'personId'>[];
+    loved: (Pick<typeof personTastes.$inferSelect, 'personId'> & Partial<Pick<typeof personTastes.$inferSelect, 'answer'>>)[];
     less: Pick<typeof personTastes.$inferSelect, 'personId'>[];
     concepts: Pick<typeof conceptTastes.$inferSelect, 'concept' | 'answer'>[];
     byConcept: ReadonlyMap<string, ReadonlySet<string>>;

@@ -5,7 +5,11 @@ import { params } from '../engine/params.js';
 import { answer, buildProfile, type ProfileInputs } from '../engine/profile.js';
 
 type Facts = Awaited<ReturnType<typeof readTitleFacts>>;
-type Tastes = Awaited<ReturnType<typeof readStatedTastes>>;
+type StatedTastes = Awaited<ReturnType<typeof readStatedTastes>>;
+type Tastes = {
+  people: Pick<StatedTastes['people'][number], 'viewerId' | 'name' | 'answer'>[];
+  concepts: Pick<StatedTastes['concepts'][number], 'viewerId' | 'name' | 'answer' | 'concept'>[];
+};
 type Title = ProfileInputs['titles'][number];
 type Profile = ReturnType<typeof buildProfile>;
 type ViewerId = ProfileInputs['viewers'][number]['id'];
@@ -73,15 +77,15 @@ function answered(titles: readonly Title[], viewerIds: ViewerId[], agree: 'every
     .map(({ titleId }) => titleId);
 }
 
-/** The people and concepts with that answer from the viewers that `agree` asks for, the latest first. */
-function stated(tastes: Tastes, viewerIds: ViewerId[], agree: 'every' | 'some', wanted: Stated) {
+/** The people and concepts with an answer among `wanted` from the viewers that `agree` asks for, the latest first. */
+function stated(tastes: Tastes, viewerIds: ViewerId[], agree: 'every' | 'some', wanted: Stated[]) {
   const all = [
     // A genre or theme reads as a common noun. A universe, studio or channel keeps its capitals
     ...tastes.concepts.map((taste) =>
       tasteAbout(taste.concept) === 'genres and themes' ? { ...taste, name: taste.name.toLowerCase() } : taste,
     ),
     ...tastes.people,
-  ].filter((taste) => taste.answer === wanted && viewerIds.includes(taste.viewerId) && taste.name);
+  ].filter((taste) => wanted.includes(taste.answer) && viewerIds.includes(taste.viewerId) && taste.name);
   return [...Map.groupBy(all, ({ name }) => name)]
     .filter(([, found]) => agree === 'some' || found.length >= viewerIds.length)
     .map(([name]) => name)
@@ -185,7 +189,8 @@ export function draftDossiers(inputs: ProfileInputs, facts: Facts, today: Date, 
       );
     };
     const favourites = answered(titles, of, 'every', ['favourite']);
-    const lovedTitles = shared ? answered(titles, of, 'every', ['favourite', 'liked']) : favourites;
+    const lovedTitles = shared ? answered(titles, of, 'every', ['favourite', 'loved', 'liked']) : favourites;
+    const loved = shared ? [] : answered(titles, of, 'every', ['loved']);
     const disliked = answered(titles, of, 'some', ['disliked']);
     const unwanted = answered(titles, of, 'some', ['not_interested']);
     const wanted = answered(titles, of, shared ? 'every' : 'some', ['interested']);
@@ -194,10 +199,13 @@ export function draftDossiers(inputs: ProfileInputs, facts: Facts, today: Date, 
     const { lists, groups } = history(profile, spoken, alone, facts);
 
     const paragraphs = [
-      ...paragraph(shared ? 'Never, for at least one of them' : 'Never', stated(tastes, of, 'some', 'never')),
-      ...paragraph(shared ? 'Rarely, for at least one of them' : 'Only rarely', stated(tastes, of, 'some', 'less')),
-      ...paragraph(shared ? 'All of them love' : 'Loves', stated(tastes, of, 'every', 'love')),
+      ...paragraph(shared ? 'Never, for at least one of them' : 'Never', stated(tastes, of, 'some', ['never'])),
+      ...paragraph(shared ? 'Rarely, for at least one of them' : 'Only rarely', stated(tastes, of, 'some', ['less'])),
+      // Together, a favourite of one and a love of the other are both a love
+      ...(shared ? [] : paragraph('Favourites of all time', stated(tastes, of, 'every', ['favourite']))),
+      ...paragraph(shared ? 'All of them love' : 'Loves', stated(tastes, of, 'every', shared ? ['favourite', 'love'] : ['love'])),
       ...titleLine(shared ? 'Each of them said they liked' : 'All-time favourites', lovedTitles, facts),
+      ...titleLine('Said they loved', loved, facts),
       ...titleLine(shared ? 'At least one of them did not like' : 'Said they did not like', disliked, facts),
       ...titleLine('Does not want to watch', unwanted, facts),
       ...lists,

@@ -50,6 +50,21 @@ describe('tastes', () => {
     expect(await readStatedTastes()).toEqual({ people: [], concepts: [] });
   });
 
+  it('hold no look before the answer', async () => {
+    const viewerId = await seed();
+    await db.insert(companies).values({ id: 1, name: 'Invented Studio' });
+    await db.insert(networks).values({ id: 2, name: 'Invented Channel' });
+    const given = { viewerId, answer: 'love' as const, answeredAt: at(2000) };
+    const insert = (confirmedAt: Date) => [
+      () => db.insert(personTastes).values({ ...given, personId: 1, confirmedAt }),
+      () => db.insert(conceptTastes).values({ ...given, concept: 'horror', confirmedAt }),
+      () => db.insert(companyTastes).values({ ...given, companyId: 1, confirmedAt }),
+      () => db.insert(networkTastes).values({ ...given, networkId: 2, confirmedAt }),
+    ];
+    for (const write of insert(at(1000))) await expect(write()).rejects.toThrow();
+    for (const write of insert(at(2000))) await write();
+  });
+
   it('leave out fine, skip and a viewer who is gone', async () => {
     const viewerId = await seed();
     const [sam] = await db.insert(viewers).values({ slug: 'sam', name: 'Sam', position: 1, active: false }).returning();

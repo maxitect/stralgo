@@ -3,12 +3,14 @@ import { readAudiences } from '../db/audiences.js';
 import { readVectors } from '../db/embeddings.js';
 import { readLibrary } from '../db/labels.js';
 import { countOpinions, readOpinions, readQuestionPool, readTitleCards, readViewerOpinions } from '../db/opinions.js';
+import { opinionsAskedAgain } from '../db/schema/index.js';
 import { searchTitles } from '../db/title-search.js';
 import { engagement, hasPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { pickQuestions, questionRegions, type PoolTitle } from '../engine/questions.js';
 import { isImdbId } from '../jobs/library-row.js';
 import type { rateLists } from './schema/rate.js';
+import { titlesToLookAt } from './look-again.js';
 import { whyNot } from './why-not.js';
 
 // The page holds these ready, and asks for more while it still has some
@@ -88,10 +90,23 @@ async function fromLibrary(viewerId: number, held: string[], today: Date) {
     .slice(0, batch);
 }
 
+/** The titles the viewer answered before the present levels, each with that answer, and how many more wait. */
+async function askedAgain(viewer: { id: number; slug: string }, held: string[], today: Date) {
+  const waiting = (await titlesToLookAt(viewer, today)).filter(({ titleId }) => !held.includes(titleId));
+  const next = waiting.slice(0, batch);
+  const found = await cards(next);
+  return {
+    questions: found.map((card, i) => ({ ...card, earlier: opinionsAskedAgain.find((one) => one === next[i]!.opinion) })),
+    left: waiting.length - next.length,
+  };
+}
+
 /** The next titles for one list of one viewer, and how many answers they have given. */
-export async function rateQuestions(viewerId: number, list: (typeof rateLists)[number], held: string[], today: Date) {
-  const entries = list === 'discover' ? await discover(viewerId, held) : await fromLibrary(viewerId, held, today);
-  return { answered: await countOpinions(viewerId), questions: await cards(entries) };
+export async function rateQuestions(viewer: { id: number; slug: string }, list: (typeof rateLists)[number], held: string[], today: Date) {
+  const answered = await countOpinions(viewer.id);
+  if (list === 'again') return { answered, ...(await askedAgain(viewer, held, today)) };
+  const entries = list === 'discover' ? await discover(viewer.id, held) : await fromLibrary(viewer.id, held, today);
+  return { answered, questions: await cards(entries) };
 }
 
 /** Every answer of one viewer, the latest first. */

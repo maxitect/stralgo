@@ -61,7 +61,7 @@ export async function undoForViewer(key: Key, at: Date) {
     const { previousOpinion, previousUpdatedAt } = record;
     // A check keeps the two together
     if (previousOpinion && previousUpdatedAt) {
-      await tx.update(titleOpinions).set({ opinion: previousOpinion, updatedAt: previousUpdatedAt }).where(written);
+      await tx.update(titleOpinions).set({ opinion: previousOpinion, updatedAt: previousUpdatedAt, confirmedAt: null }).where(written);
     } else {
       await tx.delete(titleOpinions).where(written);
     }

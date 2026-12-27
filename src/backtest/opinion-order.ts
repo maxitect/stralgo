@@ -41,8 +41,8 @@ export function orderedPairs(held: Answers) {
   const cross = (above: string[], below: string[]) =>
     above.flatMap((first) => below.map((second) => [first, second] as const));
   return {
-    liked: cross(of('favourite', 'liked', 'interested'), of('disliked', 'not_interested')),
-    favourite: cross(of('favourite'), of('liked')),
+    liked: cross(of('favourite', 'loved', 'liked', 'interested'), of('disliked', 'not_interested')),
+    favourite: cross(of('favourite'), of('loved', 'liked')),
   };
 }
 

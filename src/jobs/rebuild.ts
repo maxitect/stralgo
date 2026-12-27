@@ -42,7 +42,7 @@ type HouseholdInput = {
   types: ReadonlyMap<string, Loaded['catalogue'][number]['type']>;
   vectors: ReadonlyMap<string, ArrayLike<number>>;
   credits: Awaited<ReturnType<typeof readCredits>>;
-  favourites: readonly Pick<Loaded['favourites'][number], 'viewerId' | 'personId'>[];
+  favourites: readonly (Pick<Loaded['favourites'][number], 'viewerId' | 'personId'> & Partial<Pick<Loaded['favourites'][number], 'answer'>>)[];
   tastes: {
     less: readonly Pick<Loaded['tastes']['less'][number], 'viewerId' | 'personId'>[];
     concepts: readonly Pick<Loaded['tastes']['concepts'][number], 'viewerId' | 'concept' | 'answer'>[];

@@ -137,7 +137,7 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
         const note = (await whyNot([titleId], c.var.viewer.id, today())).get(titleId);
         message = [`Added. ${soon} It counts for your taste once it is prepared, usually within minutes.`, note].filter(Boolean).join(' ');
       } else {
-        message = [`Added. ${soon}`, answered === 'love' && 'Their films and series are brought in too, within a week at the latest.'].filter(Boolean).join(' ');
+        message = [`Added. ${soon}`, (answered === 'favourite' || answered === 'love') && 'Their films and series are brought in too, within a week at the latest.'].filter(Boolean).join(' ');
       }
       return c.json({ state, message } satisfies z.infer<typeof additionReplySchema>);
     });

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { asc } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { titleOpinions, titles } from '../db/schema/index.js';
+import { opinion, titleOpinions, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { exportOpinions, importOpinions } from './opinions.js';
@@ -13,7 +13,8 @@ const db = useTestDb();
 const alex = { slug: 'alex', name: 'Alex' };
 const sam = { slug: 'sam', name: 'Sam' };
 const [first, second] = ['tt9900001', 'tt9900002'] as const;
-const header = 'imdb_id,viewer,opinion,created_at,updated_at';
+const before = 'imdb_id,viewer,opinion,created_at,updated_at';
+const header = `${before},confirmed_at`;
 const [early, late] = ['2026-01-01T00:00:00.123Z', '2026-02-02T00:00:00.456Z'];
 let directory: string;
 
@@ -49,36 +50,69 @@ describe('opinions export and import', () => {
 
   it('round-trips every answer with its times', async () => {
     await db.insert(titleOpinions).values(answers);
-    const before = await rows();
+    const held = await rows();
     const path = await exported();
     expect(await readFile(path, 'utf8')).toContain(`${first},alex,favourite,${early},${late}`);
     await db.delete(titleOpinions);
     await importOpinions([path]);
-    expect(await rows()).toEqual(before);
+    expect(await rows()).toEqual(held);
     await importOpinions([path]);
-    expect(await rows()).toEqual(before);
+    expect(await rows()).toEqual(held);
     expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining('3 answers read, 0 written'));
+  });
+
+  it('round-trips every level, those looked at again and those not', async () => {
+    const ids = opinion.enumValues.flatMap((_, i) => [`tt99001${10 + i}`, `tt99002${10 + i}`]);
+    await db.insert(titles).values(ids.map((imdbId) => ({ imdbId, name: imdbId, type: 'movie' as const })));
+    await db.insert(titleOpinions).values(
+      ids.map((titleId, i) => ({
+        titleId,
+        viewerId: 1,
+        opinion: opinion.enumValues[Math.floor(i / 2)]!,
+        createdAt: new Date(early),
+        updatedAt: new Date(early),
+        confirmedAt: i % 2 ? new Date(late) : null,
+      })),
+    );
+    const held = await rows();
+    const path = await exported();
+    await db.delete(titleOpinions);
+    await importOpinions([path]);
+    expect(await rows()).toEqual(held);
+  });
+
+  it('takes a file from before the present levels, whose answers wait to be looked at again', async () => {
+    await importOpinions([await file(before, `${first},alex,liked,${early},${late}`)]);
+    expect(await rows()).toMatchObject([{ opinion: 'liked', createdAt: new Date(early), updatedAt: new Date(late), confirmedAt: null }]);
+  });
+
+  it('keeps an answer that was looked at again after the file was written', async () => {
+    const looked = { ...answers[0]!, opinion: 'loved' as const, confirmedAt: new Date('2026-04-04T00:00:00Z') };
+    await db.insert(titleOpinions).values(looked);
+    await importOpinions([await file(before, `${first},alex,liked,${early},2026-03-03T00:00:00.000Z`)]);
+    expect(await rows()).toMatchObject([looked]);
   });
 
   it('keeps a newer answer and replaces an older one', async () => {
     await db.insert(titleOpinions).values(answers);
-    await importOpinions([await file(header, `${first},alex,disliked,${early},${early}`, `${second},alex,liked,${early},2026-03-03T00:00:00.000Z`)]);
+    await importOpinions([await file(before, `${first},alex,disliked,${early},${early}`, `${second},alex,liked,${early},2026-03-03T00:00:00.000Z`)]);
     expect((await rows()).map((row) => row.opinion)).toEqual(['favourite', 'skip', 'liked']);
   });
 
   it.each([
-    ['an unknown viewer', `${second},jo,liked,${early},${early}`],
-    ['an unknown answer', `${second},alex,loved,${early},${early}`],
-    ['a time in the future', `${second},alex,liked,${early},2999-01-01T00:00:00.000Z`],
-    ['a repeated title and viewer', `${first},alex,liked,${early},${early}`],
+    ['an unknown viewer', `${second},jo,liked,${early},${early},`],
+    ['an unknown answer', `${second},alex,adored,${early},${early},`],
+    ['a time in the future', `${second},alex,liked,${early},2999-01-01T00:00:00.000Z,`],
+    ['a look before the answer', `${second},alex,liked,${early},${late},${early}`],
+    ['a repeated title and viewer', `${first},alex,liked,${early},${early},`],
   ])('writes nothing for %s', async (_, line) => {
-    const path = await file(header, `${first},alex,liked,${early},${early}`, line);
+    const path = await file(header, `${first},alex,liked,${early},${early},`, line);
     await expect(importOpinions([path])).rejects.toThrow(/line 3/i);
     expect(await rows()).toEqual([]);
   });
 
   it('leaves out a title this database does not hold', async () => {
-    await importOpinions([await file(header, `tt9999999,alex,liked,${early},${early}`, `${first},sam,liked,${early},${early}`)]);
+    await importOpinions([await file(before, `tt9999999,alex,liked,${early},${early}`, `${first},sam,liked,${early},${early}`)]);
     expect(await rows()).toHaveLength(1);
     expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining('1 written, 1 for titles not in this database'));
   });

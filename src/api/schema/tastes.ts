@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { taste } from '../../db/schema/index.js';
+import { taste, tastesAskedAgain } from '../../db/schema/index.js';
 import { conceptNames, parseEntityKey } from '../../engine/concepts.js';
 
-export const tasteLists = ['people', 'concepts', 'studios'] as const;
+export const tasteLists = ['people', 'concepts', 'studios', 'again'] as const;
 
 export const tasteSearchQuerySchema = z
   .string()
@@ -25,11 +25,17 @@ const subjectSchema = z.union([
     .transform((concept) => ({ concept })),
 ]);
 
-/** One answer about a person or a concept, or its undoing (`null`), with the time it was tapped on the phone. */
+/**
+ * One answer about a person or a concept, or its undoing (`null`), with the time it was tapped on the phone. Undoing an
+ * answer to what was asked about again puts back `earlier`, and any other leaves none.
+ */
 export const tasteAnswerSchema = z.object({
   subject: subjectSchema,
   answer: z.enum(taste.enumValues).nullable(),
   at: z.number().int().positive(),
+  /** Every present level was on offer. A page from before them does not say so, and its answers are asked again. */
+  everyLevel: z.boolean().default(false),
+  earlier: z.enum(tastesAskedAgain).optional(),
 });
 
 export const tasteCardSchema = z.object({
@@ -42,6 +48,8 @@ export const tasteCardSchema = z.object({
   correctable: z.boolean().optional(),
   /** In the list of answers and in a search alone. */
   answer: z.enum(taste.enumValues).optional(),
+  /** In the list of those asked about again alone: the answer from before the present levels. */
+  earlier: z.enum(tastesAskedAgain).optional(),
 });
 
 const listedSlug = z.string().refine((slug) => conceptNames.has(slug));
@@ -76,4 +84,6 @@ export const tasteQuestionsSchema = z.object({
   now: z.number(),
   answered: z.number(),
   questions: z.array(tasteCardSchema),
+  /** In the list of those asked about again: how many wait beside those held and sent. */
+  left: z.number().optional(),
 });

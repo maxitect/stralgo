@@ -13,6 +13,7 @@ import {
   readViewerPersonTastes,
 } from '../db/tastes.js';
 import { conceptNames, concepts, entityKey, parseEntityKey } from '../engine/concepts.js';
+import { tastesAskedAgain } from '../db/schema/index.js';
 import { folded, searchEntities } from '../db/title-search.js';
 import { params } from '../engine/params.js';
 import { askedChannels, askedStudios } from '../engine/studios.js';
@@ -20,6 +21,7 @@ import { orderConcepts, orderPeople } from '../engine/tastes.js';
 import { universes } from '../engine/universes.js';
 import { loadLearnedPeople } from '../jobs/learned-people.js';
 import type { tasteLists } from './schema/tastes.js';
+import { tastesToLookAt } from './look-again.js';
 import { conceptsToAnswer } from './taste-changes.js';
 
 // The page holds these ready, and asks for more while it still has some
@@ -183,9 +185,37 @@ async function people(viewerId: number, held: ReadonlySet<string>, today: Date) 
   return personCards(ids.slice(0, batch));
 }
 
+/** The cards of ids of any kind, in their order. */
+async function cardsOf(viewerId: number, ids: string[]) {
+  const people = ids.flatMap((id) => (id.startsWith('p') ? [Number(id.slice(1))] : []));
+  const sets = ids.flatMap((id) => (id.startsWith('c:') ? [id.slice(2)] : []));
+  const found = new Map(
+    [...(await personCards(people)), ...(sets.length ? await setCards(viewerId, sets) : [])].map((card) => [card.id, card]),
+  );
+  return ids.flatMap((id) => found.get(id) ?? []);
+}
+
+/** What the viewer answered before the present levels, each with that answer, and how many more wait. */
+async function askedAgain(viewer: { id: number; slug: string }, held: ReadonlySet<string>) {
+  const waiting = (await tastesToLookAt(viewer)).filter(({ id }) => !held.has(id));
+  const next = new Map(waiting.slice(0, batch).map(({ id, answer }) => [id, answer]));
+  const cards = await cardsOf(viewer.id, [...next.keys()]);
+  return {
+    questions: cards.map((card) => ({ ...card, earlier: tastesAskedAgain.find((one) => one === next.get(card.id)) })),
+    left: waiting.length - next.size,
+  };
+}
+
 /** The next cards for one tab of one viewer, and how many answers they have given. */
-export async function tasteQuestions(viewerId: number, list: (typeof tasteLists)[number], held: string[], today: Date) {
+export async function tasteQuestions(
+  viewer: { id: number; slug: string },
+  list: (typeof tasteLists)[number],
+  held: string[],
+  today: Date,
+) {
+  const { id: viewerId } = viewer;
   const holding = new Set(held);
+  if (list === 'again') return { answered: await countTastes(viewerId), ...(await askedAgain(viewer, holding)) };
   let questions;
   if (list === 'people') {
     questions = await people(viewerId, holding, today);
@@ -204,17 +234,14 @@ export async function tasteQuestions(viewerId: number, list: (typeof tasteLists)
 export async function tasteAnswers(viewerId: number) {
   const ofPeople = await readViewerPersonTastes(viewerId);
   const ofConcepts = await readViewerConceptTastes(viewerId);
-  const cards = new Map(
-    [
-      ...(await personCards(ofPeople.map((one) => one.personId))),
-      ...(ofConcepts.length ? await setCards(viewerId, ofConcepts.map((one) => one.concept)) : []),
-    ].map((card) => [card.id, card]),
-  );
-  return [
+  const answers = [
     ...ofPeople.map((one) => ({ id: `p${one.personId}`, ...one })),
     ...ofConcepts.map((one) => ({ id: `c:${one.concept}`, ...one })),
-  ]
-    .sort((a, b) => b.answeredAt.getTime() - a.answeredAt.getTime())
+  ];
+  const cards = new Map((await cardsOf(viewerId, answers.map(({ id }) => id))).map((card) => [card.id, card]));
+  const saidAt = ({ answeredAt, confirmedAt }: (typeof answers)[number]) => (confirmedAt ?? answeredAt).getTime();
+  return answers
+    .sort((a, b) => saidAt(b) - saidAt(a))
     .flatMap(({ id, answer }) => {
       const card = cards.get(id);
       return card ? [{ ...card, answer }] : [];
@@ -237,6 +264,7 @@ async function searchSets(viewerId: number, query: string, list: 'concepts' | 's
 /** What a tab holds under a name like `query`, each with the viewer's own answer where they gave one. */
 export async function tasteSearch(viewerId: number, query: string, list: (typeof tasteLists)[number]) {
   if (!query) return [];
+  if (list === 'again') return [];
   if (list !== 'people') {
     const keys = (await searchSets(viewerId, query, list)).slice(0, RESULTS);
     if (!keys.length) return [];

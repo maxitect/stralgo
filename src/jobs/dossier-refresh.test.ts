@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { changedAnswers } from '../db/dossier-refresh.js';
 import { writeOpinion } from '../db/opinions.js';
 import { addDossierVersion, readDossiers } from '../db/dossiers.js';
 import {
@@ -10,9 +11,11 @@ import {
   librarySnapshots,
   people,
   personTastes,
+  titleOpinions,
   titles,
   viewers,
 } from '../db/schema/index.js';
+import { writeConceptTaste } from '../db/tastes.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
@@ -373,6 +376,24 @@ describe('when it runs', () => {
     // The refresh is now the latest version, so nothing has changed since
     await dossierRefresh(undefined, { agent, now: NEXT_DAY });
     expect(agent).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts an old answer that was changed on looking at it again, and none that was kept', async () => {
+    const ids = await household([alex]);
+    const viewerId = ids.get('alex')!;
+    const old = { confirmedAt: null, updatedAt: new Date('2026-11-01T10:00:00Z') };
+    await db.update(titleOpinions).set(old);
+    await db.insert(conceptTastes).values({ viewerId, concept: 'horror', answer: 'love', answeredAt: old.updatedAt });
+    await dossierFor(viewerId);
+    const since = async () => changedAnswers([viewerId], viewerId);
+    await backdate();
+    expect(await since()).toBe(0);
+    const look = new Date('2026-12-20T10:00:00Z');
+    await writeOpinion({ titleId: id(1), viewerId, opinion: 'liked', updatedAt: look });
+    await writeConceptTaste({ viewerId, concept: 'horror', answer: 'love', answeredAt: look });
+    expect(await since()).toBe(0);
+    await writeOpinion({ titleId: id(2), viewerId, opinion: 'loved', updatedAt: look });
+    expect(await since()).toBe(1);
   });
 
   it('pays for a subject once a day, whatever became of the call', async () => {

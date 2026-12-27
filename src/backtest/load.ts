@@ -38,7 +38,7 @@ export async function loadBacktestData(): Promise<Data> {
       return [
         id,
         {
-          loved: people.filter((taste) => taste.answer === 'love'),
+          loved: people.filter((taste) => taste.answer === 'favourite' || taste.answer === 'love'),
           less: people.filter((taste) => taste.answer === 'less'),
           concepts: stated.concepts.filter((taste) => taste.viewerId === id),
           byConcept,

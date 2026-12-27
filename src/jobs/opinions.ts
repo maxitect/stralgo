@@ -13,14 +13,17 @@ const SKEW_MS = 5 * 60 * 1000;
 
 // Answers are personal data: written where the labels are, and nowhere else (SPEC §10.5)
 const directory = '.private/labels';
-const header = 'imdb_id,viewer,opinion,created_at,updated_at';
+// A file from before the present levels has no last column, and its answers are asked about again
+const oldHeader = 'imdb_id,viewer,opinion,created_at,updated_at';
+const header = `${oldHeader},confirmed_at`;
 
 /** Writes every active viewer's answers as CSV, one line per title per viewer. */
 export async function exportOpinions(): Promise<void> {
   const slugs = new Map((await activeViewers()).map(({ id, slug }) => [id, slug]));
   const lines = (await readOpinions()).flatMap((row) => {
     const slug = slugs.get(row.viewerId);
-    return slug ? [[row.titleId, slug, row.opinion, row.createdAt.toISOString(), row.updatedAt.toISOString()].join()] : [];
+    const times = [row.createdAt, row.updatedAt, row.confirmedAt].map((time) => time?.toISOString() ?? '');
+    return slug ? [[row.titleId, slug, row.opinion, ...times].join()] : [];
   });
 
   await mkdir(directory, { recursive: true });
@@ -39,18 +42,29 @@ function parseOpinions(text: string, slugs: string[]) {
     z.enum(opinion.enumValues, { error: 'must be an answer' }),
     time,
     past,
+    z.union([z.literal(''), past]),
   ]);
   const [first, ...rest] = text.trimEnd().split(/\r?\n/);
-  if (first !== header) throw new Error(`Line 1 must be "${header}"`);
+  if (first !== header && first !== oldHeader) throw new Error(`Line 1 must be "${header}"`);
 
   const seen = new Set<string>();
   return rest.map((row, index) => {
-    const parsed = line.safeParse(row.split(','));
+    const parsed = line.safeParse(first === header ? row.split(',') : [...row.split(','), '']);
     if (!parsed.success) throw new Error(`Invalid line ${index + 2}:\n${z.prettifyError(parsed.error)}`);
-    const [titleId, slug, answer, createdAt, updatedAt] = parsed.data;
+    const [titleId, slug, answer, createdAt, updatedAt, confirmedAt] = parsed.data;
     if (seen.has(`${titleId},${slug}`)) throw new Error(`Line ${index + 2} repeats a title and viewer`);
     seen.add(`${titleId},${slug}`);
-    return { titleId, slug, opinion: answer, createdAt: new Date(createdAt), updatedAt: new Date(updatedAt) };
+    if (confirmedAt && Date.parse(confirmedAt) < Date.parse(updatedAt)) {
+      throw new Error(`Line ${index + 2} was confirmed before it was given`);
+    }
+    return {
+      titleId,
+      slug,
+      opinion: answer,
+      createdAt: new Date(createdAt),
+      updatedAt: new Date(updatedAt),
+      confirmedAt: confirmedAt ? new Date(confirmedAt) : null,
+    };
   });
 }
 

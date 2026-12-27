@@ -127,7 +127,8 @@ export function dossierApi(config: z.infer<typeof configSchema>) {
       if (!parsed.success) return c.body(null, 400);
       const { viewer } = parsed.data;
       if (!(await mine(c.var.principal)).some(({ slug }) => slug === viewer)) return c.body(null, 403);
-      if (refreshState(await withAiChoices(config)) === 'on') await requestRefresh(viewer);
+      const settings = await withAiChoices(config);
+      if (refreshState(settings) === 'on') await requestRefresh(viewer, settings.dossierRefresh);
       return c.body(null, 204);
     });
 }

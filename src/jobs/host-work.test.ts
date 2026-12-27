@@ -225,7 +225,7 @@ describe('dossiers rewritten by Claude Code', () => {
     for (const n of [3, 4]) await writeOpinion({ titleId: id(n), viewerId: viewer!.id, opinion: 'disliked', updatedAt: day(-2) });
     await addDossierVersion({ viewerId: viewer!.id, body: 'A draft', householdNotes: 'Only together', note: 'Drafted', source: 'draft' });
     await choose('dossier_refresh');
-    await requestRefresh('alex');
+    await requestRefresh('alex', { runtime: 'host' });
     return viewer!.id;
   }
   const ref = (n: number) => `/^(t\\d+) \\w+ \\| ${film(n)} \\(/m.exec(input)[1]`;
@@ -244,7 +244,7 @@ describe('dossiers rewritten by Claude Code', () => {
     expect(latest!.body).toContain(`- Slow, warm stories [${film(1)} (2015); ${film(2)} (2015)]`);
     expect(await db.select().from(dossierRefreshes)).toMatchObject([{ provider: 'host', error: null, inputTokens: 100, outputTokens: 20 }]);
 
-    await requestRefresh('alex');
+    await requestRefresh('alex', { runtime: 'host' });
     expect(await askRefresh(true, NOW)).toEqual([]);
     // Nor by the API on the same day
     const api = vi.fn();
@@ -292,7 +292,7 @@ describe('dossiers rewritten by Claude Code', () => {
     await expect(takeRefresh(work)).rejects.toThrow('the edit stands');
     await expect(takeRefresh(work)).rejects.toThrow('not open any more');
     expect((await readDossiers())[0]).toMatchObject({ body: 'Edited by hand' });
-    await requestRefresh('alex');
+    await requestRefresh('alex', { runtime: 'host' });
     await expect(takeRefresh(printAsks(await askRefresh(false, day(1))))).rejects.toThrow('no answer');
   });
 

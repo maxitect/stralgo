@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { loadConfig } from '../config.js';
-import { loadSettings } from '../db/ai-settings.js';
+import { type configSchema, loadConfig } from '../config.js';
 import { dayIn } from '../day.js';
 import { readDismissals } from '../db/dismissals.js';
 import { changedAnswers, finishAttempt, latestAttempt, openAttempt, startAttempt } from '../db/dossier-refresh.js';
@@ -256,8 +255,7 @@ async function take(input: string) {
 }
 
 /** Asks for one dossier to be refreshed now, by whoever is chosen for it. */
-export async function requestRefresh(viewerSlug: string) {
-  const { runtime } = (await loadSettings()).dossierRefresh;
+export async function requestRefresh(viewerSlug: string, { runtime }: Pick<z.infer<typeof configSchema>['dossierRefresh'], 'runtime'>) {
   await requestJob(runtime === 'host' ? HOST_REFRESH : JOB, viewerSlug || SHARED);
 }
 

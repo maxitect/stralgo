@@ -223,8 +223,15 @@ export const askHost = (round: boolean, now = new Date()): Promise<HostAsk[]> =>
     return asks;
   });
 
-/** Saves what the server's script brought back, through the checks a reply of the API passes. */
-export async function takeFromHost(input: string) {
+/** Saves what the server's script brought back, through the checks a reply of the API passes. In turn, so that no answer counts twice. */
+export const takeFromHost = (input: string) =>
+  getDb().transaction(async (tx) => {
+    // A lock of its own: a refresh under way may take minutes, and `base` already keeps the two apart
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('stralgo.dossier-refresh:take'))`);
+    return take(input);
+  });
+
+async function take(input: string) {
   const work = readHostWork(input);
   const failures: string[] = [];
   for (const { ask, answer } of work) {

@@ -15,14 +15,14 @@ const BONUS_FROM = 0.95;
 const KERNEL_PERCENTILE = 0.99;
 const KERNEL_WIDTH = 1 / 3;
 const KERNEL_PRIOR = 1;
-export const RANDOM_DRAWS = 8;
+const RANDOM_DRAWS = 8;
 
 type Given = Parameters<TasteBuilder>[0];
 type Entry = ReturnType<typeof embedded>[number];
 type Near = Entry & { similarity: number };
 
 /** The viewer's exemplars with the latest play, dated by the play, the latest first. */
-export function recentWatches({ visible, profile, viewer, today }: Omit<Given, 'vectors'>, count = RECENT_COUNT): Set<string> {
+export function recentWatches({ visible, profile, viewer, today }: Omit<Given, 'vectors'>): Set<string> {
   const titles = new Map(visible.titles.map((title) => [title.titleId, title]));
   const played = profile.exemplars.flatMap(({ titleId }) => {
     const { item, episodes, audience } = titles.get(titleId)!;
@@ -31,7 +31,7 @@ export function recentWatches({ visible, profile, viewer, today }: Omit<Given, '
     return confirmed && !audience.viewerIds.includes(viewer.id) ? [] : [{ titleId, at: lastPlayed(item).getTime() }];
   });
   played.sort((a, b) => b.at - a.at || a.titleId.localeCompare(b.titleId));
-  return new Set(played.slice(0, count).map(({ titleId }) => titleId));
+  return new Set(played.slice(0, RECENT_COUNT).map(({ titleId }) => titleId));
 }
 
 const nearestFirst = (entries: readonly Entry[], candidate: Float32Array, titleId: string): Near[] =>

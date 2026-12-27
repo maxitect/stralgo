@@ -3,7 +3,7 @@ import { errorMessage } from '../error-message.js';
 
 export { decodeWatched } from '../engine/watched.js';
 
-const API_URL = 'https://api.strem.io/api/datastoreGet';
+const API_URL = 'https://api.strem.io/api';
 const CINEMETA_URL = 'https://v3-cinemeta.strem.io';
 const TIMEOUT_MS = 30_000;
 
@@ -47,31 +47,26 @@ export const libraryItemSchema = z.object({
   state: libraryItemStateSchema,
 });
 
-const libraryResponseSchema = z.union([
+const datastoreResponseSchema = z.union([
   z.object({ error: z.object({ message: z.string() }) }),
-  z.object({ result: z.array(z.unknown()) }),
+  z.object({ result: z.unknown().refine((result) => result !== undefined) }),
 ]);
+const putResultSchema = z.object({ success: z.literal(true) });
 
 // The parser's own error quotes a part of the reply, which may hold the key
 const unreadableReply = () => {
   throw new Error('its reply could not be read');
 };
 
-/**
- * Reads the whole library, removed items included. Read-only.
- * `onPayload` receives the unparsed items before they are validated, for captures.
- */
-export async function fetchLibrary(
-  authKey: string,
-  onPayload?: (items: unknown[]) => void,
-): Promise<z.infer<typeof libraryItemSchema>[]> {
+/** One call about the account's library. Its errors never hold the key. */
+async function datastore(method: 'datastoreGet' | 'datastorePut', authKey: string, params: Record<string, unknown>): Promise<unknown> {
   let response: Response;
   let reply: unknown;
   try {
-    response = await fetch(API_URL, {
+    response = await fetch(`${API_URL}/${method}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ authKey, collection: 'libraryItem', all: true }),
+      body: JSON.stringify({ authKey, collection: 'libraryItem', ...params }),
       // Followed, a redirect would hand the key to another host
       redirect: 'error',
       signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -84,15 +79,83 @@ export async function fetchLibrary(
   if (!response.ok) {
     throw new Error(`${NO_ANSWER}: HTTP ${response.status}`);
   }
-  const body = libraryResponseSchema.parse(reply);
+  const body = datastoreResponseSchema.parse(reply);
   if ('error' in body) {
     const message = body.error.message.replaceAll(authKey, '<authKey>');
-    const what = /session does not exist/i.test(message) ? KEY_REFUSED : 'Stremio datastoreGet failed';
+    const what = /session does not exist/i.test(message) ? KEY_REFUSED : `Stremio ${method} failed`;
     throw new Error(`${what}: ${message}`);
   }
-  onPayload?.(body.result);
-  return z.array(libraryItemSchema).parse(body.result);
+  return body.result;
 }
+
+const itemsSchema = z.array(z.unknown());
+
+/**
+ * Reads the whole library, removed items included. Read-only.
+ * `onPayload` receives the unparsed items before they are validated, for captures.
+ */
+export async function fetchLibrary(
+  authKey: string,
+  onPayload?: (items: unknown[]) => void,
+): Promise<z.infer<typeof libraryItemSchema>[]> {
+  const result = itemsSchema.parse(await datastore('datastoreGet', authKey, { all: true }));
+  onPayload?.(result);
+  return z.array(libraryItemSchema).parse(result);
+}
+
+// Nothing is read into these, so that an item goes back with every field it came with
+const rawItemSchema = z.looseObject({ state: z.looseObject({}) });
+export type RawLibraryItem = z.infer<typeof rawItemSchema>;
+
+/**
+ * One item as it is now, to be changed and written back: what stralgo reads of it, and the item as Stremio sent it.
+ * Undefined when the account holds none under the id.
+ */
+export async function readLibraryItem(
+  authKey: string,
+  id: string,
+): Promise<{ item: z.infer<typeof libraryItemSchema>; raw: RawLibraryItem } | undefined> {
+  const result = itemsSchema.parse(await datastore('datastoreGet', authKey, { ids: [id], all: false }));
+  for (const found of result) {
+    const raw = rawItemSchema.parse(found);
+    if (raw._id === id) return { item: libraryItemSchema.parse(found), raw };
+  }
+  return undefined;
+}
+
+/** Writes the whole item: it replaces the one the account holds. */
+export async function writeLibraryItem(authKey: string, item: RawLibraryItem): Promise<void> {
+  putResultSchema.parse(await datastore('datastorePut', authKey, { changes: [item] }));
+}
+
+/**
+ * A film that is in no library, as Stremio itself makes one to mark it (`LibraryItem::from` in `stremio-core`):
+ * removed and temporary, so it shows neither in the library nor in Continue Watching.
+ */
+export const newFilmItem = (id: string, name: string, ctime: Date): RawLibraryItem => ({
+  _id: id,
+  name,
+  type: 'movie',
+  poster: `https://images.metahub.space/poster/small/${id}/img`,
+  posterShape: 'poster',
+  removed: true,
+  temp: true,
+  _ctime: ctime.toISOString(),
+  _mtime: ctime.toISOString(),
+  state: {
+    lastWatched: null,
+    timeWatched: 0,
+    timeOffset: 0,
+    overallTimeWatched: 0,
+    timesWatched: 0,
+    flaggedWatched: 0,
+    duration: 0,
+    video_id: null,
+    watched: null,
+    noNotif: false,
+  },
+  behaviorHints: { defaultVideoId: null, featuredVideoId: null, hasScheduledVideos: false },
+});
 
 export const seriesVideoSchema = z.object({
   id: z.string().min(1),

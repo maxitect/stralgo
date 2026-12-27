@@ -61,7 +61,7 @@ describe('on a new instance', () => {
     const { read } = await app();
     const data = await read();
 
-    expect(states(data.household)).toEqual(['account done', 'people todo', 'household done', 'labels later']);
+    expect(states(data.household)).toEqual(['account done', 'stremio todo', 'people todo', 'household done', 'labels later']);
     expect(data.viewers.map(({ slug, mine, steps }) => [slug, mine, states(steps)])).toEqual([
       ['alex', true, ['rate:alex later', 'tastes:alex todo', 'dossier:alex todo']],
       ['sam', true, ['rate:sam later', 'tastes:sam todo', 'dossier:sam todo']],
@@ -74,7 +74,7 @@ describe('on a new instance', () => {
     const { read } = await app([alex]);
     const data = await read();
 
-    expect(states(data.household)).toEqual(['account done', 'household done']);
+    expect(states(data.household)).toEqual(['account done', 'stremio todo', 'household done']);
     expect(data.viewers).toHaveLength(1);
   });
 

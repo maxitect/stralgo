@@ -19,6 +19,7 @@ import { settingsApi } from './settings.js';
 import { startApi } from './start.js';
 import { statsApi } from './stats.js';
 import { statusApi } from './status.js';
+import { stremioApi } from './stremio.js';
 import { tastesApi } from './tastes.js';
 import { answerSaver } from './undo.js';
 import { verdictsApi, verdictStatsApi } from './verdicts.js';
@@ -45,6 +46,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/stats', statsApi(config))
     .route('/curator-traces', curatorTracesApi(config))
     .route('/status', statusApi(config, authFor))
+    .route('/stremio', stremioApi(config, authFor))
     .route('/ai', aiApi(config))
     .route('/settings', settingsApi(config))
     .route('/verdicts', verdictsApi(config))

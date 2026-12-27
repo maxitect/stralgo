@@ -10,10 +10,12 @@ import { activeViewers } from '../db/labels.js';
 import { latestRunItems, latestSucceededRun } from '../db/latest-run.js';
 import { libraryCounts } from '../db/library-counts.js';
 import { countRatings, hasEmbeddedTitles, isPutAway, setPutAway } from '../db/setup.js';
+import { stremioKey } from '../db/stremio-connection.js';
 import { countTastes } from '../db/tastes.js';
 import { params } from '../engine/params.js';
 import { rebuildHold, scheduleWith } from '../schedule.js';
 import { putAwaySchema, type startSchema } from './schema/start.js';
+import { lastSyncProblem } from './status-jobs.js';
 
 type Config = z.infer<typeof configSchema>;
 type Start = z.infer<typeof startSchema>;
@@ -22,7 +24,7 @@ type Step = Start['household'][number];
 // The first jobs in the order they run, and what to do when one of a group fails. No error is ever quoted: it may
 // hold an address
 const JOBS = [
-  { name: 'Read the watch history', jobs: ['sync'], help: 'Check the Stremio key in deploy/.env.' },
+  { name: 'Read the watch history', jobs: ['sync'], help: 'Check the Stremio key: More, then Is it working?, connects Stremio again.' },
   { name: 'Look up titles', jobs: ['enrich', 'expand tmdb_related'], help: 'Check the TMDB key in deploy/.env.' },
   {
     name: 'Prepare titles for matching',
@@ -67,13 +69,22 @@ async function householdSteps(config: Config, principal: Principal): Promise<Ste
     '/accounts',
   );
   const household = step('household', 'Your household', `${names}, in ${config.region}`, 'done');
+  const connected = (await stremioKey()).key !== null && (await lastSyncProblem()) !== 'key';
+  const stremio = step(
+    'stremio',
+    'Connect Stremio',
+    'So that it sees what is watched.',
+    connected ? 'done' : 'todo',
+    '/status',
+  );
   // SPEC §4.5: one viewer has nobody to invite or to tell apart
-  if (viewers.length < 2) return [account, household];
+  if (viewers.length < 2) return [account, stremio, household];
   const claimed = await claimedViewerIds();
   const { library, manual, queued } = await libraryCounts();
   const labelled = queued === 0 || manual >= params.setup_labels_enough;
   return [
     account,
+    stremio,
     step(
       'people',
       'Other people',
@@ -140,6 +151,14 @@ async function viewerSteps(principal: Principal): Promise<Start['viewers']> {
   );
 }
 
+/** Asks for the first jobs again, one after another, so that they are claimed in this order. */
+export async function requestFirstJobs(): Promise<void> {
+  for (const job of JOBS.flatMap((group) => group.jobs)) {
+    const [name, argument] = job.split(' ');
+    await requestJob(name!, argument);
+  }
+}
+
 /** The data of the setup flow (SPEC §8.3), under `/api/start`. */
 export function startApi(config: Config) {
   return new Hono<AccessEnv>()
@@ -182,11 +201,7 @@ export function startApi(config: Config) {
     .post('/retry', async (c) => {
       // Only while there is nothing to show: afterwards the daily chain is the retry
       if (await latestRunItems()) return c.body(null, 409);
-      // One after another, so that they are claimed in this order
-      for (const job of JOBS.flatMap((group) => group.jobs)) {
-        const [name, argument] = job.split(' ');
-        await requestJob(name!, argument);
-      }
+      await requestFirstJobs();
       return c.body(null, 204);
     });
 }

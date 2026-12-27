@@ -11,6 +11,7 @@ import { categoriesState } from '../jobs/categories.js';
 import { refreshState } from '../jobs/dossier-state.js';
 import { params } from '../engine/params.js';
 import { nextStart, scheduleWith } from '../schedule.js';
+import { readConnection, UNREADABLE_KEY } from '../db/stremio-connection.js';
 import { KEY_REFUSED, NO_ANSWER } from '../sources/stremio.js';
 import type { statusJobSchema, stremioProblemSchema } from './schema/status.js';
 
@@ -112,7 +113,17 @@ export function stremioProblem(error: string | null): z.infer<typeof stremioProb
   if (error === null) return null;
   if (error.startsWith(KEY_REFUSED)) return 'key';
   if (error.startsWith('STREMIO_AUTH_KEY is not set')) return 'no key';
+  if (error.startsWith(UNREADABLE_KEY)) return 'unreadable';
   return error.startsWith(NO_ANSWER) ? 'unreachable' : 'other';
+}
+
+/** Why the library is not read, as things stand: an account connected since the last read has not failed yet. */
+export async function lastSyncProblem() {
+  const connection = await readConnection();
+  if (connection && !connection.key) return 'unreadable';
+  const sync = (await jobHistory()).ended.find(({ jobName }) => jobName === 'sync');
+  if (connection && sync && connection.connectedAt > sync.startedAt) return null;
+  return stremioProblem(sync?.error ?? null);
 }
 
 // The known causes. An error's own text is never sent to a page: it may hold an address or a title
@@ -120,6 +131,8 @@ function noteOf(error: string): string {
   const stremio = stremioProblem(error);
   if (stremio === 'key') return 'Stremio no longer accepts the key.';
   if (stremio === 'unreachable') return 'Stremio did not answer. It is tried again at the next run.';
+  if (stremio === 'no key') return 'No Stremio account is connected.';
+  if (stremio === 'unreadable') return 'The stored Stremio key cannot be read.';
   if (/^[A-Z_ ]+(and [A-Z_ ]+)?(is )?not set\b/.test(error)) return 'A key it needs is not set in deploy/.env.';
   if (error === NOT_BROUGHT_BACK) return 'The script on the server took the work and never brought it back. Its own log says why.';
   return 'The scheduler’s log says why.';

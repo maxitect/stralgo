@@ -3,19 +3,20 @@ import { Readable } from 'node:stream';
 import { type Context, Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { z } from 'zod';
-import { type AccessEnv, clientIp, isSecure } from '../auth/access.js';
-import { type AuthFor, CLIENT_IP_HEADER } from '../auth/auth.js';
+import type { AccessEnv } from '../auth/access.js';
+import type { AuthFor } from '../auth/auth.js';
 import type { configSchema } from '../config.js';
 import { dayIn } from '../day.js';
 import { runProgress, unfinishedRuns } from '../db/categories.js';
 import { requestJob } from '../db/job-requests.js';
-import { jobHistory, lastSuccess } from '../db/job-run.js';
+import { lastSuccess } from '../db/job-run.js';
 import { playerEventDays } from '../db/player-events.js';
 import { envSchema } from '../env.js';
 import { latestDump } from '../jobs/backup.js';
 import type { errorSchema } from './schema/accounts.js';
 import { downloadSchema, runJobSchema, type statusAlertSchema, type statusSchema } from './schema/status.js';
-import { dateFormat, requestOf, statusJobs, stremioProblem } from './status-jobs.js';
+import { passwordCheck } from './password.js';
+import { dateFormat, lastSyncProblem, requestOf, statusJobs } from './status-jobs.js';
 
 type Status = z.infer<typeof statusSchema>;
 
@@ -32,11 +33,6 @@ const backupDir = () => envSchema.pick({ BACKUP_DIR: true }).parse(process.env).
 
 const size = (bytes: number) =>
   bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-
-async function lastSyncProblem() {
-  const sync = (await jobHistory()).ended.find(({ jobName }) => jobName === 'sync');
-  return stremioProblem(sync?.error ?? null);
-}
 
 export async function categoryRuns(date: Intl.DateTimeFormat): Promise<Status['categoryRuns']> {
   return Promise.all(
@@ -63,24 +59,7 @@ export function statusApi(config: z.infer<typeof configSchema>, authFor: AuthFor
   const refuse = (c: Context, error: string, status: ContentfulStatusCode = 409) =>
     c.json({ error } satisfies z.infer<typeof errorSchema>, status);
 
-  /** Asks the library whether this is the signed-in person's password, through its handler, which limits the attempts. */
-  const checkPassword = async (c: Context, password: string): Promise<number> => {
-    const { auth, origin } = authFor(isSecure(c));
-    const response = await auth.handler(
-      new Request(`${origin}/api/auth/verify-password`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          origin,
-          cookie: c.req.header('cookie') ?? '',
-          [CLIENT_IP_HEADER]: clientIp(c),
-        },
-        body: JSON.stringify({ password }),
-      }),
-    );
-    if (response.status >= 500) throw new Error(`The password check failed with status ${response.status}`);
-    return response.status;
-  };
+  const confirmPassword = passwordCheck(authFor);
 
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
@@ -122,9 +101,8 @@ export function statusApi(config: z.infer<typeof configSchema>, authFor: AuthFor
     .post('/download', async (c) => {
       const parsed = downloadSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      const status = await checkPassword(c, parsed.data.password);
-      if (status === 429) return refuse(c, 'Too many attempts. Wait a minute and try again.', 429);
-      if (status !== 200) return refuse(c, 'That is not your password.', 403);
+      const refused = await confirmPassword(c, parsed.data.password);
+      if (refused) return refused;
       const dump = await latestDump(backupDir());
       if (!dump) return refuse(c, 'There is no backup to download.', 404);
       // Opened before the reply starts. A new dump of the same day replaces the file, and what is open stays whole

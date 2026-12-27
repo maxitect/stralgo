@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { MAX_PASSWORD } from '../../auth/limits.js';
 
-/** Why the library was not read. Only `key` and `no key` ask the admin to do anything. */
-export const stremioProblemSchema = z.enum(['key', 'no key', 'unreachable', 'other']);
+/** Why the library was not read. `key`, `no key` and `unreadable` ask the admin to connect Stremio. */
+export const stremioProblemSchema = z.enum(['key', 'no key', 'unreadable', 'unreachable', 'other']);
 
 export const statusAlertSchema = z.object({
   /** The names of the jobs that failed at their last run. */

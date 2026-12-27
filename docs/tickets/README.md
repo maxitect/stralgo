@@ -155,3 +155,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T115](./T115-stralgo-wins.md) | What stralgo says goes, in Stremio too | T104, T111 | ✔ | |
 | [T116](./T116-watch-tab.md) | A tab to pick something to watch | T105 | | |
 | [T117](./T117-sort-it-yourself.md) | Sort titles into categories yourself, and let the model learn from it | T100, T101, T106, T116 | ✔ | |
+| [T118](./T118-the-name-at-the-top.md) | The name at the top opens a menu, and switches between people | T103 | ✔ | |

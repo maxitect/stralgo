@@ -46,7 +46,7 @@ async function app(configured = [alex, sam]) {
   };
 }
 
-type Card = { id: string; name: string; type: string; year?: string; genres: string[]; poster: string; played: boolean; opinion?: string; earlier?: string };
+type Card = { id: string; name: string; type: string; year?: string; genres: string[]; poster: string; played: boolean; opinion?: string; earlier?: string; marked?: boolean };
 const questions = async (response: Response) => (await response.json()) as { answered: number; questions: Card[]; left?: number };
 const stored = async () =>
   (await db.select().from(titleOpinions).orderBy(asc(titleOpinions.titleId), asc(titleOpinions.viewerId))).map(

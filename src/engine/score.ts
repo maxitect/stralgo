@@ -180,7 +180,9 @@ export type Breakdown = {
 export type Exemplar = ReturnType<ReturnType<typeof tasteMatcher>>['exemplars'][number];
 
 /** One viewer's taste for each candidate that has a vector, rescaled over the pool to [0, 1]. */
-export type ViewerTaste = ReadonlyMap<string, { taste: number; exemplars: readonly Exemplar[] }>;
+export type ViewerTaste = ReadonlyMap<string, TasteEntry>;
+/** `rank` is the percentile among the candidates, set where `taste` is on another scale. */
+type TasteEntry = { taste: number; rank?: number; exemplars: readonly Exemplar[] };
 
 /** The viewer score. `curator` and `decay` are the components before their weights and sign. */
 export function score(

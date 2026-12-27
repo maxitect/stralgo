@@ -48,6 +48,7 @@ import { printAsks } from '../sources/host-call.js';
 import { sync } from './sync.js';
 import { syncFinished } from './sync-finished.js';
 import { exportVerdicts, importVerdicts } from './verdicts.js';
+import { compareVersions, parseVersionArgs, reportVersions } from './versions.js';
 
 /**
  * Runs nothing while the categories are off, without a key or left to the server's script, but for taking in a batch that
@@ -98,6 +99,12 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   'opinions:import': importOpinions,
   'verdicts:export': () => exportVerdicts(),
   'verdicts:import': importVerdicts,
+  // Run by hand, never scheduled: the rows of a version of the engine are asked about, not served (SPEC §9.7)
+  versions: async (args) => {
+    const version = parseVersionArgs(args);
+    await withJobRun('versions', () => compareVersions(version));
+  },
+  'versions:report': async () => console.log(await reportVersions()),
   // Not scheduled: run by hand, or asked for on the Dossier page with a viewer's slug or `us`
   'dossier-draft': async ([subject]) => {
     await withJobRun('dossier-draft', () => dossierDraft(new Date(), subject));

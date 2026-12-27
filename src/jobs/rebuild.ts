@@ -17,6 +17,7 @@ import { peopleAffinity, viewerPeople } from '../engine/people.js';
 import { answer, buildProfile } from '../engine/profile.js';
 import { assembleRows, curatorSets, reason } from '../engine/rows.js';
 import { viewerTaste } from '../engine/score.js';
+import type { TasteOf } from '../engine/scales.js';
 import { neverTitles, viewerConcepts } from '../engine/tastes.js';
 
 /** The current run's picks and those still in the window, dated by the day in the time zone. None without a curator. */
@@ -51,14 +52,19 @@ type HouseholdInput = {
   };
   /** The titles each viewer's own rows may hold, cooling ones among them. */
   eligibleIds: (viewerId: number) => string[];
+  /** How taste is worked out. The rows that are served leave it to the engine's. */
+  tasteOf?: TasteOf;
 };
 
 /** What `assembleRows` knows of each viewer on the day. */
-export function household({ inputs, types, vectors, credits, favourites, tastes, eligibleIds }: HouseholdInput, today: Date) {
+export function household(
+  { inputs, types, vectors, credits, favourites, tastes, eligibleIds, tasteOf = viewerTaste }: HouseholdInput,
+  today: Date,
+) {
   return inputs.viewers.map((viewer) => {
     const profile = buildProfile(viewer, inputs, today);
     // Taste is a percentile among the titles the viewer's own rows may hold, as the backtest ranks it (SPEC §6.2)
-    const taste = viewerTaste(
+    const taste = tasteOf(
       profile,
       vectors,
       eligibleIds(viewer.id),
@@ -102,13 +108,8 @@ export function household({ inputs, types, vectors, credits, favourites, tastes,
 
 type Options = { now?: Date; timezone?: string; curator?: ReturnType<typeof loadConfig>['curator'] };
 
-/** Writes a new recommendation run holding the rows of the day in the configured time zone (SPEC §2.3). */
-export async function rebuild({ now = new Date(), timezone: zone, curator: given }: Options = {}) {
-  // Both given, nothing is read: a caller with no configuration file has them
-  const settings = zone && given ? undefined : await loadSettings();
-  const timezone = zone ?? settings!.timezone;
-  const curator = given ?? settings!.curator;
-  const today = localDate(timezone, now);
+/** What the rows of a day are assembled from, read once, so that two versions of the engine can share it. */
+export async function loadDay(today: Date, timezone: string, curator: NonNullable<Options['curator']>) {
   const { inputs, catalogue, poolMeans, favourites, tastes, impressions } = await loadRowsInputs();
   if (!inputs.viewers.length) throw new Error('No active viewer: nothing to rank for');
 
@@ -141,14 +142,22 @@ export async function rebuild({ now = new Date(), timezone: zone, curator: given
     ...new Set([...candidates.map((candidate) => candidate.imdbId), ...inputs.titles.map((title) => title.titleId)]),
   ]);
 
-  const viewers = household(
-    { inputs, types, vectors, credits, favourites, tastes, eligibleIds: (viewerId) => eligibleFor([viewerId]).map((c) => c.imdbId) },
-    today,
-  );
-  const rows = assembleRows(
-    { ...context, viewers, candidates, titles: inputs.titles, vectors, impressions },
-    today,
-  );
+  const assemble = (tasteOf?: TasteOf) => {
+    const eligibleIds = (viewerId: number) => eligibleFor([viewerId]).map((c) => c.imdbId);
+    const viewers = household({ inputs, types, vectors, credits, favourites, tastes, eligibleIds, tasteOf }, today);
+    return assembleRows({ ...context, viewers, candidates, titles: inputs.titles, vectors, impressions }, today);
+  };
+  return { viewers: inputs.viewers, catalogue, candidates, tastes, sentences, assemble };
+}
+
+/** Writes a new recommendation run holding the rows of the day in the configured time zone (SPEC §2.3). */
+export async function rebuild({ now = new Date(), timezone: zone, curator: given }: Options = {}) {
+  // Both given, nothing is read: a caller with no configuration file has them
+  const settings = zone && given ? undefined : await loadSettings();
+  const timezone = zone ?? settings!.timezone;
+  const curator = given ?? settings!.curator;
+  const { catalogue, candidates, tastes, sentences, assemble } = await loadDay(localDate(timezone, now), timezone, curator);
+  const rows = assemble();
 
   const names = new Map(catalogue.map((title) => [title.imdbId, title.name]));
   const subjectNames = new Map(tastes.concepts.map((taste) => [taste.concept, taste.name]));

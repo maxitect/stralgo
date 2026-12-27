@@ -40,6 +40,7 @@ import { add, bring, embedAdded, lookup, parseId, parseTitleIds } from './lookup
 import { assertBriefWanted, assertPicksWanted, giveToHost } from './host-work.js';
 import { exportLabels, importLabels } from './labels.js';
 import { exportOpinions, importOpinions } from './opinions.js';
+import { markWatched, parseMarkArgs } from './mark-watched.js';
 import { push } from './push.js';
 import { ratings } from './ratings.js';
 import { rebuild } from './rebuild.js';
@@ -69,13 +70,14 @@ async function notifyDevices(found?: string[]) {
   if (keys) await push((await loadSettings()).timezone, keys, found);
 }
 
+const MARK_JOB = 'mark-watched';
+
 const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
   embed: () => embed(),
   'imdb-genres': () => imdbGenres(),
   'prune-lookups': pruneLookups,
   ratings: () => ratings(),
-  rebuild,
   sync,
 };
 
@@ -165,6 +167,16 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
       return;
     }
     await withJobRun('dossier-refresh', () => dossierRefresh(subject));
+  },
+  // The marks follow the rows: every answer asks for a rebuild, and the daily one is the next try (SPEC §10.4)
+  rebuild: async () => {
+    await withJobRun('rebuild', rebuild);
+    await jobs[MARK_JOB]!([]).catch((error: unknown) => console.error(`${MARK_JOB}: ${errorMessage(error)}`));
+  },
+  // `--dry-run` prints what would be written, `--earlier` takes the answers from before the switch was turned on
+  [MARK_JOB]: async (args) => {
+    const options = parseMarkArgs(args);
+    await markWatched((await loadSettings()).stremioMarks.enabled, options);
   },
   // What a page waits for. Each keeps its own outcome, so none is recorded in `job_runs`
   lookup: (args) => lookup(parseId(args)),

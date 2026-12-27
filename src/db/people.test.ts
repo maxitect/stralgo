@@ -17,14 +17,21 @@ async function seed() {
 const stored = async () => (await db.select().from(personTastes)).map((row) => `${row.personId} ${row.answer}`);
 
 describe('favourites', () => {
-  it('are the people a viewer loves', async () => {
+  it('are the people a viewer loves or calls an all-time favourite, each with the answer', async () => {
     const viewerId = await seed();
-    await db.insert(people).values({ id: 2, name: 'Another' });
+    await db.insert(people).values([
+      { id: 2, name: 'Another' },
+      { id: 3, name: 'Best Invented' },
+    ]);
     await db.insert(personTastes).values([
       { viewerId, personId: 1, answer: 'love' },
       { viewerId, personId: 2, answer: 'never' },
+      { viewerId, personId: 3, answer: 'favourite' },
     ]);
-    expect(await readFavourites()).toEqual([{ viewerId, personId: 1, name: '100% Invented' }]);
+    expect(await readFavourites()).toEqual([
+      { viewerId, personId: 1, name: '100% Invented', answer: 'love' },
+      { viewerId, personId: 3, name: 'Best Invented', answer: 'favourite' },
+    ]);
   });
 });
 

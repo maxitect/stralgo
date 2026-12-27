@@ -176,6 +176,10 @@ export const params = {
   // SPEC §10.4: the quiet after the last answer before the rows are rebuilt, and around a scheduled chain the time in
   // which a requested rebuild does not start. Before it, none starts at all; after it, none that answers asked for
   answers_rebuild_wait_minutes: 30,
+  // SPEC §4.4: how long after a player told of a finished title the library is read, and how long until it is read once
+  // more when nothing new of the title was there
+  finished_sync_wait_minutes: 2,
+  finished_sync_again_minutes: 10,
   // SPEC §8.3: what one account may ask TMDB for from a page, searches and additions together
   lookups_per_minute: 10,
   lookups_per_day: 200,

@@ -1,7 +1,7 @@
-import { and, asc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
-import { getDb } from './index.js';
+import { getDb, getWriteDb } from './index.js';
 import { jobRequests } from './schema/index.js';
 
 type Request = typeof jobRequests.$inferSelect;
@@ -17,8 +17,11 @@ export type RebuildHold = 'all' | 'answers' | 'none';
  * chains: none waits for a chain, and no chain waits for one (SPEC §10.4).
  */
 export const PAGE_JOBS = ['lookup', 'add', 'bring'];
-// What no chain may wait for. The vectors and the categories are paid calls to services that can be slow to answer
-const HELD_BEFORE_CHAINS = ['rebuild', 'embed-added', 'categories-next'];
+/** The first and the second look at the library after a player told of a finished title (SPEC §4.4). */
+export const SYNC_FINISHED = 'sync-finished';
+export const SYNC_AGAIN = 'sync-finished-again';
+// What no chain may wait for. All but the rebuild call services that can be slow to answer
+const HELD_BEFORE_CHAINS = ['rebuild', 'embed-added', 'categories-next', SYNC_FINISHED, SYNC_AGAIN];
 
 /** `queue`: what runs in turn with the chains. `page`: the rest. */
 export type Lane = 'queue' | 'page';
@@ -31,8 +34,9 @@ export async function requestJob(
   jobName: Request['jobName'],
   argument: Request['argument'] = '',
   notBefore: Request['notBefore'] = null,
+  db: Pick<ReturnType<typeof getDb>, 'insert'> = getDb(),
 ): Promise<void> {
-  await getDb()
+  await db
     .insert(jobRequests)
     .values({ jobName, argument, notBefore })
     .onConflictDoUpdate({
@@ -54,6 +58,34 @@ export async function rebuildAfterAnswers(now = new Date()): Promise<void> {
   await requestJob('rebuild', '', notBefore).catch((error: unknown) =>
     console.error(`Cannot ask for a rebuild: ${errorMessage(error)}`),
   );
+}
+
+/**
+ * Asks for one look at the library once a finished title's events stop (SPEC §4.4). Written through the pool of the
+ * request path's writes: a player's event may not take a connection from the rows.
+ */
+export const syncAfterFinish = (titleId: string, now: Date): Promise<void> =>
+  requestJob(
+    SYNC_FINISHED,
+    titleId,
+    new Date(now.getTime() + params.finished_sync_wait_minutes * 60_000),
+    getWriteDb(),
+  );
+
+/**
+ * When the title's look was asked for. The requests of that job that have started are deleted, so that no record is
+ * kept of when a title was finished (SPEC §10.5).
+ */
+export async function takeStarted(
+  jobName: typeof SYNC_FINISHED | typeof SYNC_AGAIN,
+  titleId: string,
+): Promise<Date | undefined> {
+  const taken = await getDb()
+    .delete(jobRequests)
+    .where(and(eq(jobRequests.jobName, jobName), isNotNull(jobRequests.startedAt)))
+    .returning({ titleId: jobRequests.argument, requestedAt: jobRequests.requestedAt });
+  const times = taken.filter((request) => request.titleId === titleId).map(({ requestedAt }) => requestedAt.getTime());
+  return times.length ? new Date(Math.max(...times)) : undefined;
 }
 
 /**

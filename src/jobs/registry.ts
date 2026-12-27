@@ -1,6 +1,7 @@
 import { loadConfig } from '../config.js';
 import { withJobRun } from '../db/job-run.js';
 import { errorMessage } from '../error-message.js';
+import { SYNC_AGAIN, SYNC_FINISHED } from '../db/job-requests.js';
 import { pruneLookups } from '../db/lookups.js';
 import { migrateDb } from '../db/migrate.js';
 import { adminPassword } from './admin-password.js';
@@ -37,6 +38,7 @@ import { exportOpinions, importOpinions } from './opinions.js';
 import { ratings } from './ratings.js';
 import { rebuild } from './rebuild.js';
 import { sync } from './sync.js';
+import { syncFinished } from './sync-finished.js';
 import { exportVerdicts, importVerdicts } from './verdicts.js';
 
 /** Runs nothing while the categories are off or without a key, but for taking in a batch that was paid for. */
@@ -130,6 +132,9 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
     const ids = parseTitleIds(args);
     await withJobRun('embed added', () => embedAdded(ids));
   },
+  // Asked for by a player's event. Each is recorded as the `sync` it runs
+  [SYNC_FINISHED]: (args) => syncFinished(SYNC_FINISHED, args, () => jobs.sync!([])),
+  [SYNC_AGAIN]: (args) => syncFinished(SYNC_AGAIN, args, () => jobs.sync!([])),
   enrich: async (args) => {
     const recheck = parseEnrichArgs(args);
     await withJobRun('enrich', () => enrich(undefined, undefined, recheck));

@@ -3,9 +3,14 @@ import type { LibraryRow } from './library-row.js';
 
 type Mark = typeof stremioMarks.$inferSelect;
 
-/** Whether a time of the item is the one a mark wrote. To the second, in case a client writes it back less finely. */
-export const isMarkTime = (at: Date | null | undefined, mark: Pick<Mark, 'markedAt'>) =>
-  !!at && Math.abs(at.getTime() - mark.markedAt.getTime()) < 1000;
+/** To the second, in case a time is kept or written back less finely than it was sent. */
+const sameTime = (at: Date | null | undefined, written: Date) => !!at && Math.abs(at.getTime() - written.getTime()) < 1000;
+
+/** Whether a time of the item is the one a mark wrote. */
+export const isMarkTime = (at: Date | null | undefined, mark: Pick<Mark, 'markedAt'>) => sameTime(at, mark.markedAt);
+
+/** Whether the mark was written to this item. Another account's item of the title was added at another moment. */
+export const isMarkedItem = (row: LibraryRow, mark: Pick<Mark, 'itemCtime'>) => sameTime(row.ctime, mark.itemCtime);
 
 /** Anything a play or a position leaves. A mark adds only to the count. */
 export const hasProgress = (row: LibraryRow) =>
@@ -16,16 +21,15 @@ export const hasProgress = (row: LibraryRow) =>
  * `onlyOurs` says that nothing else is in it, so that there would be no item without the mark. `marks` are the title's.
  */
 export function withoutOwnMarks(row: LibraryRow, marks: readonly Mark[]): { row: LibraryRow; onlyOurs: boolean } {
-  // Another account's item of the title was never written to
-  const ofItem = marks.filter((mark) => mark.itemCtime.getTime() === row.ctime?.getTime());
+  const ofItem = marks.filter((mark) => isMarkedItem(row, mark));
   if (!ofItem.length) return { row, onlyOurs: false };
 
   const untouched = ofItem.find((mark) => isMarkTime(row.lastWatched, mark));
   const played = hasProgress(row);
-  // A play after the mark takes its time. It counts only as it flags the title, so a count beyond that one is ours
-  const playedSince =
-    played && ofItem.some((mark) => !mark.takenBackAt) && (row.timesWatched >= 2 || row.flaggedWatched === 0);
-  const ours = row.timesWatched > 0 && (!!untouched || playedSince);
+  // A play or a mark after ours takes its time. A play counts only as it flags the title, so a count beyond that one is ours
+  const under =
+    ofItem.some((mark) => !mark.takenBackAt) && (row.timesWatched >= 2 || (played && row.flaggedWatched === 0));
+  const ours = row.timesWatched > 0 && (!!untouched || under);
 
   const own = {
     ...row,

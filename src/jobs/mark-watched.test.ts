@@ -7,6 +7,8 @@ import { saveConnection } from '../db/stremio-connection.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
+import { fetchLibrary } from '../sources/stremio.js';
+import { compareWithStored } from './compare-library.js';
 import { markWatched, parseMarkArgs } from './mark-watched.js';
 import { sync } from './sync.js';
 
@@ -187,6 +189,18 @@ describe('sending', () => {
     expect(await marks()).toEqual([]);
   });
 
+  it('writes each item once when two runs meet', async () => {
+    const account = stremio();
+    const ids = ['tt9900001', 'tt9900002', 'tt9900003'];
+    for (const id of ids) await answer(id);
+    await Promise.allSettled([run(), run({ earlier: true }, LATER)]);
+    await Promise.allSettled([run(), run()]);
+    expect(account.puts.map((item) => item._id).sort()).toEqual(ids);
+    expect(await marks()).toHaveLength(ids.length);
+    await sync();
+    expect(await snapshots()).toEqual([]);
+  });
+
   it('reads the item again just before it writes', async () => {
     const account = stremio(libraryFilm('tt9900001'));
     await answer('tt9900001');
@@ -210,6 +224,20 @@ describe('sending', () => {
     expect(await marks()).toHaveLength(1);
     expect(logged.join()).not.toContain(KEY);
     expect(JSON.stringify(await db.select().from(jobRuns))).not.toContain(KEY);
+  });
+
+  it('is no longer said to have failed once nothing is left to do', async () => {
+    const account = stremio();
+    await answer('tt9900001');
+    account.faults.put = 'refused';
+    await expect(run()).rejects.toThrow();
+    // Watched by the household meanwhile
+    account.items.set('tt9900001', libraryFilm('tt9900001', {}, { timesWatched: 1, flaggedWatched: 1 }));
+    await sync();
+    await run({}, LATER);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 0 });
+    await run({}, LATER);
+    expect(await db.select().from(jobRuns).where(eq(jobRuns.jobName, 'mark-watched'))).toHaveLength(2);
   });
 
   it('gives up after a few failures, and writes no more than the limit in a run', async () => {
@@ -261,6 +289,38 @@ describe('the account', () => {
     await expect(run()).rejects.toThrow();
     expect(account.puts).toHaveLength(1);
   });
+
+  it('does not count the items made for a mark, which could hide a library cut short', async () => {
+    const account = stremio(libraryFilm('tt9900005'));
+    await answer('tt9900001');
+    await answer('tt9900002');
+    await run();
+    expect(account.items.size).toBe(3);
+    expect(await compareWithStored(await fetchLibrary(KEY))).toMatchObject({ items: 1 });
+  });
+});
+
+describe('what the database refuses', () => {
+  const mark = (over: Partial<typeof stremioMarks.$inferInsert> = {}) => ({
+    titleId: 'tt9900001',
+    itemCtime: AT,
+    created: true,
+    markedAt: AT,
+    ...over,
+  });
+
+  it('keeps one standing mark a title, beside those taken back', async () => {
+    await film('tt9900001');
+    await db.insert(stremioMarks).values([mark({ takenBackAt: LATER }), mark({ takenBackAt: LATER }), mark()]);
+    await expect(db.insert(stremioMarks).values(mark())).rejects.toThrow();
+    expect(await marks()).toHaveLength(3);
+  });
+
+  it('keeps a mark of a known title only, and one moment of the switch', async () => {
+    await expect(db.insert(stremioMarks).values(mark({ titleId: 'tt9900404' }))).rejects.toThrow();
+    await db.insert(stremioMarking).values({ since: AT });
+    await expect(db.insert(stremioMarking).values({ id: 2, since: AT })).rejects.toThrow();
+  });
 });
 
 describe('off', () => {
@@ -306,6 +366,10 @@ describe('off', () => {
 
     expect(logged).toContain('mark-watched: would mark tt9900001 Film tt9900001');
     expect(logged).toContain('mark-watched: would mark tt9900002 Film tt9900002 (not in the library)');
+    expect(logged).toContain(
+      `mark-watched: a dry run, nothing written: 2 to write, at most ${params.stremio_marks_per_run} a run, 0 left alone`,
+    );
+    expect(logged.at(-1)).toContain('switched off');
     expect(account.puts).toEqual([]);
     expect(await marks()).toEqual([]);
     expect(await db.select().from(jobRuns)).toEqual([]);
@@ -377,9 +441,13 @@ describe('a mark of our own is never read back', () => {
     const account = stremio();
     await answer('tt9900001');
     await run({ earlier: true }, new Date('2027-01-02T10:00:00.500Z'));
-    account.change('tt9900001', {}, { lastWatched: '2027-01-02T10:00:00Z' });
+    account.change('tt9900001', { _ctime: '2027-01-02T10:00:00Z' }, { lastWatched: '2027-01-02T10:00:00Z' });
     await sync();
     expect(await snapshots()).toEqual([]);
+
+    await deleteOpinion({ titleId: 'tt9900001', viewerId: alex }, LATER);
+    await run({}, LATER);
+    expect(account.items.get('tt9900001')!.state).toMatchObject({ timesWatched: 0 });
   });
 
   const played = { lastWatched: LATER.toISOString(), timeWatched: 60_000, overallTimeWatched: 60_000, duration: 6_000_000 };
@@ -415,6 +483,24 @@ describe('a mark of our own is never read back', () => {
     account.change('tt9900001', {}, { timesWatched: 1, lastWatched: LATER.toISOString() });
     await sync();
     expect((await stored())[0]).toMatchObject({ timesWatched: 1, lastWatched: LATER });
+  });
+
+  it('takes its own count out of a title marked once more by hand', async () => {
+    const account = stremio();
+    await answer('tt9900001');
+    await run();
+    account.change('tt9900001', {}, { timesWatched: 2, lastWatched: LATER.toISOString() });
+    await sync();
+    expect((await stored())[0]).toMatchObject({ timesWatched: 1, lastWatched: LATER });
+  });
+
+  it('stores a play in full on a device that had not taken in the mark', async () => {
+    const account = stremio();
+    await answer('tt9900001');
+    await run();
+    account.change('tt9900001', {}, { ...played, timesWatched: 1, flaggedWatched: 1 });
+    await sync();
+    expect((await stored())[0]).toMatchObject({ timesWatched: 1, flaggedWatched: 1, lastWatched: LATER });
   });
 
   it('does not send again a mark removed in Stremio', async () => {

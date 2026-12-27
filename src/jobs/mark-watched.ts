@@ -1,4 +1,4 @@
-import { withJobRun } from '../db/job-run.js';
+import { latestJobRuns, withJobRun } from '../db/job-run.js';
 import { stremioKey, UNREADABLE_KEY } from '../db/stremio-connection.js';
 import {
   insertMark,
@@ -15,7 +15,9 @@ import { errorMessage } from '../error-message.js';
 import { fetchLibrary, newFilmItem, type RawLibraryItem, readLibraryItem, writeLibraryItem } from '../sources/stremio.js';
 import { compareWithStored } from './compare-library.js';
 import { isImdbId, type LibraryRow, toLibraryRow } from './library-row.js';
-import { hasProgress, isMarkTime } from './own-marks.js';
+import { hasProgress, isMarkedItem, isMarkTime } from './own-marks.js';
+
+const JOB = 'mark-watched';
 
 export function parseMarkArgs(args: string[]) {
   const unknown = args.find((arg) => arg !== '--dry-run' && arg !== '--earlier');
@@ -35,8 +37,6 @@ const markable = (row: LibraryRow) =>
 
 const stillMarked = (row: LibraryRow, mark: Mark) =>
   row.timesWatched === 1 && !hasProgress(row) && isMarkTime(row.lastWatched, mark);
-
-const sameItem = (row: LibraryRow, mark: Mark) => row.ctime?.getTime() === mark.itemCtime.getTime();
 
 /** What there is to do, as far as the database can say: nothing is asked of Stremio when it is nothing. */
 async function plan(since: Date | undefined, earlier: boolean) {
@@ -78,10 +78,13 @@ export async function markWatched(
   const work = await plan(since, earlier);
   if (!work.send.length && !work.takeBack.length) {
     if (dryRun || earlier) console.log('mark-watched: nothing to do');
+    // Nothing waits any more for the run that failed
+    if (!dryRun && (await latestJobRuns([JOB]))[0]?.outcome === 'failed') await withJobRun(JOB, async () => ({ rowsRead: 0 }));
     return;
   }
-  if (dryRun) await run(work, stremio, now, true);
-  else await withJobRun('mark-watched', () => run(work, stremio, now, false));
+  if (!dryRun) return withJobRun(JOB, () => run(work, stremio, now, false));
+  await run(work, stremio, now, true);
+  if (!enabled) console.log('mark-watched: switched off (stremioMarks.enabled), so a run would write none of it');
 }
 
 async function run(
@@ -106,6 +109,7 @@ async function run(
   let failed = 0;
   let skipped = 0;
   let left = 0;
+  let wouldWrite = 0;
 
   /** One write, within the limit of the run. A failure leaves the item for the next run. */
   async function attempt(titleId: string, write: () => Promise<boolean>) {
@@ -158,7 +162,7 @@ async function run(
     const current = await stremio.read(key, standingMark.titleId);
     if (!current) return false;
     const row = toLibraryRow(current.item);
-    if (!sameItem(row, standingMark) || !stillMarked(row, standingMark)) return false;
+    if (!isMarkedItem(row, standingMark) || !stillMarked(row, standingMark)) return false;
     await put(
       {
         ...current.raw,
@@ -178,11 +182,12 @@ async function run(
     const row = found.get(film.titleId);
     const standingMark = standing.get(film.titleId);
     // It arrived, and the run ended before it could say so
-    if (row && standingMark && sameItem(row, standingMark) && isMarkTime(row.lastWatched, standingMark)) {
+    if (row && standingMark && isMarkedItem(row, standingMark) && isMarkTime(row.lastWatched, standingMark)) {
       if (!dryRun) await updateMark(standingMark.id, { sentAt: now() });
     } else if (row ? !markable(row) : stored.has(film.titleId)) {
       skipped += 1;
     } else if (dryRun) {
+      wouldWrite += 1;
       console.log(`mark-watched: would mark ${film.titleId} ${film.name}${row ? '' : ' (not in the library)'}`);
     } else {
       await attempt(film.titleId, () => mark(film, standingMark));
@@ -191,12 +196,13 @@ async function run(
 
   for (const standingMark of takeBack) {
     const row = found.get(standingMark.titleId);
-    const ours = !!row && sameItem(row, standingMark) && stillMarked(row, standingMark);
+    const ours = !!row && isMarkedItem(row, standingMark) && stillMarked(row, standingMark);
     if (ours && dryRun) {
+      wouldWrite += 1;
       console.log(`mark-watched: would take back the mark of ${standingMark.titleId}`);
     } else if (ours) {
       await attempt(standingMark.titleId, () => unmark(standingMark));
-    } else if (!dryRun && (row ? sameItem(row, standingMark) && row.timesWatched === 0 : !standingMark.sentAt)) {
+    } else if (!dryRun && (row ? isMarkedItem(row, standingMark) && row.timesWatched === 0 : !standingMark.sentAt)) {
       // It never arrived, or was removed in Stremio: there is nothing of ours to take back
       await updateMark(standingMark.id, { takenBackAt: now() });
     } else {
@@ -206,7 +212,7 @@ async function run(
 
   console.log(
     dryRun
-      ? `mark-watched: a dry run, nothing written (${skipped} left alone)`
+      ? `mark-watched: a dry run, nothing written: ${wouldWrite} to write, at most ${params.stremio_marks_per_run} a run, ${skipped} left alone`
       : `mark-watched: ${written} written, ${failed} failed, ${skipped} left alone, ${left} left for another run`,
   );
   if (failed) throw new Error(`${failed} of the marks could not be written and wait for the next run`);

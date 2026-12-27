@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, isNull, sql } from 'drizzle-orm';
 import { sendNotification, WebPushError } from 'web-push';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
@@ -122,6 +122,29 @@ describe('it does not nag', () => {
     expect(sends()).toHaveLength(1);
     await morning(later(1));
     expect(sends()).toHaveLength(2);
+  });
+
+  it('sends one when two runs overlap, also with different things to tell', async () => {
+    await household();
+    await device('alex', 'right_after');
+    await library(watched(first), watched(second));
+
+    await Promise.all([morning(), morning(), eventRun([first])]);
+
+    expect(sends()).toHaveLength(1);
+  });
+
+  it('sends nothing when it cannot be kept that it was sent', async () => {
+    await household();
+    await device('alex');
+    await library(watched(first));
+    await db.execute(sql`alter table title_pushes add constraint refuse check (false) not valid`);
+    try {
+      await expect(morning()).rejects.toThrow();
+      expect(sends()).toEqual([]);
+    } finally {
+      await db.execute(sql`alter table title_pushes drop constraint refuse`);
+    }
   });
 
   it('sends nothing for what was answered, or with nothing new', async () => {
@@ -319,6 +342,46 @@ describe('failure is harmless', () => {
     vi.mocked(sendNotification).mockResolvedValue({ statusCode: 201, body: '', headers: {} });
     await morning(later(1));
     expect(await db.$count(titlePushes)).toBe(2);
+  });
+
+  it('keeps the address of a device out of the recorded error', async () => {
+    await household();
+    await device('alex');
+    await library(watched(first));
+    vi.mocked(sendNotification).mockRejectedValue(answered(410));
+    await db.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise 'refused'; end $$`);
+    await db.execute(sql`create trigger refuse before delete on push_subscriptions for each row execute function refuse()`);
+    try {
+      await expect(morning()).rejects.toThrow('refused');
+      const [run] = await runs();
+      expect(run!.error).toContain('1 of the devices not reached');
+      expect(run!.error).not.toContain('googleapis');
+    } finally {
+      await db.execute(sql`drop function refuse() cascade`);
+    }
+  });
+
+  it('tells the other device when one of two is not reached, and tells neither again', async () => {
+    await household();
+    await device('alex');
+    await sessionCookie('alex');
+    const [other] = await db
+      .select({ id: sessions.id })
+      .from(sessions)
+      .leftJoin(pushSubscriptions, eq(pushSubscriptions.sessionId, sessions.id))
+      .where(isNull(pushSubscriptions.sessionId));
+    await db.insert(pushSubscriptions).values({ sessionId: other!.id, endpoint: address('tablet'), p256dh: 'p', auth: 'a' });
+    await library(watched(first));
+    vi.mocked(sendNotification).mockImplementation(async ({ endpoint }) => {
+      if (endpoint === address('tablet')) throw answered(500);
+      return { statusCode: 201, body: '', headers: {} };
+    });
+
+    await expect(morning()).rejects.toThrow('1 of the devices not reached');
+    await morning();
+    await morning(later(1));
+
+    expect(sends()).toHaveLength(2);
   });
 
   it('does not fail the look at the library that found the title', async () => {

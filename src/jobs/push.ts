@@ -2,9 +2,10 @@ import { noticeId, notificationItems } from '../api/notification-items.js';
 import { pushAddressSchema } from '../api/schema/notifications.js';
 import { dayIn } from '../day.js';
 import { withJobRun } from '../db/job-run.js';
-import { forgetPushAddress, pushDevices, readPushes, writePushes } from '../db/push.js';
+import { claimPushes, forgetPushAddress, pushDevices, releasePushes } from '../db/push.js';
 import { params } from '../engine/params.js';
 import { playedAt } from '../engine/who.js';
+import { errorMessage } from '../error-message.js';
 import { type PushKeys, sendPush } from '../sources/push.js';
 
 type Item = Awaited<ReturnType<typeof notificationItems>>['items'][number];
@@ -39,14 +40,16 @@ function wording(fresh: Item[], rightAfter: boolean, now: Date, timeZone: string
 /** Notifies one account of what is new for it, on all its devices, at most once a day. Returns what failed. */
 async function notify(devices: Device[], keys: PushKeys, timeZone: string, now: Date, found?: string[]): Promise<string[]> {
   const { userId, viewerId } = devices[0]!;
-  const told = await readPushes(userId);
-  if (told.some(({ sentAt }) => dayIn(timeZone, sentAt) === dayIn(timeZone, now))) return [];
   const { items } = await notificationItems({ userId, viewerId }, now);
-  const before = new Set(told.map(noticeId));
-  const fresh = items.filter(
-    ({ id, read, notice }) =>
-      !read && !before.has(id) && (!found || (notice.kind === 'title' && found.includes(notice.titleId))),
+  const unread = items.filter(
+    ({ read, notice }) => !read && (!found || (notice.kind === 'title' && found.includes(notice.titleId))),
   );
+  if (!unread.length) return [];
+  const fresh = await claimPushes(userId, now, (told) => {
+    if (told.some(({ sentAt }) => dayIn(timeZone, sentAt) === dayIn(timeZone, now))) return [];
+    const before = new Set(told.map(noticeId));
+    return unread.filter(({ id }) => !before.has(id));
+  });
   if (!fresh.length) return [];
 
   const message = { title: wording(fresh, !!found, now, timeZone) };
@@ -54,20 +57,19 @@ async function notify(devices: Device[], keys: PushKeys, timeZone: string, now: 
   let reached = false;
   await Promise.all(
     devices.map(async (device) => {
-      // Checked again as it is read: what the server requests is never taken on trust
-      const address = pushAddressSchema.safeParse(device.endpoint);
-      if (!address.success) return forgetPushAddress(device.endpoint);
       try {
-        const outcome = await sendPush({ ...device, endpoint: address.data }, message, keys);
+        // Checked again as it is read: what the server requests is never taken on trust
+        const address = pushAddressSchema.safeParse(device.endpoint);
+        const outcome = address.success ? await sendPush({ ...device, endpoint: address.data }, message, keys) : 'gone';
         if (outcome === 'gone') await forgetPushAddress(device.endpoint);
         else reached = true;
       } catch (error) {
-        failed.push(error instanceof Error ? error.message : 'unknown');
+        failed.push(errorMessage(error));
       }
     }),
   );
   // With no device reached the next run tries again
-  if (reached) await writePushes(userId, fresh.map(({ notice }) => notice), now);
+  if (!reached) await releasePushes(userId, now);
   return failed;
 }
 

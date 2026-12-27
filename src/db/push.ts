@@ -1,4 +1,4 @@
-import { and, eq, gt, ne } from 'drizzle-orm';
+import { and, eq, gt, ne, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
 import type { Notice } from './notifications.js';
 import { picksPushes, pushSubscriptions, sessions, tastePushes, titlePushes, users } from './schema/index.js';
@@ -64,9 +64,11 @@ export const pushDevices = (now: Date) =>
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(gt(sessions.expiresAt, now));
 
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
+type Told = Notice & { sentAt: Date };
+
 /** What the account was notified of, and when. */
-export async function readPushes(userId: string): Promise<(Notice & { sentAt: Date })[]> {
-  const db = getDb();
+async function readPushes(db: Tx, userId: string): Promise<Told[]> {
   return [
     ...(await db.select().from(titlePushes).where(eq(titlePushes.userId, userId))).map((row) => ({ kind: 'title' as const, ...row })),
     ...(await db.select().from(picksPushes).where(eq(picksPushes.userId, userId))).map((row) => ({ kind: 'picks' as const, ...row })),
@@ -74,17 +76,33 @@ export async function readPushes(userId: string): Promise<(Notice & { sentAt: Da
   ];
 }
 
-export async function writePushes(userId: string, notices: Notice[], sentAt: Date) {
+/**
+ * Stores what the account is about to be notified of, and returns it: what `choose` takes, given all it was told of
+ * before. It is stored before it is sent, and by one run at a time, so that no failure and no second run tells twice.
+ */
+export function claimPushes<T extends { notice: Notice }>(userId: string, sentAt: Date, choose: (told: Told[]) => T[]): Promise<T[]> {
   const set = { userId, sentAt };
-  await getDb().transaction(async (tx) => {
-    for (const notice of notices) {
+  return getDb().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`stralgo.push.${userId}`}))`);
+    const chosen = choose(await readPushes(tx, userId));
+    for (const { notice } of chosen) {
       const insert =
         notice.kind === 'title'
           ? tx.insert(titlePushes).values({ ...set, titleId: notice.titleId, question: notice.question })
           : notice.kind === 'picks'
             ? tx.insert(picksPushes).values({ ...set, runId: notice.runId })
             : tx.insert(tastePushes).values({ ...set, changedOn: notice.changedOn });
-      await insert.onConflictDoNothing();
+      await insert;
+    }
+    return chosen;
+  });
+}
+
+/** Takes back what was stored for a notification that reached no device, so that the next run tells of it. */
+export async function releasePushes(userId: string, sentAt: Date) {
+  await getDb().transaction(async (tx) => {
+    for (const table of [titlePushes, picksPushes, tastePushes]) {
+      await tx.delete(table).where(and(eq(table.userId, userId), eq(table.sentAt, sentAt)));
     }
   });
 }

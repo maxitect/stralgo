@@ -314,6 +314,10 @@ docker compose -f deploy/compose.yaml run --rm scheduler job mark-watched --dry-
 docker compose -f deploy/compose.yaml run --rm scheduler job mark-watched --earlier
 ```
 
+Stremio keeps the copy of a film that changed last. A film played on a device that was offline, and marked here before that device was online again, loses the position of that play.
+
+Switching it off stops the writing and leaves the marks that were made in Stremio. To have some taken back, undo those answers while it is on.
+
 The marks made are recorded in the database and `sync` relies on that record. After restoring a backup from before some marks were made, or before going back to an older version, expect those films to be read as watched by the household.
 
 ## Sorting titles into categories

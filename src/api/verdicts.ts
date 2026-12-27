@@ -6,6 +6,7 @@ import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { dayIn } from '../day.js';
 import { latestSucceededRun } from '../db/latest-run.js';
+import { addVersionVerdict, isVersionTitle, latestVersionRun, readVersionAnswers, readVersionCards } from '../db/versions.js';
 import { addVerdict, isRunItem, readRecentVerdicts, readRunCards, weeklyVerdicts } from '../db/verdicts.js';
 import {
   verdictAnswerSchema,
@@ -14,7 +15,7 @@ import {
   type verdictStatsSchema,
 } from './schema/verdicts.js';
 import { servingRows } from './serving-rows.js';
-import { verdictOrder } from './verdict-order.js';
+import { versionOrder, verdictOrder } from './verdict-order.js';
 
 type Config = z.infer<typeof configSchema>;
 
@@ -24,32 +25,78 @@ const CARDS = 20;
 const SHARE_FROM = 10;
 const WEEKS = 12;
 
+type Card = z.infer<typeof verdictCardSchema>;
+
+// The same whichever run or side it came from
+const shown = (
+  id: string,
+  { titleId, name, type, releaseDate, rating }: Awaited<ReturnType<typeof readVersionCards>>[number],
+) => ({
+  id,
+  name,
+  type,
+  year: releaseDate?.slice(0, 4),
+  rating: rating?.toFixed(1),
+  poster: posterUrl(titleId),
+  art: artUrl(titleId),
+});
+
+/**
+ * The viewer's cards: first the titles of the latest comparison of versions (SPEC §9.7), then those of the served run
+ * (SPEC §8.3), less what was judged.
+ */
 async function questions({ timezone }: Config, viewer: { id: number; slug: string }, held: string[], now: Date) {
   const run = await latestSucceededRun();
-  if (!run) return { answered: 0, questions: [] };
+  const compared = await latestVersionRun();
   const today = dayIn(timezone, now);
+  const since = new Date(now.getTime() - 48 * 3_600_000);
+  const answers = await readVersionAnswers([viewer.id]);
   // Judged in this run, or earlier today: a rebuild in the middle of an evening must not start them over
   const judged = new Set(
-    (await readRecentVerdicts(viewer.id, run.id, new Date(now.getTime() - 48 * 3_600_000)))
-      .filter((one) => one.verdict && (one.runId === run.id || dayIn(timezone, one.answeredAt) === today))
-      .map((one) => one.titleId),
+    [
+      ...(run ? await readRecentVerdicts(viewer.id, run.id, since) : []).filter(
+        (one) => one.verdict && (one.runId === run?.id || dayIn(timezone, one.answeredAt) === today),
+      ),
+      ...answers.filter((one) => dayIn(timezone, one.answeredAt) === today),
+    ].map((one) => one.titleId),
   );
   const skipped = new Set(held.map((id) => id.slice(id.indexOf(':') + 1)));
-  const items = verdictOrder(await readRunCards(run.id, servingRows(viewer.slug)), today, viewer.id);
-  const cards = items
-    .filter(({ titleId }) => !judged.has(titleId) && !skipped.has(titleId))
-    .slice(0, CARDS)
-    .map(({ titleId, name, type, releaseDate, rating, reason }) => ({
-      id: `${run.id}:${titleId}`,
-      name,
-      type,
-      year: releaseDate?.slice(0, 4),
-      rating: rating?.toFixed(1),
-      reason,
-      poster: posterUrl(titleId),
-      art: artUrl(titleId),
-    })) satisfies z.infer<typeof verdictCardSchema>[];
+
+  const titles = compared ? await readVersionCards(compared.id, viewer.id) : [];
+  // Once for a version is enough, in whichever comparison of it the answer was given
+  const answered = new Set(answers.filter((one) => one.version === compared?.version).map((one) => one.titleId));
+  const first: Card[] = versionOrder(titles, viewer.id)
+    .filter(({ titleId }) => !answered.has(titleId))
+    .map((one) => shown(`v${compared!.id}:${one.titleId}`, one));
+
+  const asked = new Set(titles.map(({ titleId }) => titleId));
+  const items = run ? verdictOrder(await readRunCards(run.id, servingRows(viewer.slug)), today, viewer.id) : [];
+  const rest: Card[] = items
+    .filter(({ titleId }) => !judged.has(titleId) && !asked.has(titleId))
+    .map((one) => ({ ...shown(`${run!.id}:${one.titleId}`, one), reason: one.reason }));
+
+  const cards = [...first, ...rest].filter((card) => !skipped.has(card.id.slice(card.id.indexOf(':') + 1))).slice(0, CARDS);
   return { answered: judged.size, questions: cards };
+}
+
+/** Stores a verdict against the run its card names, or says that the run did not ask the viewer about the title. */
+async function store(
+  viewer: { id: number; slug: string },
+  { card, verdict, at }: z.infer<typeof verdictAnswerSchema>,
+) {
+  const [run = '', titleId = ''] = card.split(':');
+  // A phone's clock running ahead must not outrank later answers
+  const answeredAt = new Date(Math.min(at, Date.now()));
+  if (run.startsWith('v')) {
+    const versionRunId = Number(run.slice(1));
+    if (!(await isVersionTitle(versionRunId, viewer.id, titleId))) return false;
+    await addVersionVerdict({ versionRunId, viewerId: viewer.id, titleId, verdict, answeredAt });
+    return true;
+  }
+  const runId = Number(run);
+  if (!(await isRunItem(runId, titleId, servingRows(viewer.slug)))) return false;
+  await addVerdict({ viewerId: viewer.id, titleId, runId, verdict, answeredAt });
+  return true;
 }
 
 /** The data of the page that asks for verdicts (SPEC §8.3), under `/api/verdicts`. */
@@ -65,12 +112,7 @@ export const verdictsApi = (config: Config) =>
       const { viewer } = c.var;
       const parsed = verdictAnswerSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      const [run = '', titleId = ''] = parsed.data.card.split(':');
-      const runId = Number(run);
-      if (!(await isRunItem(runId, titleId, servingRows(viewer.slug)))) return c.body(null, 400);
-      // A phone's clock running ahead must not outrank later answers
-      const answeredAt = new Date(Math.min(parsed.data.at, Date.now()));
-      await addVerdict({ viewerId: viewer.id, titleId, runId, verdict: parsed.data.verdict, answeredAt });
+      if (!(await store(viewer, parsed.data))) return c.body(null, 400);
       const { answered } = await questions(config, viewer, [], new Date());
       return c.json({ answered });
     });

@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { verdict } from '../../db/schema/index.js';
 
-// The run a card came from and its title, so that a verdict kept on the phone still names its run
-const cardId = z.string().regex(/^[1-9]\d{0,8}:tt\d+$/);
+// The run a card came from and its title, so that a verdict kept on the phone still names its run. `v` marks the run of
+// a comparison of versions (SPEC §9.7), whose cards say nothing of which side held them
+const cardId = z.string().regex(/^v?[1-9]\d{0,8}:tt\d+$/);
 
 /** One verdict, or its undoing (`null`), with the time it was tapped on the phone. */
 export const verdictAnswerSchema = z.object({
@@ -18,7 +19,8 @@ export const verdictCardSchema = z.object({
   type: z.enum(['movie', 'series']),
   year: z.string().optional(),
   rating: z.string().optional(),
-  reason: z.string(),
+  /** Not on a card of a comparison, where it would tell the side by its wording. */
+  reason: z.string().optional(),
   poster: z.url(),
   /** Landscape, for a phone. Not every title has it. */
   art: z.url(),

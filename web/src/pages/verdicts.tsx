@@ -35,7 +35,7 @@ export default function VerdictsPage({ slug }: { slug: string }) {
     <>
       {facts(card)}
       {count !== undefined && ` · ${count} answered`}
-      <span className="mt-1 line-clamp-3 text-foreground min-[900px]:line-clamp-6">{card.reason}</span>
+      {card.reason && <span className="mt-1 line-clamp-3 text-foreground min-[900px]:line-clamp-6">{card.reason}</span>}
     </>
   ) : (
     message

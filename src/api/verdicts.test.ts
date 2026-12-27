@@ -8,9 +8,11 @@ import {
   recommendationRuns,
   titles,
   verdicts,
+  versionVerdicts,
   viewers,
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
+import { addVersionRun } from '../db/versions.js';
 import { ensureViewers } from '../db/viewers.js';
 
 const db = useTestDb();
@@ -31,6 +33,7 @@ async function app(configured = [alex, sam], timezone = 'UTC') {
   await ensureViewers(config);
   const hono = signedInApp({ token, config });
   return {
+    request: (path: string) => hono.request(path),
     cards: async (slug: string, held: string[] = []) => {
       const response = await hono.request(`/api/verdicts/${slug}/questions?list=today&held=${held.join()}`);
       return (await response.json()) as { answered: number; questions: Card[] };
@@ -280,5 +283,92 @@ describe('the figures', () => {
   it('are empty with no verdict', async () => {
     const hono = await app([alex]);
     expect(await hono.stats()).toEqual({ weeks: [] });
+  });
+});
+
+describe('the cards of a comparison of versions', () => {
+  const viewerId = async (slug: string) => (await db.select().from(viewers).where(eq(viewers.slug, slug)))[0]!.id;
+  /** Titles 11 to 14 for Alex, the first two on one side and the others on the other. */
+  const compare = async (first: 'present' | 'version', version: 'standard' | 'chance' | 'engine' = 'standard') => {
+    const alexId = await viewerId('alex');
+    const other = first === 'present' ? 'version' : 'present';
+    await addVersionRun(
+      version,
+      version === 'engine' ? [] : [11, 12, 13, 14].map((n) => ({ viewerId: alexId, titleId: id(n), side: n < 13 ? first : other })),
+    );
+  };
+
+  it('come first, mixed with nothing that says which side held one', async () => {
+    const hono = await app();
+    await run(household);
+    await compare('present');
+    const asked = (await hono.cards('alex')).questions.slice(0, 4);
+    expect(numbers(asked)).toEqual([11, 12, 13, 14]);
+    for (const card of asked) {
+      expect(Object.keys(card).toSorted()).toEqual(['art', 'id', 'name', 'poster', 'rating', 'type', 'year'].filter((key) => key in card));
+      expect(card.id).toMatch(/^v\d+:tt\d+$/);
+      expect(card.poster).toContain('/poster/medium/');
+    }
+    expect(JSON.stringify(await hono.cards('alex'))).not.toMatch(/present|version|standard|side/);
+  });
+
+  it('are the same, in the same order, whichever side held which', async () => {
+    const hono = await app();
+    const replies = [];
+    for (const first of ['present', 'version'] as const) {
+      await compare(first);
+      const { questions, answered } = await hono.cards('alex');
+      replies.push({ answered, cards: questions.map(({ id: card, ...rest }) => ({ ...rest, title: card.split(':')[1] })) });
+    }
+    expect(replies[1]).toEqual(replies[0]);
+  });
+
+  it('keep their verdicts apart from those on served rows, and are asked once', async () => {
+    const hono = await app();
+    const runId = await run(household);
+    await compare('present');
+    const [first] = (await hono.cards('alex')).questions;
+    expect(await (await hono.post('alex', first!.id, 'yes')).json()).toEqual({ answered: 1 });
+    expect(await stored()).toEqual([]);
+    expect(await db.select().from(versionVerdicts)).toMatchObject([{ verdict: 'yes' }]);
+    expect((await hono.cards('alex')).questions.map((card) => card.id)).not.toContain(first!.id);
+    expect((await hono.stats()).weeks).toEqual([]);
+
+    // A new comparison of the same version does not ask again, one of another does
+    await compare('version');
+    expect((await hono.cards('alex')).questions.filter((card) => card.id.startsWith('v'))).toHaveLength(3);
+    await compare('present', 'chance');
+    expect((await hono.cards('alex')).questions.filter((card) => card.id.startsWith('v'))).toHaveLength(4);
+    // The served run's cards are answered as before
+    expect((await hono.post('alex', `${runId}:${id(1)}`, 'no')).status).toBe(200);
+  });
+
+  it('are refused to a viewer who is not asked about the title', async () => {
+    const hono = await app();
+    await run(household);
+    await compare('present');
+    const [card] = (await hono.cards('alex')).questions;
+    expect((await hono.post('sam', card!.id, 'yes')).status).toBe(400);
+    expect((await hono.post('alex', `${card!.id.split(':')[0]}:${id(1)}`, 'yes')).status).toBe(400);
+    expect((await hono.cards('sam')).questions.filter((one) => one.id.startsWith('v'))).toEqual([]);
+  });
+
+  it('end with a comparison of the engine with itself', async () => {
+    const hono = await app();
+    await run(household);
+    await compare('present');
+    await compare('present', 'engine');
+    expect((await hono.cards('alex')).questions.filter((card) => card.id.startsWith('v'))).toEqual([]);
+  });
+
+  it('change nothing the addon serves', async () => {
+    const hono = await app();
+    await run(household);
+    const catalog = async () => (await hono.request(`/${token}/catalog/movie/for-us-movie.json`)).json();
+    const before = await catalog();
+    expect(before).toMatchObject({ metas: [{ id: id(1) }, { id: id(2) }] });
+    await compare('present');
+    for (const card of (await hono.cards('alex')).questions) await hono.post('alex', card.id, 'no');
+    expect(await catalog()).toEqual(before);
   });
 });

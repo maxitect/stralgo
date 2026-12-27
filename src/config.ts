@@ -1,28 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
-
-const isIanaZone = (zone: string): boolean => {
-  if (/^[+-]/.test(zone)) return false;
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: zone });
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const isLanguageTag = (tag: string): boolean => {
-  try {
-    Intl.getCanonicalLocales(tag);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const name = z.string().min(1);
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: 'must be a time as HH:MM' });
-const region = z.string().regex(/^[A-Z]{2}$/, { error: 'must be a two-letter country code' });
+import { dollars, language, name, region, time, timezone } from './settings-fields.js';
 
 const viewer = z.strictObject({
   slug: z
@@ -51,8 +29,8 @@ export const configSchema = z
       }),
     region,
     releaseRegions: z.array(region).min(1).optional(),
-    language: z.string().refine(isLanguageTag, { error: 'must be a language tag such as en-US' }).default('en-US'),
-    timezone: z.string().refine(isIanaZone, { error: 'must be an IANA time zone' }).default('UTC'),
+    language: language.default('en-US'),
+    timezone: timezone.default('UTC'),
     addon: z
       .strictObject({
         id: name.default('community.stralgo'),
@@ -82,8 +60,8 @@ export const configSchema = z
       .strictObject({
         enabled: z.boolean().default(false),
         runtime,
-        maxPerRunUsd: z.number().positive().default(5),
-        maxPerMonthUsd: z.number().positive().default(10),
+        maxPerRunUsd: dollars.default(5),
+        maxPerMonthUsd: dollars.default(10),
       })
       .prefault({}),
     schedule: z.record(name, time).default({}),

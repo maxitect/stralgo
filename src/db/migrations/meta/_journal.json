@@ -309,6 +309,13 @@
       "when": 1798362435353,
       "tag": "0043_ai_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798370347805,
+      "tag": "0044_household_settings",
+      "breakpoints": true
     }
   ]
 }

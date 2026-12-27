@@ -121,7 +121,7 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T069](./T069-desktop-layout.md) | Desktop layout: every page designed for a large window | T059, T063, T064, T065, T067 | | |
 | [T072](./T072-add-your-own.md) | Add your own: any person or title, without waiting to be asked | T059, T063, T064 | ✔ | ✔ |
 | [T078](./T078-more-series-to-rate.md) | Rate asks about as many series as films | T072 | | |
-| [T080](./T080-seen-answers-to-stremio.md) | Seen in stralgo, marked as watched in Stremio | T079 | ✔ | |
+| [T080](./T080-seen-answers-to-stremio.md) | Seen in stralgo, marked as watched in Stremio | T079, T096 | ✔ | |
 | [T081](./T081-phone-cards.md) | On a phone, the title fills the card | T063 | | |
 | [T082](./T082-more-rating-levels.md) | More ways to answer: loved it, it was fine, and favourites on Tastes | | ✔ | |
 | [T085](./T085-installable-app.md) | stralgo installs on a phone like an app | T063 | | |
@@ -133,3 +133,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T091](./T091-settings-in-the-app.md) | The household's settings, changed in the app | T089 | ✔ | |
 | [T092](./T092-is-it-working.md) | Is it working? Jobs, the Stremio connection and backups, in the app | T063 | | |
 | [T095](./T095-connect-stremio.md) | Connect Stremio in the app, with a code | T064, T066 | ✔ | |
+| [T096](./T096-rate-marked-titles.md) | Marked as watched in Stremio, then asked how it was | T079, T086 | | |

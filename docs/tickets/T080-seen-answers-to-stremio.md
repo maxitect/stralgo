@@ -4,7 +4,7 @@ title: "Seen in stralgo, marked as watched in Stremio"
 type: feat
 milestone: M6
 epic: E10
-depends_on: [T079]
+depends_on: [T079, T096]
 serial: []
 migrations: true
 own_db: true
@@ -24,7 +24,7 @@ An answer of all-time favourite, liked or didn't like says that the viewer has s
 **In**
 
 - A job sends a watched mark for each title answered as seen and not yet watched in Stremio, also when only one viewer has seen it (the maintainer's decision, 26 December 2026): in Stremio it then shows as watched for everyone. The page only stores the answer: no request handler calls Stremio.
-- What was sent is stored. **A mark that stralgo sent is never read back as watching**: until a real play, `sync`'s copy of it changes no profile, no eligibility, no audience and no "Who watched this?" question.
+- What was sent is stored. **A mark that stralgo sent is never read back as watching**: until a real play, `sync`'s copy of it changes no profile, no eligibility, no audience and no question: not "Who watched this?", nor how it was, in the bell, on the home page or first on _Rate_ (T096).
 - Undoing or changing the answer to an unseen one takes back a mark that stralgo sent, and only that, unless the title was played since.
 - Off by default (`config.json`), with a limit per run and a dry run that prints what it would send.
 - `docs/SPEC.md`: the sections above, and a decision row in §11, since `sync` is described as never writing.

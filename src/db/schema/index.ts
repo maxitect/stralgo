@@ -32,3 +32,4 @@ export * from './stremio-replacement.js';
 export * from './search.js';
 export * from './picks.js';
 export * from './description-searches.js';
+export * from './tvs.js';

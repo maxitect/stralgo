@@ -22,17 +22,17 @@ describe('the announcement about Stremio (SPEC §4.4)', () => {
     }
   });
 
-  it('says that nothing has been sent only where nothing goes before the day', () => {
+  it('says that nothing is sent only where nothing goes before the day', () => {
     expect(stremioWords({ marksOn: true, likesOn: false, startsAt: day, newAtOnce: false })).toEqual({
       heading: 'Your ratings will go to Stremio',
-      wait: `Nothing has been sent yet. It starts on ${day}.`,
+      wait: `Nothing is sent yet. It starts on ${day}.`,
     });
   });
 
   it('says that likes wait for no day', () => {
     expect(stremioWords({ marksOn: true, likesOn: true, startsAt: day, newAtOnce: false })).toEqual({
       heading: now,
-      wait: `No film has been marked yet: that starts on ${day}. Likes and loves wait for no day.`,
+      wait: `Films are not marked yet: that starts on ${day}. Likes and loves wait for no day.`,
     });
   });
 

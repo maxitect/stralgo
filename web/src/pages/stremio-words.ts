@@ -14,7 +14,7 @@ export function stremioWords({ marksOn, likesOn, startsAt, newAtOnce }: Announce
     return { heading: now, wait: `Films answered from now on are marked at once${also}. Those answered before are marked from ${startsAt}.` };
   }
   if (likesOn) {
-    return { heading: now, wait: `No film has been marked yet: that starts on ${startsAt}. Likes and loves wait for no day.` };
+    return { heading: now, wait: `Films are not marked yet: that starts on ${startsAt}. Likes and loves wait for no day.` };
   }
-  return { heading: 'Your ratings will go to Stremio', wait: `Nothing has been sent yet. It starts on ${startsAt}.` };
+  return { heading: 'Your ratings will go to Stremio', wait: `Nothing is sent yet. It starts on ${startsAt}.` };
 }

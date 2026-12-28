@@ -7,7 +7,7 @@ const name = field.name
   .max(60, { error: 'must be 60 characters at most' })
   .regex(/^[^\p{Cc}]*$/u, { error: 'must be plain text' });
 
-const rows = z.strictObject({ shared: name, viewer: name, single: name, picks: name, because: name });
+const rows = z.strictObject({ picked: name, shared: name, viewer: name, single: name, picks: name, because: name });
 const limits = z.strictObject({ maxPerRunUsd: field.dollars, maxPerMonthUsd: field.dollars });
 const place = z.strictObject({
   region: field.region,

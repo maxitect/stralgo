@@ -42,6 +42,7 @@ export const configSchema = z
       .prefault({}),
     rows: z
       .strictObject({
+        picked: name.default('Picked by us'),
         shared: name.default('For Us'),
         viewer: name.default('For {name}'),
         single: name.default('For You'),

@@ -11,8 +11,18 @@ import {
   readSeenFilms,
   readStandingMarks,
   readStoredItems,
+  readTitleMarks,
   updateMark,
 } from '../db/stremio-marks.js';
+import {
+  failCounts,
+  insertRewrite,
+  readDecisions,
+  readReplacement,
+  readRewrites,
+  saveCounts,
+  saveDecision,
+} from '../db/stremio-replacement.js';
 import { hasPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
@@ -26,16 +36,23 @@ import {
 } from '../sources/stremio.js';
 import { compareWithStored } from './compare-library.js';
 import { isImdbId, type LibraryRow, toLibraryRow } from './library-row.js';
-import { hasProgress, isMarkedItem, isMarkTime } from './own-marks.js';
-import { type Like, planLikes, sendLike, stremioLikeCalls } from './send-likes.js';
+import { hasProgress, isMarkedItem, isMarkTime, withoutOwnMarks } from './own-marks.js';
+import { changeOf, mayBeAnothers, planReplacement, replacedKinds } from './replace.js';
+import { decide, type Like, planLikes, sendLike, stremioLikeCalls } from './send-likes.js';
 
 const JOB = 'mark-watched';
 
 export function parseMarkArgs(args: string[]) {
   // `--later` marks the run that follows one which left something, so that answers do not move it
-  const unknown = args.find((arg) => !['--dry-run', '--earlier', '--later'].includes(arg));
+  // `--count` says what _stralgo's answers replace what is in Stremio_ would change, and writes nothing there
+  const unknown = args.find((arg) => !['--dry-run', '--earlier', '--later', '--count'].includes(arg));
   if (unknown) throw new Error('Usage: mark-watched [--dry-run] [--earlier]');
-  return { dryRun: args.includes('--dry-run'), earlier: args.includes('--earlier'), later: args.includes('--later') };
+  return {
+    dryRun: args.includes('--dry-run'),
+    earlier: args.includes('--earlier'),
+    later: args.includes('--later'),
+    ...(args.includes('--count') && { count: true }),
+  };
 }
 
 const stremioCalls = { fetch: fetchLibrary, read: readLibraryItem, write: writeLibraryItem, likes: stremioLikeCalls };
@@ -50,7 +67,7 @@ const markable = (row: LibraryRow) =>
   row.stremioType === 'movie' && !!row.ctime && row.timesWatched === 0 && !row.watched && !hasProgress(row);
 
 const stillMarked = (row: LibraryRow, mark: Mark) =>
-  row.timesWatched === 1 && !hasProgress(row) && isMarkTime(row.lastWatched, mark);
+  isMarkedItem(row, mark) && row.timesWatched === 1 && !hasProgress(row) && isMarkTime(row.lastWatched, mark);
 
 /** What there is to do, as far as the database can say: nothing is asked of Stremio when it is nothing. */
 export async function planMarks(since: Date | undefined, earlier: boolean) {
@@ -89,10 +106,11 @@ const after = (at: Date, seconds: number) => new Date(at.getTime() + seconds * 1
  */
 export async function markWatched(
   switches: Switches,
-  { dryRun = false, earlier = false, later = false }: Partial<ReturnType<typeof parseMarkArgs>> = {},
+  { dryRun = false, earlier = false, later = false, count = false }: Partial<ReturnType<typeof parseMarkArgs>> = {},
   stremio: Stremio = stremioCalls,
   now: () => Date = () => new Date(),
 ): Promise<void> {
+  if (count) return countReplacement(switches, stremio, now);
   const { marks, likes } = await switches();
   const at = now();
   const since = dryRun ? await readMarkSwitch() : await noteMarkSwitch(marks.on, at);
@@ -115,10 +133,17 @@ export async function markWatched(
   // the app waits for a day that runs already: switched off and on again, it is no _Start now_
   const all = earlier || started || (marks.by === 'app' && !announced) || (dryRun && marks.by !== 'file');
 
+  const replaced = replacedKinds(await readReplacement(), { marks, likes });
+  const planned = dryRun || (marks.on && (all || marks.by === 'file')) ? await planMarks(since, all) : NOTHING;
+  // Replacing is for everything, so it waits for a day that runs as the earlier answers do
+  const over = await planReplacement({ marks: replaced.marks && all, likes: replaced.likes }, await readDecisions(), at);
+  // What the marks themselves are about is theirs: the next run sees to the rest of it
+  const taken = new Set([...planned.send, ...planned.takeBack].map(({ titleId }) => titleId));
   const work = {
-    marks: dryRun || (marks.on && (all || marks.by === 'file')) ? await planMarks(since, all) : NOTHING,
+    marks: planned,
+    rewrites: over.marks.filter(({ titleId }) => !taken.has(titleId)),
     // Also a dry run asks Stremio about a title only while likes are on
-    likes: likes.on ? await planLikes() : [],
+    likes: likes.on ? await planLikes(over.likes) : [],
   };
   // The run asked for by these answers waits for _Undo_, and this one leaves them to it
   if (later) {
@@ -127,11 +152,12 @@ export async function markWatched(
     const { send, takeBack } = work.marks;
     work.marks = { ...work.marks, send: send.filter(settled), takeBack: takeBack.filter(settled) };
     work.likes = work.likes.filter(settled);
+    work.rewrites = work.rewrites.filter(settled);
   }
   // The answers that move a waiting run would leave the day unwatched
   if (!dryRun && marks.on && announced && !started) await requestJob(JOB, '--later', startsAt(announced));
 
-  if (!work.marks.send.length && !work.marks.takeBack.length && !work.likes.length) {
+  if (!work.marks.send.length && !work.marks.takeBack.length && !work.rewrites.length && !work.likes.length) {
     if (dryRun || earlier) console.log('mark-watched: nothing to do');
     // Nothing waits any more for the run that failed
     if (!dryRun && (await latestJobRuns([JOB]))[0]?.outcome === 'failed') await withJobRun(JOB, async () => ({ rowsRead: 0 }));
@@ -154,24 +180,112 @@ export async function markWatched(
   if (!marks.on) console.log('mark-watched: marks are switched off, so a run would write none of them');
 }
 
+/** The account's library, or nothing: a key that is missing, or another account's, stops a run here. */
+async function readAccount(stremio: Stremio) {
+  const held = await stremioKey();
+  if (held.key === null) {
+    throw new Error(held.unreadable ? `${UNREADABLE_KEY}: connect Stremio again` : 'Stremio is not connected');
+  }
+  const library = await stremio.fetch(held.key);
+  const account = await compareWithStored(library);
+  if (account.shared < account.stored * params.stremio_same_library_share) {
+    throw new Error('The library read is not the one that is stored, so it may be another account’s: nothing written');
+  }
+  return { key: held.key, found: new Map(library.map((item) => [item._id, toLibraryRow(item)])) };
+}
+
+/** What stralgo wrote to the items, by title: read after the library, so that everything it can hold is here. */
+async function readWritten() {
+  const marks = Map.groupBy(await readTitleMarks(), (mark) => mark.titleId);
+  const rewrites = Map.groupBy(await readRewrites(), (rewrite) => rewrite.titleId);
+  return (titleId: string) => [marks.get(titleId) ?? [], rewrites.get(titleId) ?? []] as const;
+}
+
+/**
+ * What the switch would change now, by number and kind (SPEC §4.4). Reads Stremio and writes nothing there. Counted is
+ * only what a run would not write without the switch. Every other title is settled, as the _yes_ is not for it: also a
+ * film that stays as it is for now, until somebody answers again.
+ */
+async function countReplacement(switches: Switches, stremio: Stremio, now: () => Date): Promise<void> {
+  const asked = await readReplacement();
+  if (!asked || asked.confirmedAt) return;
+  await withJobRun(JOB, async () => {
+    try {
+      return await count(asked.askedAt, switches, stremio, now);
+    } catch (error) {
+      await failCounts(asked.askedAt, now());
+      throw error;
+    }
+  });
+}
+
+async function count(askedAt: Date, switches: Switches, stremio: Stremio, now: () => Date) {
+  const { marks, likes } = await switches();
+  const kinds = { marks: marks.on, likes: likes.on };
+  const { key, found } = await readAccount(stremio);
+  const written = await readWritten();
+  const over = await planReplacement(kinds, [], now());
+  const own = marks.on ? await planMarks(await readMarkSwitch(), true) : NOTHING;
+  const sends = new Set(own.send.map(({ titleId }) => titleId));
+  const takesBack = new Map(own.takeBack.map((mark) => [mark.titleId, mark]));
+  const counts = { marksAdded: 0, marksRemoved: 0, likesSet: 0, likesRemoved: 0 };
+  const settled: Parameters<typeof saveCounts>[2] = over.waiting.map(({ titleId, wanted, answeredAt }) => ({ titleId, kind: 'mark', wanted, answeredAt }));
+
+  for (const { titleId, answeredAt, ...wish } of over.marks) {
+    const row = found.get(titleId);
+    const planned = row && changeOf(row, wish, ...written(titleId), now());
+    const mark = takesBack.get(titleId);
+    const anyway = !!row && ((sends.has(titleId) && markable(row)) || (!!mark && stillMarked(row, mark)));
+    if (planned && planned !== 'wait' && !anyway) counts[wish.wanted === 'watched' ? 'marksAdded' : 'marksRemoved'] += 1;
+    else settled.push({ titleId, kind: 'mark', wanted: wish.wanted, answeredAt });
+  }
+
+  const without = new Map(likes.on ? (await planLikes()).map((one) => [one.titleId, one]) : []);
+  for (const like of kinds.likes ? await planLikes(over.likes) : []) {
+    const { titleId, replace } = like;
+    if (!replace) continue;
+    const settle = () => settled.push({ titleId, kind: 'like', wanted: like.wanted ?? 'none', answeredAt: replace });
+    if (othersLike(like, found.get(titleId), written)) {
+      settle();
+      continue;
+    }
+    const current = await stremio.likes.read(key, { id: titleId, type: like.type });
+    const writes = ({ wanted, row, replace }: Like) => {
+      const decision = decide({ wanted, row: row?.leftAt ? undefined : row, replace }, current);
+      return decision.do === 'send' || decision.do === 'takeBack' ? decision.do : undefined;
+    };
+    const does = writes(like);
+    const same = without.get(titleId);
+    if (does && !(same && writes(same))) counts[does === 'send' ? 'likesSet' : 'likesRemoved'] += 1;
+    else settle();
+  }
+
+  await saveCounts(askedAt, { countedAt: now(), ...kinds, ...counts }, settled);
+  console.log(`mark-watched: counted ${Object.values(counts).reduce((sum, one) => sum + one, 0)} changes`);
+  return { rowsRead: over.marks.length + over.likes.size };
+}
+
+/** Whether the like may be that of a viewer who has said nothing, by the item as it is in Stremio now. */
+const othersLike = (like: Like, row: LibraryRow | undefined, written: Awaited<ReturnType<typeof readWritten>>) =>
+  mayBeAnothers(!!like.unsure, row && withoutOwnMarks(row, ...written(like.titleId)).row);
+
 async function run(
-  { marks: { send, takeBack, standing, stored }, likes }: { marks: Awaited<ReturnType<typeof planMarks>>; likes: Like[] },
+  {
+    marks: { send, takeBack, standing, stored },
+    rewrites,
+    likes,
+  }: {
+    marks: Awaited<ReturnType<typeof planMarks>>;
+    rewrites: Awaited<ReturnType<typeof planReplacement>>['marks'];
+    likes: Like[];
+  },
   switches: Switches,
   stremio: Stremio,
   now: () => Date,
   dryRun: boolean,
 ) {
-  const held = await stremioKey();
-  if (held.key === null) {
-    throw new Error(held.unreadable ? `${UNREADABLE_KEY}: connect Stremio again` : 'Stremio is not connected');
-  }
-  const { key } = held;
-  const library = await stremio.fetch(key);
-  const account = await compareWithStored(library);
-  if (account.shared < account.stored * params.stremio_same_library_share) {
-    throw new Error('The library read is not the one that is stored, so it may be another account’s: nothing written');
-  }
-  const found = new Map(library.map((item) => [item._id, toLibraryRow(item)]));
+  const { key, found } = await readAccount(stremio);
+  const history = await readWritten();
 
   let written = 0;
   let failed = 0;
@@ -179,16 +293,16 @@ async function run(
   let left = 0;
   let wouldWrite = 0;
 
-  let tried = 0;
+  let attempts = 0;
 
   /** One title, within the limit of the run. A failure leaves it for the next run, and so does its switch turned off. */
   async function attempt(kind: 'marks' | 'likes', titleId: string, write: () => Promise<boolean>) {
-    if (tried >= params.stremio_marks_per_run || failed >= params.stremio_marks_max_failures) {
+    if (attempts >= params.stremio_marks_per_run || failed >= params.stremio_marks_max_failures) {
       left += 1;
       return;
     }
     if (!dryRun && !(await switches())[kind].on) return;
-    tried += 1;
+    attempts += 1;
     try {
       if (!(await write())) skipped += 1;
       else if (dryRun) wouldWrite += 1;
@@ -239,7 +353,7 @@ async function run(
     const current = await stremio.read(key, standingMark.titleId);
     if (!current) return false;
     const row = toLibraryRow(current.item);
-    if (!isMarkedItem(row, standingMark) || !stillMarked(row, standingMark)) return false;
+    if (!stillMarked(row, standingMark)) return false;
     await put(
       {
         ...current.raw,
@@ -253,6 +367,53 @@ async function run(
     );
     await updateMark(standingMark.id, { takenBackAt: now() });
     return true;
+  }
+
+  type Rewritten = (typeof rewrites)[number];
+  const decided = ({ titleId, wanted, answeredAt }: Rewritten) => saveDecision({ titleId, kind: 'mark', wanted, answeredAt });
+  const planOf = (row: LibraryRow, one: Rewritten) => changeOf(row, one, ...history(one.titleId), now());
+
+  /** Switched off during the run: nothing more goes over what is in Stremio. */
+  const stillReplacing = async () => !!(await readReplacement())?.confirmedAt;
+
+  async function rewrite(one: Rewritten): Promise<boolean> {
+    if (!(await stillReplacing())) return false;
+    const current = await stremio.read(key, one.titleId);
+    const row = current && toLibraryRow(current.item);
+    const planned = row && planOf(row, one);
+    if (!current || !row?.ctime || !planned || planned === 'wait') return false;
+    const { change, own } = planned;
+    await insertRewrite({
+      titleId: one.titleId,
+      itemCtime: row.ctime,
+      lastWatched: row.lastWatched ?? null,
+      ...change,
+      ownTimesWatched: own.timesWatched,
+      ownTimeOffset: own.timeOffset,
+    });
+    await put({ ...current.raw, state: { ...current.raw.state, ...change } }, now());
+    await decided(one);
+    return true;
+  }
+
+  // One that was tried before comes last, as among the marks
+  const tried = ({ titleId }: Rewritten) => Number(history(titleId)[1].length > 0);
+  for (const one of rewrites.toSorted((a, b) => tried(a) - tried(b))) {
+    const row = found.get(one.titleId);
+    const planned = row && planOf(row, one);
+    if (planned === 'wait') {
+      skipped += 1;
+    } else if (!planned) {
+      // Nothing to change, which settles this answer too
+      if (!dryRun && (await switches()).marks.on) await decided(one);
+    } else if (dryRun) {
+      wouldWrite += 1;
+      console.log(
+        `mark-watched: would ${one.wanted === 'watched' ? 'mark' : 'remove the mark of'} ${one.titleId} ${one.name}, over what is in Stremio`,
+      );
+    } else {
+      await attempt('marks', one.titleId, () => rewrite(one));
+    }
   }
 
   for (const film of send) {
@@ -273,7 +434,7 @@ async function run(
 
   for (const standingMark of takeBack) {
     const row = found.get(standingMark.titleId);
-    const ours = !!row && isMarkedItem(row, standingMark) && stillMarked(row, standingMark);
+    const ours = !!row && stillMarked(row, standingMark);
     if (ours && dryRun) {
       wouldWrite += 1;
       console.log(`mark-watched: would take back the mark of ${standingMark.titleId}`);
@@ -288,7 +449,14 @@ async function run(
   }
 
   for (const like of likes) {
-    await attempt('likes', like.titleId, () => sendLike(like, { likes: stremio.likes, key: sameKey, now }, dryRun));
+    await attempt('likes', like.titleId, async () => {
+      if (like.replace && (othersLike(like, found.get(like.titleId), history) || !(await stillReplacing()))) return false;
+      const sent = await sendLike(like, { likes: stremio.likes, key: sameKey, now }, dryRun);
+      if (like.replace && !dryRun) {
+        await saveDecision({ titleId: like.titleId, kind: 'like', wanted: like.wanted ?? 'none', answeredAt: like.replace });
+      }
+      return sent;
+    });
   }
 
   console.log(
@@ -302,5 +470,5 @@ async function run(
     await requestJob(JOB, '--later', after(now(), wait));
   }
   if (failed) throw new Error(`${failed} of the titles could not be written and wait for the next run`);
-  return { rowsRead: send.length + takeBack.length + likes.length, rowsWritten: written, rowsSkipped: skipped };
+  return { rowsRead: send.length + takeBack.length + rewrites.length + likes.length, rowsWritten: written, rowsSkipped: skipped };
 }

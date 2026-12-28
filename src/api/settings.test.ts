@@ -4,7 +4,7 @@ import { manifestSchema } from '../addon/schemas.js';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { waitingRequests } from '../db/job-requests.js';
-import { householdSettings, jobTimes, releaseRegions } from '../db/schema/index.js';
+import { householdSettings, jobRuns, jobTimes, releaseRegions, stremioReplacement } from '../db/schema/index.js';
 import { chainHead } from '../db/schema/settings.js';
 import { announce, readAnnouncement } from '../db/stremio-likes.js';
 import { useTestDb } from '../db/test-db.js';
@@ -162,6 +162,55 @@ describe('a bad value', () => {
     for (const body of [{ group: 'addon', id: 'x' }, { group: 'rows', rows: { ...rows, id: 'x' } }]) {
       expect((await post('/api/settings', body)).status).toBe(400);
     }
+  });
+});
+
+describe('stralgo’s answers replace what is in Stremio (SPEC §4.4)', () => {
+  const step = (name: string, countedAt?: Date) => post('/api/settings/stremio/replace', { step: name, countedAt: countedAt?.toISOString() });
+  const replace = async () => (await read()).stremio.replace;
+
+  it('is off, counts first, and takes a yes only for numbers that were counted lately', async () => {
+    expect(await replace()).toMatchObject({ state: 'off' });
+    expect((await step('confirm')).status).toBe(400);
+    expect((await step('confirm', new Date())).status).toBe(409);
+    expect((await step('count')).status).toBe(204);
+    expect(await replace()).toMatchObject({ state: 'counting', failed: false });
+    expect(await waitingRequests('mark-watched')).toMatchObject([{ argument: '--count' }]);
+
+    const old = new Date(Date.now() - 3_600_000);
+    await db.update(stremioReplacement).set({ countedAt: old });
+    expect(await replace()).toMatchObject({ state: 'off' });
+    expect((await step('confirm', old)).status).toBe(409);
+
+    await step('count');
+    const countedAt = new Date();
+    await db.update(stremioReplacement).set({ countedAt, marks: true, marksRemoved: 2 });
+    expect(await replace()).toMatchObject({ state: 'counted', marksRemoved: 2, countedAt: countedAt.toISOString() });
+    // Numbers that another page counted meanwhile are not the ones agreed to
+    expect((await step('confirm', new Date(countedAt.getTime() - 1000))).status).toBe(409);
+    expect((await step('confirm', countedAt)).status).toBe(204);
+    expect(await replace()).toMatchObject({ state: 'on', marks: true, likes: false });
+    // Tapped on again, what was agreed to stays
+    await step('count');
+    expect(await replace()).toMatchObject({ state: 'on' });
+    expect((await step('off')).status).toBe(204);
+    expect(await replace()).toMatchObject({ state: 'off', marksRemoved: 0 });
+  });
+
+  it('says that a count failed, or was cut off, and nothing of another run', async () => {
+    await step('count');
+    await db.insert(jobRuns).values({ jobName: 'mark-watched', outcome: 'failed', error: 'no', startedAt: new Date(Date.now() + 1000), finishedAt: new Date(Date.now() + 1000) });
+    expect(await replace()).toMatchObject({ state: 'counting', failed: false });
+    await db.update(stremioReplacement).set({ failedAt: new Date() });
+    expect(await replace()).toMatchObject({ state: 'counting', failed: true });
+    await step('count');
+    expect(await replace()).toMatchObject({ state: 'counting', failed: false });
+    await db.update(stremioReplacement).set({ askedAt: new Date(Date.now() - 3_600_000) });
+    expect(await replace()).toMatchObject({ state: 'counting', failed: true });
+  });
+
+  it('refuses another step', async () => {
+    expect((await step('yes')).status).toBe(400);
   });
 });
 

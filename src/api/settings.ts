@@ -6,11 +6,12 @@ import { requestJob, waitingRequests } from '../db/job-requests.js';
 import type { chainHead } from '../db/schema/index.js';
 import { savedSettings, saveSettings } from '../db/settings.js';
 import { startSending } from '../db/stremio-likes.js';
+import { askReplacement, confirmReplacement, endReplacement } from '../db/stremio-replacement.js';
 import { isListedTimeZone, timeZones } from '../db/time-zone.js';
 import { params } from '../engine/params.js';
 import { recheckEstimate } from '../jobs/enrich.js';
 import { chainHeads, chainOf } from '../schedule.js';
-import { type settingsPageSchema, type settingsRefusedSchema, settingsSaveSchema } from './schema/settings.js';
+import { replaceStepSchema, type settingsPageSchema, type settingsRefusedSchema, settingsSaveSchema } from './schema/settings.js';
 import { dateFormat } from './status-jobs.js';
 import { stremioState } from './stremio-sending.js';
 
@@ -91,6 +92,25 @@ export function settingsApi(config: Config) {
     .post('/stremio/start', async (c) => {
       await startSending();
       await requestJob('mark-watched', '--later');
+      return c.body(null, 204);
+    })
+    // _stralgo's answers replace what is in Stremio_: counted first, then asked once (SPEC §4.4)
+    .post('/stremio/replace', async (c) => {
+      const parsed = replaceStepSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.json({ error: 'No such step' }, 400);
+      const now = new Date();
+      if (parsed.data.step === 'count') {
+        await askReplacement(now);
+        await requestJob('mark-watched', '--count');
+      } else if (parsed.data.step === 'confirm') {
+        const since = new Date(now.getTime() - params.stremio_count_valid_minutes * 60_000);
+        if (!(await confirmReplacement(now, new Date(parsed.data.countedAt), since))) {
+          return c.json({ error: 'These numbers are out of date: count them again.' }, 409);
+        }
+        await requestJob('mark-watched', '--later');
+      } else {
+        await endReplacement();
+      }
       return c.body(null, 204);
     })
     .post('/recheck', async (c) => {

@@ -7,6 +7,7 @@ import { requestJob } from '../db/job-requests.js';
 import { latestSucceededRun } from '../db/latest-run.js';
 import { forgetConnection, readConnection, saveConnection } from '../db/stremio-connection.js';
 import { releaseLikes } from '../db/stremio-likes.js';
+import { endReplacement } from '../db/stremio-replacement.js';
 import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
@@ -165,6 +166,7 @@ export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFo
       if (!one?.another) return refuse(c, RUN_OUT);
       // Before the key is stored: what was sent to the other account is no longer ours to take back
       await releaseLikes();
+      await endReplacement();
       await store(one);
       return c.body(null, 204);
     })

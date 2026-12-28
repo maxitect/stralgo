@@ -335,6 +335,8 @@ Two things, each with its own switch under _More_, _Settings_ (`docs/SPEC.md` 4.
 
 Both go about a minute after an answer, and are taken back with it. Earlier answers follow by themselves, 100 a run.
 
+- **stralgo’s answers replace what is in Stremio**, off by default, and the only switch that takes something away. Without it, a mark, a like or a love that you set in Stremio stays. With it, your answers win: _fine_ and _didn’t like it_ take a like or a love away, and so do _I’d watch it_ and _wouldn’t watch it_ where nobody has seen the title, a film you saw is marked even where you left it part way (which puts its position back to 0), and one that nobody saw loses its mark. Switching it on first counts what will change and asks you. It cannot be undone, and switching it off puts nothing back. Play history is never erased.
+
 **After an update**, nothing is written for a day. The admin's notification centre says what will be, and how many titles: _Start now_ there or in Settings starts at once, and switching it off within the day writes nothing. What `config.json` says in `stremioMarks.enabled` is obeyed: with `true`, new answers are marked as before and only the earlier ones wait the day; with `false`, nothing is marked until you switch it on in the app.
 
 To see what a run would write, without writing:
@@ -343,7 +345,7 @@ To see what a run would write, without writing:
 docker compose -f deploy/compose.yaml run --rm scheduler job mark-watched --dry-run
 ```
 
-Stremio keeps the copy of a film that changed last. A film played on a device that was offline, and marked here before that device was online again, loses the position of that play.
+Stremio keeps the copy of a film that changed last. A film played on a device that was offline, and marked here before that device was online again, loses the position of that play. With answers replacing what is there, more films are changed, so this can happen more often.
 
 Switching off stops the writing and leaves what was written. To have some taken back, undo those answers while it is on.
 

@@ -12,7 +12,14 @@ export type Like = {
   /** Null: no answer asks for a status any more. */
   wanted: Wanted | null;
   row: Standing | undefined;
+  /** Set where the answer goes over what somebody else set (SPEC §4.4): the latest answer on the title. */
+  replace?: Date;
+  /** Nobody was named, and a viewer has said nothing: with a play in the item, the like may be theirs. */
+  unsure?: boolean;
 };
+
+/** An answer that has not been carried over yet, whatever stands in Stremio. */
+export type Replaced = Pick<Like, 'name' | 'type' | 'wanted'> & { replace: Date; unsure: boolean };
 
 /**
  * The titles where Stremio may have to be told something, as far as the database can say: nothing is asked of Stremio
@@ -20,12 +27,14 @@ export type Like = {
  * or changed in Stremio stays so. One that was tried before comes last, so that a few that are always refused do not hold
  * up the rest.
  */
-export async function planLikes(): Promise<Like[]> {
+export async function planLikes(replacing: ReadonlyMap<string, Replaced> = new Map()): Promise<Like[]> {
   const wanted = new Map((await readWantedLikes()).map((one) => [one.titleId, one]));
   const standing = new Map((await readStandingLikes()).map((one) => [one.like.titleId, one]));
-  const likes = [...new Set([...wanted.keys(), ...standing.keys()])].sort().flatMap((titleId) => {
+  const likes = [...new Set([...wanted.keys(), ...standing.keys(), ...replacing.keys()])].sort().flatMap((titleId): Like[] => {
     const want = wanted.get(titleId);
     const have = standing.get(titleId);
+    const over = replacing.get(titleId);
+    if (over) return isImdbId(titleId) ? [{ titleId, ...over, row: have?.like }] : [];
     const { name, type } = (want ?? have)!;
     const row = have?.like;
     const status = want?.status ?? null;
@@ -50,14 +59,16 @@ export type Decision =
   | { do: 'takeBack'; status: 'watched' | null };
 
 /** What to do about a title, given what Stremio says of it now (SPEC §4.4). */
-export function decide({ wanted, row }: Pick<Like, 'wanted' | 'row'>, current: LikeStatus): Decision {
+export function decide({ wanted, row, replace }: Pick<Like, 'wanted' | 'row' | 'replace'>, current: LikeStatus): Decision {
   const opinion = current === 'liked' || current === 'loved';
   // Ours while it is what was sent, or what was set out to be sent and may have arrived
   const ours = !!row && opinion && (current === row.status || current === row.sentStatus);
-  if (opinion && !ours) return wanted ? { do: 'leave' } : { do: 'forget' };
-  if (!wanted) return ours ? { do: 'takeBack', status: row.previousWatched ? 'watched' : null } : { do: 'forget' };
+  if (opinion && !ours && (!replace || current === wanted)) return wanted ? { do: 'leave' } : { do: 'forget' };
+  if (!wanted) {
+    return ours || (replace && opinion) ? { do: 'takeBack', status: row?.previousWatched ? 'watched' : null } : { do: 'forget' };
+  }
   if (current === wanted) return { do: 'note' };
-  return { do: 'send', status: wanted, previousWatched: current === 'watched' || (ours && row.previousWatched) };
+  return { do: 'send', status: wanted, previousWatched: current === 'watched' || (ours && !!row.previousWatched) };
 }
 
 const likeCalls = { read: readLikeStatus, send: sendLikeStatus };
@@ -78,11 +89,11 @@ export async function sendLike(
   if (released(planned)) {
     if (!dryRun) await updateLike(row!.id, { takenBackAt: now() });
     row = undefined;
-    if (!planned.wanted) return false;
+    if (!planned.wanted && !planned.replace) return false;
   }
   const media = { id: titleId, type };
   const current = await likes.read(await key(), media);
-  const decision = decide({ wanted: planned.wanted, row }, current);
+  const decision = decide({ wanted: planned.wanted, row, replace: planned.replace }, current);
   // Of ours, when something is written: until that has arrived, the row says what was there before it
   const there = current === 'watched' ? null : current;
   if (dryRun) {
@@ -104,10 +115,11 @@ export async function sendLike(
       await updateLike(row!.id, { status: planned.wanted!, sentStatus: planned.wanted });
       return false;
     case 'takeBack':
-      // No longer known to be there, so that an answer given again after a lost reply is looked at again
-      await updateLike(row!.id, { status: there!, sentStatus: null });
+      // No longer known to be there, so that an answer given again after a lost reply is looked at again. Somebody
+      // else's that is replaced by no like has no row
+      if (row) await updateLike(row.id, { status: there!, sentStatus: null });
       await likes.send(await key(), media, decision.status);
-      await updateLike(row!.id, { takenBackAt: now() });
+      if (row) await updateLike(row.id, { takenBackAt: now() });
       return true;
     case 'send': {
       const { status, previousWatched } = decision;

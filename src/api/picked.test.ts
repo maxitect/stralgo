@@ -119,15 +119,6 @@ describe('the household’s own row', () => {
     expect((await db.select().from(impressions)).map((one) => one.rowId)).not.toContain('picked');
   });
 
-  it('logs no impression, so that it rests nothing and is not measured', async () => {
-    await ran();
-    await put('tt9900003');
-    await catalog('picked');
-    await catalog('for-us-movie');
-    await vi.waitFor(async () => expect(await db.select().from(impressions)).not.toHaveLength(0));
-    expect((await db.select().from(impressions)).map((one) => one.rowId)).not.toContain('picked');
-  });
-
   it('loses a title once the library shows it watched', async () => {
     await put('tt9900001');
     await put('tt9900002');

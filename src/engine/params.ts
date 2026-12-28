@@ -169,6 +169,9 @@ export const params = {
   curator_brief_max_chars: 12000,
   curator_brief_dismissed: 60,
   curator_brief_tastes: 20,
+  // SPEC §7.2: the titles one viewer loves that the brief lists for another, and how long a chosen one stays off the list
+  curator_share_listed: 10,
+  curator_share_again_weeks: 52,
   // SPEC §7.2: a curator run with fewer valid picks fails
   curator_min_picks: 8,
   // SPEC §7.2 step 2, the limits of one curator run

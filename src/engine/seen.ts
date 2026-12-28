@@ -89,6 +89,33 @@ export const wantedUnseen = ({ viewers: household, titles }: ProfileInputs): Map
 const LOVES = new Set<Opinion>(['favourite', 'loved']);
 const AGAINST = new Set<Opinion>(['disliked', 'not_interested']);
 
+/** Who loves it: nobody where anyone turned it down, or where it was taken out of the library without a play (SPEC §6.1). */
+const lovedBy = (title: Title, ids: readonly ViewerId[]) => {
+  const opinion = (viewerId: ViewerId) => answerOf(title, viewerId)?.opinion;
+  const out = ids.some((id) => AGAINST.has(opinion(id)!)) || (title.item?.removed && !hasPlayed(title.item));
+  return out ? [] : ids.filter((id) => LOVES.has(opinion(id)!));
+};
+
+/**
+ * The titles that could be shown to another (SPEC §7.2): who loves each, and who has not seen it, as far as is known.
+ * A play that nobody has said the watchers of may have been anybody's.
+ */
+export const worthShowing = ({
+  viewers: household,
+  titles,
+}: {
+  viewers: readonly Pick<typeof viewers.$inferSelect, 'id'>[];
+  titles: readonly (Title & { titleId: string })[];
+}): Map<string, { by: ViewerId[]; wanted: ViewerId[] }> =>
+  new Map(
+    titles.flatMap((title) => {
+      const ids = household.map(({ id }) => id);
+      const by = lovedBy(title, ids);
+      const wanted = ids.filter((id) => !hasSeen(title, id) && (!isPlayed(title) || playedByOthers(title, id)));
+      return by.length && wanted.length ? [[title.titleId, { by, wanted }] as const] : [];
+    }),
+  );
+
 /**
  * The titles the shared rows may hold although somebody has seen them (SPEC §6.1): who of them loves each, and who has
  * not seen it, every one of whom said they would watch it.
@@ -104,15 +131,12 @@ export const lovedByOne = ({
     titles.flatMap((title) => {
       const opinion = (viewerId: ViewerId) => answerOf(title, viewerId)?.opinion;
       const ids = household.map(({ id }) => id);
-      const by = ids.filter((id) => LOVES.has(opinion(id)!));
+      const by = lovedBy(title, ids);
       const wanted = ids.filter((id) => !hasSeen(title, id));
       const fits =
         by.length > 0 &&
         wanted.length > 0 &&
-        wanted.every((id) => opinion(id) === 'interested' && (!isPlayed(title) || wantsUnseen(title, id))) &&
-        !ids.some((id) => AGAINST.has(opinion(id)!)) &&
-        // Taken out of the library without a play: that stays out (SPEC §6.1)
-        !(title.item?.removed && !hasPlayed(title.item));
+        wanted.every((id) => opinion(id) === 'interested' && (!isPlayed(title) || wantsUnseen(title, id)));
       return fits ? [[title.titleId, { by, wanted }] as const] : [];
     }),
   );

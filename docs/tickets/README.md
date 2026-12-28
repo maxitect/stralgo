@@ -105,6 +105,10 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T094](./T094-curator-harness.md) | The curator hears what was wrong with its picks, and leaves a trace | T036 | ✔ | |
 | [T070](./T070-full-engine-test.md) | Test the whole engine on the household's labelled data | T058, T059, T060, T065 | | ✔ |
 | [T071](./T071-retest-embeddings.md) | Retest the embeddings on real answers | T070 | | |
+| [T126](./T126-a-model-that-learns.md) | A small model learns each viewer's taste, fitted again at every rebuild | T084 | | |
+| [T127](./T127-a-pretrained-table-model.md) | A pretrained table model reads the same answers | T126 | | |
+| [T128](./T128-which-learner-stands.md) | Which learner stands: the linear one, the pretrained one, or neither | T126, T127 | ✔ | |
+| [T129](./T129-a-search-that-cannot-fool-itself.md) | Search the learner's settings overnight, on answers kept apart for it | T128 | ✔ | |
 
 ## M6: Interface and setup
 

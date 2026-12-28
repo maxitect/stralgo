@@ -52,19 +52,19 @@ export function TitleView({ card, deck, answer }: Props) {
               <Button variant="quiet" disabled={!card.current} {...tap(() => choose(undefined))}>
                 Take back
               </Button>
-              <Button variant="quiet" asChild>
-                <a href={`/dismiss?${new URLSearchParams({ q: card.name })}`}>Not for me</a>
+              <Button
+                variant="quiet"
+                data-answer="skip"
+                aria-pressed={card.current ? card.current === 'skip' : undefined}
+                {...tap(() => choose('skip'))}
+              >
+                Skip
               </Button>
             </>
           }
           end={
-            <Button
-              variant="quiet"
-              data-answer="skip"
-              aria-pressed={card.current ? card.current === 'skip' : undefined}
-              {...tap(() => choose('skip'))}
-            >
-              Don’t know it, skip
+            <Button variant="quiet" asChild>
+              <a href={`/dismiss?${new URLSearchParams({ q: card.name })}`}>Not for me</a>
             </Button>
           }
         />

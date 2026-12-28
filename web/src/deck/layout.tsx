@@ -134,8 +134,8 @@ export const Dock = ({ children }: { children: ReactNode }) => (
  * rises into it (SPEC §8.3), and a label that does not fit beside it takes two lines.
  */
 export const Foot = ({ start, end }: { start: ReactNode; end?: ReactNode }) => (
-  <div className="grid grid-cols-2 gap-x-[4.5rem] min-[900px]:flex min-[900px]:justify-between min-[900px]:gap-x-2 [&_a]:min-w-0 [&_a]:shrink [&_a]:whitespace-normal [&_a]:px-0.5 [&_a]:text-center [&_a]:leading-tight [&_button]:min-w-0 [&_button]:shrink [&_button]:whitespace-normal [&_button]:px-0.5 [&_button]:leading-tight">
-    <div className="flex min-w-0 justify-start min-[900px]:contents">{start}</div>
-    <div className="flex min-w-0 justify-end min-[900px]:contents">{end}</div>
+  <div className="grid grid-cols-2 gap-x-[4.5rem] min-[900px]:flex min-[900px]:justify-between min-[900px]:gap-x-2 [&_a]:min-w-11 [&_a]:shrink [&_a]:whitespace-normal [&_a]:px-0 [&_a]:text-center [&_a]:leading-tight [&_button]:min-w-11 [&_button]:shrink [&_button]:whitespace-normal [&_button]:px-0 [&_button]:leading-tight">
+    <div className="flex min-w-0 justify-start gap-2 min-[900px]:contents">{start}</div>
+    <div className="flex min-w-0 justify-end gap-2 min-[900px]:contents">{end}</div>
   </div>
 );

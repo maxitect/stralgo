@@ -96,7 +96,7 @@ export function Shell({ session, viewer, path, children }: Props) {
           {viewer && (
             <>
               {/* Clear of the tabs, which stand between it and the brand in a wide window */}
-              <span className="truncate min-[900px]:max-w-26 min-[1200px]:max-w-56">{viewer.name}</span>
+              <span className="truncate min-[900px]:max-w-24 min-[1200px]:max-w-56">{viewer.name}</span>
               <span
                 aria-hidden="true"
                 className="grid size-9 shrink-0 place-items-center rounded-full bg-viewer font-extrabold text-viewer-foreground"

@@ -70,14 +70,9 @@ export default function VerdictsPage({ slug }: { slug: string }) {
         </div>
         <Foot
           start={
-            <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
-              Undo
-            </Button>
-          }
-          end={
             <>
-              <Button variant="quiet" data-answer="unknown" disabled={!card} {...tap(() => deck.answer('unknown'))}>
-                Don’t know it
+              <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
+                Undo
               </Button>
               {card ? (
                 <Button variant="quiet" asChild>
@@ -89,6 +84,11 @@ export default function VerdictsPage({ slug }: { slug: string }) {
                 </Button>
               )}
             </>
+          }
+          end={
+            <Button variant="quiet" data-answer="unknown" disabled={!card} {...tap(() => deck.answer('unknown'))}>
+              Don’t know it
+            </Button>
           }
         />
       </Dock>

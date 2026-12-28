@@ -20,8 +20,8 @@ const facts = z
       genres: z.array(z.number()),
       imdbGenres: z.array(z.string()),
       keywords: z.array(z.tuple([z.number(), z.string()])),
-      wikidataGenres: z.array(z.string()),
-      wikipediaCategories: z.array(z.string()),
+      wikidataGenres: z.array(z.string()).default([]),
+      wikipediaCategories: z.array(z.string()).default([]),
     }),
   )
   .parse(fixture('facts'));

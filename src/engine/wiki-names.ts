@@ -90,15 +90,12 @@ type Says = 'wikidata' | 'wikipedia' | 'either' | 'both';
 
 /**
  * The concepts where the names help the rules: of the titles they add, three of four or more belong, by the labels of
- * T074 and T090 and by hand (SPEC §11, D44). For every other concept they only guide the model.
+ * T074 and T090 and two readings by hand (SPEC §11, D44). For every other concept they only guide the model.
  */
 export const wikiMarks: ReadonlyMap<Slug, Says> = new Map(
   Object.entries({
-    'science-fiction': 'both',
     whodunnit: 'either',
-    supernatural: 'both',
     spies: 'wikipedia',
-    gangsters: 'wikipedia',
     medical: 'either',
     revenge: 'wikidata',
     apocalypse: 'both',

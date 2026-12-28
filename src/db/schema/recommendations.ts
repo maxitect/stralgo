@@ -1,4 +1,5 @@
-import { doublePrecision, integer, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { check, doublePrecision, index, integer, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import { jobOutcome } from './job-runs.js';
 import { titles } from './titles.js';
 
@@ -9,34 +10,40 @@ export const recommendationRuns = pgTable('recommendation_runs', {
   outcome: jobOutcome('outcome').notNull().default('running'),
 });
 
-export const recommendationItems = pgTable(
-  'recommendation_items',
-  {
-    runId: integer('run_id')
-      .notNull()
-      .references(() => recommendationRuns.id),
-    rowId: text('row_id').notNull(),
-    rank: integer('rank').notNull(),
-    titleId: text('title_id')
-      .notNull()
-      .references(() => titles.imdbId),
-    reason: text('reason').notNull(),
-    // SPEC §6.4 breakdown, the one stored derived value
-    score: doublePrecision('score'),
-    taste: doublePrecision('taste'),
-    quality: doublePrecision('quality'),
-    freshness: doublePrecision('freshness'),
-    intent: doublePrecision('intent'),
-    curator: doublePrecision('curator'),
-    people: doublePrecision('people'),
-    decay: doublePrecision('decay'),
-  },
-  (table) => [
-    primaryKey({ columns: [table.runId, table.rowId, table.rank] }),
-    // SPEC §2.3: a title appears in at most one row
-    unique().on(table.runId, table.titleId),
-  ],
-);
+const itemColumns = () => ({
+  runId: integer('run_id')
+    .notNull()
+    .references(() => recommendationRuns.id),
+  rowId: text('row_id').notNull(),
+  rank: integer('rank').notNull(),
+  titleId: text('title_id')
+    .notNull()
+    .references(() => titles.imdbId),
+  reason: text('reason').notNull(),
+  // SPEC §6.4 breakdown, the one stored derived value
+  score: doublePrecision('score'),
+  taste: doublePrecision('taste'),
+  quality: doublePrecision('quality'),
+  freshness: doublePrecision('freshness'),
+  intent: doublePrecision('intent'),
+  curator: doublePrecision('curator'),
+  people: doublePrecision('people'),
+  decay: doublePrecision('decay'),
+});
+
+export const recommendationItems = pgTable('recommendation_items', itemColumns(), (table) => [
+  primaryKey({ columns: [table.runId, table.rowId, table.rank] }),
+  // SPEC §2.3: a title appears in at most one of the main rows
+  unique().on(table.runId, table.titleId),
+]);
+
+// SPEC §2.3: the run's rows of the favourites. A title may stand in several, so they are kept apart
+export const favouriteRowItems = pgTable('favourite_row_items', itemColumns(), (table) => [
+  primaryKey({ columns: [table.runId, table.rowId, table.rank] }),
+  unique().on(table.runId, table.rowId, table.titleId),
+  index().on(table.runId, table.titleId),
+  check('favourite_row_items_row', sql`${table.rowId} like 'fav-%'`),
+]);
 
 // The current run's picks that the median rule kept out of the picks row (SPEC §7.3), for the admin's Watch page. Such a pick
 // may still be an item of another row, so it cannot be a row of `recommendation_items`

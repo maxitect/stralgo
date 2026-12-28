@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, getTableColumns } from 'drizzle-orm';
 import { getDb } from './index.js';
-import { recommendationItems, recommendationOffTastePicks, recommendationRuns, titles } from './schema/index.js';
+import { isShelfRow } from '../engine/shelves.js';
+import { favouriteRowItems, recommendationItems, recommendationOffTastePicks, recommendationRuns, titles } from './schema/index.js';
 
 /** The most recent succeeded run, if any. */
 export async function latestSucceededRun(): Promise<typeof recommendationRuns.$inferSelect | undefined> {
@@ -17,11 +18,12 @@ export async function latestSucceededRun(): Promise<typeof recommendationRuns.$i
 export async function latestRun(rowId: string): Promise<(typeof recommendationItems.$inferSelect)[]> {
   const run = await latestSucceededRun();
   if (!run) return [];
+  const items = isShelfRow(rowId) ? favouriteRowItems : recommendationItems;
   return getDb()
     .select()
-    .from(recommendationItems)
-    .where(and(eq(recommendationItems.rowId, rowId), eq(recommendationItems.runId, run.id)))
-    .orderBy(asc(recommendationItems.rank));
+    .from(items)
+    .where(and(eq(items.rowId, rowId), eq(items.runId, run.id)))
+    .orderBy(asc(items.rank));
 }
 
 /**
@@ -31,12 +33,15 @@ export async function latestRun(rowId: string): Promise<(typeof recommendationIt
 export async function latestRunItems() {
   const run = await latestSucceededRun();
   if (!run) return;
-  const items = await getDb()
-    .select({ ...getTableColumns(recommendationItems), name: titles.name })
-    .from(recommendationItems)
-    .innerJoin(titles, eq(titles.imdbId, recommendationItems.titleId))
-    .where(eq(recommendationItems.runId, run.id))
-    .orderBy(asc(recommendationItems.rowId), asc(recommendationItems.rank));
+  const read = (table: typeof recommendationItems | typeof favouriteRowItems) =>
+    getDb()
+      .select({ ...getTableColumns(table), name: titles.name })
+      .from(table)
+      .innerJoin(titles, eq(titles.imdbId, table.titleId))
+      .where(eq(table.runId, run.id))
+      .orderBy(asc(table.rowId), asc(table.rank));
+  // The main rows first: a title's place is the first that is found
+  const items = [...(await read(recommendationItems)), ...(await read(favouriteRowItems))];
   const offTaste = await getDb()
     .select({ name: titles.name })
     .from(recommendationOffTastePicks)

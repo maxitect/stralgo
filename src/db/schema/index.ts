@@ -27,3 +27,4 @@ export * from './stremio.js';
 export * from './stremio-marks.js';
 export * from './stremio-likes.js';
 export * from './versions.js';
+export * from './home-rows.js';

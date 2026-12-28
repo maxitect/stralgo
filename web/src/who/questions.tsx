@@ -163,7 +163,7 @@ export function Visit({ reply, slug, aside }: Props) {
         className={cn(
           'shrink-0',
           inList ? 'h-24 w-16' : 'aspect-2/3 min-[900px]:h-auto min-[900px]:w-[min(18rem,50%)]',
-          // With the line about the last question above, or an alert of the page, the picture gives way on a low window
+          // With the line about the last question above, or lines of the page, the picture gives way on a low window
           !inList &&
             (said
               ? 'h-[clamp(var(--least,8rem),calc(100dvh-33rem-var(--above,0rem)),13.5rem)]'
@@ -200,7 +200,7 @@ export function Visit({ reply, slug, aside }: Props) {
         {aside}
       </div>
       {!inList && (
-        <p className="text-sm text-muted-foreground">
+        <p className={cn('text-sm text-muted-foreground', said ? '[display:var(--facts-after,block)]' : '[display:var(--facts,block)]')}>
           {item!.genres.slice(0, 3).join(', ')}
           <FactLines facts={item!.facts} />
         </p>

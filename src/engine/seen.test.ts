@@ -117,6 +117,20 @@ describe('loved by one, wanted by the others (SPEC §6.1)', () => {
     expect(found({ opinions: [said(alex, 'loved'), said(sam, 'interested', 4)] })).toBeUndefined();
   });
 
+  it('is not where the other’s rating says seen, though they were not in the audience, until they put it right', () => {
+    const loved = said(alex, 'loved');
+    expect(found({ audience: by(alex), opinions: [loved, said(sam, 'liked')] })).toBeUndefined();
+    expect(found({ audience: by(alex), opinions: [loved, wanting] })).toBeDefined();
+    // The one who watched it is the other
+    expect(found({ audience: by(sam), opinions: [loved, wanting] })).toBeUndefined();
+  });
+
+  it('goes by the answers alone where it was only looked at', () => {
+    const look = item({ removed: true, duration: 6_000_000, timeWatched: 60_000, overallTimeWatched: 60_000, timeOffset: 60_000, timesWatched: 0, flaggedWatched: 0 });
+    expect(found({ item: look, opinions: [said(alex, 'loved'), said(sam, 'interested', 1)] })).toEqual({ by: [alex], wanted: [sam] });
+    expect(found({ item: look, opinions: [said(alex, 'loved')] })).toBeUndefined();
+  });
+
   it('stays out where it was taken out of the library without a play', () => {
     expect(found({ item: { ...unplayed, removed: true }, opinions: [said(alex, 'loved'), wanting] })).toBeUndefined();
     expect(found({ item: item({ removed: true }), audience: by(alex), opinions: [said(alex, 'loved'), wanting] })).toBeDefined();

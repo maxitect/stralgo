@@ -6,7 +6,7 @@ import type { configSchema } from '../config.js';
 import { servedType } from '../db/home-rows.js';
 import { addPick } from '../db/picks.js';
 import { readTvTitle, wellKnownFilm } from '../db/tv-titles.js';
-import { listTvs, readTv, removeTv, renameTv, saveTv, setOpensTitles } from '../db/tvs.js';
+import { hasCertificate, listTvs, readTv, removeTv, renameTv, saveTv, setOpensTitles } from '../db/tvs.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import { isHomeAddress } from '../sources/home-network.js';
@@ -106,7 +106,7 @@ export function tvApi(config: z.infer<typeof configSchema>) {
     const both = new Promise((resolve) => setTimeout(resolve, 2 * REACH_MS));
     let connection: Awaited<ReturnType<typeof reachTv>>;
     try {
-      connection = await reachTv(address, REACH_MS);
+      connection = await reachTv(address, REACH_MS, await hasCertificate(address));
     } catch {
       await both;
       one.state = 'unreached';
@@ -148,7 +148,7 @@ export function tvApi(config: z.infer<typeof configSchema>) {
       const { isAdmin } = c.var.principal;
       const found = await listTvs();
       return c.json({
-        tvs: found.map(({ id, name, address, opensTitles }) => ({ id, name, ...(isAdmin && { address, opensTitles }) })),
+        tvs: found.map(({ id, name, ...rest }) => ({ id, name, ...(isAdmin && rest) })),
       } satisfies z.infer<typeof tvsSchema>);
     })
     .post('/pair', async (c) => {

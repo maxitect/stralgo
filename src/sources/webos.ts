@@ -204,11 +204,12 @@ async function dial(address: string, service: 'secure' | 'plain', expected: stri
   }
 }
 
-/** Connects to a TV that is not paired yet: on the port with TLS, or on the older one. */
-export async function reachTv(address: string, limitMs: number): Promise<TvConnection> {
+/** Connects to a TV to pair it: on the port with TLS, or on the older one unless `tlsOnly`. */
+export async function reachTv(address: string, limitMs: number, tlsOnly: boolean): Promise<TvConnection> {
   try {
     return await dial(address, 'secure', undefined, Date.now() + limitMs);
-  } catch {
+  } catch (error) {
+    if (tlsOnly) throw error;
     return dial(address, 'plain', undefined, Date.now() + limitMs);
   }
 }

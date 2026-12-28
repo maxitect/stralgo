@@ -138,10 +138,10 @@ function Try({ tv, reload }: { tv: Tv; reload: () => Promise<unknown> }) {
 
 const seen = ({ opensTitles }: Tv) =>
   opensTitles === null
-    ? 'Not tried yet, so a title opened there is put in your row too.'
+    ? 'Try it, to see whether it opens titles. Until you say that it does, a title opened there is also put first in your household’s row on the TV.'
     : opensTitles
       ? 'Opens the title’s page.'
-      : 'Opens Stremio alone, and the title is put first in your row.';
+      : 'Opens Stremio alone, and the title is put first in your household’s row.';
 
 function OneTv({ tv, reload }: { tv: Tv; reload: () => Promise<unknown> }) {
   const [error, setError] = useState<string>();
@@ -170,6 +170,13 @@ function OneTv({ tv, reload }: { tv: Tv; reload: () => Promise<unknown> }) {
       <p className="text-sm text-muted-foreground">
         {tv.address}. {seen(tv)}
       </p>
+      {!tv.encrypted && (
+        <p className="text-sm">
+          <strong>Not encrypted:</strong> this TV was paired without encryption, as older ones are. Another device in your
+          home network could listen in, and then open things on the TV too. If the TV is a newer one, remove it and pair it
+          again.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Try tv={tv} reload={reload} />
         <Pair again={tv} reload={reload} />

@@ -256,7 +256,7 @@ Only private addresses are taken (10.x, 172.16 to 172.31, 192.168.x), and none o
 
 The wake-up packet goes to the TV's address alone. A TV that sleeps so deeply that the network no longer finds its address has to be switched on with the remote.
 
-A TV's key is stored encrypted under `AUTH_SECRET`, as Stremio's is: after a change of it, choose _Pair again_. So too when the TV has forgotten this server or was replaced. _Remove_ forgets the key here; to take the permission back on the TV as well, use its own list of connected devices.
+A TV's key is stored encrypted under `AUTH_SECRET`, as Stremio's is: after a change of it, choose _Pair again_. So too when the TV has forgotten this server or was replaced. If a TV was replaced by an older one that has no encryption (port 3000), _Remove_ it first: the key of such a TV crosses the home network unprotected, and _Settings_ says so. _Remove_ forgets the key here; to take the permission back on the TV as well, use its own list of connected devices.
 
 ## Settings for your machine
 

@@ -9,6 +9,8 @@ export const tvsSchema = z.object({
       /** For the admin alone, as is what a trial showed: whether Stremio opens a title there. Null: not tried. */
       address: z.string().optional(),
       opensTitles: z.boolean().nullable().optional(),
+      /** Whether it was paired with TLS. Without, its key goes over the network in the clear. */
+      encrypted: z.boolean().optional(),
     }),
   ),
 });

@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import { decrypt, encrypt } from './encryption.js';
 import { getDb } from './index.js';
 import { tvs } from './schema/index.js';
@@ -14,9 +14,19 @@ const boundTo = ({ address, certificate }: Pick<Row, 'address' | 'certificate'>)
 
 export const listTvs = () =>
   getDb()
-    .select({ id: tvs.id, name: tvs.name, address: tvs.address, opensTitles: tvs.opensTitles })
+    .select({
+      id: tvs.id,
+      name: tvs.name,
+      address: tvs.address,
+      opensTitles: tvs.opensTitles,
+      encrypted: isNotNull(tvs.certificate).mapWith(Boolean),
+    })
     .from(tvs)
     .orderBy(asc(tvs.name), asc(tvs.id));
+
+/** Whether the TV at an address was paired with TLS, so that it is not paired again without. */
+export const hasCertificate = async (address: string) =>
+  (await getDb().$count(tvs, and(eq(tvs.address, address), isNotNull(tvs.certificate)))) > 0;
 
 /** A paired TV. Its key is `null` when it cannot be decrypted. */
 export async function readTv(id: number) {

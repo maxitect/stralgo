@@ -159,6 +159,8 @@ describe('pairing a TV', () => {
     await pair();
     expect(await settled()).toBe('paired');
     expect((await theTv()).certificate).toBeNull();
+    // The page says that the key goes out in the clear
+    expect(tvsSchema.parse(await (await get('/api/tv')).json()).tvs[0]).toMatchObject({ encrypted: false });
     doors.dialled.length = 0;
     expect((await opened(film!)).state).toBe('title');
     expect(doors.dialled).toEqual([`wake ${ADDRESS}`, `plain ${ADDRESS}`]);
@@ -219,7 +221,7 @@ describe('what may be called', () => {
     expect(await theTv()).toMatchObject({ name: 'Living room', opensTitles: null });
     // They see its name, to open something there
     expect(await (await get('/api/tv', 'sam')).json()).toEqual({ tvs: [{ id, name: 'Living room' }] });
-    expect(tvsSchema.parse(await (await get('/api/tv')).json()).tvs[0]).toMatchObject({ address: ADDRESS, opensTitles: null });
+    expect(tvsSchema.parse(await (await get('/api/tv')).json()).tvs[0]).toMatchObject({ address: ADDRESS, opensTitles: null, encrypted: true });
   });
 
   it('is limited for each account', async () => {
@@ -344,13 +346,18 @@ describe('a TV that changed', () => {
     expect((await opened(film!)).state).toBe('title');
   });
 
-  it('that answers only without a certificate is not sent the key', async () => {
+  it('that answers only without a certificate is not sent the key, nor paired again without one', async () => {
     await paired();
     const other = await startTv();
     running.push(other);
     Object.assign(doors, { secure: nothing, plain: other.port });
     expect((await opened(film!)).state).toBe('unreached');
+    expect(await state(pair())).toBe('unreached');
     expect(other.connections).toBe(0);
+    // Only once it was removed here
+    await post('/remove', { tv: (await theTv()).id });
+    await pair();
+    expect(await settled()).toBe('paired');
   });
 
   it('whose key cannot be read, after AUTH_SECRET changed, is not called', async () => {

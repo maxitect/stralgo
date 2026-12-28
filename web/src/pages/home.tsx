@@ -68,7 +68,7 @@ export function HomePage({ session, viewer }: Props) {
   return (
     // Two columns in a wide window: what is asked, and what is left to do
     // The question knows of a line above it, and its picture gives way
-    <Page className="has-[>:first-child>[role=alert]]:[--above:4.25rem] has-[>:first-child>[role=alert]]:[--least:4rem] min-[900px]:grid min-[900px]:max-w-6xl min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[900px]:items-start min-[900px]:gap-x-12">
+    <Page className="has-[>:first-child>[role=alert]]:[--above:4.25rem] has-[>:first-child>[role=alert]]:[--least:4rem] max-[899px]:has-[>:first-child>[role=alert]]:gap-3 min-[900px]:grid min-[900px]:max-w-6xl min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[900px]:items-start min-[900px]:gap-x-12">
       <div className="contents min-[900px]:col-span-full min-[900px]:flex min-[900px]:flex-col min-[900px]:gap-2.5 min-[900px]:empty:hidden">
         {session.isAdmin && <StatusAlert />}
         {viewer && <Waiting slug={viewer.slug} />}

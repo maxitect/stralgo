@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { categoryTitles, imdbTitles } from './categories.js';
-import { concepts, imdbCounterparts } from './concepts.js';
+import { concepts, correctedGenres, imdbCounterparts } from './concepts.js';
 import { conceptTitles, type ConceptTags } from './tastes.js';
 
 // Public titles and what is publicly said of them, as TMDB, IMDb, Wikidata and Wikipedia (CC BY-SA 4.0) tag them
@@ -95,5 +95,26 @@ describe.each([['by the rules alone', byRules], ['with the genres of IMDb', with
   it('does not put Sherlock under doctors and hospitals', () => {
     expect(testSet.medical!.not.map(([, , name]) => name)).toContain('Sherlock (2010)');
     expect(results.find(({ slug }) => slug === 'medical')!.wrong.map(([, , name]) => name)).not.toContain('Sherlock (2010)');
+  });
+});
+
+describe('a title’s genres, put right', () => {
+  const said = (corrections: Record<string, boolean>) => Object.entries(corrections).map(([category, belongs]) => ({ category, belongs }));
+  const crime = { id: 80, name: 'Crime' };
+
+  it('are TMDB’s where nobody said anything of them', () => {
+    expect(correctedGenres([crime, { id: 10770, name: 'TV Movie' }], [])).toEqual(['Crime', 'TV Movie']);
+    expect(correctedGenres([crime], said({ crime: true, heist: true, 'star-wars': true }))).toEqual(['Crime']);
+  });
+
+  it('lose what the title was taken out of, and have what it was put in first', () => {
+    expect(correctedGenres([crime, { id: 18, name: 'Drama' }], said({ crime: false, horror: true }))).toEqual(['Horror', 'Drama']);
+  });
+
+  it('keep the other half of a genre that is two at once', () => {
+    const both = [{ id: 10765, name: 'Sci-Fi & Fantasy' }];
+    expect(correctedGenres(both, said({ fantasy: true }))).toEqual(['Sci-Fi & Fantasy']);
+    expect(correctedGenres(both, said({ fantasy: false }))).toEqual(['Science fiction']);
+    expect(correctedGenres(both, said({ fantasy: false, 'science-fiction': false }))).toEqual([]);
   });
 });

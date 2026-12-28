@@ -1,7 +1,8 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, not, notExists, or, sql } from 'drizzle-orm';
+import { correctedGenres } from '../engine/concepts.js';
 import { ownWord } from './given.js';
 import { getDb } from './index.js';
-import { currentModel, genres, imdbRatings, libraryItems, opinionDismissals, opinionsAskedAgain, titleEmbeddings, titleGenres, titleOpinions, titles } from './schema/index.js';
+import { categoryCorrections, currentModel, genres, imdbRatings, libraryItems, opinionDismissals, opinionsAskedAgain, titleEmbeddings, titleGenres, titleOpinions, titles } from './schema/index.js';
 import { readSpans } from './title-years.js';
 
 type Opinion = typeof titleOpinions.$inferInsert;
@@ -191,17 +192,19 @@ export async function readTitleCards(titleIds: string[]) {
     .from(titles)
     .where(inArray(titles.imdbId, titleIds));
   const linked = await db
-    .select({ titleId: titleGenres.titleId, name: genres.name })
+    .select({ titleId: titleGenres.titleId, id: genres.id, name: genres.name })
     .from(titleGenres)
     .innerJoin(genres, eq(genres.id, titleGenres.genreId))
     .where(inArray(titleGenres.titleId, titleIds))
     .orderBy(asc(genres.name));
+  const corrected = await db.select().from(categoryCorrections).where(inArray(categoryCorrections.titleId, titleIds));
   const names = Map.groupBy(linked, ({ titleId }) => titleId);
+  const said = Map.groupBy(corrected, ({ titleId }) => titleId);
   const spans = await readSpans(titleIds);
   return new Map(
     found.map(({ titleId, name, type, releaseDate }) => [
       titleId,
-      { name, type, year: spans.get(titleId) ?? releaseDate?.slice(0, 4), genres: (names.get(titleId) ?? []).map((genre) => genre.name) },
+      { name, type, year: spans.get(titleId) ?? releaseDate?.slice(0, 4), genres: correctedGenres(names.get(titleId) ?? [], said.get(titleId) ?? []) },
     ]),
   );
 }

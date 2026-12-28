@@ -392,6 +392,33 @@ export const retired = [
 
 export const conceptNames = new Map([...listed, ...placed].map(({ slug, name }) => [slug, name]));
 
+// TMDB's genres of series that are two at once
+const paired = new Map([
+  [10759, ['action', 'adventure']],
+  [10765, ['science-fiction', 'fantasy']],
+  [10768, ['war', 'politics']],
+]);
+const namedBy = (genre: number) => paired.get(genre) ?? concepts.filter(({ genres }) => genres.includes(genre)).map(({ slug }) => slug);
+
+/**
+ * A title's genres as TMDB names them, put right as people put its categories right (SPEC §8.3). One it was put in comes
+ * first, since a card shows no more than three.
+ */
+export function correctedGenres(
+  genres: readonly { id: number; name: string }[],
+  corrections: readonly { category: string; belongs: boolean }[],
+): string[] {
+  const said = new Map(corrections.map(({ category, belongs }) => [category, belongs]));
+  const kept = genres.flatMap(({ id, name }) => {
+    const named = namedBy(id);
+    if (!named.some((slug) => said.get(slug) === false)) return [name];
+    return named.filter((slug) => said.get(slug) !== false).map((slug) => conceptNames.get(slug)!);
+  });
+  const there = new Set(genres.flatMap(({ id }) => namedBy(id)));
+  const putIn = concepts.filter(({ slug, genres: own }) => own.length && said.get(slug) && !there.has(slug)).map(({ name }) => name);
+  return [...new Set([...putIn, ...kept])];
+}
+
 const themes = new Set([...concepts, ...placed].map(({ slug }) => slug));
 
 /** How an answer under the slug is grouped where answers are told in words. */

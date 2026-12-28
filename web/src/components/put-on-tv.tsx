@@ -40,7 +40,7 @@ export function PutOnTv({ id, className, narrow }: { id: string; className?: str
       onClick={() => void press()}
     >
       <span className="font-semibold">{!there ? 'Put on the TV' : narrow ? 'Take it off' : 'Take off the TV row'}</span>
-      <span role="status" className={cn('text-xs font-normal', error ? 'text-destructive' : 'line-clamp-1 break-all text-muted-foreground')}>
+      <span role="status" className={cn('text-xs font-normal', error ? 'text-destructive' : 'text-muted-foreground', !error && (narrow ? 'line-clamp-2 break-words' : 'line-clamp-1 break-all'))}>
         {about()}
       </span>
     </Button>

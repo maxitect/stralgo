@@ -1,11 +1,12 @@
 import type { titleSummarySchema } from '@schema/title';
-import { useContext } from 'react';
+import { useCallback, useContext } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Poster } from '@/components/poster';
 import { WatchTitle } from '@/components/put-on-tv';
 import { Page } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
+import { usePlaced } from '../category/place';
 import { TitleCategories } from './categories';
 import { FactLines } from './fact-lines';
 import { ImdbName } from './imdb-name';
@@ -16,6 +17,8 @@ import { Why } from './why';
 /** A title for somebody who answers for no viewer: what is known of it, and no answers. */
 function Facts({ id }: { id: string }) {
   const { data, failed, reload } = useLoad<z.infer<typeof titleSummarySchema>>(`/api/title/${id}`);
+  // Its genres follow what is put right under _Categories_
+  usePlaced(useCallback((_, title) => title === id && void reload(), [id, reload]));
   return (
     <Page>
       {!data ? (

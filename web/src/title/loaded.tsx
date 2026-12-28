@@ -71,7 +71,8 @@ export function LoadedTitle({ id, slug, deck, onAnswered }: Props) {
 // Kept for as long as the page is open, so that an answer goes on being sent once its card is closed
 const decks = new Map<string, Deck<RateCard>>();
 
-function ownDeck(slug: string) {
+/** For answers given away from _Rate_. */
+export function ownDeck(slug: string) {
   const kept = decks.get(slug);
   if (kept) return kept;
   // No list of questions: it sends answers about titles opened one at a time

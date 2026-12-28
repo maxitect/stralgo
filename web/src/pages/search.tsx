@@ -9,10 +9,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { getJson } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
-import { LABELS } from '../deck/rate-answers';
+import { Lookup } from '../deck/lookup';
+import { LABELS, UNSEEN } from '../deck/rate-answers';
+import { SEEN } from '../deck/seen';
 import { CloseOnly, GroupHeading, NOTHING } from '../search/groups';
 import { AnyTitle } from '../title/any';
 import { TitleName, TitlePicture } from '../title/links';
+import { ownDeck } from '../title/loaded';
 import { useTitleOverlay } from '../title/overlay';
 import { TitleSheet } from '../title/sheet';
 import { TitleViewer } from '../title/viewer';
@@ -23,7 +26,9 @@ type Title = Data['groups'][number]['titles'][number];
 // While somebody types: asked once they stop
 const PAUSE_MS = 250;
 
-const inAddress = () => new URLSearchParams(location.search).get('q') ?? '';
+const MAX_LETTERS = 100;
+
+const inAddress = () => (new URLSearchParams(location.search).get('q') ?? '').slice(0, MAX_LETTERS);
 
 /** The search on every page (SPEC §8.3). */
 export function SearchPage() {
@@ -37,14 +42,17 @@ export function SearchPage() {
   const [answered, setAnswered] = useState<Record<string, string | undefined>>({});
   const overlay = useTitleOverlay();
   const shown = useRef<Data>(undefined);
+  const latest = useRef(query);
 
   useEffect(() => {
     const words = typed.trim();
-    if (words === query) return;
+    // With a title over the list, the address is the title's
+    if (words === query || overlay.id) return;
     const timer = setTimeout(() => look(words), PAUSE_MS);
     return () => clearTimeout(timer);
   });
   const look = (words: string) => {
+    latest.current = words;
     setQuery(words);
     setOpened({});
     history.replaceState(history.state, '', words ? `?${new URLSearchParams({ q: words })}` : location.pathname);
@@ -61,7 +69,8 @@ export function SearchPage() {
     const params = new URLSearchParams({ q: query, group: key, from: String(have.length) });
     const next = await getJson<Data>(`${base}?${params}`).catch(() => null);
     const found = next?.groups[0]?.titles;
-    if (found) setOpened((before) => ({ ...before, [key]: [...have, ...found] }));
+    // The words may have changed while it was on its way
+    if (found && latest.current === query) setOpened((before) => ({ ...before, [key]: [...have, ...found] }));
   };
 
   return (
@@ -72,7 +81,7 @@ export function SearchPage() {
           type="search"
           name="q"
           autoFocus={!typed}
-          maxLength={100}
+          maxLength={MAX_LETTERS}
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
           aria-label="Name of a film, series, person or genre"
@@ -127,6 +136,17 @@ export function SearchPage() {
             );
           })}
         </div>
+      )}
+      {slug && data && query && (
+        <Lookup
+          key={query}
+          deck={ownDeck(slug)}
+          slug={slug}
+          query={query}
+          subject="title"
+          labels={{ ...SEEN, ...UNSEEN }}
+          title={(id, answered) => <AnyTitle id={id} onAnswered={answered} />}
+        />
       )}
       <TitleSheet overlay={overlay}>
         {(id) => <AnyTitle id={id} onAnswered={(value) => setAnswered((before) => ({ ...before, [id]: value }))} />}

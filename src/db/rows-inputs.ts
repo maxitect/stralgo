@@ -7,7 +7,7 @@ import { readNarrowFine, readStatedTastes, readSubjectTitles } from './tastes.js
 import { currentModel, imdbRatings, impressions, titleEmbeddings, titlePeople, titles } from './schema/index.js';
 
 /** The answers that act on the rows, with what their titles are found by. A loved person is read as a favourite. */
-async function loadTastes() {
+export async function loadTastes() {
   const stated = await readStatedTastes();
   const concepts = [...stated.concepts, ...(await readNarrowFine())];
   const named = new Set(concepts.map((taste) => taste.concept));

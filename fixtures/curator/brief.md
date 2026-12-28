@@ -40,6 +40,8 @@ None.
 - The Harbour Line (2024, movie, tt9900001): watched
 - Paper Comet (2024, movie, tt9900004): watched
 
+No title is listed to show another this week.
+
 ## Titles already in the rows
 
 ### for-alex-movie

@@ -81,7 +81,7 @@ async function record(tx: Transaction, run: Run, checked: Checked[]) {
   const [{ id: runId } = { id: 0 }] = await tx.insert(curatorRuns).values(run).returning({ id: curatorRuns.id });
   if (!checked.length) return runId;
   await tx.insert(curatorPicks).values(
-    checked.map(({ pick: { title, year, type, reason }, viewerId, found, outcome }, index) => ({
+    checked.map(({ pick: { title, year, type, reason }, viewerId, found, outcome, forOther }, index) => ({
       runId,
       position: index + 1,
       title,
@@ -91,6 +91,7 @@ async function record(tx: Transaction, run: Run, checked: Checked[]) {
       reason,
       titleId: found && held.has(found.imdbId) ? found.imdbId : null,
       outcome,
+      forOther,
     })),
   );
   const sources = checked.flatMap(({ pick }, index) =>

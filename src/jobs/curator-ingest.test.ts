@@ -7,6 +7,7 @@ import { withJobRun } from '../db/job-run.js';
 import { latestPicks, picksSince } from '../db/curator.js';
 import { addDossierVersion } from '../db/dossiers.js';
 import {
+  conceptTastes,
   curatorPicks,
   curatorPickSources,
   curatorRuns,
@@ -25,6 +26,7 @@ import {
   viewers,
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
+import { params } from '../engine/params.js';
 import { ensureViewers } from '../db/viewers.js';
 import type { embedDocuments } from '../sources/embeddings.js';
 import {
@@ -36,6 +38,7 @@ import {
 } from '../sources/tmdb.js';
 import { curatorBrief } from './curator-brief.js';
 import { curatorIngest, MAX_INPUT_CHARS, readInput } from './curator-ingest.js';
+import { readShareable } from './curator-share.js';
 
 const db = useTestDb();
 
@@ -600,5 +603,184 @@ describe('curatorIngest', () => {
     await expect(db.insert(curatorPicks).values({ ...pick!, position: 2 })).rejects.toMatchObject({
       cause: expect.objectContaining({ code: '23505' }),
     });
+  });
+});
+
+describe('one title to show another (SPEC §7.2)', () => {
+  const listFor = async () => (await readShareable(NOW)).map(({ titleId }) => titleId);
+  const titlesOf = () => picksOf('output-valid').map((pick) => pick.title);
+
+  const members = async () => {
+    const found = new Map((await db.select().from(viewers)).map((viewer) => [viewer.slug, viewer.id]));
+    return { alex: found.get('alex')!, sam: found.get('sam')! };
+  };
+
+  /** A title one viewer loves, which the other has said nothing of. */
+  async function loves(title: string, at = weeksAgo(2), by: 'alex' | 'sam' = 'alex') {
+    await holdTitle(title, { releaseDate: '2025-03-01', enrichedAt: NOW });
+    await db
+      .insert(titleOpinions)
+      .values({ titleId: imdbId(title), viewerId: (await members())[by], opinion: 'loved', updatedAt: at });
+  }
+
+  const chosen = async () =>
+    (await picksOfRun((await lastRun()).id)).filter((pick) => pick.forOther).map((pick) => pick.titleId);
+
+  it('lists what one loves and the other has not seen or answered, and puts it in the brief', async () => {
+    const [first, second] = titlesOf();
+    await loves(first!, weeksAgo(3));
+    await loves(second!, weeksAgo(1), 'sam');
+    await draftDossiers();
+
+    expect(await readShareable(NOW)).toEqual([
+      { titleId: imdbId(second!), by: [{ slug: 'sam', opinion: 'loved' }], to: ['alex'] },
+      { titleId: imdbId(first!), by: [{ slug: 'alex', opinion: 'loved' }], to: ['sam'] },
+    ]);
+    const written = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await curatorBrief('2027-01-03');
+    expect(written.mock.calls.join('')).toContain(
+      `## Worth showing the other\n\n- ${second} (2025, movie, ${imdbId(second!)}): sam, loved it. Not seen by alex\n`,
+    );
+  });
+
+  it('lists ten at most, and nothing in a household of one', async () => {
+    for (const [index, title] of titlesOf().slice(0, 11).entries()) await loves(title, weeksAgo(20 - index));
+
+    expect(await listFor()).toHaveLength(params.curator_share_listed);
+    expect(await listFor()).not.toContain(imdbId(titlesOf()[0]!));
+
+    await db.update(viewers).set({ active: false }).where(eq(viewers.slug, 'sam'));
+    expect(await readShareable(NOW)).toEqual([]);
+  });
+
+  it('takes one of the list in, for the two together, though it has been seen', async () => {
+    const [, second] = titlesOf();
+    await loves(second!);
+
+    await run(fixture('output-valid'));
+
+    expect(await outcomes()).toEqual(Array(12).fill('valid'));
+    expect(await chosen()).toEqual([imdbId(second!)]);
+    expect((await latestPicks())[1]).toMatchObject({ forOther: true, viewerId: null });
+  });
+
+  it('takes a run with none', async () => {
+    await loves('Show Nobody Picks');
+
+    await run(fixture('output-valid'));
+
+    expect(await lastRun()).toMatchObject({ status: 'succeeded' });
+    expect(await chosen()).toEqual([]);
+  });
+
+  it('cuts two to one, the first', async () => {
+    const [first, second] = titlesOf();
+    await loves(first!);
+    await loves(second!);
+
+    await run(fixture('output-valid'));
+
+    expect((await outcomes()).slice(0, 2)).toEqual(['valid', 'engaged']);
+    expect(await chosen()).toEqual([imdbId(first!)]);
+  });
+
+  it('refuses one that is seen and not on the list', async () => {
+    const [first, second] = titlesOf();
+    await loves(first!);
+    await watch(second!, true);
+
+    await run(fixture('output-valid'));
+
+    expect((await outcomes()).slice(0, 2)).toEqual(['valid', 'engaged']);
+    expect(await chosen()).toEqual([imdbId(first!)]);
+  });
+
+  describe('passes over no no', () => {
+    const [title] = picksOf('output-valid').map((pick) => pick.title);
+    const sam = async () => (await members()).sam;
+    const answered = async (opinion: (typeof titleOpinions.$inferInsert)['opinion']) =>
+      db.insert(titleOpinions).values({ titleId: imdbId(title!), viewerId: await sam(), opinion });
+    const never = async () => {
+      await db.insert(genres).values({ id: 27, name: 'Horror' });
+      await db.insert(titleGenres).values({ titleId: imdbId(title!), genreId: 27 });
+      await db.insert(conceptTastes).values({ viewerId: await sam(), concept: 'horror', answer: 'never' });
+    };
+
+    it.each([
+      ['seen, by their answer', () => answered('fine')],
+      ['disliked', () => answered('disliked')],
+      ['not one they would watch', () => answered('not_interested')],
+      ['one they would watch, which For Us takes by itself', () => answered('interested')],
+      ['seen elsewhere', async () => db.insert(externalWatches).values({ titleId: imdbId(title!), viewerId: await sam() })],
+      ['put away for the two', () => db.insert(dismissals).values({ titleId: imdbId(title!) })],
+      ['of a kind they never want', never],
+    ])('leaves off a title that the other has %s', async (_, say) => {
+      await loves(title!);
+      await say();
+
+      expect(await listFor()).toEqual([]);
+    });
+
+    it('keeps one the other has skipped, and leaves off one that only a no-longer known watcher played', async () => {
+      await loves(title!);
+      await answered('skip');
+      expect(await listFor()).toEqual([imdbId(title!)]);
+
+      await db.insert(librarySnapshots).values({
+        titleId: imdbId(title!),
+        name: title!,
+        stremioType: 'movie',
+        removed: false,
+        temp: false,
+        mtime: weeksAgo(20),
+        timeWatched: 0,
+        timeOffset: 0,
+        duration: 0,
+        overallTimeWatched: 0,
+        timesWatched: 1,
+        flaggedWatched: 1,
+      });
+      // Nobody has said who watched it
+      expect(await listFor()).toEqual([]);
+    });
+
+    it('refuses it when the other has turned it down and it is named all the same', async () => {
+      await loves(title!);
+      await answered('not_interested');
+
+      await run(output((picks) => (picks[0]!.audience = 'us')));
+
+      expect((await outcomes())[0]).toBe('engaged');
+      expect(await chosen()).toEqual([]);
+    });
+  });
+
+  it('does not offer a chosen title again within the time set', async () => {
+    const [title] = titlesOf();
+    await loves(title!);
+    await run(fixture('output-valid'));
+    const later = (weeks: number) => new Date(NOW.getTime() + weeks * WEEK_MS);
+    const offered = async (weeks: number) => (await readShareable(later(weeks))).length;
+
+    expect(await offered(1)).toBe(0);
+    expect(await offered(params.curator_share_again_weeks - 1)).toBe(0);
+    expect(await offered(params.curator_share_again_weeks + 1)).toBe(1);
+  });
+
+  it('holds a run to one in the database', async () => {
+    const [first] = titlesOf();
+    await loves(first!);
+    await run(fixture('output-valid'));
+    await holdTitle('Show Outside The Run');
+    const runId = (await lastRun()).id;
+    const more = { runId, title: 'x', year: 2025, type: 'movie' as const, reason: 'Synthetic.', outcome: 'valid' as const };
+
+    await expect(
+      db.insert(curatorPicks).values({ ...more, position: 30, titleId: imdbId('Show Outside The Run'), forOther: true }),
+    ).rejects.toMatchObject({ cause: { constraint: 'curator_picks_one_for_other' } });
+    await expect(
+      db.insert(curatorPicks).values({ ...more, position: 31, titleId: null, outcome: 'engaged', viewerId: (await members()).alex, forOther: true }),
+    ).rejects.toMatchObject({ cause: { constraint: 'curator_picks_for_other_check' } });
   });
 });

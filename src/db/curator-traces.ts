@@ -133,6 +133,7 @@ export async function readScoredPicks(runIds: readonly number[]) {
     .select({
       runId: curatorPicks.runId,
       outcome: curatorPicks.outcome,
+      forOther: curatorPicks.forOther,
       type: curatorPicks.type,
       releaseDate: titles.releaseDate,
       homeReleaseDate: titles.homeReleaseDate,

@@ -210,6 +210,24 @@ describe('a rejected pick', () => {
   });
 });
 
+describe('two titles of the list to show another', () => {
+  it('are sent back with the second named, and its replacement is taken in', async () => {
+    const [first, second] = output.picks;
+    const [alex] = await db.select().from(viewers).where(eq(viewers.slug, 'alex'));
+    for (const { title } of [first!, second!]) {
+      await db.insert(titles).values({ imdbId: imdbId(title), name: title, type: first!.type as 'movie', releaseDate: '2025-03-01' });
+      await db.insert(titleOpinions).values({ titleId: imdbId(title), viewerId: alex!.id, opinion: 'loved' });
+    }
+    // One more pick turned down, so that the run is short of its twelve and the round is made
+    const wrong = { ...output, picks: output.picks.map((one, index) => (index === 3 ? pick('Nowhere Film 9') : one)) };
+
+    const correction = await correctionFor(await callOf(JSON.stringify(wrong)), tmdb);
+
+    expect(correction).toContain(`${JSON.stringify(second!.title)} (2025, ${second!.type}, ${second!.audience}): REPLACE: only one title`);
+    expect(correction).toContain(`${JSON.stringify(first!.title)} (2025, ${first!.type}, ${first!.audience}): stands`);
+  });
+});
+
 describe('too few new titles', () => {
   /** The picks of the fixture, those at the given places under the name of an old title. */
   const withOld = (count: number, picks = output.picks) =>
@@ -558,7 +576,7 @@ describe('the comparison of two prompts', () => {
     const dir = files();
     await curatorCompare(argsFor(dir, '100'), agentFor, tmdb, () => now);
 
-    expect(printed[0]).toMatch(/^4 runs, 0 of them kept from before\. Highest cost of the rest: \$44\.36\. Limit: \$100\.00/);
+    expect(printed[0]).toMatch(/^4 runs, 0 of them kept from before\. Highest cost of the rest: \$44\.38\. Limit: \$100\.00/);
     // b is corrected each time
     expect(made).toEqual(['Prompt a', 'Prompt b', 'Prompt b', 'Prompt a', 'Prompt b', 'Prompt b']);
     const report = printed.join('\n');

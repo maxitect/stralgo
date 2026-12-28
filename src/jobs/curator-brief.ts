@@ -15,6 +15,7 @@ import { tasteAbout } from '../engine/concepts.js';
 import { engagement, hasPlayed, isMarked } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
+import { readShareable, type Shareable } from './curator-share.js';
 
 type Title = Pick<typeof titles.$inferSelect, 'imdbId' | 'name' | 'type' | 'releaseDate'>;
 /** A title and the date it was picked or dismissed, the latter for the viewers together alone or not. */
@@ -37,6 +38,8 @@ export type BriefInput = {
     name: string;
     about: ReturnType<typeof tasteAbout> | 'people';
   })[];
+  /** The titles of which one may be chosen to show to another, by `readShareable`. */
+  share?: readonly Shareable[];
 };
 
 // What the curator hears, the binding answer first
@@ -170,6 +173,11 @@ export function composeBrief(input: BriefInput, today: Date) {
       return lines.length ? [[`### ${slug}`, ...lines].join('\n')] : [];
     });
 
+  const share = (input.share ?? []).map(
+    ({ titleId, by, to }) =>
+      `${line(titleId)}: ${by.map(({ slug, opinion }) => `${slug}, ${words(opinion === 'loved' ? 'loved it' : opinion)}`).join('; ')}. Not seen by ${to.join(' and ')}`,
+  );
+
   let nevers = Math.max(params.curator_brief_tastes, input.tastes.length);
   const assemble = (depth: number) =>
     `${[
@@ -178,6 +186,7 @@ export function composeBrief(input: BriefInput, today: Date) {
       section('Said about people, genres and themes', input.tastes.length ? [tastes(nevers).join('\n\n')] : []),
       section(`Watched and dropped in the last ${params.curator_brief_days} days`, watches.map(({ text }) => text)),
       ...exemplars.map(({ slug, lines }) => section(`Top ${params.curator_brief_exemplars} exemplars: ${slug}`, lines)),
+      share.length ? section('Worth showing the other', share) : 'No title is listed to show another this week.',
       rowsSection(depth),
       section(`Picked or dismissed in the last ${params.curator_brief_weeks} weeks`, [
         ...(unlisted
@@ -201,6 +210,7 @@ export function composeBrief(input: BriefInput, today: Date) {
       rows: rows.reduce((total, { items }) => total + Math.min(depth, items.length), 0),
       recent: recent.length,
       tastes: input.tastes.length,
+      shareable: share.length,
     },
   };
 }
@@ -246,7 +256,8 @@ async function loadBriefInput(date: string | undefined): Promise<BriefInput> {
     ...stated.people.map(({ viewerId, answer, name }) => ({ viewerId, answer, name, about: 'people' as const })),
   ];
 
-  const titleIds = [...new Set([...profiles.titles, ...run, ...picks, ...dismissals].map(({ titleId }) => titleId))];
+  const share = await readShareable(new Date(date ?? Date.now()));
+  const titleIds = [...new Set([...profiles.titles, ...run, ...picks, ...dismissals, ...share].map(({ titleId }) => titleId))];
   return {
     config,
     profiles,
@@ -259,6 +270,7 @@ async function loadBriefInput(date: string | undefined): Promise<BriefInput> {
     picks,
     dismissals,
     tastes,
+    share,
   };
 }
 

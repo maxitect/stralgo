@@ -163,8 +163,11 @@ export function Visit({ reply, slug, aside }: Props) {
         className={cn(
           'shrink-0',
           inList ? 'h-24 w-16' : 'aspect-2/3 min-[900px]:h-auto min-[900px]:w-[min(18rem,50%)]',
-          // With the line about the last question above, the picture gives way on a low window
-          !inList && (said ? 'h-[clamp(8rem,calc(100dvh-33rem),13.5rem)]' : 'h-54'),
+          // With the line about the last question above, or an alert of the page, the picture gives way on a low window
+          !inList &&
+            (said
+              ? 'h-[clamp(var(--least,8rem),calc(100dvh-33rem-var(--above,0rem)),13.5rem)]'
+              : 'h-[clamp(var(--least,13.5rem),calc(100dvh-29.75rem-var(--above,0rem)),13.5rem)]'),
         )}
       />
     );

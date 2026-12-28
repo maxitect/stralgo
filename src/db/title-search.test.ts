@@ -147,6 +147,14 @@ describe('categories and several words', () => {
     expect(await found('brask 2001')).toMatchObject([{ label: 'Directed by Ottoline Brask · 2001', titles: ['Marigold Lane'] }]);
   });
 
+  it('puts two people together, each way that they made something', async () => {
+    expect(await found('brask quill')).toMatchObject([{ label: 'Directed by Ottoline Brask · With Bartholomew Quill', titles: ['The Quartz Heist'] }]);
+  });
+
+  it('finds nothing for what holds no letter or figure', async () => {
+    for (const query of ['&', '%', '_', '\\', "'", '👍']) expect(await found(query), query).toEqual([]);
+  });
+
   it('gives nothing where the words fit nothing together', async () => {
     expect(await found('inventee heist')).toEqual([]);
     expect(await found('xqzv')).toEqual([]);

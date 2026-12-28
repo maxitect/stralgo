@@ -31,7 +31,8 @@ async function readQuery(text: string): Promise<Query | undefined> {
     sql`select public.search_fold(${text}) as fold, public.search_words(${text}) as words`,
   );
   const { fold, words } = rows[0]!;
-  return words.length ? { fold, words: words.slice(0, MAX_WORDS) } : undefined;
+  // "&" alone is a word but folds to nothing, which every name would hold
+  return fold ? { fold, words: words.slice(0, MAX_WORDS) } : undefined;
 }
 
 /** For each word, those of names that it may stand for: the same, one that it starts, or one a typo or two off. */
@@ -154,30 +155,38 @@ async function matchTitles(asked: Asked) {
   return scored(rows, asked);
 }
 
+const credited = { links: titlePeople, id: titlePeople.personId, titleId: titlePeople.titleId };
+const made = {
+  studio: { names: companies, links: titleCompanies, id: titleCompanies.companyId, titleId: titleCompanies.titleId },
+  channel: { names: networks, links: titleNetworks, id: titleNetworks.networkId, titleId: titleNetworks.titleId },
+} as const;
+
+/**
+ * Those of the names that are linked to a title, each with how many. Read apart from the names: PostgreSQL expects far
+ * too many names to hold a word, and in one query it reads the words of every name there is, which takes seconds
+ */
+async function withSizes<Name extends { id: number }>({ links, id, titleId }: typeof credited | (typeof made)[keyof typeof made], names: Name[]) {
+  if (!names.length) return [];
+  const rows = await getDb()
+    .select({ id, size: countDistinct(titleId) })
+    .from(links)
+    .where(sql`${id} = any(${sql.param(names.map((one) => one.id))}::int[])`)
+    .groupBy(id);
+  const sizes = new Map(rows.map((one) => [one.id, one.size]));
+  return names.flatMap((one) => (sizes.has(one.id) ? [{ ...one, size: sizes.get(one.id)! }] : []));
+}
+
 /** People of the catalogue whose name answers, those in most titles first among equals. */
 async function matchPeople(asked: Asked) {
-  const rows = await getDb()
-    .select({ id: people.id, ...spelled(people), size: countDistinct(titlePeople.titleId) })
-    .from(people)
-    .innerJoin(titlePeople, eq(titlePeople.personId, people.id))
-    .where(mayAnswer(people.name, asked))
-    .groupBy(people.id);
-  return scored(rows, asked);
+  const names = await getDb().select({ id: people.id, ...spelled(people) }).from(people).where(mayAnswer(people.name, asked));
+  return scored(await withSizes(credited, names), asked);
 }
 
 /** Studios or channels of titles in the catalogue, those of most titles first among equals. */
 async function matchEntities(kind: 'studio' | 'channel', asked: Asked) {
-  const [table, links, id] =
-    kind === 'studio'
-      ? ([companies, titleCompanies, titleCompanies.companyId] as const)
-      : ([networks, titleNetworks, titleNetworks.networkId] as const);
-  const rows = await getDb()
-    .select({ id: table.id, ...spelled(table), size: countDistinct(links.titleId) })
-    .from(table)
-    .innerJoin(links, eq(id, table.id))
-    .where(mayAnswer(table.name, asked))
-    .groupBy(table.id);
-  return scored(rows, asked);
+  const { names: table } = made[kind];
+  const names = await getDb().select({ id: table.id, ...spelled(table) }).from(table).where(mayAnswer(table.name, asked));
+  return scored(await withSizes(made[kind], names), asked);
 }
 
 const categories = [...listed, ...placed].map(({ slug, name }) => ({
@@ -397,10 +406,7 @@ async function categoryGroups(found: Named<string>[]): Promise<Found[]> {
 async function entityGroups(kind: 'studio' | 'channel', found: Named<number>[]): Promise<Found[]> {
   const chosen = found.filter((one) => one.rank !== rank.inside).slice(0, params.search_category_groups);
   if (!chosen.length) return [];
-  const [table, links, id] =
-    kind === 'studio'
-      ? ([companies, titleCompanies, titleCompanies.companyId] as const)
-      : ([networks, titleNetworks, titleNetworks.networkId] as const);
+  const { names: table, links, id } = made[kind];
   const rows = await getDb()
     .select({ id: table.id, name: table.name, titleId: links.titleId })
     .from(table)
@@ -454,12 +460,13 @@ async function mixedGroups({ query, variants }: Asked): Promise<Found[]> {
   if (words.length < 2 || words.length > MIX_WORDS) return [];
   const telling = needed(words).filter((place) => !isYear(words[place]!));
   const rows = telling.length
-    ? await getDb()
-        .select({ id: people.id, words: spelled(people).words, size: countDistinct(titlePeople.titleId) })
-        .from(people)
-        .innerJoin(titlePeople, eq(titlePeople.personId, people.id))
-        .where(sql.join(telling.map((place) => holdsOneOf(people.name, variants[place]!)), sql` or `))
-        .groupBy(people.id)
+    ? await withSizes(
+        credited,
+        await getDb()
+          .select({ id: people.id, words: spelled(people).words })
+          .from(people)
+          .where(holdsOneOf(people.name, new Map(telling.flatMap((place) => [...variants[place]!])))),
+      )
     : [];
   const candidates = rows.sort((a, b) => b.size - a.size || a.id - b.id).map(({ id, words: name }) => ({ id, held: terms(name) }));
 
@@ -487,13 +494,14 @@ async function mixedGroups({ query, variants }: Asked): Promise<Found[]> {
       }));
   };
 
-  for (const parts of cuts(words.length)) {
-    const said = parts.map(units);
-    if (said.some((one) => !one.length)) continue;
-    const ways = said.reduce<Unit[][]>((all, choices) => all.flatMap((way) => choices.map((one) => [...way, one])), [[]]);
+  // Everything the ways may need is read once: a few first names can be put together in thousands of ways
+  const ways = cuts(words.length).map((parts) => parts.map(units));
+  const all = [...read.values()].flat();
+  const held = await readHeld(all);
+  for (const said of ways) {
     const found: Found[] = [];
-    for (const way of ways) {
-      const group = await fitting(way);
+    for (const { way, ids } of fitting(said, held)) {
+      const group = await mixed(way, ids, held);
       if (group) found.push(group);
       if (found.length === MIXES) break;
     }
@@ -502,28 +510,55 @@ async function mixedGroups({ query, variants }: Asked): Promise<Found[]> {
   return [];
 }
 
-/** The titles that fit every unit, where one of them is a person or a category and any does. */
-async function fitting(way: Unit[]): Promise<Found | undefined> {
-  const personIds = way.flatMap((one) => (one.kind === 'person' ? [one.id] : []));
-  const slugs = way.flatMap((one) => (one.kind === 'category' ? [one.slug] : []));
-  // Two parts that say one thing say nothing more together
-  if ((!personIds.length && !slugs.length) || new Set([...personIds, ...slugs]).size < personIds.length + slugs.length) {
-    return undefined;
-  }
-  const credits = await readCredits(personIds);
+type Held = {
+  credits: Map<number, Awaited<ReturnType<typeof readCredits>>>;
+  titles: (unit: Unit) => ReadonlySet<string> | undefined;
+};
+
+/** The titles of every person and category among the units. */
+async function readHeld(units: Unit[]): Promise<Held> {
+  const personIds = [...new Set(units.flatMap((one) => (one.kind === 'person' ? [one.id] : [])))];
+  const slugs = [...new Set(units.flatMap((one) => (one.kind === 'category' ? [one.slug] : [])))];
+  const credits = Map.groupBy(await readCredits(personIds), ({ personId }) => personId);
+  const byPerson = new Map([...credits].map(([id, theirs]) => [id, new Set(theirs.map(({ titleId }) => titleId))]));
   const members = await categoryMembers(slugs);
-  const sets: ReadonlySet<string>[] = [
-    ...personIds.map((id) => new Set(credits.filter((one) => one.personId === id).map(({ titleId }) => titleId))),
-    ...slugs.map((slug) => members.get(slug)!),
-  ];
-  let ids = [...sets[0]!].filter((id) => sets.every((set) => set.has(id)));
-  const sizes = await readSizes(ids);
-  for (const one of way) if (one.kind === 'year') ids = ids.filter((id) => sizes.get(id)?.year === one.year);
+  return {
+    credits,
+    titles: (unit) => (unit.kind === 'person' ? byPerson.get(unit.id) : unit.kind === 'category' ? members.get(unit.slug) : undefined),
+  };
+}
+
+const sameUnit = (a: Unit, b: Unit) =>
+  (a.kind === 'person' && b.kind === 'person' && a.id === b.id) ||
+  (a.kind === 'category' && b.kind === 'category' && a.slug === b.slug);
+
+/**
+ * The ways to choose a unit for each part whose titles have any in common, years aside. A way is given up at the first
+ * part that leaves nothing, and where two parts say one thing.
+ */
+function* fitting(said: Unit[][], held: Held, way: Unit[] = [], ids?: string[]): Generator<{ way: Unit[]; ids: string[] }> {
+  if (way.length === said.length) {
+    if (ids) yield { way, ids };
+    return;
+  }
+  for (const unit of said[way.length]!) {
+    if (way.some((one) => sameUnit(one, unit))) continue;
+    const its = held.titles(unit);
+    const left = its ? (ids ? ids.filter((id) => its.has(id)) : [...its]) : ids;
+    if (left?.length === 0) continue;
+    yield* fitting(said, held, [...way, unit], left);
+  }
+}
+
+/** The group of the titles that fit every unit, in the years that the way names. */
+async function mixed(way: Unit[], fit: string[], held: Held): Promise<Found | undefined> {
+  const sizes = await readSizes(fit);
+  const ids = fit.filter((id) => way.every((one) => one.kind !== 'year' || sizes.get(id)?.year === one.year));
   if (!ids.length) return undefined;
   const label = way.map((one) => {
     if (one.kind === 'year') return one.year;
     if (one.kind === 'category') return conceptNames.get(one.slug)!;
-    const theirs = credits.filter((credit) => credit.personId === one.id && ids.includes(credit.titleId));
+    const theirs = held.credits.get(one.id)!.filter((credit) => ids.includes(credit.titleId));
     const [role] = [...Map.groupBy(theirs, (credit) => credit.role)].sort(([, a], [, b]) => b.length - a.length)[0]!;
     return `${roles[role as Role]} ${theirs[0]!.name}`;
   });

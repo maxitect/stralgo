@@ -45,7 +45,7 @@ export function Described<Card extends DeckCard>({ query, answerField, ...list }
       <Button variant="outline" className="min-h-11" disabled={cards === 'loading'} onClick={search}>
         {cards === 'loading' ? 'Searching…' : 'Search by description'}
       </Button>
-      <p className="pt-1 text-sm text-muted-foreground">This sends the words you typed to {data.service}.</p>
+      <p className="pt-1 text-sm wrap-anywhere text-muted-foreground">This sends “{query}” to {data.service}.</p>
       {refused && <p role="alert">{refused}</p>}
     </div>
   );

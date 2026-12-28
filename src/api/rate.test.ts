@@ -418,6 +418,16 @@ describe('a title somebody else watched, on Rate', () => {
     }
   });
 
+  it('says why a wish from before the play does not count until somebody says who watched', async () => {
+    const hono = await app();
+    await db.insert(titleOpinions).values({
+      titleId: finished, viewerId: await id('alex'), opinion: 'interested', createdAt: new Date(1000), updatedAt: new Date(1000), confirmedAt: new Date(1000),
+    });
+    expect((await shown(hono, 'alex')).search.note).toContain('until somebody says who watched');
+    await writeManualAudience(finished, [await id('sam')]);
+    expect((await shown(hono, 'alex')).search.note ?? '').not.toContain('watch');
+  });
+
   it('counts a rating and a mark of having seen it as seeing it', async () => {
     const hono = await app();
     await writeManualAudience(finished, [await id('sam')]);
@@ -448,6 +458,10 @@ describe('a title somebody else watched, on Rate', () => {
       await old(opinion);
       expect(await again(hono.get)).toMatchObject([{ id: finished, seen: false, earlier: opinion, watchedBy: ['Sam'] }]);
       expect(await again(hono.get)).toHaveLength(1);
+      // Every answer is on offer wherever it is met, and it is not said to be seen
+      const { search, answers } = await shown(hono, 'alex');
+      expect(search).toMatchObject({ seen: false, opinion, note: expect.stringContaining('only if you’d watch it') });
+      expect(answers).toMatchObject({ seen: false, opinion });
       expect(await stored()).toEqual([`${finished} ${await id('alex')} ${opinion} 1000`]);
       await hono.post('alex', look(opinion, 9000, opinion));
       expect(await again(hono.get)).toEqual([]);

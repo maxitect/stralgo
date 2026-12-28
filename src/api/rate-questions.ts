@@ -5,10 +5,10 @@ import { activeViewers, readLibrary } from '../db/labels.js';
 import { countOpinions, readOpinions, readQuestionPool, readTitleCards, readViewerOpinions } from '../db/opinions.js';
 import { searchTitles } from '../db/title-search.js';
 import { readWatches } from '../db/watches.js';
-import { engagement, hasPlayed } from '../engine/engagement.js';
+import { engagement } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { pickQuestions, questionRegions, type PoolTitle } from '../engine/questions.js';
-import { hasSeen, isSeenAnswer, watchedByOthers } from '../engine/seen.js';
+import { hasSeen, isDoubtful, isPlayed, isSeenAnswer, watchedByOthers } from '../engine/seen.js';
 import { markedSince } from '../engine/who.js';
 import { isImdbId } from '../jobs/library-row.js';
 import type { rateLists } from './schema/rate.js';
@@ -58,8 +58,9 @@ async function cards(viewerId: number, entries: { titleId: string; marked?: bool
       ...found.get(titleId)!,
       poster: posterUrl(titleId),
       art: artUrl(titleId),
-      played: !!watch.item && hasPlayed(watch.item),
-      seen: hasSeen(watch, viewerId),
+      played: isPlayed(watch),
+      // An answer that may be false is mended with every answer on offer, wherever it is met
+      seen: hasSeen(watch, viewerId) && !isDoubtful(watch, viewerId),
       watchedBy: watchedByOthers(watch, viewerId)?.map((id) => names.get(id)!),
       marked,
     };
@@ -119,9 +120,8 @@ async function askedAgain(viewer: { id: number; slug: string }, held: string[], 
   const found = await cards(viewer.id, next);
   return {
     questions: found.map((card, i) => {
-      const { opinion, mend } = next[i]!;
-      // An answer that may be false is asked about with every answer on offer
-      return { ...card, seen: card.seen && !mend, earlier: isSeenAnswer(opinion) ? opinion : undefined };
+      const { opinion } = next[i]!;
+      return { ...card, earlier: isSeenAnswer(opinion) ? opinion : undefined };
     }),
     left: waiting.length - next.length,
   };

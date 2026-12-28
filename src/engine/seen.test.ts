@@ -42,13 +42,14 @@ describe('this viewer has seen it (SPEC §5.4)', () => {
   });
 
   it('doubts a seen rating from outside the audience until it has been looked at', () => {
-    const watched = title({ audience: by(sam), opinions: [said(alex, 'liked')] });
-    const answer = { opinion: 'liked' as const, updatedAt: day(10), confirmedAt: day(10) };
-    expect(isDoubtful(watched, alex, answer)).toBe(true);
-    expect(isDoubtful(watched, alex, { ...answer, confirmedAt: null })).toBe(true);
-    expect(isDoubtful(watched, alex, { ...answer, confirmedAt: day(11) })).toBe(false);
-    expect(isDoubtful(watched, alex, { ...answer, opinion: 'not_interested' })).toBe(false);
-    expect(isDoubtful(title({ opinions: [said(alex, 'liked')] }), alex, answer)).toBe(false);
+    const doubted = (confirmedAt: Date | null, opinion: Answer['opinion'] = 'liked', audience: Title['audience'] = by(sam)) =>
+      isDoubtful({ ...title({ audience }), opinions: [{ ...said(alex, opinion), confirmedAt }] }, alex);
+    expect(doubted(day(10))).toBe(true);
+    expect(doubted(null)).toBe(true);
+    expect(doubted(day(11))).toBe(false);
+    expect(doubted(day(10), 'not_interested')).toBe(false);
+    expect(doubted(day(10), 'liked', by(alex, sam))).toBe(false);
+    expect(isDoubtful({ ...title(), opinions: [{ ...said(alex, 'liked'), confirmedAt: day(10) }] }, alex)).toBe(false);
   });
 });
 

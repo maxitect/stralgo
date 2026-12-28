@@ -47,9 +47,8 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const { title: titleId, opinion, at, everyLevel, earlier } = parsed.data;
       const key = { titleId, viewerId: viewer.id };
       const watch = (await readWatches([titleId])).get(titleId)!;
-      const stored = watch.opinions.find((one) => one.viewerId === viewer.id);
       // An answer to one that may be false is a look at it, which keeps its age (SPEC §8.3)
-      const mending = !!stored && isDoubtful(watch, viewer.id, stored);
+      const mending = isDoubtful(watch, viewer.id);
       // So is a seen answer from outside the audience with every one on offer: it is meant, and not asked about
       const meant = !!opinion && isSeenAnswer(opinion) && playedByOthers(watch, viewer.id) && !mending;
       let same = false;

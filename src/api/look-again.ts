@@ -36,15 +36,11 @@ async function shapesOfRows(viewer: { id: number; slug: string }, today: Date) {
   return found;
 }
 
-/** The seen answers on titles that only others are said to have watched: `mend` marks them. */
+/** The seen answers on titles that only others are said to have watched. */
 async function doubtful(viewerId: number) {
   const seen = (await readViewerOpinions(viewerId)).filter(({ opinion }) => isSeenAnswer(opinion));
   const watches = await readWatches(seen.map(({ titleId }) => titleId));
-  return seen.flatMap((answer) =>
-    isDoubtful(watches.get(answer.titleId)!, viewerId, answer)
-      ? [{ titleId: answer.titleId, opinion: answer.opinion, mend: true }]
-      : [],
-  );
+  return seen.filter(({ titleId }) => isDoubtful(watches.get(titleId)!, viewerId));
 }
 
 /**
@@ -52,10 +48,10 @@ async function doubtful(viewerId: number) {
  * false. Those that shape their present rows most come first.
  */
 export async function titlesToLookAt(viewer: { id: number; slug: string }, today: Date) {
-  const mend = await doubtful(viewer.id);
-  const asked = new Set(mend.map(({ titleId }) => titleId));
+  const maybeFalse = await doubtful(viewer.id);
+  const asked = new Set(maybeFalse.map(({ titleId }) => titleId));
   const old = (await readOpinionsToLookAt(viewer.id)).filter(({ titleId }) => !asked.has(titleId));
-  const waiting = [...old.map((one) => ({ ...one, mend: false })), ...mend];
+  const waiting = [...old, ...maybeFalse];
   if (!waiting.length) return [];
   const weight = await shapesOfRows(viewer, today);
   return waiting.toSorted((a, b) => (weight.get(b.titleId) ?? 0) - (weight.get(a.titleId) ?? 0));

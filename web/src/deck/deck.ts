@@ -228,9 +228,8 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       takeOff(id);
       answered.delete(id);
       undoable = undoable.filter((one) => one.card.id !== id);
-      for (const list of queues.values()) list.end = false;
       changed();
-      void refill(current);
+      refillAll();
     },
     /** What the undo of a card's answer takes back with it. */
     alsoUndo(id: string, revert: () => Promise<Sent<unknown>>) {

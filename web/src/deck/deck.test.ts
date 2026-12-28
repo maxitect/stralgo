@@ -154,16 +154,18 @@ describe('the deck', () => {
     deck.stop();
   });
 
-  it.each(['an answer taken back', 'a page left open'])('opens another card on a tap on a tab, also after %s', async (after) => {
+  it.each(['an answer taken back', 'a page left open', 'a play disowned'])('opens another card on a tap on a tab, also after %s', async (after) => {
     const [marked, late] = [cards[0]!, cards[1]!];
     const waiting: Record<string, DeckCard[]> = { discover: [marked, cards[2]!], library: [marked] };
     const arrive = () => void (waiting.library = [late, marked]);
     const deck = await openLists(waiting, arrive);
 
-    if (after === 'a page left open') {
+    if (after === 'an answer taken back') deck.takeBack(late);
+    else {
       arrive();
-      deck.refresh();
-    } else deck.takeBack(late);
+      if (after === 'a page left open') deck.refresh();
+      else deck.moved(late.id);
+    }
     await vi.advanceTimersByTimeAsync(100);
     deck.choose('library');
     expect(deck.card()).toEqual(late);

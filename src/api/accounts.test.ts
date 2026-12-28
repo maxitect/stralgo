@@ -1,4 +1,3 @@
-import { accountsSchema } from './schema/accounts.js';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
@@ -12,6 +11,7 @@ import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { adminPassword } from '../jobs/admin-password.js';
 import { newSetupCode } from './accounts.js';
+import { accountsSchema } from './schema/accounts.js';
 
 const db = useTestDb();
 

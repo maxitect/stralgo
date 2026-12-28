@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { AccessEnv, Principal } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { writeNotices } from '../db/notifications.js';
+import { stremioSwitches } from '../db/settings.js';
 import { readRatings } from '../db/title-facts.js';
 import { pushState, removePushSubscription, savePushSubscription, setPushWhen } from '../db/push.js';
 import { notificationItems } from './notification-items.js';
@@ -43,6 +44,7 @@ export function notificationsApi(config: Config, pushKey?: string) {
       const asked = items.flatMap((item) => ('question' in item ? [item.question] : []));
       const cards = await questionCards(config, open, asked);
       const sending = items.some((item) => 'announced' in item) ? await stremioState(config, today) : undefined;
+      const switches = sending ? await stremioSwitches(config) : undefined;
       const ratings = await readRatings(items.flatMap((item) => ('titles' in item ? item.titles.map(({ titleId }) => titleId) : [])));
       const shown = items.map((item): z.infer<typeof notificationSchema> => {
         const { id, read } = item;
@@ -62,6 +64,7 @@ export function notificationsApi(config: Config, pushKey?: string) {
             likes: likes.waiting + likes.sent,
             likesOn: likes.on,
             startsAt: startsAt && dateFormat(config).format(startsAt),
+            newAtOnce: switches!.marks.on && switches!.marks.by === 'file',
           };
         }
         return { id, read, kind: 'tastes', changes: item.changes };

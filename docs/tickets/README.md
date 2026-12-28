@@ -162,3 +162,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T122](./T122-one-id-two-entries.md) | One series on IMDb, two on TMDB | T105, T106 | | |
 | [T123](./T123-a-slip-can-be-mended.md) | A rating given by mistake can become I'd watch it | T103, T104, T120 | | |
 | [T124](./T124-nobody-watched-it.md) | Who watched what: nobody | T104, T115, T123 | ✔ | |
+| [T125](./T125-from-the-library-again.md) | From the library asks about the library again | T112 | | |

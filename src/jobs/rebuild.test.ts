@@ -337,6 +337,15 @@ describe('rebuild', () => {
     expect(await rowsWith(titleId)).toEqual(['for-alex-movie']);
   });
 
+  it('leaves a title only Sam watched to Alex, who would watch it', async () => {
+    const titleId = await firstShared();
+    await watch(titleId);
+    await writeManualAudience(titleId, [await viewerId('sam')]);
+    await db.insert(titleOpinions).values({ titleId, viewerId: await viewerId('alex'), opinion: 'interested' });
+    await rebuild(options);
+    expect(await rowsWith(titleId)).toEqual(['for-alex-movie']);
+  });
+
   it('takes a title marked on the Dismiss page, outside the library, out of every row', async () => {
     const titleId = await firstShared();
     await markSeenElsewhere(titleId, [await viewerId('alex')], new Date('2026-06-15T11:00:00Z'));

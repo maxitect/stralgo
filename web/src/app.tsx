@@ -68,7 +68,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/ai') return <AiPage />;
     if (path === '/settings') return <SettingsPage />;
     if (path === '/label') return <LabelPage />;
-    if (path === '/in-common') return <InCommonPage />;
+    if (path === '/in-common') return <InCommonPage slug={viewer?.slug === session.viewer ? undefined : viewer?.slug} />;
     if (path === '/notifications') return <NotificationsPage session={session} />;
     if (path === '/people') return <PeoplePage />;
     if (base === 'title' && slug) return <TitlePage id={slug} />;

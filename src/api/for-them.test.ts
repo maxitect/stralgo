@@ -84,6 +84,33 @@ beforeEach(async () => {
   ]);
 });
 
+describe('what another said of a title', () => {
+  it.each(['sam', 'boss'])('is told to %s only once the title has an answer for Sam', async (who) => {
+    const { call, rate, ids } = await household();
+    await db.insert(titleOpinions).values({ titleId: film, viewerId: ids.get('alex')!, opinion: 'favourite', updatedAt: new Date(0) });
+    const asked = await (await call(who, '/api/rate/sam/questions?list=library')).text();
+    expect(asked).toContain('"ratedBy":["Alex"]');
+    const replies = await Promise.all(
+      [`/api/rate/sam/title/${film}`, '/api/rate/sam/answers', '/api/rate/sam/questions?list=again', '/api/in-common?first=sam'].map(
+        async (path) => (await call(who, path)).text(),
+      ),
+    );
+    for (const text of [asked, ...replies]) expect(text).not.toMatch(/"favourite"|"others"/);
+    expect(JSON.parse(replies.at(-1)!)).toMatchObject({ answered: 0 });
+    expect(await (await rate(who, 'skip', 1)).json()).not.toHaveProperty('others');
+    expect(await (await rate(who, 'liked')).json()).toMatchObject({ others: [{ name: 'Alex', opinion: 'favourite' }] });
+  });
+
+  it('is not told with a refusal', async () => {
+    const { rate, ids } = await household();
+    await db.insert(titleOpinions).values({ titleId: film, viewerId: ids.get('alex')!, opinion: 'favourite', updatedAt: new Date(0) });
+    await rate('sam', 'liked');
+    const refused = await rate('boss', 'loved');
+    expect(refused.status).toBe(409);
+    expect(await refused.text()).not.toContain('favourite');
+  });
+});
+
 describe('an answer given for somebody', { timeout: 30_000 }, () => {
   it('holds who gave it, and one’s own holds nobody', async () => {
     const { call, rate, taste, admin } = await household();

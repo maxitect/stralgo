@@ -84,8 +84,9 @@ function Choose({ viewers, pair }: Pick<Data, 'viewers' | 'pair'>) {
   );
 }
 
-export function InCommonPage() {
-  const { data, failed, reload } = useLoad<Data>(`/api/in-common${location.search}`);
+/** Two viewers' answers side by side. Where the caller answers for somebody else (`slug`), that viewer comes first. */
+export function InCommonPage({ slug }: { slug?: string }) {
+  const { data, failed, reload } = useLoad<Data>(`/api/in-common${location.search || (slug ? `?first=${slug}` : '')}`);
   const { open, sheet } = useOpenTitle();
   if (!data) {
     return (

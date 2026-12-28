@@ -42,6 +42,7 @@ import { add, bring, embedAdded, lookup, parseId, parseTitleIds } from './lookup
 import { assertBriefWanted, assertPicksWanted, giveToHost } from './host-work.js';
 import { exportLabels, importLabels } from './labels.js';
 import { exportOpinions, importOpinions } from './opinions.js';
+import { outside } from './outside.js';
 import { markWatched, parseMarkArgs } from './mark-watched.js';
 import { push } from './push.js';
 import { ratings } from './ratings.js';
@@ -81,6 +82,7 @@ const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
   backup: () => backup(),
   embed: () => embed(),
   'imdb-genres': () => imdbGenres(),
+  outside: () => outside(),
   'prune-lookups': pruneLookups,
   ratings: () => ratings(),
   sync,

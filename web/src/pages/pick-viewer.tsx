@@ -2,10 +2,10 @@ import { RowLink } from '@/components/row-link';
 import type { Session } from '@/components/session';
 import { Page } from '@/components/shell';
 
-const TITLES = { rate: 'Rate', tastes: 'Tastes', verdicts: 'Would you watch these?' };
+const TITLES = { rate: 'Rate', tastes: 'Tastes', verdicts: 'Would you watch these?', outside: 'Other services' };
 
-/** `/rate`, `/tastes` and `/verdicts` when the caller has no viewer of their own and may answer for several, or for none. */
-export function PickViewerPage({ session, base }: { session: Session; base: 'rate' | 'tastes' | 'verdicts' }) {
+/** `/rate`, `/tastes`, `/verdicts` and `/outside` when the caller has no viewer of their own and may answer for several, or for none. */
+export function PickViewerPage({ session, base }: { session: Session; base: 'rate' | 'tastes' | 'verdicts' | 'outside' }) {
   return (
     <Page>
       <h1>{TITLES[base]}</h1>

@@ -33,7 +33,7 @@ const fakeJobs = (failing?: string) =>
     }),
   );
 
-const DAILY = ['sync', 'enrich', 'expand tmdb_related', 'embed'];
+const DAILY = ['sync', 'enrich', 'expand tmdb_related', 'outside', 'embed'];
 const WEEKLY = 'expand tmdb_discover tmdb_trending people';
 const SUNDAY = [WEEKLY, 'embed'];
 const [DAILY_CHAIN, RATINGS_CHAIN, , , CATEGORIES_CHAIN, REBUILD_CHAIN, WEEKLY_CHAIN, CURATOR_CHAIN, BACKUP_CHAIN] = schedule;

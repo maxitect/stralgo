@@ -1,5 +1,6 @@
-import { and, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, ne, not, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
+import { sourceWritten } from './outside.js';
 import {
   externalWatches,
   stremioDecisions,
@@ -84,7 +85,7 @@ export async function insertRewrite(rewrite: typeof stremioRewrites.$inferInsert
 
 /**
  * Every answer but _not sure_, which says nothing of a title, and who the household says has seen it, also a viewer who
- * is no longer active: what they watched was watched.
+ * is no longer active: what they watched was watched. What a source brought is left out (SPEC §4.7).
  */
 export async function readHouseholdAnswers() {
   const db = getDb();
@@ -104,7 +105,7 @@ export async function readHouseholdAnswers() {
     .from(titleOpinions)
     .innerJoin(titles, eq(titles.imdbId, titleOpinions.titleId))
     .innerJoin(viewers, eq(viewers.id, titleOpinions.viewerId))
-    .where(ne(titleOpinions.opinion, 'skip'))
+    .where(and(ne(titleOpinions.opinion, 'skip'), not(sourceWritten)))
     .orderBy(titleOpinions.titleId, titleOpinions.viewerId);
   const ids = [...new Set(answers.map(({ titleId }) => titleId))];
   // Only what a person said: with one viewer every title is theirs without anybody saying it
@@ -116,7 +117,7 @@ export async function readHouseholdAnswers() {
   const marked = await db
     .select({ titleId: externalWatches.titleId, viewerId: externalWatches.viewerId, at: externalWatches.createdAt })
     .from(externalWatches)
-    .where(inArray(externalWatches.titleId, ids));
+    .where(and(inArray(externalWatches.titleId, ids), isNull(externalWatches.outsideSourceId)));
   const active = (await db.select({ id: viewers.id }).from(viewers).where(eq(viewers.active, true))).map(({ id }) => id);
   const nobody = new Set([...(await readAudiences(ids))].flatMap(([titleId, audience]) => (audience.viewerIds.length ? [] : [titleId])));
   return { answers, named, marked, active, nobody };

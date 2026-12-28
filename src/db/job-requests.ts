@@ -16,7 +16,7 @@ export type RebuildHold = 'all' | 'answers' | 'none';
  * The jobs a person waits for on a page. They take seconds and call only TMDB, so they run beside the queue of the
  * chains: none waits for a chain, and no chain waits for one (SPEC §10.4).
  */
-export const PAGE_JOBS = ['lookup', 'add', 'bring'];
+export const PAGE_JOBS = ['lookup', 'add', 'bring', 'outside'];
 /** The first and the second look at the library after a player told of a finished title (SPEC §4.4). */
 export const SYNC_FINISHED = 'sync-finished';
 export const SYNC_AGAIN = 'sync-finished-again';

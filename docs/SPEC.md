@@ -94,7 +94,7 @@ Services such as Trakt recommend from explicit ratings and a scrobble history. A
 - Customising the engine through a user interface. Households configure viewers, region and row names in a file; scoring parameters are code.
 - Explicit star ratings. Each viewer may answer a few questions on their own page (8.3); the answers are optional, and the engine must work with none.
 - Collaborative filtering across other people's histories. An instance knows one household.
-- Fixing or syncing Trakt.
+- Writing to Trakt, or repairing what it holds. What a member did elsewhere is read in from files, and from connected accounts (4.7).
 
 ### 2.3 Rows (v1)
 
@@ -185,7 +185,7 @@ In any doubt the two stay apart. The title is stored by the entry that has the i
 
 ### 4.2 Where titles come from
 
-The catalogue grows from seven sources. Each title records every source that produced it.
+The catalogue grows from eight sources. Each title records every source that produced it.
 
 | Source | What it adds | Cadence |
 |---|---|---|
@@ -196,6 +196,7 @@ The catalogue grows from seven sources. Each title records every source that pro
 | `people` | Other work by the directors and creators of the best-engaged titles, and by named favourites and the strongest learned people | Weekly |
 | `curator` | Curator picks | Weekly |
 | `added` | A title a viewer looked up and added on _Rate_ (8.3) | When asked |
+| `outside` | A title watched or rated on another service that the catalogue did not hold (4.7) | With the job `outside` |
 
 A person a viewer says they love, on a card, in a search or on adding them, brings their films and series in at once, by the rules and limits of `people` below: a requested job reads that person alone, and the titles it takes are of the source `people`. It is asked for `brings_per_day = 100` people a day at most, and for the same person once in `bring_again_days = 7`, however often the answer changes. The weekly run takes the rest, since a loved person is a named favourite. A person who is loved already and becomes an all-time favourite brings nothing new in.
 
@@ -235,6 +236,8 @@ The file held 1.75 million rows (8.8 MB gzipped, 30.5 MB unpacked) on 23 Dec 202
 - `library_snapshots` is append-only: one row each time an item's state changes between syncs. The history of how a title was watched is never overwritten. A change of `_mtime` alone is not a change of state, so `library_items` keeps the `_mtime` of the last snapshot.
 
 The sync is idempotent. Running it twice with no change upstream writes nothing. It fails without writing when Stremio returns fewer than half the stored items, so that a truncated response never looks like a mass deletion. An item Stremio stops returning is left as it is, counted and logged.
+
+What a source brought is left out of everything written to Stremio (4.7).
 
 **Marks of our own.** With `stremioMarks.enabled` (10.8), on unless somebody says otherwise, the `mark-watched` job marks in Stremio the films that a viewer answered as seen (8.3: all-time favourite, loved, liked, fine or disliked). With the likes below, it is all that is written to the account. Stremio has one library for the household, so the film then shows as watched for everyone, also when one viewer alone has seen it.
 
@@ -312,6 +315,26 @@ Country: … · Network: …
 - Titles that a page adds are embedded at once, those alone (`embed added`, a requested job in turn with the chains, so never beside their `embed`, and not started shortly before one, 10.4). It costs what the daily chain would have, since a title is embedded once, and lets the rows that the answer asks for use them. With no key, or while another `embed` runs, they wait for the daily chain.
 - A title is re-embedded only when its document text changes. A SHA-256 of the text is stored with the vector.
 - `embed` sends 100 documents to a request and stores each batch as it arrives, so an interrupted run resumes without paying for them again. One run at a time: a second one started meanwhile sends nothing. A batch that fails is logged, counted and left for a later run, and the job still succeeds. The job fails, keeping what it stored, in three cases: the provider rejects the key (at once), `OUTAGE_FAILED_BATCHES = 3` batches fail in a row (at once), or more than one title fails and they are over `MAX_FAILED_SHARE = 0.1` of those sent (at the end).
+
+### 4.7 What was watched and rated elsewhere
+
+A **source** is one account or one file from another service, of one viewer. A profile that two people watch on is added once for each. The kinds are IMDb's export of ratings (read now), and Netflix's file, Letterboxd's export and feed, and a Trakt account (not yet read). No password of a streaming service is ever held. The research is in `docs/research/outside-services.md`.
+
+A source's **items** are its titles as it names them, each with its plays and its rating. A file is read where it is uploaded, and the request calls no other service: it stores the source, its items as `waiting` and what they say, all or nothing. A file of over 2 MB or 20,000 lines is refused.
+
+**IMDb's ratings** (_Your ratings_, _Export_): the columns `Const`, `Your Rating` and `Date Rated`, without which the file is refused whole, and `Title`, `Title Type` and `Year`. A film, TV movie, TV special or video is a film; a series or mini series a series; any other type, such as an episode, a game or a short, is left out and counted. A rating is dated at the start of its day in UTC, so an answer given here that day is the later one.
+
+The job `outside` (10.4) then, for every source:
+
+1. **Matches** each waiting item. By its IMDb id: the title of the catalogue, or the one TMDB finds by it, added as a viewer's pick is (4.2), with the source `outside`. One that TMDB does not know, or that is neither a film nor a series, is unmatched, as for now is an item with no IMDb id. A call that fails leaves the item waiting for the next run; after `outside_max_failures_in_row = 10`, or a refused key, TMDB is asked no more in that run.
+2. **Marks** what counts as seen: a film with a play, a series with plays of at least `outside_series_min_episodes = 3` different episodes. The mark is that of _Seen elsewhere_ (`external_watches`), for the source's viewer, dated by the latest play, with the source beside it. A mark that is there stays as it is. A later play moves the date while the mark is the source's.
+3. **Answers** with each rating of a source that takes them: 9 and 10 _loved it_, 7 and 8 _liked it_, 5 and 6 _fine_, 1 to 4 _didn't like it_, and never _all-time favourite_. The answer carries the date the rating was given. **The later answer wins**, wherever it was given; a rating is tried once, and again only when it changes at the source.
+
+**A person's word goes first.** A mark or a rating is applied once. A mark taken back (_I didn't watch this_, the Label page, _Nobody_) and an answer taken back are not written again, also when the same history is added as another source of the viewer. A mark saved on the Label page, or said again with _Seen elsewhere_, is the person's from then on.
+
+**Removing a source** takes its items, the marks it still owns, and the answers it wrote that nobody has changed and that no other source of the viewer holds with the same date. A title that another source of the viewer also saw is marked again by that one, with the next run of `outside`. An older answer that a rating of the source replaced, a person's or another source's, does not come back: `title_opinions` keeps the latest answer alone.
+
+**Nothing a source brought is sent to Stremio** (4.4): not its marks, and not an answer it wrote and nobody has changed. A film or a like that stralgo had sent before stays where a source then wrote the answer.
 
 ---
 
@@ -879,6 +902,7 @@ The pages are a React app (`web/`) that reads and writes a JSON API of the same 
   - `verdicts:export` and `verdicts:import <file>` carry the history between databases: a CSV of `imdb_id,viewer,run_at,row_id,verdict,answered_at` under `.private/labels/`, an empty verdict being an undoing. Run numbers differ between databases, so a run is named by its time, and an imported verdict belongs to no run of the database: it keeps the time and the row. An import writes nothing if any line is invalid, adds nothing it already holds, refuses a time in the future, and skips, with a count, a title the database does not hold.
 - **People**: see each viewer's 15 strongest learned people with the liked titles behind them, and follow the link to each viewer's Tastes page, where favourites are named. The page computes the learned list with the pure engine on request, as the Label page does its guess. It never calls TMDB.
 - **In common**, at `/in-common`, under _More_, for every member, in a household of two or more: two viewers' answers side by side. With more than two, any two are chosen; otherwise the viewer whose pages they are is compared first, also where the admin answers for them; what is shown is the same for everybody. Of the titles both answered, a skip aside: those both love or liked (favourites and loved among them), those both didn't like, those one liked and the other found fine or didn't like, and those one liked and the other would watch, each way round. Every other pair, such as fine and fine, or liked and wouldn't watch, is counted and not listed. Where one of the two gave answers for the other, the page says how many of those compared. Each group gives its number, the posters, which open the title's card, the most telling answers first, and the genres (the categories of _Tastes_) and people that stand out in it. One stands out when at least `common_stand_out_min_titles = 3` of the group's titles have it and its share of them is at least `common_stand_out_lift = 1.5` times its share of all that the two answered; at most `common_stand_out_shown = 3` of each are named, the furthest above that share first, and of a category and a wider one, such as _British comedies_ and _Comedy_, only the first. A group of fewer than `common_stand_out_min_group = 10` says nothing. A person's titles of one franchise count as one. Nothing on the page is a target and nothing reminds of it.
+- **Other services**, at `/outside/{viewer}`, under _More_, for that viewer and whoever may answer for them: the viewer's sources (4.7), each with its kind, name, when it was added and last read, how many of its titles are matched, not matched and waiting, the marks it made, the ratings taken from it, and how many of its titles another source holds too. _Remove_ says what goes and asks first. The titles not matched are listed by name. _Add a file_ takes IMDb's ratings, says where to get the file, and has the switch _Take its ratings too_. While titles wait, the page reads again by itself. A file's name is shown to that viewer and the admin alone, and is logged nowhere.
 - **Dismiss** (_Not for me_, at `/dismiss`): three actions on a title. A viewer's account has the first alone, for its own viewer.
   - _Not for {viewer}_, one per viewer: records an answer for that viewer, so the title leaves every row that serves them and becomes an anti-exemplar in their profile (5.1). It is _didn't like_ for a played library title whose audience includes the viewer or that nobody has labelled, and _don't want to_ otherwise. It never replaces an answer that already removes the title (6.1).
   - _Not for us_ (two or more viewers): the title leaves _For Us_, _Because You Watched_ and picks made for `us`, and stays eligible for each viewer's own row. No profile changes.
@@ -1182,6 +1206,7 @@ Relational tables in third normal form, under the rules of `.claude/rules/databa
 | Embeddings | `embedding_models`, `title_embeddings` |
 | Categories | `category_versions`, `category_definitions`, `category_runs`, `category_calls`, `category_call_titles`, `title_judgements`, `title_categories`, `title_probabilities`, `category_corrections`, `category_run_changes` |
 | Library | `library_snapshots`, and `library_items`, a view of it |
+| Other services | `outside_sources`, `outside_items`, `outside_plays`, `outside_ratings`, `outside_marks` |
 | Viewers | `viewers`, `title_audiences`, `title_audience_viewers`, `external_watches`, `title_opinions`, `person_tastes`, `concept_tastes`, `company_tastes`, `network_tastes`, `opinion_dismissals` |
 | Output | `recommendation_runs`, `recommendation_items`, `favourite_row_items`, `picked_titles`, `home_rows`, `installed_rows`, `recommendation_off_taste_picks`, `impressions`, `dismissals`, `verdicts` |
 | Comparisons of versions | `version_runs`, `version_titles`, `version_verdicts` |
@@ -1227,6 +1252,8 @@ Some columns look like copies and are not:
 - `tvs.opens_titles` is what the admin saw at a trial, which the TV does not tell: null until then, and again after a new pairing.
 - `opinion_dismissals` holds what a _Not for {viewer}_ replaced in `title_opinions`, which keeps the latest answer alone. It applies only while that answer has the same time as the record.
 - `external_watches.from_dismiss` says that the Dismiss page added the mark, so its undo leaves every other mark. A mark saved on the Label page is no longer the Dismiss page's.
+- `external_watches.outside_source_id` says which source wrote the mark (4.7), and is null on a person's. A check keeps a source's mark from being the Dismiss page's too, and the mark goes with its source.
+- `outside_items.name`, `year`, `type`, `imdb_id` and `tmdb_id` are what the source says, not the title's: `title_id` is the match. `outside_ratings.applied_at` is the `updated_at` the rating was written with, by which an answer nobody has changed is told. `outside_marks` records that a mark was written, which outlives the mark. None of the tables of 4.7 holds a denormalised copy.
 - `title_sources.first_seen_at` is when the title entered the catalogue from that source, a fact of its own that no other table holds. For `library` it matches the first snapshot only because `sync` writes both at once.
 - `titles.home_release_date` is an upstream fact, the earliest digital, physical or TV release in the configured regions. The release dates it comes from are not stored, so no other data holds it, and `home_release_checked_at` records when TMDB was asked. A change of `releaseRegions` is followed by a re-check (6.1).
 - `recommendation_items.row_id` is an identifier, the id of the row's catalog. It is built from the audience and the title type, matched whole and never parsed.
@@ -1241,7 +1268,8 @@ Some columns look like copies and are not:
 | `imdb-genres` | IMDb's `title.basics` download; the genres of the catalogue's titles and the years of its series are made to match it | Daily 05:50 |
 | `wiki-genres` | Wikidata's genres and the English Wikipedia's categories of some titles (4.1), for `wiki_minutes = 5` at most; `--all`, by hand, reads all that wait. A missed one is not made up | Daily 05:52 |
 | `expand` | Catalogue growth from section 4.2 | `tmdb_related` daily after `enrich`, the rest Sunday 06:00 |
-| `embed` | Vectors for new or changed titles | After `enrich` and `expand`, last in the daily and the Sunday chain |
+| `outside` | Matches what waits from other services, and writes its marks and answers (4.7). A second run with nothing new writes nothing | Daily after `expand`, before `embed`; after an upload or a removal |
+| `embed` | Vectors for new or changed titles | After `enrich`, `expand` and `outside`, last in the daily and the Sunday chain |
 | `categories` | Judges what has come in or changed, and takes in batches (8.3). Scheduled only while on and run by the API; `--all` starts the run over the catalogue | Daily 05:55 |
 | `rebuild` | A new recommendation run | Daily 06:15, and after a curator ingest |
 | `mark-watched` | Marks films in Stremio and sends likes and loves (4.4). Records nothing while off, or with nothing to do unless its last run failed | Soon after answers, and after each `rebuild` |
@@ -1283,7 +1311,7 @@ Each job writes a `job_runs` row with its start, end, outcome and the rows it re
 - **Switched off**, nothing is sent; a batch that is on its way was paid for and is still taken in, and stored judgements still count.
 - `--status` prints what is judged, what waits, what a run would cost, what was spent, and every run that is not over with how many titles are with the API or the host. `--titles <file>` judges the titles of a list. `--export` and `--import <file>` carry judgements between databases as JSON lines, so that none is paid for twice; a title whose input differs is left out.
 
-**What a page waits for** (`lookup`, `add` and `bring`, 8.3 and 4.2) runs in a second lane of the scheduler, looked at every 2 seconds, one job at a time and beside the chains. These jobs take seconds and call only TMDB, so none waits for a chain and no chain, the curator's among them, waits for one. A lookup or an addition goes before the `bring`s that wait. All jobs of the process share one pace of requests to TMDB. They write no `job_runs` row: a lookup and an addition keep their own outcome. The vectors they ask for (`embed-added`) run in the first lane, and like a rebuild do not start within `rebuild_hold_before_minutes` before a chain: the service can be slow to answer.
+**What a page waits for** (`lookup`, `add`, `bring` and `outside`, 8.3, 4.2 and 4.7) runs in a second lane of the scheduler, looked at every 2 seconds, one job at a time and beside the chains. These jobs take seconds and call only TMDB, so none waits for a chain and no chain, the curator's among them, waits for one. A lookup or an addition goes before the `bring`s that wait. All jobs of the process share one pace of requests to TMDB. The first three write no `job_runs` row: a lookup and an addition keep their own outcome. `outside` writes one, and after a large file takes some minutes, for which a lookup waits. The vectors they ask for (`embed-added`) run in the first lane, and like a rebuild do not start within `rebuild_hold_before_minutes` before a chain: the service can be slow to answer.
 
 **Notifications.** `push` is a chain of its own, so its failure stops no other job, and a start-up never runs it, so that none arrives at an odd hour. Without keys or a device it sends and records nothing. A send that fails is recorded in `job_runs` as `push`, or as `push right after` for the run that follows a player's event, inside `sync-finished`, whose own work is done by then. A send gives up after 10 seconds, and the push service keeps a message a day for a phone that is off.
 
@@ -1456,3 +1484,4 @@ It gives a new instance its values. What the admin saves in the app (8.3, _Setti
 | D65 | A series that TMDB keeps as two entries and IMDb as one (28 Dec 2026) resolves to the one title only under the rule of 4.1. Stremio's public episode list is the source, since it shows which days the one id covers and numbers the seasons as the watched bitfield does; IMDb's years alone would say that a series ran that long, not which entry belongs to it. The span a title says is IMDb's, from a file already read, since TMDB's first entry ends where the first half does | On a copy of the catalogue (28 December 2026), 656 of 11,574 series end later on IMDb than on TMDB, which mostly is no split. The rule matched 4 series, each read by hand and right; a name alone would have offered 835 |
 | D66 | _Nobody_ is an answer to "who watched it?" (28 Dec 2026), the maintainer's request: titles only opened to check that they play had to be given to somebody. It is stored as `title_audiences.nobody` and not as a fourth `audience_source`, which PostgreSQL could not use in the migration that adds it. The play then counts as a look (5.1), until the title is watched after the answer. No label is changed by a rule; a page lists those to go through | Decided 28 Dec 2026 |
 | D67 | Each list of _Rate_ asks its own titles (28 Dec 2026), the maintainer's report that a tap on _From the library_ left the same title on the card. What another rated is split by whether the title is in the library. A marked title stays in both lists, first in _Discover_ and last in _From the library_: placed anywhere earlier in the second, it would come to open both once the cards before it were answered | Decided 28 Dec 2026 |
+| D68 | What is watched and rated elsewhere is read in as _sources_ (29 Dec 2026), from `docs/research/outside-services.md`. An outside watch is the mark of _Seen elsewhere_ and an outside rating the viewer's answer of its day, so nothing that reads either changes. Each is applied once, so what a person takes back stays back, and none of it is sent to Stremio. IMDb's ratings file is read first, as it carries ids (4.7). | Decided 29 Dec 2026 |

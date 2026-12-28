@@ -1,6 +1,7 @@
-import { and, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lt, not, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
 import { getDb } from './index.js';
+import { sourceWritten } from './outside.js';
 import { stremioAnnouncement, stremioLikes, titleOpinions, titles } from './schema/index.js';
 
 export const readAnnouncement = async () => (await getDb().select().from(stremioAnnouncement))[0];
@@ -27,7 +28,7 @@ export const startsAt = ({ announcedAt, startedAt }: typeof stremioAnnouncement.
 
 /**
  * The status each title should have for the household, films and series: loved if anybody loved it, else liked if
- * anybody liked it (SPEC §4.4). A title with neither is not listed.
+ * anybody liked it (SPEC §4.4). A title with neither is not listed. What a source wrote does not count (SPEC §4.7).
  */
 export const readWantedLikes = () =>
   getDb()
@@ -39,7 +40,7 @@ export const readWantedLikes = () =>
     })
     .from(titleOpinions)
     .innerJoin(titles, eq(titles.imdbId, titleOpinions.titleId))
-    .where(inArray(titleOpinions.opinion, ['liked', 'loved', 'favourite']))
+    .where(and(inArray(titleOpinions.opinion, ['liked', 'loved', 'favourite']), not(sourceWritten)))
     .groupBy(titleOpinions.titleId, titles.name, titles.type)
     .orderBy(titleOpinions.titleId);
 

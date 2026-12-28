@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, doublePrecision, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { outsideSources } from './outside.js';
 import { titles } from './titles.js';
 import { viewers } from './viewers.js';
 
@@ -51,6 +52,11 @@ export const externalWatches = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     // Added on the Dismiss page, which can take back only its own marks
     fromDismiss: boolean('from_dismiss').notNull().default(false),
+    // The source that wrote the mark (SPEC §4.7). Null for a person's
+    outsideSourceId: integer('outside_source_id').references(() => outsideSources.id, { onDelete: 'cascade' }),
   },
-  (table) => [primaryKey({ columns: [table.titleId, table.viewerId] })],
+  (table) => [
+    primaryKey({ columns: [table.titleId, table.viewerId] }),
+    check('external_watches_source_check', sql`${table.outsideSourceId} is null or not ${table.fromDismiss}`),
+  ],
 );

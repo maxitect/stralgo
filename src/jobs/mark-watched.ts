@@ -14,6 +14,7 @@ import {
   readTitleMarks,
   updateMark,
 } from '../db/stremio-marks.js';
+import { readSourceTitles } from '../db/outside.js';
 import {
   failCounts,
   insertRewrite,
@@ -89,7 +90,11 @@ export async function planMarks(since: Date | undefined, earlier: boolean) {
   });
   // One that was tried before comes last, so that a few that are always refused do not hold up the rest
   send.sort((a, b) => Number(standing.has(a.titleId)) - Number(standing.has(b.titleId)));
-  const takeBack = [...standing.values()].filter(({ titleId }) => !seenIds.has(titleId) && !played(titleId));
+  // Where a source wrote the answer, what was marked before stays: taking it away would be sending what it says
+  const fromSource = await readSourceTitles();
+  const takeBack = [...standing.values()].filter(
+    ({ titleId }) => !seenIds.has(titleId) && !played(titleId) && !fromSource.has(titleId),
+  );
   return { send, takeBack, standing, stored };
 }
 

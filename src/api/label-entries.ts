@@ -93,7 +93,7 @@ export async function labelEntries(today: Date) {
       })),
     labelled: entries.flatMap((entry) => {
       const label = labels.get(entry.titleId);
-      return label ? [{ ...entry, audience: label.viewerIds, seen: label.seenBy.length > 0 }] : [];
+      return label ? [{ ...entry, audience: label.viewerIds, seen: label.viewerIds.some((id) => label.seenBy.includes(id)) }] : [];
     }),
   };
 }

@@ -1,0 +1,378 @@
+import { and, asc, count, eq, gt, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
+import { DatabaseError } from 'pg';
+import { params } from '../engine/params.js';
+import { getDb } from './index.js';
+import { loadOpinion, lockTitle, type Tx } from './opinions.js';
+import {
+  externalWatches,
+  outsideItems,
+  outsideMarks,
+  outsidePlays,
+  outsideRatings,
+  outsideSources,
+  titleOpinions,
+  titles,
+} from './schema/index.js';
+
+export type Source = typeof outsideSources.$inferSelect;
+export type Item = typeof outsideItems.$inferSelect;
+type Play = typeof outsidePlays.$inferInsert;
+type Rating = typeof outsideRatings.$inferInsert;
+
+/** One title as a file or a service names it, with what it says of it. */
+export type ReadItem = Pick<Item, 'name'> &
+  Partial<Pick<Item, 'year' | 'type' | 'imdbId' | 'tmdbId'>> & {
+    plays?: Pick<Play, 'season' | 'episode' | 'watchedAt'>[];
+    rating?: Pick<Rating, 'rating' | 'ratedAt'>;
+  };
+
+// Rows to a statement, so that none passes PostgreSQL's limit of parameters
+const CHUNK = 1000;
+
+const chunked = <T>(rows: T[]): T[][] =>
+  Array.from({ length: Math.ceil(rows.length / CHUNK) }, (_, index) => rows.slice(index * CHUNK, (index + 1) * CHUNK));
+
+/** How a source's items are told apart, as the unique indexes of `outside_items` do. */
+const identity = ({ imdbId, tmdbId, name, year, type }: ReadItem) =>
+  imdbId ? `i:${imdbId}` : JSON.stringify(tmdbId ? [tmdbId, type ?? null] : [name, year ?? null, type ?? null]);
+
+/**
+ * Stores what was read of a source. Reading the same again writes nothing; a rating that changed at the source replaces
+ * the one stored, and keeps `applied_at`, so that it is applied again. An error says nothing of what was read:
+ * PostgreSQL's own message can repeat a value, and errors are logged.
+ */
+export async function addItems(tx: Tx, sourceId: number, read: ReadItem[]): Promise<void> {
+  try {
+    await storeItems(tx, sourceId, read);
+  } catch (error) {
+    const cause = error instanceof Error ? error.cause : undefined;
+    // eslint-disable-next-line preserve-caught-error -- the cause is what must not be logged
+    throw new Error(`What was read could not be stored (${(cause instanceof DatabaseError && cause.code) || 'no code'})`);
+  }
+}
+
+async function storeItems(tx: Tx, sourceId: number, read: ReadItem[]): Promise<void> {
+  for (const rows of chunked(read)) {
+    await tx
+      .insert(outsideItems)
+      .values(rows.map(({ name, year, type, imdbId, tmdbId }) => ({ sourceId, name, year, type, imdbId, tmdbId })))
+      .onConflictDoNothing();
+  }
+  const stored = await tx.select().from(outsideItems).where(eq(outsideItems.sourceId, sourceId));
+  const ids = new Map(stored.map((item) => [identity(item), item.id]));
+  const withIds = read.map((item) => ({ item, itemId: ids.get(identity(item))! }));
+
+  const plays = withIds.flatMap(({ item, itemId }) => (item.plays ?? []).map((play) => ({ ...play, itemId })));
+  for (const rows of chunked(plays)) await tx.insert(outsidePlays).values(rows).onConflictDoNothing();
+
+  // One row a statement and item, the last one read
+  const ratings = new Map(withIds.flatMap(({ item, itemId }) => (item.rating ? [[itemId, { ...item.rating, itemId }]] : [])));
+  for (const rows of chunked([...ratings.values()])) {
+    await tx
+      .insert(outsideRatings)
+      .values(rows)
+      .onConflictDoUpdate({
+        target: outsideRatings.itemId,
+        set: { rating: sql`excluded.rating`, ratedAt: sql`excluded.rated_at` },
+        setWhere: sql`(${outsideRatings.rating}, ${outsideRatings.ratedAt}) is distinct from (excluded.rating, excluded.rated_at)`,
+      });
+  }
+}
+
+/** A new source with its items, whole or not at all. */
+export const addSource = (source: typeof outsideSources.$inferInsert, read: ReadItem[]) =>
+  getDb().transaction(async (tx) => {
+    const [added] = await tx.insert(outsideSources).values(source).returning({ id: outsideSources.id });
+    await addItems(tx, added!.id, read);
+    return added!.id;
+  });
+
+export const readSources = () => getDb().select().from(outsideSources).orderBy(asc(outsideSources.id));
+
+export const readWaitingItems = () =>
+  getDb().select().from(outsideItems).where(eq(outsideItems.outcome, 'waiting')).orderBy(asc(outsideItems.id));
+
+/** The item's title, or with nothing that it has none. */
+export async function settleItem(itemId: number, titleId: string | null): Promise<void> {
+  await getDb()
+    .update(outsideItems)
+    .set({ titleId, outcome: titleId ? 'matched' : 'unmatched' })
+    .where(eq(outsideItems.id, itemId));
+}
+
+/** Whether another item of the same viewer and title has a record of the kind. */
+const sameElsewhere = (viewerId: number, titleId: string, itemId: number) =>
+  and(eq(outsideSources.viewerId, viewerId), eq(outsideItems.titleId, titleId), ne(outsideItems.id, itemId));
+
+/**
+ * Takes the title's turn for what a source says of it. False once the source is removed: what it says is written no
+ * more. The source is locked before the title, as `removeSource` does.
+ */
+async function takeTurn(tx: Tx, sourceId: number, titleId: string): Promise<boolean> {
+  const held = await tx.select({ id: outsideSources.id }).from(outsideSources).where(eq(outsideSources.id, sourceId)).for('key share');
+  if (!held.length) return false;
+  await lockTitle(tx, titleId);
+  return true;
+}
+
+/** A later play of what a source still owns moves the date of its mark. */
+async function moveMarks(): Promise<number> {
+  const moved = await getDb().execute(sql`
+    update ${externalWatches} set created_at = latest.at
+    from (
+      select i.title_id, s.id as source_id, s.viewer_id, max(p.watched_at) as at
+      from ${outsideItems} i
+      join ${outsideSources} s on s.id = i.source_id
+      join ${outsidePlays} p on p.item_id = i.id
+      where i.title_id is not null
+      group by i.title_id, s.id
+    ) latest
+    where ${externalWatches.titleId} = latest.title_id and ${externalWatches.viewerId} = latest.viewer_id
+      and ${externalWatches.outsideSourceId} = latest.source_id and ${externalWatches.createdAt} < latest.at`);
+  return moved.rowCount ?? 0;
+}
+
+/**
+ * Writes the mark of each item that counts as seen and never had one (SPEC §4.7): a film with a play, a series with
+ * plays of enough different episodes. A mark that is there stays as it is. Returns the marks written or moved.
+ */
+export async function applyMarks(): Promise<number> {
+  const db = getDb();
+  const pending = await db
+    .select({
+      itemId: outsideItems.id,
+      titleId: titles.imdbId,
+      type: titles.type,
+      viewerId: outsideSources.viewerId,
+      sourceId: outsideSources.id,
+      latest: sql`max(${outsidePlays.watchedAt})`.mapWith(outsidePlays.watchedAt),
+      episodes: sql<number>`count(distinct (${outsidePlays.season}, ${outsidePlays.episode}))
+        filter (where ${outsidePlays.season} is not null)`.mapWith(Number),
+    })
+    .from(outsideItems)
+    .innerJoin(outsideSources, eq(outsideSources.id, outsideItems.sourceId))
+    .innerJoin(titles, eq(titles.imdbId, outsideItems.titleId))
+    .innerJoin(outsidePlays, eq(outsidePlays.itemId, outsideItems.id))
+    .where(notExists(db.select({ one: sql`1` }).from(outsideMarks).where(eq(outsideMarks.itemId, outsideItems.id))))
+    .groupBy(outsideItems.id, titles.imdbId, outsideSources.id)
+    .orderBy(asc(outsideItems.id));
+
+  let written = 0;
+  for (const { itemId, titleId, type, viewerId, sourceId, latest, episodes } of pending) {
+    if (type === 'series' && episodes < params.outside_series_min_episodes) continue;
+    written += await getDb().transaction(async (tx) => {
+      if (!(await takeTurn(tx, sourceId, titleId))) return 0;
+      const recorded = await tx.insert(outsideMarks).values({ itemId }).onConflictDoNothing().returning();
+      if (!recorded.length) return 0;
+      // Written once by another source of theirs and gone since: the viewer took it back, and it stays back
+      const [before] = await tx
+        .select({ id: outsideItems.id })
+        .from(outsideMarks)
+        .innerJoin(outsideItems, eq(outsideItems.id, outsideMarks.itemId))
+        .innerJoin(outsideSources, eq(outsideSources.id, outsideItems.sourceId))
+        .where(sameElsewhere(viewerId, titleId, itemId))
+        .limit(1);
+      const standing = await tx.$count(
+        externalWatches,
+        and(eq(externalWatches.titleId, titleId), eq(externalWatches.viewerId, viewerId)),
+      );
+      if (before || standing) return 0;
+      const made = await tx
+        .insert(externalWatches)
+        .values({ titleId, viewerId, createdAt: latest, outsideSourceId: sourceId })
+        .onConflictDoNothing()
+        .returning();
+      return made.length;
+    });
+  }
+  return written + (await moveMarks());
+}
+
+// SPEC §4.7, a rating out of ten as an answer. Never `favourite`, which doubles a title's weight (SPEC §5.3)
+export const answerOf = (rating: number) =>
+  rating >= 9 ? 'loved' : rating >= 7 ? 'liked' : rating >= 5 ? 'fine' : 'disliked';
+
+/**
+ * Writes each rating that is new or has changed at its source as the viewer's answer of that day. A later answer of
+ * theirs stands, and the rating is not tried again until it changes. Returns the answers written.
+ */
+export async function applyRatings(): Promise<number> {
+  const pending = await getDb()
+    .select({
+      itemId: outsideItems.id,
+      titleId: titles.imdbId,
+      viewerId: outsideSources.viewerId,
+      sourceId: outsideSources.id,
+      rating: outsideRatings.rating,
+      ratedAt: outsideRatings.ratedAt,
+    })
+    .from(outsideRatings)
+    .innerJoin(outsideItems, eq(outsideItems.id, outsideRatings.itemId))
+    .innerJoin(outsideSources, eq(outsideSources.id, outsideItems.sourceId))
+    .innerJoin(titles, eq(titles.imdbId, outsideItems.titleId))
+    .where(
+      and(
+        eq(outsideSources.ratings, true),
+        or(isNull(outsideRatings.appliedAt), gt(outsideRatings.ratedAt, outsideRatings.appliedAt)),
+      ),
+    )
+    .orderBy(asc(outsideRatings.ratedAt), asc(outsideItems.id));
+
+  let written = 0;
+  for (const { itemId, titleId, viewerId, sourceId, rating, ratedAt } of pending) {
+    written += await getDb().transaction(async (tx) => {
+      if (!(await takeTurn(tx, sourceId, titleId))) return 0;
+      const answered = await tx.$count(titleOpinions, and(eq(titleOpinions.titleId, titleId), eq(titleOpinions.viewerId, viewerId)));
+      // Applied by another source of theirs and gone since: the viewer took the answer back
+      const [before] = answered
+        ? []
+        : await tx
+            .select({ id: outsideItems.id })
+            .from(outsideRatings)
+            .innerJoin(outsideItems, eq(outsideItems.id, outsideRatings.itemId))
+            .innerJoin(outsideSources, eq(outsideSources.id, outsideItems.sourceId))
+            .where(and(sameElsewhere(viewerId, titleId, itemId), sql`${outsideRatings.appliedAt} >= ${ratedAt.toISOString()}`))
+            .limit(1);
+      const stored =
+        !before &&
+        (await loadOpinion(
+          {
+            titleId,
+            viewerId,
+            opinion: answerOf(rating),
+            createdAt: ratedAt,
+            updatedAt: ratedAt,
+            confirmedAt: ratedAt,
+            givenBy: null,
+          },
+          tx,
+        ));
+      await tx.update(outsideRatings).set({ appliedAt: ratedAt }).where(eq(outsideRatings.itemId, itemId));
+      return Number(stored);
+    });
+  }
+  return written;
+}
+
+/**
+ * Of an answer: that a source wrote it and nobody has changed it since. An answer given or confirmed here has a time of
+ * its own, or a giver. For a `where` alone: as a selected field Drizzle would leave out the names of its tables.
+ */
+export const sourceWritten = sql<boolean>`(
+  ${titleOpinions.givenBy} is null
+  and coalesce(${titleOpinions.confirmedAt}, ${titleOpinions.updatedAt}) = ${titleOpinions.updatedAt}
+  and exists (
+    select 1 from ${outsideRatings}
+    join ${outsideItems} on ${outsideItems.id} = ${outsideRatings.itemId}
+    join ${outsideSources} on ${outsideSources.id} = ${outsideItems.sourceId}
+    where ${outsideItems.titleId} = ${titleOpinions.titleId}
+      and ${outsideSources.viewerId} = ${titleOpinions.viewerId}
+      and ${outsideRatings.appliedAt} = ${titleOpinions.updatedAt}
+  )
+)`;
+
+/** The titles with an answer that a source wrote: what stralgo sent for one is neither changed nor taken back by it. */
+export async function readSourceTitles(): Promise<Set<string>> {
+  const rows = await getDb().selectDistinct({ titleId: titleOpinions.titleId }).from(titleOpinions).where(sourceWritten);
+  return new Set(rows.map(({ titleId }) => titleId));
+}
+
+/** Each source of the viewer, the latest first, with what became of its items. */
+export async function listSources(viewerId: number) {
+  const db = getDb();
+  const sources = await db
+    .select()
+    .from(outsideSources)
+    .where(eq(outsideSources.viewerId, viewerId))
+    .orderBy(sql`${outsideSources.id} desc`);
+  const ids = sources.map(({ id }) => id);
+  const outcomes = await db
+    .select({ sourceId: outsideItems.sourceId, outcome: outsideItems.outcome, count: count() })
+    .from(outsideItems)
+    .where(inArray(outsideItems.sourceId, ids))
+    .groupBy(outsideItems.sourceId, outsideItems.outcome);
+  const marks = await db
+    .select({ sourceId: externalWatches.outsideSourceId, count: count() })
+    .from(externalWatches)
+    .where(inArray(externalWatches.outsideSourceId, ids))
+    .groupBy(externalWatches.outsideSourceId);
+  const ratings = await db
+    .select({ sourceId: outsideItems.sourceId, count: count() })
+    .from(outsideRatings)
+    .innerJoin(outsideItems, eq(outsideItems.id, outsideRatings.itemId))
+    .where(and(inArray(outsideItems.sourceId, ids), isNotNull(outsideRatings.appliedAt)))
+    .groupBy(outsideItems.sourceId);
+  // The titles another source of theirs names too, by id or by name, year and type
+  const { rows: shared } = await db.execute<{ source_id: number; count: number }>(sql`
+    with items as (
+      select i.* from ${outsideItems} i join ${outsideSources} s on s.id = i.source_id where s.viewer_id = ${viewerId}
+    ), named as (
+      select id, source_id, 'imdb' as by, imdb_id as value, true as counts from items where imdb_id is not null
+      union all select id, source_id, 'title', title_id, true from items where title_id is not null
+      union all select id, source_id, 'tmdb', json_build_array(tmdb_id, type)::text, true from items where tmdb_id is not null and type is not null
+      union all select id, source_id, 'name', json_build_array(name, year, type)::text, imdb_id is null and tmdb_id is null from items
+    ), shared as (
+      select by, value from named group by by, value having count(distinct source_id) > 1
+    )
+    select source_id, count(distinct id)::int as count from named join shared using (by, value) where counts group by source_id`);
+
+  return sources.map((source) => {
+    const of = (outcome: Item['outcome']) =>
+      outcomes.find((one) => one.sourceId === source.id && one.outcome === outcome)?.count ?? 0;
+    return {
+      ...source,
+      matched: of('matched'),
+      unmatched: of('unmatched'),
+      waiting: of('waiting'),
+      marks: marks.find((one) => one.sourceId === source.id)?.count ?? 0,
+      ratingsTaken: ratings.find((one) => one.sourceId === source.id)?.count ?? 0,
+      elsewhere: shared.find((one) => one.source_id === source.id)?.count ?? 0,
+    };
+  });
+}
+
+export const readUnmatched = (viewerId: number) =>
+  getDb()
+    .selectDistinct({ name: outsideItems.name, year: outsideItems.year })
+    .from(outsideItems)
+    .innerJoin(outsideSources, eq(outsideSources.id, outsideItems.sourceId))
+    .where(and(eq(outsideSources.viewerId, viewerId), eq(outsideItems.outcome, 'unmatched')))
+    .orderBy(asc(outsideItems.name), asc(outsideItems.year));
+
+/**
+ * Removes a source of the viewer and what it brought (SPEC §4.7): the marks it still owns, and the answers it wrote that
+ * nobody has changed and that no other source of theirs holds. A mark that another source of theirs has the plays for
+ * is that one's to write, with the next run of the job. Returns false where the viewer has no such source.
+ */
+export const removeSource = (viewerId: number, sourceId: number) =>
+  getDb().transaction(async (tx) => {
+    const source = and(eq(outsideSources.id, sourceId), eq(outsideSources.viewerId, viewerId));
+    const [found] = await tx.select({ id: outsideSources.id }).from(outsideSources).where(source).for('update');
+    if (!found) return false;
+    // The writers of one title's answers take turns, here all of the source's titles at once
+    await tx.execute(sql`
+      select 1 from ${titles}
+      where ${titles.imdbId} in (select title_id from ${outsideItems} where source_id = ${sourceId})
+      order by ${titles.imdbId} for no key update`);
+    await tx.delete(titleOpinions).where(
+      and(
+        eq(titleOpinions.viewerId, viewerId),
+        sourceWritten,
+        sql`exists (
+          select 1 from ${outsideRatings} r join ${outsideItems} i on i.id = r.item_id
+          where i.source_id = ${sourceId} and i.title_id = ${titleOpinions.titleId}
+            and r.applied_at = ${titleOpinions.updatedAt})`,
+        sql`not exists (
+          select 1 from ${outsideRatings} r join ${outsideItems} i on i.id = r.item_id
+          join ${outsideSources} s on s.id = i.source_id
+          where s.viewer_id = ${viewerId} and s.id <> ${sourceId} and i.title_id = ${titleOpinions.titleId}
+            and r.applied_at = ${titleOpinions.updatedAt})`,
+      ),
+    );
+    await tx.execute(sql`
+      delete from ${outsideMarks} using ${outsideItems} i, ${outsideSources} s, ${externalWatches} w
+      where i.id = ${outsideMarks.itemId} and s.id = i.source_id and s.viewer_id = ${viewerId} and s.id <> ${sourceId}
+        and w.title_id = i.title_id and w.viewer_id = ${viewerId} and w.outside_source_id = ${sourceId}`);
+    await tx.delete(outsideSources).where(source);
+    return true;
+  });

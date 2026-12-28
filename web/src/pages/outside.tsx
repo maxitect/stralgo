@@ -1,0 +1,195 @@
+import type { outsidePageSchema, uploadedSchema } from '@schema/outside';
+import { type FormEvent, useEffect, useState } from 'react';
+import type { z } from 'zod';
+import { Loading } from '@/components/load';
+import { Notice } from '@/components/notice';
+import { Page } from '@/components/shell';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Check } from '@/components/who-buttons';
+import { postForm, postJson } from '@/lib/api';
+import { useLoad } from '@/lib/use-load';
+
+type Data = z.infer<typeof outsidePageSchema>;
+type Source = Data['sources'][number];
+
+// How often the page reads again while titles wait to be matched
+const POLL_MS = 2_000;
+
+const KINDS: Record<Source['kind'], string> = {
+  imdb_file: 'IMDb ratings',
+  netflix_file: 'Netflix history',
+  letterboxd_file: 'Letterboxd export',
+  letterboxd_feed: 'Letterboxd diary',
+  trakt: 'Trakt',
+};
+
+/** The files the page takes, each with where to get it. */
+const FILES = [
+  {
+    kind: 'imdb_file',
+    where: [
+      'On imdb.com, signed in, open “Your ratings” and choose “Export”.',
+      'IMDb prepares the file and offers it under “Exports”. Download the CSV and add it here.',
+    ],
+  },
+] as const;
+
+const panel = 'flex flex-col gap-3 rounded-lg border bg-card p-4';
+
+const counted = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+function SourceItem({ slug, source, changed }: { slug: string; source: Source; changed: () => void }) {
+  const [error, setError] = useState<string>();
+  const remove = async () => {
+    const sent = await postJson(`/api/outside/${slug}/sources/${source.id}/remove`);
+    if (sent.ok) changed();
+    else setError(sent.error);
+  };
+  return (
+    <li className="flex flex-col gap-1 border-b py-3 last:border-0">
+      <b className="font-semibold break-all">{source.name}</b>
+      <span className="text-sm text-muted-foreground">
+        {KINDS[source.kind]}. Added {source.added}. {source.read ? `Last read ${source.read}.` : 'Not read yet.'}
+      </span>
+      <span className="text-sm">
+        {counted(source.matched, 'title')} matched, {source.unmatched} not matched, {source.waiting} waiting.{' '}
+        {counted(source.marks, 'mark')} as seen, {counted(source.ratingsTaken, 'rating')} taken.
+      </span>
+      {source.elsewhere > 0 && (
+        <span className="text-sm text-muted-foreground">
+          {counted(source.elsewhere, 'of its titles is', 'of its titles are')} in another source too.
+        </span>
+      )}
+      {error && <Notice bad>{error}</Notice>}
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="quiet" className="self-start">
+            Remove<span className="sr-only"> {source.name}</span>
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="break-all">Remove {source.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              What it marked as seen is no longer marked, and its ratings go where they have not been changed here since.
+              An older answer that one of its ratings replaced does not come back.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void remove()}>Remove</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </li>
+  );
+}
+
+function AddFile({ slug, changed }: { slug: string; changed: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [added, setAdded] = useState<z.infer<typeof uploadedSchema>>();
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    setBusy(true);
+    setError(undefined);
+    setAdded(undefined);
+    const sent = await postForm<z.infer<typeof uploadedSchema>>(`/api/outside/${slug}/file`, new FormData(form));
+    setBusy(false);
+    if (!sent.ok) return setError(sent.error);
+    form.reset();
+    setAdded(sent.data);
+    changed();
+  };
+  return (
+    <section className={panel}>
+      <h2>Add a file</h2>
+      {FILES.map(({ kind, where }) => (
+        <form key={kind} className="flex flex-col gap-3" onSubmit={(event) => void submit(event)}>
+          <h3 className="font-semibold">{KINDS[kind]}</h3>
+          {where.map((line) => (
+            <p key={line} className="text-sm text-muted-foreground">
+              {line}
+            </p>
+          ))}
+          <input type="hidden" name="kind" value={kind} />
+          <Input type="file" name="file" accept=".csv,text/csv" required aria-label={`The file of ${KINDS[kind]}`} className="py-2.5" />
+          <Check name="ratings" defaultChecked>
+            Take its ratings too
+          </Check>
+          <Button disabled={busy}>{busy ? 'Adding…' : 'Add the file'}</Button>
+        </form>
+      ))}
+      {error && <Notice bad>{error}</Notice>}
+      {added && (
+        <Notice>
+          {counted(added.items, 'title')} added.
+          {added.leftOut > 0 && ` ${counted(added.leftOut, 'row')} left out: not a film or a series.`}
+        </Notice>
+      )}
+    </section>
+  );
+}
+
+/** `/outside/:viewer`, _Other services_ (SPEC §8.3). */
+export function OutsidePage({ slug }: { slug: string }) {
+  const { data, failed, reload } = useLoad<Data>(`/api/outside/${slug}`);
+  const waiting = data?.sources.reduce((sum, source) => sum + source.waiting, 0) ?? 0;
+  // Again after each reading that finds titles waiting, also one that failed
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => void reload(), POLL_MS);
+    return () => clearInterval(timer);
+  }, [waiting, reload]);
+
+  return (
+    <Page>
+      <h1>Other services</h1>
+      <p className="text-muted-foreground">
+        What was watched and rated elsewhere. It counts as if it had been said here, and nothing of it is sent to Stremio.
+      </p>
+      {!data ? (
+        <Loading failed={failed} retry={reload} />
+      ) : (
+        <>
+          {waiting > 0 && <Notice>{counted(waiting, 'title waits', 'titles wait')} to be matched. This page reads again by itself.</Notice>}
+          {data.sources.length > 0 && (
+            <ul className="rounded-lg border bg-card px-4">
+              {data.sources.map((source) => (
+                <SourceItem key={source.id} slug={slug} source={source} changed={() => void reload()} />
+              ))}
+            </ul>
+          )}
+          <AddFile slug={slug} changed={() => void reload()} />
+          {data.unmatched.length > 0 && (
+            <section className={panel}>
+              <h2>Not matched</h2>
+              <p className="text-sm text-muted-foreground">No film or series was found for these.</p>
+              <ul>
+                {data.unmatched.map(({ name, year }) => (
+                  <li key={`${name}:${year}`} className="border-b py-2 break-words last:border-0">
+                    {name}
+                    {year && ` (${year})`}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+    </Page>
+  );
+}

@@ -38,6 +38,12 @@ const KNOWN: Known[] = [
     about: 'Adds titles like those the household watched.',
     request: ['expand', 'tmdb_related'],
   },
+  {
+    id: 'outside',
+    name: 'Bring in other services',
+    about: 'Matches the titles of the files and accounts under Other services, and marks and rates them.',
+    request: ['outside'],
+  },
   { id: 'embed', name: 'Prepare titles for matching', about: 'Lets new titles be compared with your taste.', request: ['embed'], paid: true },
   { id: 'embed added', name: 'Prepare added titles', about: 'The same for titles added on a page.', request: ['embed'], paid: true },
   { id: 'ratings', name: 'Fetch ratings', about: 'Downloads the IMDb ratings.', request: ['ratings'] },

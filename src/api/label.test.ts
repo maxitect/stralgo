@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
@@ -222,6 +223,14 @@ describe('labelling', () => {
 
     await post(both);
     expect((await stored()).seen).toEqual([]);
+  });
+
+  it('does not tick the box for a mark of a viewer outside the audience', async () => {
+    const { post } = await app([alex, sam]);
+    await post({ title: watched, viewers: ['alex'], seen: false });
+    const [found] = await db.select().from(viewers).where(eq(viewers.slug, 'sam'));
+    await db.insert(externalWatches).values({ titleId: watched, viewerId: found!.id });
+    expect((await page()).labelled.get(watched)).toMatchObject({ audience: ['alex'], seen: false });
   });
 
   it('saves a change of the box alone on a labelled title, with the audience it has now', async () => {

@@ -22,13 +22,15 @@ export async function getJson<T>(path: string): Promise<T> {
 export type Sent<T> = { ok: true; data: T } | { ok: false; error: string; refused: boolean; fields?: Record<string, string> };
 
 /** Sends a form to the API. A refusal comes back as the sentence to show. A session that is over leads to signing in. */
-export async function postJson<T = void>(path: string, body: unknown = {}): Promise<Sent<T>> {
+export const postJson = <T = void>(path: string, body: unknown = {}) =>
+  post<T>(path, { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+/** As `postJson`, for a form with a file. */
+export const postForm = <T = void>(path: string, body: FormData) => post<T>(path, { body });
+
+async function post<T>(path: string, init: RequestInit): Promise<Sent<T>> {
   try {
-    const response = await fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    const response = await fetch(path, { method: 'POST', ...init });
     if (response.ok) return { ok: true, data: await answer<T>(response) };
     const said = (await response.json().catch(() => null)) as
       | (z.infer<typeof errorSchema> & { errors?: z.infer<typeof settingsRefusedSchema>['errors'] })

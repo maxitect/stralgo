@@ -53,7 +53,7 @@ A test sees nothing of the shell, `.env` (but for `DATABASE_URL`) or `config.jso
 
 - **The engine is pure.** `src/engine/` imports nothing from `src/db/`, `src/sources/`, `src/jobs/`, `src/addon/`, `src/api/`, `src/auth/` or Hono, except row types from `src/db/` through `import type`. Functions take rows and a date and return values. The current date is always a parameter, never `new Date()` inside the engine.
 - **Parameters are data.** Every tunable lives in `src/engine/params.ts` and is listed in `docs/SPEC.md`. Never inline a threshold or weight.
-- **Jobs write, the addon reads.** Request handlers read the latest recommendation run. They never call Stremio, TMDB, IMDb, an embedding API or the engine. The only writes on a request path are impressions from the catalog route and the players' events (both non-fatal), a member's own actions (their answers, and putting a title in the household's row or taking it out), and admin actions. The one exception is connecting Stremio (SPEC §8.3): its routes, under `/api/stremio`, ask Stremio for the code and read the library before the key is stored.
+- **Jobs write, the addon reads.** Request handlers read the latest recommendation run. They never call Stremio, TMDB, IMDb, an embedding API or the engine. The only writes on a request path are impressions from the catalog route and the players' events (both non-fatal), a member's own actions (their answers, and putting a title in the household's row or taking it out), and admin actions. There are three exceptions (SPEC §8.3): connecting Stremio, whose routes under `/api/stremio` ask Stremio for the code and read the library before the key is stored; the search by description, which calls the embedding API and keeps the words for a day; and the TVs, whose routes under `/api/tv` call a paired TV or one being paired.
 - **Parse at the boundary.** Each client in `src/sources/` exports Zod schemas and returns parsed values. Nothing outside `src/sources/` sees an unparsed upstream response.
 - **Append-only history.** Never update or delete rows in `library_snapshots`, `impressions`, `curator_runs`, `curator_picks`, `curator_pick_sources`, `curator_traces` and its three child tables, or `taste_dossiers`.
 - **Idempotent jobs.** Running a job twice with no upstream change writes nothing. A failed job leaves the previous data in place and records the failure in `job_runs`.
@@ -74,7 +74,7 @@ The design is in `docs/design/` (guide, tokens, mock-ups). Where a new page goes
 | Types | `import type` from `@schema/<area>` and `z.infer`. Lint refuses a value import from `src/`, but for `src/auth/limits.ts` |
 | Tests | the route beside it in `src/api/*.test.ts`, with `signedInApp`; logic that needs no DOM beside it in `web/src/**/*.test.ts` |
 
-- `web/src/pages/more.tsx` links every page that has no tab, and `web/src/components/shell.tsx` marks _More_ as current on them.
+- `web/src/pages/more.tsx` links every page that has no tab, and `UNDER_MORE` in `web/src/lib/tabs.ts` marks _More_ as current on them.
 - `src/api/index.ts`, `src/api/pages.ts`, `src/auth/access.ts` and `web/src/app.tsx` take a line or two per page. When two branches meet there, keep both.
 - The content security policy (`src/api/shell.ts`) allows no inline script or style and no other host but the posters'. A poster carries `referrerPolicy="no-referrer"`.
 - The TMDB and IMDb notices, with TMDB's logo, stand on _About_ alone, linked from _More_ (SPEC §10.9).
@@ -111,7 +111,7 @@ The repository is public. One instance serves one household, and the household's
 ## Privacy and secrets
 
 - A watch history is personal data. Real captures from the account go in `.private/` (git-ignored). Committed fixtures are synthetic.
-- Secrets come from the environment through `src/env.ts`. The one exception is the key of the Stremio account connected in the app, stored encrypted (SPEC §10.5). Never log `STREMIO_AUTH_KEY`, `ADDON_TOKEN` or `AUTH_SECRET`; strip the token from request logs.
+- Secrets come from the environment through `src/env.ts`. The exceptions are the key of the Stremio account connected in the app and the keys of the paired TVs, stored encrypted (SPEC §10.5). Never log `STREMIO_AUTH_KEY`, `ADDON_TOKEN` or `AUTH_SECRET`; strip the token from request logs.
 - The token opens the addon only. Every page and write needs a session, and `src/auth/access.ts` says who may call each route: a new one is added there and to the table of `src/auth/access.test.ts`. Never write password hashing or session handling by hand.
 - Never read, store or log the URLs of other installed Stremio addons. Some contain a debrid API key.
 - Never commit `.env`, `config.json`, `deploy/local/`, `.private/` or a database dump.

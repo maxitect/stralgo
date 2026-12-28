@@ -6,6 +6,7 @@ import { Poster } from '@/components/poster';
 import { WatchTitle } from '@/components/put-on-tv';
 import { Page } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
+import { TitleCategories } from './categories';
 import { FactLines } from './fact-lines';
 import { ImdbName } from './imdb-name';
 import { OwnTitle } from './loaded';
@@ -39,7 +40,11 @@ function Facts({ id }: { id: string }) {
             </div>
           </div>
           <WatchTitle id={data.id} type={data.type} />
-          <p className="text-muted-foreground">You answer for no viewer yet.</p>
+          {/* The button is higher than its line, and must not make the page so */}
+          <div className="flex items-center justify-between gap-3 text-muted-foreground [&_button]:-my-2.5">
+            <p>You answer for no viewer yet.</p>
+            <TitleCategories id={data.id} />
+          </div>
         </>
       )}
     </Page>

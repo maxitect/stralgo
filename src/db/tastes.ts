@@ -1,8 +1,9 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, not, or, sql } from 'drizzle-orm';
+import type { PgColumn } from 'drizzle-orm/pg-core';
 import { ownWord } from './given.js';
-import { categoryTitles, imdbTitles } from '../engine/categories.js';
+import { categoryTitles, imdbTitles, type Sayer, whoSays } from '../engine/categories.js';
 import { conceptNames, entityKey, imdbCounterparts, listed, parseEntityKey, retired } from '../engine/concepts.js';
-import { placed, type Placed, placedTitles, tellsOrigin } from '../engine/placed.js';
+import { type Halves, isPlaced, placed, type Placed, placedHalves, placedTitles, tellsOrigin } from '../engine/placed.js';
 import { conceptTitles } from '../engine/tastes.js';
 import { isWikidataGenre, isWikipediaCategory, wikiMarks } from '../engine/wiki-names.js';
 import { readCorrections, readJudged } from './categories.js';
@@ -307,44 +308,51 @@ export async function readNarrowFine() {
   return found.map((one) => ({ ...one, name: conceptNames.get(one.concept)! }));
 }
 
-/** What the catalogue's titles carry of what the concepts and universes name (SPEC §8.3). */
-export async function readConceptTags(named: readonly (typeof listed)[number][]) {
+/** What the catalogue's titles, or those `among` them, carry of what the concepts and universes name (SPEC §8.3). */
+export async function readConceptTags(named: readonly (typeof listed)[number][], among?: string[]) {
   const db = getDb();
+  const wanted = (titleId: PgColumn) => among && inArray(titleId, among);
   const all = <T>(pick: (one: (typeof listed)[number]) => readonly T[]) => [...new Set(named.flatMap(pick))];
   const loose = all((one) => one.loose);
   const looseImdb = all((one) => one.looseImdb);
   const marked = named.map(({ slug }) => slug).filter((slug) => wikiMarks.has(slug));
   return {
-    wikidataGenres: await readWikidataGenres((name) => marked.some((slug) => isWikidataGenre(slug, name))),
-    wikipediaCategories: await readWikipediaCategories((name) => marked.some((slug) => isWikipediaCategory(slug, name))),
+    wikidataGenres: await readWikidataGenres((name) => marked.some((slug) => isWikidataGenre(slug, name)), among),
+    wikipediaCategories: await readWikipediaCategories((name) => marked.some((slug) => isWikipediaCategory(slug, name)), among),
     genres: await db
       .select()
       .from(titleGenres)
       .where(
-        inArray(
-          titleGenres.genreId,
-          all((one) => [
-            ...one.genres,
-            ...one.together.flatMap(({ genres, without = [] }) => [...genres, ...without]),
-            ...(one.within?.genres ?? []),
-            ...(one.without?.genres ?? []),
-          ]),
+        and(
+          wanted(titleGenres.titleId),
+          inArray(
+            titleGenres.genreId,
+            all((one) => [
+              ...one.genres,
+              ...one.together.flatMap(({ genres, without = [] }) => [...genres, ...without]),
+              ...(one.within?.genres ?? []),
+              ...(one.without?.genres ?? []),
+            ]),
+          ),
         ),
       ),
     imdbGenres: await db
       .select()
       .from(titleImdbGenres)
       .where(
-        inArray(
-          titleImdbGenres.genre,
-          all((one) => [
-            ...one.imdb,
-            ...(imdbCounterparts.has(one.slug) ? [imdbCounterparts.get(one.slug)!] : []),
-            ...one.together.flatMap(({ imdb }) => imdb),
-            ...one.looseImdb,
-            ...one.besideImdb,
-            ...(one.within?.imdb ?? []),
-          ]),
+        and(
+          wanted(titleImdbGenres.titleId),
+          inArray(
+            titleImdbGenres.genre,
+            all((one) => [
+              ...one.imdb,
+              ...(imdbCounterparts.has(one.slug) ? [imdbCounterparts.get(one.slug)!] : []),
+              ...one.together.flatMap(({ imdb }) => imdb),
+              ...one.looseImdb,
+              ...one.besideImdb,
+              ...(one.within?.imdb ?? []),
+            ]),
+          ),
         ),
       ),
     keywords: await db
@@ -352,44 +360,55 @@ export async function readConceptTags(named: readonly (typeof listed)[number][])
       .from(titleKeywords)
       .innerJoin(keywords, eq(keywords.id, titleKeywords.keywordId))
       .where(
-        or(
-          inArray(keywords.name, all((one) => [...one.keywords, ...one.loose, ...(one.without?.keywords ?? [])])),
-          inArray(titleKeywords.keywordId, all((one) => one.keywordIds)),
+        and(
+          wanted(titleKeywords.titleId),
+          or(
+            inArray(keywords.name, all((one) => [...one.keywords, ...one.loose, ...(one.without?.keywords ?? [])])),
+            inArray(titleKeywords.keywordId, all((one) => one.keywordIds)),
+          ),
         ),
       ),
     collections: await db
       .select({ titleId: titles.imdbId, collectionId: titles.collectionId })
       .from(titles)
-      .where(inArray(titles.collectionId, all((one) => one.collections))),
+      .where(and(wanted(titles.imdbId), inArray(titles.collectionId, all((one) => one.collections)))),
     // Only a title with a loose mark is judged by its name and overview
     texts: await db
       .select({ titleId: titles.imdbId, name: titles.name, overview: titles.overview })
       .from(titles)
       .where(
-        or(
-          inArray(
-            titles.imdbId,
-            db
-              .select({ id: titleKeywords.titleId })
-              .from(titleKeywords)
-              .innerJoin(keywords, eq(keywords.id, titleKeywords.keywordId))
-              .where(inArray(keywords.name, loose)),
-          ),
-          inArray(
-            titles.imdbId,
-            db.select({ id: titleImdbGenres.titleId }).from(titleImdbGenres).where(inArray(titleImdbGenres.genre, looseImdb)),
+        and(
+          wanted(titles.imdbId),
+          or(
+            inArray(
+              titles.imdbId,
+              db
+                .select({ id: titleKeywords.titleId })
+                .from(titleKeywords)
+                .innerJoin(keywords, eq(keywords.id, titleKeywords.keywordId))
+                .where(inArray(keywords.name, loose)),
+            ),
+            inArray(
+              titles.imdbId,
+              db.select({ id: titleImdbGenres.titleId }).from(titleImdbGenres).where(inArray(titleImdbGenres.genre, looseImdb)),
+            ),
           ),
         ),
       ),
   };
 }
 
+/** All that says whether the titles, or those `among` them, are in the categories. */
+async function readSayers(named: readonly (typeof listed)[number][], among?: string[]) {
+  const judged = await readJudged(named.map(({ slug }) => slug), among);
+  const tags = await readConceptTags(named, among);
+  return { tags, byRules: conceptTitles(named, tags), byImdb: imdbTitles(tags.imdbGenres), judged };
+}
+
 async function readJudgedTitles(named: readonly (typeof listed)[number][], uncorrected: boolean) {
   if (!named.length) return new Map<string, Set<string>>();
-  const judged = await readJudged(named.map(({ slug }) => slug));
-  const tags = await readConceptTags(named);
-  const byRules = conceptTitles(named, tags);
-  return categoryTitles(byRules, imdbTitles(tags.imdbGenres), uncorrected ? { ...judged, corrections: [] } : judged);
+  const { byRules, byImdb, judged } = await readSayers(named);
+  return categoryTitles(byRules, byImdb, uncorrected ? { ...judged, corrections: [] } : judged);
 }
 
 /** What the titles that may be of the country say of themselves: those it is named for, and those Wikipedia calls so. */
@@ -447,6 +466,32 @@ export async function readListedTitles(
   const workedOut = named.filter((one): one is Placed => 'country' in one);
   const judged = named.filter((one): one is (typeof listed)[number] => !('country' in one));
   return new Map([...(await readJudgedTitles(judged, uncorrected)), ...(await readPlacedTitles(workedOut, uncorrected))]);
+}
+
+/**
+ * For each of the titles and categories, who says whether the one is in the other, and for a category worked out from
+ * others, by which of its halves (SPEC §8.3). `byName`: the rules find it by a name of Wikidata or Wikipedia alone.
+ */
+export async function readWhoSays(named: readonly ((typeof listed)[number] | Placed)[], titleIds: string[]) {
+  const workedOut = named.filter((one): one is Placed => 'country' in one);
+  const slugs = new Set([...named.map(({ slug }) => slug), ...workedOut.flatMap((one) => one.of)]);
+  const judging = listed.filter(({ slug }) => slugs.has(slug));
+  const { tags, byRules, byImdb, judged } = await readSayers(judging, titleIds);
+  const unnamed = conceptTitles(judging, { ...tags, wikidataGenres: [], wikipediaCategories: [] });
+  const says = whoSays(byRules, byImdb, judged);
+  const corrections = [...judged.corrections, ...(await readCorrections(workedOut.map(({ slug }) => slug)))];
+  const corrected = new Map(corrections.map((one) => [`${one.titleId} ${one.category}`, one.belongs]));
+  const wider = workedOut.length ? categoryTitles(byRules, byImdb, judged) : new Map<string, Set<string>>();
+  const halvesOf = new Map<Placed['country'], ReturnType<typeof placedHalves>>();
+  for (const { country } of workedOut) {
+    if (!halvesOf.has(country)) halvesOf.set(country, placedHalves(wider, await readPlacedTags(country, new Set(titleIds)), corrections));
+  }
+  return (titleId: string, one: (typeof listed)[number] | Placed): { by: Sayer; belongs: boolean; halves?: Halves; byName?: boolean } => {
+    if (!('country' in one)) return { ...says(titleId, one.slug), byName: !unnamed.get(one.slug)?.has(titleId) };
+    const halves = halvesOf.get(one.country)!(one, titleId);
+    const said = corrected.get(`${titleId} ${one.slug}`);
+    return said === undefined ? { by: 'others', belongs: isPlaced(halves), halves } : { by: 'person', belongs: said };
+  };
 }
 
 /** The titles known so far of each concept, universe, studio and channel among `keys`. */

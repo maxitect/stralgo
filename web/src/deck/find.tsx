@@ -83,7 +83,7 @@ export function Find<Card extends DeckCard>({ deck, slug, title, answerField, fi
           Search
         </Button>
       </form>
-      {cards && <CardList deck={deck} cards={cards} onChange={setCards} slug={slug} openGroup={openGroup} {...list} />}
+      {cards && <CardList deck={deck} cards={cards} onChange={setCards} openGroup={openGroup} {...list} />}
       {lookup && Array.isArray(cards) && <Lookup key={query} deck={deck} slug={slug} query={query} {...lookup} />}
     </DeckSheet>
   );

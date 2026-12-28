@@ -6,6 +6,7 @@ import { Card, DeckMain, Dock, Foot } from '../deck/layout';
 import { Picture } from '../deck/picture';
 import { facts, given, note, type RateCard, RateAnswers, watched } from '../deck/rate-answers';
 import { useShown } from '../deck/use-shown';
+import { TitleCategories } from './categories';
 import { FactLines } from './fact-lines';
 import { ImdbName } from './imdb-name';
 import { Why } from './why';
@@ -65,6 +66,7 @@ export function TitleView({ card, deck, answer }: Props) {
               </Button>
             </>
           }
+          end={<TitleCategories id={card.id} />}
         />
         <p role="status" className="sr-only">
           {said ? 'Answer saved.' : ''}

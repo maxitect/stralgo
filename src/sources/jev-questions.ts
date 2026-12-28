@@ -1,9 +1,12 @@
 // SPEC §8.3: what Jev, TypeSafe's classification model, is asked about each category. One entry a category, to be changed
 // one at a time: these are Jev's alone, and what Claude reads is in `category-definitions.ts`. `{type}` becomes film or
 // series. A change of an entry is a new wording, by which the titles that Jev sorted can be sorted again
-// (`categories --all`). The cut is no part of it: `jev_cut` in `src/engine/params.ts`.
+// (`categories --all`). The cut is no part of it: `jev_cut` in `src/engine/params.ts`. Twelve were tuned with
+// `scripts/tune-jev.ts` (SPEC §11, D63): those with examples, and those whose yes and no are longer than the rest.
 
-export const jevQuestions: Record<string, { question: string; yes: string; no: string }> = {
+export type JevQuestion = { question: string; yes: string; no: string; examples?: { yes: string[]; no: string[] } };
+
+export const jevQuestions: Record<string, JevQuestion> = {
   // Broad genres
   action: {
     question: 'Does this {type} belong in the category "Action"?',
@@ -47,8 +50,12 @@ export const jevQuestions: Record<string, { question: string; yes: string; no: s
   },
   childrens: {
     question: 'Does this {type} belong in the category "Children\'s"?',
-    yes: 'Children are the main audience, film or series: preschool shows, cartoons, fairy tales, animated features of the Disney and Pixar kind.',
-    no: 'Teenage or adult animation.',
+    yes: 'Made mainly for children, including school-age and preteen viewers, even if adults enjoy it: preschool shows, cartoons, animated adventure or magic-school series, fairy tales, Disney or Pixar-style animated features. Also live-action children\'s soaps, costumed-hero serials, and slapstick talking-animal comedies.',
+    no: 'Teenage or adult animation. Live-action family films pitched to all ages rather than chiefly children, especially fantasies with dark, frightening or satirical edges, even when adapted from children\'s books or led by a child. A Family genre tag or child protagonist alone is not enough.',
+    examples: {
+      yes: ['Batman: The Animated Series (1992)', 'Wolfblood (2012)'],
+      no: ['Stuart Little 2 (2002)', 'The Cat in the Hat (2003)'],
+    },
   },
   fantasy: {
     question: 'Does this {type} belong in the category "Fantasy"?',
@@ -64,11 +71,15 @@ export const jevQuestions: Record<string, { question: string; yes: string; no: s
     question: 'Does this {type} belong in the category "History and period drama"?',
     yes: 'Set in a real past era well before it was made, and that era matters: costume drama, historical events.',
     no: 'Invented fantasy worlds, recent events, or an old film set in its own time.',
+    examples: {
+      yes: ['History\'s Greatest Warriors (2026)'],
+      no: ['The Reader (2008)', 'Big Eyes (2014)'],
+    },
   },
   horror: {
     question: 'Does this {type} belong in the category "Horror"?',
-    yes: 'Meant to frighten, disturb or horrify, horror comedies included.',
-    no: 'A dark thriller or fantasy that merely has monsters or murders.',
+    yes: 'Fear, dread or gruesome menace is a major draw, whatever the genre label: horror and horror comedies; slashers and killers picking off trapped victims; monster or demon hunting; gory creature survival, including animation and action; disturbing psychological or religious-killing thrillers; mysteries or soaps built around a macabre, seemingly supernatural killer.',
+    no: 'Frightening material is absent, incidental or harmless: ordinary crime, detective, spy or action thrillers; whodunits and melodramas with murders but no macabre menace; fantasy, superhero or science-fiction adventures where monsters are mainly spectacle; gentle spooky family fare; romances with supernatural beings played without dread.',
   },
   mystery: {
     question: 'Does this {type} belong in the category "Mystery"?',
@@ -79,11 +90,19 @@ export const jevQuestions: Record<string, { question: string; yes: string; no: s
     question: 'Does this {type} belong in the category "Romance"?',
     yes: 'The love story is the story, or fully half of it.',
     no: 'A love interest or marriage beside another plot.',
+    examples: {
+      yes: ['Berlin Correspondent (1942)', 'The Amazing Spider-Man 2 (2014)'],
+      no: [],
+    },
   },
   thriller: {
     question: 'Does this {type} belong in the category "Thrillers"?',
     yes: 'Suspense, danger and tension drive the story from start to end: hunts, conspiracies, psychological threat.',
     no: 'Action spectacle or drama that is tense at moments.',
+    examples: {
+      yes: ['Apollo 13 (1995)', '11.22.63 (2016)'],
+      no: ['Parasyte -the maxim- (2014)', 'The Rain (2018)'],
+    },
   },
   war: {
     question: 'Does this {type} belong in the category "War"?',
@@ -139,8 +158,12 @@ export const jevQuestions: Record<string, { question: string; yes: string; no: s
   },
   whodunnit: {
     question: 'Does this {type} belong in the category "Whodunnits"?',
-    yes: 'A central question is who committed a crime, usually a murder, with suspects and clues, detective stories and series of that kind included.',
-    no: 'Stories where the killer is known, or general police work.',
+    yes: 'Puzzle mysteries built around guessing which of several suspects did it, through clues, secrets and a final reveal: classic detective cases, amateur-sleuth mysteries, and confined groups where someone present is secretly guilty, even in westerns or other genres. Detective series solving such puzzles count.',
+    no: 'Stories with a crime or mystery but driven by something else: conspiracy or political thrillers, chases, revenge or memory puzzles, searches for missing relatives, emotional cold-case or forensic dramas, police procedure, and romantic or action comedy capers. Also stories where the culprit is known early.',
+    examples: {
+      yes: [],
+      no: ['CSI: Miami (2002)', 'Sherlock Holmes (2009)'],
+    },
   },
   mockumentary: {
     question: 'Does this {type} belong in the category "Mockumentaries"?',
@@ -191,6 +214,10 @@ export const jevQuestions: Record<string, { question: string; yes: string; no: s
     question: 'Does this {type} belong in the category "Monsters and creatures"?',
     yes: 'A monstrous creature is the central threat or figure: giant beasts, kaiju, killer animals, mutants.',
     no: 'Human killers, vampires, ghosts, or hero shows with a monster each week.',
+    examples: {
+      yes: ['Ultraman Max (2005)', 'Ultraman Leo (1974)'],
+      no: ['The Swarm (2023)', 'Prometheus (2012)'],
+    },
   },
   'serial-killers': {
     question: 'Does this {type} belong in the category "Serial killers"?',
@@ -199,8 +226,8 @@ export const jevQuestions: Record<string, { question: string; yes: string; no: s
   },
   gore: {
     question: 'Does this {type} belong in the category "Slashers and gory horror"?',
-    yes: 'A slasher, splatter or torture horror film, where bloody killings are the point.',
-    no: 'Psychological or ghostly horror, or violent action.',
+    yes: 'Horror centred on a killer stalking or murdering victims, including restrained domestic psycho-thrillers and supernatural slasher figures; sadistic torture or abuse horror, even in realistic period dramas; splatter; and horror films noted for grisly deaths, mutilation or nightmarish bodily imagery.',
+    no: 'Action, drama, fantasy, science-fiction or conspiracy stories featuring gory zombies, parasites or infections, especially series and animation; wide-ranging horror anthologies spanning many subgenres; mystery-led psychological space horror; ghostly or atmospheric horror; creature adventures; and violent crime or war stories lacking a horror approach.',
   },
   spies: {
     question: 'Does this {type} belong in the category "Spies"?',
@@ -316,6 +343,10 @@ export const jevQuestions: Record<string, { question: string; yes: string; no: s
     question: 'Does this {type} belong in the category "True stories and real lives"?',
     yes: 'Tells the life of a real person, as drama or documentary, or retells real events as a drama.',
     no: 'A documentary with no such person at its centre, reality shows, an invented tale about a real figure, or fiction merely set among real events.',
+    examples: {
+      yes: ['Ip Man: Kung Fu Legend (2026)', 'Hello Bachhon (2026)'],
+      no: ['Voyeur (2017)', 'Epstein: Secrets, Power and Lies - with Emily Maitlis (2026)'],
+    },
   },
   'video-games': {
     question: 'Does this {type} belong in the category "From video games"?',
@@ -324,13 +355,17 @@ export const jevQuestions: Record<string, { question: string; yes: string; no: s
   },
   romcom: {
     question: 'Does this {type} belong in the category "Romantic comedies"?',
-    yes: 'A comedy whose main plot is two people falling in love.',
-    no: 'A comedy with a side romance, or a serious romance with some humour.',
+    yes: 'A comedy where romance drives much of the story or payoff: courtship, winning back a love, exes reuniting, or a couple heading to marriage. Includes screwball, action, crime, adventure and raunchy comedies with a prominent romantic thread, even when a scheme, chase or quest dominates the premise.',
+    no: 'A comedy where romance is merely incidental; a serious romance or drama with some humour; or a romance or workplace-rivalry drama where love may blossom but nothing clearly indicates comedy is a main aim. Light premises or opposites-attract setups alone are not enough.',
   },
   'dark-comedy': {
     question: 'Does this {type} belong in the category "Dark comedy"?',
     yes: 'Finds its laughs in death, crime, cruelty or despair.',
     no: 'Light comedy with a crime in it, or a grim drama without jokes.',
+    examples: {
+      yes: ['The Big Lebowski (1998)', 'Maps to the Stars (2014)'],
+      no: ['Inglourious Basterds (2009)', 'Birds of Prey (and the Fantabulous Emancipation of One Harley Quinn) (2020)'],
+    },
   },
   satire: {
     question: 'Does this {type} belong in the category "Satire and spoofs"?',
@@ -349,8 +384,8 @@ export const jevQuestions: Record<string, { question: string; yes: string; no: s
   },
   'adult-animation': {
     question: 'Does this {type} belong in the category "Adult animation"?',
-    yes: 'Animation made for adults or older teenagers, in content or humour, adult anime included.',
-    no: 'Animation for children or the whole family.',
+    yes: 'Cartoons in the adult-animation tradition: sitcoms, satire, and irreverent, crude, raunchy or darkly comic series and films, including non-Japanese action-comedies with edgy humour. Also Western or other non-anime animation explicitly made for adults, with graphic violence, sex or mature drama.',
+    no: 'Animation for children or families. Also Japanese anime series and films, including those aimed at teenagers or adults: action, fantasy, science fiction, horror, mystery, political or war drama, however violent or serious. Anime counts only when chiefly explicit or crude adult comedy.',
   },
   'road-trip': {
     question: 'Does this {type} belong in the category "Road trips"?',

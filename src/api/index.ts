@@ -5,6 +5,7 @@ import type { AuthFor } from '../auth/auth.js';
 import type { configSchema } from '../config.js';
 import { accountsApi } from './accounts.js';
 import { aiApi } from './ai.js';
+import { categoryApi } from './category.js';
 import { curatorTracesApi } from './curator-traces.js';
 import { dismissApi } from './dismiss.js';
 import { dossierApi } from './dossier.js';
@@ -40,6 +41,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/', accountsApi(authFor, setupCode))
     .route('/rate', rateApi(save, undos, config))
     .route('/title', titleApi())
+    .route('/category', categoryApi())
     .route('/search', searchApi(config))
     .route('/who', whoApi(config, undos))
     .route('/notifications', notificationsApi(config, pushKey))

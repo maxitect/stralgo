@@ -77,6 +77,7 @@ export const rules: Record<string, Rule> = {
   'GET /ai': adminOnly,
   'GET /settings': adminOnly,
   'GET /title/:id': signedIn,
+  'GET /category/:subject': signedIn,
   'GET /in-common': signedIn,
   'GET /label': adminOnly,
 
@@ -137,6 +138,11 @@ export const rules: Record<string, Rule> = {
   'GET /api/rate/:viewer/search': viewerData,
   'GET /api/rate/:viewer/title/:id': viewerData,
   'GET /api/title/:id': signedInData,
+  'GET /api/title/:id/categories': signedInData,
+  'GET /api/category/:subject': signedInData,
+  'GET /api/category/:subject/search': signedInData,
+  // Every member may put a title right. Who may undo what is the route's to say
+  'POST /api/category/:subject': signedInData,
   'GET /api/in-common': signedInData,
   // What is found names no viewer. With one in the address it holds their answers
   'GET /api/search': signedInData,
@@ -151,8 +157,6 @@ export const rules: Record<string, Rule> = {
   'GET /api/tastes/:viewer/answers': viewerData,
   'GET /api/tastes/:viewer/search': viewerData,
   'POST /api/tastes/:viewer': viewerData,
-  'GET /api/tastes/:viewer/titles': viewerData,
-  'POST /api/tastes/:viewer/titles': viewerData,
   // The caller's own list: no address names another's
   'GET /api/notifications': signedInData,
   'GET /api/notifications/unread': signedInData,

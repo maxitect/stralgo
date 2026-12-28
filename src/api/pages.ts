@@ -41,6 +41,7 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/ai', page)
     .get('/settings', page)
     .get('/title/:id', page)
+    .get('/category/:subject', page)
     .get('/rate', ownPages('rate'))
     .get('/tastes', ownPages('tastes'))
     .get('/rate/:viewer', page)

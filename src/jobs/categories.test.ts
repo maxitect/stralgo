@@ -554,6 +554,17 @@ describe('a title is judged again', () => {
     expect(await stored()).toEqual(before);
   });
 
+  it('not for a hundred corrections, by whichever order', async () => {
+    const api = standIn(sport);
+    await films(1, 100);
+    await afterFirstRun(api);
+    expect(await judged()).toHaveLength(100);
+    for (let n = 1; n <= 100; n++) await writeCorrection({ titleId: id(n), category: n % 2 ? 'sport' : 'drama', belongs: n % 2 === 0, userId: null });
+    for (const command of ['daily', 'next', 'all', 'next'] as const) await run(command, api);
+    expect(api.calls).toEqual([]);
+    expect(await membersOf('drama')).toHaveLength(50);
+  });
+
   it('when a definition changes, by a run started by hand', async () => {
     const api = await setup();
     // As if today's definitions were others

@@ -16,7 +16,8 @@ function kept<T>(use: (storage: Storage) => T): T | undefined {
   }
 }
 
-// A title's address is the same for everybody, so its entry of the history says whom its card is for
+/** The address of a title or a category is the same for everybody, so its entry of the history says whom it is for. */
+const isShared = (path: string) => /^\/(?:title|category)\//.test(path);
 const carried = () => (history.state as { viewer?: unknown } | null)?.viewer;
 
 function carry(viewer: string) {
@@ -27,15 +28,15 @@ function carry(viewer: string) {
   }
 }
 
-/** Whether a title's page was opened for somebody whom the caller does not answer for (any more). */
+/** Whether a title's or a category's page was opened for somebody whom the caller does not answer for (any more). */
 export function openedForAnother(session: Session, path: string): boolean {
-  const slug = path.startsWith('/title/') ? carried() : undefined;
+  const slug = isShared(path) ? carried() : undefined;
   return typeof slug === 'string' && !session.viewers.some((one) => one.slug === slug);
 }
 
 /**
- * Whose pages these are: the address's viewer, else the one being answered for, else the caller's own. A title's page
- * stays with the one it was first shown for.
+ * Whose pages these are: the address's viewer, else the one being answered for, else the caller's own. A page that is
+ * shared stays with the one it was first shown for.
  */
 export function currentViewer(session: Session, path: string): Viewer | undefined {
   const find = (slug: string | null | undefined) => session.viewers.find((one) => one.slug === slug);
@@ -46,11 +47,11 @@ export function currentViewer(session: Session, path: string): Viewer | undefine
     if (named.slug === session.viewer) backToYours();
     else kept((storage) => storage.setItem(KEY, named.slug));
   }
-  const title = path.startsWith('/title/');
-  const held = title ? carried() : undefined;
+  const shared = isShared(path);
+  const held = shared ? carried() : undefined;
   if (typeof held === 'string') return find(held) ?? find(session.viewer);
   const viewer = named ?? find(kept((storage) => storage.getItem(KEY))) ?? find(session.viewer);
-  if (title && viewer) carry(viewer.slug);
+  if (shared && viewer) carry(viewer.slug);
   return viewer;
 }
 
@@ -63,6 +64,6 @@ export function switchTo(session: Session, slug: string, path: string): string {
   const own = /^\/(rate|tastes|verdicts)(?:\/|$)/.exec(path)?.[1];
   if (own) return `/${own}/${slug}`;
   // The same address again, so what its entry says has to change with the viewer
-  if (path.startsWith('/title/')) carry(slug);
-  return path === '/' || path === '/watch' || path.startsWith('/title/') ? path : `/rate/${slug}`;
+  if (isShared(path)) carry(slug);
+  return path === '/' || path === '/watch' || isShared(path) ? path : `/rate/${slug}`;
 }

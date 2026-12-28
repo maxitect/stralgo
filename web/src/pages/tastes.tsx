@@ -2,8 +2,8 @@ import type { tasteCardSchema, tasteLists } from '@schema/tastes';
 import type { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { categoryPage } from '../category/place';
 import { Answers } from '../deck/answers-sheet';
-import { CategoryTitles } from '../deck/category-titles';
 import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Foot, Lists } from '../deck/layout';
@@ -72,7 +72,14 @@ export default function TastesPage({ slug }: { slug: string }) {
       ? NONE_YET
       : WAITING[waiting!];
   const wrongTitle = (one: TasteCard) =>
-    one.correctable && <CategoryTitles key={one.id} slug={slug} card={one} onChange={deck.replace} />;
+    one.correctable && (
+      <a
+        href={categoryPage(one.id)}
+        className="-mt-1.5 -mb-3 self-start rounded-md pt-1.5 pb-3 whitespace-nowrap underline underline-offset-3 hover:text-foreground"
+      >
+        Wrong title?
+      </a>
+    );
   const list = deck.list() as (typeof LISTS)[number];
 
   return (

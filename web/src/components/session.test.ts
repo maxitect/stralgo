@@ -18,6 +18,7 @@ describe('switching viewers', () => {
       ['/', '/'],
       ['/watch', '/watch'],
       ['/title/tt9900001', '/title/tt9900001'],
+      ['/category/drama', '/category/drama'],
       ['/rate/alex', '/rate/sam'],
       ['/tastes/alex', '/tastes/sam'],
       ['/verdicts/alex', '/verdicts/sam'],
@@ -48,9 +49,8 @@ function tab() {
   return history;
 }
 
-describe('whose card a title’s page holds', () => {
+describe.each(['/title/tt9900001', '/category/drama'])('whose answers %s holds', (page) => {
   afterEach(() => void vi.unstubAllGlobals());
-  const page = '/title/tt9900001';
   const whose = (of = session) => currentViewer(of, page)?.slug;
 
   it('stays with the one it was first shown for, whoever is answered for later', () => {

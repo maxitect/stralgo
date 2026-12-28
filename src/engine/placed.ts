@@ -19,6 +19,7 @@ type Correction = Pick<typeof categoryCorrections.$inferSelect, 'titleId' | 'cat
 
 const countries = {
   GB: {
+    adjective: 'British',
     itself:
       /\b(?:london|(?<!new )england|british(?! columbia)|britain|scotland|scottish|(?<!new south )wales|welsh|yorkshire|northern ireland|united kingdom|u\.?k\.?)\b/i,
     elsewhere: /\b(?:america|americans?|usa|u\.s\.a?|new york|los angeles|california|texas|chicago|hollywood|white house|australian?)\b/i,
@@ -26,6 +27,7 @@ const countries = {
   },
 };
 type Country = keyof typeof countries;
+export const adjectiveOf = (country: Country) => countries[country].adjective;
 
 /** What bears a title out: one of TMDB's genres, one of IMDb's, and words of its name, overview or keywords. Each that is there must hold. */
 type Within = { genres?: readonly number[]; imdb?: readonly string[]; about?: RegExp };
@@ -118,27 +120,37 @@ const bearsOut = ({ genres, imdb, about }: Within, self: Self) =>
   (!about || about.test(self.words));
 
 /**
- * The titles of each of these categories. What a person said of the category itself goes first. A title that a person
- * put in the wider category needs nothing more to bear it out.
+ * What a title's place in one of these categories rests on: the wider ones it is in, whether it is of the country, and
+ * whether the rest bears it out. A title that a person put in a wider category needs nothing more to bear it out.
  */
-export function placedTitles(list: readonly Placed[], wider: Members, tags: PlacedTags, corrections: readonly Correction[]) {
+export function placedHalves(wider: Members, tags: PlacedTags, corrections: readonly Correction[]) {
   const selves = bySelf(tags);
+  const byHand = new Set(corrections.flatMap((one) => (one.belongs ? [`${one.category} ${one.titleId}`] : [])));
+  return ({ country, of, within }: Placed, titleId: string) => {
+    const self = selves.get(titleId);
+    return {
+      of: of.filter((category) => wider.get(category)?.has(titleId)),
+      ofCountry: self !== undefined && isOf(country, self),
+      borneOut: self !== undefined && (of.some((category) => byHand.has(`${category} ${titleId}`)) || bearsOut(within, self)),
+    };
+  };
+}
+export type Halves = ReturnType<ReturnType<typeof placedHalves>>;
+export const isPlaced = ({ of, ofCountry, borneOut }: Halves) => of.length > 0 && ofCountry && borneOut;
+
+/** The titles of each of these categories. What a person said of the category itself goes first. */
+export function placedTitles(list: readonly Placed[], wider: Members, tags: PlacedTags, corrections: readonly Correction[]) {
+  const halves = placedHalves(wider, tags, corrections);
   return new Map(
-    list.map(({ slug, country, of, within }) => {
-      const said = (category: Slug, belongs: boolean) =>
-        corrections.flatMap((one) => (one.category === category && one.belongs === belongs ? [one.titleId] : []));
-      const byHand = new Set(of.flatMap((category) => said(category, true)));
-      const found = new Set(
-        of
-          .flatMap((category) => [...(wider.get(category) ?? [])])
-          .filter((titleId) => {
-            const self = selves.get(titleId);
-            return self !== undefined && isOf(country, self) && (byHand.has(titleId) || bearsOut(within, self));
-          }),
-      );
-      for (const titleId of said(slug, true)) found.add(titleId);
-      for (const titleId of said(slug, false)) found.delete(titleId);
-      return [slug, found];
+    list.map((one) => {
+      const candidates = one.of.flatMap((category) => [...(wider.get(category) ?? [])]);
+      const found = new Set(candidates.filter((titleId) => isPlaced(halves(one, titleId))));
+      for (const { titleId, category, belongs } of corrections) {
+        if (category !== one.slug) continue;
+        if (belongs) found.add(titleId);
+        else found.delete(titleId);
+      }
+      return [one.slug, found];
     }),
   );
 }

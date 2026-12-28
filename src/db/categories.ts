@@ -102,27 +102,21 @@ export async function readJudged(categories: string[], among?: string[]): Promis
   };
 }
 
-/** The probability of the category that Jev gave those of the titles that it sorted, from `jev_min_kept` on. */
-export const readProbabilities = async (category: string, titleIds: string[]) =>
-  new Map(
-    (
-      await getDb()
-        .select({ titleId: titleProbabilities.titleId, probability: titleProbabilities.probability })
-        .from(titleProbabilities)
-        .where(and(eq(titleProbabilities.category, category), inArray(titleProbabilities.titleId, titleIds)))
-    ).map((one) => [one.titleId, one.probability]),
+/** What a model said of the titles beside in or out: Claude's reason, or Jev's probability from `jev_min_kept` on. */
+export async function readModelWords(titleIds: string[], categories: string[]) {
+  const db = getDb();
+  const reasons = await db
+    .select({ titleId: titleCategories.titleId, category: titleCategories.category, reason: titleCategories.reason })
+    .from(titleCategories)
+    .where(and(inArray(titleCategories.titleId, titleIds), inArray(titleCategories.category, categories), eq(titleCategories.verdict, 'about')));
+  const probabilities = await db
+    .select()
+    .from(titleProbabilities)
+    .where(and(inArray(titleProbabilities.titleId, titleIds), inArray(titleProbabilities.category, categories)));
+  return new Map<string, { reason?: string | null; probability?: number }>(
+    [...reasons, ...probabilities].map(({ titleId, category, ...word }) => [`${titleId} ${category}`, word]),
   );
-
-/** Those of the titles that IMDb gives the genre. */
-export const readOfImdbGenre = async (genre: string, titleIds: string[]) =>
-  new Set(
-    (
-      await getDb()
-        .select({ titleId: titleImdbGenres.titleId })
-        .from(titleImdbGenres)
-        .where(and(eq(titleImdbGenres.genre, genre), inArray(titleImdbGenres.titleId, titleIds)))
-    ).map((one) => one.titleId),
-  );
+}
 
 export const readCorrections = (categories: string[]) =>
   getDb().select().from(categoryCorrections).where(inArray(categoryCorrections.category, categories));

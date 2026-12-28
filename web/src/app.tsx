@@ -7,6 +7,7 @@ import { AboutPage } from './pages/about';
 import { AccountsPage } from './pages/accounts';
 import { AiPage } from './pages/ai';
 import { ArrangePage } from './pages/arrange';
+import { CategoryPage } from './pages/category';
 import { DismissPage } from './pages/dismiss';
 import { DossierPage } from './pages/dossier';
 import { HomePage } from './pages/home';
@@ -77,6 +78,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/notifications') return <NotificationsPage session={session} />;
     if (path === '/people') return <PeoplePage />;
     if (base === 'title' && slug) return <TitlePage id={slug} />;
+    if (base === 'category' && slug) return <CategoryPage category={slug} />;
     if (base === 'rate' || base === 'tastes') {
       if (!slug) return <PickViewerPage session={session} base={base} />;
       return base === 'rate' ? <RatePage slug={slug} /> : <TastesPage slug={slug} />;

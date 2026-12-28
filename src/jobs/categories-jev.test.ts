@@ -279,6 +279,31 @@ describe('the run over the catalogue', () => {
     expect(await membersOf('sport')).toHaveLength(12);
   });
 
+  it('asks nothing again for a hundred corrections', async () => {
+    const jev = standInJev(sport);
+    await films(1, 100);
+    await run('all', jev);
+    await run('next', jev, later(10));
+    expect(jev.requests).toHaveLength(100);
+    for (let n = 1; n <= 100; n++) await writeCorrection({ titleId: id(n), category: 'sport', belongs: false, userId: null });
+    for (const command of ['daily', 'all', 'next'] as const) await run(command, jev, later(20));
+    expect(jev.requests).toHaveLength(100);
+    expect(await membersOf('sport')).toEqual([]);
+  });
+
+  it('asks nothing by itself when a question has changed, and only of Jev’s own by a run by hand', async () => {
+    const jev = standInJev(sport);
+    await films(1, 5);
+    await run('all', jev);
+    await run('next', jev, later(10));
+    // As if today's questions were others
+    await db.update(categoryVersions).set({ hash: 'earlier' }).where(eq(categoryVersions.hash, jevHash));
+    for (const command of ['daily', 'next'] as const) await run(command, jev, later(20));
+    expect(jev.requests).toHaveLength(5);
+    await run('all', jev, later(30));
+    expect(jev.requests).toHaveLength(10);
+  });
+
   it('stops when its time is up and goes on at the next look', async () => {
     const jev = standInJev(sport);
     settings.category_new_minutes = -1;
@@ -385,7 +410,7 @@ describe('nothing is paid by accident', () => {
   it('says what a run would cost at the standard price, and sends nothing', async () => {
     await films(1, 100);
     await categoriesStatus(NOW);
-    expect(printed.join('\n')).toMatch(/switched on\n.*100 titles can reach a row: 0 judged, 100 not yet\n.*about \$0\.03, at most \$0\.27/);
+    expect(printed.join('\n')).toMatch(/switched on\n.*100 titles can reach a row: 0 judged, 100 not yet\n.*about \$0\.04, at most \$0\.27/);
   });
 });
 

@@ -1,4 +1,4 @@
-import { and, asc, eq, notInArray } from 'drizzle-orm';
+import { and, asc, eq, not, notInArray } from 'drizzle-orm';
 import {
   type Answered,
   decidedAt,
@@ -10,6 +10,7 @@ import {
 } from './audiences.js';
 import { getDb } from './index.js';
 import { lockTitle, loadOpinion } from './opinions.js';
+import { sourceWritten } from './outside.js';
 import { externalWatches, outsideSources, titleOpinions, viewers } from './schema/index.js';
 
 export type Undo = () => Promise<boolean>;
@@ -71,6 +72,7 @@ export function removeViewer(titleId: string, viewerId: number, instead: Answere
     const written = taken && (await decidedAt(titleId, tx));
 
     const answer = and(eq(titleOpinions.titleId, titleId), eq(titleOpinions.viewerId, viewerId));
+    const bySource = await tx.$count(titleOpinions, and(answer, sourceWritten));
     const [opinion] = await tx
       .delete(titleOpinions)
       .where(alone ? answer : and(answer, notInArray(titleOpinions.opinion, ['interested', 'not_interested'])))
@@ -89,7 +91,10 @@ export function removeViewer(titleId: string, viewerId: number, instead: Answere
         if (alone) await tx.delete(titleOpinions).where(and(answer, eq(titleOpinions.updatedAt, at)));
         // An answer given since is newer, and stays
         if (opinion) await loadOpinion(opinion, tx);
-        // A source's mark does not come back once the source is removed
+        // What a source wrote does not come back once the source is removed
+        if (opinion && bySource) {
+          await tx.delete(titleOpinions).where(and(answer, eq(titleOpinions.updatedAt, opinion.updatedAt), not(sourceWritten)));
+        }
         const gone = mark?.outsideSourceId && !(await tx.$count(outsideSources, eq(outsideSources.id, mark.outsideSourceId)));
         if (mark && !gone) await tx.insert(externalWatches).values(mark).onConflictDoNothing();
         return true;

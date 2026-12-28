@@ -18,7 +18,8 @@ const TYPES: Record<string, 'movie' | 'series'> = {
 const row = z.object({
   Const: z.string().regex(/^tt\d+$/),
   'Your Rating': z.string().regex(/^([1-9]|10)$/).transform(Number),
-  'Date Rated': z.iso.date().transform((day) => new Date(`${day}T00:00:00Z`)),
+  // IMDb began in 1990
+  'Date Rated': z.iso.date().refine((day) => day >= '1990').transform((day) => new Date(`${day}T00:00:00Z`)),
   Title: z.string().optional(),
   Year: z.string().optional(),
 });
@@ -30,19 +31,20 @@ const row = z.object({
 export function parseImdbRatings(text: string, now = new Date()) {
   const [header = [], ...records] = readCsv(text);
   const columns = header.map((name) => name.trim());
-  const missing = REQUIRED.find((name) => !columns.includes(name));
+  const placeOf = new Map(columns.map((name, at) => [name, at]));
+  const missing = REQUIRED.find((name) => !placeOf.has(name));
   if (missing) throw new FileRefused(`The file has no column “${missing}”, so it is not an export of IMDb ratings.`);
 
   let leftOut = 0;
   const items = records.flatMap((record, index) => {
-    const fields: Record<string, string | undefined> = Object.fromEntries(columns.map((name, at) => [name, record[at]]));
-    const written = fields['Title Type']?.trim();
+    const field = (name: string) => record[placeOf.get(name) ?? -1];
+    const written = field('Title Type')?.trim();
     const type = TYPES[written?.toLowerCase().replaceAll(/[^a-z]/g, '') ?? ''];
     if (written && !type) {
       leftOut += 1;
       return [];
     }
-    const parsed = row.safeParse(fields);
+    const parsed = row.safeParse(Object.fromEntries(Object.keys(row.shape).map((name) => [name, field(name)])));
     // The header is row 1
     const where = `Row ${index + 2} of the file`;
     if (!parsed.success) {

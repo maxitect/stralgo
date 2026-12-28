@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTestDb } from './test-db.js';
 import { markSeenElsewhere, recentActions, undoSeenElsewhere } from './dismissals.js';
@@ -123,6 +123,12 @@ describe('the model', () => {
     expect(await db.$count(outsidePlays)).toBe(6);
   });
 
+  it('says nothing of what was read in an error', async () => {
+    const wrong = addSource({ kind: 'imdb_file', viewerId: alex, name: 'f' }, [film({ rating: { rating: 5, ratedAt: new Date('0000-01-01') } })]);
+    await expect(wrong).rejects.toThrow('What was read could not be stored (22008)');
+    expect(await db.$count(outsideSources)).toBe(0);
+  });
+
   it('leaves nothing of a deleted source, its marks among it', async () => {
     const id = await source([film({ plays: played(1), rating: rated(8, 1) })]);
     await db.insert(externalWatches).values({ titleId: OTHER, viewerId: alex });
@@ -196,6 +202,17 @@ describe('marks', () => {
     await removeSource(alex, id);
     await undo!();
     expect(await markOf(FILM)).toBeUndefined();
+  });
+
+  it('nor is the answer that the source wrote, while a person’s own comes back', async () => {
+    const id = await source([film({ rating: rated(9, 4) }), { name: 'Another Film', imdbId: OTHER }]);
+    await applyRatings();
+    await writeOpinion({ titleId: OTHER, viewerId: alex, opinion: 'liked', updatedAt: day(3), givenBy: null });
+    const undos = [await removeViewer(FILM, alex, [sam], new Date()), await removeViewer(OTHER, alex, [sam], new Date())];
+    await removeSource(alex, id);
+    for (const { undo } of undos) await undo!();
+    expect(await answerTo(FILM)).toBeUndefined();
+    expect(await answerTo(OTHER)).toMatchObject({ opinion: 'liked', updatedAt: day(3) });
   });
 
   it('goes when the household says nobody watched it, and stays gone', async () => {
@@ -321,6 +338,36 @@ describe('removing a source', () => {
     expect((await db.select().from(outsideSources)).map(({ id }) => id)).toEqual([kept]);
   });
 
+  it('leaves a title that another source also saw to that one, unless the viewer took the mark back', async () => {
+    const first = await source([film({ plays: played(1) }), series(1, 2, 3)]);
+    const second = await source([film({ plays: played(2) }), series(1, 2, 3)]);
+    await applyMarks();
+    await removeViewer(SERIES, alex, [sam], new Date());
+    await removeSource(alex, first);
+    expect(await applyMarks()).toBe(1);
+    expect(await marks()).toMatchObject([{ titleId: FILM, outsideSourceId: second, createdAt: day(2) }]);
+  });
+
+  it.each([
+    ['marks', applyMarks],
+    ['answers', applyRatings],
+  ])('while the job writes leaves no %s behind', async (_, apply) => {
+    const id = await source([film({ plays: played(1), rating: rated(9, 2) })]);
+    let applied!: Promise<number>;
+    await db.transaction(async (tx) => {
+      await tx.select().from(outsideSources).where(eq(outsideSources.id, id)).for('update');
+      applied = apply();
+      // The job has read what waits by the time it stands behind the lock
+      await vi.waitFor(async () => {
+        const { rows } = await db.execute(sql`select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
+        expect(rows).toHaveLength(1);
+      }, 5_000);
+      await tx.delete(outsideSources).where(eq(outsideSources.id, id));
+    });
+    expect(await applied).toBe(0);
+    expect([await marks(), await answerTo(FILM)]).toEqual([[], undefined]);
+  });
+
   it('keeps an answer that another source of the viewer holds too', async () => {
     const first = await source([film({ rating: rated(9, 2) })]);
     const second = await source([film({ rating: rated(9, 2) })]);
@@ -329,6 +376,15 @@ describe('removing a source', () => {
     expect((await answerTo(FILM))!.opinion).toBe('loved');
     await removeSource(alex, second);
     expect(await answerTo(FILM)).toBeUndefined();
+  });
+
+  it('tells the titles of two sources that are the same by id, by match and by name', async () => {
+    const both: ReadItem[] = [{ name: 'x', imdbId: OTHER }, { name: 'x', tmdbId: 5, type: 'movie' }, { name: 'y', year: 2001 }];
+    await source([...both, { name: 'z', tmdbId: 6, type: 'movie' }, { name: 'w', year: 2001 }]);
+    await source([...both, { name: 'z', tmdbId: 6, type: 'series' }, { name: 'w', year: 2002 }]);
+    await source(both, sam);
+    expect((await listSources(alex)).map(({ elsewhere }) => elsewhere)).toEqual([3, 3]);
+    expect((await listSources(sam)).map(({ elsewhere }) => elsewhere)).toEqual([0]);
   });
 
   it('counts what became of each source’s titles', async () => {

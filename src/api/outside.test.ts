@@ -75,6 +75,8 @@ describe('a file', () => {
     ['without Const', GOOD.replace('Const', 'Id'), 400, 'The file has no column “Const”, so it is not an export of IMDb ratings.'],
     ['over the size', `${HEADER}\n${'x'.repeat(MAX_OUTSIDE_FILE)}`, 413, 'The file is larger than 2 MB.'],
     ['over the lines', `${HEADER}\n${'x\n'.repeat(MAX_OUTSIDE_LINES)}`, 400, 'The file has more than 20,000 lines.'],
+    ['with a zero byte', GOOD.replace('A Film', 'A\0Film'), 400, 'The file is not text in UTF-8.'],
+    ['with a day before IMDb', GOOD.replace('2025-01-02', '0000-01-02'), 400, 'Row 2 of the file has no valid “Date Rated”.'],
     ['with no title', HEADER, 400, 'The file names no film or series.'],
   ])('%s is refused, and nothing is stored', async (_, text, status, error) => {
     const { add } = await app();
@@ -100,6 +102,22 @@ describe('a file', () => {
   it('leaves every other route its own limit', async () => {
     const { post } = await app();
     expect((await post('/api/outside/alex/sources/1/remove', 'x'.repeat(300 * 1024))).status).toBe(413);
+  });
+});
+
+describe('removing', () => {
+  it('answers 404 for another viewer’s source and for no id, and asks for the job after one', async () => {
+    const { add, page, post } = await app();
+    await add(GOOD, { slug: 'sam' });
+    const { id } = (await page('sam')).sources[0]!;
+    await db.delete(jobRequests);
+    for (const wrong of [id, 99_999_999_999, 0, 'x']) {
+      expect((await post(`/api/outside/alex/sources/${wrong}/remove`)).status).toBe(404);
+    }
+    expect(await stored()).toEqual([1, 2, 2]);
+    expect(await db.$count(jobRequests)).toBe(0);
+    expect((await post(`/api/outside/sam/sources/${id}/remove`)).status).toBe(204);
+    expect((await db.select().from(jobRequests)).map((row) => row.jobName)).toContain('outside');
   });
 });
 

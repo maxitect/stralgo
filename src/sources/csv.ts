@@ -6,6 +6,8 @@ export class FileRefused extends Error {}
  * order mark and both line endings. An empty line is no record.
  */
 export function readCsv(text: string): string[][] {
+  // PostgreSQL stores none, and a file in UTF-16 is full of them
+  if (text.includes('\0')) throw new FileRefused('The file is not text in UTF-8.');
   const records: string[][] = [];
   let record: string[] = [];
   let field = '';

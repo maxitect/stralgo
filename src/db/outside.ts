@@ -1,4 +1,5 @@
 import { and, asc, count, eq, gt, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
+import { DatabaseError } from 'pg';
 import { params } from '../engine/params.js';
 import { getDb } from './index.js';
 import { loadOpinion, lockTitle, type Tx } from './opinions.js';
@@ -37,9 +38,20 @@ const identity = ({ imdbId, tmdbId, name, year, type }: ReadItem) =>
 
 /**
  * Stores what was read of a source. Reading the same again writes nothing; a rating that changed at the source replaces
- * the one stored, and keeps `applied_at`, so that it is applied again.
+ * the one stored, and keeps `applied_at`, so that it is applied again. An error says nothing of what was read:
+ * PostgreSQL's own message can repeat a value, and errors are logged.
  */
 export async function addItems(tx: Tx, sourceId: number, read: ReadItem[]): Promise<void> {
+  try {
+    await storeItems(tx, sourceId, read);
+  } catch (error) {
+    const cause = error instanceof Error ? error.cause : undefined;
+    // eslint-disable-next-line preserve-caught-error -- the cause is what must not be logged
+    throw new Error(`What was read could not be stored (${(cause instanceof DatabaseError && cause.code) || 'no code'})`);
+  }
+}
+
+async function storeItems(tx: Tx, sourceId: number, read: ReadItem[]): Promise<void> {
   for (const rows of chunked(read)) {
     await tx
       .insert(outsideItems)
@@ -92,6 +104,17 @@ export async function settleItem(itemId: number, titleId: string | null): Promis
 const sameElsewhere = (viewerId: number, titleId: string, itemId: number) =>
   and(eq(outsideSources.viewerId, viewerId), eq(outsideItems.titleId, titleId), ne(outsideItems.id, itemId));
 
+/**
+ * Takes the title's turn for what a source says of it. False once the source is removed: what it says is written no
+ * more. The source is locked before the title, as `removeSource` does.
+ */
+async function takeTurn(tx: Tx, sourceId: number, titleId: string): Promise<boolean> {
+  const held = await tx.select({ id: outsideSources.id }).from(outsideSources).where(eq(outsideSources.id, sourceId)).for('key share');
+  if (!held.length) return false;
+  await lockTitle(tx, titleId);
+  return true;
+}
+
 /** A later play of what a source still owns moves the date of its mark. */
 async function moveMarks(): Promise<number> {
   const moved = await getDb().execute(sql`
@@ -138,7 +161,7 @@ export async function applyMarks(): Promise<number> {
   for (const { itemId, titleId, type, viewerId, sourceId, latest, episodes } of pending) {
     if (type === 'series' && episodes < params.outside_series_min_episodes) continue;
     written += await getDb().transaction(async (tx) => {
-      await lockTitle(tx, titleId);
+      if (!(await takeTurn(tx, sourceId, titleId))) return 0;
       const recorded = await tx.insert(outsideMarks).values({ itemId }).onConflictDoNothing().returning();
       if (!recorded.length) return 0;
       // Written once by another source of theirs and gone since: the viewer took it back, and it stays back
@@ -179,6 +202,7 @@ export async function applyRatings(): Promise<number> {
       itemId: outsideItems.id,
       titleId: titles.imdbId,
       viewerId: outsideSources.viewerId,
+      sourceId: outsideSources.id,
       rating: outsideRatings.rating,
       ratedAt: outsideRatings.ratedAt,
     })
@@ -195,9 +219,9 @@ export async function applyRatings(): Promise<number> {
     .orderBy(asc(outsideRatings.ratedAt), asc(outsideItems.id));
 
   let written = 0;
-  for (const { itemId, titleId, viewerId, rating, ratedAt } of pending) {
+  for (const { itemId, titleId, viewerId, sourceId, rating, ratedAt } of pending) {
     written += await getDb().transaction(async (tx) => {
-      await lockTitle(tx, titleId);
+      if (!(await takeTurn(tx, sourceId, titleId))) return 0;
       const answered = await tx.$count(titleOpinions, and(eq(titleOpinions.titleId, titleId), eq(titleOpinions.viewerId, viewerId)));
       // Applied by another source of theirs and gone since: the viewer took the answer back
       const [before] = answered
@@ -232,7 +256,7 @@ export async function applyRatings(): Promise<number> {
 
 /**
  * Of an answer: that a source wrote it and nobody has changed it since. An answer given or confirmed here has a time of
- * its own, or a giver.
+ * its own, or a giver. For a `where` alone: as a selected field Drizzle would leave out the names of its tables.
  */
 export const sourceWritten = sql<boolean>`(
   ${titleOpinions.givenBy} is null
@@ -280,18 +304,17 @@ export async function listSources(viewerId: number) {
     .groupBy(outsideItems.sourceId);
   // The titles another source of theirs names too, by id or by name, year and type
   const { rows: shared } = await db.execute<{ source_id: number; count: number }>(sql`
-    select i.source_id, count(*)::int as count
-    from ${outsideItems} i
-    where exists (
-      select 1 from ${outsideItems} other
-      join ${outsideSources} s on s.id = other.source_id
-      where s.viewer_id = ${viewerId} and other.source_id <> i.source_id
-        and (other.imdb_id = i.imdb_id or other.title_id = i.title_id
-          or (other.tmdb_id = i.tmdb_id and other.type = i.type)
-          or (i.imdb_id is null and i.tmdb_id is null and other.name = i.name
-            and other.year is not distinct from i.year and other.type is not distinct from i.type))
+    with items as (
+      select i.* from ${outsideItems} i join ${outsideSources} s on s.id = i.source_id where s.viewer_id = ${viewerId}
+    ), named as (
+      select id, source_id, 'imdb' as by, imdb_id as value, true as counts from items where imdb_id is not null
+      union all select id, source_id, 'title', title_id, true from items where title_id is not null
+      union all select id, source_id, 'tmdb', json_build_array(tmdb_id, type)::text, true from items where tmdb_id is not null and type is not null
+      union all select id, source_id, 'name', json_build_array(name, year, type)::text, imdb_id is null and tmdb_id is null from items
+    ), shared as (
+      select by, value from named group by by, value having count(distinct source_id) > 1
     )
-    group by i.source_id`);
+    select source_id, count(distinct id)::int as count from named join shared using (by, value) where counts group by source_id`);
 
   return sources.map((source) => {
     const of = (outcome: Item['outcome']) =>
@@ -318,7 +341,8 @@ export const readUnmatched = (viewerId: number) =>
 
 /**
  * Removes a source of the viewer and what it brought (SPEC §4.7): the marks it still owns, and the answers it wrote that
- * nobody has changed and that no other source of theirs holds. Returns false where the viewer has no such source.
+ * nobody has changed and that no other source of theirs holds. A mark that another source of theirs has the plays for
+ * is that one's to write, with the next run of the job. Returns false where the viewer has no such source.
  */
 export const removeSource = (viewerId: number, sourceId: number) =>
   getDb().transaction(async (tx) => {
@@ -345,6 +369,10 @@ export const removeSource = (viewerId: number, sourceId: number) =>
             and r.applied_at = ${titleOpinions.updatedAt})`,
       ),
     );
+    await tx.execute(sql`
+      delete from ${outsideMarks} using ${outsideItems} i, ${outsideSources} s, ${externalWatches} w
+      where i.id = ${outsideMarks.itemId} and s.id = i.source_id and s.viewer_id = ${viewerId} and s.id <> ${sourceId}
+        and w.title_id = i.title_id and w.viewer_id = ${viewerId} and w.outside_source_id = ${sourceId}`);
     await tx.delete(outsideSources).where(source);
     return true;
   });

@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import type { z } from 'zod';
+import { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import { MAX_OUTSIDE_FILE, MAX_OUTSIDE_LINES } from '../auth/limits.js';
 import type { configSchema } from '../config.js';
@@ -19,7 +19,13 @@ const FILES: Record<z.infer<typeof fileKindSchema>, (text: string) => { items: R
 const MAX_NAME = 200;
 const sizeRefused = `The file is larger than ${MAX_OUTSIDE_FILE / 1024 / 1024} MB.`;
 
+const sourceId = z.coerce.number().pipe(z.int32().positive());
+
 const linesOf = (text: string) => text.replace(/\n$/, '').split('\n').length;
+
+// What is to be done is stored by now: the daily chain takes it up where the request is not
+const askForJob = () =>
+  requestJob('outside').catch((error: unknown) => console.error(`Cannot ask for the job: ${errorMessage(error)}`));
 
 /** The data of _Other services_ (SPEC §8.3), under `/api/outside`. The handlers call no other service. */
 export function outsideApi(config: z.infer<typeof configSchema>) {
@@ -65,13 +71,14 @@ export function outsideApi(config: z.infer<typeof configSchema>) {
         { kind, viewerId: c.var.viewer.id, name: file.name.slice(0, MAX_NAME), ratings, addedBy: c.var.givenBy, readAt: new Date() },
         items,
       );
-      // Stored by now: the daily chain takes it up where the request is not
-      await requestJob('outside').catch((error: unknown) => console.error(`Cannot ask for the job: ${errorMessage(error)}`));
+      await askForJob();
       return c.json({ items: items.length, leftOut } satisfies z.infer<typeof uploadedSchema>);
     })
     .post('/:viewer/sources/:id/remove', async (c) => {
-      const id = Number(c.req.param('id'));
-      if (!Number.isInteger(id) || id <= 0 || !(await removeSource(c.var.viewer.id, id))) return c.body(null, 404);
+      const id = sourceId.safeParse(c.req.param('id'));
+      if (!id.success || !(await removeSource(c.var.viewer.id, id.data))) return c.body(null, 404);
+      // Another source of theirs may have seen the same titles
+      await askForJob();
       await rebuildAfterAnswers();
       return c.body(null, 204);
     });

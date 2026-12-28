@@ -61,6 +61,11 @@ describe('parseImdbRatings', () => {
     expect(() => parse(HEADER, bad)).toThrow(`Row 2 of the file has no valid “${column}”.`);
   });
 
+  it('reads no more of a row than it needs, however many columns the header has', () => {
+    const wide = parse(`Const,Your Rating,Date Rated,Title Type${',x'.repeat(200_000)}`, ...Array.from({ length: 5_000 }, () => ',,,Short'));
+    expect(wide).toEqual({ items: [], leftOut: 5_000 });
+  }, 5_000);
+
   it('refuses a day that is still to come', () => {
     expect(() => parse(HEADER, line('tt9900001', 9, '2027-03-01'))).toThrow('still to come');
   });

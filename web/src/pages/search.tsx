@@ -66,6 +66,8 @@ export function SearchPage() {
   const groups = query ? (data ?? shown.current)?.groups : undefined;
 
   const more = async (key: string, have: Title[]) => {
+    // What is shown may still be of the words before
+    if (!data) return;
     const params = new URLSearchParams({ q: query, group: key, from: String(have.length) });
     const next = await getJson<Data>(`${base}?${params}`).catch(() => null);
     const found = next?.groups[0]?.titles;

@@ -17,6 +17,8 @@ export const aiFeatureSchema = z.object({
     z.object({
       id: provider,
       name: z.string(),
+      /** What sets it apart from the others, where more than one does the work in its own way. */
+      about: z.string().nullable(),
       /** Why it cannot be chosen, if it cannot. Never more of a key than that it is not set. */
       missing: z.string().nullable(),
       /** What it may cost, or whom it counts for. */
@@ -36,10 +38,13 @@ export const aiFeatureSchema = z.object({
 
 export const aiPageSchema = z.object({ features: z.array(aiFeatureSchema) });
 
-export const aiChoiceSchema = z.object({
-  feature,
-  on: z.boolean(),
-  provider,
-  /** Whether the admin was told what the next run may cost, and agreed. */
-  agreed: z.boolean().default(false),
-});
+export const aiChoiceSchema = z
+  .object({
+    feature,
+    on: z.boolean(),
+    provider,
+    /** Whether the admin was told what the next run may cost, and agreed. */
+    agreed: z.boolean().default(false),
+  })
+  // It writes no text
+  .refine((choice) => choice.provider !== 'jev' || choice.feature === 'categories');

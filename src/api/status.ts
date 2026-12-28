@@ -7,6 +7,7 @@ import type { AccessEnv } from '../auth/access.js';
 import type { AuthFor } from '../auth/auth.js';
 import type { configSchema } from '../config.js';
 import { dayIn } from '../day.js';
+import { providerNames } from '../db/ai-settings.js';
 import { runProgress, unfinishedRuns } from '../db/categories.js';
 import { requestJob } from '../db/job-requests.js';
 import { lastSuccess } from '../db/job-run.js';
@@ -42,7 +43,7 @@ export async function categoryRuns(date: Intl.DateTimeFormat): Promise<Status['c
         id,
         about:
           `${RUN_KINDS[kind]}, started ${date.format(startedAt)}: ${judged} titles sorted` +
-          (waiting ? `, ${waiting} with ${provider === 'host' ? 'Claude Code' : 'the API'}.` : '.'),
+          (waiting ? `, ${waiting} with ${providerNames[provider]}.` : '.'),
       };
     }),
   );

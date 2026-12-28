@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
 import type { Principal } from '../auth/access.js';
-import { deleteCorrection, readCorrections, readOfImdbGenre, writeCorrection } from '../db/categories.js';
+import { deleteCorrection, readCorrections, readOfImdbGenre, readProbabilities, writeCorrection } from '../db/categories.js';
 import { readTitleCards } from '../db/opinions.js';
 import { readListedTitles, readTitleSizes } from '../db/tastes.js';
 import { searchTitles } from '../db/title-search.js';
@@ -40,6 +40,7 @@ export async function categoryTitlesFor(category: string, query: string, princip
   const cards = await readTitleCards(ids);
   const genre = imdbCounterparts.get(category);
   const ofGenre = genre ? await readOfImdbGenre(genre, ids) : undefined;
+  const probabilities = await readProbabilities(category, ids);
   return ids.flatMap((id) => {
     const card = cards.get(id);
     if (!card) return [];
@@ -52,6 +53,7 @@ export async function categoryTitlesFor(category: string, query: string, princip
         poster: posterUrl(id),
         belongs: members.has(id),
         imdbGenre: genre && ofGenre?.has(id) ? genre : null,
+        probability: probabilities.get(id) ?? null,
         corrected: correction !== undefined,
         fixed: isFixed(correction, principal),
       },

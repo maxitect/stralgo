@@ -12,6 +12,7 @@ import { envSchema } from '../env.js';
 import { dropRequests } from '../jobs/dossier-refresh.js';
 import { roundDue } from '../jobs/host-work.js';
 import { nextStart } from '../schedule.js';
+import { usualJevUsd } from '../sources/jev.js';
 import { mostRefreshUsd, mostUsd, refreshUsd } from '../sources/anthropic.js';
 import type { errorSchema } from './schema/accounts.js';
 import { aiChoiceSchema, type aiFeatureSchema, type aiPageSchema } from './schema/ai.js';
@@ -26,7 +27,7 @@ type Runs = Awaited<ReturnType<typeof latestRuns>>['runs'];
 const PLAN = 'On the server, on the plan it is signed in with. Nothing is billed to the key.';
 const HOST_SILENT = `The script on the server has not asked for this work in the last ${params.host_report_days} days. See “Claude Code on the server” in deploy/README.md.`;
 
-const keys = envSchema.pick({ ANTHROPIC_API_KEY: true, TMDB_API_KEY: true, GEMINI_API_KEY: true });
+const keys = envSchema.pick({ ANTHROPIC_API_KEY: true, TMDB_API_KEY: true, GEMINI_API_KEY: true, TYPESAFE_API_KEY: true });
 
 function notSet(...names: (keyof z.infer<typeof keys>)[]): string | null {
   const env = keys.parse(process.env);
@@ -37,8 +38,9 @@ function notSet(...names: (keyof z.infer<typeof keys>)[]): string | null {
 type Part = Pick<Feature, 'name' | 'about' | 'limits' | 'spent' | 'notes'> & {
   head: string;
   last: Runs[number] | undefined;
-  api: Omit<Provider, 'id' | 'name'>;
-  host: Pick<Provider, 'missing' | 'limits'>;
+  api: Omit<Provider, 'id' | 'name' | 'about'> & { about?: string };
+  host: Pick<Provider, 'missing' | 'limits'> & { about?: string };
+  jev?: Omit<Provider, 'id' | 'name'>;
 };
 
 async function curatorPart({ timezone }: Config, runs: Runs, now: Date): Promise<Part> {
@@ -91,6 +93,10 @@ async function categoriesPart(config: Config, runs: Runs, now: Date): Promise<Pa
   const started = await catalogueRunStarted();
   const dollars = `At most ${usd(maxPerRunUsd)} a run and ${usd(maxPerMonthUsd)} a month.`;
   const left = Math.max(0, Math.min(maxPerRunUsd, maxPerMonthUsd - month));
+  const billed = {
+    limits: `Billed to the key. ${dollars}`,
+    cost: `The next run may cost ${usd(left)} at most, and no month more than ${usd(maxPerMonthUsd)}.`,
+  };
   return {
     name: 'Categories',
     about: 'A model says which genres, themes and universes each new title belongs to, beyond the genres IMDb gives it. Without it, rules decide.',
@@ -99,15 +105,22 @@ async function categoriesPart(config: Config, runs: Runs, now: Date): Promise<Pa
     last: latestOf(runs, 'categories'),
     spent: `${usd(month)} this month.`,
     api: {
+      about: 'A Claude model. It gives a reason for each category. About $2.60 for 1,000 titles in the first run, and $5.20 for new ones.',
       missing: notSet('ANTHROPIC_API_KEY'),
-      limits: `Billed to the key. ${dollars}`,
-      cost: `The next run may cost ${usd(left)} at most, and no month more than ${usd(maxPerMonthUsd)}.`,
+      ...billed,
     },
     host: {
-      missing: started ? null : 'The first run over the catalogue has to be started with the Claude API. Claude Code sorts new titles only.',
+      about: 'The same model as the Claude API, with a reason for each category.',
+      missing: started ? null : 'The first run over the catalogue has to be started with the Claude API or Jev. Claude Code sorts new titles only.',
       limits: `New titles only. ${PLAN}`,
     },
+    jev: {
+      about: `TypeSafe’s classification model. It is faster, and gives a probability for each category and no reason. About ${usd(usualJevUsd * 1000)} for 1,000 titles.`,
+      missing: notSet('TYPESAFE_API_KEY'),
+      ...billed,
+    },
     notes: [
+      'Claude and Jev sort some titles differently. A change from one to the other holds for new titles: what is sorted stays as it is, and so does what you put right.',
       ...(started ? [] : ['Nothing is sent until the first run over the catalogue is started on the server: “Sorting titles into categories” in deploy/README.md.']),
       ...(await categoryRuns(dateFormat(config))).map(({ about }) => about),
     ],
@@ -127,15 +140,16 @@ async function features(config: Config, now = new Date()): Promise<Feature[]> {
   return Promise.all(
     aiFeature.enumValues.map(async (id) => {
       const { enabled, runtime } = config[settingOf[id]];
-      const { head, last, api, host, ...part } = await PARTS[id](config, runs, now);
+      const { head, last, api, host, jev, ...part } = await PARTS[id](config, runs, now);
       return {
         id,
         ...part,
         on: enabled,
         provider: runtime,
         providers: [
-          { id: 'api', name: 'Claude API', ...api },
-          { id: 'host', name: 'Claude Code', ...host, missing: host.missing ?? (reports.has(id) ? null : HOST_SILENT), cost: null },
+          { id: 'api', name: 'Claude API', about: null, ...api },
+          { id: 'host', name: 'Claude Code', about: null, ...host, missing: host.missing ?? (reports.has(id) ? null : HOST_SILENT), cost: null },
+          ...(jev ? [{ id: 'jev' as const, name: 'Jev', ...jev }] : []),
         ],
         last: last ? describeRun(last, date) : null,
         due: !enabled

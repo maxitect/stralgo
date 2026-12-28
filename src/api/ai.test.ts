@@ -25,7 +25,7 @@ type App = ReturnType<typeof appOf>;
 const FEATURES = ['curator', 'dossier_refresh', 'categories'] as const;
 
 beforeEach(async () => {
-  for (const key of ['ANTHROPIC_API_KEY', 'TMDB_API_KEY', 'GEMINI_API_KEY']) vi.stubEnv(key, `secret-${key.toLowerCase()}`);
+  for (const key of ['ANTHROPIC_API_KEY', 'TMDB_API_KEY', 'GEMINI_API_KEY', 'TYPESAFE_API_KEY']) vi.stubEnv(key, `secret-${key.toLowerCase()}`);
   for (const method of ['log', 'warn', 'error'] as const) vi.spyOn(console, method).mockImplementation(() => {});
   await ensureViewers({ viewers: [alex, sam] });
 });
@@ -147,6 +147,43 @@ describe('a provider that cannot run', () => {
   it('is Claude Code for the categories before the first run over the catalogue', async () => {
     await reportHost('categories');
     expect(await choose(appOf(), { feature: 'categories', on: true, provider: 'host' })).toMatchObject({ error: expect.stringContaining('first run over the catalogue') });
+  });
+});
+
+describe('Jev', () => {
+  const choice = { feature: 'categories', on: true, provider: 'jev' } as const;
+
+  it('is offered for the categories alone, asked about as the Claude API is, and starts nothing', async () => {
+    const app = appOf();
+    const offered = (await read(app)).map(({ id, providers }) => [id, providers.map((provider) => provider.id)]);
+    expect(offered).toEqual([['curator', ['api', 'host']], ['dossier_refresh', ['api', 'host']], ['categories', ['api', 'host', 'jev']]]);
+    expect(await choose(app, choice)).toMatchObject({ status: 409, error: expect.stringContaining('Agree') });
+    expect((await choose(app, { ...choice, agreed: true })).status).toBe(204);
+    expect(await one(app, 'categories')).toMatchObject({ on: true, provider: 'jev', due: expect.any(String) });
+    expect((await choose(app, { ...choice, provider: 'api', agreed: true })).status).toBe(204);
+    expect(await one(app, 'categories')).toMatchObject({ on: true, provider: 'api' });
+    expect(await db.select().from(jobRequests)).toEqual([]);
+    expect(await db.select().from(jobRuns)).toEqual([]);
+  });
+
+  it('cannot be chosen without its key, whatever other key there is, and the key is never shown', async () => {
+    const app = appOf();
+    expect(await (await app.request('/api/ai')).text()).not.toContain('secret-');
+    vi.stubEnv('TYPESAFE_API_KEY', undefined);
+    expect(await choose(app, { ...choice, agreed: true })).toEqual({ status: 409, error: 'TYPESAFE_API_KEY is not set in deploy/.env.' });
+    expect(await choose(app, { ...choice, on: false })).toMatchObject({ status: 409 });
+    expect(await readChoices()).toEqual(new Map());
+  });
+
+  it('is told apart from Claude by cost, speed and what it gives, and neither is called better', async () => {
+    const { providers, notes } = await one(appOf(), 'categories');
+    const about = (id: string) => providers.find((provider) => provider.id === id)!;
+    expect(about('jev').about).toMatch(/faster.*probability.*no reason.*\$0\.32 for 1,000 titles/);
+    expect(about('api').about).toMatch(/reason.*\$2\.60 for 1,000 titles/);
+    expect(about('jev').limits).toBe(about('api').limits);
+    expect(about('jev').cost).toBe(about('api').cost);
+    expect(notes.join(' ')).toContain('Claude and Jev sort some titles differently.');
+    expect(JSON.stringify([providers, notes])).not.toMatch(/accura|better|worse|best|precis|quality|mistake/i);
   });
 });
 

@@ -22,6 +22,7 @@ import {
   titleImdbGenres,
   titleJudgements,
   titleKeywords,
+  titleProbabilities,
   titles,
   users,
   viewers,
@@ -134,6 +135,23 @@ describe('correcting a category', () => {
     await put('alex', drama, true);
     expect(await corrections()).toEqual([]);
     expect(await members()).toEqual([drama]);
+  });
+
+  it('shows the probability that Jev gave, and what it is not enough for', async () => {
+    await household();
+    const [version] = await db.insert(categoryVersions).values({ hash: 'x' }).returning();
+    await db.insert(categoryDefinitions).values({ versionId: version!.id, category: 'drama', definition: 'x', cut: 0.75 });
+    const [ran] = await db.insert(categoryRuns).values({ kind: 'all', versionId: version!.id, model: 'x', provider: 'jev' }).returning();
+    const [call] = await db.insert(categoryCalls).values({ runId: ran!.id, batched: false, reservedUsd: 0 }).returning();
+    await db.insert(categoryCallTitles).values([drama, comedy].map((titleId, i) => ({ callId: call!.id, titleId, inputHash: 'x', request: i, number: 1 })));
+    await db.insert(titleJudgements).values([drama, comedy].map((titleId) => ({ titleId, callId: call!.id })));
+    await db.insert(titleProbabilities).values([
+      { titleId: drama, category: 'drama', probability: 0.91 },
+      { titleId: comedy, category: 'drama', probability: 0.62 },
+    ]);
+    expect(await members()).toEqual([drama]);
+    expect(await listOf('alex')).toMatchObject([{ id: drama, belongs: true, probability: 0.91 }]);
+    expect(await listOf('alex', 'comedy')).toMatchObject([{ id: comedy, belongs: false, probability: 0.62 }]);
   });
 
   it('of someone else is the admin’s alone to undo, for a member with and without an account of their own', async () => {

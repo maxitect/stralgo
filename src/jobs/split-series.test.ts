@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { doneWatching, engagement } from '../engine/engagement.js';
 import { externalIdsSchema, resolveTitle } from '../sources/tmdb.js';
 import { AIRED, entry, NAME, REST, results, splitStub, videos, WHOLE } from './test-split.js';
-import { findRest, findWhole } from './split-series.js';
+import { episodesPast, findRest, findWhole } from './split-series.js';
 
 const request = { apiKey: 'synthetic-key', language: 'en-GB' };
 const NOW = new Date('2026-12-28T00:00:00.000Z');
@@ -40,6 +40,30 @@ describe('findWhole', () => {
     client.searchSeries.mockResolvedValue(results(entry(WHOLE.tmdbId), entry(503)));
     client.fetchExternalIds.mockImplementation(async (_type, id) => externalIdsSchema.parse({ id, imdb_id: `tt9000${id}` }));
     expect(await findWhole(later, request, client, NOW)).toBeUndefined();
+  });
+});
+
+describe('episodesPast', () => {
+  const list = (season: number, days: (string | null)[]) => [
+    { episodes: days.map((air_date, i) => ({ season_number: season, episode_number: i + 1, air_date })) },
+  ];
+  const match = (other: ReturnType<typeof list>, last = 2) => episodesPast(last, other, videos, NOW) !== undefined;
+
+  it.each([
+    ['the same days', list(1, ['2019-09-13', '2019-09-13']), true],
+    ['days beside them', list(1, ['2019-09-12', '2019-09-14']), true],
+    ['days two apart', list(1, ['2019-09-11', '2019-09-13']), false],
+    ['an episode the record lacks', list(1, ['2019-09-13', '2019-09-13', '2019-09-13']), false],
+    ['one still to come, which the record lacks', list(1, ['2019-09-13', '2019-09-13', '2027-01-01']), true],
+    ['a single aired episode', list(1, ['2019-09-13']), false],
+    ['no days at all', list(1, [null, null]), false],
+    ['specials alone', list(0, ['2019-09-13', '2019-09-13']), false],
+  ])('%s', (_, other, expected) => {
+    expect(match(other)).toBe(expected);
+  });
+
+  it('takes none where the first entry has no season to follow', () => {
+    expect(match(list(1, AIRED[1]), 0)).toBe(false);
   });
 });
 

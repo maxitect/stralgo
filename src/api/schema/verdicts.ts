@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { verdict } from '../../db/schema/index.js';
+import { titleFactsSchema } from './title.js';
 
 // The run a card came from and its title, so that a verdict kept on the phone still names its run. `v` marks the run of
 // a comparison of versions (SPEC §9.7), whose cards say nothing of which side held them
@@ -18,7 +19,9 @@ export const verdictCardSchema = z.object({
   name: z.string(),
   type: z.enum(['movie', 'series']),
   year: z.string().optional(),
-  rating: z.string().optional(),
+  genres: z.array(z.string()),
+  /** Of the title alone, so that it says nothing of a side. */
+  facts: titleFactsSchema,
   /** Not on a card of a comparison, where it would tell the side by its wording. */
   reason: z.string().optional(),
   poster: z.url(),

@@ -43,7 +43,7 @@ export async function notificationItems({ userId, viewerId }: Pick<Principal, 'u
 
   const picks = await shownPicks();
   const shown =
-    picks && picks.at >= from ? [{ notice: { kind: 'picks' as const, runId: picks.runId }, at: picks.at, titles: picks.names }] : [];
+    picks && picks.at >= from ? [{ notice: { kind: 'picks' as const, runId: picks.runId }, at: picks.at, titles: picks.titles }] : [];
 
   // Told of however old: nothing else says so
   const changes = viewer ? await tasteChanges(viewer.id) : new Map<string, string[]>();

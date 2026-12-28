@@ -24,7 +24,7 @@ const id = (n: number) => `tt${9900000 + n}`;
 // 2 March 2026 is a Monday
 const NOW = new Date('2026-03-04T12:00:00Z');
 
-type Card = { id: string; name: string; type: string; year?: string; rating?: string; reason: string; poster: string };
+type Card = { id: string; name: string; type: string; year?: string; reason: string; poster: string };
 type Row = { rowId: string; name: string; verdicts: number; yes: number; unknown: number; share: number | null };
 type Stats = { weeks: { week: string; rows: Row[] }[] };
 
@@ -96,7 +96,8 @@ describe('the cards', () => {
       name: 'Film 1',
       type: 'movie',
       year: '2001',
-      rating: '7.4',
+      genres: [],
+      facts: { rating: 7.44, votes: 100, makers: [], cast: [] },
       reason: 'Reason 1',
       poster: `https://images.metahub.space/poster/medium/${id(1)}/img`,
       art: `https://images.metahub.space/background/small/${id(1)}/img`,
@@ -305,7 +306,7 @@ describe('the cards of a comparison of versions', () => {
     const asked = (await hono.cards('alex')).questions.slice(0, 4);
     expect(numbers(asked)).toEqual([11, 12, 13, 14]);
     for (const card of asked) {
-      expect(Object.keys(card).toSorted()).toEqual(['art', 'id', 'name', 'poster', 'rating', 'type', 'year'].filter((key) => key in card));
+      expect(Object.keys(card).toSorted()).toEqual(['art', 'facts', 'genres', 'id', 'name', 'poster', 'type', 'year'].filter((key) => key in card));
       expect(card.id).toMatch(/^v\d+:tt\d+$/);
       expect(card.poster).toContain('/poster/medium/');
     }

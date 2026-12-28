@@ -10,6 +10,10 @@ import { useLoad } from '@/lib/use-load';
 import { cn } from '@/lib/utils';
 import { ON_SCALE, SCALE, SEEN } from '../deck/seen';
 import { useShown } from '../deck/use-shown';
+import { FactLines } from '../title/fact-lines';
+import { ImdbName } from '../title/imdb-name';
+import { TitleName, TitlePicture } from '../title/links';
+import { useOpenTitle } from '../title/openable';
 import { AnswerButtons } from './answer-buttons';
 import { bringBack, isPutOff, putOff } from './later';
 import { notWatched, undoNotWatched } from './not-watched';
@@ -62,6 +66,7 @@ export function Visit({ reply, slug, aside }: Props) {
   });
   const item = items[step.at];
   const { heading, tap } = useShown(item && `${item.id}:${step.ask}`);
+  const title = useOpenTitle();
 
   const move = (to: Step, saved: Omit<Said, 'back'>) => {
     setSaid({ ...saved, back: step });
@@ -130,7 +135,36 @@ export function Visit({ reply, slug, aside }: Props) {
     });
   };
 
-  const stage = (title: string, about: string) => (
+  // One question alone names its title with the way to IMDb; in a list the picture and the name open the title
+  const named = (text: string) => {
+    const [before, ...after] = text.split(item!.name);
+    if (!after.length) return text;
+    return (
+      <>
+        {before}
+        {inList ? (
+          <TitleName name={item!.name} open={() => title.open(item!.id)} />
+        ) : (
+          <ImdbName id={item!.id} name={item!.name} />
+        )}
+        {after.join(item!.name)}
+      </>
+    );
+  };
+
+  const stage = (words: string, about: string) => {
+    const poster = (
+      <Poster
+        key={item!.id}
+        src={item!.poster}
+        name={item!.name}
+        className={cn(
+          'shrink-0',
+          inList ? 'h-24 w-16' : 'h-54 w-36 min-[900px]:aspect-2/3 min-[900px]:h-auto min-[900px]:w-[min(18rem,50%)]',
+        )}
+      />
+    );
+    return (
     <>
       {!inList && (
         <div role="img" aria-label={`Question ${step.at + 1} of ${items.length}`} className="flex items-center gap-1.5">
@@ -140,25 +174,24 @@ export function Visit({ reply, slug, aside }: Props) {
         </div>
       )}
       <div className={cn('flex gap-4', !inList && 'items-end')}>
-        <Poster
-          key={item!.id}
-          src={item!.poster}
-          name={item!.name}
-          className={cn(
-            'shrink-0',
-            inList ? 'h-24 w-16' : 'h-54 w-36 min-[900px]:aspect-2/3 min-[900px]:h-auto min-[900px]:w-[min(18rem,50%)]',
-          )}
-        />
+        {inList ? <TitlePicture open={() => title.open(item!.id)}>{poster}</TitlePicture> : poster}
         <div className="min-w-0 flex-1">
           <Title ref={heading} tabIndex={-1} className={cn('break-words', !inList && 'min-[1200px]:text-[2.5rem]')}>
-            {title}
+            {named(words)}
           </Title>
-          <p className="text-muted-foreground">{about}</p>
+          <p className="text-muted-foreground">{words.includes(item!.name) ? about : named(about)}</p>
         </div>
         {aside}
       </div>
+      {!inList && (
+        <p className="text-sm text-muted-foreground">
+          {item!.genres.slice(0, 3).join(', ')}
+          <FactLines facts={item!.facts} />
+        </p>
+      )}
     </>
-  );
+    );
+  };
 
   const quiet = (text: string, act: () => void) => (
     <Button variant="quiet" disabled={busy} {...tap(act)}>
@@ -259,6 +292,7 @@ export function Visit({ reply, slug, aside }: Props) {
         </Notice>
       )}
       {question()}
+      {title.sheet}
     </section>
   );
 }

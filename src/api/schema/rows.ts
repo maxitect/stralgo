@@ -16,6 +16,7 @@ export const rowsPageSchema = z.object({
               rank: z.number(),
               titleId: z.string(),
               name: z.string(),
+              rating: z.number().optional(),
               poster: z.url(),
               reason: z.string(),
               score: z.number().nullable(),

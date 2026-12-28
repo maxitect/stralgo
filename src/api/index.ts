@@ -21,6 +21,7 @@ import { statsApi } from './stats.js';
 import { statusApi } from './status.js';
 import { stremioApi } from './stremio.js';
 import { tastesApi } from './tastes.js';
+import { titleApi } from './title.js';
 import { answerSaver } from './undo.js';
 import { verdictsApi, verdictStatsApi } from './verdicts.js';
 import { whoApi } from './who.js';
@@ -34,6 +35,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/', sessionApi(config))
     .route('/', accountsApi(authFor, setupCode))
     .route('/rate', rateApi(save, undos, config))
+    .route('/title', titleApi())
     .route('/who', whoApi(config, undos))
     .route('/notifications', notificationsApi(config, pushKey))
     .route('/tastes', tastesApi(save))

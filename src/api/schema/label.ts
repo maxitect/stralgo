@@ -21,6 +21,7 @@ const entrySchema = z.object({
   name: z.string(),
   type: z.string(),
   year: z.string().nullable(),
+  rating: z.number().optional(),
   poster: z.url(),
   /** The engagement kind in plain words. */
   engagement: z.string(),

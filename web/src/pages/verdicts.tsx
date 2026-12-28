@@ -5,6 +5,8 @@ import { Card, DeckMain, Dock } from '../deck/layout';
 import { Picture, preloadPicture } from '../deck/picture';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
+import { FactLines } from '../title/fact-lines';
+import { ImdbName } from '../title/imdb-name';
 
 type VerdictCard = z.infer<typeof verdictCardSchema>;
 
@@ -12,7 +14,7 @@ const LISTS = ['today'];
 const ANSWERS = { yes: 'Yes', maybe: 'Maybe', no: 'No' };
 
 const facts = (card: VerdictCard) =>
-  [card.type === 'series' ? 'Series' : 'Film', card.year, card.rating && `IMDb ${card.rating}`].filter(Boolean).join(' · ');
+  [card.type === 'series' ? 'Series' : 'Film', card.year, card.genres.slice(0, 3).join(', ')].filter(Boolean).join(' · ');
 
 const WAITING = {
   end: ['You have judged all of today’s titles.', 'New ones come with the next rows.'],
@@ -35,6 +37,7 @@ export default function VerdictsPage({ slug }: { slug: string }) {
     <>
       {facts(card)}
       {count !== undefined && ` · ${count} answered`}
+      <FactLines facts={card.facts} />
       {card.reason && <span className="mt-1 line-clamp-3 text-foreground min-[900px]:line-clamp-6">{card.reason}</span>}
     </>
   ) : (
@@ -53,7 +56,7 @@ export default function VerdictsPage({ slug }: { slug: string }) {
         outbox={deck.outbox}
         empty={!card}
         heading={heading}
-        title={title}
+        title={card ? <ImdbName key={card.id} id={card.id.slice(card.id.indexOf(':') + 1)} name={title} className="line-clamp-2" /> : title}
         about={about}
         posters={card && <Picture key={card.id} card={card} />}
       />

@@ -4,8 +4,11 @@ import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Poster } from '@/components/poster';
 import { Page } from '@/components/shell';
+import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useLoad } from '@/lib/use-load';
+import { ratingText } from '../title/facts';
+import { useOpenTitle } from '../title/openable';
 
 type Run = NonNullable<z.infer<typeof rowsPageSchema>['run']>;
 type Row = Run['rows'][number];
@@ -15,7 +18,7 @@ const figure = (value: number | boolean | null) =>
   typeof value === 'boolean' ? (value ? 'yes' : 'no') : (value?.toFixed(3) ?? '–');
 
 /** Why one title is where it is: the reason, and the figures behind it. */
-function Why({ row, item }: { row: Row; item: Item }) {
+function Why({ row, item, open }: { row: Row; item: Item; open: () => void }) {
   return (
     <>
       <SheetHeader className="px-0 pb-0 min-[900px]:pr-10">
@@ -24,6 +27,9 @@ function Why({ row, item }: { row: Row; item: Item }) {
           {row.title}, place {item.rank}. {item.reason}
         </SheetDescription>
       </SheetHeader>
+      <Button variant="outline" className="min-h-11" onClick={open}>
+        About {item.name}
+      </Button>
       {row.anchored && (
         <p className="text-sm text-muted-foreground">
           This row is in order of similarity to the one title watched. Its figures do not compare with another row’s.
@@ -64,6 +70,7 @@ export function RowsPage() {
   const { data, failed, reload } = useLoad<z.infer<typeof rowsPageSchema>>('/api/rows');
   const [why, setWhy] = useState<{ row: Row; item: Item }>();
   const opener = useRef<HTMLElement>(null);
+  const title = useOpenTitle();
   const run = data?.run;
   return (
     <Page wide className="min-[900px]:max-w-6xl">
@@ -88,6 +95,7 @@ export function RowsPage() {
                 >
                   <Poster src={item.poster} name="" className="aspect-2/3 w-full object-cover" />
                   <b className="text-sm leading-tight font-semibold break-words">{item.name}</b>
+                  {item.rating !== undefined && <span className="text-xs">{ratingText(item.rating)}</span>}
                   <span className="text-xs text-muted-foreground">{item.reason}</span>
                 </button>
               </li>
@@ -119,7 +127,8 @@ export function RowsPage() {
           }}
           className="max-h-[85dvh] overflow-y-auto rounded-t-lg bg-popover px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] min-[900px]:inset-y-0 min-[900px]:right-0 min-[900px]:left-auto min-[900px]:max-h-none min-[900px]:w-104 min-[900px]:max-w-none min-[900px]:rounded-none min-[900px]:border-l"
         >
-          {why && <Why row={why.row} item={why.item} />}
+          {why && <Why row={why.row} item={why.item} open={() => title.open(why.item.titleId)} />}
+          {title.sheet}
         </SheetContent>
       </Sheet>
     </Page>

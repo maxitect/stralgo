@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { titleFactsSchema } from './title.js';
 
 const titleId = z.string().regex(/^tt\d+$/);
 const slugs = z.array(z.string()).min(1);
@@ -8,6 +9,8 @@ export const whoQuestionSchema = z.object({
   name: z.string(),
   type: z.enum(['movie', 'series']),
   year: z.string().optional(),
+  genres: z.array(z.string()),
+  facts: titleFactsSchema,
   poster: z.url(),
   /** The day it was last played, in the household's language. Null when it was only marked as watched. */
   played: z.string().nullable(),

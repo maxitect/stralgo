@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { opinion } from '../../db/schema/index.js';
 import { SEEN_ANSWERS } from '../../engine/seen.js';
+import { titleFactsSchema } from './title.js';
 
 export const rateLists = ['discover', 'library', 'again'] as const;
 
@@ -33,6 +34,7 @@ export const rateCardSchema = z.object({
   poster: z.url(),
   /** Landscape, for a phone. Not every title has it. */
   art: z.url(),
+  facts: titleFactsSchema,
   /** Somebody of the household played it. */
   played: z.boolean(),
   /** This viewer has seen it, so only the seen answers apply. */
@@ -56,4 +58,11 @@ export const rateQuestionsSchema = z.object({
   questions: z.array(rateCardSchema),
   /** In the list of those asked about again: how many wait beside those held and sent. */
   left: z.number().optional(),
+});
+
+/** One title's card, for its own page. */
+export const rateTitleSchema = z.object({
+  /** The server's time, which the times of answers are counted from. */
+  now: z.number(),
+  card: rateCardSchema,
 });

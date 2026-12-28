@@ -90,7 +90,8 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
 
   async function refill(name: string) {
     const list = listOf(name);
-    if (list.loading || list.end || list.queue.length >= REFILL_BELOW) return;
+    // A deck with no lists takes answers about one title
+    if (!list || list.loading || list.end || list.queue.length >= REFILL_BELOW) return;
     list.loading = true;
     // The last word on each title, so that one whose answer is being undone is not held back
     const unsaved = new Map(outbox.entries.map(({ title, opinion }) => [title, opinion]));
@@ -149,7 +150,7 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       changed();
       // The list on screen first, so that the pictures of the others do not hold back its own
       const [shown, ...others] = lists;
-      void refill(shown!).then(() => {
+      if (shown) void refill(shown).then(() => {
         for (const name of others) void refill(name);
       });
       void outbox.pump();
@@ -267,6 +268,15 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
         return opinion && !sent.has(card.id) ? [{ ...card, current: opinion }] : [];
       });
       return [...missing.reverse(), ...listed];
+    },
+    /** One title's card as the server has it, with the answer as it stands on this phone. */
+    async one(id: string): Promise<Listed<Card>> {
+      const before = [...outbox.entries];
+      const reply = await request<{ now: number; card: Card & { opinion?: string } }>(fetcher, `/api/${kind}/${slug}/title/${id}`);
+      offset ??= reply.now - Date.now();
+      const unsaved = new Map([...before, ...outbox.entries].map(({ title, opinion }) => [title, opinion]));
+      changed();
+      return { ...reply.card, current: unsaved.has(id) ? (unsaved.get(id) ?? undefined) : reply.card.opinion };
     },
     /** Puts a card in the place of the one with its id, wherever it waits. */
     replace(card: Card) {

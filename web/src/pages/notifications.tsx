@@ -10,6 +10,9 @@ import { Page } from '@/components/shell';
 import { Button } from '@/components/ui/button';
 import { postJson } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
+import { ratingText } from '../title/facts';
+import { TitleName } from '../title/links';
+import { useOpenTitle } from '../title/openable';
 import { Visit } from '../who/questions';
 
 type Reply = z.infer<typeof notificationsSchema>;
@@ -20,6 +23,7 @@ const nameOf = (item: Item) =>
   item.kind === 'question' ? item.question.name : item.kind === 'picks' ? `New in ${item.row}` : 'Some categories have changed';
 
 function Content({ item, reply, slug, aside }: Props) {
+  const title = useOpenTitle();
   if (item.kind === 'question') return <Visit reply={{ ...reply, questions: [item.question] }} slug={slug} aside={aside} />;
   return (
     <section className="flex flex-col gap-2">
@@ -30,7 +34,15 @@ function Content({ item, reply, slug, aside }: Props) {
       {item.kind === 'picks' ? (
         <>
           <p className="text-muted-foreground">On your Stremio home screen now:</p>
-          <p>{item.titles.join(', ')}.</p>
+          <ul className="flex flex-col">
+            {item.titles.map(({ id, name, rating }) => (
+              <li key={id} className="flex min-h-11 flex-wrap items-center gap-x-2">
+                <TitleName name={name} open={() => title.open(id)} />
+                <span className="text-sm text-muted-foreground">{ratingText(rating)}</span>
+              </li>
+            ))}
+          </ul>
+          {title.sheet}
         </>
       ) : (
         <>

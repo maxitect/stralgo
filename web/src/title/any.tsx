@@ -1,0 +1,43 @@
+import type { titleSummarySchema } from '@schema/title';
+import { useContext } from 'react';
+import type { z } from 'zod';
+import { Loading } from '@/components/load';
+import { Poster } from '@/components/poster';
+import { Page } from '@/components/shell';
+import { useLoad } from '@/lib/use-load';
+import { FactLines } from './fact-lines';
+import { ImdbName } from './imdb-name';
+import { OwnTitle } from './loaded';
+import { TitleViewer } from './viewer';
+
+/** A title for somebody who answers for no viewer: what is known of it, and no answers. */
+function Facts({ id }: { id: string }) {
+  const { data, failed, reload } = useLoad<z.infer<typeof titleSummarySchema>>(`/api/title/${id}`);
+  return (
+    <Page>
+      {!data ? (
+        <Loading failed={failed} retry={reload} />
+      ) : (
+        <>
+          <Poster src={data.poster} name="" className="mx-auto aspect-2/3 w-48 object-cover" />
+          <div className="text-center">
+            <h1>
+              <ImdbName id={data.id} name={data.name} />
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {[data.type === 'series' ? 'Series' : 'Film', data.year, data.genres.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}
+              <FactLines facts={data.facts} />
+            </p>
+          </div>
+          <p className="text-muted-foreground">You answer for no viewer yet.</p>
+        </>
+      )}
+    </Page>
+  );
+}
+
+/** A title by its id, for whoever's page this is. */
+export function AnyTitle({ id }: { id: string }) {
+  const slug = useContext(TitleViewer);
+  return slug ? <OwnTitle id={id} slug={slug} /> : <Facts id={id} />;
+}

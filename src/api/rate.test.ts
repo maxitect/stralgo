@@ -121,6 +121,7 @@ describe('rate page', () => {
       genres: ['Drama'],
       poster: `https://images.metahub.space/poster/medium/${film}/img`,
       art: `https://images.metahub.space/background/small/${film}/img`,
+      facts: { rating: 7, votes: 1000, makers: [], cast: [] },
       played: false,
       seen: false,
     });

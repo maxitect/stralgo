@@ -2,8 +2,9 @@ import { artUrl, posterUrl } from '../addon/catalog.js';
 import { readAudiences } from '../db/audiences.js';
 import { readVectors } from '../db/embeddings.js';
 import { activeViewers, readLibrary } from '../db/labels.js';
-import { countOpinions, readOpinions, readQuestionPool, readTitleCards, readViewerOpinions } from '../db/opinions.js';
+import { countOpinions, isKnownTitle, readOpinions, readQuestionPool, readTitleCards, readViewerOpinions } from '../db/opinions.js';
 import { searchTitles } from '../db/title-search.js';
+import { readTitleFacts } from '../db/title-facts.js';
 import { readWatches } from '../db/watches.js';
 import { engagement } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
@@ -50,6 +51,7 @@ async function cards(viewerId: number, entries: { titleId: string; marked?: bool
   const ids = entries.map(({ titleId }) => titleId);
   const found = await readTitleCards(ids);
   const watches = await readWatches(ids);
+  const facts = await readTitleFacts(ids);
   const names = new Map((await activeViewers()).map(({ id, name }) => [id, name]));
   return entries.map(({ titleId, marked }) => {
     const watch = watches.get(titleId)!;
@@ -58,6 +60,7 @@ async function cards(viewerId: number, entries: { titleId: string; marked?: bool
       ...found.get(titleId)!,
       poster: posterUrl(titleId),
       art: artUrl(titleId),
+      facts: facts.get(titleId)!,
       played: isPlayed(watch),
       // An answer that may be false is mended with every answer on offer, wherever it is met
       seen: hasSeen(watch, viewerId) && !isDoubtful(watch, viewerId),
@@ -145,12 +148,23 @@ export async function rateAnswers(viewerId: number) {
 
 const RESULTS = 20;
 
-/** The titles whose name holds `query`, each with the viewer's own answer and why it cannot be recommended. */
-export async function rateSearch(viewerId: number, query: string, today: Date) {
-  if (!query) return [];
-  const ids = (await searchTitles(query, RESULTS)).filter(isImdbId);
+/** One title of the catalogue as the search would show it, or nothing. */
+export async function rateTitle(viewerId: number, titleId: string, today: Date) {
+  if (!(await isKnownTitle(titleId))) return undefined;
+  const [found] = await answeredCards(viewerId, [titleId], today);
+  return found;
+}
+
+/** Each title with the viewer's own answer and why it cannot be recommended. */
+async function answeredCards(viewerId: number, ids: string[], today: Date) {
   const answers = new Map((await readViewerOpinions(viewerId)).map((one) => [one.titleId, one.opinion]));
   const notes = await whyNot(ids, viewerId, today);
   const found = await cards(viewerId, ids.map((titleId) => ({ titleId })));
   return found.map((card) => ({ ...card, opinion: answers.get(card.id), note: notes.get(card.id) }));
+}
+
+/** The titles whose name holds `query`, each with the viewer's own answer and why it cannot be recommended. */
+export async function rateSearch(viewerId: number, query: string, today: Date) {
+  if (!query) return [];
+  return answeredCards(viewerId, (await searchTitles(query, RESULTS)).filter(isImdbId), today);
 }

@@ -22,6 +22,8 @@ import { StatsPage } from './pages/stats';
 import { StatusPage } from './pages/status';
 import TastesPage from './pages/tastes';
 import VerdictsPage from './pages/verdicts';
+import { TitlePage } from './pages/title';
+import { TitleViewer } from './title/viewer';
 
 /** The pages seen without a session, by address. */
 const BARE: Record<string, () => React.ReactNode> = { '/sign-in': SignInPage, '/setup': SetupPage, '/invite': InvitePage };
@@ -65,6 +67,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/label') return <LabelPage />;
     if (path === '/notifications') return <NotificationsPage session={session} />;
     if (path === '/people') return <PeoplePage />;
+    if (base === 'title' && slug) return <TitlePage id={slug} />;
     if (base === 'rate' || base === 'tastes') {
       if (!slug) return <PickViewerPage session={session} base={base} />;
       return base === 'rate' ? <RatePage slug={slug} /> : <TastesPage slug={slug} />;
@@ -74,7 +77,7 @@ function SignedIn({ path }: { path: string }) {
   };
   return (
     <Shell session={session} viewer={viewer} path={path}>
-      {page()}
+      <TitleViewer.Provider value={viewer?.slug}>{page()}</TitleViewer.Provider>
     </Shell>
   );
 }

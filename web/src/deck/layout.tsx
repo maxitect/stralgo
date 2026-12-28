@@ -73,7 +73,7 @@ export const Lists = ({ label, lists, current, choose, children }: ListsProps) =
 
 type CardProps = {
   posters: ReactNode;
-  title: string;
+  title: ReactNode;
   about: ReactNode;
   heading: Ref<HTMLHeadingElement>;
   outbox: Outbox;

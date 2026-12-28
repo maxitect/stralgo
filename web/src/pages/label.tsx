@@ -11,6 +11,9 @@ import { Check, WhoButtons } from '@/components/who-buttons';
 import { postJson } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import { useShown } from '../deck/use-shown';
+import { ratingText } from '../title/facts';
+import { TitleName, TitlePicture } from '../title/links';
+import { useOpenTitle } from '../title/openable';
 
 type Data = z.infer<typeof labelPageSchema>;
 type Entry = Data['unlabelled'][number];
@@ -20,7 +23,7 @@ const SEEN = 'Already seen before Stremio';
 
 const Facts = ({ entry }: { entry: Entry }) => (
   <span className="block text-sm text-muted-foreground">
-    {[entry.type === 'series' ? 'Series' : 'Film', entry.year].filter(Boolean).join(' · ')}
+    {[entry.type === 'series' ? 'Series' : 'Film', entry.year, ratingText(entry.rating)].filter(Boolean).join(' · ')}
     <br />
     {entry.engagement}
     {entry.lastWatched && ` · last watched ${entry.lastWatched}`}
@@ -28,6 +31,7 @@ const Facts = ({ entry }: { entry: Entry }) => (
 );
 
 type QuestionProps = {
+  open: (id: string) => void;
   entry: Entry;
   viewers: Data['viewers'];
   busy: boolean;
@@ -36,7 +40,7 @@ type QuestionProps = {
 };
 
 /** A title nobody has labelled, asked about as Home asks. */
-function Question({ entry, viewers, busy, save, later }: QuestionProps) {
+function Question({ entry, viewers, busy, save, later, open }: QuestionProps) {
   const [seen, setSeen] = useState(false);
   const { heading, tap } = useShown(entry.titleId);
   return (
@@ -46,10 +50,12 @@ function Question({ entry, viewers, busy, save, later }: QuestionProps) {
       className="flex flex-col gap-3 min-[900px]:sticky min-[900px]:top-2.5 min-[900px]:-m-1.5 min-[900px]:max-h-[calc(100dvh-1.25rem)] min-[900px]:overflow-y-auto min-[900px]:p-1.5"
     >
       <div className="flex items-end gap-4">
-        <Poster src={entry.poster} name="" className="aspect-2/3 w-32 shrink-0 object-cover min-[900px]:w-48" />
+        <TitlePicture open={() => open(entry.titleId)}>
+          <Poster src={entry.poster} name="" className="aspect-2/3 w-32 shrink-0 object-cover min-[900px]:w-48" />
+        </TitlePicture>
         <div className="min-w-0">
           <h2 ref={heading} tabIndex={-1} className="text-[1.45rem] leading-tight font-bold break-words">
-            {entry.name}
+            <TitleName name={entry.name} open={() => open(entry.titleId)} />
           </h2>
           <Facts entry={entry} />
         </div>
@@ -80,6 +86,7 @@ export function LabelPage() {
   const [said, setSaid] = useState<{ text: string; bad?: boolean }>();
   // Put off until the others have been asked about, for as long as the page is open
   const [put, setPut] = useState<string[]>([]);
+  const title = useOpenTitle();
   if (!data) {
     return (
       <Page wide>
@@ -126,6 +133,7 @@ export function LabelPage() {
       {next && (
         <Question
           key={next.titleId}
+          open={title.open}
           entry={next}
           viewers={viewers}
           busy={busy}
@@ -139,9 +147,11 @@ export function LabelPage() {
           {labelled.map((entry) => (
             <li key={entry.titleId} className="flex flex-col gap-2.5 border-b py-4">
               <div className="flex gap-3">
-                <Poster src={entry.poster} name="" className="h-18 w-12 shrink-0 object-cover" />
+                <TitlePicture open={() => title.open(entry.titleId)}>
+                  <Poster src={entry.poster} name="" className="h-18 w-12 shrink-0 object-cover" />
+                </TitlePicture>
                 <span className="min-w-0">
-                  <b className="font-semibold">{entry.name}</b>
+                  <TitleName name={entry.name} open={() => title.open(entry.titleId)} />
                   <Facts entry={entry} />
                   <span className="block text-sm">Labelled: {audienceNames(viewers, entry.audience)}</span>
                 </span>
@@ -161,6 +171,7 @@ export function LabelPage() {
           ))}
         </ul>
       </section>
+      {title.sheet}
     </Page>
   );
 }

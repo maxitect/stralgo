@@ -9,7 +9,7 @@ const item = { id: noticeIdSchema, read: z.boolean() };
 export const notificationSchema = z.discriminatedUnion('kind', [
   z.object({ ...item, kind: z.literal('question'), question: whoQuestionSchema }),
   /** `row` is the household's name for the picks, `titles` those that are new, by rank. */
-  z.object({ ...item, kind: z.literal('picks'), row: z.string(), titles: z.array(z.string()) }),
+  z.object({ ...item, kind: z.literal('picks'), row: z.string(), titles: z.array(z.object({ id: z.string(), name: z.string(), rating: z.number().optional() })) }),
   /** One text for each change. */
   z.object({ ...item, kind: z.literal('tastes'), changes: z.array(z.string()) }),
 ]);

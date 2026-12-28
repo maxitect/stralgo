@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { AccessEnv, Principal } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { writeNotices } from '../db/notifications.js';
+import { readRatings } from '../db/title-facts.js';
 import { pushState, removePushSubscription, savePushSubscription, setPushWhen } from '../db/push.js';
 import { notificationItems } from './notification-items.js';
 import {
@@ -39,10 +40,14 @@ export function notificationsApi(config: Config, pushKey?: string) {
       const { open, items } = await notificationItems(c.var.principal, today);
       const asked = items.flatMap((item) => ('question' in item ? [item.question] : []));
       const cards = await questionCards(config, open, asked);
+      const ratings = await readRatings(items.flatMap((item) => ('titles' in item ? item.titles.map(({ titleId }) => titleId) : [])));
       const shown = items.map((item): z.infer<typeof notificationSchema> => {
         const { id, read } = item;
         if ('question' in item) return { id, read, kind: 'question', question: cards[asked.indexOf(item.question)]! };
-        if ('titles' in item) return { id, read, kind: 'picks', row: config.rows.picks, titles: item.titles };
+        if ('titles' in item) {
+          const titles = item.titles.map(({ titleId, name }) => ({ id: titleId, name, rating: ratings.get(titleId) }));
+          return { id, read, kind: 'picks', row: config.rows.picks, titles };
+        }
         return { id, read, kind: 'tastes', changes: item.changes };
       });
       return c.json({

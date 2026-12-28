@@ -5,6 +5,7 @@ import { householdRows } from '../addon/rows.js';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { latestRunItems } from '../db/latest-run.js';
+import { readRatings } from '../db/title-facts.js';
 import type { rowsPageSchema } from './schema/rows.js';
 import { dateFormat } from './status-jobs.js';
 
@@ -32,7 +33,7 @@ function conceptPart(item: Item) {
 }
 
 /** The rows the run holds, in home-board order, each under its configured name. */
-function sections(items: Item[], rows: ReturnType<typeof householdRows>) {
+function sections(items: Item[], rows: ReturnType<typeof householdRows>, ratings: Map<string, number>) {
   const found = Map.groupBy(items, (item) => item.rowId);
   const order = [...rows.map((row) => row.id).filter((id) => found.has(id)), ...found.keys()];
   return [...new Set(order)].map((id) => {
@@ -49,6 +50,7 @@ function sections(items: Item[], rows: ReturnType<typeof householdRows>) {
         rank: item.rank,
         titleId: item.titleId,
         name: item.name,
+        rating: ratings.get(item.titleId),
         poster: posterUrl(item.titleId),
         reason: item.reason,
         score: item.score,
@@ -63,11 +65,12 @@ export function rowsApi(config: z.infer<typeof configSchema>) {
   return new Hono<AccessEnv>().get('/', async (c) => {
     const rows = householdRows(config);
     const run = await latestRunItems();
+    const ratings = await readRatings((run?.items ?? []).map(({ titleId }) => titleId));
     return c.json({
       run: run
         ? {
             when: dateFormat(config).format(run.run.createdAt),
-            rows: sections(run.items, rows),
+            rows: sections(run.items, rows, ratings),
             offTaste: run.offTaste.map(({ name }) => name),
           }
         : null,

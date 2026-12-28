@@ -81,6 +81,7 @@ const viewerCases = (admin: string): Case[] => {
     data('GET /api/rate/:viewer/questions', '/api/rate/alex/questions?list=discover'),
     data('GET /api/rate/:viewer/answers', '/api/rate/alex/answers'),
     data('GET /api/rate/:viewer/search', '/api/rate/alex/search?q=a'),
+    { ...data('GET /api/rate/:viewer/title/:id', '/api/rate/alex/title/tt0'), expected: theirs('401', admin, '404') },
     // Empty forms and ids nothing has: these are the routes' own answers, so the caller got that far
     ...(
       [
@@ -125,6 +126,9 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
     expected: [signIn(`/${base}`), `303 /${base}/alex`, `303 /${base}/sam`, adminOwnPages === '200' ? '200' : `303 /${base}/${adminOwnPages}`],
   })),
   { route: 'GET /assets/*', path: '/assets/none.js', expected: all('404') },
+  { route: 'GET /title/:id', path: '/title/tt0', expected: signedIn('/title/tt0', '200') },
+  // An id nothing has: the route's own answer, so the caller got that far
+  { route: 'GET /api/title/:id', path: '/api/title/tt0', expected: ['401', '404', '404', '404'] },
   { route: 'GET /icons/*', path: '/icons/none.png', expected: all('404') },
   { route: 'GET /manifest.webmanifest', path: '/manifest.webmanifest', expected: all('200') },
   { route: 'GET /sw.js', path: '/sw.js', expected: all('200') },

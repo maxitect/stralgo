@@ -6,6 +6,7 @@ import { doneWatching, hasPlayed, lastPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { isSeenAnswer } from '../engine/seen.js';
 import { likeliestAudience, markedSince, playedAt } from '../engine/who.js';
+import { readTitleFacts } from '../db/title-facts.js';
 import { isImdbId } from '../jobs/library-row.js';
 import type { Household } from './who.js';
 
@@ -78,15 +79,18 @@ export async function questionCards({ timezone, language }: Household, { active,
   const slug = new Map(active.map((viewer) => [viewer.id, viewer.slug]));
   const slugs = (found: number[]) => found.map((id) => slug.get(id)!);
   const cards = await readTitleCards(shown.map(({ item }) => item.titleId));
+  const facts = await readTitleFacts(shown.map(({ item }) => item.titleId));
   const day = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: timezone });
   return shown.map(({ item, ask, rated, known, over, marked, played }) => {
-    const { name, type, year } = cards.get(item.titleId)!;
+    const { name, type, year, genres } = cards.get(item.titleId)!;
     const guess = likeliestAudience(played, labelled, ids, timezone);
     return {
       id: item.titleId,
       name,
       type,
       year,
+      genres,
+      facts: facts.get(item.titleId)!,
       poster: posterUrl(item.titleId),
       played: played && day.format(played),
       ask,

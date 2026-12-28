@@ -6,6 +6,8 @@ import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { dayIn } from '../day.js';
 import { latestSucceededRun } from '../db/latest-run.js';
+import { readTitleCards } from '../db/opinions.js';
+import { readTitleFacts } from '../db/title-facts.js';
 import { addVersionVerdict, isVersionTitle, latestVersionRun, readVersionAnswers, readVersionCards } from '../db/versions.js';
 import { addVerdict, isRunItem, readRecentVerdicts, readRunCards, weeklyVerdicts } from '../db/verdicts.js';
 import {
@@ -30,16 +32,24 @@ type Card = z.infer<typeof verdictCardSchema>;
 // The same whichever run or side it came from
 const shown = (
   id: string,
-  { titleId, name, type, releaseDate, rating }: Awaited<ReturnType<typeof readVersionCards>>[number],
+  { titleId, name, type, releaseDate }: Awaited<ReturnType<typeof readVersionCards>>[number],
 ) => ({
   id,
+  titleId,
   name,
   type,
   year: releaseDate?.slice(0, 4),
-  rating: rating?.toFixed(1),
   poster: posterUrl(titleId),
   art: artUrl(titleId),
 });
+
+/** Each card with what is stored of its title, looked up by the title alone. */
+async function described(cards: (ReturnType<typeof shown> & { reason?: string })[]): Promise<Card[]> {
+  const ids = cards.map(({ titleId }) => titleId);
+  const titled = await readTitleCards(ids);
+  const facts = await readTitleFacts(ids);
+  return cards.map(({ titleId, ...card }) => ({ ...card, genres: titled.get(titleId)!.genres, facts: facts.get(titleId)! }));
+}
 
 /**
  * The viewer's cards: first the titles of the latest comparison of versions (SPEC §9.7), then those of the served run
@@ -65,18 +75,18 @@ async function questions({ timezone }: Config, viewer: { id: number; slug: strin
   const titles = compared ? await readVersionCards(compared.id, viewer.id) : [];
   // Once for a version is enough, in whichever comparison of it the answer was given
   const answered = new Set(answers.filter((one) => one.version === compared?.version).map((one) => one.titleId));
-  const first: Card[] = versionOrder(titles, viewer.id)
+  const first: ReturnType<typeof shown>[] = versionOrder(titles, viewer.id)
     .filter(({ titleId }) => !answered.has(titleId))
     .map((one) => shown(`v${compared!.id}:${one.titleId}`, one));
 
   const asked = new Set(titles.map(({ titleId }) => titleId));
   const items = run ? verdictOrder(await readRunCards(run.id, servingRows(viewer.slug)), today, viewer.id) : [];
-  const rest: Card[] = items
+  const rest = items
     .filter(({ titleId }) => !judged.has(titleId) && !asked.has(titleId))
     .map((one) => ({ ...shown(`${run!.id}:${one.titleId}`, one), reason: one.reason }));
 
-  const cards = [...first, ...rest].filter((card) => !skipped.has(card.id.slice(card.id.indexOf(':') + 1))).slice(0, CARDS);
-  return { answered: judged.size, questions: cards };
+  const cards = [...first, ...rest].filter((card) => !skipped.has(card.titleId)).slice(0, CARDS);
+  return { answered: judged.size, questions: await described(cards) };
 }
 
 /** Stores a verdict against the run its card names, or says that the run did not ask the viewer about the title. */

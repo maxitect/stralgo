@@ -325,23 +325,28 @@ docker compose -f deploy/compose.yaml run --rm scheduler job dossier-refresh us
 
 A version before the one that brought it does not know `dossierRefresh` in `config.json`, or `runtime` in it, and stops on them: take the line out before going back.
 
-## Marking seen films in Stremio
+## What is written to Stremio
 
-Off by default. Switched on, a film that somebody answers as seen (favourite, loved, liked, fine or disliked) is marked as watched in your Stremio account, so it shows as watched for everyone who shares it. Series are left out. stralgo does not read its own marks back as watching, and takes a mark back when the answer is undone or changed to an unseen one (`docs/SPEC.md` 4.4).
+Two things, each with its own switch under _More_, _Settings_ (`docs/SPEC.md` 4.4). Everybody who shares the Stremio account sees what is written.
 
-1. In `config.json`, set `"stremioMarks": { "enabled": true }`, then recreate the containers.
-2. Films answered from then on are marked about half an hour after the answers stop. For the earlier ones, look first, then send, 100 a run, until none is left:
+- **Watched marks**, on by default. A film that somebody answers as seen (favourite, loved, liked, fine or disliked) is marked as watched. Series are left out. stralgo does not read its own marks back as watching.
+- **Likes and loves**, off by default, as Stremio does not say who else can see them. _Liked it_ is sent as liked, _loved it_ and _all-time favourite_ as loved, for films and series. A like or a love you set in Stremio yourself stays.
+
+Both go about a minute after an answer, and are taken back with it. Earlier answers follow by themselves, 100 a run.
+
+**After an update**, nothing is written for a day. The admin's notification centre says what will be, and how many titles: _Start now_ there or in Settings starts at once, and switching it off within the day writes nothing. What `config.json` says in `stremioMarks.enabled` is obeyed: with `true`, new answers are marked as before and only the earlier ones wait the day; with `false`, nothing is marked until you switch it on in the app.
+
+To see what a run would write, without writing:
 
 ```sh
-docker compose -f deploy/compose.yaml run --rm scheduler job mark-watched --dry-run --earlier
-docker compose -f deploy/compose.yaml run --rm scheduler job mark-watched --earlier
+docker compose -f deploy/compose.yaml run --rm scheduler job mark-watched --dry-run
 ```
 
 Stremio keeps the copy of a film that changed last. A film played on a device that was offline, and marked here before that device was online again, loses the position of that play.
 
-Switching it off stops the writing and leaves the marks that were made in Stremio. To have some taken back, undo those answers while it is on.
+Switching off stops the writing and leaves what was written. To have some taken back, undo those answers while it is on.
 
-The marks made are recorded in the database and `sync` relies on that record. After restoring a backup from before some marks were made, or before going back to an older version, expect those films to be read as watched by the household.
+What was written is recorded in the database and `sync` relies on the record of marks. After restoring a backup from before some marks were made, or before going back to an older version, expect those films to be read as watched by the household.
 
 ## Sorting titles into categories
 

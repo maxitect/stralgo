@@ -1,5 +1,5 @@
-import type { settingsPageSchema, settingsSaveSchema } from '@schema/settings';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import type { replaceStepSchema, settingsPageSchema, settingsSaveSchema } from '@schema/settings';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
@@ -152,6 +152,95 @@ const SENDING = [
   },
 ] as const;
 
+/** What one tap on _Yes_ would change, a line for each kind there is something of. */
+const changes = ({ marksAdded, marksRemoved, likesSet, likesRemoved }: Settings['stremio']['replace']) =>
+  (
+    [
+      [marksAdded, 'film marked as watched', 'films marked as watched'],
+      [marksRemoved, 'film no longer marked', 'films no longer marked'],
+      [likesSet, 'like or love set', 'likes and loves set'],
+      [likesRemoved, 'like or love taken away', 'likes and loves taken away'],
+    ] as const
+  ).map(([count, one, many]) => `${count} ${count === 1 ? one : many}`);
+
+/** The one switch that takes something away (SPEC §4.4): it counts what it would change, and asks once. */
+function Replace({ stremio, reload }: { stremio: Settings['stremio']; reload: () => Promise<unknown> }) {
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const { replace, marks, likes } = stremio;
+  const { state } = replace;
+  const step = async (next: z.infer<typeof replaceStepSchema>['step']) => {
+    setBusy(true);
+    const sent = await postJson('/api/settings/stremio/replace', { step: next } satisfies z.infer<typeof replaceStepSchema>);
+    setError(sent.ok ? undefined : sent.error);
+    await reload();
+    setBusy(false);
+  };
+  // The scheduler counts: the page looks again until it has
+  useEffect(() => {
+    if (state !== 'counting' || replace.failed) return;
+    const timer = setInterval(() => void reload(), 3000);
+    return () => clearInterval(timer);
+  }, [state, replace.failed, reload]);
+  const uncounted = [marks.on && !replace.marks && 'films', likes.on && !replace.likes && 'likes and loves'].filter(Boolean);
+  return (
+    <div className="flex flex-col gap-2 border-t pt-3">
+      <label className="flex min-h-11 gap-3">
+        <input
+          type="checkbox"
+          className="mt-1 size-6 shrink-0 accent-primary"
+          checked={state === 'on'}
+          disabled={busy || (state === 'off' && !marks.on && !likes.on)}
+          onChange={(event) => void step(event.target.checked ? 'count' : 'off')}
+          aria-describedby="stremio-replace"
+        />
+        <span className="flex min-w-0 flex-col">
+          <span className="font-semibold">stralgo’s answers replace what is in Stremio</span>
+          <span id="stremio-replace" className="text-sm text-muted-foreground">
+            What you answer here goes over what was set in Stremio. Fine and didn’t like it take a like or love away. A film
+            somebody has seen is marked, also where it was left part way, which puts its position back to 0. A film nobody has
+            seen loses its mark. This cannot be undone. A device that was offline may lose a play to a change made here, more
+            often now that more is changed. It goes for what is switched on above.
+          </span>
+        </span>
+      </label>
+      {state === 'counting' &&
+        (replace.failed ? (
+          <Notice bad>
+            The changes could not be counted. <a href="/status">Is it working?</a>
+          </Notice>
+        ) : (
+          <Notice>Counting what would change. Nothing is written meanwhile.</Notice>
+        ))}
+      {state === 'counted' && (
+        <>
+          <p className="text-sm">Switching this on now changes this in Stremio, and it cannot be undone:</p>
+          <ul className="list-disc pl-5 text-sm">
+            {changes(replace).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <Button variant="answer" className="min-[900px]:self-start min-[900px]:px-8" disabled={busy} onClick={() => void step('confirm')}>
+            Yes, replace
+          </Button>
+        </>
+      )}
+      {(state === 'counted' || state === 'counting') && (
+        <Button variant="outline" className="min-[900px]:self-start min-[900px]:px-8" disabled={busy} onClick={() => void step('off')}>
+          Cancel
+        </Button>
+      )}
+      {state === 'on' && uncounted.length > 0 && (
+        <p className="text-sm">
+          The {uncounted.join(' and the ')} are not replaced, as they were off when this was switched on. Switch this off and on
+          again.
+        </p>
+      )}
+      {error && <Notice bad>{error}</Notice>}
+    </div>
+  );
+}
+
 /** The two things written to the account, each with its own switch (SPEC §4.4). A tap saves. */
 function Stremio({ stremio, saved, reload }: { stremio: Settings['stremio']; saved: (name: string) => boolean; reload: () => Promise<unknown> }) {
   const [error, setError] = useState<string>();
@@ -194,6 +283,7 @@ function Stremio({ stremio, saved, reload }: { stremio: Settings['stremio']; sav
           </span>
         </label>
       ))}
+      <Replace stremio={stremio} reload={reload} />
       {startsAt && <p className="text-sm">The films start on {startsAt}.</p>}
       {startsAt && <StartNow reload={reload} />}
       {error && <Notice bad>{error}</Notice>}

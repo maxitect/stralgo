@@ -4,7 +4,7 @@ import { manifestSchema } from '../addon/schemas.js';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { waitingRequests } from '../db/job-requests.js';
-import { householdSettings, jobTimes, releaseRegions } from '../db/schema/index.js';
+import { householdSettings, jobTimes, releaseRegions, stremioReplacement } from '../db/schema/index.js';
 import { chainHead } from '../db/schema/settings.js';
 import { announce, readAnnouncement } from '../db/stremio-likes.js';
 import { useTestDb } from '../db/test-db.js';
@@ -162,6 +162,38 @@ describe('a bad value', () => {
     for (const body of [{ group: 'addon', id: 'x' }, { group: 'rows', rows: { ...rows, id: 'x' } }]) {
       expect((await post('/api/settings', body)).status).toBe(400);
     }
+  });
+});
+
+describe('stralgo’s answers replace what is in Stremio (SPEC §4.4)', () => {
+  const step = (name: string) => post('/api/settings/stremio/replace', { step: name });
+  const replace = async () => (await read()).stremio.replace;
+
+  it('is off, counts first, and takes a yes only for numbers that were counted lately', async () => {
+    expect(await replace()).toMatchObject({ state: 'off' });
+    expect((await step('confirm')).status).toBe(409);
+    expect((await step('count')).status).toBe(204);
+    expect(await replace()).toMatchObject({ state: 'counting', failed: false });
+    expect(await waitingRequests('mark-watched')).toMatchObject([{ argument: '--count' }]);
+
+    await db.update(stremioReplacement).set({ countedAt: new Date(Date.now() - 3_600_000) });
+    expect(await replace()).toMatchObject({ state: 'off' });
+    expect((await step('confirm')).status).toBe(409);
+
+    await step('count');
+    await db.update(stremioReplacement).set({ countedAt: new Date(), marks: true, marksRemoved: 2 });
+    expect(await replace()).toMatchObject({ state: 'counted', marksRemoved: 2 });
+    expect((await step('confirm')).status).toBe(204);
+    expect(await replace()).toMatchObject({ state: 'on', marks: true, likes: false });
+    // Tapped on again, what was agreed to stays
+    await step('count');
+    expect(await replace()).toMatchObject({ state: 'on' });
+    expect((await step('off')).status).toBe(204);
+    expect(await replace()).toMatchObject({ state: 'off', marksRemoved: 0 });
+  });
+
+  it('refuses another step', async () => {
+    expect((await step('yes')).status).toBe(400);
   });
 });
 

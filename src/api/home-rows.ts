@@ -8,7 +8,7 @@ import type { configSchema } from '../config.js';
 import { moveRow, readBoard, readFavouriteRows, readInstalled, saveInstalled, setShown } from '../db/home-rows.js';
 import { getDb } from '../db/index.js';
 import { latestRunItems } from '../db/latest-run.js';
-import { readPicked } from '../db/picks.js';
+import { readPicked, standingPicks } from '../db/picks.js';
 import { titles } from '../db/schema/index.js';
 import { params } from '../engine/params.js';
 import { shelfRowId } from '../engine/shelves.js';
@@ -46,7 +46,9 @@ export function homeRowsApi(config: z.infer<typeof configSchema>) {
   const page = async () => {
     const rows = await readBoard(config);
     const { byRow, why } = await held(rows);
-    const first = (row: BoardRow) => (byRow.get(row.id) ?? []).slice(0, PREVIEW);
+    const picked = await standingPicks();
+    const first = (row: BoardRow) =>
+      (byRow.get(row.id) ?? []).filter(({ titleId }) => row.id === PICKED_ROW || !picked.has(titleId)).slice(0, PREVIEW);
     const ids = rows.flatMap((row) => first(row).map((item) => item.titleId));
     const found = await getDb().select({ id: titles.imdbId, name: titles.name }).from(titles).where(inArray(titles.imdbId, ids));
     const names = new Map(found.map(({ id, name }) => [id, name]));

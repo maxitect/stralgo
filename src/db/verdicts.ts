@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
-import { imdbRatings, recommendationItems, titles, verdicts } from './schema/index.js';
+import { recommendationItems, titles, verdicts } from './schema/index.js';
 
 /** Adds one verdict, or its undoing. The same one sent again adds nothing. */
 export async function addVerdict(row: typeof verdicts.$inferInsert): Promise<boolean> {
@@ -35,11 +35,9 @@ export const readRunCards = (runId: number, rowIds: string[]) =>
       name: titles.name,
       type: titles.type,
       releaseDate: titles.releaseDate,
-      rating: imdbRatings.averageRating,
     })
     .from(recommendationItems)
     .innerJoin(titles, eq(titles.imdbId, recommendationItems.titleId))
-    .leftJoin(imdbRatings, eq(imdbRatings.imdbId, recommendationItems.titleId))
     .where(and(eq(recommendationItems.runId, runId), inArray(recommendationItems.rowId, rowIds)));
 
 export async function isRunItem(runId: number, titleId: string, rowIds: string[]): Promise<boolean> {

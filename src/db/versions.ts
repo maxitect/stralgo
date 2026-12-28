@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { getDb } from './index.js';
-import { imdbRatings, titles, versionRuns, versionTitles, versionVerdicts } from './schema/index.js';
+import { titles, versionRuns, versionTitles, versionVerdicts } from './schema/index.js';
 
 /** Writes one comparison with its titles. */
 export async function addVersionRun(
@@ -27,11 +27,9 @@ export const readVersionCards = (versionRunId: number, viewerId: number) =>
       name: titles.name,
       type: titles.type,
       releaseDate: titles.releaseDate,
-      rating: imdbRatings.averageRating,
     })
     .from(versionTitles)
     .innerJoin(titles, eq(titles.imdbId, versionTitles.titleId))
-    .leftJoin(imdbRatings, eq(imdbRatings.imdbId, versionTitles.titleId))
     .where(and(eq(versionTitles.versionRunId, versionRunId), eq(versionTitles.viewerId, viewerId)));
 
 export async function isVersionTitle(versionRunId: number, viewerId: number, titleId: string): Promise<boolean> {

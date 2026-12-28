@@ -1,3 +1,4 @@
+import { givenBy } from './given.js';
 import { foreignKey, integer, pgEnum, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import { titles } from './titles.js';
 import { verdict } from './verdicts.js';
@@ -43,6 +44,7 @@ export const versionVerdicts = pgTable(
     verdict: verdict('verdict'),
     // Milliseconds, as `verdicts.answered_at`
     answeredAt: timestamp('answered_at', { withTimezone: true, precision: 3 }).notNull(),
+    givenBy: givenBy(),
   },
   (table) => [
     foreignKey({

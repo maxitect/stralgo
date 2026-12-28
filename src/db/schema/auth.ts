@@ -35,6 +35,8 @@ export const users = pgTable(
     // does not start with everyone's past
     notificationsFrom: time('notifications_from').notNull().defaultNow(),
     pushWhen: pushWhen('push_when').notNull().default('next_morning'),
+    /** Set by the person alone (SPEC §8.3): the admin may then answer for their viewer. */
+    adminMayAnswer: boolean('admin_may_answer').notNull().default(false),
   },
   (table) => [uniqueIndex('users_one_admin').on(table.role).where(sql`${table.role} = 'admin'`)],
 );

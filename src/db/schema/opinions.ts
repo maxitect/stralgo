@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { givenBy } from './given.js';
 import { titles } from './titles.js';
 import { viewers } from './viewers.js';
 
@@ -36,6 +37,7 @@ export const titleOpinions = pgTable(
     updatedAt: time('updated_at'),
     /** When it was given or kept with every present level on offer. Null for one from before, which is asked again. */
     confirmedAt: timestamp('confirmed_at', { withTimezone: true, precision: 3 }),
+    givenBy: givenBy(),
   },
   (table) => [
     primaryKey({ columns: [table.titleId, table.viewerId] }),

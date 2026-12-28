@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { foreignKey, integer, pgEnum, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { givenBy } from './given.js';
 import { recommendationItems } from './recommendations.js';
 import { titles } from './titles.js';
 import { viewers } from './viewers.js';
@@ -28,6 +29,7 @@ export const verdicts = pgTable(
     // Null takes the verdict back
     verdict: verdict('verdict'),
     answeredAt: time('answered_at').notNull(),
+    givenBy: givenBy(),
   },
   (table) => [
     foreignKey({

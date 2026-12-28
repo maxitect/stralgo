@@ -1,5 +1,5 @@
 import type { categoryPlaceSchema, correctionSchema } from '@schema/category';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { postJson } from '@/lib/api';
@@ -10,8 +10,22 @@ export const categoryPage = (subject: string) => `/category/${subject.replace(/^
 export type Place = z.infer<typeof categoryPlaceSchema>;
 
 /** Takes a title out of a category or puts it in, or with `null` takes back what was said of it. */
-export const savePlace = (category: string, title: string, belongs: boolean | null) =>
-  postJson<Place>(`/api/category/${category}`, { title, belongs } satisfies z.infer<typeof correctionSchema>);
+export async function savePlace(category: string, title: string, belongs: boolean | null) {
+  const sent = await postJson<Place>(`/api/category/${category}`, { title, belongs } satisfies z.infer<typeof correctionSchema>);
+  if (sent.ok) for (const tell of told) tell(category, title, sent.data);
+  return sent;
+}
+
+type Tell = (category: string, title: string, place: Place) => void;
+const told = new Set<Tell>();
+
+/** Tells of every change on this page, also one made on a title's card that lies over its list. */
+export function usePlaced(tell: Tell) {
+  useEffect(() => {
+    told.add(tell);
+    return () => void told.delete(tell);
+  }, [tell]);
+}
 
 type Props = {
   /** The category's key, and the title's id. */
@@ -20,8 +34,8 @@ type Props = {
   /** What the button is about, for a screen reader: the title, or on the title's own page the category. */
   name: string;
   place: Place;
-  /** Told how the title stands after it was taken out, put in or left as it was sorted. */
-  onChange: (place: Place) => void;
+  /** Called once the title was taken out, put in or left as it was sorted. */
+  onChange?: () => void;
   /** What stands in the row, before who says so. */
   children: React.ReactNode;
 };
@@ -38,7 +52,7 @@ export function PlaceRow({ category, title, name, place, onChange, children }: P
     setProblem(undefined);
     const sent = await savePlace(category, title, undo ? null : !place.belongs);
     setSaving(false);
-    if (sent.ok) onChange(sent.data);
+    if (sent.ok) onChange?.();
     else setProblem(sent.error);
   };
   return (

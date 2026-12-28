@@ -1,6 +1,6 @@
 import type { categoryPageSchema, categorySearchSchema } from '@schema/category';
 import { Search } from 'lucide-react';
-import { type FormEvent, useContext, useState } from 'react';
+import { type FormEvent, useCallback, useContext, useState } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Poster } from '@/components/poster';
@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { getJson } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import { SubjectAnswer } from '../category/answer';
-import { type Place, PlaceRow } from '../category/place';
+import { type Place, PlaceRow, usePlaced } from '../category/place';
 import { CloseOnly } from '../search/groups';
 import { AnyTitle } from '../title/any';
 import { TitleName, TitlePicture } from '../title/links';
@@ -27,11 +27,10 @@ type ListProps = {
   category: string;
   /** How each title stands since it was changed on this page. */
   changed: Record<string, Place>;
-  onChange: (title: string, place: Place) => void;
   open: (title: string) => void;
 };
 
-const Titles = ({ titles, category, changed, onChange, open }: ListProps) => (
+const Titles = ({ titles, category, changed, open }: ListProps) => (
   <ul className="min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:gap-x-6">
     {titles.map(({ id, name, about, poster, place }) => {
       const what = (
@@ -46,7 +45,7 @@ const Titles = ({ titles, category, changed, onChange, open }: ListProps) => (
             <Poster src={poster} name="" className="h-18 w-12 shrink-0 object-cover" />
           </TitlePicture>
           {place ? (
-            <PlaceRow category={category} title={id} name={name} place={changed[id] ?? place} onChange={(next) => onChange(id, next)}>
+            <PlaceRow category={category} title={id} name={name} place={changed[id] ?? place}>
               {what}
             </PlaceRow>
           ) : (
@@ -66,6 +65,10 @@ export function CategoryPage({ category }: { category: string }) {
   const [more, setMore] = useState<Title[]>([]);
   const [found, setFound] = useState<Found | 'loading' | 'failed'>();
   const [changed, setChanged] = useState<Record<string, Place>>({});
+  const [stuck, setStuck] = useState(false);
+  usePlaced(
+    useCallback((of: string, title: string, place: Place) => of === category && setChanged((before) => ({ ...before, [title]: place })), [category]),
+  );
   const overlay = useTitleOverlay();
   if (!data) {
     return (
@@ -86,15 +89,17 @@ export function CategoryPage({ category }: { category: string }) {
   const from = titles.filter((one) => (changed[one.id] ?? one.place)?.belongs !== false).length;
   const next = () =>
     getJson<Data>(`${base}?${new URLSearchParams({ from: String(from) })}`).then(
-      (part) => setMore((before) => [...before, ...part.titles.filter((one) => !titles.some((have) => have.id === one.id))]),
-      () => {},
+      (part) => {
+        setStuck(false);
+        setMore((before) => [...before, ...part.titles.filter((one) => !titles.some((have) => have.id === one.id))]);
+      },
+      () => setStuck(true),
     );
   const list = (shown: Title[]) => (
     <Titles
       titles={shown}
       category={category}
       changed={changed}
-      onChange={(title, place) => setChanged((before) => ({ ...before, [title]: place }))}
       open={overlay.open}
     />
   );
@@ -165,6 +170,7 @@ export function CategoryPage({ category }: { category: string }) {
           )}
           <section aria-label="Titles">
             {titles.length ? list(titles) : <p className="text-muted-foreground">No titles yet.</p>}
+            {stuck && <p role="alert">Can’t load more now. Try again.</p>}
             {titles.length < data.total && (
               <Button variant="quiet" className="min-h-11" onClick={() => void next()}>
                 Show more

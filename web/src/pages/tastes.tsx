@@ -81,7 +81,7 @@ export default function TastesPage({ slug }: { slug: string }) {
   const list = deck.list() as (typeof LISTS)[number];
 
   return (
-    <DeckMain several>
+    <DeckMain several className="[--picture:4.5rem]">
       <Lists label="Ask about" lists={tabs} current={deck.list()} choose={deck.choose}>
         <Find
           key={list}

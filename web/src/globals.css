@@ -156,6 +156,10 @@
   body:has([data-deck]) {
     min-height: max(100dvh, 40rem);
   }
+  /* The pictures of Tastes may be small, so there the lowest phone needs no scrolling */
+  body:has([data-several]) {
+    min-height: 100dvh;
+  }
 }
 @media (min-width: 900px) {
   body:has([data-deck]) {

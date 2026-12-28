@@ -29,3 +29,4 @@ export * from './stremio-likes.js';
 export * from './versions.js';
 export * from './home-rows.js';
 export * from './stremio-replacement.js';
+export * from './search.js';

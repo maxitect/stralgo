@@ -6,6 +6,7 @@ import { useWideWindow } from '@/lib/use-wide-window';
 import { cn } from '@/lib/utils';
 import { Bell } from './bell';
 import { Notice } from './notice';
+import { SearchButton } from './search-button';
 import { backToYours, type Session, type Viewer } from './session';
 import { Unsent } from '../deck/unsent';
 import { UserMenu } from './user-menu';
@@ -97,6 +98,7 @@ export function Shell({ session, viewer, path, children }: Props) {
       <Top back={path !== '/more' && (path.startsWith('/verdicts') || UNDER_MORE.includes(path))}>
         <span className="flex min-w-0 items-center gap-2 font-semibold">
           <UserMenu session={session} viewer={viewer} path={path} />
+          <SearchButton here={path === '/search'} />
           <Bell here={path === '/notifications'} />
         </span>
       </Top>

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { getJson, postJson } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { CloseOnly } from '../search/groups';
 import { DeckSheet } from './answers-sheet';
 
 type Card = z.infer<typeof tasteCardSchema>;
@@ -95,6 +96,7 @@ export function CategoryTitles({ slug, card, onChange, className }: Props) {
       {Array.isArray(titles) && !titles.length && (
         <p className="text-muted-foreground">{query ? 'Nothing by that name in the catalogue.' : 'No titles yet.'}</p>
       )}
+      {query && Array.isArray(titles) && titles.length > 0 && titles.every((title) => title.close) && <CloseOnly />}
       {Array.isArray(titles) && titles.length > 0 && (
         <ul>
           {titles.map((title) => {

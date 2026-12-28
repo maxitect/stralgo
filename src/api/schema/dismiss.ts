@@ -56,7 +56,16 @@ export const dismissPageSchema = z.object({
   query: z.string(),
   /** More titles match than are listed. */
   more: z.boolean(),
-  sections: z.array(z.object({ heading: z.string(), entries: z.array(entrySchema) })),
+  sections: z.array(
+    z.object({
+      heading: z.string(),
+      entries: z.array(entrySchema),
+      /** Of a search: what opens the group, how many titles it holds, and whether a typo was forgiven. */
+      key: z.string().optional(),
+      total: z.number().optional(),
+      close: z.boolean(),
+    }),
+  ),
   recent: z.array(
     titleSchema.extend({
       what: z.string(),

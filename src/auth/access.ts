@@ -69,6 +69,7 @@ export const rules: Record<string, Rule> = {
   'GET /dossier': signedIn,
   'GET /dismiss': signedIn,
   'GET /watch': signedIn,
+  'GET /search': signedIn,
   'GET /rows': signedIn,
   'GET /arrange': adminOnly,
   'GET /stats': adminOnly,
@@ -134,6 +135,10 @@ export const rules: Record<string, Rule> = {
   'GET /api/rate/:viewer/title/:id': viewerData,
   'GET /api/title/:id': signedInData,
   'GET /api/in-common': signedInData,
+  // What is found names no viewer. With one in the address it holds their answers
+  'GET /api/search': signedInData,
+  'GET /api/search/:viewer': viewerData,
+  'GET /api/search/:viewer/card': viewerData,
   'POST /api/lookup/:viewer': viewerData,
   'GET /api/lookup/:viewer/:id': viewerData,
   'POST /api/lookup/:viewer/additions': viewerData,

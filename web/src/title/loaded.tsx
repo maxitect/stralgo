@@ -71,7 +71,8 @@ export function LoadedTitle({ id, slug, deck, onAnswered }: Props) {
 // Kept for as long as the page is open, so that an answer goes on being sent once its card is closed
 const decks = new Map<string, Deck<RateCard>>();
 
-function ownDeck(slug: string) {
+/** For answers given away from _Rate_. */
+export function ownDeck(slug: string) {
   const kept = decks.get(slug);
   if (kept) return kept;
   // No list of questions: it sends answers about titles opened one at a time
@@ -82,8 +83,8 @@ function ownDeck(slug: string) {
 }
 
 /** For a page that has no deck of its own. */
-export function OwnTitle({ id, slug }: { id: string; slug: string }) {
+export function OwnTitle({ id, slug, onAnswered }: Pick<Props, 'id' | 'slug' | 'onAnswered'>) {
   const deck = ownDeck(slug);
   useSyncExternalStore(deck.subscribe, deck.version);
-  return <LoadedTitle id={id} slug={slug} deck={deck} />;
+  return <LoadedTitle id={id} slug={slug} deck={deck} onAnswered={onAnswered} />;
 }

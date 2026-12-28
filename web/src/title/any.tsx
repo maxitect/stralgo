@@ -45,7 +45,7 @@ function Facts({ id }: { id: string }) {
 }
 
 /** A title by its id, for whoever's page this is. */
-export function AnyTitle({ id }: { id: string }) {
+export function AnyTitle({ id, onAnswered }: { id: string; onAnswered?: (value: string | undefined) => void }) {
   const { slug } = useContext(TitleViewer);
-  return slug ? <OwnTitle id={id} slug={slug} /> : <Facts id={id} />;
+  return slug ? <OwnTitle id={id} slug={slug} onAnswered={onAnswered} /> : <Facts id={id} />;
 }

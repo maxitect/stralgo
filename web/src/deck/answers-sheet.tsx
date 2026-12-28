@@ -1,10 +1,13 @@
-import { useRef, useState } from 'react';
+import type { searchGroupSchema } from '@schema/search';
+import { Fragment, useRef, useState } from 'react';
+import type { z } from 'zod';
 import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useTitleOverlay } from '../title/overlay';
 import { TitleName, TitlePicture } from '../title/links';
 import { TitleSheet } from '../title/sheet';
+import { CloseOnly, GroupHeading } from '../search/groups';
 import type { Deck, DeckCard, Listed } from './deck';
 import { Status } from './status';
 
@@ -24,6 +27,9 @@ type Props<Card extends DeckCard> = {
 
 const TAKE_BACK = 'take-back';
 
+/** The group of a search that a card was found in, where a search gave it one. */
+export const groupOf = (card: object) => (card as { group?: z.infer<typeof searchGroupSchema> }).group;
+
 /** A list of cards, each with its answer to change or take back. */
 export function CardList<Card extends DeckCard>({
   deck,
@@ -36,7 +42,16 @@ export function CardList<Card extends DeckCard>({
   empty,
   onChange,
   view,
-}: Props<Card> & { cards: Listed<Card>[] | 'loading' | 'failed'; empty: string; onChange: (cards: Listed<Card>[]) => void }) {
+  slug,
+  openGroup,
+}: Props<Card> & {
+  cards: Listed<Card>[] | 'loading' | 'failed';
+  empty: string;
+  onChange: (cards: Listed<Card>[]) => void;
+  /** Whose search it is, and what reads the next of one of its groups, after those it has. */
+  slug?: string;
+  openGroup?: (key: string, from: number) => void;
+}) {
   const overlay = useTitleOverlay();
   const before = useRef(new Map<string, string | undefined>());
   const { theirs } = deck.outbox.state;
@@ -54,17 +69,30 @@ export function CardList<Card extends DeckCard>({
     } else deck.takeBack(card);
     onChange(cards.map((one) => (one.id === card.id ? { ...one, current } : one)));
   };
+  // Names alone are a plain list. A title found in two ways stands in two groups
+  const headed = cards.some((card) => groupOf(card) && groupOf(card)!.kind !== 'titles');
   return (
     <>
       {theirs.length > 0 && <Status outbox={deck.outbox} />}
+      {cards.every((card) => groupOf(card)?.close) && <CloseOnly />}
       <ul>
-        {cards.map((listed) => {
+        {cards.map((listed, at) => {
+          const group = groupOf(listed);
+          const first = group?.key !== (at ? groupOf(cards[at - 1]!)?.key : undefined);
+          const last = group && groupOf(cards[at + 1] ?? {})?.key !== group.key;
+          const has = group ? cards.filter((one) => groupOf(one)?.key === group.key).length : 0;
           const card = { ...listed, current: standing(listed) };
           const { poster, about } = describe(card);
           const set = (value: string) => answer(card, value === TAKE_BACK ? undefined : value);
           const image = poster && <Poster src={poster} name="" className="h-18 w-12 shrink-0" />;
           return (
-            <li key={card.id} className="flex items-center gap-3 border-b py-3">
+            <Fragment key={`${group?.key} ${card.id}`}>
+            {group && first && headed && (
+              <li>
+                <GroupHeading group={group} slug={slug} />
+              </li>
+            )}
+            <li className="flex items-center gap-3 border-b py-3">
               {view && image ? <TitlePicture open={() => overlay.open(card.id)}>{image}</TitlePicture> : image}
               <span className="min-w-0 flex-1">
                 {view ? <TitleName name={card.name} open={() => overlay.open(card.id)} /> : <b className="font-semibold">{card.name}</b>}
@@ -93,6 +121,15 @@ export function CardList<Card extends DeckCard>({
                 {card.current && <option value={TAKE_BACK}>Take back</option>}
               </select>
             </li>
+            {last && has < group.total && openGroup && (
+              <li>
+                <Button variant="quiet" className="min-h-11" onClick={() => openGroup(group.key, has)}>
+                  {`Show more of ${group.total}`}
+                  <span className="sr-only">: {group.label}</span>
+                </Button>
+              </li>
+            )}
+            </Fragment>
           );
         })}
         {view && (

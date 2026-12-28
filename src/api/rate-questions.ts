@@ -13,7 +13,7 @@ import {
   readViewerOpinions,
   skippedForThem,
 } from '../db/opinions.js';
-import { searchTitles } from '../db/title-search.js';
+import { searchGroups } from './search-groups.js';
 import { readTitleFacts, readVotes } from '../db/title-facts.js';
 import { readWatches } from '../db/watches.js';
 import { engagement, isLook } from '../engine/engagement.js';
@@ -219,8 +219,6 @@ export async function rateAnswers(viewerId: number, today: Date) {
   }));
 }
 
-const RESULTS = 20;
-
 /** One title of the catalogue as the search would show it, or nothing. */
 export async function rateTitle(viewerId: number, titleId: string, today: Date) {
   if (!(await isKnownTitle(titleId))) return undefined;
@@ -240,8 +238,14 @@ async function answeredCards(viewerId: number, ids: string[], today: Date) {
   });
 }
 
-/** The titles whose name holds `query`, each with the viewer's own answer and why it cannot be recommended. */
-export async function rateSearch(viewerId: number, query: string, today: Date) {
+/**
+ * What answers `query`, group by group, each title with the viewer's own answer, why it cannot be recommended and the
+ * group it was found in. A title may stand in two groups.
+ */
+export async function rateSearch(viewerId: number, query: string, today: Date, group?: string, from?: number) {
   if (!query) return [];
-  return answeredCards(viewerId, (await searchTitles(query, RESULTS)).filter(isImdbId), today);
+  const groups = await searchGroups(query, group, from);
+  const cards = await answeredCards(viewerId, [...new Set(groups.flatMap(({ ids }) => ids))], today);
+  const byId = new Map(cards.map((card) => [card.id, card]));
+  return groups.flatMap(({ ids, ...found }) => ids.flatMap((id) => (byId.has(id) ? [{ ...byId.get(id)!, group: found }] : [])));
 }

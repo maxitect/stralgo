@@ -12,6 +12,7 @@ import { WhoButtons } from '@/components/who-buttons';
 import { postJson } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import { useTap } from '../deck/use-tap';
+import { CloseOnly } from '../search/groups';
 
 type Data = z.infer<typeof dismissPageSchema>;
 type Entry = Data['sections'][number]['entries'][number];
@@ -101,16 +102,20 @@ function Title({ entry, data, session, viewer, busy, act, tap }: EntryProps) {
 }
 
 const inAddress = () => new URLSearchParams(location.search).get('q') ?? '';
+const address = (words: Record<string, string>) => `/api/dismiss?${new URLSearchParams(words)}`;
 
 export function DismissPage({ session, viewer }: { session: Session; viewer: Viewer | undefined }) {
   const [query, setQuery] = useState(inAddress);
-  const { data, failed, reload } = useLoad<Data>(query ? `/api/dismiss?${new URLSearchParams({ q: query })}` : '/api/dismiss');
+  // The group of the results that was opened, which is then shown alone
+  const [group, setGroup] = useState<string>();
+  const { data, failed, reload } = useLoad<Data>(query ? address({ q: query, ...(group && { group }) }) : '/api/dismiss');
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ text: string; bad?: boolean }>();
   const shown = useRef<string>(undefined);
   const tap = useTap(shown);
   const look = (next: string) => {
     setQuery(next);
+    setGroup(undefined);
     history.replaceState(null, '', next ? `?${new URLSearchParams({ q: next })}` : location.pathname);
   };
   const search = (event: FormEvent<HTMLFormElement>) => {
@@ -163,8 +168,9 @@ export function DismissPage({ session, viewer }: { session: Session; viewer: Vie
                 : 'No rows yet. Search for a title.'}
             </p>
           )}
-          {data.sections.map(({ heading, entries }) => (
-            <section key={heading}>
+          {data.sections.length > 0 && data.sections.every(({ close }) => close) && <CloseOnly />}
+          {data.sections.map(({ heading, entries, key, total }) => (
+            <section key={key ?? heading}>
               <h2>{heading}</h2>
               <ul>
                 {entries.map((entry) => (
@@ -180,6 +186,14 @@ export function DismissPage({ session, viewer }: { session: Session; viewer: Vie
                   />
                 ))}
               </ul>
+              {/* What was found by name is narrowed by typing more, and the rest is opened */}
+              {key && key !== 'titles' && total! > entries.length && !group && (
+                <Button variant="quiet" className="min-h-11" onClick={() => setGroup(key)}>
+                  {`Show all ${total}`}
+                  <span className="sr-only">: {heading}</span>
+                </Button>
+              )}
+              {group && total! > entries.length && <p>The {entries.length} best known of {total}.</p>}
             </section>
           ))}
           {data.more && <p>More titles match. Type more of the name.</p>}

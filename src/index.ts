@@ -6,6 +6,7 @@ import { hasAccounts } from './db/accounts.js';
 import { closeDb } from './db/index.js';
 import { requestJob } from './db/job-requests.js';
 import { migrateDb } from './db/migrate.js';
+import { readCategoriesAhead } from './db/title-search.js';
 import { stremioSwitches } from './db/settings.js';
 import { noteMarkSwitch } from './db/stremio-marks.js';
 import { assertTimeZone } from './db/time-zone.js';
@@ -42,6 +43,8 @@ async function main([mode, jobName, ...jobArgs]: string[]): Promise<void> {
       if (setupCode) console.log(`No account yet. Open /setup and create the admin with this one-time code: ${setupCode}`);
       const app = createApp({ token: env.ADDON_TOKEN, config, authSecret: authSecret!, setupCode, pushKey: pushKeys(env)?.publicKey });
       const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => console.log(`Listening on port ${port}`));
+      // Not waited for. One that fails is read by the search that needs it
+      void readCategoriesAhead().catch(() => console.error('The categories could not be read ahead for the search'));
       onStop(() => server.close(() => void closeDb()));
       return;
     }

@@ -316,4 +316,12 @@ export const params = {
   // can be called ahead
   version_depth: 20,
   version_min_answers: 20,
+  // SPEC §8.3, search: a typo is forgiven in a word of this many letters, two in one of that many
+  search_typo_letters: 4,
+  search_two_typos_letters: 8,
+  // The titles that a group found by a person or a category shows before it is opened, and the groups of each kind
+  search_group_shown: 4,
+  search_titles_shown: 20,
+  search_people_groups: 6,
+  search_category_groups: 4,
 } as const;

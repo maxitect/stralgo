@@ -49,6 +49,21 @@ const open = (phone: Phone, fetcher: typeof fetch, slug = 'alex') =>
   createDeck({ kind: 'rate', slug, lists: ['discover'], storage: phone.storage, fetcher });
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
+/** A deck whose lists each hold what `waiting` has for them. */
+async function openLists(waiting: Record<string, DeckCard[]>) {
+  const fetcher = (async (path: string, init?: RequestInit) => {
+    if (init?.method === 'POST') return Response.json({ answered: 0 });
+    const { searchParams } = new URL(path, 'http://x');
+    const held = searchParams.get('held')!.split(',');
+    const questions = waiting[searchParams.get('list')!]!.filter(({ id }) => !held.includes(id));
+    return Response.json({ now: Date.now(), answered: 0, questions });
+  }) as typeof fetch;
+  const deck = createDeck({ kind: 'rate', slug: 'alex', lists: Object.keys(waiting), storage: new Phone().storage, fetcher });
+  deck.start();
+  await settle();
+  return deck;
+}
+
 beforeEach(() => void vi.useFakeTimers({ now: 1_000_000 }));
 afterEach(() => void vi.useRealTimers());
 
@@ -133,6 +148,23 @@ describe('the deck', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect([...new Set(prepared)]).toEqual(['discover', 'library']);
     deck.stop();
+  });
+
+  it.each(['an answer taken back', 'a page left open'])('opens another card on a tap on a tab, also after %s', async (after) => {
+    const [marked, late] = [cards[0]!, cards[1]!];
+    const waiting: Record<string, DeckCard[]> = { discover: [marked, cards[2]!], library: [marked] };
+    const deck = await openLists(waiting);
+
+    waiting.library = [late, marked];
+    if (after === 'a page left open') deck.refresh();
+    else deck.takeBack(late);
+    await settle();
+    deck.choose('library');
+    expect(deck.card()).toEqual(late);
+    await settle();
+    expect(deck.card()).toEqual(late);
+    deck.choose('discover');
+    expect(deck.card()).toEqual(marked);
   });
 
   it('retries by itself', async () => {
@@ -283,13 +315,7 @@ describe('the deck', () => {
 });
 
 describe('a card that leads two lists', () => {
-  const both = async () => {
-    const { fetcher } = server(cards);
-    const deck = createDeck({ kind: 'rate', slug: 'alex', lists: ['discover', 'library'], storage: new Phone().storage, fetcher });
-    deck.start();
-    await settle();
-    return deck;
-  };
+  const both = () => openLists({ discover: [cards[0]!, cards[1]!], library: [cards[0]!, cards[2]!] });
 
   it.each([
     ['answered', (deck: Awaited<ReturnType<typeof both>>) => deck.answer('liked')],
@@ -300,7 +326,7 @@ describe('a card that leads two lists', () => {
     settleIt(deck);
     expect(deck.card()?.id).toBe('tt2');
     deck.choose('library');
-    expect(deck.card()?.id).toBe('tt2');
+    expect(deck.card()?.id).toBe('tt3');
     deck.stop();
   });
 });

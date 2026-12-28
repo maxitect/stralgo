@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import { wasWatched } from '../engine/engagement.js';
 import { readAudiences } from './audiences.js';
 import { getDb } from './index.js';
@@ -85,12 +85,19 @@ export async function undoForUs(titleId: string, at: Date) {
   await getDb().delete(dismissals).where(and(eq(dismissals.titleId, titleId), eq(dismissals.createdAt, at)));
 }
 
-/** "Seen elsewhere": a viewer already marked keeps their mark, which the undo then leaves alone. */
+/**
+ * "Seen elsewhere": a viewer already marked keeps their mark, which the undo then leaves alone. One that a source wrote
+ * is a person's from then on, and stays when the source is removed.
+ */
 export async function markSeenElsewhere(titleId: string, viewerIds: number[], at: Date) {
   await getDb()
     .insert(externalWatches)
     .values(viewerIds.map((viewerId) => ({ titleId, viewerId, createdAt: at, fromDismiss: true })))
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: [externalWatches.titleId, externalWatches.viewerId],
+      set: { outsideSourceId: null },
+      setWhere: isNotNull(externalWatches.outsideSourceId),
+    });
 }
 
 export async function undoSeenElsewhere(titleId: string, at: Date) {

@@ -14,6 +14,7 @@ import { inCommonApi } from './in-common.js';
 import { labelApi } from './label.js';
 import { lookupApi } from './lookup.js';
 import { notificationsApi } from './notifications.js';
+import { outsideApi } from './outside.js';
 import { peopleApi } from './people.js';
 import { pickedApi } from './picked.js';
 import { rateApi } from './rate.js';
@@ -49,6 +50,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/tastes', tastesApi(save))
     .route('/start', startApi(config))
     .route('/lookup', lookupApi(config))
+    .route('/outside', outsideApi(config))
     .route('/dismiss', dismissApi(config))
     .route('/dossier', dossierApi(config))
     .route('/people', peopleApi())

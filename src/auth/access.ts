@@ -65,6 +65,8 @@ export const rules: Record<string, Rule> = {
   'GET /people': adminOnly,
   'GET /verdicts': signedIn,
   'GET /verdicts/:viewer': viewer,
+  'GET /outside': signedIn,
+  'GET /outside/:viewer': viewer,
 
   'GET /dossier': signedIn,
   'GET /dismiss': signedIn,
@@ -184,6 +186,9 @@ export const rules: Record<string, Rule> = {
   'POST /api/who/undo': signedInData,
   'POST /api/rate/:viewer/not-watched': viewerData,
   'POST /api/rate/:viewer/not-watched/undo': viewerData,
+  'GET /api/outside/:viewer': viewerData,
+  'POST /api/outside/:viewer/file': viewerData,
+  'POST /api/outside/:viewer/sources/:id/remove': viewerData,
   'GET /api/verdicts/:viewer/questions': viewerData,
   'POST /api/verdicts/:viewer': viewerData,
   'GET /api/verdict-stats': adminData,

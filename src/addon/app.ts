@@ -1,5 +1,6 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { except } from 'hono/combine';
 import { timeout } from 'hono/timeout';
 import type { z } from 'zod';
 import { apiRoutes } from '../api/index.js';
@@ -131,7 +132,8 @@ export function createApp({ token, config: file, authSecret, setupCode, pushKey 
       .use(timeout(10_000))
       // Before every route: it says who may call each page (SPEC §8.3)
       .use(access(authFor, refusal(config.addon.name)))
-      .use(bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.body(null, 413) }))
+      // A file from another service is larger, and its route has a limit of its own
+      .use(except('/api/outside/:viewer/file', bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.body(null, 413) })))
       .get('/health', async (c) => {
         c.header('Cache-Control', 'no-store');
         return c.json(await health());

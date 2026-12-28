@@ -23,7 +23,8 @@ export const schedule: readonly {
   background?: true;
   jobs: readonly string[];
 }[] = [
-  { at: '05:30', jobs: ['sync', 'enrich', 'expand tmdb_related', 'embed'] },
+  // `outside` before `embed`, so that what it adds has a vector for the rows of the same morning
+  { at: '05:30', jobs: ['sync', 'enrich', 'expand tmdb_related', 'outside', 'embed'] },
   // A chain of its own: a bad download from IMDb stops no other job
   { at: '05:45', jobs: ['ratings'] },
   // As above, and a much larger file

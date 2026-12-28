@@ -344,4 +344,8 @@ export const params = {
   search_titles_shown: 20,
   search_people_groups: 6,
   search_category_groups: 4,
+  // SPEC §4.7: the different episodes of a series that make it seen, where another service says they were played
+  outside_series_min_episodes: 3,
+  // SPEC §10.4: the failed calls of TMDB in a row after which `outside` asks no more in that run
+  outside_max_failures_in_row: 10,
 } as const;

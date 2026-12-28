@@ -165,7 +165,7 @@ describe('the longest jump there is', () => {
 describe('a running scheduler', () => {
   it('takes a new time with no restart, and runs no paid job a second time for it', async () => {
     await record('curator', new Date('2026-12-20T06:30:01Z'));
-    for (const name of ['sync', 'enrich', 'expand tmdb_related', 'embed', 'ratings', 'imdb-genres', 'rebuild', 'expand tmdb_discover tmdb_trending people', 'backup']) {
+    for (const name of ['sync', 'enrich', 'expand tmdb_related', 'outside', 'embed', 'ratings', 'imdb-genres', 'rebuild', 'expand tmdb_discover tmdb_trending people', 'backup']) {
       await record(name, SUNDAY('06:29:00'));
     }
     vi.useFakeTimers({ now: SUNDAY('06:29:58'), shouldAdvanceTime: true });

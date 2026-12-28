@@ -9,9 +9,9 @@ import { appIcons, builtAssets, shell, webManifest } from './shell.js';
 /** The addresses of the front end. Who may open each is decided by `access`, which goes in front. */
 export function pageRoutes(config: z.infer<typeof configSchema>) {
   const page = shell(config.addon.name);
-  // A viewer's pages under `/rate`, `/tastes` and `/verdicts`: their own, or the only other the caller may open. With
+  // A viewer's pages under `/rate`, `/tastes`, `/verdicts` and `/outside`: their own, or the only other the caller may open. With
   // several, the page lists them
-  const ownPages = (base: 'rate' | 'tastes' | 'verdicts') => async (c: Context<AccessEnv>) => {
+  const ownPages = (base: 'rate' | 'tastes' | 'verdicts' | 'outside') => async (c: Context<AccessEnv>) => {
     const viewers = await answerableBy(c.var.principal);
     const own = viewers.find(({ id }) => id === c.var.principal.viewerId) ?? (viewers.length === 1 ? viewers[0] : undefined);
     return own ? c.redirect(`/${base}/${own.slug}`, 303) : page(c);
@@ -48,6 +48,8 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/tastes/:viewer', page)
     .get('/verdicts', ownPages('verdicts'))
     .get('/verdicts/:viewer', page)
+    .get('/outside', ownPages('outside'))
+    .get('/outside/:viewer', page)
     .get('/setup', async (c) => ((await hasAccounts()) ? c.body(null, 404) : page(c)))
     .get('/sign-in', async (c) => ((await hasAccounts()) ? page(c) : c.redirect('/setup', 303)))
     .get('/invite', page);

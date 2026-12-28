@@ -42,7 +42,7 @@ export function currentViewer(session: Session, path: string): Viewer | undefine
   const find = (slug: string | null | undefined) => session.viewers.find((one) => one.slug === slug);
   // The notification centre is the caller's alone
   if (path === '/notifications') return find(session.viewer);
-  const named = find(/^\/(?:rate|tastes|verdicts)\/([^/]+)/.exec(path)?.[1]);
+  const named = find(/^\/(?:rate|tastes|verdicts|outside)\/([^/]+)/.exec(path)?.[1]);
   if (named) {
     if (named.slug === session.viewer) backToYours();
     else kept((storage) => storage.setItem(KEY, named.slug));
@@ -61,7 +61,7 @@ export const backToYours = () => kept((storage) => storage.removeItem(KEY));
 export function switchTo(session: Session, slug: string, path: string): string {
   if (slug === session.viewer) backToYours();
   else kept((storage) => storage.setItem(KEY, slug));
-  const own = /^\/(rate|tastes|verdicts)(?:\/|$)/.exec(path)?.[1];
+  const own = /^\/(rate|tastes|verdicts|outside)(?:\/|$)/.exec(path)?.[1];
   if (own) return `/${own}/${slug}`;
   // The same address again, so what its entry says has to change with the viewer
   if (isShared(path)) carry(slug);

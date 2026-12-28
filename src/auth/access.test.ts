@@ -110,6 +110,11 @@ const viewerCases = (admin: string, over = admin): Case[] => {
     data('GET /api/tastes/:viewer/search', '/api/tastes/alex/search?q=a'),
     { ...data('POST /api/tastes/:viewer', '/api/tastes/alex'), body: { json: { subject: 'c:drama', answer: 'love', at } }, expected: written(over) },
     data('GET /api/who/:viewer', '/api/who/alex'),
+    page('GET /outside/:viewer', '/outside/alex'),
+    data('GET /api/outside/:viewer', '/api/outside/alex'),
+    // No file and no source of that id: these are the routes' own answers, so the caller got that far
+    { route: 'POST /api/outside/:viewer/file', path: '/api/outside/alex/file', body: { json: {} }, expected: theirs('401', admin, '400') },
+    { route: 'POST /api/outside/:viewer/sources/:id/remove', path: '/api/outside/alex/sources/999/remove', body: { json: {} }, expected: theirs('401', admin, '404') },
     data('GET /api/rows/:viewer', '/api/rows/alex'),
     // An empty form and nothing to undo: these are the routes' own answers, so the caller got that far
     ...(['', '/undo'] as const).map((path): Case => ({
@@ -131,7 +136,7 @@ const accounts = (path: string, status: string): Case => ({
 
 /** `editor`: what saving alex's dossier and "Not for Alex" answer the admin. */
 const cases = (editor: string, adminOwnPages = '200'): Case[] => [
-  ...['rate', 'tastes', 'verdicts'].map((base): Case => ({
+  ...['rate', 'tastes', 'verdicts', 'outside'].map((base): Case => ({
     route: `GET /${base}`,
     path: `/${base}`,
     // Each viewer is sent to their own page; the admin picks, unless they are a viewer too

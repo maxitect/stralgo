@@ -1,3 +1,4 @@
+import { readSourceTitles } from '../db/outside.js';
 import { insertLike, readStandingLikes, readWantedLikes, updateLike } from '../db/stremio-likes.js';
 import { type LikeStatus, readLikeStatus, sendLikeStatus } from '../sources/stremio-likes.js';
 import { isImdbId } from './library-row.js';
@@ -30,6 +31,7 @@ export type Replaced = Pick<Like, 'name' | 'type' | 'wanted'> & { replace: Date;
 export async function planLikes(replacing: ReadonlyMap<string, Replaced> = new Map()): Promise<Like[]> {
   const wanted = new Map((await readWantedLikes()).map((one) => [one.titleId, one]));
   const standing = new Map((await readStandingLikes()).map((one) => [one.like.titleId, one]));
+  const fromSource = await readSourceTitles();
   const likes = [...new Set([...wanted.keys(), ...standing.keys(), ...replacing.keys()])].sort().flatMap((titleId): Like[] => {
     const want = wanted.get(titleId);
     const have = standing.get(titleId);
@@ -38,6 +40,8 @@ export async function planLikes(replacing: ReadonlyMap<string, Replaced> = new M
     const { name, type } = (want ?? have)!;
     const row = have?.like;
     const status = want?.status ?? null;
+    // Where a source wrote the answer, what was sent before stays (SPEC §4.7)
+    if (!status && fromSource.has(titleId)) return [];
     const settled = !!row && row.status === status && (!!row.leftAt || row.sentStatus === status);
     return settled || !isImdbId(titleId) ? [] : [{ titleId, name, type, wanted: status, row }];
   });

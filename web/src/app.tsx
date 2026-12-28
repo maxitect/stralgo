@@ -15,6 +15,7 @@ import { InCommonPage } from './pages/in-common';
 import { LabelPage } from './pages/label';
 import { MorePage } from './pages/more';
 import { NotificationsPage } from './pages/notifications';
+import { OutsidePage } from './pages/outside';
 import { PeoplePage } from './pages/people';
 import { PickViewerPage } from './pages/pick-viewer';
 import RatePage from './pages/rate';
@@ -83,6 +84,7 @@ function SignedIn({ path }: { path: string }) {
       if (!slug) return <PickViewerPage session={session} base={base} />;
       return base === 'rate' ? <RatePage slug={slug} /> : <TastesPage slug={slug} />;
     }
+    if (base === 'outside') return slug ? <OutsidePage slug={slug} /> : <PickViewerPage session={session} base={base} />;
     if (base === 'verdicts') return slug ? <VerdictsPage slug={slug} theirs={viewer?.account} /> : <PickViewerPage session={session} base={base} />;
     return <HomePage session={session} viewer={viewer} />;
   };

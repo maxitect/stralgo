@@ -95,7 +95,7 @@ export function Shell({ session, viewer, path, children }: Props) {
   );
   return (
     <div className="flex min-h-0 flex-1 flex-col" style={{ '--viewer': colour } as CSSProperties}>
-      <Top back={path !== '/more' && (path.startsWith('/verdicts') || UNDER_MORE.includes(path))}>
+      <Top back={path !== '/more' && (/^\/(?:verdicts|outside)/.test(path) || UNDER_MORE.includes(path))}>
         <span className="flex min-w-0 items-center gap-2 font-semibold">
           <UserMenu session={session} viewer={viewer} path={path} />
           <SearchButton here={path === '/search'} />

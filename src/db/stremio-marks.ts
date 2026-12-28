@@ -1,6 +1,7 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, not, sql } from 'drizzle-orm';
 import { SEEN_ANSWERS } from '../engine/seen.js';
 import { getDb } from './index.js';
+import { sourceWritten } from './outside.js';
 import { libraryItems, stremioMarking, stremioMarks, titleOpinions, titles } from './schema/index.js';
 
 /**
@@ -20,7 +21,7 @@ export async function noteMarkSwitch(enabled: boolean, now = new Date()): Promis
 
 export const readMarkSwitch = async () => (await getDb().select().from(stremioMarking))[0]?.since;
 
-/** Every film somebody answered as seen, with its latest such answer's date. */
+/** Every film somebody answered as seen, with its latest such answer's date. What a source wrote does not count. */
 export const readSeenFilms = () =>
   getDb()
     .select({
@@ -30,7 +31,7 @@ export const readSeenFilms = () =>
     })
     .from(titleOpinions)
     .innerJoin(titles, eq(titles.imdbId, titleOpinions.titleId))
-    .where(and(inArray(titleOpinions.opinion, [...SEEN_ANSWERS]), eq(titles.type, 'movie')))
+    .where(and(inArray(titleOpinions.opinion, [...SEEN_ANSWERS]), eq(titles.type, 'movie'), not(sourceWritten)))
     .groupBy(titleOpinions.titleId, titles.name)
     .orderBy(titleOpinions.titleId);
 

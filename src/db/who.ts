@@ -10,7 +10,7 @@ import {
 } from './audiences.js';
 import { getDb } from './index.js';
 import { lockTitle, loadOpinion } from './opinions.js';
-import { externalWatches, titleOpinions, viewers } from './schema/index.js';
+import { externalWatches, outsideSources, titleOpinions, viewers } from './schema/index.js';
 
 export type Undo = () => Promise<boolean>;
 
@@ -89,7 +89,9 @@ export function removeViewer(titleId: string, viewerId: number, instead: Answere
         if (alone) await tx.delete(titleOpinions).where(and(answer, eq(titleOpinions.updatedAt, at)));
         // An answer given since is newer, and stays
         if (opinion) await loadOpinion(opinion, tx);
-        if (mark) await tx.insert(externalWatches).values(mark).onConflictDoNothing();
+        // A source's mark does not come back once the source is removed
+        const gone = mark?.outsideSourceId && !(await tx.$count(outsideSources, eq(outsideSources.id, mark.outsideSourceId)));
+        if (mark && !gone) await tx.insert(externalWatches).values(mark).onConflictDoNothing();
         return true;
       });
     return { undo };

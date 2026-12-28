@@ -61,14 +61,14 @@ export const parseId = (args: string[]) => z.tuple([z.coerce.number().int().posi
 export const parseTitleIds = (args: string[]) =>
   z.tuple([z.string().transform((ids) => ids.split(',')).pipe(z.array(z.string().refine(isImdbId)))]).parse(args)[0];
 
-async function request() {
+export async function tmdbRequestSettings() {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: a lookup needs it');
   const { language, region, releaseRegions } = await loadSettings();
   return { releaseRegions, request: { apiKey, language, region } };
 }
 
-function limitedClient(client: typeof tmdb): typeof tmdb {
+export function limitedClient(client: typeof tmdb): typeof tmdb {
   const limit = retrying(tmdbTurn);
   return {
     searchMovies: limit(client.searchMovies),
@@ -127,7 +127,7 @@ export async function lookup(id: number, client: typeof tmdb = tmdb) {
   const search = await startLookup(id);
   if (!search) return;
   try {
-    const { request: tmdbRequest } = await request();
+    const { request: tmdbRequest } = await tmdbRequestSettings();
     const find = search.subject === 'person' ? findPeople : findTitles;
     await finishLookup(id, (await find(search.query, limitedClient(client), tmdbRequest)).slice(0, RESULTS));
   } catch (error) {
@@ -145,18 +145,23 @@ async function prepare(titleIds: string[]) {
 
 type Picked = NonNullable<Awaited<ReturnType<typeof startAddition>>>;
 
-const recordSource = (db: Pick<ReturnType<typeof getDb>, 'insert'>, titleId: string) =>
-  db.insert(titleSources).values({ titleId, source: 'added' }).onConflictDoNothing();
+type TitleSource = (typeof titleSources.$inferSelect)['source'];
+
+const recordSource = (db: Pick<ReturnType<typeof getDb>, 'insert'>, titleId: string, source: TitleSource) =>
+  db.insert(titleSources).values({ titleId, source }).onConflictDoNothing();
+
+/** What was picked, or what another service names: that one has no popularity yet. */
+type Wanted = Pick<Found, 'tmdbId' | 'type' | 'name' | 'year' | 'department' | 'imagePath'> & { popularity: number | null };
 
 type Stored = { outcome: 'gone' | 'no_imdb_id' } | { outcome: 'added'; titleId: string; covered?: true };
 
 /** Stores the picked title whole, in one write, unless the catalogue holds it already (SPEC §4.2). */
-async function storeTitle({ result }: Pick<Picked, 'result'>, client: typeof tmdb): Promise<Stored> {
+export async function storeTitle({ result }: { result: Wanted }, client: typeof tmdb, source: TitleSource = 'added'): Promise<Stored> {
   const { tmdbId, type, name, popularity } = result;
   const titleType = type!;
   let titleId = await titleByTmdbId(titleType, tmdbId);
   if (!titleId) {
-    const { releaseRegions, request: tmdbRequest } = await request();
+    const { releaseRegions, request: tmdbRequest } = await tmdbRequestSettings();
     const gone = (error: unknown) => {
       if (isHttpStatus(error, 404)) return undefined;
       throw error;
@@ -165,7 +170,7 @@ async function storeTitle({ result }: Pick<Picked, 'result'>, client: typeof tmd
     if (!external) return { outcome: 'gone' };
     const imdbId = external.imdb_id;
     if (!imdbId || !isImdbId(imdbId)) {
-      return titleType === 'series' ? storeCovering(result, client, tmdbRequest) : { outcome: 'no_imdb_id' };
+      return titleType === 'series' ? storeCovering(result, client, tmdbRequest, source) : { outcome: 'no_imdb_id' };
     }
     const details = await fetchDetails(titleType, tmdbId, client, tmdbRequest, releaseRegions).catch(gone);
     if (!details) return { outcome: 'gone' };
@@ -182,20 +187,20 @@ async function storeTitle({ result }: Pick<Picked, 'result'>, client: typeof tmd
         (await tx.$count(titles, sql`${titles.imdbId} = ${imdbId} and ${titles.tmdbId} is null`)) > 0;
       if (!inserted.length && !bare) return;
       await writeDetails(tx, imdbId, titleType, tmdbId, details);
-      await recordSource(tx, imdbId);
+      await recordSource(tx, imdbId, source);
     });
     titleId = (await titleByTmdbId(titleType, tmdbId)) ?? imdbId;
   }
-  await recordSource(getDb(), titleId);
+  await recordSource(getDb(), titleId, source);
   return { outcome: 'added', titleId };
 }
 
 /** For a series with no IMDb id of its own: the title that covers it, with all its seasons (SPEC §4.1). */
-async function storeCovering(result: Picked['result'], client: typeof tmdb, request: Parameters<typeof findWhole>[1]): Promise<Stored> {
+async function storeCovering(result: Wanted, client: typeof tmdb, request: Parameters<typeof findWhole>[1], source: TitleSource): Promise<Stored> {
   const whole = await findWhole(result, request, client);
   if (!whole) return { outcome: 'no_imdb_id' };
   const { tmdbId, name, popularity, years, episodes } = whole;
-  const stored = await storeTitle({ result: { ...result, tmdbId, name, popularity } }, client);
+  const stored = await storeTitle({ result: { ...result, tmdbId, name, popularity } }, client, source);
   if (stored.outcome !== 'added') return stored;
   await saveEpisodes(episodes.map((episode) => ({ ...episode, titleId: stored.titleId })));
   // IMDb's own years take their place at the next `imdb-genres`

@@ -1,5 +1,5 @@
 /** The pages with no tab of their own, reached from More. */
-export const UNDER_MORE = ['/more', '/accounts', '/people', '/label', '/stats', '/status', '/ai', '/settings', '/dossier', '/dismiss', '/about', '/notifications', '/in-common', '/arrange', '/start'];
+export const UNDER_MORE = ['/more', '/accounts', '/people', '/label', '/stats', '/status', '/ai', '/settings', '/dossier', '/dismiss', '/about', '/notifications', '/in-common', '/arrange', '/start', '/outside'];
 
 const TABS = ['home', 'rate', 'watch', 'tastes', 'more'] as const;
 export type Tab = (typeof TABS)[number];
@@ -15,7 +15,7 @@ export function tabOf(path: string, state?: unknown): Tab | undefined {
   if (path.startsWith('/category/')) return carried(state) ?? 'tastes';
   if (path.startsWith('/rate')) return 'rate';
   if (path.startsWith('/tastes')) return 'tastes';
-  if (UNDER_MORE.includes(path) || path.startsWith('/verdicts')) return 'more';
+  if (UNDER_MORE.includes(path) || /^\/(?:verdicts|outside)/.test(path)) return 'more';
 }
 
 /** What a title or a category opened from a page takes with it. From a notification, as from a link, it takes nothing. */

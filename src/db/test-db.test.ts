@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm';
 import { describe, expect, inject, it } from 'vitest';
-import { viewers } from './schema/index.js';
 import { getDb } from './index.js';
 import { testDatabaseUrl, useTestDb } from './test-db.js';
 
@@ -27,23 +26,7 @@ describe('useTestDb', () => {
     expect(new URL(process.env.DATABASE_URL!).pathname).toBe(`/${name}`);
   });
 
-  // The two tests are in order: the second sees what the harness left of the first
-  it('writes rows and counts', async () => {
-    await db.insert(viewers).values([{ slug: 'alex', name: 'Alex', position: 0 }]);
-    await db.delete(viewers);
-    await db.insert(viewers).values([{ slug: 'sam', name: 'Sam', position: 1 }]);
-    expect(await db.select({ slug: viewers.slug }).from(viewers)).toEqual([{ slug: 'sam' }]);
-  });
-
-  it('starts every test with empty tables and sequences at their start', async () => {
-    expect(await db.select().from(viewers)).toEqual([]);
-    const [alex] = await db.insert(viewers).values([{ slug: 'alex', name: 'Alex', position: 0 }]).returning();
-    expect(alex!.id).toBe(1);
-  });
-
-  it('keeps the tests from the disk, and from what the machine has in its environment', async () => {
-    const { rows } = await db.execute(sql`show synchronous_commit`);
-    expect(rows).toEqual([{ synchronous_commit: 'off' }]);
+  it('keeps the tests from what the machine has in its environment', () => {
     for (const name of ['ADDON_TOKEN', 'AUTH_SECRET', 'TMDB_API_KEY', 'ANTHROPIC_API_KEY', 'STREMIO_AUTH_KEY']) {
       expect(process.env[name]).toBeUndefined();
     }

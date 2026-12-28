@@ -28,8 +28,8 @@ async function assertTestDatabase(db: Pick<ReturnType<typeof getDb>, 'execute'>,
 
 /**
  * Call at the top of a database test file. Returns the connection the code under test uses: to the worker's own
- * database, which DATABASE_URL names since before the file was loaded (`test-setup.ts`). Every table is empty, and
- * every sequence at its start, before each test.
+ * database, which DATABASE_URL names since before the file was loaded (`test-setup.ts`). Every table is emptied
+ * before each test.
  */
 export function useTestDb(): ReturnType<typeof getDb> {
   const { DATABASE_URL: databaseUrl } = envSchema.pick({ DATABASE_URL: true }).parse(process.env);
@@ -38,8 +38,8 @@ export function useTestDb(): ReturnType<typeof getDb> {
   const db = getDb();
   const tables = Object.values(schema)
     .filter((value) => is(value, PgTable))
-    .map((table) => getTableName(table));
-  const identifiers = (names: string[]) => sql.join(names.map((table) => sql.identifier(table)), sql`, `);
+    .map((table) => sql.identifier(getTableName(table)));
+
   beforeAll(async () => {
     await createIfMissing(databaseUrl, name);
     await assertTestDatabase(db, name);
@@ -47,19 +47,7 @@ export function useTestDb(): ReturnType<typeof getDb> {
   beforeEach(() =>
     db.transaction(async (tx) => {
       await assertTestDatabase(tx, name);
-      // All are locked, in one order, so that a write the last test left running cannot deadlock with the emptying
-      await tx.execute(sql`lock table ${identifiers(tables)} in access exclusive mode`);
-      // Emptying a table costs far more than looking at it, and a test writes to few of them. A table that was
-      // written to keeps its pages, so that its rows would not come back in the order they were put in
-      const { rows } = await tx.execute<{ name: string }>(sql`
-        select relname as name from pg_class
-        where relnamespace = 'public'::regnamespace and relkind = 'r' and pg_relation_size(oid) > 0`);
-      const written = tables.filter((table) => rows.some((row) => row.name === table));
-      if (written.length) await tx.execute(sql`truncate ${identifiers(written)} restart identity cascade`);
-      // A table left empty may still have counted
-      await tx.execute(sql`
-        select setval(s.seqrelid, s.seqstart, false) from pg_sequence s join pg_class c on c.oid = s.seqrelid
-        where c.relnamespace = 'public'::regnamespace and pg_sequence_last_value(s.seqrelid) is not null`);
+      await tx.execute(sql`truncate ${sql.join(tables, sql`, `)} restart identity cascade`);
     }),
   );
   afterAll(() => closeDb());

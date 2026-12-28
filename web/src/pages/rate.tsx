@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Notice } from '@/components/notice';
 import { PutOnTv } from '@/components/put-on-tv';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Answers } from '../deck/answers-sheet';
 import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
@@ -41,6 +42,7 @@ export default function RatePage({ slug }: { slug: string }) {
   const reason = card?.marked ? 'Marked as watched in Stremio. ' : '';
   const [title, about] = card ? [card.name, `${reason}${raters(card)}${facts(card)}`] : WAITING[deck.waiting()];
   const said = deck.said();
+  const together = said && `${said.name}: ${togetherWords(said.opinion, said.others)}`;
   const [asking, setAsking] = useState<RateCard>();
   // Offered after “I’d watch it” until the next answer, and passed over by giving one
   const [offer, setOffer] = useState<RateCard>();
@@ -56,7 +58,7 @@ export default function RatePage({ slug }: { slug: string }) {
 
   return (
     // Room for a long name and the facts, so that the answers stay put. On a low phone the picture gives way
-    <DeckMain className="[--picture:2.25rem] min-[900px]:[--about:10rem]">
+    <DeckMain className={cn(offer ? '[--picture:0px]' : '[--picture:2.25rem]', 'min-[900px]:[--about:10rem]')}>
       <Lists label="Which titles" lists={tabs} current={deck.list()} choose={deck.choose}>
         <Find
           deck={deck}
@@ -94,11 +96,13 @@ export default function RatePage({ slug }: { slug: string }) {
       />
       <Dock>
         {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}
-        {said && <Notice>{`${said.name}: ${togetherWords(said.opinion, said.others)}`}</Notice>}
+        {together && !offer && <Notice>{together}</Notice>}
         {offer && (
-          <div className="col-span-full flex min-w-0 flex-col gap-1">
-            <p className="truncate text-sm">You’d watch {offer.name}.</p>
-            <PutOnTv key={offer.id} id={offer.id} />
+          <div className="flex items-center gap-3">
+            <p role={together ? 'status' : undefined} className="line-clamp-2 min-w-0 flex-1 text-sm break-words">
+              {together ?? `You’d watch ${offer.name}.`}
+            </p>
+            <PutOnTv key={offer.id} id={offer.id} className="shrink-0" />
           </div>
         )}
         <RateAnswers

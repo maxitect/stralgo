@@ -29,7 +29,7 @@ export function TitleView({ card, deck, answer }: Props) {
   // An answer that takes it out of the rows stands in place of the reason to watch it
   const why = card.current === 'not_interested' ? 'Wouldn’t watch it, so it leaves the rows.' : note(card);
   return (
-    <DeckMain className="[--picture:2.25rem] min-[900px]:[--about:12.5rem]">
+    <DeckMain className="[--picture:0px] min-[900px]:[--about:12.5rem]">
       <Card
         outbox={deck.outbox}
         empty={false}

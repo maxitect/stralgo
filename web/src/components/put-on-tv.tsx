@@ -23,18 +23,18 @@ export function PutOnTv({ id, className }: { id: string; className?: string }) {
   const about = () => {
     if (error) return error;
     if (picked && !picked.on) return 'The row is switched off';
-    return there ? `It is in “${picked?.name}”` : 'Shows when the TV reloads its home';
+    return there ? `It is in “${picked?.name}”` : 'Shows when home reloads';
   };
   return (
     <Button
       type="button"
       variant="outline"
       disabled={!picked || busy}
-      className={cn('h-auto min-h-12 flex-col gap-0 py-1.5 whitespace-normal', className)}
+      className={cn('h-auto min-h-12 flex-col gap-0 px-2 py-1.5 whitespace-normal', className)}
       onClick={() => void press()}
     >
       <span className="font-semibold">{there ? 'Take off the TV row' : 'Put on the TV'}</span>
-      <span role="status" className={cn('text-xs font-normal', error ? 'text-destructive' : 'text-muted-foreground')}>
+      <span role="status" className={cn('text-xs font-normal', error ? 'text-destructive' : 'line-clamp-1 break-all text-muted-foreground')}>
         {about()}
       </span>
     </Button>

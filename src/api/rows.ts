@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
-import type { BoardRow } from '../addon/rows.js';
+import { type BoardRow, PICKED_ROW } from '../addon/rows.js';
 import type { AccessEnv, Principal } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { activeViewers } from '../db/labels.js';
@@ -9,7 +9,7 @@ import { readBoard } from '../db/home-rows.js';
 import { latestRunItems } from '../db/latest-run.js';
 import { titleType } from '../db/schema/index.js';
 import { readPicked, standingPicks } from '../db/picks.js';
-import { PICKED_ROW, splitRowId } from '../engine/rows.js';
+import { splitRowId } from '../engine/rows.js';
 import type { rowsPageSchema, titlePlaceSchema } from './schema/rows.js';
 import { servingRows } from './serving-rows.js';
 import { dateFormat } from './status-jobs.js';

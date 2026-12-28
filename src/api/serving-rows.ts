@@ -1,5 +1,6 @@
 import { titleType } from '../db/schema/index.js';
-import { PICKED_ROW, splitRowId } from '../engine/rows.js';
+import { PICKED_ROW } from '../addon/rows.js';
+import { splitRowId } from '../engine/rows.js';
 
 /** The rows a viewer sees: the shared ones, the picks, their own and `because` (SPEC §2.3). */
 export const servingRows = (slug: string) => [

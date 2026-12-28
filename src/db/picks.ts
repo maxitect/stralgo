@@ -1,5 +1,5 @@
 import { desc, eq, inArray, sql } from 'drizzle-orm';
-import { PICKED_ROW } from '../engine/rows.js';
+import { PICKED_ROW } from '../addon/rows.js';
 import { getDb } from './index.js';
 import { homeRows, pickedTitles, titles, users } from './schema/index.js';
 

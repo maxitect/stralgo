@@ -6,7 +6,7 @@ import type { configSchema } from '../config.js';
 import { servedType } from '../db/home-rows.js';
 import { isKnownTitle } from '../db/opinions.js';
 import { addPick, readPicked, removePicks } from '../db/picks.js';
-import { PICKED_ROW } from '../engine/rows.js';
+import { PICKED_ROW } from '../addon/rows.js';
 import { pickSchema, type pickedSchema } from './schema/picked.js';
 
 /** The household's own row (SPEC §8.3), under `/api/picked`. It is no answer about taste. */

@@ -1,6 +1,5 @@
 import { asc, eq, inArray, sql } from 'drizzle-orm';
-import { type BoardRow, boardRows, type Favourite, householdRows, movedRow, placesOf } from '../addon/rows.js';
-import { PICKED_ROW } from '../engine/rows.js';
+import { type BoardRow, boardRows, type Favourite, householdRows, movedRow, PICKED_ROW, placesOf } from '../addon/rows.js';
 import { isShelfRow, personKey } from '../engine/shelves.js';
 import { activeViewers } from './labels.js';
 import { getDb } from './index.js';

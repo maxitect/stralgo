@@ -291,19 +291,13 @@ export function reason(
   return `Because you liked ${liked.length ? `${liked.join(', ')} and ${last}` : last}`;
 }
 
-/** The household's own row, which the engine does not fill (SPEC §2.3). */
-export const PICKED_ROW = 'picked';
-
 /**
  * The rows of the date in home-board order, a title in one of them at most (SPEC §2.3 and §6.8). `date` is the
  * configured timezone's calendar day at UTC midnight, as the days of the impressions are (SPEC §6.6).
  */
 export function assembleRows(given: RowsInput, date: Date): Row[] {
-  // SPEC §6.6: what a favourite's row or the household's own showed rests nothing, so that neither moves a main row
-  const input = {
-    ...given,
-    impressions: given.impressions.filter(({ rowId }) => !rowId || !(isShelfRow(rowId) || rowId === PICKED_ROW)),
-  };
+  // SPEC §6.6: what a favourite's row showed rests nothing, so that turning one on never moves a main row
+  const input = { ...given, impressions: given.impressions.filter(({ rowId }) => !rowId || !isShelfRow(rowId)) };
   const { viewers: household, candidates } = input;
   const { cooling, decays } = rotation(input, date);
   const curator = curatorSets(input, date);

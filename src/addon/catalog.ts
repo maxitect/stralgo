@@ -4,7 +4,7 @@ import { getDb } from '../db/index.js';
 import { latestRun } from '../db/latest-run.js';
 import { readPicked, standingPicks } from '../db/picks.js';
 import { imdbRatings, titles } from '../db/schema/index.js';
-import { PICKED_ROW } from '../engine/rows.js';
+import { PICKED_ROW } from './rows.js';
 import { isTooShort } from '../engine/shelves.js';
 import { metaPreviewSchema } from './schemas.js';
 

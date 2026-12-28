@@ -12,7 +12,7 @@ import type { configSchema } from '../config.js';
 import { readBoard, servedType } from '../db/home-rows.js';
 import { getDb, getWriteDb } from '../db/index.js';
 import { currentSettings } from '../db/settings.js';
-import { PICKED_ROW } from '../engine/rows.js';
+import { PICKED_ROW } from './rows.js';
 import { errorMessage } from '../error-message.js';
 import { catalogMetas } from './catalog.js';
 import { health } from './health.js';
@@ -70,7 +70,8 @@ function addonRoutes(config: z.infer<typeof configSchema>, refresh: Refresh) {
       const served = await metas(c, type, rowId, 0);
       // Not awaited: the catalog must not wait for a write.
       // A request that has timed out is finalised already, and served nothing
-      if (!c.finalized) void recordImpressions(rowId, served.map((meta) => meta.id), config.timezone);
+      // The household's own choice is no recommendation: it rests no title and counts as none shown (SPEC §9.3)
+      if (!c.finalized && rowId !== PICKED_ROW) void recordImpressions(rowId, served.map((meta) => meta.id), config.timezone);
       return c.json({ metas: served });
     })
     .get('/catalog/:type/:id/:extra{skip=\\d+\\.json}', stremioHeaders, async (c) => {

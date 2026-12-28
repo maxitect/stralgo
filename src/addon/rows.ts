@@ -1,11 +1,14 @@
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
 import { type homeRows, type installedRows, titleType } from '../db/schema/index.js';
-import { PICKED_ROW, splitRowId } from '../engine/rows.js';
+import { splitRowId } from '../engine/rows.js';
 import { shelfRowId } from '../engine/shelves.js';
 
 // Films first. Both share one name, because Stremio adds the type to the name it shows
 const split = (id: string, name: string) => titleType.enumValues.map((type) => ({ id: splitRowId(id, type), type, name }));
+
+/** The household's own row, which the engine does not fill (SPEC §2.3). */
+export const PICKED_ROW = 'picked';
 
 /** The rows this household sees, in home-board order (SPEC §2.3). */
 export function householdRows({ viewers, rows, curator }: Pick<z.infer<typeof configSchema>, 'viewers' | 'rows' | 'curator'>) {

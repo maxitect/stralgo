@@ -299,7 +299,7 @@ export async function tasteSearch(viewerId: number, query: string, list: (typeof
     return (await setCards(viewerId, keys)).map((card) => ({
       ...card,
       answer: answered.get(card.id)?.answer,
-      givenBy: names.get(answered.get(card.id)?.givenBy!),
+      givenBy: names.get(answered.get(card.id)?.givenBy ?? ''),
     }));
   }
   const found = await searchPeople(query, RESULTS);
@@ -308,6 +308,6 @@ export async function tasteSearch(viewerId: number, query: string, list: (typeof
   const cards = await personCards(found.map((person) => person.personId));
   return cards.map((card, i) => {
     const one = answers.get(found[i]!.personId);
-    return { ...card, answer: one?.answer, givenBy: names.get(one?.givenBy!) };
+    return { ...card, answer: one?.answer, givenBy: names.get(one?.givenBy ?? '') };
   });
 }

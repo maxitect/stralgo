@@ -1,0 +1,62 @@
+import { useEffect, useState } from 'react';
+import { createOutbox, type Kind, type Outbox } from './outbox';
+import { whoIsSignedIn } from './me';
+import { Status } from './status';
+
+const KEY = /^(rate|tastes|verdicts):([^:]+):/;
+
+/** The queues on this phone that hold an answer of the signed-in account, but for the open page's own. */
+export function waitingQueues(storage: Storage, username: string, path: string) {
+  const [, base, slug] = path.split('/');
+  const found = new Map<string, { kind: Kind; slug: string }>();
+  for (const key of Object.keys(storage)) {
+    const [, kind, of] = KEY.exec(key) ?? [];
+    if (!kind || !of || (kind === base && of === slug)) continue;
+    try {
+      if ((JSON.parse(storage.getItem(key)!) as { by?: string }).by !== username) continue;
+    } catch {
+      continue;
+    }
+    found.set(`${kind}:${of}`, { kind: kind as Kind, slug: of });
+  }
+  return [...found.values()];
+}
+
+/**
+ * Sends the answers that another page left waiting, such as one begun for somebody and left by switching back
+ * (SPEC §8.3). It says only what cannot be saved.
+ */
+export function Unsent({ path }: { path: string }) {
+  const [outboxes, setOutboxes] = useState<Outbox[]>([]);
+  const [, setVersion] = useState(0);
+  useEffect(() => {
+    const me = whoIsSignedIn();
+    let made: Outbox[] = [];
+    try {
+      made = waitingQueues(localStorage, me!.username, path).map((queue) =>
+        createOutbox({
+          ...queue,
+          storage: () => localStorage,
+          fetcher: (input, init) => fetch(input, init),
+          onChange: () => setVersion((version) => version + 1),
+        }),
+      );
+    } catch {
+      // Without storage nothing waits
+    }
+    const send = () => made.forEach((outbox) => void outbox.pump());
+    setOutboxes(made);
+    send();
+    addEventListener('online', send);
+    return () => {
+      removeEventListener('online', send);
+      made.forEach((outbox) => outbox.stop());
+    };
+  }, [path]);
+  const refused = outboxes.filter(({ state }) => state.withdrawn || state.theirs.length);
+  return refused.map((outbox, i) => (
+    <div key={i} className="mx-auto w-full max-w-[30rem] px-4 pb-2">
+      <Status outbox={outbox} />
+    </div>
+  ));
+}

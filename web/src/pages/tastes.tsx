@@ -35,7 +35,10 @@ const LABELS = { favourite: 'All-time favourite', love: 'Love it', fine: 'Fine',
 
 // The first of the titles, however many the card has posters of
 const named = (card: TasteCard) => card.titles.slice(0, 3).join(', ');
-const describe = (card: TasteCard) => ({ poster: card.photo, about: [card.meta, named(card)].filter(Boolean).join(' · ') });
+const describe = (card: TasteCard) => ({
+  poster: card.photo,
+  about: [card.meta, named(card), card.givenBy && `Answered by ${card.givenBy}`].filter(Boolean).join(' · '),
+});
 
 const WAITING = {
   end: ['Nothing left to ask about.', 'Your answers are in the list, where any of them can be changed.'],

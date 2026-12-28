@@ -6,6 +6,7 @@ import { claimedViewerIds, closedViewerIds, hasAccounts } from '../db/accounts.j
 import { activeViewers } from '../db/labels.js';
 import type { viewers } from '../db/schema/index.js';
 import { type AuthFor, CLIENT_IP_HEADER } from './auth.js';
+import { ANSWERED_BY } from './limits.js';
 
 /** Who is signed in. `viewerId` is whose pages are theirs, if anyone's. */
 export type Principal = { userId: string; sessionId: string; username: string; isAdmin: boolean; viewerId: number | null };
@@ -251,7 +252,10 @@ export const access =
     if (!rule) return c.body(null, 404);
     if (rule.access === 'public') return next();
 
-    const principal = await readPrincipal(c, authFor);
+    const signedInAs = await readPrincipal(c, authFor);
+    // An answer that waited on a phone is its giver's to send: under another account it waits, as with no session
+    const giver = c.req.header(ANSWERED_BY);
+    const principal = giver === undefined || giver === signedInAs?.username ? signedInAs : undefined;
     if (!principal) {
       if (rule.data) return c.body(null, 401);
       if (!(await hasAccounts())) return c.redirect('/setup', 303);

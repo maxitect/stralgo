@@ -30,3 +30,12 @@ export function currentViewer(session: Session, path: string): Viewer | undefine
 }
 
 export const backToYours = () => kept((storage) => storage.removeItem(KEY));
+
+/** Where switching to a viewer leads: the same page for them, or _Rate_ where the page has no other. */
+export function switchTo(session: Session, slug: string, path: string): string {
+  if (slug === session.viewer) backToYours();
+  else kept((storage) => storage.setItem(KEY, slug));
+  const own = /^\/(rate|tastes|verdicts)(?:\/|$)/.exec(path)?.[1];
+  if (own) return `/${own}/${slug}`;
+  return path === '/' || path === '/watch' || path.startsWith('/title/') ? path : `/rate/${slug}`;
+}

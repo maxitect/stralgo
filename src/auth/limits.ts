@@ -7,3 +7,5 @@ export const USERNAME = /^(?!\.)(?!.*\.\.)[a-zA-Z0-9_.]{2,29}[a-zA-Z0-9_]$/;
 export const MAX_BODY = 256 * 1024;
 /** Passwords checked at once. Each takes one of Node's 4 worker threads, which opening a database connection needs too. */
 export const MAX_SIGNING_IN = 3;
+/** Names who gave an answer kept on a phone, which no other account may send (SPEC §8.3). */
+export const ANSWERED_BY = 'x-answered-by';

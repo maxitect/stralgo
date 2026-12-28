@@ -11,8 +11,13 @@ export function PickViewerPage({ session, base }: { session: Session; base: 'rat
       <h1>{TITLES[base]}</h1>
       {!session.viewers.length && <p className="text-muted-foreground">Every viewer answers on their own account.</p>}
       <ul className="flex flex-col gap-2.5">
-        {session.viewers.map(({ slug, name }) => (
-          <RowLink key={slug} href={`/${base}/${slug}`} title={`Answer for ${name}`} about={`${name} has no account.`} />
+        {session.viewers.map(({ slug, name, account }) => (
+          <RowLink
+            key={slug}
+            href={`/${base}/${slug}`}
+            title={`Answer for ${name}`}
+            about={account ? `${name} lets you answer for them.` : `${name} has no account.`}
+          />
         ))}
       </ul>
     </Page>

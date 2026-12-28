@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Sent } from '@/lib/api';
 import { AGAIN, createDeck, type DeckCard } from './deck';
 import { createOutbox, outboxStatus } from './outbox';
+import { signedInAs } from './me';
+import { waitingQueues } from './unsent';
 import { createTapGuard } from './use-tap';
 
 class Phone {
@@ -469,6 +471,73 @@ describe('answers left by the pages before', () => {
     await settle();
 
     expect(deck.card()?.id).toBe('tt2');
+  });
+});
+
+describe('answers given for somebody, kept on the phone', () => {
+  const admin = { username: 'boss', viewer: 'alex' };
+  afterEach(() => signedInAs(undefined));
+
+  /** The admin answers one card for Sam with no connection, and leaves. */
+  async function begun() {
+    const phone = new Phone();
+    const api = server(cards);
+    signedInAs(admin);
+    const deck = open(phone, api.fetcher, 'sam');
+    deck.start();
+    await settle();
+    api.state.online = false;
+    deck.answer('liked');
+    await settle();
+    deck.stop();
+    api.state.online = true;
+    return { phone, api };
+  }
+
+  const send = async (phone: Phone, fetcher: typeof fetch) => {
+    const outbox = createOutbox({ kind: 'rate', slug: 'sam', storage: phone.storage, fetcher, onChange: () => {} });
+    await outbox.pump();
+    outbox.stop();
+    return outbox;
+  };
+
+  it('waits in Sam’s queue after switching back, and arrives there with who gave it', async () => {
+    const { phone, api } = await begun();
+    expect(waitingQueues(phone.storage(), 'boss', '/rate/alex')).toEqual([{ kind: 'rate', slug: 'sam' }]);
+    expect(waitingQueues(phone.storage(), 'boss', '/rate/sam')).toEqual([]);
+    const seen: (string | null)[] = [];
+    await send(phone, (path, init) => {
+      seen.push(new Headers(init?.headers).get('x-answered-by'));
+      return api.fetcher(path, init);
+    });
+    expect(api.sent.map(([path, body]) => [path, body.title])).toEqual([['/api/rate/sam', 'tt1']]);
+    expect(seen).toEqual(['boss']);
+    expect(phone.keys()).toEqual([]);
+  });
+
+  it('is left alone while somebody else is signed in', async () => {
+    const { phone, api } = await begun();
+    signedInAs({ username: 'sam', viewer: 'sam' });
+    await send(phone, api.fetcher);
+    expect(waitingQueues(phone.storage(), 'sam', '/')).toEqual([]);
+    expect(api.sent).toEqual([]);
+    expect(phone.keys()).toHaveLength(1);
+  });
+
+  it('is dropped, and said so, once the leave is taken back', async () => {
+    const { phone, api } = await begun();
+    api.state.status = 403;
+    const outbox = await send(phone, api.fetcher);
+    expect(phone.keys()).toEqual([]);
+    expect(outboxStatus(outbox).text).toBe('You may no longer answer for them. 1 answer was not saved.');
+  });
+
+  it('is dropped, and said so, where they have answered themselves', async () => {
+    const { phone, api } = await begun();
+    api.state.status = 409;
+    const outbox = await send(phone, api.fetcher);
+    expect(phone.keys()).toEqual([]);
+    expect(outboxStatus(outbox).text).toBe('Not saved, as they have answered it themselves: Film tt1.');
   });
 });
 

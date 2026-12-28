@@ -66,6 +66,10 @@ describe('isLook (SPEC §5.1)', () => {
     const after = { lastWatched: ago(days), mtime: ago(days) };
     expect(engagement(item(after), [], [], today)).toEqual({ value: 0, kind: 'looked' });
     expect(engagement(series(after), [], [], today)).toEqual({ value: 0, kind: 'looked' });
+    // Unmarked again, with a bitfield whose anchor the episodes lack
+    const lacking = series({ ...after, watched: 'tt9900001:9:9:1:eJxjAAAAAQAB' });
+    const episodes = [{ titleId: 'tt9900001', seasonNumber: 1, episodeNumber: 1, airDate: '2020-01-01' }];
+    expect(engagement(lacking, [], episodes, today).kind).toBe('looked');
     // Added by hand, it stays what it was before the look
     expect(engagement(item({ ...after, removed: false }), [], [], today).kind).toBe('watchlist');
   });

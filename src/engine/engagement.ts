@@ -164,7 +164,8 @@ function progress(item: Item, episodes: readonly Episode[], date: Date) {
     watched,
     finished: caughtUp || (finale > 0 && last?.episode === finale),
     seasons: Math.max(last?.season ?? 0, ...marked.map((video) => video.season)),
-    played: wasWatched(item) || marked.length > 0,
+    // A list that lacks the bitfield's anchor marks episodes with no bit set, which says nothing of a look
+    played: wasWatched(item) || (marked.length > 0 && !isLook(item)),
   };
 }
 

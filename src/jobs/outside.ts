@@ -1,10 +1,22 @@
 import { eq } from 'drizzle-orm';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { getDb } from '../db/index.js';
-import { applyMarks, applyRatings, type Item, readSources, readWaitingItems, settleItem, type Source } from '../db/outside.js';
+import { titleByTmdbId } from '../db/lookups.js';
+import {
+  applyMarks,
+  applyRatings,
+  type Item,
+  noteRefusal,
+  readSources,
+  readWaitingItems,
+  settleItem,
+  type Source,
+  storeRead,
+} from '../db/outside.js';
 import { titles } from '../db/schema/index.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
+import { fetchFeed } from '../sources/letterboxd.js';
 import { fetchSeriesMeta } from '../sources/stremio.js';
 import {
   fetchExternalIds,
@@ -13,6 +25,7 @@ import {
   fetchSeasons,
   fetchSeries,
   findByImdbId,
+  resolveTitle,
   searchMovies,
   searchPersons,
   searchSeries,
@@ -39,7 +52,20 @@ type Tmdb = typeof tmdb;
  * What a kind of source reads before its items are matched, such as a connection or a feed, stored with `addItems`.
  * A file was read when it was uploaded, so it has none.
  */
-const readers: Partial<Record<Source['kind'], (source: Source) => Promise<void>>> = {};
+const readers: Partial<Record<Source['kind'], (source: Source) => Promise<void>>> = {
+  letterboxd_feed: readDiary,
+};
+
+const dayOf = (at: Date | null) => at?.toISOString().slice(0, 10);
+
+/** A member's feed, asked for once a day (SPEC §4.7), whether it was given or refused. */
+async function readDiary({ id, name, readAt, refusedAt }: Source) {
+  const now = new Date();
+  if ([readAt, refusedAt].some((at) => dayOf(at) === dayOf(now))) return;
+  const feed = await fetchFeed(name);
+  if ('refused' in feed) await noteRefusal(id, feed.refused, now);
+  else await storeRead(id, feed.items, now);
+}
 
 /**
  * The item's title, or null where it has none. `ask` gives the client of TMDB, and throws where none is to be asked: a
@@ -59,24 +85,32 @@ const matchByImdbId: Matcher = async ({ imdbId, type, name, year }, ask) => {
   const series = show && (type === 'series' || !film);
   const match = series ? show : film;
   if (!match) return null;
-  const result = {
-    tmdbId: match.id,
-    type: series ? ('series' as const) : ('movie' as const),
-    name,
-    year,
-    popularity: null,
-    department: null,
-    imagePath: null,
-  };
-  const stored = await storeTitle({ result }, client, 'outside');
-  return stored.outcome === 'added' ? stored.titleId : null;
+  return addByTmdbId(match.id, series ? 'series' : 'movie', { name, year }, client);
 };
 
-// T131: an item with TMDB's id and none of IMDb's
-const matchByTmdbId: Matcher = async () => null;
+/** Adds the title of TMDB's id, as a viewer's pick is added (SPEC §4.2). Null where it has no IMDb id. */
+async function addByTmdbId(tmdbId: number, type: 'movie' | 'series', { name, year }: Pick<Item, 'name' | 'year'>, client: Tmdb) {
+  const result = { tmdbId, type, name, year, popularity: null, department: null, imagePath: null };
+  const stored = await storeTitle({ result }, client, 'outside');
+  return stored.outcome === 'added' ? stored.titleId : null;
+}
 
-// T132 and T133: an item with a name alone
-const matchByName: Matcher = async () => null;
+// An item with TMDB's id and none of IMDb's
+const matchByTmdbId: Matcher = async ({ tmdbId, type, name, year }, ask) => {
+  const kind = type ?? 'movie';
+  return (await titleByTmdbId(kind, tmdbId!)) ?? addByTmdbId(tmdbId!, kind, { name, year }, ask());
+};
+
+/** A name, a year and a type, resolved as the curator's picks are (SPEC §7.2). */
+const matchByNameAndYear: Matcher = async ({ name, year, type }, ask) => {
+  const client = ask();
+  const { request } = await tmdbRequestSettings();
+  const found = await resolveTitle({ title: name, year: year!, type: type! }, request, client);
+  return found ? addByTmdbId(found.tmdbId, type!, { name, year }, client) : null;
+};
+
+// T132: an item with a name and no year
+const matchByName: Matcher = async (item, ask) => (item.year && item.type ? matchByNameAndYear(item, ask) : null);
 
 const matcherOf = (item: Item): Matcher => (item.imdbId ? matchByImdbId : item.tmdbId ? matchByTmdbId : matchByName);
 

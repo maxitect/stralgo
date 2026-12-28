@@ -1,4 +1,4 @@
-import type { outsidePageSchema, uploadedSchema } from '@schema/outside';
+import type { letterboxdSchema, outsidePageSchema, uploadedSchema } from '@schema/outside';
 import { type FormEvent, useEffect, useState } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
@@ -44,6 +44,13 @@ const FILES = [
       'IMDb prepares the file and offers it under “Exports”. Download the CSV and add it here.',
     ],
   },
+  {
+    kind: 'letterboxd_file',
+    where: [
+      'On letterboxd.com, signed in, open “Settings”, then “Data”, and choose “Export your data”.',
+      'Unzip it, and add diary.csv, ratings.csv and watched.csv here, one at a time, each under its own name.',
+    ],
+  },
 ] as const;
 
 const panel = 'flex flex-col gap-3 rounded-lg border bg-card p-4';
@@ -72,6 +79,12 @@ function SourceItem({ slug, source, changed }: { slug: string; source: Source; c
           {counted(source.elsewhere, 'of its titles is', 'of its titles are')} in another source too.
         </span>
       )}
+      {source.notRead && (
+        <Notice bad>
+          Not read on {source.notRead.on}: Letterboxd answered {source.notRead.status}.
+          {source.notRead.missing && ' No member of this name is found: check it, and remove this one if it is wrong.'}
+        </Notice>
+      )}
       {error && <Notice bad>{error}</Notice>}
       <AlertDialog>
         <AlertDialogTrigger asChild>
@@ -94,6 +107,43 @@ function SourceItem({ slug, source, changed }: { slug: string; source: Source; c
         </AlertDialogContent>
       </AlertDialog>
     </li>
+  );
+}
+
+function AddDiary({ slug, changed }: { slug: string; changed: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setBusy(true);
+    setError(undefined);
+    const sent = await postJson(`/api/outside/${slug}/letterboxd`, {
+      name: String(fields.get('name')),
+      ratings: fields.has('ratings'),
+    } satisfies z.infer<typeof letterboxdSchema>);
+    setBusy(false);
+    if (!sent.ok) return setError(sent.error);
+    form.reset();
+    changed();
+  };
+  return (
+    <section className={panel}>
+      <h2>Connect a Letterboxd diary</h2>
+      <p className="text-sm text-muted-foreground">
+        A member’s public diary is read once a day, by their name alone. It holds the latest fifty entries or so: the
+        export, below, fills what is older or was missed.
+      </p>
+      <form className="flex flex-col gap-3" onSubmit={(event) => void submit(event)}>
+        <Input name="name" required maxLength={50} autoCapitalize="none" autoCorrect="off" aria-label="Letterboxd name" placeholder="Letterboxd name" />
+        <Check name="ratings" defaultChecked>
+          Take its ratings too
+        </Check>
+        <Button disabled={busy}>{busy ? 'Connecting…' : 'Connect'}</Button>
+      </form>
+      {error && <Notice bad>{error}</Notice>}
+    </section>
   );
 }
 
@@ -149,11 +199,12 @@ export function OutsidePage({ slug }: { slug: string }) {
   const { data, failed, reload } = useLoad<Data>(`/api/outside/${slug}`);
   const waiting = data?.sources.reduce((sum, source) => sum + source.waiting, 0) ?? 0;
   // Again after each reading that finds titles waiting, also one that failed
+  const unread = data?.sources.some((source) => source.kind === 'letterboxd_feed' && !source.read && !source.notRead);
   useEffect(() => {
-    if (!waiting) return;
+    if (!waiting && !unread) return;
     const timer = setInterval(() => void reload(), POLL_MS);
     return () => clearInterval(timer);
-  }, [waiting, reload]);
+  }, [waiting, unread, reload]);
 
   return (
     <Page>
@@ -173,6 +224,7 @@ export function OutsidePage({ slug }: { slug: string }) {
               ))}
             </ul>
           )}
+          <AddDiary slug={slug} changed={() => void reload()} />
           <AddFile slug={slug} changed={() => void reload()} />
           {data.unmatched.length > 0 && (
             <section className={panel}>

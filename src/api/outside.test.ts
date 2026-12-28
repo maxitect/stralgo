@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { asc } from 'drizzle-orm';
@@ -33,14 +33,15 @@ async function app(configured = [alex, sam]) {
   const post = (path: string, body?: FormData | string) => hono.request(path, { method: 'POST', body });
   return {
     page: async (slug = 'alex') => (await (await hono.request(`/api/outside/${slug}`)).json()) as z.infer<typeof outsidePageSchema>,
-    add: (text: string, { slug = 'alex', ratings = true, kind = 'imdb_file' } = {}) => {
+    add: (text: string, { slug = 'alex', ratings = true, kind = 'imdb_file', name = 'ratings.csv' } = {}) => {
       const form = new FormData();
       form.set('kind', kind);
       if (ratings) form.set('ratings', 'on');
-      form.set('file', new File([text], 'ratings.csv', { type: 'text/csv' }));
+      form.set('file', new File([text], name, { type: 'text/csv' }));
       return post(`/api/outside/${slug}/file`, form);
     },
     post,
+    connect: (name: unknown, slug = 'alex') => post(`/api/outside/${slug}/letterboxd`, JSON.stringify({ name, ratings: true })),
   };
 }
 
@@ -138,6 +139,60 @@ describe.each([
 
     expect((await post(`/api/outside/alex/sources/${found.sources[0]!.id}/remove`)).status).toBe(204);
     expect(await page()).toEqual({ sources: [], unmatched: [] });
+    expect(await stored()).toEqual([0, 0, 0]);
+  });
+});
+
+describe('a Letterboxd diary', () => {
+  it('is stored by its name alone, once, and the job is asked for', async () => {
+    const { connect, page } = await app();
+    expect((await connect(' Quill_Feather ')).status).toBe(204);
+    expect(await refusal(await connect('quill_feather'))).toEqual([409, 'That diary is connected already.']);
+    expect((await connect('quill_feather', 'sam')).status).toBe(204);
+    expect((await page()).sources).toMatchObject([{ kind: 'letterboxd_feed', name: 'Quill_Feather', read: null, notRead: null }]);
+    expect(await stored()).toEqual([2, 0, 0]);
+    expect((await db.select().from(jobRequests)).map((row) => row.jobName)).toEqual(['outside']);
+  });
+
+  it.each(['a/b', 'a.b', '..', '', 'x'.repeat(51), 'a b', 7])('refuses the name %j and stores nothing', async (name) => {
+    const { connect } = await app([alex]);
+    expect((await connect(name)).status).toBe(400);
+    expect(await stored()).toEqual([0, 0, 0]);
+  });
+
+  it('says that it was not read, and after three days of 404 that there is no such member', async () => {
+    const { connect, page } = await app();
+    await connect('quillfeather');
+    const refused = async (status: number, since: string, at: string) => {
+      await db.update(outsideSources).set({ refusedStatus: status, refusedSince: new Date(since), refusedAt: new Date(at) });
+      return (await page()).sources[0]!.notRead;
+    };
+    expect(await refused(404, '2025-03-01T05:30Z', '2025-03-02T05:30Z')).toMatchObject({ status: 404, missing: false });
+    expect(await refused(404, '2025-03-01T23:00Z', '2025-03-03T05:30Z')).toMatchObject({ status: 404, missing: true });
+    expect(await refused(403, '2025-03-01T05:30Z', '2025-03-09T05:30Z')).toMatchObject({ status: 403, missing: false });
+  });
+});
+
+describe('the files of a Letterboxd export', () => {
+  const file = (name: string) => readFile(`fixtures/letterboxd/${name}`, 'utf8');
+
+  it.each([
+    ['diary.csv', 2],
+    ['ratings.csv', 2],
+    ['watched.csv', 2],
+  ])('stores the items of %s', async (name, items) => {
+    const { add } = await app();
+    const response = await add(await file(name), { kind: 'letterboxd_file', name });
+    expect([response.status, await response.json()]).toEqual([200, { items, leftOut: 0 }]);
+    expect(await db.$count(outsideItems)).toBe(items);
+  });
+
+  it('refuses an IMDb file with its sentence', async () => {
+    const { add } = await app();
+    expect(await refusal(await add(GOOD, { kind: 'letterboxd_file' }))).toEqual([
+      400,
+      'This is none of diary.csv, ratings.csv and watched.csv of a Letterboxd export.',
+    ]);
     expect(await stored()).toEqual([0, 0, 0]);
   });
 });

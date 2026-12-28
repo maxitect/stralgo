@@ -2,13 +2,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { insertMark } from '../db/stremio-marks.js';
 import { insertLike } from '../db/stremio-likes.js';
 import { activeViewers } from '../db/labels.js';
 import { writeOpinion } from '../db/opinions.js';
-import { addSource } from '../db/outside.js';
+import { addFeed, addSource, removeSource } from '../db/outside.js';
+import { parseLetterboxdFile } from '../sources/letterboxd.js';
 import {
   externalWatches,
   jobRequests,
@@ -23,7 +24,7 @@ import {
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
-import { findSchema, externalIdsSchema, movieSchema } from '../sources/tmdb.js';
+import { externalIdsSchema, findSchema, moviePageSchema, movieSchema } from '../sources/tmdb.js';
 import { planMarks } from './mark-watched.js';
 import { outside } from './outside.js';
 import { householdWishes } from './replace.js';
@@ -143,10 +144,10 @@ describe('the job outside', () => {
     expect((await items()).map(({ outcome }) => outcome)).toEqual(['waiting', 'waiting', 'matched']);
   });
 
-  it('marks an item that has nothing but a name, or TMDB’s id, as not matched for now', async () => {
-    await addSource({ kind: 'netflix_file', viewerId: alex, name: 'f' }, [{ name: 'Only a name' }, { name: 'x', tmdbId: 1, type: 'movie' }]);
+  it('marks an item that has nothing but a name as not matched for now', async () => {
+    await addSource({ kind: 'netflix_file', viewerId: alex, name: 'f' }, [{ name: 'Only a name' }]);
     await outside(client());
-    expect((await items()).map(({ outcome }) => outcome)).toEqual(['unmatched', 'unmatched']);
+    expect((await items()).map(({ outcome }) => outcome)).toEqual(['unmatched']);
   });
 });
 
@@ -186,5 +187,172 @@ describe('what a source brought goes on to Stremio not at all', () => {
     await insertMark({ titleId: HELD, markedAt: day(1), sentAt: day(1), itemCtime: day(1), created: true });
     expect((await planLikes()).map(({ titleId }) => titleId)).toEqual([own]);
     expect((await planMarks(undefined, true)).takeBack).toEqual([]);
+  });
+});
+
+const FEED = readFileSync('fixtures/letterboxd/feed.xml', 'utf8');
+const LANTERN = 'tt9900011';
+const SALT = 'tt9900012';
+const GLASS = 'tt9900013';
+
+describe('a Letterboxd feed', () => {
+  const answers: Record<string, () => Response> = {};
+  const fetched: string[] = [];
+
+  beforeEach(async () => {
+    fetched.length = 0;
+    for (const name of Object.keys(answers)) delete answers[name];
+    vi.stubGlobal('fetch', async (url: string) => {
+      const name = new URL(url).pathname.split('/')[1]!;
+      fetched.push(name);
+      return answers[name]!();
+    });
+    await db.insert(titles).values(
+      [LANTERN, SALT, GLASS].map((imdbId, index) => ({
+        imdbId,
+        tmdbId: [9000001, 9000002, 9000003][index],
+        name: imdbId,
+        type: 'movie' as const,
+      })),
+    );
+    return () => vi.unstubAllGlobals();
+  });
+
+  const connect = async (name: string, body = FEED) => {
+    answers[name] = () => new Response(body);
+    await addFeed({ viewerId: alex, name });
+  };
+  const nextDay = () => db.update(outsideSources).set({ readAt: day(1), refusedAt: sql`${outsideSources.refusedAt} - interval '1 day'` });
+
+  it('becomes items, plays, marks and answers, with no call to TMDB for titles held', async () => {
+    await connect('quillfeather');
+    const tmdb = client();
+    await outside(tmdb);
+
+    expect((await items()).map(({ tmdbId, titleId }) => [tmdbId, titleId])).toEqual([
+      [9000001, LANTERN],
+      [9000003, GLASS],
+      [9000002, SALT],
+    ]);
+    expect(await counts()).toEqual([1, 3, 4, 2, 3, 3, 2]);
+    expect((await db.select().from(titleOpinions).orderBy(asc(titleOpinions.titleId))).map((row) => [row.titleId, row.opinion])).toEqual([
+      [LANTERN, 'loved'],
+      [SALT, 'disliked'],
+    ]);
+    expect(tmdb.fetchExternalIds).not.toHaveBeenCalled();
+    expect(output.join('\n')).not.toContain('quillfeather');
+  });
+
+  it('adds a title of TMDB’s id that the catalogue does not hold', async () => {
+    await connect('quillfeather', FEED.replaceAll('9000003', String(movie.id)));
+    await outside(client());
+    expect((await items())[1]).toMatchObject({ outcome: 'matched', titleId: NEW });
+  });
+
+  it('is asked for once a day, writes nothing when read again, and then only what is new', async () => {
+    await connect('quillfeather');
+    await outside(client());
+    const before = await counts();
+    await outside(client());
+    expect(fetched).toEqual(['quillfeather']);
+
+    await nextDay();
+    await outside(client());
+    expect(fetched).toEqual(['quillfeather', 'quillfeather']);
+    expect(await counts()).toEqual(before);
+
+    const fresh = `<item><letterboxd:filmTitle>Fresh</letterboxd:filmTitle><letterboxd:filmYear>2001</letterboxd:filmYear>
+      <letterboxd:watchedDate>2025-04-01</letterboxd:watchedDate><tmdb:movieId>${movie.id}</tmdb:movieId></item>`;
+    answers.quillfeather = () => new Response(FEED.replace('<item>', `${fresh}<item>`));
+    await nextDay();
+    await outside(client());
+    const [sources, held, plays, ratings, marks, watches, opinions] = before as number[];
+    expect(await counts()).toEqual([sources, held! + 1, plays! + 1, ratings, marks! + 1, watches! + 1, opinions]);
+  });
+
+  it.each([403, 404])('notes a %i with its status, reads the other source and succeeds', async (status) => {
+    await addFeed({ viewerId: alex, name: 'gone' });
+    answers.gone = () => new Response('no', { status });
+    await connect('quillfeather');
+
+    await expect(outside(client())).resolves.toMatchObject({ rowsSkipped: 0 });
+    const read = () => db.select().from(outsideSources).orderBy(asc(outsideSources.id));
+    const [gone, other] = await read();
+    expect([gone!.refusedStatus, gone!.readAt, other!.refusedStatus]).toEqual([status, null, null]);
+    expect(await db.$count(outsideItems)).toBe(3);
+
+    // Not asked again today; asked tomorrow, and the first day of the streak stays
+    await outside(client());
+    expect(fetched).toEqual(['gone', 'quillfeather']);
+    await nextDay();
+    await outside(client());
+    expect((await read())[0]!.refusedSince).toEqual(gone!.refusedSince);
+
+    answers.gone = () => new Response(FEED);
+    await nextDay();
+    await outside(client());
+    expect((await read())[0]).toMatchObject({ refusedStatus: null, refusedSince: null, refusedAt: null });
+  });
+
+  it('marks a film once where a file has it too, and the file’s removal leaves the feed’s', async () => {
+    await connect('quillfeather');
+    await outside(client());
+    const { items: named } = parseLetterboxdFile(readFileSync('fixtures/letterboxd/diary.csv', 'utf8'), 'diary.csv');
+    const file = await addSource({ kind: 'letterboxd_file', viewerId: alex, name: 'diary.csv' }, named.slice(0, 1));
+    const tmdb = client();
+    tmdb.searchMovies.mockResolvedValue(search([9000001, "The Lantern Keeper's Daughter", '2011-05-01']));
+    tmdb.fetchExternalIds.mockResolvedValue(externalIdsSchema.parse({ id: 9000001, imdb_id: LANTERN }));
+    await outside(tmdb);
+
+    const lantern = () =>
+      Promise.all([
+        db.select().from(externalWatches).where(eq(externalWatches.titleId, LANTERN)),
+        db.select().from(titleOpinions).where(eq(titleOpinions.titleId, LANTERN)),
+      ]);
+    const [marks, opinions] = await lantern();
+    expect([marks.length, opinions.length]).toEqual([1, 1]);
+    await removeSource(alex, file);
+    expect(await lantern()).toEqual([marks, opinions]);
+  });
+
+  it('gives way to a later answer, and replaces an earlier one', async () => {
+    await writeOpinion({ titleId: LANTERN, viewerId: alex, opinion: 'fine', updatedAt: new Date('2025-02-26'), givenBy: null });
+    await writeOpinion({ titleId: SALT, viewerId: alex, opinion: 'liked', updatedAt: new Date('2025-03-10'), givenBy: null });
+    await connect('quillfeather');
+    await outside(client());
+    expect((await db.select().from(titleOpinions).orderBy(asc(titleOpinions.titleId))).map((row) => row.opinion)).toEqual([
+      'loved',
+      'liked',
+    ]);
+  });
+});
+
+const search = (...found: [number, string, string][]) =>
+  moviePageSchema.parse({
+    page: 1,
+    total_pages: 1,
+    total_results: found.length,
+    results: found.map(([id, title, release_date]) => ({ id, title, release_date, popularity: 1 })),
+  });
+
+describe('an item with a name, a year and a type', () => {
+  const named = (name: string, year: number) =>
+    addSource({ kind: 'letterboxd_file', viewerId: alex, name: 'watched.csv' }, [{ name, year, type: 'movie' }]);
+
+  it('is the film of that name and year, added from TMDB', async () => {
+    await named(movie.title, 2014);
+    const tmdb = client();
+    tmdb.searchMovies.mockResolvedValue(search([movie.id, movie.title, '2014-11-28']));
+    await outside(tmdb);
+    expect((await items())[0]).toMatchObject({ outcome: 'matched', titleId: NEW });
+  });
+
+  it('is no film two years off', async () => {
+    await named(movie.title, 2016);
+    const tmdb = client();
+    tmdb.searchMovies.mockResolvedValue(search([movie.id, movie.title, '2014-11-28']));
+    await outside(tmdb);
+    expect((await items())[0]).toMatchObject({ outcome: 'unmatched', titleId: null });
+    expect(tmdb.fetchExternalIds).not.toHaveBeenCalled();
   });
 });

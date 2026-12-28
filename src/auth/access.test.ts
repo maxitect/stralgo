@@ -113,6 +113,7 @@ const viewerCases = (admin: string, over = admin): Case[] => {
     page('GET /outside/:viewer', '/outside/alex'),
     data('GET /api/outside/:viewer', '/api/outside/alex'),
     // No file and no source of that id: these are the routes' own answers, so the caller got that far
+    { route: 'POST /api/outside/:viewer/letterboxd', path: '/api/outside/alex/letterboxd', body: { json: {} }, expected: theirs('401', admin, '400') },
     { route: 'POST /api/outside/:viewer/file', path: '/api/outside/alex/file', body: { json: {} }, expected: theirs('401', admin, '400') },
     { route: 'POST /api/outside/:viewer/sources/:id/remove', path: '/api/outside/alex/sources/999/remove', body: { json: {} }, expected: theirs('401', admin, '404') },
     data('GET /api/rows/:viewer', '/api/rows/alex'),

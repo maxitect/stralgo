@@ -5,16 +5,28 @@ import type { AccessEnv } from '../auth/access.js';
 import { MAX_OUTSIDE_FILE, MAX_OUTSIDE_LINES } from '../auth/limits.js';
 import type { configSchema } from '../config.js';
 import { rebuildAfterAnswers, requestJob } from '../db/job-requests.js';
-import { addSource, listSources, type ReadItem, readUnmatched, removeSource } from '../db/outside.js';
+import { addFeed, addSource, listSources, type ReadItem, readUnmatched, removeSource } from '../db/outside.js';
 import { errorMessage } from '../error-message.js';
 import { FileRefused } from '../sources/csv.js';
 import { parseImdbRatings } from '../sources/imdb-ratings-file.js';
-import { type fileKindSchema, type outsidePageSchema, type uploadedSchema, uploadSchema } from './schema/outside.js';
+import { parseLetterboxdFile } from '../sources/letterboxd.js';
+import {
+  type fileKindSchema,
+  letterboxdSchema,
+  type outsidePageSchema,
+  type uploadedSchema,
+  uploadSchema,
+} from './schema/outside.js';
 
 /** The reader of each kind of file the page takes. It throws `FileRefused` for a file that is not one of its kind. */
-const FILES: Record<z.infer<typeof fileKindSchema>, (text: string) => { items: ReadItem[]; leftOut: number }> = {
-  imdb_file: parseImdbRatings,
+const FILES: Record<z.infer<typeof fileKindSchema>, (text: string, fileName: string) => { items: ReadItem[]; leftOut: number }> = {
+  imdb_file: (text) => parseImdbRatings(text),
+  letterboxd_file: parseLetterboxdFile,
 };
+
+// Three days running of 404 are taken to mean that there is no such member (SPEC §4.7)
+const MISSING_AFTER_DAYS = 2;
+const dayNumber = (at: Date) => Math.floor(at.getTime() / 86_400_000);
 
 const MAX_NAME = 200;
 const sizeRefused = `The file is larger than ${MAX_OUTSIDE_FILE / 1024 / 1024} MB.`;
@@ -34,7 +46,7 @@ export function outsideApi(config: z.infer<typeof configSchema>) {
       const date = new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeStyle: 'short', timeZone: config.timezone });
       const sources = await listSources(c.var.viewer.id);
       return c.json({
-        sources: sources.map(({ id, kind, name, addedAt, readAt, matched, unmatched, waiting, marks, ratingsTaken, elsewhere }) => ({
+        sources: sources.map(({ id, kind, name, addedAt, readAt, matched, unmatched, waiting, marks, ratingsTaken, elsewhere, refusedStatus, refusedSince, refusedAt }) => ({
           id,
           kind,
           name,
@@ -46,6 +58,14 @@ export function outsideApi(config: z.infer<typeof configSchema>) {
           marks,
           ratingsTaken,
           elsewhere,
+          notRead:
+            refusedStatus === null
+              ? null
+              : {
+                  status: refusedStatus,
+                  on: date.format(refusedAt!),
+                  missing: refusedStatus === 404 && dayNumber(refusedAt!) - dayNumber(refusedSince!) >= MISSING_AFTER_DAYS,
+                },
         })),
         unmatched: await readUnmatched(c.var.viewer.id),
       } satisfies z.infer<typeof outsidePageSchema>);
@@ -60,7 +80,7 @@ export function outsideApi(config: z.infer<typeof configSchema>) {
       }
       let read;
       try {
-        read = FILES[kind](text);
+        read = FILES[kind](text, file.name);
       } catch (error) {
         if (error instanceof FileRefused) return c.json({ error: error.message }, 400);
         throw error;
@@ -73,6 +93,17 @@ export function outsideApi(config: z.infer<typeof configSchema>) {
       );
       await askForJob();
       return c.json({ items: items.length, leftOut } satisfies z.infer<typeof uploadedSchema>);
+    })
+    .post('/:viewer/letterboxd', async (c) => {
+      const body = letterboxdSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) {
+        return c.json({ error: 'A Letterboxd name has letters, digits and underscores alone.' }, 400);
+      }
+      if (!(await addFeed({ ...body.data, viewerId: c.var.viewer.id, addedBy: c.var.givenBy }))) {
+        return c.json({ error: 'That diary is connected already.' }, 409);
+      }
+      await askForJob();
+      return c.body(null, 204);
     })
     .post('/:viewer/sources/:id/remove', async (c) => {
       const id = sourceId.safeParse(c.req.param('id'));

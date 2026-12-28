@@ -76,7 +76,8 @@ export function CardList<Card extends DeckCard>({
   };
   const read = (fresh: Listed<Card>) => {
     before.current.delete(fresh.id);
-    onChange(cards.map((one) => (one.id === fresh.id ? { ...one, ...fresh } : one)));
+    // Whole, but for its place in a search: a field the server leaves out no longer holds
+    onChange(cards.map((one) => (one.id === fresh.id ? { ...fresh, ...(groupOf(one) && { group: groupOf(one) }) } : one)));
   };
   // Names alone are a plain list. A title found in two ways stands in two groups
   const headed = cards.some((card) => groupOf(card) && groupOf(card)!.kind !== 'titles');

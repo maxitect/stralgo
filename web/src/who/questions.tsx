@@ -135,18 +135,14 @@ export function Visit({ reply, slug, aside }: Props) {
     });
   };
 
-  // One question alone names its title with the way to IMDb; in a list the picture and the name open the title
+  // One question alone names its title with the way to IMDb
   const named = (text: string) => {
     const [before, ...after] = text.split(item!.name);
-    if (!after.length) return text;
+    if (inList || !after.length) return text;
     return (
       <>
         {before}
-        {inList ? (
-          <TitleName name={item!.name} open={() => title.open(item!.id)} />
-        ) : (
-          <ImdbName id={item!.id} name={item!.name} />
-        )}
+        <ImdbName id={item!.id} name={item!.name} inline />
         {after.join(item!.name)}
       </>
     );
@@ -177,7 +173,7 @@ export function Visit({ reply, slug, aside }: Props) {
         {inList ? <TitlePicture open={() => title.open(item!.id)}>{poster}</TitlePicture> : poster}
         <div className="min-w-0 flex-1">
           <Title ref={heading} tabIndex={-1} className={cn('break-words', !inList && 'min-[1200px]:text-[2.5rem]')}>
-            {named(words)}
+            {inList ? <TitleName name={words} open={() => title.open(item!.id)} /> : named(words)}
           </Title>
           <p className="text-muted-foreground">{words.includes(item!.name) ? about : named(about)}</p>
         </div>

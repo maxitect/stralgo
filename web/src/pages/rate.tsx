@@ -49,7 +49,8 @@ export default function RatePage({ slug }: { slug: string }) {
   );
 
   return (
-    <DeckMain>
+    // In a wide window: room for a long name and the facts, so that the answers stay put
+    <DeckMain className="min-[900px]:[--about:10rem]">
       <Lists label="Which titles" lists={tabs} current={deck.list()} choose={deck.choose}>
         <Find
           deck={deck}

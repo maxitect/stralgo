@@ -27,7 +27,7 @@ export function TitleView({ card, deck, answer }: Props) {
   };
   const seen = card.current && card.current in SEEN;
   return (
-    <DeckMain>
+    <DeckMain className="min-[900px]:[--about:11rem]">
       <Card
         outbox={deck.outbox}
         empty={false}

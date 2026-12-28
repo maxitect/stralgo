@@ -3,7 +3,7 @@ import type { z } from 'zod';
 
 type Facts = z.infer<typeof titleFactsSchema>;
 
-const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact' });
 
 export const ratingText = (rating: number | undefined) => (rating === undefined ? undefined : `${rating.toFixed(1)} on IMDb`);
 

@@ -38,14 +38,14 @@ export default function VerdictsPage({ slug }: { slug: string }) {
       {facts(card)}
       {count !== undefined && ` · ${count} answered`}
       <FactLines facts={card.facts} />
-      {card.reason && <span className="mt-1 line-clamp-3 text-foreground min-[900px]:line-clamp-6">{card.reason}</span>}
+      {card.reason && <span className="mt-1 line-clamp-3 text-foreground min-[900px]:line-clamp-5">{card.reason}</span>}
     </>
   ) : (
     message
   );
 
   return (
-    <DeckMain className="min-[900px]:[--about:7.25rem]">
+    <DeckMain className="min-[900px]:[--about:14rem]">
       <div className="min-[900px]:relative min-[900px]:z-10 min-[900px]:col-start-2 min-[900px]:row-start-3 min-[900px]:has-[~[data-empty]]:col-start-1 min-[900px]:has-[~[data-empty]]:text-center">
         <h2 id="question" className="text-lg font-bold">
           Would you watch this?

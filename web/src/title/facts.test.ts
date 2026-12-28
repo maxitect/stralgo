@@ -6,13 +6,13 @@ const series = { rating: 7, votes: 950, seasons: 3, makers: ['Kim Example'], cas
 
 describe('the facts of a card', () => {
   it('says them in two lines', () => {
-    expect(factLines(film)).toEqual(['8.2 on IMDb (640.3K) · 2 h 36 min', 'Phil Lord · Ryan Gosling, Sandra Hüller']);
+    expect(factLines(film)).toEqual(['8.2 on IMDb (640K) · 2 h 36 min', 'Phil Lord · Ryan Gosling, Sandra Hüller']);
     expect(factLines(series)).toEqual(['7.0 on IMDb (950) · 3 seasons', 'Kim Example · Jo Example']);
   });
 
   it('says a short length and one season', () => {
-    expect(factLines({ ...film, runtime: 45 })[0]).toBe('8.2 on IMDb (640.3K) · 45 min');
-    expect(factLines({ ...film, runtime: 120 })[0]).toBe('8.2 on IMDb (640.3K) · 2 h');
+    expect(factLines({ ...film, runtime: 45 })[0]).toBe('8.2 on IMDb (640K) · 45 min');
+    expect(factLines({ ...film, runtime: 120 })[0]).toBe('8.2 on IMDb (640K) · 2 h');
     expect(factLines({ ...series, seasons: 1 })[0]).toBe('7.0 on IMDb (950) · 1 season');
   });
 

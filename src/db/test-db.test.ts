@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, inject, it, vi } from 'vitest';
 import { getDb } from './index.js';
 import { testDatabaseUrl, useTestDb } from './test-db.js';
 
@@ -16,13 +16,27 @@ describe('testDatabaseUrl', () => {
 });
 
 describe('useTestDb', () => {
-  const configured = process.env.DATABASE_URL;
   const db = useTestDb();
 
-  it('connects the code under test to the test database', async () => {
+  it('connects the code under test to the database of this worker', async () => {
+    const name = `${new URL(inject('databaseUrl')!).pathname.slice(1)}_test_${process.env.VITEST_POOL_ID}`;
     const { rows } = await db.execute(sql`select current_database() as name`);
-    expect(rows).toEqual([{ name: expect.stringMatching(/_test$/) }]);
+    expect(rows).toEqual([{ name }]);
     expect(getDb()).toBe(db);
-    expect(process.env.DATABASE_URL).not.toBe(configured);
+    expect(new URL(process.env.DATABASE_URL!).pathname).toBe(`/${name}`);
+  });
+
+  // Refused before anything is opened or a hook is set
+  it.each(['stralgo', 'stralgo_test', 'stralgo_t119'])('refuses to work on %s', (name) => {
+    vi.stubEnv('DATABASE_URL', `postgres://localhost/${name}`);
+    expect(() => useTestDb()).toThrow(`Refusing to touch database "${name}"`);
+    vi.unstubAllEnvs();
+  });
+
+  it('keeps the tests from what the machine has in its environment', () => {
+    for (const name of ['ADDON_TOKEN', 'AUTH_SECRET', 'TMDB_API_KEY', 'ANTHROPIC_API_KEY', 'STREMIO_AUTH_KEY']) {
+      expect(process.env[name]).toBeUndefined();
+    }
+    expect(process.env.CONFIG_PATH).toBe('/nonexistent/config.json');
   });
 });

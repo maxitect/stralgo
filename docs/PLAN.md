@@ -60,7 +60,7 @@ Each phase lists its goal, deliverables and exit criteria.
 **Deliverables:**
 
 - Tooling: pnpm, TypeScript strict, ESLint (including the engine import rule), Vitest, Zod-validated `src/env.ts` and `src/config.ts`, `config.example.json`, `compose.yaml` for local Postgres with pgvector, a Dockerfile with `serve`, `job` and `schedule` modes.
-- CI: GitHub Actions for typecheck, lint and test.
+- CI: GitHub Actions for typecheck, lint and test. What runs where since T119: `docs/tickets/INSTRUCTIONS.md` §2.2.
 
 **Exit criteria:**
 

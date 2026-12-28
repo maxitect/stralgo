@@ -45,7 +45,18 @@ Do not restate those documents in reports, pull requests or code comments. Follo
 
 The skill's `gates.sh` runs the repository's `build`, `typecheck`, `lint` and `test` scripts. It must print `GATES PASS` before AC verification and before every push. Also run `pnpm backtest` once that script exists, if anything under `src/engine/` changed.
 
-T001 creates those scripts. Until it merges, a ticket has no gates to run.
+`pnpm test` is the whole suite: the local gates run everything, always, so a run of CI without the label leaves nothing untested. It gives the same result with and without a `config.json` and an `.env`: the harness takes `DATABASE_URL` from the environment or `.env` and nothing else. Run one file with `pnpm test <path>`. A second run in the same worktree waits for the first.
+
+**What CI runs** (`.github/workflows/ci.yml`; what a change needs is decided by `scripts/ci-changes.ts`, and the check to read is `ci`):
+
+| When | What |
+|---|---|
+| Every pull request and push to `main` | Essentials: types, lint and build, each where its files changed. Nothing for documents alone |
+| With the label `full-ci` | The migrations and the tests too: those the changed modules can reach and those that read files, or all of them where anything else changed |
+| A fork, an author who is no member | As with the label, without it |
+| Nightly on `main`, or started by hand | Everything |
+
+**Set `full-ci`** on a pull request that changes how the app starts, the configuration, the environment, `Dockerfile`, `deploy/` or the workflow itself, or that changes the test harness. The orchestrator sets it (`gh pr edit <n> --add-label full-ci`); adding it starts a run of its own. Wait for `ci` again after setting it.
 
 ### 2.3 Verification methods
 
@@ -76,7 +87,7 @@ The skill gives each ticket a worktree and a port (`5000 + <numeric id>`). It st
 |---|---|
 | Database | Each ticket creates its own: `stralgo_<id>`, e.g. `stralgo_t019`, with `createdb` against the shared container. Never use another ticket's database. Drop it when the ticket is done |
 | `DATABASE_URL` | `postgres://stralgo:stralgo@localhost:<port>/stralgo_<id>`, set in the worktree's `.env`. `<port>` is `POSTGRES_PORT` in the main checkout's `.env` |
-| Test database | `stralgo_<id>_test`. The test harness creates, migrates and empties it, and never writes to `stralgo_<id>`. Drop it with the ticket's database |
+| Test databases | `stralgo_<id>_test` and, while tests run, `stralgo_<id>_test_<n>`, one for each worker. The harness makes, empties and drops them, and never connects to `stralgo_<id>`. Drop them with the ticket's database, by the prefix |
 | `ADDON_TOKEN` | Any 64 hex characters, generated per worktree. Never the production token |
 | `config.json` | A copy of `config.example.json` (viewers Alex and Sam). Tickets that need the single-viewer case use a second file with Alex alone, through `CONFIG_PATH` |
 

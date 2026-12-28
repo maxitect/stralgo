@@ -39,11 +39,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// The default second is not enough for two hundred writes on a machine that runs other test files beside this one
+const patient = { timeout: 10_000 };
 const settled = () =>
   vi.waitFor(() => {
     const { totalCount, idleCount, waitingCount } = getWriteDb().$client;
     expect([waitingCount, totalCount - idleCount]).toEqual([0, 0]);
-  });
+  }, patient);
 /** The reply does not wait for the writes, so a test does. */
 async function send(paths: string[], to = app) {
   const responses = await Promise.all(paths.map((path) => to.request(path)));
@@ -113,6 +115,8 @@ describe('finishing', () => {
 
   it('asks for no more titles at once than the limit, however many are told of', async () => {
     const stops = Array.from({ length: 200 }, (_, i) => event(`movie/tt${1000 + i}`, 'stop', HOUR));
+    // A write gives up after 5 s without the one connection that writes: it is opened before two hundred queue for it
+    await getWriteDb().$client.query('select 1');
     await send(stops);
     const waiting = await requests();
     expect(waiting).toHaveLength(params.finished_titles_waiting);

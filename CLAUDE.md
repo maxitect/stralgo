@@ -31,7 +31,7 @@ pnpm dev              # Addon and pages on localhost, the front end rebuilt as i
 pnpm build            # Compile the server, then the front end into dist/web/
 pnpm lint             # ESLint
 pnpm typecheck        # tsc --noEmit
-pnpm test             # Vitest
+pnpm test             # Vitest: the whole suite, on up to five workers, each with its own database
 pnpm job <name>       # Run one job once (sync, enrich, ratings, expand, embed, attribute, rebuild, …)
 pnpm backtest         # Engine against the baselines (SPEC §9.2)
 
@@ -41,6 +41,10 @@ pnpm db:migrate       # Apply migrations
 ```
 
 Scripts are added by the tickets that need them. If one is missing, add it to `package.json` as part of that ticket.
+
+**What runs where.** The local gates (`pnpm build`, `typecheck`, `lint`, `test`) run everything, always. CI runs the essentials, types, lint and build of what changed; with the label `full-ci` it runs the tests too (`docs/tickets/INSTRUCTIONS.md` §2.2). The check to read is `ci`.
+
+A test sees nothing of the shell, `.env` (but for `DATABASE_URL`) or `config.json`, and runs beside others: it names its own configuration (`vi.stubEnv('CONFIG_PATH', …)`), writes files only under a `mkdtemp` directory, takes port 0, and keeps to its worker's database (`useTestDb`).
 
 - After any schema change: `pnpm db:generate`, then `pnpm db:migrate`, then `pnpm test`.
 - After any change under `src/engine/`: `pnpm test`, then `pnpm backtest`.

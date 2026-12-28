@@ -1180,7 +1180,7 @@ Nothing about the maintainer's own server appears in this repository. It is desc
 
 ### 10.7 Local development
 
-`docker compose up -d` starts Postgres with pgvector locally. `pnpm dev` serves the addon on `localhost`. Jobs run with `pnpm job <name>`. The database's host port is 5432; `POSTGRES_PORT` changes it. Tests that need a database use a second one on the same server, named after the one in `DATABASE_URL` with `_test` added; the harness creates, migrates and empties it, and never writes to the first. Nothing in the test suite calls Stremio, TMDB or an embedding API.
+`docker compose up -d` starts Postgres with pgvector locally. `pnpm dev` serves the addon on `localhost`. Jobs run with `pnpm job <name>`. The database's host port is 5432; `POSTGRES_PORT` changes it. Tests that need a database use others on the same server, named after the one in `DATABASE_URL`: `<name>_test`, which each run makes anew and migrates, and one copy of it for each worker, `<name>_test_<n>`, which the run empties before each test and drops at its end. The harness never connects to the database that `DATABASE_URL` names. Nothing in the test suite calls Stremio, TMDB or an embedding API.
 
 ### 10.8 Configuration
 

@@ -1,17 +1,84 @@
 name: CI
 
+# Two tiers (docs/tickets/INSTRUCTIONS.md §2.2). Essentials, on every pull request and push to main: types, lint and
+# build. Tests: with the label `full-ci`, on a pull request from a fork or from somebody who is no member, every
+# night, and on a run started by hand. scripts/ci-changes.ts picks what the changed files need. Steps are left out,
+# never jobs or the workflow, so that the check `ci` always reports.
+
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+# A push to a pull request cancels the run before it. A label's run stands beside it, so that a label added late
+# cancels nothing. Every other run is a group of its own, and nothing cancels it
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.label.name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
-  ci:
+  essentials:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Depth 2: a pull request checks out its merge commit, whose first parent is the base
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      # pnpm's version comes from packageManager in package.json
+      - &pnpm
+        uses: pnpm/action-setup@v6
+      - &node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # The labels are read live. Where they, or the base, cannot be read, everything runs
+      - &pick
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+          ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base='HEAD^1'
+          if [ "$EVENT_NAME" = push ]; then
+            base=$BEFORE
+            git fetch --quiet --depth=1 origin "$base" || true
+          elif [ "$EVENT_NAME" = pull_request ]; then
+            LABELS=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json labels --jq '[.labels[].name]') || LABELS=''
+            export LABELS
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          node scripts/ci-changes.ts "$base"
+      - if: steps.pick.outputs.essentials == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.pick.outputs.server_types == 'true'
+        run: pnpm typecheck:server
+      - if: steps.pick.outputs.web_types == 'true'
+        run: pnpm --filter @stralgo/web typecheck
+      - if: steps.pick.outputs.lint == 'true'
+        run: pnpm lint
+      - if: steps.pick.outputs.server_build == 'true'
+        run: pnpm build:server
+      - if: steps.pick.outputs.web_build == 'true'
+        run: pnpm --filter @stralgo/web build
 
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       db:
         image: pgvector/pgvector:pg19
@@ -24,21 +91,38 @@ jobs:
           --health-cmd "pg_isready -h 127.0.0.1 -U stralgo"
           --health-interval 2s
           --health-retries 30
-
     env:
       DATABASE_URL: postgres://stralgo:stralgo@localhost:5432/stralgo
-
     steps:
-      - uses: actions/checkout@v7
-      # pnpm's version comes from packageManager in package.json
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - run: pnpm db:migrate
-      - run: pnpm test
-      - run: pnpm build
+      - *checkout
+      - *pnpm
+      - *node
+      - *pick
+      - if: steps.pick.outputs.tests != 'none'
+        run: pnpm install --frozen-lockfile
+      - if: steps.pick.outputs.tests != 'none'
+        run: pnpm db:migrate
+      - if: steps.pick.outputs.tests == 'all'
+        run: pnpm test
+      # The second run holds the tests that read files or start programs, which `--changed` cannot find
+      - if: steps.pick.outputs.tests == 'changed'
+        env:
+          BASE: ${{ steps.pick.outputs.base }}
+          TREE_TESTS: ${{ steps.pick.outputs.tree_tests }}
+        run: |
+          pnpm test --changed="$BASE" --passWithNoTests $(printf -- '--exclude=%s ' $TREE_TESTS)
+          pnpm test $TREE_TESTS
+
+  # The one check to read
+  ci:
+    if: always()
+    needs: [essentials, tests]
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "needs results: $RESULTS"
+          [ "$RESULTS" = 'success success' ]

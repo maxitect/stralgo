@@ -1,6 +1,6 @@
 // SPEC §8.3: the search that forgives. PostgreSQL finds what may be meant, by its indexes, and `spelling.ts` says how
 // well each name answers
-import { and, countDistinct, eq, inArray, max, sql, type SQL } from 'drizzle-orm';
+import { and, countDistinct, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { conceptNames, entityKey, imdbCounterparts, listed } from '../engine/concepts.js';
 import { params } from '../engine/params.js';
 import { placed } from '../engine/placed.js';
@@ -8,8 +8,6 @@ import { getDb } from './index.js';
 import {
   categoryCorrections,
   companies,
-  imdbRatings,
-  jobRuns,
   networks,
   people,
   titleCompanies,
@@ -127,20 +125,31 @@ const spelled = <Table extends NamedTable>(table: Table) => ({
   words: sql<string[]>`public.search_words(${table.name})`,
 });
 
+/**
+ * The names that hold the letters once folded, without an index. Folding is slow, so it is done only where the name as
+ * stored holds them, or has a letter that folding changes: one beyond ASCII or an apostrophe.
+ */
+const folding = (name: NameColumn, pattern: string) =>
+  sql`case when ${name} ilike ${pattern} or ${name} ~ '[^ -~]|[''\`]' then public.search_fold(${name}) like ${pattern} else false end`;
+
+// Looked up title by title. A join lets PostgreSQL read through all of IMDb's ratings where it misjudges how few
+// Written out, since drizzle leaves the tables' names out of a query of one table
+const votes = sql<number>`coalesce((select r.vote_count from imdb_ratings r where r.imdb_id = titles.imdb_id), 0)`.mapWith(Number);
+
 /** Titles whose name answers, those of most votes first among equals. */
 async function matchTitles(asked: Asked) {
   const read = (where: SQL) =>
     getDb()
-      .select({ id: titles.imdbId, ...spelled(titles), size: sql<number>`coalesce(${imdbRatings.voteCount}, 0)` })
+      .select({ id: titles.imdbId, ...spelled(titles), size: votes })
       .from(titles)
-      .leftJoin(imdbRatings, eq(imdbRatings.imdbId, titles.imdbId))
       .where(where);
   let rows = await read(mayAnswer(titles.name, asked));
   const { fold } = asked.query;
   // One or two letters are a word of few names: then their start, and then their middle, by reading every name through
   for (const pattern of [`${fold}%`, `%${fold}%`]) {
     if (fold.length >= 3 || rows.length >= params.search_titles_shown) break;
-    rows = await read(sql`public.search_fold(${titles.name}) like ${pattern} or ${mayAnswer(titles.name, asked)}`);
+    const have = new Set(rows.map(({ id }) => id));
+    rows = [...rows, ...(await read(folding(titles.name, pattern))).filter(({ id }) => !have.has(id))];
   }
   return scored(rows, asked);
 }
@@ -231,42 +240,67 @@ export async function searchCategories(text: string): Promise<string[]> {
   return asked.fold ? matchCategories(asked).map(({ id }) => id) : [];
 }
 
-// A category's titles are worked out from the whole catalogue, so they are kept until something that decides them
-// changes: a title, a judgement, a job's run or a correction
-let kept = { stamp: '', members: new Map<string, ReadonlySet<string>>() };
+// A category's titles are worked out from the whole catalogue, too much for each letter typed. They are kept until a
+// correction or a judgement changes them, and for what the jobs bring in, for ten minutes: the old ones then answer
+// while they are read again
+const KEPT_MS = 10 * 60_000;
+// The best known first, so that they are not put in order anew for each letter
+type Members = { stamp: string; at: number; members: Promise<ReadonlySet<string>> };
+const kept = new Map<string, Members>();
+
+const readMembers = (slug: string, stamp: string) => {
+  const members = readListedTitles([...listed, ...placed].filter((one) => one.slug === slug)).then(async (read) => {
+    const ids = [...(read.get(slug) ?? [])];
+    return new Set(mostKnown(ids, await readSizes(ids)));
+  });
+  const entry = { stamp, at: Date.now(), members };
+  // One that failed is read again
+  members.catch(() => kept.get(slug) === entry && kept.delete(slug));
+  return entry;
+};
 
 async function categoryMembers(slugs: string[]) {
-  if (!slugs.length) return new Map<string, ReadonlySet<string>>();
-  const db = getDb();
-  const { rows } = await db.execute<{ stamp: string }>(sql`
+  const found = new Map<string, ReadonlySet<string>>();
+  if (!slugs.length) return found;
+  const { rows } = await getDb().execute<{ stamp: string }>(sql`
     select concat_ws(' ',
-      (select count(*) from ${titles}), (select count(*) from ${titleJudgements}), (select ${max(jobRuns.id)} from ${jobRuns}),
+      (select count(*) from ${titleJudgements}),
       (select md5(coalesce(string_agg(concat_ws(' ', ${categoryCorrections.titleId}, ${categoryCorrections.category},
         ${categoryCorrections.belongs}), ',' order by ${categoryCorrections.titleId}, ${categoryCorrections.category}), ''))
         from ${categoryCorrections})
     ) as stamp`);
-  if (rows[0]!.stamp !== kept.stamp) kept = { stamp: rows[0]!.stamp, members: new Map() };
-  const missing = slugs.filter((slug) => !kept.members.has(slug));
-  if (missing.length) {
-    const read = await readListedTitles([...listed, ...placed].filter(({ slug }) => missing.includes(slug)));
-    for (const [slug, members] of read) kept.members.set(slug, members);
+  const { stamp } = rows[0]!;
+  for (const slug of slugs) {
+    let entry = kept.get(slug);
+    if (!entry || entry.stamp !== stamp) kept.set(slug, (entry = readMembers(slug, stamp)));
+    else if (Date.now() - entry.at > KEPT_MS) {
+      // Asked for once, and the old one answers until it is there
+      entry.at = Date.now();
+      const next = readMembers(slug, stamp);
+      next.members.then(() => kept.set(slug, next), () => {});
+    }
+    found.set(slug, await entry.members);
   }
-  return new Map(slugs.map((slug) => [slug, kept.members.get(slug) ?? new Set<string>()]));
+  return found;
 }
 
-/** For tests, which empty the tables without a job's run to show for it. */
-export const forgetCategoryMembers = () => void (kept = { stamp: '', members: new Map() });
+/** Read ahead at start, one after the other, so that nobody's first search for a category waits for it. */
+export async function readCategoriesAhead() {
+  for (const { slug } of categories) await categoryMembers([slug]);
+}
+
+/** For tests, which change the tables under it. */
+export const forgetCategoryMembers = () => kept.clear();
 
 type Sized = { votes: number; year: string | undefined };
 
 async function readSizes(titleIds: string[]): Promise<Map<string, Sized>> {
   if (!titleIds.length) return new Map();
   const found = await getDb()
-    .select({ titleId: titles.imdbId, released: titles.releaseDate, votes: imdbRatings.voteCount })
+    .select({ titleId: titles.imdbId, released: titles.releaseDate, votes })
     .from(titles)
-    .leftJoin(imdbRatings, eq(imdbRatings.imdbId, titles.imdbId))
     .where(sql`${titles.imdbId} = any(${sql.param(titleIds)}::text[])`);
-  return new Map(found.map(({ titleId, released, votes }) => [titleId, { votes: votes ?? 0, year: released?.slice(0, 4) }]));
+  return new Map(found.map(({ titleId, released, votes }) => [titleId, { votes, year: released?.slice(0, 4) }]));
 }
 
 const mostKnown = (titleIds: Iterable<string>, sizes: Map<string, Sized>) =>
@@ -349,13 +383,12 @@ async function categoryGroups(found: Named<string>[]): Promise<Found[]> {
   // "art" is a part of "Martial arts" and names no category
   const chosen = found.filter((one) => one.rank !== rank.inside).slice(0, params.search_category_groups);
   const members = await categoryMembers(chosen.map(({ id }) => id));
-  const sizes = await readSizes([...new Set(chosen.flatMap(({ id }) => [...members.get(id)!]))]);
   return chosen.map(({ id, rank: at }) => ({
     key: `c.${id}`,
     kind: 'category' as const,
     label: conceptNames.get(id)!,
     subject: `c:${id}`,
-    titleIds: mostKnown(members.get(id)!, sizes),
+    titleIds: [...members.get(id)!],
     close: at === rank.close,
     rank: at,
   }));

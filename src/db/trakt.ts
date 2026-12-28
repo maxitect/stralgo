@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm';
+import { loadAuthSecret } from '../env.js';
 import type { Tokens } from '../sources/trakt.js';
 import { decrypt, encrypt } from './encryption.js';
 import { getDb } from './index.js';
@@ -69,6 +70,8 @@ export const markSignInAgain = (sourceId: number, at = new Date()) => update(get
  */
 export const withTokens = (sourceId: number, margin: number, renew: (refreshToken: string) => Promise<Tokens | null>) =>
   getDb().transaction(async (tx) => {
+    // With no secret at all nothing is wrong with the tokens: this fails, and marks nothing
+    loadAuthSecret();
     const [row] = await tx.select().from(traktConnections).where(eq(traktConnections.sourceId, sourceId)).for('update');
     if (!row || row.signInAgainSince) return undefined;
     const read = (nonce: Buffer, ciphertext: Buffer, authTag: Buffer) => decrypt(USE, { nonce, ciphertext, authTag }, String(sourceId));

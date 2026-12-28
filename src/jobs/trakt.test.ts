@@ -217,6 +217,15 @@ describe('the job outside and a Trakt account', () => {
     expect((await traktSource(alex))!.signInAgain).toBe(false);
   });
 
+  it('marks nothing where `AUTH_SECRET` is missing', async () => {
+    await connect('alex-at-trakt', alex);
+    vi.stubEnv('AUTH_SECRET', undefined);
+    await outside(tmdb());
+    expect(output.join('\n')).toMatch('was not read');
+    expect((await connection()).signInAgainSince).toBeNull();
+    expect(trakt.calls).toHaveLength(0);
+  });
+
   it('puts no token in its log when a read fails', async () => {
     await connect('alex-at-trakt', alex);
     vi.stubGlobal('fetch', async (input: URL, init?: RequestInit) =>

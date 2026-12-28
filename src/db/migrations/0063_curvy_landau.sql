@@ -1,0 +1,3 @@
+ALTER TABLE "curator_picks" ADD COLUMN "for_other" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "curator_picks_one_for_other" ON "curator_picks" USING btree ("run_id") WHERE "curator_picks"."for_other" and "curator_picks"."outcome" = 'valid';--> statement-breakpoint
+ALTER TABLE "curator_picks" ADD CONSTRAINT "curator_picks_for_other_check" CHECK (not "curator_picks"."for_other" or "curator_picks"."viewer_id" is null);

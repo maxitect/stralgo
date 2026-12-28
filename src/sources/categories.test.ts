@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { categoryTitles, disagreements, expectedOfNamed, imdbTitles, namedCases } from '../engine/categories.js';
 import { listed } from '../engine/concepts.js';
+import { placed } from '../engine/placed.js';
 import { categoriesHash, categoriesInput, categoriesPrompt, categoriesReplyFormat, categoriesReplySchema, namedByNumber } from './categories.js';
 import { definitions } from './category-definitions.js';
 
@@ -14,6 +15,16 @@ describe('the definitions of the categories', () => {
   it('stand in the prompt under their slugs', () => {
     for (const { slug } of listed) expect(categoriesPrompt).toContain(`${slug} (`);
     expect(categoriesPrompt).not.toContain('undefined');
+  });
+
+  it('leave out what is worked out from others, which nobody is asked about', () => {
+    const asked = JSON.stringify(categoriesReplyFormat);
+    for (const { slug, name } of placed) {
+      expect(definitions).not.toHaveProperty(slug);
+      expect(categoriesPrompt).not.toContain(slug);
+      expect(categoriesPrompt).not.toContain(name);
+      expect(asked).not.toContain(slug);
+    }
   });
 });
 

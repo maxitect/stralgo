@@ -19,7 +19,9 @@ import {
   people,
   personTastes,
   titleCompanies,
+  titleCountries,
   titleGenres,
+  titleImdbGenres,
   titleKeywords,
   titleNetworks,
   titleOpinions,
@@ -158,6 +160,33 @@ describe('tastes page', () => {
     const { get } = await app();
     const [concept] = (await questions(await get('alex/questions?list=concepts'))).questions;
     expect(concept).toMatchObject({ id: 'c:comedy', meta: '1 film · 0 series · you rated 1' });
+  });
+
+  it('asks about British comedies once there are enough, and finds them and keeps their answer before', async () => {
+    const { get, post } = await app();
+    const more = Array.from({ length: params.taste_placed_min_titles }, (_, i) => `tt99003${String(i).padStart(2, '0')}`);
+    await db.insert(titles).values(more.map((imdbId, i) => ({ imdbId, name: `Invented ${i}`, type: 'series' as const })));
+    await db.insert(titleGenres).values(more.map((titleId) => ({ titleId, genreId: 35 })));
+    await db.insert(titleImdbGenres).values(more.map((titleId) => ({ titleId, genre: 'Comedy' })));
+    await db.insert(titleCountries).values(more.slice(1).map((titleId) => ({ titleId, countryCode: 'GB' })));
+    const asked = async () => (await questions(await get('alex/questions?list=concepts'))).questions.map(({ id }) => id);
+    const found = async () => cards(await get('alex/search?list=concepts&q=british%20com'));
+    const british = 'c:british-comedy';
+
+    expect(await asked()).toEqual(['c:comedy', 'c:horror']);
+    expect(await found()).toMatchObject([{ id: british, name: 'British comedies', meta: `0 films · ${more.length - 1} series`, correctable: true }]);
+    await db.insert(titleCountries).values({ titleId: more[0]!, countryCode: 'GB' });
+    expect(await asked()).toEqual(['c:comedy', british, 'c:horror']);
+
+    // One who answered on comedies is asked about the British ones, and not about comedies again
+    await post('alex', answer('c:comedy', 'less', 1000));
+    expect(await asked()).toEqual([british, 'c:horror']);
+    await post('alex', answer(british, 'love', 1000));
+    expect(await asked()).toEqual(['c:horror']);
+    expect(await found()).toMatchObject([{ id: british, answer: 'love' }]);
+    expect((await cards(await get('alex/answers'))).map(({ id }) => id).sort()).toEqual([british, 'c:comedy']);
+    await post('alex', answer(british, null, 2000));
+    expect(await asked()).toEqual([british, 'c:horror']);
   });
 
   it('stores each answer once, changes it, takes it back and asks it no more', async () => {

@@ -3,13 +3,14 @@ import { getDb } from './index.js';
 import { poolMeans } from './pool-means.js';
 import { readFavourites } from './people.js';
 import { loadProfileInputs } from './profile-inputs.js';
-import { readStatedTastes, readSubjectTitles } from './tastes.js';
+import { readNarrowFine, readStatedTastes, readSubjectTitles } from './tastes.js';
 import { currentModel, imdbRatings, impressions, titleEmbeddings, titlePeople, titles } from './schema/index.js';
 
 /** The answers that act on the rows, with what their titles are found by. A loved person is read as a favourite. */
 async function loadTastes() {
   const stated = await readStatedTastes();
-  const named = new Set(stated.concepts.map((taste) => taste.concept));
+  const concepts = [...stated.concepts, ...(await readNarrowFine())];
+  const named = new Set(concepts.map((taste) => taste.concept));
   const refused = stated.people.filter((taste) => taste.answer === 'never');
   return {
     never: {
@@ -21,7 +22,7 @@ async function loadTastes() {
         .where(inArray(titlePeople.personId, refused.map((taste) => taste.personId))),
     },
     less: stated.people.filter((taste) => taste.answer === 'less'),
-    concepts: stated.concepts,
+    concepts,
     byConcept: await readSubjectTitles(named),
   };
 }

@@ -17,6 +17,7 @@ import {
   imdbRatings,
   jobRequests,
   keywords,
+  titleCountries,
   titleGenres,
   titleImdbGenres,
   titleJudgements,
@@ -29,6 +30,7 @@ import { readListedTitles, readStatedTastes, readSubjectTitles } from '../db/tas
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { listed } from '../engine/concepts.js';
+import { placed } from '../engine/placed.js';
 import { notificationsSchema } from './schema/notifications.js';
 import type { summarySchema } from './schema/session.js';
 import type { categoryTitlesSchema, tasteCardSchema, tasteQuestionsSchema } from './schema/tastes.js';
@@ -150,6 +152,38 @@ describe('correcting a category', () => {
     expect(await members()).toEqual([]);
     // Saying the same is no quarrel
     expect((await put('sam', drama, false)).status).toBe(200);
+  });
+
+  it('of comedies carries over to British comedies, which can be put right by themselves too', async () => {
+    await household();
+    await db.insert(titleCountries).values([{ titleId: drama, countryCode: 'GB' }, { titleId: comedy, countryCode: 'GB' }]);
+    await db.insert(titleImdbGenres).values({ titleId: comedy, genre: 'Comedy' });
+    const say = (category: string, title: string, belongs: boolean) => as('alex', 'titles', { category, title, belongs });
+    const british = async () => [...(await readListedTitles(placed)).get('british-comedy')!].sort();
+    const comedies = async () => [...(await readListedTitles(listed.filter(({ slug }) => slug === 'comedy'))).get('comedy')!].sort();
+    expect(await british()).toEqual([comedy]);
+
+    await say('comedy', comedy, false);
+    await say('comedy', drama, true);
+    expect(await british()).toEqual([drama]);
+    await say('comedy', comedy, true);
+    await say('comedy', drama, false);
+    expect(await corrections()).toEqual([]);
+
+    // A title of its own to take out and put in, which the wider category does not feel
+    expect(await (await say('british-comedy', comedy, false)).json()).toMatchObject({ id: 'c:british-comedy', meta: '0 films · 0 series' });
+    await say('british-comedy', drama, true);
+    expect([await british(), await comedies()]).toEqual([[drama], [comedy]]);
+    const listing = (await (await as('alex', 'titles?category=british-comedy')).json()) as z.infer<typeof categoryTitlesSchema>;
+    expect(listing.map(({ id, belongs, corrected }) => [id, belongs, corrected]).sort()).toEqual([[drama, true, true], [comedy, false, true]]);
+
+    // Taken back, it is what it was sorted by, with what was said of the wider one
+    await say('comedy', comedy, false);
+    await say('british-comedy', comedy, true);
+    await say('british-comedy', comedy, false);
+    await say('british-comedy', drama, false);
+    expect((await corrections()).map(({ category, titleId, belongs }) => `${category} ${titleId} ${belongs}`)).toEqual([`comedy ${comedy} false`]);
+    expect(await british()).toEqual([]);
   });
 
   it('outlives the account that made it', async () => {

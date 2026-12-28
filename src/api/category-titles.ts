@@ -6,6 +6,7 @@ import { readTitleCards } from '../db/opinions.js';
 import { readListedTitles, readTitleSizes } from '../db/tastes.js';
 import { searchTitles } from '../db/title-search.js';
 import { imdbCounterparts, listed } from '../engine/concepts.js';
+import { placed } from '../engine/placed.js';
 import { examples, kindOf } from './tastes-questions.js';
 import type { categoryTitlesSchema, correctionSchema } from './schema/tastes.js';
 
@@ -20,7 +21,7 @@ type Correction = Awaited<ReturnType<typeof readCorrections>>[number];
 const isFixed = (correction: Correction | undefined, principal: Principal) =>
   correction !== undefined && !principal.isAdmin && correction.userId !== principal.userId;
 
-const subjectOf = (category: string) => listed.find(({ slug }) => slug === category)!;
+const subjectOf = (category: string) => [...listed, ...placed].find(({ slug }) => slug === category)!;
 
 /** The titles of a concept or universe, or with a `query` those of the catalogue it finds. */
 export async function categoryTitlesFor(category: string, query: string, principal: Principal): Promise<Title[]> {

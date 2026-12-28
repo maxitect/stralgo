@@ -1,9 +1,10 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { categoryTitles, imdbTitles } from '../engine/categories.js';
 import { conceptNames, entityKey, imdbCounterparts, listed, parseEntityKey, retired } from '../engine/concepts.js';
+import { placed, type Placed, placedTitles, tellsOrigin } from '../engine/placed.js';
 import { conceptTitles } from '../engine/tastes.js';
 import { isWikidataGenre, isWikipediaCategory, wikiMarks } from '../engine/wiki-names.js';
-import { readJudged } from './categories.js';
+import { readCorrections, readJudged } from './categories.js';
 import { readWikidataGenres, readWikipediaCategories } from './wiki.js';
 import { getDb } from './index.js';
 import {
@@ -19,6 +20,7 @@ import {
   personTastes,
   tastesAskedAgain,
   titleCompanies,
+  titleCountries,
   titleGenres,
   titleImdbGenres,
   titleKeywords,
@@ -265,6 +267,20 @@ export async function readStatedTastes() {
   };
 }
 
+/**
+ * The active viewers' `fine` answers about categories that are narrower than others. They lift and hold back nothing,
+ * but they go before what was said of the wider ones (SPEC §8.3).
+ */
+export async function readNarrowFine() {
+  const { viewerId, concept, answer } = conceptTastes;
+  const found = await getDb()
+    .select({ viewerId, concept, answer })
+    .from(conceptTastes)
+    .innerJoin(viewers, eq(viewers.id, viewerId))
+    .where(and(eq(viewers.active, true), eq(answer, 'fine'), inArray(concept, placed.map(({ slug }) => slug))));
+  return found.map((one) => ({ ...one, name: conceptNames.get(one.concept)! }));
+}
+
 /** What the catalogue's titles carry of what the concepts and universes name (SPEC §8.3). */
 export async function readConceptTags(named: readonly (typeof listed)[number][]) {
   const db = getDb();
@@ -342,24 +358,74 @@ export async function readConceptTags(named: readonly (typeof listed)[number][])
   };
 }
 
-/**
- * The titles of each concept and universe: corrected, given the genre by IMDb, judged, or found by the rules
- * (SPEC §8.3). `uncorrected` leaves out what people put right.
- */
-export async function readListedTitles(
-  named: readonly (typeof listed)[number][],
-  uncorrected = false,
-): Promise<Map<string, Set<string>>> {
-  if (!named.length) return new Map();
+async function readJudgedTitles(named: readonly (typeof listed)[number][], uncorrected: boolean) {
+  if (!named.length) return new Map<string, Set<string>>();
   const judged = await readJudged(named.map(({ slug }) => slug));
   const tags = await readConceptTags(named);
   const byRules = conceptTitles(named, tags);
   return categoryTitles(byRules, imdbTitles(tags.imdbGenres), uncorrected ? { ...judged, corrections: [] } : judged);
 }
 
+/** What the titles that may be of the country say of themselves: those it is named for, and those Wikipedia calls so. */
+async function readPlacedTags(country: Placed['country'], among: ReadonlySet<string>) {
+  const db = getDb();
+  const wikipediaCategories = await readWikipediaCategories((name) => tellsOrigin(country, name));
+  const ofCountry = await db
+    .select({ titleId: titleCountries.titleId })
+    .from(titleCountries)
+    .where(eq(titleCountries.countryCode, country));
+  const ids = [...new Set([...ofCountry, ...wikipediaCategories].map(({ titleId }) => titleId))].filter((id) => among.has(id));
+  return {
+    wikipediaCategories,
+    titles: await db
+      .select({ titleId: titles.imdbId, type: titles.type, name: titles.name, overview: titles.overview })
+      .from(titles)
+      .where(inArray(titles.imdbId, ids)),
+    countries: await db.select().from(titleCountries).where(inArray(titleCountries.titleId, ids)),
+    genres: await db.select().from(titleGenres).where(inArray(titleGenres.titleId, ids)),
+    imdbGenres: await db.select().from(titleImdbGenres).where(inArray(titleImdbGenres.titleId, ids)),
+    keywords: await db
+      .select({ titleId: titleKeywords.titleId, name: keywords.name })
+      .from(titleKeywords)
+      .innerJoin(keywords, eq(keywords.id, titleKeywords.keywordId))
+      .where(inArray(titleKeywords.titleId, ids)),
+  };
+}
+
+/** Worked out from the wider categories as they stand, corrections included. */
+async function readPlacedTitles(named: readonly Placed[], uncorrected: boolean) {
+  const found = new Map<string, Set<string>>();
+  if (!named.length) return found;
+  const of = new Set(named.flatMap((one) => one.of));
+  const wider = await readJudgedTitles(listed.filter(({ slug }) => of.has(slug)), false);
+  const own = new Set(named.map(({ slug }) => slug));
+  const corrections = (await readCorrections([...of, ...own])).filter(({ category }) => !uncorrected || !own.has(category));
+  const among = new Set([...wider.values()].flatMap((titleIds) => [...titleIds]));
+  for (const [country, ofCountry] of Map.groupBy(named, (one) => one.country)) {
+    for (const [slug, titleIds] of placedTitles(ofCountry, wider, await readPlacedTags(country, among), corrections)) {
+      found.set(slug, titleIds);
+    }
+  }
+  return found;
+}
+
+/**
+ * The titles of each concept and universe: corrected, given the genre by IMDb, judged, or found by the rules
+ * (SPEC §8.3), or worked out from another and a country. `uncorrected` leaves out what people put right in the very
+ * ones that are `named`.
+ */
+export async function readListedTitles(
+  named: readonly ((typeof listed)[number] | Placed)[],
+  uncorrected = false,
+): Promise<Map<string, Set<string>>> {
+  const workedOut = named.filter((one): one is Placed => 'country' in one);
+  const judged = named.filter((one): one is (typeof listed)[number] => !('country' in one));
+  return new Map([...(await readJudgedTitles(judged, uncorrected)), ...(await readPlacedTitles(workedOut, uncorrected))]);
+}
+
 /** The titles known so far of each concept, universe, studio and channel among `keys`. */
 export async function readSubjectTitles(keys: ReadonlySet<string>): Promise<Map<string, Set<string>>> {
-  const found = await readListedTitles(listed.filter(({ slug }) => keys.has(slug)));
+  const found = await readListedTitles([...listed, ...placed].filter(({ slug }) => keys.has(slug)));
   const entities = [...keys].flatMap((key) => parseEntityKey(key) ?? []);
   const idsOf = (kind: 'studio' | 'channel') => entities.flatMap((one) => (one.kind === kind ? [one.id] : []));
   const db = getDb();

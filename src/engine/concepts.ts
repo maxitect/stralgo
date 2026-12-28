@@ -3,6 +3,7 @@
 // concepts name keywords and IMDb's genres as well.
 
 import { listedSet as concept } from './listed.js';
+import { placed } from './placed.js';
 import { universes } from './universes.js';
 
 // A superhero works as a doctor, a detective or a lawyer without the title being about the work
@@ -373,7 +374,7 @@ export const imdbCounterparts: ReadonlyMap<string, string> = new Map(
   }),
 );
 
-/** Every code-listed set of titles an answer can name. Their slugs are one namespace. */
+/** Every code-listed set of titles that is judged. With those worked out from them (`placed`) their slugs are one namespace. */
 export const listed = [...concepts, ...universes];
 
 /**
@@ -389,9 +390,9 @@ export const retired = [
   { from: { 'black-and-white': 'Silent and black and white' }, to: [], on: '2026-12-26' },
 ] as const satisfies { from: Record<string, string>; to: string[]; on: string }[];
 
-export const conceptNames = new Map(listed.map(({ slug, name }) => [slug, name]));
+export const conceptNames = new Map([...listed, ...placed].map(({ slug, name }) => [slug, name]));
 
-const themes = new Set(concepts.map(({ slug }) => slug));
+const themes = new Set([...concepts, ...placed].map(({ slug }) => slug));
 
 /** How an answer under the slug is grouped where answers are told in words. */
 export const tasteAbout = (slug: string) =>

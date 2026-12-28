@@ -3,6 +3,7 @@ import { engagement } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { answer, buildProfile, type ProfileInputs } from '../engine/profile.js';
 import { assembleRows, type Row, splitRowId } from '../engine/rows.js';
+import { viewerConcepts } from '../engine/tastes.js';
 import { household } from '../jobs/rebuild.js';
 import { cell, estimate, withSettings } from './compare.js';
 import { type FullData, sampleTastes, type Variant, type Viewer } from './full.js';
@@ -173,7 +174,7 @@ export function rowCounts(
   const lessPeople = new Set(stated?.less.map((one) => one.personId));
   const unwanted = new Set([
     ...data.credits.filter((c) => lessPeople.has(c.personId)).map((c) => c.titleId),
-    ...(stated?.concepts ?? []).filter((one) => one.answer === 'less').flatMap(({ concept }) => [...(data.byConcept.get(concept) ?? [])]),
+    ...[...viewerConcepts(stated?.concepts ?? [], data.byConcept)].flatMap(([titleId, { less }]) => (less.length ? [titleId] : [])),
   ]);
   for (const fold of scoredFolds(phase)) {
     const visible = withoutQuarter(data.inputs, fold);

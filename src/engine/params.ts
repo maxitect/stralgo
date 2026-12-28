@@ -240,6 +240,8 @@ export const params = {
   taste_universe_min_titles: 3,
   taste_studio_min_titles: 10,
   taste_channel_min_titles: 10,
+  // The same for a category worked out from another and a country
+  taste_placed_min_titles: 10,
   // SPEC §8.3, categories judged by a Claude model: the titles of one request, the most it may answer with, and the
   // requests of one batch
   category_titles_per_request: 10,

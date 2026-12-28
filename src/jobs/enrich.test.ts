@@ -26,11 +26,12 @@ import {
 } from '../db/schema/index.js';
 import { saveSettings } from '../db/settings.js';
 import { useTestDb } from '../db/test-db.js';
-import { libraryItemSchema } from '../sources/stremio.js';
+import { fetchSeriesMeta, libraryItemSchema } from '../sources/stremio.js';
 import { externalIdsSchema, findSchema, movieSchema, releaseDatesSchema, seasonSchema, seriesPageSchema, seriesSchema } from '../sources/tmdb.js';
 import { enrich, OUTAGE_FAILURES, parseEnrichArgs } from './enrich.js';
 import { toEpisodeRows } from './episode-rows.js';
 import { isImdbId, toLibraryRow } from './library-row.js';
+import { entry, results } from './test-split.js';
 
 const db = useTestDb();
 
@@ -545,6 +546,23 @@ describe('enrich: episodes', () => {
 
     expect(await stored()).toEqual(before);
     expect(await lastRun()).toMatchObject({ outcome: 'succeeded' });
+  });
+
+  it('succeeds and counts what it stored when Stremio refuses the list of a series with a namesake', async () => {
+    await seed();
+    vi.stubGlobal('fetch', async () => new Response('', { status: 401 }));
+    const client = {
+      ...fakeClient(),
+      searchSeries: vi.fn(async (name: string) => results(entry(99, name))),
+      fetchSeriesMeta: vi.fn(fetchSeriesMeta),
+    };
+    await run(client);
+    vi.unstubAllGlobals();
+
+    expect(client.fetchSeriesMeta).toHaveBeenCalledTimes(librarySeries.length);
+    expect(await stored()).toEqual(expected);
+    expect(await lastRun()).toMatchObject({ outcome: 'succeeded' });
+    expect(await lastCounters()).toEqual({ episodes_added: expected.length, episodes_updated: 0 });
   });
 
   it('fails the job when TMDB rejects the key', async () => {

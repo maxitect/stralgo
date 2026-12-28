@@ -448,17 +448,20 @@ export async function saveEpisodes(rows: (typeof seriesEpisodes.$inferInsert)[])
 async function refreshEpisodes(client: typeof tmdb, request: Request) {
   const series = await selectLibrarySeries();
   const counts = { episodesAdded: 0, episodesUpdated: 0 };
+  const save = async (rows: Parameters<typeof saveEpisodes>[0]) => {
+    const written = await saveEpisodes(rows);
+    const added = written.filter((row) => row.added).length;
+    counts.episodesAdded += added;
+    counts.episodesUpdated += written.length - added;
+  };
   for (const { imdbId, tmdbId, name } of series) {
     try {
       const { seasons } = await client.fetchSeasonList(tmdbId!, request);
       const numbers = seasons.map((season) => season.season_number);
-      const written = await saveEpisodes(toEpisodeRows(imdbId, await client.fetchSeasons(tmdbId!, numbers, request)));
+      await save(toEpisodeRows(imdbId, await client.fetchSeasons(tmdbId!, numbers, request)));
       // SPEC §4.1: a series TMDB splits in two has its later seasons under the other entry
       const later = await findRest({ tmdbId: tmdbId!, imdbId, name }, request, client);
-      if (later) written.push(...(await saveEpisodes(later.map((episode) => ({ ...episode, titleId: imdbId })))));
-      const added = written.filter((row) => row.added).length;
-      counts.episodesAdded += added;
-      counts.episodesUpdated += written.length - added;
+      if (later) await save(later.map((episode) => ({ ...episode, titleId: imdbId })));
     } catch (error) {
       if (isHttpStatus(error, 401)) throw error;
       console.warn(`enrich: ${imdbId} episodes failed: ${errorMessage(error)}`);

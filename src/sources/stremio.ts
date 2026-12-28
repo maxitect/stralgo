@@ -175,7 +175,8 @@ export async function fetchSeriesMeta(seriesId: string): Promise<z.infer<typeof 
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!response.ok) {
-    throw new Error(`Cinemeta returned HTTP ${response.status}`);
+    // Not ending in the status, which the jobs read as TMDB refusing the key
+    throw new Error(`Cinemeta returned HTTP ${response.status} for ${seriesId}`);
   }
   return seriesMetaSchema.parse(await response.json()).meta;
 }

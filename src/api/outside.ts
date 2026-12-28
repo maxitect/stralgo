@@ -18,6 +18,7 @@ import {
   type uploadedSchema,
   uploadSchema,
 } from './schema/outside.js';
+import { traktConnect } from './trakt.js';
 
 /** The reader of each kind of file the page takes. It throws `FileRefused` for a file that is not one of its kind. */
 const FILES: Record<z.infer<typeof fileKindSchema>, (text: string, fileName: string) => { items: ReadItem[]; leftOut: number }> = {
@@ -43,11 +44,14 @@ const askForJob = () =>
 
 /** The data of _Other services_ (SPEC §8.3), under `/api/outside`. The handlers call no other service. */
 export function outsideApi(config: z.infer<typeof configSchema>) {
+  const trakt = traktConnect(askForJob);
   return new Hono<AccessEnv>()
+    .route('/', trakt.routes)
     .get('/:viewer', async (c) => {
       const date = new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeStyle: 'short', timeZone: config.timezone });
       const sources = await listSources(c.var.viewer.id);
       return c.json({
+        trakt: await trakt.state(c),
         sources: sources.map(({ id, kind, name, addedAt, readAt, matched, unmatched, waiting, marks, ratingsTaken, elsewhere, refusedStatus, refusedSince, refusedAt }) => ({
           id,
           kind,

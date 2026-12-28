@@ -1,7 +1,7 @@
 import type { verdictCardSchema } from '@schema/verdicts';
 import type { z } from 'zod';
 import { Button } from '@/components/ui/button';
-import { Card, DeckMain, Dock } from '../deck/layout';
+import { Card, DeckMain, Dock, Foot } from '../deck/layout';
 import { Picture, preloadPicture } from '../deck/picture';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
@@ -68,23 +68,29 @@ export default function VerdictsPage({ slug }: { slug: string }) {
             </Button>
           ))}
         </div>
-        <div className="flex justify-between">
-          <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
-            Undo
-          </Button>
-          <Button variant="quiet" data-answer="unknown" disabled={!card} {...tap(() => deck.answer('unknown'))}>
-            Don’t know it
-          </Button>
-          {card ? (
-            <Button variant="quiet" asChild>
-              <a href={`/dismiss?${new URLSearchParams({ q: card.name })}`}>Not for me</a>
+        <Foot
+          start={
+            <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
+              Undo
             </Button>
-          ) : (
-            <Button variant="quiet" disabled>
-              Not for me
-            </Button>
-          )}
-        </div>
+          }
+          end={
+            <>
+              <Button variant="quiet" data-answer="unknown" disabled={!card} {...tap(() => deck.answer('unknown'))}>
+                Don’t know it
+              </Button>
+              {card ? (
+                <Button variant="quiet" asChild>
+                  <a href={`/dismiss?${new URLSearchParams({ q: card.name })}`}>Not for me</a>
+                </Button>
+              ) : (
+                <Button variant="quiet" disabled>
+                  Not for me
+                </Button>
+              )}
+            </>
+          }
+        />
       </Dock>
     </DeckMain>
   );

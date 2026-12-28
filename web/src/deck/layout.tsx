@@ -128,3 +128,14 @@ export const Dock = ({ children }: { children: ReactNode }) => (
     {children}
   </section>
 );
+
+/**
+ * The quiet actions under the answers, at either end. On a phone the middle stays free, for the round tab that
+ * rises into it (SPEC §8.3), and a label that does not fit beside it takes two lines.
+ */
+export const Foot = ({ start, end }: { start: ReactNode; end?: ReactNode }) => (
+  <div className="grid grid-cols-2 gap-x-20 min-[900px]:flex min-[900px]:justify-between min-[900px]:gap-x-2 [&_a]:min-w-0 [&_a]:shrink [&_a]:whitespace-normal [&_a]:px-1 [&_a]:text-center [&_a]:leading-tight [&_button]:min-w-0 [&_button]:shrink [&_button]:whitespace-normal [&_button]:px-1 [&_button]:leading-tight">
+    <div className="flex min-w-0 justify-start min-[900px]:contents">{start}</div>
+    <div className="flex min-w-0 justify-end min-[900px]:contents">{end}</div>
+  </div>
+);

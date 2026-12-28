@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Answers } from '../deck/answers-sheet';
 import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
-import { Card, DeckMain, Dock, Lists } from '../deck/layout';
+import { Card, DeckMain, Dock, Foot, Lists } from '../deck/layout';
 import { Picture, preloadPicture } from '../deck/picture';
 import { allows, describeAnswer, describeResult, facts, LABELS, type RateCard, RateAnswers, UNSEEN, watched } from '../deck/rate-answers';
 import { SEEN } from '../deck/seen';
@@ -98,26 +98,32 @@ export default function RatePage({ slug }: { slug: string }) {
           }}
           notWatched={notWatched}
         />
-        <div className="flex justify-between">
-          <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
-            Undo
-          </Button>
-          <Answers
-            deck={deck}
-            field="opinion"
-            labels={LABELS}
-            allows={allows}
-            describe={describeAnswer}
-            view={(one, set) => <TitleView card={one} deck={deck} answer={set} />}
-            onAnswer={answered}
-          />
-          {/* An earlier answer counts until it is looked at, so there is nothing to skip */}
-          {!earlier && (
-            <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
-              Don’t know it, skip
-            </Button>
-          )}
-        </div>
+        <Foot
+          start={
+            <>
+              <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
+                Undo
+              </Button>
+              <Answers
+                deck={deck}
+                field="opinion"
+                labels={LABELS}
+                allows={allows}
+                describe={describeAnswer}
+                view={(one, set) => <TitleView card={one} deck={deck} answer={set} />}
+                onAnswer={answered}
+              />
+            </>
+          }
+          // An earlier answer counts until it is looked at, so there is nothing to skip
+          end={
+            !earlier && (
+              <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
+                Don’t know it, skip
+              </Button>
+            )
+          }
+        />
       </Dock>
       {asking && <AskWho key={asking.id} slug={slug} card={asking} deck={deck} close={() => setAsking(undefined)} />}
     </DeckMain>

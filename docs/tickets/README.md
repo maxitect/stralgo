@@ -159,3 +159,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T119](./T119-quick-checks.md) | CI for the essentials, and tests that take a minute or two | T002 | | |
 | [T120](./T120-where-the-pages-meet.md) | Where the pages meet: the right person, and one story on every page | T105, T111, T112, T116, T118 | | |
 | [T121](./T121-one-story-again.md) | What the pages say once everything is there | T106 to T111, T117, T118, T120 | | |
+| [T122](./T122-one-id-two-entries.md) | One series on IMDb, two on TMDB | T105, T106 | | |

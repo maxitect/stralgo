@@ -4,6 +4,7 @@ import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import {
   homeRows,
+  householdSettings,
   impressions,
   librarySnapshots,
   pickedTitles,
@@ -81,8 +82,14 @@ describe('the household’s own row', () => {
     await put('tt9900001');
     const [admin] = await db.select().from(users);
     expect((await list()).items).toEqual([expect.objectContaining({ titleId: 'tt9900001', type: 'movie', addedBy: admin!.name })]);
-    await db.update(pickedTitles).set({ addedBy: null });
+    await db.delete(users);
     expect((await list()).items[0]).not.toHaveProperty('addedBy');
+  });
+
+  it('takes no empty name for itself', async () => {
+    await expect(db.insert(householdSettings).values({ rowPicked: '' })).rejects.toThrow();
+    await db.insert(householdSettings).values({ rowPicked: 'Ours' });
+    expect((await list()).name).toBe('Ours');
   });
 
   it('takes no title that is not in the catalogue, and no other body', async () => {

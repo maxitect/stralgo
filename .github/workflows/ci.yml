@@ -110,13 +110,14 @@ jobs:
           BASE: ${{ steps.pick.outputs.base }}
           TREE_TESTS: ${{ steps.pick.outputs.tree_tests }}
         run: |
-          pnpm test --changed="$BASE" --passWithNoTests
+          pnpm test --changed="$BASE" --passWithNoTests $(printf -- '--exclude=%s ' $TREE_TESTS)
           pnpm test $TREE_TESTS
 
   # The one check to read
   ci:
     if: always()
     needs: [essentials, tests]
+    permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

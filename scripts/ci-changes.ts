@@ -14,7 +14,8 @@ const documents = [/^docs\//, /^\.claude\//, /^(?!curator\/|fixtures\/).*\.md$/,
 // Modules whose tests `vitest --changed` can find by their imports
 const modules = /^(src|curator|scripts|web\/src)\/.*\.tsx?$/;
 // Modules that every test, or the choice of tests, rests on
-const underTheTests = [/^src\/(.*\/)?test-[\w-]+\.ts$/, /^src\/db\/migrations\//, /^scripts\/ci-changes\.ts$/];
+// The environment and the configuration: most tests build what they run from them
+const underTheTests = [/^src\/(env|config)\.ts$/, /^src\/(.*\/)?test-[\w-]+\.ts$/, /^src\/db\/migrations\//, /^scripts\/ci-changes\.ts$/];
 // Read by tests or by the deploy, and nothing to compile
 const data = [/^fixtures\//, /^deploy\//];
 

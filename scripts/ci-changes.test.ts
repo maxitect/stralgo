@@ -37,6 +37,8 @@ describe('plan', () => {
     ['the workflow', '.github/workflows/ci.yml'],
     ['the dependencies', 'web/package.json'],
     ['the configuration', 'config.example.json'],
+    ['the reading of the configuration', 'src/config.ts'],
+    ['the environment', 'src/env.ts'],
     ['the test harness', 'src/db/test-db.ts'],
     ['a test helper', 'src/auth/test-session.ts'],
     ['the script that picks', 'scripts/ci-changes.ts'],

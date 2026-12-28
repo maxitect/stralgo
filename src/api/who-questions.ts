@@ -17,9 +17,10 @@ export const isRated = (opinion: Parameters<typeof isSeenAnswer>[0]) => isSeenAn
 
 /** Whether an answer ends the question: a skip given after a look does not (SPEC §5.4). */
 export const endsQuestion = (
-  { opinion, updatedAt }: Pick<Awaited<ReturnType<typeof readOpinions>>[number], 'opinion' | 'updatedAt'>,
+  { opinion, updatedAt, confirmedAt }: Pick<Awaited<ReturnType<typeof readOpinions>>[number], 'opinion' | 'updatedAt' | 'confirmedAt'>,
   snapshots: Parameters<typeof wasLookAt>[0],
-) => isRated(opinion) && !(opinion === 'skip' && wasLookAt(snapshots, updatedAt));
+  // One that replaced an answer asked about again keeps that one's age, and was given at `confirmedAt`
+) => isRated(opinion) && !(opinion === 'skip' && wasLookAt(snapshots, confirmedAt ?? updatedAt));
 
 // A film left part way, between a look and a finish
 const LEFT = new Set<ReturnType<typeof engagement>['kind']>(['unfinished', 'abandoned', 'sampled']);
@@ -35,8 +36,8 @@ export const playedTitles = async () => (await playedLibrary()).map(({ item }) =
 /**
  * What is not answered yet (SPEC §5.4): who watched each title, and, for a viewer, how they liked each one they
  * watched. `done` is when a title was finished or left. A film is asked about only once it was, or once it is marked,
- * and so is how a series was. `marked` is when a mark by hand was first seen: a viewer who has rated such a title is asked nothing of it, and it
- * has no `played`, the time of a play.
+ * and so is how a series was. `marked` is when a mark by hand was first seen: a viewer who has rated such a title is
+ * asked nothing of it, and it has no `played`, the time of a play.
  */
 export async function openQuestions(viewerId: number | undefined, today: Date) {
   const active = await activeViewers();

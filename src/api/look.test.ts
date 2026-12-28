@@ -5,12 +5,14 @@ import { createApp } from '../addon/app.js';
 import { authSecret, createAccount, sessionCookie } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { libraryCounts } from '../db/library-counts.js';
+import { writeOpinion } from '../db/opinions.js';
 import {
   librarySnapshots,
   pushSubscriptions,
   seriesEpisodes,
   sessions,
   titleNotices,
+  titleOpinions,
   titles,
   users,
   viewers,
@@ -190,6 +192,50 @@ describe('a look (SPEC §5.1, §5.4)', () => {
     expect(await page.home()).toEqual([]);
     expect(await page.bell()).toEqual([]);
     expect(await page.rateList()).toEqual([]);
+  });
+
+  it('goes by when a skip was given, where it keeps the age of an answer it replaced', async () => {
+    const page = await household([alex]);
+    await seen(film, 1, 3);
+    const key = { titleId: film, viewerId: page.ids.get('alex')! };
+    const then = ago(2);
+    // From a page that did not offer every answer, so it is asked about again
+    await writeOpinion({ ...key, opinion: 'liked', updatedAt: then, confirmedAt: null });
+    await finished(film, 1);
+    await page.skip(film);
+    expect(await db.select().from(titleOpinions)).toMatchObject([{ opinion: 'skip', updatedAt: then }]);
+    expect(await page.home()).toEqual([]);
+    expect(await page.bell()).toEqual([]);
+  });
+
+  it('asks about a film skipped after a look and then marked by hand', async () => {
+    const page = await household([alex]);
+    await seen(film, 1, 2);
+    await page.skip(film);
+    await seen(film, 1, 0, { timeOffset: 0, timesWatched: 1 });
+    expect(await page.home()).toEqual([`how:${film}`]);
+    expect(await page.bell()).toEqual([`how:${film}`]);
+    await page.skip(film);
+    expect(await page.home()).toEqual([]);
+  });
+
+  it('asks nothing new when a film finished and skipped is looked at again', async () => {
+    const page = await household([alex]);
+    await finished(film, 20);
+    expect(await page.home()).toEqual([`how:${film}`]);
+    await writeOpinion({ titleId: film, viewerId: page.ids.get('alex')!, opinion: 'skip', updatedAt: ago(19) });
+    await seen(film, 119, 0, { timeOffset: MINUTE, timesWatched: 1 });
+    expect(await page.home()).toEqual([]);
+    expect(await page.bell()).toEqual([]);
+  });
+
+  it('asks who watched a series once an episode was watched, and not for a minute of one', async () => {
+    const page = await household();
+    await seen(series, 1, 1);
+    expect(await page.home()).toEqual([]);
+    await seen(series, 1, 0, { videoId: `${series}:1:5`, overallTimeWatched: 481 * MINUTE, timesWatched: 4 });
+    expect(await page.home()).toEqual([`who:${series}`]);
+    expect(await page.bell()).toEqual([`who:${series}`]);
   });
 
   it('does not ask again about a film skipped after it was finished', async () => {

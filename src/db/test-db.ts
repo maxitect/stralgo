@@ -39,12 +39,7 @@ export function useTestDb(): ReturnType<typeof getDb> {
   const tables = Object.values(schema)
     .filter((value) => is(value, PgTable))
     .map((table) => getTableName(table));
-  // Emptying a table costs far more than looking into it, and a test fills few of them
-  const filled = sql.join(
-    tables.map((table) => sql`select ${table}::text as name where exists (select from ${sql.identifier(table)})`),
-    sql` union all `,
-  );
-
+  const identifiers = (names: string[]) => sql.join(names.map((table) => sql.identifier(table)), sql`, `);
   beforeAll(async () => {
     await createIfMissing(databaseUrl, name);
     await assertTestDatabase(db, name);
@@ -52,11 +47,15 @@ export function useTestDb(): ReturnType<typeof getDb> {
   beforeEach(() =>
     db.transaction(async (tx) => {
       await assertTestDatabase(tx, name);
-      const { rows } = await tx.execute<{ name: string }>(filled);
-      if (rows.length) {
-        const names = rows.map((row) => sql.identifier(row.name));
-        await tx.execute(sql`truncate ${sql.join(names, sql`, `)} restart identity cascade`);
-      }
+      // All are locked, in one order, so that a write the last test left running cannot deadlock with the emptying
+      await tx.execute(sql`lock table ${identifiers(tables)} in access exclusive mode`);
+      // Emptying a table costs far more than looking at it, and a test writes to few of them. A table that was
+      // written to keeps its pages, so that its rows would not come back in the order they were put in
+      const { rows } = await tx.execute<{ name: string }>(sql`
+        select relname as name from pg_class
+        where relnamespace = 'public'::regnamespace and relkind = 'r' and pg_relation_size(oid) > 0`);
+      const written = tables.filter((table) => rows.some((row) => row.name === table));
+      if (written.length) await tx.execute(sql`truncate ${identifiers(written)} restart identity cascade`);
       // A table left empty may still have counted
       await tx.execute(sql`
         select setval(s.seqrelid, s.seqstart, false) from pg_sequence s join pg_class c on c.oid = s.seqrelid

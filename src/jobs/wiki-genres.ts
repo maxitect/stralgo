@@ -29,7 +29,8 @@ export function parseWikiArgs(args: string[]): boolean {
 /**
  * What to ask about, in requests: the titles never asked about, those most voted first, then those read longest ago.
  * It goes by public facts alone and never by who watched what. The last request is filled up with titles that could
- * wait, so that a title that came in today is never asked about by itself.
+ * wait, so that a title that came in today is never asked about by itself. That it is new here can still be told by
+ * whoever keeps all the requests, but not what brought it in.
  */
 export function wikiRequests(all: readonly Waiting[], now: Date): string[][] {
   const readAt = (one: Waiting) => one.readAt?.getTime() ?? 0;
@@ -90,7 +91,7 @@ const store = (found: readonly Found[], now: Date) =>
     const known = () => tx.select().from(wikipediaCategories).where(inArray(wikipediaCategories.name, said));
     const stored = new Set((await known()).map(({ name }) => name));
     const missing = said.filter((name) => !stored.has(name));
-    if (missing.length) await tx.insert(wikipediaCategories).values(missing.map((name) => ({ name })));
+    if (missing.length) await tx.insert(wikipediaCategories).values(missing.map((name) => ({ name }))).onConflictDoNothing();
     const ids = new Map((await known()).map(({ id, name }) => [name, id]));
 
     const read = <Kind extends 'genres' | 'categories'>(kind: Kind) => found.flatMap(({ titleId, [kind]: facts }) => (facts ? [{ titleId, facts }] : []));

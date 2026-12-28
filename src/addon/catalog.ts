@@ -3,8 +3,7 @@ import type { z } from 'zod';
 import { getDb } from '../db/index.js';
 import { latestRun } from '../db/latest-run.js';
 import { imdbRatings, titles } from '../db/schema/index.js';
-import { params } from '../engine/params.js';
-import { isShelfRow } from '../engine/shelves.js';
+import { isTooShort } from '../engine/shelves.js';
 import { metaPreviewSchema } from './schemas.js';
 
 export const posterUrl = (titleId: string) => `https://images.metahub.space/poster/medium/${titleId}/img`;
@@ -18,8 +17,7 @@ export const artUrl = (titleId: string) => `https://images.metahub.space/backgro
 /** The row's meta previews from the latest run, in rank order (SPEC §8.2). */
 export async function catalogMetas(rowId: string, skip: number): Promise<z.infer<typeof metaPreviewSchema>[]> {
   const stored = await latestRun(rowId);
-  // A favourite with too little to show gets no row (SPEC §2.3)
-  const items = isShelfRow(rowId) && stored.length < params.favourite_row_min_titles ? [] : stored.slice(skip);
+  const items = isTooShort(rowId, stored.length) ? [] : stored.slice(skip);
   const found = await getDb()
     .select({
       imdbId: titles.imdbId,

@@ -8,7 +8,7 @@ import { params } from './params.js';
 import type { peopleComponent, ViewerPeople } from './people.js';
 import type { buildProfile, ProfileInputs } from './profile.js';
 import { decay, explore, rotationState, shownDays } from './rotation.js';
-import type { Shelf } from './shelves.js';
+import { isShelfRow, type Shelf } from './shelves.js';
 import { type Breakdown, type Exemplar, score, scoreUs, type ViewerTaste } from './score.js';
 import { heldBack, pickSurprise } from './surprise.js';
 import type { ViewerConcepts } from './tastes.js';
@@ -295,7 +295,9 @@ export function reason(
  * The rows of the date in home-board order, a title in one of them at most (SPEC §2.3 and §6.8). `date` is the
  * configured timezone's calendar day at UTC midnight, as the days of the impressions are (SPEC §6.6).
  */
-export function assembleRows(input: RowsInput, date: Date): Row[] {
+export function assembleRows(given: RowsInput, date: Date): Row[] {
+  // SPEC §6.6: what a favourite's row showed rests nothing, so that turning one on never moves a main row
+  const input = { ...given, impressions: given.impressions.filter(({ rowId }) => !rowId || !isShelfRow(rowId)) };
   const { viewers: household, candidates } = input;
   const { cooling, decays } = rotation(input, date);
   const curator = curatorSets(input, date);

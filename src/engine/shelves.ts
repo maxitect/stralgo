@@ -1,4 +1,5 @@
 import type { conceptTastes, personTastes, titlePeople } from '../db/schema/index.js';
+import { params } from './params.js';
 import { isGuest } from './people.js';
 
 type ViewerId = (typeof personTastes.$inferSelect)['viewerId'];
@@ -11,6 +12,9 @@ const PREFIX = 'fav-';
 /** The id of a favourite's row. It names what the favourite is of, and no viewer, so that it never changes. */
 export const shelfRowId = (key: string) => `${PREFIX}${key}`;
 export const isShelfRow = (rowId: string) => rowId.startsWith(PREFIX);
+
+/** A favourite with too little to show gets no row (SPEC §2.3). */
+export const isTooShort = (rowId: string, held: number) => isShelfRow(rowId) && held < params.favourite_row_min_titles;
 
 /** What a favourite's row is made of: `viewerIds` call it an all-time favourite, `titleIds` belong to it. */
 export type Shelf = { rowId: string; viewerIds: ViewerId[]; titleIds: ReadonlySet<string> };

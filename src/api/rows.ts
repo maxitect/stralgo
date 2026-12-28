@@ -12,8 +12,7 @@ import { splitRowId } from '../engine/rows.js';
 import type { rowsPageSchema, titlePlaceSchema } from './schema/rows.js';
 import { servingRows } from './serving-rows.js';
 import { dateFormat } from './status-jobs.js';
-import { params } from '../engine/params.js';
-import { isShelfRow } from '../engine/shelves.js';
+import { isShelfRow, isTooShort } from '../engine/shelves.js';
 
 type Item = NonNullable<Awaited<ReturnType<typeof latestRunItems>>>['items'][number];
 
@@ -76,7 +75,7 @@ function seenItems(slug: string | undefined, rows: BoardRow[], items: Item[]) {
     const row = byId.get(rowId);
     if (row && !row.on) return false;
     if (!isShelfRow(rowId)) return slug === undefined || serving.has(rowId);
-    if (!row || held.get(rowId)!.length < params.favourite_row_min_titles) return false;
+    if (!row || isTooShort(rowId, held.get(rowId)!.length)) return false;
     return slug === undefined || row.favourite!.includes(slug);
   });
 }

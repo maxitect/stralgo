@@ -93,6 +93,13 @@ describe('a favourite’s row', () => {
     expect(rows.at(-1)!.items.map((item) => item.titleId)).toEqual([id(149), id(150)]);
   });
 
+  it.each(Object.values(households))('moves no main row by what it showed for weeks (%#)', (...household) => {
+    const shown = range(1, params.cooldown_after_days + 3).flatMap((day) =>
+      range(1, 60).map((n) => ({ titleId: id(n), rowId: 'fav-comedy', shownOn: `2026-06-${String(day).padStart(2, '0')}` })),
+    );
+    expect(assembleRows(input(household, { impressions: shown }), today)).toEqual(assembleRows(input(household), today));
+  });
+
   it('counts a title served in several rows on one day once for its rest', () => {
     const served = ['for-us-movie', 'fav-comedy', 'fav-drama', 'fav-person-1', 'fav-studio-2'].map((rowId) => ({
       titleId: id(1),

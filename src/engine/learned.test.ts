@@ -3,7 +3,7 @@ import { answer, day, entry, film, inputs } from '../backtest/test-history.js';
 import { fitLinear, learnedRows, learnedWith, linear, linearValues, type RawLearner, viewerLearned } from './learned.js';
 import { params } from './params.js';
 import { buildProfile } from './profile.js';
-import type { Profile } from './score.js';
+import { type Profile, rescaleTaste } from './score.js';
 
 /** A repeatable stream of numbers in [0, 1). */
 function stream(seed: number) {
@@ -60,6 +60,27 @@ describe('the linear fit', () => {
     expect(fit.steps).toBeLessThan(params.learned_max_steps);
     const values = linearValues(fit, ['up', 'down'], vectors);
     expect(values.get('up')).toBeGreaterThan(values.get('down')!);
+  });
+
+  it('ends at the minimum of the loss of SPEC §6.3', () => {
+    const { profile, vectors } = history();
+    const rows = learnedRows(profile, vectors);
+    const { theta } = fitLinear(rows);
+    const mean = Array.from({ length: 8 }, (_, i) => rows.reduce((sum, { vector }) => sum + vector[i]!, 0) / rows.length);
+    const side = (liked: boolean) => rows.filter((row) => row.liked === liked).reduce((sum, { weight }) => sum + weight, 0);
+    const loss = (at: Float64Array) =>
+      rows.reduce(
+        (sum, { vector, weight, liked }) => {
+          const value = at.reduce((total, one, i) => total + one * (i < 8 ? vector[i]! - mean[i]! : 1), 0);
+          return sum + ((0.5 * weight) / side(liked)) * Math.log1p(Math.exp(liked ? -value : value));
+        },
+        (params.learned_l2 / 2) * at.reduce((sum, one) => sum + one * one, 0),
+      );
+    const slope = (i: number) => {
+      const [below, above] = [-1e-4, 1e-4].map((step) => loss(theta.with(i, theta[i]! + step)));
+      return (above! - below!) / 2e-4;
+    };
+    expect(Math.hypot(...Array.from(theta, (_, i) => slope(i)))).toBeLessThan(1e-6);
   });
 
   it('has a shorter θ with more regularisation', () => {
@@ -123,13 +144,12 @@ describe('learnedWith', () => {
     const values = learnedWith(raw)(profile, vectors, candidates);
 
     const rest = all.filter((row) => row.titleId !== 'l01' && row.titleId !== 'd01');
-    expect(raw.mock.calls.map(([rows, ids]) => [rows.length, ids])).toEqual([
-      [all.length, ['up', 'down']],
-      [rest.length, ['l01', 'd01']],
+    expect(raw.mock.calls.map(([rows, ids]) => [rows, ids])).toEqual([
+      [all, ['up', 'down']],
+      [rest, ['l01', 'd01']],
     ]);
     const expected = new Map([...linear(all, ['up', 'down'], vectors), ...linear(rest, ['l01', 'd01'], vectors)]);
-    const order = (map: ReadonlyMap<string, number>) => [...map].sort((a, b) => a[1] - b[1]).map(([id]) => id);
-    expect(order(values)).toEqual(order(expected));
+    expect(values).toEqual(rescaleTaste(expected));
   });
 
   it('leaves such a candidate out where the other rows are too few', () => {

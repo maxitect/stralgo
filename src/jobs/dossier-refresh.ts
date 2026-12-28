@@ -54,7 +54,8 @@ async function loadData(): Promise<DossierData> {
         ...extra.map((titleId) => ({ titleId, item: undefined, snapshots: [], episodes: [], audience: undefined, seen: [], opinions: [], vector: undefined })),
       ],
     },
-    cards: await readTitleCards(titleIds),
+    // No correction is sent to a model by itself (SPEC §8.3)
+    cards: await readTitleCards(titleIds, { asTmdb: true }),
     tastes,
     dismissedForUs,
     versions: await readDossiers(),

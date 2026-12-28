@@ -185,7 +185,7 @@ export const readQuestionPool = (size: number) =>
     .limit(size);
 
 /** What the Rate page shows of each title, by IMDb id. */
-export async function readTitleCards(titleIds: string[]) {
+export async function readTitleCards(titleIds: string[], { asTmdb = false } = {}) {
   const db = getDb();
   const found = await db
     .select({ titleId: titles.imdbId, name: titles.name, type: titles.type, releaseDate: titles.releaseDate })
@@ -197,7 +197,7 @@ export async function readTitleCards(titleIds: string[]) {
     .innerJoin(genres, eq(genres.id, titleGenres.genreId))
     .where(inArray(titleGenres.titleId, titleIds))
     .orderBy(asc(genres.name));
-  const corrected = await db.select().from(categoryCorrections).where(inArray(categoryCorrections.titleId, titleIds));
+  const corrected = asTmdb ? [] : await db.select().from(categoryCorrections).where(inArray(categoryCorrections.titleId, titleIds));
   const names = Map.groupBy(linked, ({ titleId }) => titleId);
   const said = Map.groupBy(corrected, ({ titleId }) => titleId);
   const spans = await readSpans(titleIds);

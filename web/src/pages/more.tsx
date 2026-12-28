@@ -38,6 +38,7 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
           <RowLink href="/start" title="Setup" about="What is left to do, and the state of the first jobs" />
           <RowLink href={dossierHref(session)} title="Your dossier" about="What the curator is told about you" />
           <RowLink href="/dismiss" title="Not for me" about="Take a title out of your rows" />
+          {session.labelled && <RowLink href="/in-common" title="In common" about="What two of you like, and where you differ" />}
         </ul>
       </section>
       {viewers.length > 0 && (

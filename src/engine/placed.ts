@@ -48,6 +48,9 @@ export const placed = [
 ];
 export type Placed = (typeof placed)[number];
 
+/** Whether `category` is a wider one than the placed `slug`. */
+export const isWider = (category: Slug, slug: Slug) => placed.some((one) => one.slug === slug && one.wider.includes(category));
+
 /** What is known of the titles that may be of a country. */
 export type PlacedTags = {
   titles: readonly (Pick<typeof titles.$inferSelect, 'type' | 'name' | 'overview'> & { titleId: string })[];

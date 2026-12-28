@@ -53,6 +53,27 @@ beforeEach(() => void vi.useFakeTimers({ now: 1_000_000 }));
 afterEach(() => void vi.useRealTimers());
 
 describe('the deck', () => {
+  it('says what the others said of the title just answered, until the next answer', async () => {
+    const others = [{ name: 'Sam', opinion: 'loved' }];
+    const { fetcher } = server(cards);
+    const told = (async (path: string, init?: RequestInit) => {
+      const reply = await fetcher(path, init);
+      if (init?.method !== 'POST') return reply;
+      const { opinion } = JSON.parse(init.body as string) as Body;
+      return Response.json({ ...((await reply.json()) as Body), others: opinion === 'skip' ? undefined : others });
+    }) as typeof fetch;
+    const deck = open(new Phone(), told);
+    deck.start();
+    await settle();
+
+    deck.answer('liked');
+    await settle();
+    expect(deck.said()).toEqual({ name: 'Film tt1', opinion: 'liked', others });
+    deck.answer('skip');
+    await settle();
+    expect(deck.said()).toBeUndefined();
+  });
+
   it('keeps answers given offline and sends them in order once back, after a reload too', async () => {
     const phone = new Phone();
     const { fetcher, sent, state } = server(cards);

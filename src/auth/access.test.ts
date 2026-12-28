@@ -253,6 +253,8 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'POST /api/status/download', path: '/api/status/download', body: { json: {} }, expected: ['401', '403', '403', '400'] },
   { route: 'GET /label', path: '/label', expected: household_('/label', '200') },
   { route: 'GET /api/label', path: '/api/label', expected: ['401', '403', '403', '200'] },
+  { route: 'GET /in-common', path: '/in-common', expected: signedIn('/in-common', '200') },
+  { route: 'GET /api/in-common', path: '/api/in-common', expected: ['401', '200', '200', '200'] },
   { route: 'POST /api/label', path: '/api/label', body: { json: { title, viewers: ['alex'] } }, expected: ['401', '403', '403', '204'] },
 ];
 
@@ -371,10 +373,10 @@ describe('every route', { timeout: 60_000 }, () => {
     await seedDossiers(ids);
     await createAccount('boss', 'admin');
     await createAccount('alex', 'user', ids.get('alex'));
-    const labelling = (route: string) => route.endsWith('/label');
+    const labelling = (route: string) => route.endsWith('/label') || route.endsWith('/in-common');
 
     await check(app, [...viewerCases('403'), ...cases('403')].filter(({ route }) => !labelling(route)), ['nobody', 'alex', 'admin']);
-    for (const path of ['/label', '/api/label']) expect(await answer(app, 'admin', { route: `GET ${path}`, path, expected: all('404') })).toBe('404');
+    for (const path of ['/label', '/api/label', '/in-common', '/api/in-common']) expect(await answer(app, 'admin', { route: `GET ${path}`, path, expected: all('404') })).toBe('404');
   });
 
   it('opens the admin’s own viewer to them', async () => {

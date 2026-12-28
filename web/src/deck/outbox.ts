@@ -1,6 +1,7 @@
 import { ANSWERED_BY } from '../../../src/auth/limits';
 import { whoIsSignedIn } from './me';
 import { type Fetch, request, RequestError } from './request';
+import type { Others } from './together';
 
 const RETRY_LIMIT_MS = 15000;
 
@@ -42,7 +43,7 @@ type Options = {
   /** After each change of what `state` says. */
   onChange: () => void;
   /** The server stored one, and holds this many answers. */
-  onStored?: (answered: number) => void;
+  onStored?: (answered: number, entry: Entry, others?: Others) => void;
   onRefused?: (title: string) => void;
 };
 
@@ -104,9 +105,10 @@ export function createOutbox({ kind, slug, storage, fetcher, onChange, onStored,
     sending = true;
     clearTimeout(retry);
     while (entries.length) {
-      const { title, name, opinion, at, everyLevel, earlier, by } = entries[0]!;
+      const sent = entries[0]!;
+      const { title, name, opinion, at, everyLevel, earlier, by } = sent;
       try {
-        const reply = await request<{ answered: number }>(fetcher, `/api/${kind}/${slug}`, {
+        const reply = await request<{ answered: number; others?: Others }>(fetcher, `/api/${kind}/${slug}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(by && { [ANSWERED_BY]: by }) },
           body: JSON.stringify({ [subject]: title, [field]: opinion, at, everyLevel, earlier }),
@@ -116,7 +118,7 @@ export function createOutbox({ kind, slug, storage, fetcher, onChange, onStored,
         state.failures = 0;
         state.lost = false;
         state.shutOut = 0;
-        onStored?.(reply.answered);
+        onStored?.(reply.answered, sent, reply.others);
       } catch (error) {
         const status = error instanceof RequestError ? error.status : 0;
         // The server will never take this one, so it must not hold up the rest

@@ -24,6 +24,14 @@ export const watched = ({ watchedBy }: RateCard) => {
     : 'Nobody has said who watched it. ';
 };
 
+// Where another has rated it, the card says who and not how. It says too that they watched it, if no more than that
+export const raters = (card: RateCard) => {
+  const { ratedBy, watchedBy } = card;
+  if (!ratedBy) return watched(card);
+  const others = watchedBy?.some((name) => !ratedBy.includes(name)) || watchedBy?.length === 0 ? watched(card) : '';
+  return `${others}Rated by ${new Intl.ListFormat('en-GB').format(ratedBy)}. `;
+};
+
 export const facts = (card: RateCard) =>
   [card.type === 'series' ? 'Series' : 'Film', card.year, card.genres.slice(0, 3).join(', ')].filter(Boolean).join(' · ');
 

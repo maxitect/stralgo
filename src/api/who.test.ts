@@ -28,6 +28,9 @@ async function household(configured = [alex, sam]) {
   const hono = signedInApp({ token, config });
   const post = (path: string, body: unknown) =>
     hono.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const libraryCards = async (slug: string) =>
+    ((await (await hono.request(`/api/rate/${slug}/questions?list=library`)).json()) as { questions: { id: string; ratedBy?: string[] }[] })
+      .questions;
   return {
     ids,
     config,
@@ -39,9 +42,8 @@ async function household(configured = [alex, sam]) {
     notWatched: async (slug: string, title: string, viewers?: string[]) =>
       notWatchedReplySchema.parse(await (await post(`/api/rate/${slug}/not-watched`, { title, viewers })).json()),
     undoNotWatched: (slug: string, title: string) => post(`/api/rate/${slug}/not-watched/undo`, { title }),
-    library: async (slug: string) =>
-      ((await (await hono.request(`/api/rate/${slug}/questions?list=library`)).json()) as { questions: { id: string }[] })
-        .questions.map(({ id }) => id),
+    library: async (slug: string) => (await libraryCards(slug)).map(({ id }) => id),
+    libraryCards,
   };
 }
 
@@ -206,7 +208,17 @@ describe('“I didn’t watch this”', () => {
     expect(await audience(newest)).toEqual([s]);
     expect(await opinions()).toEqual([`${newest} ${s} liked`]);
     expect((await db.select().from(externalWatches)).map(({ viewerId }) => viewerId)).toEqual([s]);
+    // It is no longer asked about as theirs, only as one Sam rated that they have not answered (SPEC §8.3)
+    expect((await page.libraryCards('alex')).find(({ id }) => id === newest)?.ratedBy).toEqual(['Sam']);
+    // Any answer to that, a skip too, is the last of it
+    for (const given of ['skip', 'interested', 'liked'] as const) {
+      await rate(newest, a, given);
+      expect(await page.library('alex')).not.toContain(newest);
+      await db.delete(titleOpinions);
+    }
+    // Where nobody has rated it, it does not come at all
     expect(await page.library('alex')).not.toContain(newest);
+    await rate(newest, s, 'liked');
     expect(asked(await page.questions('alex'))).toEqual([`${older} who`]);
 
     expect((await page.undoNotWatched('alex', newest)).status).toBe(204);

@@ -14,9 +14,10 @@ import {
   skippedForThem,
 } from '../db/opinions.js';
 import { searchTitles } from '../db/title-search.js';
-import { readTitleFacts } from '../db/title-facts.js';
+import { readTitleFacts, readVotes } from '../db/title-facts.js';
 import { readWatches } from '../db/watches.js';
 import { engagement, isLook } from '../engine/engagement.js';
+import { askedOfOthers, takeTurns } from '../engine/in-common.js';
 import { params } from '../engine/params.js';
 import { pickQuestions, questionRegions, type PoolTitle } from '../engine/questions.js';
 import { hasSeen, isDoubtful, isPlayed, isSeenAnswer, watchedByOthers } from '../engine/seen.js';
@@ -57,14 +58,31 @@ function questionPool() {
   return next;
 }
 
-async function cards(viewerId: number, entries: { titleId: string; marked?: boolean }[]) {
+type Opinions = Awaited<ReturnType<typeof readOpinions>>;
+
+/** The answers of the active viewers. A skip given for this one is left out where they ask for themselves. */
+async function householdAnswers(viewerId: number, forThem: boolean): Promise<Opinions> {
+  const active = new Set((await activeViewers()).map(({ id }) => id));
+  return (await readOpinions()).filter(
+    (answer) => active.has(answer.viewerId) && (forThem || answer.viewerId !== viewerId || !skippedForThem(answer)),
+  );
+}
+
+/** `answers`, on a list of questions: a card the viewer has not answered says who else rated it, and not how. */
+async function cards(viewerId: number, entries: { titleId: string; marked?: boolean }[], answers: Opinions = []) {
   const ids = entries.map(({ titleId }) => titleId);
   const found = await readTitleCards(ids);
   const watches = await readWatches(ids);
   const facts = await readTitleFacts(ids);
-  const names = new Map((await activeViewers()).map(({ id, name }) => [id, name]));
+  const active = await activeViewers();
+  const names = new Map(active.map(({ id, name }) => [id, name]));
+  const byTitle = Map.groupBy(answers, (one) => one.titleId);
   return entries.map(({ titleId, marked }) => {
     const watch = watches.get(titleId)!;
+    const given = byTitle.get(titleId) ?? [];
+    const raters = given.some((one) => one.viewerId === viewerId)
+      ? []
+      : active.filter(({ id }) => given.some((one) => one.viewerId === id && isSeenAnswer(one.opinion))).map(({ name }) => name);
     return {
       id: titleId,
       ...found.get(titleId)!,
@@ -76,20 +94,18 @@ async function cards(viewerId: number, entries: { titleId: string; marked?: bool
       seen: hasSeen(watch, viewerId) && !isDoubtful(watch, viewerId),
       watchedBy: watchedByOthers(watch, viewerId)?.map((id) => names.get(id)!),
       marked,
+      ratedBy: raters.length ? raters : undefined,
     };
   });
 }
 
-async function discover(viewerId: number, held: string[], forThem: boolean) {
+async function discover(viewerId: number, held: string[], answers: Opinions, elsewhere: string[]) {
   const { pool, regions } = await questionPool();
   const inPool = new Set(pool.map(({ titleId }) => titleId));
-  const answers = (await readOpinions()).filter(
-    (answer) => forThem || answer.viewerId !== viewerId || !skippedForThem(answer),
-  );
   // An answered title that has since entered the library still counts where it belongs
   const gone = await readVectors(answers.flatMap(({ titleId }) => (inPool.has(titleId) ? [] : [titleId])));
   const picked = pickQuestions(
-    { pool, viewerId, held, count: batch, answers: answers.map((answer) => ({ ...answer, vector: gone.get(answer.titleId) })) },
+    { pool, viewerId, held, elsewhere, count: batch, answers: answers.map((answer) => ({ ...answer, vector: gone.get(answer.titleId) })) },
     regions,
   );
   return picked.map((titleId) => ({ titleId }));
@@ -166,8 +182,26 @@ export async function rateQuestions(
   const answered = await countOpinions(viewer.id);
   if (list === 'again') return { answered, ...(await askedAgain(viewer, held, today, forThem)) };
   const { marked, rest } = await fromLibrary(viewer.id, held, today, forThem);
-  const others = list === 'discover' ? await discover(viewer.id, held, forThem) : rest;
-  return { answered, questions: await cards(viewer.id, [...marked, ...others].slice(0, batch)) };
+  const answers = await householdAnswers(viewer.id, forThem);
+  const first = new Set(marked.map(({ titleId }) => titleId));
+  const theirs = (await othersRated(viewer.id, list, answered, answers)).filter(
+    (titleId) => !held.includes(titleId) && !first.has(titleId),
+  );
+  const ofTheirs = new Set(theirs);
+  const own = list === 'discover' ? await discover(viewer.id, held, answers, theirs) : rest;
+  const queue = takeTurns(
+    theirs.map((titleId) => ({ titleId })),
+    own.filter(({ titleId }) => !ofTheirs.has(titleId)),
+    params.question_others_every,
+    held.length,
+  );
+  return { answered, questions: await cards(viewer.id, [...marked, ...queue].slice(0, batch), answers) };
+}
+
+/** What the viewer is asked because another rated it. In Discover a new viewer has the opening block first (SPEC §8.3). */
+async function othersRated(viewerId: number, list: (typeof rateLists)[number], answered: number, answers: Opinions) {
+  if (list === 'discover' && answered < params.question_spread_count) return [];
+  return askedOfOthers(answers, viewerId, await readVotes(answers.map(({ titleId }) => titleId)));
 }
 
 /** Every answer of one viewer, the latest first. */

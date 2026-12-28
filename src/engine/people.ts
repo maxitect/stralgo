@@ -13,7 +13,7 @@ export const isGuest = ({ role, billingOrder }: Pick<Credit, 'role' | 'billingOr
   role === 'cast' && (billingOrder ?? 0) >= params.guest_billing_order;
 
 /** What each person counts for in one title, by their strongest role there. Guests are left out. */
-function partsOf(credits: readonly Credit[]): Part[] {
+export function partsOf(credits: readonly Credit[]): Part[] {
   const cast = credits
     .filter((credit) => credit.role === 'cast' && !isGuest(credit))
     .sort((a, b) => (a.billingOrder ?? 0) - (b.billingOrder ?? 0) || a.personId - b.personId);
@@ -32,7 +32,7 @@ function partsOf(credits: readonly Credit[]): Part[] {
  * The franchise of each title, as the id of one title of it. The catalogue holds no franchise, so titles that share
  * `people_franchise_shared_cast` of their cast count as one, and so do titles linked through a third.
  */
-function franchises(titles: ReadonlyMap<string, readonly Credit[]>): Map<string, string> {
+export function franchises(titles: ReadonlyMap<string, readonly Credit[]>): Map<string, string> {
   const casts = [...titles].map(([titleId, credits]) => ({
     titleId,
     cast: new Set(credits.filter((c) => c.role === 'cast' && !isGuest(c)).map((c) => c.personId)),

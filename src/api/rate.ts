@@ -5,12 +5,21 @@ import type { configSchema } from '../config.js';
 import { localDate } from '../day.js';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
-import { countOpinions, deleteOpinion, hasOwnOpinion, isKnownTitle, restoreOpinion, writeOpinion } from '../db/opinions.js';
+import {
+  countOpinions,
+  deleteOpinion,
+  hasOwnOpinion,
+  isKnownTitle,
+  readTitleOpinions,
+  restoreOpinion,
+  writeOpinion,
+} from '../db/opinions.js';
 import { readWatches } from '../db/watches.js';
 import { removeViewer } from '../db/who.js';
 import { isDoubtful, isSeenAnswer, playedByOthers } from '../engine/seen.js';
 import { rateAnswers, rateQuestions, rateSearch, rateTitle } from './rate-questions.js';
 import {
+  type rateAnsweredSchema,
   rateAnswerSchema,
   type rateCardSchema,
   rateLists,
@@ -30,6 +39,17 @@ const hasOwnRating = async (titleId: string, viewerId: number) => {
   const rated = !!answer && answer.opinion !== 'interested' && answer.opinion !== 'not_interested';
   return rated && (await hasOwnOpinion({ titleId, viewerId }));
 };
+
+/** What the other viewers who have seen a title said of it: nothing before the viewer's own answer (SPEC §8.3). */
+async function othersSaid(titleId: string, viewerId: number) {
+  const given = await readTitleOpinions(titleId);
+  const own = given.find((one) => one.viewerId === viewerId);
+  if (!own || own.opinion === 'skip') return [];
+  return (await activeViewers()).flatMap(({ id, name }) => {
+    const opinion = id === viewerId ? undefined : given.find((one) => one.viewerId === id)?.opinion;
+    return opinion && isSeenAnswer(opinion) ? [{ name, opinion }] : [];
+  });
+}
 
 /** The Rate page's data (SPEC §8.3), under `/api/rate`. */
 export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof configSchema>) =>
@@ -81,7 +101,11 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       );
       // A skip changes no row, nor does an answer kept as it was
       if (opinion !== 'skip' && !same) await rebuildAfterAnswers();
-      return c.json({ answered: await countOpinions(viewer.id) });
+      const others = opinion && opinion !== 'skip' ? await othersSaid(titleId, viewer.id) : [];
+      return c.json({
+        answered: await countOpinions(viewer.id),
+        others: others.length ? others : undefined,
+      } satisfies z.infer<typeof rateAnsweredSchema>);
     })
     .post('/:viewer/not-watched', async (c) => {
       const { viewer, givenBy } = c.var;

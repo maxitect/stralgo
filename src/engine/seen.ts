@@ -11,8 +11,12 @@ export const SEEN_ANSWERS = ['favourite', 'loved', 'liked', 'fine', 'disliked'] 
 export const isSeenAnswer = (opinion: Opinion): opinion is (typeof SEEN_ANSWERS)[number] =>
   (SEEN_ANSWERS as readonly Opinion[]).includes(opinion);
 
-/** Whether somebody of the household watched it: a look is no watch. */
-export const isPlayed = ({ item }: Pick<Title, 'item'>) => !!item && wasWatched(item);
+/** The household's answer that nobody watched it: the one audience that names no viewer (SPEC §4.5). */
+export const nobodyWatched = ({ audience }: Pick<Title, 'audience'>) => audience?.viewerIds.length === 0;
+
+/** Whether somebody of the household watched it: a look is no watch, nor is a play that was nobody's. */
+export const isPlayed = (title: Pick<Title, 'item' | 'audience'>) =>
+  !!title.item && !nobodyWatched(title) && wasWatched(title.item);
 
 /** Who the household says watched it. A guess says nothing. */
 const confirmed = ({ audience }: Title) =>

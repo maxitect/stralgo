@@ -35,6 +35,8 @@ import {
 } from './enrich.js';
 import { loadLearnedPeople } from './learned-people.js';
 import { isImdbId } from './library-row.js';
+import { nobodyWatched } from '../engine/seen.js';
+import { readAudiences } from '../db/audiences.js';
 
 // SPEC §4.2. A list page holds 20 titles, and TMDB serves at most 500 pages of a list
 const POPULAR_PAGES = 500;
@@ -110,14 +112,18 @@ async function selectSeeds() {
     .innerJoin(titles, eq(titles.imdbId, libraryItems.titleId))
     .where(and(or(isNull(titles.expandedAt), lt(titles.expandedAt, firstRun)), isNotNull(titles.tmdbId)))
     .orderBy(titles.imdbId);
-  return rows.flatMap(({ item, tmdbId, ...seed }) => (isWatched(item) && tmdbId !== null ? [{ ...seed, tmdbId }] : []));
+  const audiences = await readAudiences(rows.map(({ imdbId }) => imdbId));
+  return rows.flatMap(({ item, tmdbId, ...seed }) =>
+    isWatched(item) && !nobodyWatched({ audience: audiences.get(seed.imdbId) }) && tmdbId !== null ? [{ ...seed, tmdbId }] : [],
+  );
 }
 
 /** The directors and creators of the best-engaged titles, each with the best title that names them. */
 async function selectPeople() {
   const library = await getDb().select().from(libraryItems);
+  const audiences = await readAudiences(library.map((item) => item.titleId));
   const best = library
-    .filter(isWatched)
+    .filter((item) => isWatched(item) && !nobodyWatched({ audience: audiences.get(item.titleId) }))
     .sort(
       (a, b) =>
         b.timesWatched - a.timesWatched ||

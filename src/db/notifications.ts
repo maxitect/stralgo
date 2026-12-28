@@ -80,6 +80,15 @@ export async function readDecisions(titleIds: string[]) {
   return new Map(found.map(({ titleId, at }) => [titleId, at]));
 }
 
+/** When the household said that nobody watched each of the titles. */
+export async function readNobodySince(titleIds: string[]) {
+  const found = await getDb()
+    .select({ titleId: titleAudiences.titleId, at: titleAudiences.decidedAt })
+    .from(titleAudiences)
+    .where(and(eq(titleAudiences.nobody, true), inArray(titleAudiences.titleId, titleIds)));
+  return new Map(found.map(({ titleId, at }) => [titleId, at]));
+}
+
 /**
  * The picks on the home board that the latest curator run in it made, by rank, and when they first got there. Undefined
  * when there are none.

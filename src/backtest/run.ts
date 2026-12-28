@@ -2,10 +2,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { diversify } from '../engine/diversity.js';
 import { type Context, eligible, ruleNames } from '../engine/eligibility.js';
-import { engagement } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { peopleAffinity, viewerPeople } from '../engine/people.js';
-import { buildProfile, type ProfileInputs } from '../engine/profile.js';
+import { buildProfile, type ProfileInputs, titleEngagement } from '../engine/profile.js';
 import { score, viewerTaste } from '../engine/score.js';
 import { viewerConcepts } from '../engine/tastes.js';
 import {
@@ -88,8 +87,8 @@ export function eligibilityContext(data: Data, viewerId: number, visible: Profil
   return {
     viewerIds: [viewerId],
     library: new Map(
-      visible.titles.flatMap(({ titleId, item, snapshots, episodes }) =>
-        item ? [[titleId, engagement(item, snapshots, episodes, cutoff).kind] as const] : [],
+      visible.titles.flatMap(({ item, ...title }) =>
+        item ? [[title.titleId, titleEngagement({ ...title, item }, cutoff).kind] as const] : [],
       ),
     ),
     dismissals: [],

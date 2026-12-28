@@ -463,6 +463,51 @@ describe('a slip mended', () => {
   });
 });
 
+describe('a title that nobody watched', () => {
+  const id = 'tt9900001';
+  const playedThrough = { duration: 6_000_000, timeWatched: 5_900_000, overallTimeWatched: 5_900_000, flaggedWatched: 1, timesWatched: 1 };
+
+  it('gets no mark and no like, and keeps what a real play left', async () => {
+    const account = stremio([item(id, playedThrough), item('tt9900002', leftPartWay)]);
+    await sync();
+    for (const titleId of [id, 'tt9900002']) {
+      await db.insert(titles).values({ imdbId: titleId, name: titleId, type: 'movie' }).onConflictDoNothing();
+      await writeManualAudience(titleId, 'nobody');
+    }
+    await switchOn();
+    await settle();
+    expect([account.puts, account.sent]).toEqual([[], []]);
+    // A wish says nothing of what was played: the count of a real play stays
+    await answer(id, 'interested');
+    await settle();
+    expect(account.puts).toEqual([]);
+    expect(account.state(id)).toMatchObject(playedThrough);
+  });
+
+  it('is seen by the household where a viewer rated it as seen', async () => {
+    const account = stremio([item(id, leftPartWay)]);
+    await sync();
+    await db.insert(titles).values({ imdbId: id, name: id, type: 'movie' }).onConflictDoNothing();
+    await writeManualAudience(id, 'nobody');
+    await switchOn();
+    await answer(id, 'liked', sam);
+    await settle();
+    expect([account.state(id).timesWatched, account.statuses.get(id)]).toEqual([1, 'liked']);
+  });
+
+  it('takes a like away on a wish alone, as no silent viewer’s play stands behind it', async () => {
+    const account = stremio([item(id, leftPartWay)], { [id]: 'liked' });
+    await sync();
+    await db.insert(titles).values({ imdbId: id, name: id, type: 'movie' }).onConflictDoNothing();
+    await writeManualAudience(id, 'nobody');
+    await switchOn();
+    await answer(id, 'not_interested');
+    await settle();
+    expect(account.statuses.get(id)).toBeNull();
+    expect(account.state(id)).toMatchObject({ timeWatched: 1_200_000, overallTimeWatched: 1_200_000 });
+  });
+});
+
 describe('the other viewer counts (AC3)', () => {
   const marked = () => stremio([item('tt9900001', { timesWatched: 1 })], { tt9900001: 'liked' });
 

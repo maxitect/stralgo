@@ -1,7 +1,6 @@
 import { eligible } from '../engine/eligibility.js';
-import { engagement } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
-import { answer, buildProfile, type ProfileInputs } from '../engine/profile.js';
+import { answer, buildProfile, type ProfileInputs, titleEngagement } from '../engine/profile.js';
 import { assembleRows, type Row, splitRowId } from '../engine/rows.js';
 import { viewerConcepts } from '../engine/tastes.js';
 import { household } from '../jobs/rebuild.js';
@@ -27,8 +26,8 @@ export const withoutQuarter = (inputs: ProfileInputs, fold: number): ProfileInpu
 function context(data: FullData, visible: ProfileInputs, date: Date) {
   return {
     library: new Map(
-      visible.titles.flatMap(({ titleId, item, snapshots, episodes }) =>
-        item ? [[titleId, engagement(item, snapshots, episodes, date).kind] as const] : [],
+      visible.titles.flatMap(({ item, ...title }) =>
+        item ? [[title.titleId, titleEngagement({ ...title, item }, date).kind] as const] : [],
       ),
     ),
     dismissals: data.dismissals,

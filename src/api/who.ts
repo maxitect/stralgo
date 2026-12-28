@@ -8,6 +8,8 @@ import { settleAudience } from '../db/who.js';
 import { whoAnswerSchema, type whoSavedSchema, type whoSchema, whoUndoSchema } from './schema/who.js';
 import { playedTitles, whoQuestions } from './who-questions.js';
 import type { UndoStore } from './who-undo.js';
+import { NOBODY } from '../db/audiences.js';
+import { raterSlugs } from '../db/opinions.js';
 
 export type Household = Pick<z.infer<typeof configSchema>, 'timezone' | 'language'>;
 
@@ -27,13 +29,13 @@ export function whoApi(household: Household, undos: UndoStore) {
     .post('/', async (c) => {
       const parsed = whoAnswerSchema.safeParse(await c.req.json().catch(() => null));
       const active = await activeViewers();
-      const chosen = parsed.success ? active.filter(({ slug }) => parsed.data.viewers.includes(slug)) : [];
-      if (!parsed.success || active.length < 2 || chosen.length !== new Set(parsed.data.viewers).size) {
-        return c.body(null, 400);
-      }
+      if (!parsed.success || active.length < 2) return c.body(null, 400);
+      const { viewers } = parsed.data;
+      const chosen = viewers === NOBODY ? [] : active.filter(({ slug }) => viewers.includes(slug));
+      if (viewers !== NOBODY && chosen.length !== new Set(viewers).size) return c.body(null, 400);
       const titleId = parsed.data.title;
       if (!(await playedTitles()).some((item) => item.titleId === titleId)) return c.body(null, 400);
-      const result = await settleAudience(titleId, chosen.map(({ id }) => id));
+      const result = await settleAudience(titleId, viewers === NOBODY ? NOBODY : chosen.map(({ id }) => id));
       if (result.saved) {
         undos.keep(`who:${c.var.principal.userId}:${titleId}`, result.undo);
         await rebuildAfterAnswers();
@@ -41,6 +43,7 @@ export function whoApi(household: Household, undos: UndoStore) {
       return c.json({
         saved: result.saved,
         viewers: active.filter(({ id }) => result.viewerIds.includes(id)).map(({ slug }) => slug),
+        stays: result.viewerIds.length ? undefined : await raterSlugs(titleId, active),
       } satisfies z.infer<typeof whoSavedSchema>);
     })
     .post('/undo', async (c) => {

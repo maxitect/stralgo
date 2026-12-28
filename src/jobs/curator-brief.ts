@@ -16,6 +16,7 @@ import { engagement, hasPlayed, isMarked } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { buildProfile, type ProfileInputs } from '../engine/profile.js';
 import { readShareable, type Shareable } from './curator-share.js';
+import { nobodyWatched } from '../engine/seen.js';
 
 type Title = Pick<typeof titles.$inferSelect, 'imdbId' | 'name' | 'type' | 'releaseDate'>;
 /** A title and the date it was picked or dismissed, the latter for the viewers together alone or not. */
@@ -108,7 +109,7 @@ export function composeBrief(input: BriefInput, today: Date) {
   const watches = profiles.titles
     .flatMap((title) => {
       const { item } = title;
-      if (!item) return [];
+      if (!item || nobodyWatched(title)) return [];
       const { kind } = engagement(item, title.snapshots, title.episodes, today);
       // A removed item never played reads as in progress, and is neither a watch nor a drop
       // A mark is no recent watch

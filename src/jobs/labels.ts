@@ -6,10 +6,13 @@ import { activeViewers, readLabels, writeLabel } from '../db/labels.js';
 import { getDb } from '../db/index.js';
 import { titleAudiences, titles } from '../db/schema/index.js';
 import { isImdbId } from './library-row.js';
+import { NOBODY } from '../db/audiences.js';
 
 // Labels are personal data: the one place they are written (SPEC §10.5)
 const directory = '.private/labels';
 const header = 'imdb_id,viewer,seen_before';
+// The line of a title that nobody watched names no viewer
+const NO_VIEWER = '';
 
 async function labellingViewers() {
   const viewers = await activeViewers();
@@ -17,7 +20,7 @@ async function labellingViewers() {
   return viewers;
 }
 
-/** Writes every manual audience as CSV, one line per title per viewer. */
+/** Writes every manual audience as CSV, one line per title per viewer, or one line with none. */
 export async function exportLabels(): Promise<void> {
   const viewers = await labellingViewers();
   const slugs = new Map(viewers.map(({ id, slug }) => [id, slug]));
@@ -26,7 +29,9 @@ export async function exportLabels(): Promise<void> {
   const lines = [...labels]
     .sort(([a], [b]) => a.localeCompare(b))
     .flatMap(([titleId, { viewerIds, seenBy }]) =>
-      viewerIds.map((id) => `${titleId},${slugs.get(id)},${seenBy.includes(id)}`),
+      viewerIds.length
+        ? viewerIds.map((id) => `${titleId},${slugs.get(id)},${seenBy.includes(id)}`)
+        : [`${titleId},${NO_VIEWER},false`],
     );
 
   await mkdir(directory, { recursive: true });
@@ -38,7 +43,7 @@ export async function exportLabels(): Promise<void> {
 function parseLabels(text: string, slugs: string[]) {
   const line = z.tuple([
     z.string().refine(isImdbId, { error: 'must be an IMDb id' }),
-    z.enum(slugs, { error: 'must be a configured viewer' }),
+    z.enum([...slugs, NO_VIEWER], { error: 'must be a configured viewer, or empty for nobody' }),
     z.enum(['true', 'false']),
   ]);
   const [first, ...rest] = text.trimEnd().split(/\r?\n/);
@@ -51,6 +56,10 @@ function parseLabels(text: string, slugs: string[]) {
     const [titleId, slug, seen] = parsed.data;
     const audience = byTitle.get(titleId) ?? new Map<string, boolean>();
     if (audience.has(slug)) throw new Error(`Line ${index + 2} repeats a title and viewer`);
+    if (audience.size && (slug === NO_VIEWER || audience.has(NO_VIEWER))) {
+      throw new Error(`Line ${index + 2} names a viewer and nobody for one title`);
+    }
+    if (slug === NO_VIEWER && seen === 'true') throw new Error(`Line ${index + 2} marks nobody as having seen it`);
     byTitle.set(titleId, audience.set(slug, seen === 'true'));
   });
   return byTitle;
@@ -73,11 +82,11 @@ export async function importLabels([path]: string[]): Promise<void> {
   await db.transaction(async (tx) => {
     for (const [titleId, audience] of labels) {
       if (!known.has(titleId)) continue;
-      const viewerIds = [...audience.keys()].map((slug) => ids.get(slug)!);
+      const viewerIds = [...audience.keys()].flatMap((slug) => (slug === NO_VIEWER ? [] : [ids.get(slug)!]));
       const seenBy = [...audience].flatMap(([slug, seen]) => (seen ? [ids.get(slug)!] : []));
       const stored = current.get(titleId);
       if (stored && same(stored.viewerIds, viewerIds) && same(stored.seenBy, seenBy)) continue;
-      await writeLabel(titleId, viewerIds, seenBy, tx);
+      await writeLabel(titleId, audience.has(NO_VIEWER) ? NOBODY : viewerIds, seenBy, tx);
       written += 1;
     }
   });

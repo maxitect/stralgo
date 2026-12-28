@@ -1,7 +1,8 @@
 import type { libraryItems, librarySnapshots } from '../db/schema/index.js';
 import { commonestAudience } from './attribution.js';
-import { doneWatching, hasPlayed, isLook, isMarked } from './engagement.js';
+import { doneWatching, hasPlayed, isLook, isMarked, wasWatched } from './engagement.js';
 import { params } from './params.js';
+import { hasWatchedBit } from './watched.js';
 
 type Item = Parameters<typeof isMarked>[0] & Pick<typeof libraryItems.$inferSelect, 'lastWatched' | 'mtime'>;
 
@@ -100,4 +101,27 @@ export function watchedSince(
     if (done) return { startedAt, doneAt: done > state.capturedAt ? done : state.capturedAt };
   }
   return { startedAt, doneAt: undefined };
+}
+
+type Watched = Parameters<typeof wasWatched>[0];
+
+/**
+ * Whether the title was watched after `at`, more than a look (SPEC §5.4): what was played since the last state stored
+ * by then, or a new finish or mark. It ends the answer that nobody watched it.
+ */
+export function watchedAfter(item: Watched, snapshots: readonly Snapshot[], at: Date): boolean {
+  if (!item.lastWatched || item.lastWatched <= at || !wasWatched(item)) return false;
+  const [before] = snapshots
+    .filter((snapshot) => snapshot.capturedAt <= at)
+    .sort((a, b) => b.capturedAt.getTime() - a.capturedAt.getTime() || b.id - a.id);
+  if (!before) return true;
+  const played = Math.max(item.overallTimeWatched - before.overallTimeWatched, item.timeWatched - before.timeWatched);
+  const end = item.duration * params.film_watched_ratio;
+  return (
+    item.timesWatched > before.timesWatched ||
+    item.flaggedWatched > before.flaggedWatched ||
+    (hasWatchedBit(item.watched ?? '') && !hasWatchedBit(before.watched ?? '')) ||
+    (end > 0 && item.timeOffset >= end && before.timeOffset < end) ||
+    (played > 0 && played >= item.duration * params.film_sampled_ratio)
+  );
 }

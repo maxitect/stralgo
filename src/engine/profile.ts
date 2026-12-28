@@ -1,7 +1,8 @@
 import type { externalWatches, titleAudiences, titleOpinions, viewers } from '../db/schema/index.js';
 import { clusterTaste } from './clusters.js';
-import { engagement, engagementAgeDays, recencyWeight, wasPlayed } from './engagement.js';
+import { engagement, engagementAgeDays, recencyWeight, unwatched, wasPlayed } from './engagement.js';
 import { params } from './params.js';
+import { nobodyWatched } from './seen.js';
 
 type ViewerId = (typeof viewers.$inferSelect)['id'];
 
@@ -56,9 +57,13 @@ export function outplayed(title: ProfileTitle, viewerId: ViewerId, viewerCount: 
   return wasPlayed(item, episodes, today) && (item.lastWatched ?? item.mtime) > own.updatedAt;
 }
 
+/** What a library title says, by its item: nobody's play says no more than a look (SPEC §5.1). */
+export const titleEngagement = (title: ProfileTitle & { item: NonNullable<ProfileTitle['item']> }, date: Date) =>
+  nobodyWatched(title) ? unwatched(title.item) : engagement(title.item, title.snapshots, title.episodes, date);
+
 // SPEC §5.1 and §5.2
 function signal(title: ProfileTitle, viewerId: ViewerId, viewerCount: number, today: Date) {
-  const { item, snapshots, episodes, seen } = title;
+  const { item, snapshots, seen } = title;
   // Their own word replaces the library value and the mark, higher or lower
   const own = outplayed(title, viewerId, viewerCount, today) ? undefined : answer(title, viewerId);
   if (own) {
@@ -68,7 +73,8 @@ function signal(title: ProfileTitle, viewerId: ViewerId, viewerCount: number, to
       ageDays: daysSince(own.updatedAt, today),
     };
   }
-  const library = item && engagement(item, snapshots, episodes, today);
+  // Not even that it was added: a title nobody watched says nothing about taste
+  const library = item && !nobodyWatched(title) ? titleEngagement({ ...title, item }, today) : undefined;
   const mark = seen.find((watch) => watch.viewerId === viewerId);
   if (mark && (!library || library.value < params.seen_elsewhere_engagement)) {
     return {

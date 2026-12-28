@@ -1,8 +1,9 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, not, notExists, or, sql } from 'drizzle-orm';
 import { correctedGenres } from '../engine/concepts.js';
+import { SEEN_ANSWERS } from '../engine/seen.js';
 import { ownWord } from './given.js';
 import { getDb } from './index.js';
-import { categoryCorrections, currentModel, genres, imdbRatings, libraryItems, opinionDismissals, opinionsAskedAgain, titleEmbeddings, titleGenres, titleOpinions, titles } from './schema/index.js';
+import { categoryCorrections, currentModel, genres, imdbRatings, libraryItems, opinionDismissals, opinionsAskedAgain, titleEmbeddings, titleGenres, titleOpinions, titles, viewers } from './schema/index.js';
 import { readSpans } from './title-years.js';
 
 type Opinion = typeof titleOpinions.$inferInsert;
@@ -207,4 +208,22 @@ export async function readTitleCards(titleIds: string[], { asTmdb = false } = {}
       { name, type, year: spans.get(titleId) ?? releaseDate?.slice(0, 4), genres: correctedGenres(names.get(titleId) ?? [], said.get(titleId) ?? []) },
     ]),
   );
+}
+
+/** Who of the household rated each title as seen, by title, the active viewers alone. */
+export async function seenRaters(titleIds?: string[]) {
+  const rows = await getDb()
+    .select({ titleId: titleOpinions.titleId, viewerId: titleOpinions.viewerId })
+    .from(titleOpinions)
+    .innerJoin(viewers, eq(viewers.id, titleOpinions.viewerId))
+    .where(
+      and(eq(viewers.active, true), inArray(titleOpinions.opinion, [...SEEN_ANSWERS]), titleIds && inArray(titleOpinions.titleId, titleIds)),
+    );
+  return new Map([...Map.groupBy(rows, (row) => row.titleId)].map(([titleId, of]) => [titleId, of.map(({ viewerId }) => viewerId)]));
+}
+
+/** The slugs of those of `household` who rated the title as seen, in its order. */
+export async function raterSlugs(titleId: string, household: readonly { id: number; slug: string }[]) {
+  const raters = (await seenRaters([titleId])).get(titleId);
+  return household.filter(({ id }) => raters?.includes(id)).map(({ slug }) => slug);
 }

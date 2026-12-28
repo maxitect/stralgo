@@ -81,6 +81,9 @@ const unplayed = (item: Item) =>
 const looked = (item: Item) =>
   item.removed ? { value: params.looked_engagement, kind: 'looked' as const } : unplayed(item);
 
+/** What an item says whose play was nobody's: as little as a look (SPEC §5.1). */
+export const unwatched = looked;
+
 function film(item: Item, today: Date) {
   const ratio = item.duration > 0 ? item.timeOffset / item.duration : 0;
   const completion = Math.max(ratio, item.flaggedWatched);

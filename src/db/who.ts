@@ -1,5 +1,13 @@
 import { and, asc, eq, notInArray } from 'drizzle-orm';
-import { decidedAt, readAudiences, readStoredAudience, replaceAudience, writeManualAudience } from './audiences.js';
+import {
+  type Answered,
+  decidedAt,
+  NOBODY,
+  readAudiences,
+  readStoredAudience,
+  replaceAudience,
+  writeManualAudience,
+} from './audiences.js';
 import { getDb } from './index.js';
 import { lockTitle, loadOpinion } from './opinions.js';
 import { externalWatches, titleOpinions, viewers } from './schema/index.js';
@@ -16,13 +24,13 @@ const readManual = async (titleId: string, db: Parameters<typeof readAudiences>[
  * told what it says. The undo takes back only this answer, and only while it is still the one stored: what it
  * replaced, the label of viewers no longer active, returns.
  */
-export function settleAudience(titleId: string, viewerIds: number[]) {
+export function settleAudience(titleId: string, answered: Answered) {
   return getDb().transaction(async (tx) => {
     await lockTitle(tx, titleId);
     const stored = await readManual(titleId, tx);
     if (stored) return { saved: false as const, viewerIds: stored };
     const before = await readStoredAudience(titleId, tx);
-    await writeManualAudience(titleId, viewerIds, tx);
+    await writeManualAudience(titleId, answered, tx);
     const written = await decidedAt(titleId, tx);
     const undo: Undo = () =>
       getDb().transaction(async (tx) => {
@@ -31,7 +39,7 @@ export function settleAudience(titleId: string, viewerIds: number[]) {
         await replaceAudience(titleId, before, tx);
         return true;
       });
-    return { saved: true as const, viewerIds, undo };
+    return { saved: true as const, viewerIds: answered === NOBODY ? [] : answered, undo };
   });
 }
 
@@ -41,7 +49,7 @@ export function settleAudience(titleId: string, viewerIds: number[]) {
  * nothing changes and `others` says who can have. With one viewer the title stays theirs, and a skip keeps it from
  * being asked again.
  */
-export function removeViewer(titleId: string, viewerId: number, instead: number[] | undefined, at: Date, givenBy: string | null = null) {
+export function removeViewer(titleId: string, viewerId: number, instead: Answered | undefined, at: Date, givenBy: string | null = null) {
   return getDb().transaction(async (tx) => {
     await lockTitle(tx, titleId);
     const active = (await tx.select({ id: viewers.id }).from(viewers).where(eq(viewers.active, true)).orderBy(asc(viewers.position)))
@@ -53,11 +61,12 @@ export function removeViewer(titleId: string, viewerId: number, instead: number[
     if (taken) {
       const others = active.filter((id) => id !== viewerId);
       const rest = others.filter((id) => label?.includes(id));
-      const left = rest.length ? rest : others.filter((id) => instead?.includes(id));
-      if (!left.length) return { others };
+      const nobody = !rest.length && instead === NOBODY;
+      const left = rest.length || instead === NOBODY ? rest : others.filter((id) => instead?.includes(id));
+      if (!left.length && !nobody) return { others };
       // A viewer who is no longer active stays in the label
-      const gone = label && before ? before.viewerIds.filter((id) => !active.includes(id)) : [];
-      await replaceAudience(titleId, { audience: { titleId, source: 'manual' }, viewerIds: [...left, ...gone] }, tx);
+      const gone = !nobody && label && before ? before.viewerIds.filter((id) => !active.includes(id)) : [];
+      await replaceAudience(titleId, { audience: { titleId, source: 'manual', nobody }, viewerIds: [...left, ...gone] }, tx);
     }
     const written = taken && (await decidedAt(titleId, tx));
 

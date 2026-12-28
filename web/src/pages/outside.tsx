@@ -292,6 +292,9 @@ function Trakt({ slug, trakt, changed }: { slug: string; trakt: Data['trakt']; c
 export function OutsidePage({ slug }: { slug: string }) {
   const { data, failed, reload } = useLoad<Data>(`/api/outside/${slug}`);
   const waiting = data?.sources.reduce((sum, source) => sum + source.waiting, 0) ?? 0;
+  // A connection just made has not been read yet
+  const account = data?.trakt.account;
+  const unread = !!account && !account.signInAgain && data.sources.some(({ id, read }) => id === account.sourceId && !read);
   // Again after each reading that finds titles waiting, also one that failed
   const unread = data?.sources.some((source) => source.kind === 'letterboxd_feed' && !source.read && !source.notRead);
   useEffect(() => {

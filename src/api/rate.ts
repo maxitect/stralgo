@@ -92,8 +92,8 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const active = await activeViewers();
       const instead = parsed.data.viewers && active.filter(({ slug }) => parsed.data.viewers!.includes(slug)).map(({ id }) => id);
       // It takes a rating with it, which of their own only they may take back
-      const own = active.length > 1 ? hasOwnRating(titleId, viewer.id) : hasOwnOpinion({ titleId, viewerId: viewer.id });
-      if (givenBy && (await own)) return theirOwn(c);
+      const hasOwn = () => (active.length > 1 ? hasOwnRating(titleId, viewer.id) : hasOwnOpinion({ titleId, viewerId: viewer.id }));
+      if (givenBy && (await hasOwn())) return theirOwn(c);
       const result = await removeViewer(titleId, viewer.id, instead, new Date(), givenBy);
       if (result.undo) {
         undos.keep(`not:${viewer.id}:${givenBy ?? ''}:${titleId}`, result.undo);

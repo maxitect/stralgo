@@ -21,7 +21,7 @@ export function LoadedTitle({ id, slug, deck, onAnswered }: Props) {
   const [asking, setAsking] = useState<RateCard>();
   const [tries, setTries] = useState(0);
   // Their own answer stands, which the card has to show again
-  const refused = deck.outbox.state.theirs.some((one) => one.id === id);
+  const refused = deck.outbox.state.theirs.filter((one) => one.id === id).length;
   useEffect(() => {
     let gone = false;
     setCard(undefined);

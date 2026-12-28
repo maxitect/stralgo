@@ -417,6 +417,21 @@ describe('nothing that was played is lost (AC2)', () => {
 describe('a slip mended', () => {
   const id = 'tt9900001';
 
+  it('takes the like with the mark, and only once', async () => {
+    const account = stremio([item(id)]);
+    await sync();
+    await switchOn();
+    await answer(id, 'liked');
+    await settle();
+    expect([account.state(id).timesWatched, account.statuses.get(id)]).toEqual([1, 'liked']);
+    await answer(id, 'interested');
+    await settle();
+    expect([account.state(id).timesWatched, account.statuses.get(id)]).toEqual([0, null]);
+    const written = [account.puts.length, account.sent.length];
+    await settle();
+    expect([account.puts.length, account.sent.length]).toEqual(written);
+  });
+
   it('takes the mark and nothing else when a rating becomes a wish, and only once', async () => {
     const account = stremio([item(id)]);
     await sync();
@@ -432,7 +447,8 @@ describe('a slip mended', () => {
     expect(account.puts).toHaveLength(puts);
   });
 
-  it('reads the mark of a mistaken rating on a title only looked at as no watch', async () => {
+  it.each([[['alex']], [['alex', 'sam']], [['alex', 'sam', 'kim']]])('reads the mark of a mistaken rating on a title only looked at as no watch, in a household of %j', async (slugs) => {
+    await household(...slugs);
     const look = { duration: 6_000_000, timeWatched: 60_000, overallTimeWatched: 60_000, timeOffset: 60_000 };
     const account = stremio([item(id, look)]);
     await sync();

@@ -260,6 +260,18 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
 
 let attempts = 0;
 
+// A sign-in is slow by design, and there is a request for every route and caller. Reads share one
+const cookies = new WeakMap<ReturnType<typeof createApp>, Map<string, string>>();
+async function cookieOf(app: ReturnType<typeof createApp>, username: string, reads: boolean) {
+  // A write may end a session
+  if (!reads) cookies.delete(app);
+  const known = cookies.get(app)?.get(username);
+  if (known) return known;
+  const cookie = await sessionCookie(username);
+  if (reads) cookies.set(app, (cookies.get(app) ?? new Map<string, string>()).set(username, cookie));
+  return cookie;
+}
+
 async function answer(app: ReturnType<typeof createApp>, who: Who, { route, path, body }: Case, headers: Record<string, string> = {}) {
   const username = who === 'admin' ? 'boss' : who;
   const json = body && 'json' in body;
@@ -269,7 +281,7 @@ async function answer(app: ReturnType<typeof createApp>, who: Who, { route, path
       'sec-fetch-site': 'same-origin',
       // Each attempt from its own address, so that the sign-in limit plays no part
       ...(route === 'POST /api/sign-in' && { 'x-forwarded-for': `10.0.0.${++attempts}` }),
-      ...(who !== 'nobody' && { cookie: await sessionCookie(username) }),
+      ...(who !== 'nobody' && { cookie: await cookieOf(app, username, route.startsWith('GET ')) }),
       ...(json && { 'content-type': 'application/json' }),
       ...headers,
     },

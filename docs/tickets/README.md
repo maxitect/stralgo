@@ -171,3 +171,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T131](./T131-trakt-connected.md) | Trakt, connected: history and ratings, read again every day | T130 | ✔ | ✔ |
 | [T132](./T132-netflix-viewing-file.md) | Netflix's viewing activity, from its file | T130 | | ✔ |
 | [T133](./T133-letterboxd.md) | Letterboxd: the diary read daily, and its export | T130 | | |
+| [T134](./T134-a-wrong-mark-taken-back.md) | What a source got wrong can be taken back, and what it replaced comes back | T130 | ✔ | |

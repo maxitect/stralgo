@@ -1,4 +1,5 @@
 import type { rowsPageSchema } from '@schema/rows';
+import { useEffect, useRef } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { PickedList } from '@/components/picked-row';
@@ -7,7 +8,6 @@ import type { Session } from '@/components/session';
 import { Page } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
 import { usePicked } from '@/lib/use-picked';
-import { useEffect } from 'react';
 import { useOpenTitle } from '../title/openable';
 
 /** One row, as a line of posters to swipe. */
@@ -43,7 +43,12 @@ export function WatchPage({ session, slug }: { session: Session; slug?: string }
   const picked = usePicked();
   // A title put on or taken off, on its card or in the list, changes the rows
   const held = picked?.items.map(({ titleId }) => titleId).join();
-  useEffect(() => void reload(), [held, reload]);
+  const shown = useRef(held);
+  useEffect(() => {
+    // The first read says nothing new: the rows were read with it
+    if (shown.current !== undefined && held !== shown.current) void reload();
+    shown.current = held;
+  }, [held, reload]);
   const run = data?.run;
   return (
     <Page wide className="min-[900px]:max-w-6xl">

@@ -21,8 +21,8 @@ import { InvitePage, SetupPage, SignInPage } from './pages/sign-in';
 import { StatsPage } from './pages/stats';
 import { StatusPage } from './pages/status';
 import TastesPage from './pages/tastes';
-import VerdictsPage from './pages/verdicts';
 import { TitlePage } from './pages/title';
+import VerdictsPage from './pages/verdicts';
 import { TitleViewer } from './title/viewer';
 
 /** The pages seen without a session, by address. */
@@ -75,9 +75,10 @@ function SignedIn({ path }: { path: string }) {
     if (base === 'verdicts') return slug ? <VerdictsPage slug={slug} /> : <PickViewerPage session={session} base={base} />;
     return <HomePage session={session} viewer={viewer} />;
   };
+  const answeringFor = viewer?.slug === session.viewer ? undefined : viewer?.name;
   return (
     <Shell session={session} viewer={viewer} path={path}>
-      <TitleViewer.Provider value={viewer?.slug}>{page()}</TitleViewer.Provider>
+      <TitleViewer.Provider value={{ slug: viewer?.slug, answeringFor }}>{page()}</TitleViewer.Provider>
     </Shell>
   );
 }

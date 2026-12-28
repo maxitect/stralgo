@@ -38,6 +38,6 @@ function Facts({ id }: { id: string }) {
 
 /** A title by its id, for whoever's page this is. */
 export function AnyTitle({ id }: { id: string }) {
-  const slug = useContext(TitleViewer);
+  const { slug } = useContext(TitleViewer);
   return slug ? <OwnTitle id={id} slug={slug} /> : <Facts id={id} />;
 }

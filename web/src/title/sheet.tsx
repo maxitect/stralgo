@@ -1,11 +1,14 @@
 import { ChevronLeft } from 'lucide-react';
+import { useContext } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { type TitleOverlay, useListed } from './overlay';
+import { TitleViewer } from './viewer';
 
 /** The whole window over the page it was opened from, with the way back. */
 export function TitleSheet({ overlay, children }: { overlay: TitleOverlay; children: (id: string) => React.ReactNode }) {
   useListed(overlay.owner);
+  const { answeringFor } = useContext(TitleViewer);
   return (
     <Sheet open={!!overlay.id} onOpenChange={(open) => !open && overlay.close()}>
       <SheetContent
@@ -28,6 +31,8 @@ export function TitleSheet({ overlay, children }: { overlay: TitleOverlay; child
             <ChevronLeft aria-hidden="true" className="size-5" />
             Back
           </Button>
+          {/* It lies over the line of the page that says so */}
+          {answeringFor && <span className="min-w-0 truncate text-sm">Answering for {answeringFor}</span>}
         </div>
         {/* Low windows scroll it, rather than lay one part over another */}
         {overlay.id && <div className="flex min-h-[34rem] flex-1 flex-col">{children(overlay.id)}</div>}

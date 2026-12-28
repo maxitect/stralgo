@@ -335,19 +335,19 @@ describe('a title marked as watched by hand, on Rate', () => {
   const ids = async (get: Awaited<ReturnType<typeof app>>['get'], path: string) =>
     (await questions(await get(path))).questions.map((card) => card.id);
 
-  it('comes before every other question of both lists, for every viewer while nobody has said who watched', async () => {
+  it('leads Discover and closes the library list, for every viewer while nobody has said who watched', async () => {
     const { get } = await app();
     await mark(series);
     await mark(listed);
     for (const list of ['discover', 'library']) {
       for (const slug of ['alex', 'sam']) {
         const found = (await questions(await get(`${slug}/questions?list=${list}`))).questions;
-        // The latest mark first
-        expect(found.slice(0, 2)).toMatchObject([
+        // The latest mark first where the page opens, and last in the other list, so that they do not open alike
+        expect(list === 'discover' ? found.slice(0, 2) : found.slice(-2).toReversed()).toMatchObject([
           { id: listed, marked: true, played: true },
           { id: series, marked: true, played: true },
         ]);
-        expect(found.slice(2).some((card) => card.marked)).toBe(false);
+        expect(found.filter((card) => card.marked)).toHaveLength(2);
         expect(new Set(found.map((card) => card.id)).size).toBe(found.length);
       }
       expect(await ids(get, `sam/questions?list=${list}&held=${listed},${series}`)).not.toEqual(expect.arrayContaining([series]));

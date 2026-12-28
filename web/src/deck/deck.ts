@@ -65,6 +65,8 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       stored = count;
       // One sent late, after another was given, is no longer what was just answered
       if (at === lastAt && opinion && others) said = { name, opinion, others };
+      // What was taken back may be asked about again, and the server knows only now
+      if (!opinion) refillAll();
     },
     onRefused: (title) => {
       answered.delete(title);
@@ -90,7 +92,7 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     return list?.rest === undefined ? undefined : list.rest + list.queue.length;
   }
 
-  // A marked title leads every list, so what is settled in one goes from all
+  // A marked title is in two lists, so what is settled in one goes from all
   const takeOff = (id: string) => {
     for (const list of queues.values()) list.queue = list.queue.filter((card) => card.id !== id);
   };
@@ -145,6 +147,15 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     }
   }
 
+  // The list on screen first, so that the pictures of the others do not hold back its own
+  function refillAll() {
+    for (const list of queues.values()) list.end = false;
+    const shown = current;
+    void refill(shown).then(() => {
+      for (const name of lists) if (name !== shown) void refill(name);
+    });
+  }
+
   function choose(name: string) {
     current = name;
     changed();
@@ -160,13 +171,7 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     version: () => version,
     start() {
       changed();
-      // The list on screen first, so that the pictures of the others do not hold back its own
-      const [shown, ...others] = lists;
-      if (shown) {
-        void refill(shown).then(() => {
-          for (const name of others) void refill(name);
-        });
-      }
+      refillAll();
       void outbox.pump();
     },
     stop() {
@@ -186,7 +191,17 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     undoError: () => undoError,
     said: () => said,
     left,
-    choose,
+    /** A card waits in that list. */
+    has: (name: string) => listOf(name).queue.length > 0,
+    /** A tap on a tab. Any but the first opens with another card than the one on screen, where it has one. */
+    choose(name: string) {
+      const { queue } = listOf(name);
+      const [first] = queue;
+      if (name !== current && name !== lists[0] && first && first.id === listOf(current).queue[0]?.id) {
+        queue.push(queue.shift()!);
+      }
+      choose(name);
+    },
     answer(opinion: string) {
       const card = listOf(current).queue[0];
       if (!card) return;
@@ -258,10 +273,8 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       undoable = undoable.filter((one) => one.card.id !== card.id);
       for (const list of queues.values()) {
         list.queue = list.queue.filter(({ id, earlier }) => id !== card.id || !earlier);
-        list.end = false;
       }
       send(card, null, -1);
-      void refill(current);
       moveOn();
     },
     /** The cards of the list of answers or of a search, each with its answer as it stands on this phone. */
@@ -299,10 +312,9 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
         const kept = list.queue.slice(0, 1);
         if (list.rest !== undefined) list.rest += list.queue.length - kept.length;
         list.queue = kept;
-        list.end = false;
       }
       changed();
-      void refill(current);
+      refillAll();
     },
   };
 }

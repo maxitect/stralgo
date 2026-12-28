@@ -37,7 +37,7 @@ export const rateCardSchema = z.object({
   watchedBy: z.array(z.string()).optional(),
   /** Asked of this viewer, who has not answered: the others who rated it as seen, and not how. */
   ratedBy: z.array(z.string()).optional(),
-  /** Marked as watched by hand and not answered: it comes before every other question. */
+  /** Marked as watched by hand and not answered: it comes first in Discover and last in the library list. */
   marked: z.boolean().optional(),
   /** In the list of answers alone. */
   opinion: z.enum(opinion.enumValues).optional(),

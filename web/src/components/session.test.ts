@@ -49,9 +49,8 @@ function tab() {
   return history;
 }
 
-describe('whose card a title’s page holds', () => {
+describe.each(['/title/tt9900001', '/category/drama'])('whose answers %s holds', (page) => {
   afterEach(() => void vi.unstubAllGlobals());
-  const page = '/title/tt9900001';
   const whose = (of = session) => currentViewer(of, page)?.slug;
 
   it('stays with the one it was first shown for, whoever is answered for later', () => {

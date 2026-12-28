@@ -23,8 +23,17 @@ export const ratingSchema = z.object({
   numVotes: z.coerce.number().int().positive(),
 });
 
-const genresSchema = z.object({
+// `\N` is IMDb's empty
+const year = z
+  .string()
+  .regex(/^(\\N|\d{4})$/)
+  .transform((value) => (value === '\\N' ? null : Number(value)));
+
+const basicsSchema = z.object({
   tconst: ratingSchema.shape.tconst,
+  titleType: z.string(),
+  startYear: year,
+  endYear: year,
   genres: z
     .string()
     .regex(/^(\\N|[A-Za-z-]+(,[A-Za-z-]+)*)$/)
@@ -96,11 +105,23 @@ export async function* readRatings(gzipped: Readable): AsyncGenerator<z.infer<ty
   }
 }
 
-/** The genres of the titles in `wanted`. The dataset holds millions of others, which are passed over unparsed. */
-export async function* readGenres(gzipped: Readable, wanted: ReadonlySet<string>) {
+/** A series' first and last year. A mini-series with no end named began and ended in one. */
+function yearsOf({ titleType, startYear, endYear }: z.output<typeof basicsSchema>) {
+  if ((titleType !== 'tvSeries' && titleType !== 'tvMiniSeries') || startYear === null) return undefined;
+  const end = titleType === 'tvMiniSeries' ? (endYear ?? startYear) : endYear;
+  return end !== null && end < startYear ? undefined : { startYear, endYear: end };
+}
+
+/**
+ * The genres and a series' years of the titles in `wanted`. The dataset holds millions of others, which are passed
+ * over unparsed.
+ */
+export async function* readBasics(gzipped: Readable, wanted: ReadonlySet<string>) {
   for await (const { line, number } of readLines(gzipped, BASICS_HEADER, 'basics')) {
     const tconst = line.slice(0, line.indexOf('\t'));
     if (!wanted.has(tconst)) continue;
-    yield parseRow(genresSchema, { tconst, genres: line.slice(line.lastIndexOf('\t') + 1) }, 'basics', number);
+    const [, titleType, , , , startYear, endYear, , genres] = line.split('\t');
+    const row = parseRow(basicsSchema, { tconst, titleType, startYear, endYear, genres }, 'basics', number);
+    yield { tconst, genres: row.genres, years: yearsOf(row) };
   }
 }

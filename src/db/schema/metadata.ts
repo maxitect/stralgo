@@ -52,6 +52,18 @@ export const titleImdbGenres = pgTable(
   (table) => [primaryKey({ columns: [table.titleId, table.genre] })],
 );
 
+// SPEC §4.3: the years IMDb gives a series. No row where it names no start
+export const titleYears = pgTable(
+  'title_years',
+  {
+    titleId: titleId().primaryKey(),
+    startYear: integer('start_year').notNull(),
+    // Null while IMDb knows of no end
+    endYear: integer('end_year'),
+  },
+  (table) => [check('title_years_order_check', sql`${table.endYear} >= ${table.startYear}`)],
+);
+
 const itemId = sql.raw(`'^Q[1-9][0-9]*$'`);
 
 // SPEC §4.1: when Wikidata and Wikipedia were last asked about a title, and the title's item there. Null: it has none

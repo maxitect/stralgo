@@ -475,6 +475,23 @@ describe('score', () => {
     expect(Object.values(breakdown).reduce((sum, value) => sum + value, 0)).toBeCloseTo(total, 10);
   });
 
+  it('gives the same total with and without a learned part while `w_learned` is 0', () => {
+    const without = score(viewer, candidate, context, today);
+    const withPart = score({ ...viewer, learned: new Map([[titleId, 1]]) }, candidate, context, today);
+    expect(withPart.total).toBe(without.total);
+    expect(withPart.breakdown.learned).toBe(0);
+  });
+
+  it('adds the learned part times `w_learned`', () => {
+    Object.assign(params, { w_learned: 0.2 });
+    try {
+      const { breakdown } = score({ ...viewer, learned: new Map([[titleId, 0.5]]) }, candidate, context, today);
+      expect(breakdown.learned).toBeCloseTo(0.1, 10);
+    } finally {
+      Object.assign(params, { w_learned: 0 });
+    }
+  });
+
   it('takes no curator pick and no decay unless given, and no taste for a title without one', () => {
     const { breakdown } = score({ taste: new Map(), people: new Map() }, candidate, context, today);
     expect(breakdown).toMatchObject({ taste: 0, curator: 0, decay: 0 });

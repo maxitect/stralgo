@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { diversify } from '../engine/diversity.js';
 import { type Context, eligible, ruleNames } from '../engine/eligibility.js';
 import { params } from '../engine/params.js';
+import { type LearnedOf, viewerLearned } from '../engine/learned.js';
 import { peopleAffinity, viewerPeople } from '../engine/people.js';
 import { buildProfile, type ProfileInputs, titleEngagement } from '../engine/profile.js';
 import { score, viewerTaste } from '../engine/score.js';
@@ -25,6 +26,7 @@ export function totalsOf(
   { profile, vectors, pool, ratings, means, titles, credits, library, tastes, today }: RankerInput,
   likeNeighbours?: number,
   taste = viewerTaste(profile, vectors, pool, likeNeighbours),
+  learnedOf: LearnedOf = viewerLearned,
 ): Map<string, number> {
   // People are learned from the history before the cutoff alone. What the viewer said of people and concepts is
   // a stated wish, so it holds whenever it was said
@@ -33,6 +35,7 @@ export function totalsOf(
     taste,
     people: viewerPeople(peopleAffinity(profile, credits, loved, less), credits),
     concepts: viewerConcepts(concepts, byConcept),
+    learned: params.w_learned === 0 ? undefined : learnedOf(profile, vectors, pool),
   };
   const known = new Map(titles.map((title) => [title.imdbId, title]));
   return new Map(

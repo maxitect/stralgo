@@ -2,9 +2,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { LearnedOf } from '../engine/learned.js';
+import { params } from '../engine/params.js';
 import { learnedPeople } from '../engine/people.js';
+import { household } from '../jobs/rebuild.js';
 import type { RankerInput } from './baselines.js';
-import { backtest, rankers } from './run.js';
+import { backtest, rankerInput, rankers, totalsOf } from './run.js';
 import { day, filmId, inputs } from './test-history.js';
 
 function data(viewerCount = 2, filmCount = 20) {
@@ -192,5 +195,43 @@ describe('backtest', () => {
 
   it('refuses a viewer with fewer than 15 finished titles, naming them and the count', () => {
     expect(() => backtest(data(2, 14), { date, anonymise: true })).toThrow('viewer-1 has 14 finished titles');
+  });
+});
+
+describe('the learned part', () => {
+  const throws: LearnedOf = () => {
+    throw new Error('the learner was called');
+  };
+  const made = data();
+  const [viewer] = made.inputs.viewers;
+  const totals = () => totalsOf(rankerInput(made, viewer!, made.inputs, date), undefined, undefined, throws);
+  const viewers = () =>
+    household(
+      {
+        inputs: made.inputs,
+        types: new Map(made.titles.map((title) => [title.imdbId, title.type])),
+        vectors: made.vectors,
+        credits: made.credits,
+        favourites: [],
+        tastes: { less: [], concepts: [], byConcept: new Map() },
+        eligibleIds: () => ['c1', 'c2'],
+        learnedOf: throws,
+      },
+      date,
+    );
+
+  it('calls no learner while `w_learned` is 0', () => {
+    expect(totals).not.toThrow();
+    expect(viewers().map((one) => one.learned)).toEqual([undefined, undefined]);
+  });
+
+  it('calls it once the part weighs something', () => {
+    Object.assign(params, { w_learned: 0.2 });
+    try {
+      expect(totals).toThrow('the learner was called');
+      expect(viewers).toThrow('the learner was called');
+    } finally {
+      Object.assign(params, { w_learned: 0 });
+    }
   });
 });

@@ -13,6 +13,7 @@ import { favouriteRowItems, recommendationItems, recommendationOffTastePicks, re
 import { typeClusters } from '../engine/diversity.js';
 import { eligible } from '../engine/eligibility.js';
 import { params } from '../engine/params.js';
+import { type LearnedOf, viewerLearned } from '../engine/learned.js';
 import { peopleAffinity, viewerPeople } from '../engine/people.js';
 import { answer, buildProfile, titleEngagement } from '../engine/profile.js';
 import { assembleRows, curatorSets, reason } from '../engine/rows.js';
@@ -57,21 +58,20 @@ type HouseholdInput = {
   eligibleIds: (viewerId: number) => string[];
   /** How taste is worked out. The rows that are served leave it to the engine's. */
   tasteOf?: TasteOf;
+  learnedOf?: LearnedOf;
 };
 
 /** What `assembleRows` knows of each viewer on the day. */
 export function household(
-  { inputs, types, vectors, credits, favourites, tastes, eligibleIds, tasteOf = viewerTaste }: HouseholdInput,
+  { inputs, types, vectors, credits, favourites, tastes, eligibleIds, tasteOf = viewerTaste, learnedOf = viewerLearned }: HouseholdInput,
   today: Date,
 ) {
   return inputs.viewers.map((viewer) => {
     const profile = buildProfile(viewer, inputs, today);
     // Taste is a percentile among the titles the viewer's own rows may hold, as the backtest ranks it (SPEC §6.2)
-    const taste = tasteOf(
-      profile,
-      vectors,
-      eligibleIds(viewer.id),
-    );
+    const eligible = eligibleIds(viewer.id);
+    const taste = tasteOf(profile, vectors, eligible);
+    const learned = params.w_learned === 0 ? undefined : learnedOf(profile, vectors, eligible);
     // A reason says "you liked", so it names only what the viewer watched or said they liked (SPEC §6.9)
     const interested = new Set(
       inputs.titles.flatMap((title) => (answer(title, viewer.id)?.opinion === 'interested' ? [title.titleId] : [])),
@@ -99,6 +99,7 @@ export function household(
         tastes.concepts.filter((taste) => taste.viewerId === viewer.id),
         tastes.byConcept,
       ),
+      learned,
       taste: new Map(
         [...taste].map(([titleId, match]) => [
           titleId,

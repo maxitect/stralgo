@@ -3,6 +3,7 @@ import { concepts as conceptList } from '../engine/concepts.js';
 import type { Context } from '../engine/eligibility.js';
 import { learnedPeople } from '../engine/people.js';
 import { answer, buildProfile, type ProfileInputs } from '../engine/profile.js';
+import type { LearnedOf } from '../engine/learned.js';
 import type { ViewerTaste } from '../engine/score.js';
 import { hash } from '../engine/rotation.js';
 import type { RankerInput } from './baselines.js';
@@ -50,6 +51,8 @@ export type Variant = {
   blend?: Variant['profile'];
   /** Another taste, from the variant's own profile. */
   taste?: TasteBuilder;
+  /** Another learner of the `learned` part, called where `w_learned` is above 0. */
+  learned?: LearnedOf;
   /** A baseline in place of the engine. */
   baseline?: (input: RankerInput) => string[];
 };
@@ -127,9 +130,9 @@ function rankings(input: RankerInput & { viewer: Viewer; second?: RankerInput['p
     const ranked = variant.baseline({ ...input, pool: set }).filter((titleId) => set.has(titleId));
     return { all: place(ranked), typed: TYPES.map((type) => place(ranked.filter((id) => types.get(id) === type))) };
   }
-  let totals = totalsOf({ ...input, pool: new Set(pool) }, undefined, variant.taste?.(input, pool));
+  let totals = totalsOf({ ...input, pool: new Set(pool) }, undefined, variant.taste?.(input, pool), variant.learned);
   if (input.second) {
-    const other = totalsOf({ ...input, pool: new Set(pool), profile: input.second });
+    const other = totalsOf({ ...input, pool: new Set(pool), profile: input.second }, undefined, undefined, variant.learned);
     totals = new Map([...totals].map(([titleId, total]) => [titleId, (total + other.get(titleId)!) / 2]));
   }
   const of = (ids: readonly string[]) => place(ranking(input, ids, totals, variant.rerank));

@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { CardList, DeckSheet, groupOf } from './answers-sheet';
@@ -36,20 +36,26 @@ type Props<Card extends DeckCard> = {
 export function Find<Card extends DeckCard>({ deck, slug, title, answerField, field, path, lookup, ...list }: Props<Card>) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const latest = useRef('');
   const [cards, setCards] = useState<Listed<Card>[] | 'loading' | 'failed'>();
   const search = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const words = String(new FormData(event.currentTarget).get('q') ?? '').trim();
     if (!words) return;
+    latest.current = words;
     setQuery(words);
     setCards('loading');
-    deck.listed(path(words), answerField).then(setCards, () => setCards('failed'));
+    // An answer to earlier words is dropped
+    const show = (next: Listed<Card>[] | 'failed') => latest.current === words && setCards(next);
+    deck.listed(path(words), answerField).then(show, () => show('failed'));
   };
   const openGroup = (key: string, from: number) =>
     void deck.listed(`${path(query)}&${new URLSearchParams({ group: key, from: String(from) })}`, answerField).then(
       (found) =>
         setCards((shown) => {
-          if (!Array.isArray(shown)) return shown;
+          // The words have changed, or it was tapped twice
+          if (latest.current !== query || !Array.isArray(shown)) return shown;
+          if (shown.filter((card) => groupOf(card)?.key === key).length !== from) return shown;
           // After the last of its group
           const end = shown.findLastIndex((card) => groupOf(card)?.key === key) + 1;
           return [...shown.slice(0, end), ...found, ...shown.slice(end)];

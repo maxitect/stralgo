@@ -100,6 +100,12 @@ describe('a favourite’s row', () => {
     expect(assembleRows(input(household, { impressions: shown }), today)).toEqual(assembleRows(input(household), today));
   });
 
+  it('rests nothing for what the household’s own row showed', () => {
+    const household = households.one;
+    const shown = ['2026-06-12', '2026-06-13', '2026-06-14'].map((shownOn) => ({ titleId: id(1), rowId: 'picked', shownOn }));
+    expect(assembleRows(input(household, { impressions: shown }), today)).toEqual(assembleRows(input(household), today));
+  });
+
   it('counts a title served in several rows on one day once for its rest', () => {
     const served = ['for-us-movie', 'fav-comedy', 'fav-drama', 'fav-person-1', 'fav-studio-2'].map((rowId) => ({
       titleId: id(1),

@@ -7,6 +7,7 @@ import { fetchLibrary } from '../sources/stremio.js';
 import { diffLibraryItem } from './diff-library-item.js';
 import { isImdbId, toLibraryRow } from './library-row.js';
 import { withoutOwnMarks } from './own-marks.js';
+import { clearWatchedPicks } from './picks.js';
 
 const titleTypeSchema = z.enum(titleType.enumValues);
 const isTitleType = (type: string) => titleTypeSchema.safeParse(type).success;
@@ -79,6 +80,8 @@ export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
     const returned = new Set(fetched.map((item) => item._id));
     return { written, added, unchanged: rows.length - written, missing: [...stored.keys()].filter((id) => !returned.has(id)).length };
   });
+
+  await clearWatchedPicks();
 
   console.log(
     `sync: ${fetched.length} fetched, ${added} new, ${written - added} changed, ` +

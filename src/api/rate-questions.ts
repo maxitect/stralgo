@@ -20,7 +20,7 @@ import { engagement, isLook } from '../engine/engagement.js';
 import { askedOfOthers, takeTurns } from '../engine/in-common.js';
 import { params } from '../engine/params.js';
 import { pickQuestions, questionRegions, type PoolTitle } from '../engine/questions.js';
-import { hasSeen, isDoubtful, isPlayed, isSeenAnswer, watchedByOthers } from '../engine/seen.js';
+import { isPlayed, isSeenAnswer, knownToHaveSeen, watchedByOthers } from '../engine/seen.js';
 import { markedSince } from '../engine/who.js';
 import { isImdbId } from '../jobs/library-row.js';
 import type { rateLists } from './schema/rate.js';
@@ -90,8 +90,7 @@ async function cards(viewerId: number, entries: { titleId: string; marked?: bool
       art: artUrl(titleId),
       facts: facts.get(titleId)!,
       played: isPlayed(watch),
-      // An answer that may be false is mended with every answer on offer, wherever it is met
-      seen: hasSeen(watch, viewerId) && !isDoubtful(watch, viewerId),
+      seen: knownToHaveSeen(watch, viewerId),
       watchedBy: watchedByOthers(watch, viewerId)?.map((id) => names.get(id)!),
       marked,
       ratedBy: raters.length ? raters : undefined,

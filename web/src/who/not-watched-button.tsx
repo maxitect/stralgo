@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { Deck, DeckCard } from '../deck/deck';
+import type { DeckCard } from '../deck/deck';
 import { useShown } from '../deck/use-shown';
-import { notWatched, undoNotWatched } from './not-watched';
+import { notWatched } from './not-watched';
 import type { Person } from './options';
 import { WhoDidSheet } from './who-did-sheet';
 
-type Props<Card extends DeckCard> = { slug: string; card: Card & { marked?: boolean }; deck: Deck<Card> };
+type Props = { slug: string; card: DeckCard & { marked?: boolean }; disabled?: boolean; done: () => void };
 
-/** "I didn't watch this" on a played title of the library list, asking who did when nobody else is on it. */
-export function NotWatched<Card extends DeckCard>({ slug, card, deck }: Props<Card>) {
+/** "I didn't watch this" on a played title, asking who did when nobody else is on it. */
+export function NotWatched({ slug, card, disabled, done }: Props) {
   const [others, setOthers] = useState<Person[]>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -23,7 +23,7 @@ export function NotWatched<Card extends DeckCard>({ slug, card, deck }: Props<Ca
     if (!sent.ok) return setFailed(sent.error);
     if (sent.data.others) return setOthers(sent.data.others);
     setOthers(undefined);
-    deck.drop(card.id, () => undoNotWatched(slug, card.id));
+    done();
   }
 
   return (
@@ -34,7 +34,7 @@ export function NotWatched<Card extends DeckCard>({ slug, card, deck }: Props<Ca
         trigger={
           <Button
             variant="answer"
-            disabled={busy}
+            disabled={busy || disabled}
             onClick={(event) => {
               // The sheet opens only once the server says it has to ask
               event.preventDefault();

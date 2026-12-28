@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProfileInputs } from './profile.js';
-import { hasSeen, isDoubtful, lovedByOne, worthShowing, watchedByOthers, wantedUnseen } from './seen.js';
+import { hasSeen, isDoubtful, knownToHaveSeen, lovedByOne, worthShowing, watchedByOthers, wantedUnseen } from './seen.js';
 
 const [alex, sam] = [1, 2];
 const day = (n: number) => new Date(Date.UTC(2026, 0, n));
@@ -25,6 +25,15 @@ describe('this viewer has seen it (SPEC §5.4)', () => {
     expect(hasSeen(title({ seen: [{ viewerId: alex, createdAt: day(1) }] }), alex)).toBe(true);
     expect(hasSeen(title({ opinions: [said(alex, 'fine')] }), alex)).toBe(true);
     expect(hasSeen(title({ opinions: [said(alex, 'interested')] }), alex)).toBe(false);
+  });
+
+  it('is not known from their own rating, which only says so', () => {
+    const rated = (over: Partial<Title> = {}) => knownToHaveSeen(title({ ...over, opinions: [said(alex, 'disliked')] }), alex);
+    const look = item({ timeWatched: 60_000, overallTimeWatched: 60_000, duration: 6_000_000, timesWatched: 0, flaggedWatched: 0 });
+    expect([rated({ item: undefined }), rated(), rated({ item: look, audience: by(alex) })]).toEqual([false, false, false]);
+    expect(rated({ audience: by(alex) })).toBe(true);
+    expect(rated({ seen: [{ viewerId: alex, createdAt: day(1) }] })).toBe(true);
+    expect(hasSeen(title({ opinions: [said(alex, 'disliked')] }), alex)).toBe(true);
   });
 
   it('is nobody’s while nobody has said, nor on a guess, nor for a title nobody played', () => {

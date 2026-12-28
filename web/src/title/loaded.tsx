@@ -62,7 +62,7 @@ export function LoadedTitle({ id, slug, deck, onAnswered }: Props) {
   };
   return (
     <>
-      <TitleView card={card} deck={deck} answer={answer} />
+      <TitleView slug={slug} card={card} deck={deck} answer={answer} read={setCard} />
       {asking && <AskWho key={asking.id} slug={slug} card={asking} deck={deck} close={asked} />}
     </>
   );

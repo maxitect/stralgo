@@ -20,6 +20,7 @@ import { LoadedTitle } from '../title/loaded';
 import { TitleView } from '../title/view';
 import { NOTHING } from '../search/groups';
 import { AskWho } from '../who/ask-who';
+import { undoNotWatched } from '../who/not-watched';
 import { NotWatched } from '../who/not-watched-button';
 
 const LISTS = ['discover', 'library', AGAIN] satisfies typeof rateLists;
@@ -58,7 +59,12 @@ export default function RatePage({ slug }: { slug: string }) {
 
   // Beside the two unseen answers it takes no height of its own from the card
   const notWatched = card?.played && !card.watchedBy?.length && (card.marked || deck.list() === 'library') && (
-    <NotWatched key={card.id} slug={slug} card={card} deck={deck} />
+    <NotWatched
+      key={card.id}
+      slug={slug}
+      card={card}
+      done={() => deck.drop(card.id, () => undoNotWatched(slug, card.id))}
+    />
   );
 
   return (
@@ -75,7 +81,7 @@ export default function RatePage({ slug }: { slug: string }) {
           labels={LABELS}
           allows={allows}
           describe={describeResult}
-          view={(one, set) => <TitleView card={one} deck={deck} answer={set} />}
+          view={(one, set, read) => <TitleView slug={slug} card={one} deck={deck} answer={set} read={read} />}
           onAnswer={answered}
           extra={(one) => <PutOnTv id={one.id} className="mt-1 flex" />}
           empty={NOTHING}
@@ -138,7 +144,7 @@ export default function RatePage({ slug }: { slug: string }) {
                 labels={LABELS}
                 allows={allows}
                 describe={describeAnswer}
-                view={(one, set) => <TitleView card={one} deck={deck} answer={set} />}
+                view={(one, set, read) => <TitleView slug={slug} card={one} deck={deck} answer={set} read={read} />}
                 onAnswer={answered}
               />
             </>

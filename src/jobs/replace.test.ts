@@ -17,6 +17,8 @@ import {
 } from '../db/schema/index.js';
 import { askReplacement, confirmReplacement, endReplacement, readReplacement } from '../db/stremio-replacement.js';
 import { useTestDb } from '../db/test-db.js';
+import { readWatches } from '../db/watches.js';
+import { knownToHaveSeen } from '../engine/seen.js';
 import { ensureViewers } from '../db/viewers.js';
 import { markWatched, parseMarkArgs, type Switches } from './mark-watched.js';
 import { sync } from './sync.js';
@@ -409,6 +411,55 @@ describe('nothing that was played is lost (AC2)', () => {
     expect(account.state('tt9900001')).toMatchObject({ timesWatched: 0, timeOffset: 1_200_000 });
     await sync();
     expect(await snapshots()).toEqual(stored);
+  });
+});
+
+describe('a slip mended', () => {
+  const id = 'tt9900001';
+
+  it('takes the like with the mark, and only once', async () => {
+    const account = stremio([item(id)]);
+    await sync();
+    await switchOn();
+    await answer(id, 'liked');
+    await settle();
+    expect([account.state(id).timesWatched, account.statuses.get(id)]).toEqual([1, 'liked']);
+    await answer(id, 'interested');
+    await settle();
+    expect([account.state(id).timesWatched, account.statuses.get(id)]).toEqual([0, null]);
+    const written = [account.puts.length, account.sent.length];
+    await settle();
+    expect([account.puts.length, account.sent.length]).toEqual(written);
+  });
+
+  it('takes the mark and nothing else when a rating becomes a wish, and only once', async () => {
+    const account = stremio([item(id)]);
+    await sync();
+    await switchOn();
+    await answer(id, 'disliked');
+    await settle();
+    expect(account.state(id).timesWatched).toBe(1);
+    await answer(id, 'interested');
+    await settle();
+    const puts = account.puts.length;
+    expect(account.state(id).timesWatched).toBe(0);
+    await settle();
+    expect(account.puts).toHaveLength(puts);
+  });
+
+  it.each([[['alex']], [['alex', 'sam']], [['alex', 'sam', 'kim']]])('reads the mark of a mistaken rating on a title only looked at as no watch, in a household of %j', async (slugs) => {
+    await household(...slugs);
+    const look = { duration: 6_000_000, timeWatched: 60_000, overallTimeWatched: 60_000, timeOffset: 60_000 };
+    const account = stremio([item(id, look)]);
+    await sync();
+    await writeManualAudience(id, [alex]);
+    await switchOn();
+    await answer(id, 'disliked');
+    await settle();
+    expect(account.state(id).timesWatched).toBe(1);
+    await sync();
+    const watch = (await readWatches([id])).get(id)!;
+    expect(knownToHaveSeen(watch, alex)).toBe(false);
   });
 });
 

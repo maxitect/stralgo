@@ -116,7 +116,8 @@ describe('one title’s card', () => {
     );
     const { body } = await get(`/api/rate/alex/title/${film}`);
     expect(body.now).toEqual(expect.any(Number));
-    expect(body.card).toMatchObject({ id: film, opinion: 'loved', seen: true, note: 'Seen, so it is not recommended.' });
+    // Their own rating says they saw it, and leaves every answer on offer (SPEC §8.3)
+    expect(body.card).toMatchObject({ id: film, opinion: 'loved', seen: false, note: 'Seen, so it is not recommended.' });
     expect(body.card.facts.cast).toEqual(cast);
     if (configured.length > 1) {
       expect((await get(`/api/rate/sam/title/${film}`)).body.card).toMatchObject({ opinion: 'not_interested', seen: false });

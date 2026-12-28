@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Candidate, type Context, eligible, type RuleName } from './eligibility.js';
 import { params } from './params.js';
+import { buildProfile } from './profile.js';
 
 const [alex, sam] = [1, 2];
 const today = new Date('2026-06-15T12:00:00Z');
@@ -223,5 +224,21 @@ describe('the date boundaries of SPEC 6.1', () => {
 
   it('removes a title with no date at all', () => {
     expect(verdict(film({ releaseDate: null }))).toEqual(removedBy('not_watchable'));
+  });
+});
+
+describe('a rating changed to “I’d watch it” (SPEC §5.3, §6.1)', () => {
+  const after = (opinion: 'disliked' | 'interested') => {
+    const title = { titleId, snapshots: [], episodes: [], seen: [], opinions: [{ viewerId: sam, opinion, updatedAt: today }] };
+    const profile = buildProfile({ id: sam }, { viewers: [{ id: alex, slug: 'alex', name: 'Alex' }, { id: sam, slug: 'sam', name: 'Sam' }], titles: [title] }, today);
+    return {
+      against: profile.antiExemplars.map((one) => one.titleId),
+      eligible: verdict(film(), { viewerIds: [sam], opinions: [{ titleId, viewerId: sam, opinion }] }).eligible,
+    };
+  };
+
+  it('is no anti-exemplar of theirs, and may enter their rows', () => {
+    expect(after('disliked')).toEqual({ against: [titleId], eligible: false });
+    expect(after('interested')).toEqual({ against: [], eligible: true });
   });
 });

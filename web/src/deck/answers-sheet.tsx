@@ -1,5 +1,5 @@
 import type { searchGroupSchema } from '@schema/search';
-import { Fragment, useRef, useState } from 'react';
+import { type Dispatch, Fragment, type SetStateAction, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,13 @@ import { CloseOnly, GroupHeading } from '../search/groups';
 import type { Deck, DeckCard, Listed } from './deck';
 import { Status } from './status';
 
+/** `set` answers the card, or with nothing takes the answer back. `read` puts it as the server now has it. */
+export type CardView<Card> = (
+  card: Listed<Card>,
+  set: (answer: string | undefined) => void,
+  read: (card: Listed<Card>) => void,
+) => React.ReactNode;
+
 type Props<Card extends DeckCard> = {
   deck: Deck<Card>;
   labels: Record<string, string>;
@@ -21,9 +28,12 @@ type Props<Card extends DeckCard> = {
   extra?: (card: Card) => React.ReactNode;
   /** Told of each answer given in the list. */
   onAnswer?: (card: Card, answer: string) => void;
-  /** A title's own card, where the list is of titles. `set` answers it, or with nothing takes the answer back. */
-  view?: (card: Listed<Card>, set: (answer: string | undefined) => void) => React.ReactNode;
+  /** A title's own card, where the list is of titles. */
+  view?: CardView<Card>;
 };
+
+/** What a list has to show. */
+export type Shown<Card> = Listed<Card>[] | 'loading' | 'failed';
 
 const TAKE_BACK = 'take-back';
 
@@ -44,9 +54,9 @@ export function CardList<Card extends DeckCard>({
   view,
   openGroup,
 }: Props<Card> & {
-  cards: Listed<Card>[] | 'loading' | 'failed';
+  cards: Shown<Card>;
   empty: string;
-  onChange: (cards: Listed<Card>[]) => void;
+  onChange: Dispatch<SetStateAction<Shown<Card> | undefined>>;
   /** Reads the next of one of its groups, after those it has. */
   openGroup?: (key: string, from: number) => void;
 }) {
@@ -59,13 +69,21 @@ export function CardList<Card extends DeckCard>({
   // Where the viewer has answered themselves, that answer stands
   const standing = (card: Listed<Card>) =>
     theirs.some(({ id }) => id === card.id) && before.current.has(card.id) ? before.current.get(card.id) : card.current;
+  // The list may have changed, or closed, since the card was drawn
+  const change = (id: string, to: (card: Listed<Card>) => Listed<Card>) =>
+    onChange((shown) => (Array.isArray(shown) ? shown.map((one) => (one.id === id ? to(one) : one)) : shown));
   const answer = (card: Listed<Card>, current: string | undefined) => {
     if (!before.current.has(card.id)) before.current.set(card.id, card.current);
     if (current) {
       deck.set(card, current);
       onAnswer?.(card, current);
     } else deck.takeBack(card);
-    onChange(cards.map((one) => (one.id === card.id ? { ...one, current } : one)));
+    change(card.id, (one) => ({ ...one, current }));
+  };
+  const read = (fresh: Listed<Card>) => {
+    before.current.delete(fresh.id);
+    // Whole, but for its place in a search: a field the server leaves out no longer holds
+    change(fresh.id, (one) => ({ ...fresh, ...(groupOf(one) && { group: groupOf(one) }) }));
   };
   // Names alone are a plain list. A title found in two ways stands in two groups
   const headed = cards.some((card) => groupOf(card) && groupOf(card)!.kind !== 'titles');
@@ -134,7 +152,7 @@ export function CardList<Card extends DeckCard>({
           <TitleSheet overlay={overlay}>
             {(id) => {
               const card = cards.find((one) => one.id === id);
-              return card && view({ ...card, current: standing(card) }, (value) => answer(card, value));
+              return card && view({ ...card, current: standing(card) }, (value) => answer(card, value), read);
             }}
           </TitleSheet>
         )}
@@ -186,7 +204,7 @@ export const DeckSheet = ({
 /** The button that opens the viewer's own answers, the latest first. */
 export function Answers<Card extends DeckCard>(props: Props<Card> & { field: 'opinion' | 'answer' }) {
   const [open, setOpen] = useState(false);
-  const [cards, setCards] = useState<Listed<Card>[] | 'loading' | 'failed'>('loading');
+  const [cards, setCards] = useState<Shown<Card> | undefined>('loading');
   const show = (opening: boolean) => {
     setOpen(opening);
     if (!opening) return;
@@ -208,7 +226,7 @@ export function Answers<Card extends DeckCard>(props: Props<Card> & { field: 'op
       title="Your answers"
       description="Change any of them."
     >
-      <CardList {...props} cards={cards} onChange={setCards} empty="No answers yet." />
+      {cards && <CardList {...props} cards={cards} onChange={setCards} empty="No answers yet." />}
     </DeckSheet>
   );
 }

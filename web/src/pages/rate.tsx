@@ -74,6 +74,7 @@ export default function RatePage({ slug }: { slug: string }) {
           onAnswer={answered}
           extra={(one) => <PutOnTv id={one.id} className="mt-1 flex" />}
           empty={NOTHING}
+          byDescription
           lookup={{
             subject: 'title',
             labels: { ...SEEN, ...UNSEEN },

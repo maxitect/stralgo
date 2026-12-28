@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
+import { usernames } from '../db/accounts.js';
 import { localDate } from '../day.js';
 import { readTitleCards, readViewerOpinions } from '../db/opinions.js';
 import { searchQuerySchema } from './schema/search.js';
@@ -21,8 +22,9 @@ export function searchApi(config: z.infer<typeof configSchema>) {
     const ids = [...new Set(groups.flatMap((one) => one.ids))];
     const cards = await readTitleCards(ids);
     const answers = new Map(
-      viewerId === undefined ? [] : (await readViewerOpinions(viewerId)).map((one) => [one.titleId, one.opinion]),
+      viewerId === undefined ? [] : (await readViewerOpinions(viewerId)).map((one) => [one.titleId, one]),
     );
+    const names = await usernames();
     const notes = viewerId === undefined ? undefined : await whyNot(ids, viewerId, localDate(config.timezone, new Date()));
     return c.json({
       groups: groups.map(({ ids: shown, ...one }) => ({
@@ -31,7 +33,9 @@ export function searchApi(config: z.infer<typeof configSchema>) {
           const card = cards.get(id);
           if (!card) return [];
           const { name, type, year } = card;
-          return [{ id, name, type, year, poster: posterUrl(id), opinion: answers.get(id), note: notes?.get(id) }];
+          const answer = answers.get(id);
+          const given = { opinion: answer?.opinion, givenBy: names.get(answer?.givenBy ?? '') };
+          return [{ id, name, type, year, poster: posterUrl(id), ...given, note: notes?.get(id) }];
         }),
       })),
     } satisfies z.infer<typeof searchPageSchema>);

@@ -76,18 +76,19 @@ async function ask(text: string): Promise<Asked | undefined> {
   return { query, variants: found.slice(0, query.words.length), joined: query.words.length > 1 ? found.slice(-1) : undefined };
 }
 
-const named = { title: titles, person: people, studio: companies, channel: networks } as const;
-type NameKind = keyof typeof named;
+/** The tables whose names are searched. */
+type NamedTable = typeof titles | typeof people | typeof companies | typeof networks;
+type NameColumn = NamedTable['name'];
 
-const termsOf = (column: SQL | (typeof named)[NameKind]['name']) => sql`public.search_terms(${column})`;
-const holdsOneOf = (column: (typeof named)[NameKind]['name'], words: ReadonlyMap<string, number>) =>
+const termsOf = (column: SQL | NameColumn) => sql`public.search_terms(${column})`;
+const holdsOneOf = (column: NameColumn, words: ReadonlyMap<string, number>) =>
   sql`${termsOf(column)} && ${sql.param([...words.keys()])}::text[]`;
 
 /**
  * Which names may answer: those that hold what was typed, or a word for each of its words. Under three letters no
  * index reaches a part of a name, and the words alone are read.
  */
-function mayAnswer(column: (typeof named)[NameKind]['name'], { query, variants, joined }: Asked) {
+function mayAnswer(column: NameColumn, { query, variants, joined }: Asked) {
   // Folded, so it holds no wildcard
   const part = query.fold.length >= 3 ? [sql`public.search_fold(${column}) like ${`%${query.fold}%`}`] : [];
   const every = needed(query.words).map((place) => holdsOneOf(column, variants[place]!));
@@ -121,7 +122,7 @@ const scored = <Id extends string | number>(rows: Row<Id>[], { query, variants, 
     }),
   );
 
-const spelled = <Table extends (typeof named)[NameKind]>(table: Table) => ({
+const spelled = <Table extends NamedTable>(table: Table) => ({
   fold: sql<string>`public.search_fold(${table.name})`,
   words: sql<string[]>`public.search_words(${table.name})`,
 });

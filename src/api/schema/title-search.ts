@@ -12,6 +12,8 @@ export const foundTitleSchema = z.object({
   poster: z.url(),
   /** Of a caller who answers for a viewer: their answer, and why it cannot be recommended. */
   opinion: z.enum(opinion.enumValues).optional(),
+  /** Who gave the answer for the viewer, where they did not give it themselves. */
+  givenBy: z.string().optional(),
   note: z.string().optional(),
 });
 

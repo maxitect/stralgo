@@ -13,7 +13,8 @@ export async function searchGroups(text: string, group?: string, from = 0, shown
   const found = await search(text);
   return found
     .filter((one) => !group || one.key === group)
-    .map(({ titleIds, rank: _rank, ...one }) => {
+    .map(({ key, kind, label, subject, about, close, titleIds }) => {
+      const one = { key, kind, label, subject, about, close };
       const ids = titleIds.filter(isImdbId);
       const first = one.kind === 'titles' ? params.search_titles_shown : shown;
       return { ...one, total: ids.length, ids: group ? ids.slice(from, from + PART) : ids.slice(0, first) };

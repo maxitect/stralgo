@@ -220,7 +220,7 @@ describe('answers from before there was a giver', () => {
       await db.insert(conceptTastes).values({ viewerId, concept: 'drama', answer: 'love' });
     }
 
-    const backfill = await readFile('src/db/migrations/0051_given_answers_backfill.sql', 'utf8');
+    const backfill = await readFile('src/db/migrations/0052_given_answers_backfill.sql', 'utf8');
     for (const statement of backfill.split('--> statement-breakpoint')) await db.execute(sql.raw(statement));
 
     const givers = async (rows: Promise<{ viewerId: number; givenBy: string | null }[]>) =>

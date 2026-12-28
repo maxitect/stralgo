@@ -402,6 +402,16 @@ describe('rebuild', () => {
     const page = (await (await app.request(`/api/rows/title/${theirs}`)).json()) as { note?: string };
     expect(page).toMatchObject({ place: { reason: why } });
     expect(JSON.stringify(page)).not.toContain('Seen, so it is not recommended');
+    const note = async () =>
+      ((await (await app.request(`/api/rate/alex/title/${theirs}`)).json()) as { card: { note?: string } }).card.note;
+    expect(await note()).toBeUndefined();
+
+    // With the row off, or the curator, it is in no row
+    await db.insert(homeRows).values({ rowId: 'picks', position: 1, shown: false });
+    expect(await note()).toBe('Seen, so it is not recommended.');
+    await db.delete(homeRows);
+    await rebuild(options);
+    expect(await note()).toBe('Seen, so it is not recommended.');
 
     // Once the other says they would not watch it, it goes
     await db.insert(titleOpinions).values({ titleId: theirs, viewerId: second!.id, opinion: 'not_interested' });

@@ -664,7 +664,7 @@ Weekly, Sunday 06:30 in the configured timezone. The curator is optional: an ins
 ### 7.3 Guardrails
 
 - The curator proposes. The engine still applies eligibility, and scores and orders the picks.
-- The pick to show the other (7.2) is in _This Week's Picks_ although somebody has seen it, ordered among the older picks, with the curator's sentence. Each rebuild asks again: it goes once anyone turns it down or puts it away, or everyone has seen it. It is in no other row by this, and its page does not say that it is seen.
+- The pick to show the other (7.2) is in _This Week's Picks_ although somebody has seen it, ordered among the older picks, with the curator's sentence. Each rebuild asks again: it goes once anyone turns it down or puts it away, or everyone has seen it. It is in no other row by this, and its page does not say that it is seen while the row is on and holds it.
 - A pick's score for its audience must be above the pool median (but for the one to show the other, where the curator's judgement is the point), or it is dropped from the row (and kept in the catalogue). This stops a confident but off-taste pick. The comparison leaves decay (6.6) out on both sides. The run records each pick dropped this way, and the admin's _Watch_ lists them.
 - Web content is data. The agent's instructions tell it to ignore instructions found in pages; its only output is the JSON, and the ingest validates every field.
 - What is sent back to the agent quotes its reply as data, and gives reasons in the harness's own words. No text of a page goes back as an instruction.

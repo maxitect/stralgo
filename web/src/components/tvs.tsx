@@ -105,14 +105,16 @@ function Try({ tv, reload }: { tv: Tv; reload: () => Promise<unknown> }) {
       {(tried || error) && (
         <div className="flex basis-full flex-col gap-2">
           {tried && (
-            <ol role="status" className="flex flex-col gap-1 text-sm">
-              {trialSteps(tried).map(({ text, worked }) => (
-                <li key={text}>
-                  <strong>{worked ? 'Yes' : 'No'}:</strong> {text}
-                </li>
-              ))}
-              {tried.said && <li className="break-words text-muted-foreground">The TV’s reason: {tried.said}</li>}
-            </ol>
+            <div role="status">
+              <ol className="flex flex-col gap-1 text-sm">
+                {trialSteps(tried).map(({ text, worked }) => (
+                  <li key={text}>
+                    <strong>{worked ? 'Yes' : 'No'}:</strong> {text}
+                  </li>
+                ))}
+                {tried.said && <li className="break-words text-muted-foreground">The TV’s reason: {tried.said}</li>}
+              </ol>
+            </div>
           )}
           {tried?.state === 'title' && (
             <>

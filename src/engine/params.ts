@@ -316,7 +316,7 @@ export const params = {
   tv_open_seconds: 7,
   tv_pair_seconds: 60,
   // SPEC §8.3: the titles one account may open, and the pairings and trials an admin may start, in that many minutes
-  tv_opens: 5,
+  tv_opens: 10,
   tv_pairings: 10,
   tv_limit_minutes: 10,
   // SPEC §4.4, "Marks of our own": the items one run may write, and the failed writes after which it gives up

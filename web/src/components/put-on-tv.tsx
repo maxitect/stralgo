@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
  * Puts a title in the household's own row, or takes it out (SPEC §8.3). It says which row holds it, and when the TV
  * shows the change.
  */
-export function PutOnTv({ id, className }: { id: string; className?: string }) {
+export function PutOnTv({ id, className, narrow }: { id: string; className?: string; /** One of three in a row. */ narrow?: boolean }) {
   const picked = usePicked();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -39,7 +39,7 @@ export function PutOnTv({ id, className }: { id: string; className?: string }) {
       className={cn('h-auto min-h-12 flex-col gap-0 px-2 py-1.5 whitespace-normal', className)}
       onClick={() => void press()}
     >
-      <span className="font-semibold">{there ? 'Take off the TV row' : 'Put on the TV'}</span>
+      <span className="font-semibold">{!there ? 'Put on the TV' : narrow ? 'Take it off' : 'Take off the TV row'}</span>
       <span role="status" className={cn('text-xs font-normal', error ? 'text-destructive' : 'line-clamp-1 break-all text-muted-foreground')}>
         {about()}
       </span>
@@ -53,7 +53,7 @@ function OpenInStremio({ id, type }: { id: string; type: 'movie' | 'series' }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="outline" className="h-auto min-h-12 flex-1 gap-2 font-semibold whitespace-normal">
+        <Button type="button" variant="outline" className="h-auto min-h-12 flex-1 gap-2 py-1 font-semibold whitespace-normal">
           Open in Stremio
           <ExternalLink aria-hidden="true" />
         </Button>
@@ -72,7 +72,7 @@ function OpenInStremio({ id, type }: { id: string; type: 'movie' | 'series' }) {
   );
 }
 
-const watchButton = 'h-auto min-h-12 flex-1 gap-2 px-2 font-semibold whitespace-normal';
+const watchButton = 'h-auto min-h-12 flex-1 gap-2 px-2 py-1 font-semibold whitespace-normal';
 
 /** Opens the title in Stremio on a paired TV. Where there are several, it asks which. */
 function OpenOnTv({ id, tvs, say }: { id: string; tvs: Tv[]; say: (said?: { text: string; bad?: boolean }) => void }) {
@@ -134,7 +134,7 @@ export function WatchTitle({ id, type }: { id: string; type: 'movie' | 'series' 
         </div>
       )}
       {tvs.length > 0 && <OpenOnTv id={id} tvs={tvs} say={setSaid} />}
-      <PutOnTv id={id} className="flex-1" />
+      <PutOnTv id={id} narrow={tvs.length > 0} className={cn('flex-1', tvs.length > 0 && 'px-1')} />
       <OpenInStremio id={id} type={type} />
     </section>
   );

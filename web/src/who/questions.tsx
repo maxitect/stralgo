@@ -290,7 +290,7 @@ export function Visit({ reply, slug, aside }: Props) {
   };
 
   return (
-    <section aria-label={inList ? items[0]!.name : 'Questions'} className="flex flex-col gap-3.5">
+    <section aria-label={inList ? items[0]!.name : 'Questions'} className="flex flex-col gap-[var(--gap,0.875rem)]">
       {inList && !item && (
         <h2 ref={heading} tabIndex={-1} className="break-words">
           {items[0]!.name}

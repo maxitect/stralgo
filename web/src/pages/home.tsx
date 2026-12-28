@@ -70,7 +70,7 @@ function HouseholdTasks({ session }: { session: Session }) {
 const ALERTED =
   'has-[>:first-child>[role=alert]]:[--above:4.25rem] has-[>:first-child>[role=alert]]:[--least:4rem] max-[899px]:has-[>:first-child>[role=alert]]:gap-3 [@media(max-width:899px)_and_(max-height:760px)]:has-[>:first-child>[role=alert]]:[--facts-after:none]';
 const FOR_THEM =
-  '[--above:4.375rem] [--least:4rem] has-[>:first-child>[role=alert]]:[--above:8.625rem] max-[899px]:has-[>:first-child>[role=alert]]:gap-3 [@media(max-width:899px)_and_(max-height:760px)]:[--facts-after:none] [@media(max-width:899px)_and_(max-height:760px)]:has-[>:first-child>[role=alert]]:[--facts:none]';
+  '[--above:4.375rem] [--least:4rem] has-[>:first-child>[role=alert]]:[--above:8.625rem] max-[899px]:has-[>:first-child>[role=alert]]:gap-3 [@media(max-width:899px)_and_(max-height:760px)]:[--facts-after:none] [@media(max-width:899px)_and_(max-height:760px)]:has-[>:first-child>[role=alert]]:[--facts:none] [@media(max-width:899px)_and_(max-height:760px)]:has-[>:first-child>[role=alert]]:[--gap:0.5rem]';
 
 export function HomePage({ session, viewer }: Props) {
   return (

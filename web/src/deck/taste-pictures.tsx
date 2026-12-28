@@ -62,7 +62,7 @@ export function TastePictures({ card }: { card?: Pictured }) {
           src={card.photo}
           alt={card.name}
           onError={() => setFailed(true)}
-          className="absolute bottom-0 left-1/2 aspect-square max-h-full w-[min(100cqw+2rem,100cqh*1.35)] max-w-none -translate-x-1/2 object-cover object-[50%_28%] [@container(min-aspect-ratio:6/5)]:rounded-md min-[30rem]:rounded-md min-[900px]:inset-0 min-[900px]:m-auto min-[900px]:aspect-2/3 min-[900px]:w-[min(100cqw,100cqh*2/3)] min-[900px]:translate-x-0"
+          className="absolute bottom-0 left-1/2 aspect-square max-h-full w-[calc(100cqw+2rem)] max-w-none -translate-x-1/2 object-cover object-[50%_28%] max-[899px]:[@container(min-aspect-ratio:5/4)]:w-[110cqh] max-[899px]:[@container(min-aspect-ratio:5/4)]:rounded-md min-[30rem]:rounded-md min-[900px]:inset-0 min-[900px]:m-auto min-[900px]:aspect-2/3 min-[900px]:w-[min(100cqw,100cqh*2/3)] min-[900px]:translate-x-0"
         />
       ) : (
         card && <Posters card={card} />

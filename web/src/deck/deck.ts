@@ -65,6 +65,8 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       stored = count;
       // One sent late, after another was given, is no longer what was just answered
       if (at === lastAt && opinion && others) said = { name, opinion, others };
+      // What was taken back may be asked about again, and the server knows only now
+      if (!opinion) refillAll();
     },
     onRefused: (title) => {
       answered.delete(title);
@@ -147,6 +149,7 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
 
   // The list on screen first, so that the pictures of the others do not hold back its own
   function refillAll() {
+    for (const list of queues.values()) list.end = false;
     const shown = current;
     void refill(shown).then(() => {
       for (const name of lists) if (name !== shown) void refill(name);
@@ -270,10 +273,8 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       undoable = undoable.filter((one) => one.card.id !== card.id);
       for (const list of queues.values()) {
         list.queue = list.queue.filter(({ id, earlier }) => id !== card.id || !earlier);
-        list.end = false;
       }
       send(card, null, -1);
-      refillAll();
       moveOn();
     },
     /** The cards of the list of answers or of a search, each with its answer as it stands on this phone. */
@@ -311,7 +312,6 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
         const kept = list.queue.slice(0, 1);
         if (list.rest !== undefined) list.rest += list.queue.length - kept.length;
         list.queue = kept;
-        list.end = false;
       }
       changed();
       refillAll();

@@ -50,9 +50,13 @@ const open = (phone: Phone, fetcher: typeof fetch, slug = 'alex') =>
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
 /** A deck whose lists each hold what `waiting` has for them. */
-async function openLists(waiting: Record<string, DeckCard[]>) {
+async function openLists(waiting: Record<string, DeckCard[]>, onPost?: () => void) {
   const fetcher = (async (path: string, init?: RequestInit) => {
-    if (init?.method === 'POST') return Response.json({ answered: 0 });
+    if (init?.method === 'POST') {
+      await new Promise((done) => setTimeout(done, 100));
+      onPost?.();
+      return Response.json({ answered: 0 });
+    }
     const { searchParams } = new URL(path, 'http://x');
     const held = searchParams.get('held')!.split(',');
     const questions = waiting[searchParams.get('list')!]!.filter(({ id }) => !held.includes(id));
@@ -153,12 +157,14 @@ describe('the deck', () => {
   it.each(['an answer taken back', 'a page left open'])('opens another card on a tap on a tab, also after %s', async (after) => {
     const [marked, late] = [cards[0]!, cards[1]!];
     const waiting: Record<string, DeckCard[]> = { discover: [marked, cards[2]!], library: [marked] };
-    const deck = await openLists(waiting);
+    const arrive = () => void (waiting.library = [late, marked]);
+    const deck = await openLists(waiting, arrive);
 
-    waiting.library = [late, marked];
-    if (after === 'a page left open') deck.refresh();
-    else deck.takeBack(late);
-    await settle();
+    if (after === 'a page left open') {
+      arrive();
+      deck.refresh();
+    } else deck.takeBack(late);
+    await vi.advanceTimersByTimeAsync(100);
     deck.choose('library');
     expect(deck.card()).toEqual(late);
     await settle();

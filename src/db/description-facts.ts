@@ -17,8 +17,23 @@ export const plain = (text: string) =>
     .normalize('NFD')
     .toLowerCase()
     .replace(/[\u0300-\u036f'’`]/g, '')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    // Marks stay: in some scripts they tell one word from another
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim();
+
+const REFUSING = new Set(['no', 'not', 'without', 'nothing']);
+const BETWEEN = new Set(['a', 'an', 'the', 'any', 'from', 'by', 'with', 'in', 'about', 'too', 'very']);
+
+/**
+ * How the words before place `from` take what stands there: refused ("no", "not by", or "or" after what is `refused`
+ * already, given as the places where that ends), as what it is about, or neither.
+ */
+export function said(words: string[], from: number, refused: ReadonlySet<number> = new Set()): 'refused' | 'about' | 'plainly' {
+  let at = from - 1;
+  while (at >= 0 && BETWEEN.has(words[at]!)) at -= 1;
+  if (REFUSING.has(words[at] ?? '') || (/^n?or$/.test(words[at] ?? '') && refused.has(at))) return 'refused';
+  return words.slice(at + 1, from).includes('about') ? 'about' : 'plainly';
+}
 
 // A universe's name is a title's name, which is for the ordinary search
 const franchises = new Set(universes.map(({ slug }) => slug));
@@ -43,31 +58,45 @@ const same = (typed: string, word: string) => {
 
 const DECADES = ['thirties', 'forties', 'fifties', 'sixties', 'seventies', 'eighties', 'nineties'];
 
-/** A year or a decade of release. "Set in" one says when the story happens. */
-function readYears(text: string): Facts['years'] {
-  const found = /(?<!set in )(?<!set in the )\b(?:((?:19|20)\d)0s|(\d)0s|((?:19|20)\d\d)|(thirties|forties|fifties|sixties|seventies|eighties|nineties))\b/.exec(text);
-  if (!found) return undefined;
-  const [, decade, short, year, spelled] = found;
-  if (year) return [Number(year), Number(year)];
-  const first = decade
-    ? Number(decade) * 10
-    : spelled
-      ? 1930 + 10 * DECADES.indexOf(spelled)
-      : Number(short) * 10 + (Number(short) < 3 ? 2000 : 1900);
-  return [first, first + 9];
+const YEAR = /^(?:((?:19|20)\d)0s|(\d)0s|((?:19|20)\d\d)|(thirties|forties|fifties|sixties|seventies|eighties|nineties))$/;
+
+/**
+ * A year or a decade of release: one that something is "from" or was "made in", or that stands before what `kinds`
+ * says is a kind of title. Any other says when the story happens, as does one still to come.
+ */
+function readYears(words: string[], kinds: ReadonlySet<number>): Facts['years'] {
+  for (const [place, word] of words.entries()) {
+    const found = YEAR.exec(word);
+    if (!found) continue;
+    const before = words.slice(0, place).join(' ');
+    const released = /\b(from|(made|released|out) in)( the)?( early| mid| late)?$/.test(before);
+    if (said(words, place) === 'refused' || !(released || kinds.has(place + 1))) continue;
+    const [, decade, short, year, spelled] = found;
+    const first = year
+      ? Number(year)
+      : decade
+        ? Number(decade) * 10
+        : spelled
+          ? 1930 + 10 * DECADES.indexOf(spelled)
+          : Number(short) * 10 + (Number(short) < 3 ? 2000 : 1900);
+    if (first <= new Date().getFullYear()) return [first, year ? first : first + 9];
+  }
+  return undefined;
 }
 
 // "Show" and "series" are also what a plot does or is made of
 const FILM = /\b(film|films|movie|movies)\b(?! (star|stars|crew|set|director|maker|makers|industry|studio|producer))/;
-const SERIES = /\bseries\b(?! of\b)|\b(tv|television) shows?\b|\bshows?\b(?! (how|that|what|the|a|an|his|her|their|off|up|business|biz)\b)/;
+const SERIES =
+  /\bseries\b(?! of\b)|\b(tv|television) shows?\b|(?<!\b(quiz|game|talent|talk|puppet|freak|magic) )\bshows?(?= (about|with|where|from|set|like|in|by|for|and|on|no|or)\b|$)/;
 // "His life is a television show" says what a title is about, not what it is
 const SUBJECT = /\b(is|on|in|about) (a|an|the) (\w+ )?(film|movie|series|show)s?\b/g;
+const REFUSED_TYPE = /\b(no|not|without) (a |an |any )?(film|movie|series|show)s?\b/g;
 const TYPE_WORD = /^(film|films|movie|movies|series|show|shows)$/;
 
 export function readFacts(text: string): Facts {
   const fold = plain(text);
   const words = fold.split(' ');
-  const kind = fold.replace(SUBJECT, ' ');
+  const kind = fold.replace(SUBJECT, ' ').replace(REFUSED_TYPE, ' ');
   const [film, series] = [FILM.test(kind), SERIES.test(kind)];
   const found: { slug: string; from: number; to: number }[] = [];
   for (const { slug, words: name } of names) {
@@ -77,18 +106,26 @@ export function readFacts(text: string): Facts {
       if (free && name.every((word, at) => same(words[from + at]!, word))) found.push({ slug, from, to });
     }
   }
+  found.sort((a, b) => a.from - b.from);
   const categories = new Set<string>();
   const excluded = new Set<string>();
+  const refused = new Set<number>();
+  // Where a word for a kind of title stands
+  const kinds = new Set(words.flatMap((word, at) => (TYPE_WORD.test(word) ? [at] : [])));
   for (const { slug, from, to } of found) {
-    const before = words.slice(Math.max(0, from - 2), from);
-    if (before.some((word) => ['no', 'not', 'without', 'nothing'].includes(word))) excluded.add(slug);
-    // "About a heist" says what it is about, which the meaning finds better than a list does
-    else if (before.at(-1) === 'about' || (before[0] === 'about' && /^(a|an|the)$/.test(before[1] ?? ''))) continue;
-    else if (KINDS.has(slug) || TYPE_WORD.test(words[to] ?? '') || found.some((one) => one.from === to)) categories.add(slug);
+    const how = said(words, from, refused);
+    if (how === 'refused') {
+      excluded.add(slug);
+      refused.add(to);
+      // "About a heist" says what it is about, which the meaning finds better than a list does
+    } else if (how === 'plainly' && (KINDS.has(slug) || TYPE_WORD.test(words[to] ?? '') || found.some((one) => one.from === to))) {
+      categories.add(slug);
+      kinds.add(from);
+    }
   }
   return {
     type: film === series ? undefined : film ? 'movie' : 'series',
-    years: readYears(fold),
+    years: readYears(words, kinds),
     categories: [...categories],
     excluded: [...excluded],
   };

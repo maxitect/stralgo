@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { and, count, eq, gt, isNotNull, lt, sql, type SQL } from 'drizzle-orm';
 import { params } from '../engine/params.js';
 import { isImdbId } from '../jobs/library-row.js';
-import { plain, readFacts } from './description-facts.js';
+import { plain, readFacts, said } from './description-facts.js';
 import { getDb } from './index.js';
 import {
   currentModel,
@@ -67,20 +67,25 @@ async function ask(userId: string, hash: string, words: string, embed: Embed): P
   return vector;
 }
 
-/** The people named in full in the words, each with their titles. */
-async function namedPeople(words: string[]): Promise<string[][]> {
-  const phrases = [2, 3].flatMap((length) =>
-    words.slice(0, words.length - length + 1).map((_, from) => words.slice(from, from + length).join(' ')),
+/** The titles of each person named in full in the words, and whether they are to be left out. */
+async function namedPeople(words: string[]): Promise<{ titleIds: string[]; refused: boolean }[]> {
+  const phrases = new Map(
+    [2, 3].flatMap((length) =>
+      words.slice(0, words.length - length + 1).map((_, from) => [words.slice(from, from + length).join(' '), said(words, from)] as const),
+    ),
   );
-  if (!phrases.length) return [];
+  if (!phrases.size) return [];
   const rows = await getDb()
     .select({ name: sql<string>`public.search_fold(${people.name})`, titleId: titlePeople.titleId })
     .from(people)
     .innerJoin(titlePeople, eq(titlePeople.personId, people.id))
     .where(
-      sql`public.search_terms(${people.name}) && ${sql.param(words)}::text[] and public.search_fold(${people.name}) = any(${sql.param(phrases)}::text[])`,
+      sql`public.search_terms(${people.name}) && ${sql.param(words)}::text[] and public.search_fold(${people.name}) = any(${sql.param([...phrases.keys()])}::text[])`,
     );
-  return [...Map.groupBy(rows, ({ name }) => name).values()].map((mine) => mine.map(({ titleId }) => titleId));
+  return [...Map.groupBy(rows, ({ name }) => name)].flatMap(([name, mine]) =>
+    // A film about somebody is seldom one with them
+    phrases.get(name) === 'about' ? [] : [{ titleIds: mine.map(({ titleId }) => titleId), refused: phrases.get(name) === 'refused' }],
+  );
 }
 
 const among = (ids: Iterable<string>) => sql`${titles.imdbId} = any(${sql.param([...ids])}::text[])`;
@@ -95,9 +100,10 @@ export async function nearest(words: string, vector: number[]): Promise<string[]
     sql`${distance} <= ${params.description_max_distance}`,
     type && eq(titles.type, type),
     years && sql`extract(year from ${titles.releaseDate}) between ${years[0]} and ${years[1]}`,
-    ...categories.map((slug) => among(members.get(slug)!)),
+    // One that nothing is sorted into yet would hide everything
+    ...categories.flatMap((slug) => (members.get(slug)!.size ? [among(members.get(slug)!)] : [])),
     ...excluded.map((slug) => sql`not ${among(members.get(slug)!)}`),
-    ...(await namedPeople(plain(words).split(' '))).map(among),
+    ...(await namedPeople(plain(words).split(' '))).map(({ titleIds, refused }) => (refused ? sql`not ${among(titleIds)}` : among(titleIds))),
   ];
   const rows = await getDb()
     .select({ id: titles.imdbId })
@@ -112,7 +118,10 @@ export async function nearest(words: string, vector: number[]): Promise<string[]
 
 /** The titles nearest to the words, or why the service was not asked. Throws where it did not answer. */
 export async function describedTitles(userId: string, words: string, embed: Embed) {
-  const hash = createHash('sha256').update(plain(words)).digest('hex');
+  const fold = plain(words);
+  // Signs alone say nothing, and would all count as the same words
+  if (!fold) return [];
+  const hash = createHash('sha256').update(fold).digest('hex');
   const key = `${userId} ${hash}`;
   let vector = onTheWay.get(key);
   if (!vector) {

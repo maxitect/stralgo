@@ -91,6 +91,12 @@ describe('searching by description', () => {
   it('narrows by a person named in full', async () => {
     const ask = await app();
     expect(await found(ask, 'the quiet one by Ottoline Brask')).toEqual(['Invented Old']);
+    expect(await found(ask, 'a quiet one, not by Ottoline Brask')).toEqual(['Invented Near', 'Invented Series', 'Invented Scare']);
+    expect(await found(ask, 'the life and times, about Ottoline Brask')).toHaveLength(4);
+  });
+
+  it('leaves a category that holds no title yet to the meaning', async () => {
+    expect(await found(await app(), 'a heist film')).toEqual(['Invented Near', 'Invented Old', 'Invented Scare']);
   });
 
   it('sends the words, as a query, and nothing else', async () => {
@@ -114,6 +120,26 @@ describe('searching by description', () => {
     await Promise.all([ask('a lighthouse keeper'), ask('a lighthouse keeper')]);
     await ask('A lighthouse  keeper!');
     expect(service).toHaveBeenCalledOnce();
+  });
+
+  it('asks nothing of signs alone, nor of more than the field takes', async () => {
+    const ask = await app();
+    expect(await ask('?! …')).toEqual({ status: 200, body: [] });
+    expect((await ask('a'.repeat(5000))).status).toBe(400);
+    expect((await ask('  ')).status).toBe(400);
+    expect(service).not.toHaveBeenCalled();
+  });
+
+  it('keeps a vector with its model or not at all', async () => {
+    const ask = await app();
+    await ask('a lighthouse keeper');
+    const [kept] = await db.select().from(descriptionSearches);
+    expect(kept).toMatchObject({ modelId: currentModel.id });
+    for (const half of [{ modelId: null }, { embedding: null }]) {
+      await expect(db.update(descriptionSearches).set(half)).rejects.toMatchObject({
+        cause: { constraint: 'description_searches_vector_check' },
+      });
+    }
   });
 
   it('asks nothing without a key, or of an ordinary search', async () => {

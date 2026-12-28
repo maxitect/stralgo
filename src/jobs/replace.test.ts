@@ -18,7 +18,8 @@ import {
 import { askReplacement, confirmReplacement, endReplacement, readReplacement } from '../db/stremio-replacement.js';
 import { useTestDb } from '../db/test-db.js';
 import { readWatches } from '../db/watches.js';
-import { knownToHaveSeen } from '../engine/seen.js';
+import { removeViewer } from '../db/who.js';
+import { hasSeen, isPlayed, knownToHaveSeen } from '../engine/seen.js';
 import { ensureViewers } from '../db/viewers.js';
 import { markWatched, parseMarkArgs, type Switches } from './mark-watched.js';
 import { sync } from './sync.js';
@@ -493,6 +494,54 @@ describe('a title that nobody watched', () => {
     await answer(id, 'liked', sam);
     await settle();
     expect([account.state(id).timesWatched, account.statuses.get(id)]).toEqual([1, 'liked']);
+  });
+
+  it('is not asked about again, nor counted as watched, by a mark of ours read back, and loses it where another would watch it', async () => {
+    const account = stremio([item(id, leftPartWay)]);
+    await sync();
+    await db.insert(titles).values({ imdbId: id, name: id, type: 'movie' }).onConflictDoNothing();
+    await writeManualAudience(id, [alex]);
+    await switchOn();
+    await answer(id, 'interested', sam);
+    await settle();
+    expect(account.state(id)).toMatchObject({ timesWatched: 1, timeOffset: 0 });
+
+    const standing = async () => {
+      await sync();
+      const watch = (await readWatches([id])).get(id)!;
+      expect(watch.audience).toEqual({ viewerIds: [], source: 'manual' });
+      expect([isPlayed(watch), hasSeen(watch, alex), hasSeen(watch, sam)]).toEqual([false, false, false]);
+      expect(watch.item).toMatchObject({ ...leftPartWay, timesWatched: 0 });
+    };
+    await writeManualAudience(id, 'nobody');
+    await standing();
+    await settle();
+    expect(account.state(id)).toMatchObject({ timesWatched: 0, timeWatched: 1_200_000, overallTimeWatched: 1_200_000 });
+    await standing();
+  });
+
+  it('keeps a mark of ours where no answer is left, which is no later watch, and asks again after a real one', async () => {
+    const account = stremio([item(id, leftPartWay)]);
+    await sync();
+    await switchOn();
+    await answer(id, 'liked');
+    await settle();
+    expect(account.state(id).timesWatched).toBe(1);
+    await removeViewer(id, alex, 'nobody', NOW);
+    await settle();
+    await sync();
+    expect(account.state(id).timesWatched).toBe(1);
+    expect((await readWatches([id])).get(id)!.audience).toEqual({ viewerIds: [], source: 'manual' });
+
+    account.change(id, {
+      lastWatched: new Date(NOW.getTime() + DAY).toISOString(),
+      timeWatched: 5_900_000,
+      overallTimeWatched: 5_900_000,
+      timesWatched: 2,
+      flaggedWatched: 1,
+    });
+    await sync();
+    expect((await readWatches([id])).get(id)!.audience).toBeUndefined();
   });
 
   it('takes a like away on a wish alone, as no silent viewer’s play stands behind it', async () => {

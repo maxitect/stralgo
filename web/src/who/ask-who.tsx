@@ -19,11 +19,12 @@ export function AskWho<Card extends DeckCard>({ slug, card, deck, close }: Props
 
   useEffect(() => {
     let gone = false;
-    // With nobody named, the server changes nothing and says who can have watched
+    // With nobody named, the server says who can have watched, or takes the viewer out where somebody has said since
     void notWatched(slug, card.id).then((sent) => {
       if (gone) return;
-      if (sent.ok && sent.data.others) setOthers(sent.data.others);
-      else close();
+      if (sent.ok && sent.data.others) return setOthers(sent.data.others);
+      if (sent.ok) deck.alsoUndo(card.id, () => undoNotWatched(slug, card.id));
+      close();
     });
     return () => void (gone = true);
   }, [slug, card.id]);

@@ -129,7 +129,7 @@ export async function deleteOpinion(answer: Pick<Opinion, 'titleId' | 'viewerId'
     await tx.delete(titleOpinions).where(and(key(answer), lte(saidAt, at(undoneAt)), givenBy ? not(own) : undefined));
     await tx
       .update(opinionDismissals)
-      .set({ previousOpinion: null, previousUpdatedAt: null })
+      .set({ previousOpinion: null, previousUpdatedAt: null, previousGivenBy: null })
       .where(
         and(
           eq(opinionDismissals.titleId, answer.titleId),

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { asc, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
@@ -20,7 +20,7 @@ import {
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { readStandingVerdicts } from '../db/verdicts.js';
-import { addVersionRun } from '../db/versions.js';
+import { addVersionRun, readVersionAnswers } from '../db/versions.js';
 import { ensureViewers } from '../db/viewers.js';
 import { rateQuestionsSchema } from './schema/rate.js';
 
@@ -123,10 +123,39 @@ describe('an answer given for somebody', { timeout: 30_000 }, () => {
       expect(response.status).toBe(409);
       expect(await response.json()).toEqual({ error: 'They have answered this themselves.' });
     }
-    expect((await rate('boss', null)).status).toBe(200);
-    expect((await taste('boss', null)).status).toBe(200);
+    // The page took it back, so it has to hear that it stands
+    expect((await rate('boss', null)).status).toBe(409);
+    expect((await taste('boss', null)).status).toBe(409);
     expect(await stored()).toEqual([['loved', null]]);
     expect(await tastes()).toEqual([['favourite', null]]);
+  });
+
+  it('leaves an answer of theirs that arrives after it was undone', async () => {
+    const { rate, taste } = await household();
+    const earlier = Date.now() - 60_000;
+    await rate('boss', 'liked');
+    await taste('boss', 'love');
+    await rate('boss', null);
+    await taste('boss', null);
+    // One of the giver's own that was still on its way stays undone
+    await rate('boss', 'liked', earlier);
+    expect(await stored()).toEqual([]);
+    await rate('sam', 'loved', earlier);
+    await taste('sam', 'favourite', earlier);
+    expect(await stored()).toEqual([['loved', null]]);
+    expect(await tastes()).toEqual([['favourite', null]]);
+  });
+
+  it('cannot undo their own “I didn’t watch this”', async () => {
+    const { call, rate } = await household();
+    await db.insert(librarySnapshots).values(played(film));
+    await rate('sam', 'loved', Date.now() - 1000);
+    const undo = (who: string) => call(who, '/api/rate/sam/not-watched/undo', { title: film });
+    expect((await call('sam', '/api/rate/sam/not-watched', { title: film, viewers: ['alex'] })).status).toBe(200);
+    expect((await undo('boss')).status).toBe(409);
+    expect(await stored()).toEqual([]);
+    expect((await undo('sam')).status).toBe(204);
+    expect(await stored()).toEqual([['loved', null]]);
   });
 
   it('cannot take their rating with “I didn’t watch this”', async () => {
@@ -170,6 +199,21 @@ describe('an answer given for somebody', { timeout: 30_000 }, () => {
     expect(await asked('sam')).toEqual([film]);
   });
 
+  it('does not stop them being asked on Home how a title was', async () => {
+    const { call, rate } = await household();
+    const now = new Date();
+    await db.insert(librarySnapshots).values({ ...played(film), mtime: now, lastWatched: now });
+    await call('sam', '/api/who', { title: film, viewers: ['sam'] });
+    const asked = async (who: string) =>
+      ((await (await call(who, '/api/who/sam')).json()) as { questions: { id: string; ask: string }[] }).questions.map(({ id, ask }) => [id, ask]);
+    expect(await asked('boss')).toEqual([[film, 'how']]);
+    await rate('boss', 'skip');
+    expect(await asked('boss')).toEqual([]);
+    expect(await asked('sam')).toEqual([[film, 'how']]);
+    await rate('sam', 'skip');
+    expect(await asked('sam')).toEqual([]);
+  });
+
   it('holds the giver on a verdict, and their own verdict counts before it', async () => {
     const { call, admin, ids } = await household();
     const [run] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' }).returning();
@@ -184,7 +228,23 @@ describe('an answer given for somebody', { timeout: 30_000 }, () => {
 
     // Tapped before the other's, and counted all the same
     await call('sam', '/api/verdicts/sam', { card: `${run!.id}:${film}`, verdict: 'no', at: Date.now() - 60_000 });
-    expect((await readStandingVerdicts()).map(({ verdict, givenBy }) => [verdict, givenBy])).toEqual([['no', null]]);
+    const standing = async () => (await readStandingVerdicts()).map(({ verdict, givenBy }) => [verdict, givenBy]);
+    expect(await standing()).toEqual([['no', null]]);
+
+    // Taken back, theirs says nothing, and one given after it counts
+    const version_ = `v${version}:${other}`;
+    const answers = async () => (await readVersionAnswers([ids.get('sam')!])).map(({ verdict }) => verdict);
+    const now = Date.now();
+    await call('sam', '/api/verdicts/sam', { card: version_, verdict: 'no', at: now - 60_000 });
+    expect(await answers()).toEqual(['no']);
+    for (const [who, verdict, at] of [
+      ['sam', null, now + 0],
+      ['boss', 'unknown', now + 20],
+    ] as const) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      for (const card of [`${run!.id}:${film}`, version_]) await call(who, '/api/verdicts/sam', { card, verdict, at });
+      expect([await standing(), await answers()]).toEqual(who === 'sam' ? [[], []] : [[['unknown', admin]], ['unknown']]);
+    }
   });
 
   it('keeps their dossier from the admin, leave or not', async () => {
@@ -209,6 +269,15 @@ describe('an answer given for somebody', { timeout: 30_000 }, () => {
 });
 
 describe('answers from before there was a giver', () => {
+  const givers = async (rows: Promise<{ viewerId: number; givenBy: string | null }[]>) =>
+    new Map((await rows).map(({ viewerId, givenBy }) => [viewerId, givenBy]));
+
+  async function backfill() {
+    const [file] = (await readdir('src/db/migrations')).filter((name) => name.endsWith('_given_answers_backfill.sql'));
+    const text = await readFile(`src/db/migrations/${file}`, 'utf8');
+    for (const statement of text.split('--> statement-breakpoint')) await db.execute(sql.raw(statement));
+  }
+
   it('read as given by the admin where the viewer had no account, and else as their own', async () => {
     const config = configSchema.parse({ viewers: [alex, sam], region: 'GB' });
     await ensureViewers(config);
@@ -220,16 +289,33 @@ describe('answers from before there was a giver', () => {
       await db.insert(conceptTastes).values({ viewerId, concept: 'drama', answer: 'love' });
     }
 
-    const backfill = await readFile('src/db/migrations/0052_given_answers_backfill.sql', 'utf8');
-    for (const statement of backfill.split('--> statement-breakpoint')) await db.execute(sql.raw(statement));
-
-    const givers = async (rows: Promise<{ viewerId: number; givenBy: string | null }[]>) =>
-      new Map((await rows).map(({ viewerId, givenBy }) => [viewerId, givenBy]));
+    await backfill();
     const expected = new Map([
       [ids.get('alex')!, null],
       [ids.get('sam')!, admin],
     ]);
     expect(await givers(db.select().from(titleOpinions))).toEqual(expected);
     expect(await givers(db.select().from(conceptTastes))).toEqual(expected);
+    await backfill();
+    expect(await givers(db.select().from(titleOpinions))).toEqual(expected);
+  });
+
+  it('read as the admin’s from between the two accounts, where the viewer got one later', async () => {
+    await ensureViewers(configSchema.parse({ viewers: [alex, sam], region: 'GB' }));
+    const ids = new Map((await activeViewers()).map(({ slug, id }) => [slug, id]));
+    const day = (n: number) => new Date(Date.UTC(2026, 0, n));
+    const admin = await createAccount('boss', 'admin', ids.get('alex'));
+    await createAccount('sam', 'user', ids.get('sam'));
+    await db.update(users).set({ createdAt: day(10) }).where(eq(users.id, admin));
+    await db.update(users).set({ createdAt: day(20) }).where(eq(users.username, 'sam'));
+    const concepts = ['drama', 'comedy', 'horror'];
+    for (const viewerId of ids.values()) {
+      await db.insert(conceptTastes).values(
+        [5, 15, 25].map((n, i) => ({ viewerId, concept: concepts[i]!, answer: 'love' as const, answeredAt: day(n), confirmedAt: day(n) })),
+      );
+    }
+    await backfill();
+    const given = (await db.select().from(conceptTastes)).filter(({ givenBy }) => givenBy);
+    expect(given.map(({ viewerId, concept, givenBy }) => [viewerId, concept, givenBy])).toEqual([[ids.get('sam'), 'comedy', admin]]);
   });
 });

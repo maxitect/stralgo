@@ -79,12 +79,13 @@ export const tastesApi = (save: Save) =>
       if ('personId' in subject) {
         if (!(await isKnownPerson(subject.personId))) return c.body(null, 400);
         const key = { viewerId: viewer.id, ...subject };
-        if (givenBy && answer && (await hasOwnTaste(key))) return theirOwn(c);
+        if (givenBy && (await hasOwnTaste(key))) return theirOwn(c);
         await save(
           `${viewer.id}:p${subject.personId}`,
           at,
           answer && (async (answeredAt) => (previous = await writePersonTaste({ ...key, answer, ...timed(answeredAt) }))),
           (undoneAt) => (earlier ? restorePersonTaste({ ...key, answer: earlier }, undoneAt, givenBy) : deletePersonTaste(key, undoneAt, givenBy)),
+          givenBy,
         );
         // Their titles were brought in when they were first loved
         if (loves(answer) && !loves(previous?.answer)) await bringAfterLove(subject.personId);
@@ -92,12 +93,13 @@ export const tastesApi = (save: Save) =>
         const entity = parseEntityKey(subject.concept);
         if (entity && !(await isKnownEntity(entity))) return c.body(null, 400);
         const key = { viewerId: viewer.id, ...subject };
-        if (givenBy && answer && (await hasOwnTaste(key))) return theirOwn(c);
+        if (givenBy && (await hasOwnTaste(key))) return theirOwn(c);
         await save(
           `${viewer.id}:c:${subject.concept}`,
           at,
           answer && (async (answeredAt) => (previous = await writeConceptTaste({ ...key, answer, ...timed(answeredAt) }))),
           (undoneAt) => (earlier ? restoreConceptTaste({ ...key, answer: earlier }, undoneAt, givenBy) : deleteConceptTaste(key, undoneAt, givenBy)),
+          givenBy,
         );
         if (answer && !givenBy) await forgetSettled(viewer.id, subject.concept);
       }

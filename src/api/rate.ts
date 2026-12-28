@@ -26,7 +26,7 @@ import { theirOwn } from './their-own.js';
 
 const hasOwnRating = async (titleId: string, viewerId: number) => {
   const answer = (await readWatches([titleId])).get(titleId)?.opinions.find((one) => one.viewerId === viewerId);
-  // Whether they would watch it is no rating, and stays
+  // Whether they would watch it is no rating, and stays while there is another viewer
   const rated = !!answer && answer.opinion !== 'interested' && answer.opinion !== 'not_interested';
   return rated && (await hasOwnOpinion({ titleId, viewerId }));
 };
@@ -60,7 +60,7 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       if (!parsed.success || !(await isKnownTitle(parsed.data.title))) return c.body(null, 400);
       const { title: titleId, opinion, at, everyLevel, earlier } = parsed.data;
       const key = { titleId, viewerId: viewer.id };
-      if (givenBy && opinion && (await hasOwnOpinion(key))) return theirOwn(c);
+      if (givenBy && (await hasOwnOpinion(key))) return theirOwn(c);
       const watch = (await readWatches([titleId])).get(titleId)!;
       // An answer to one that may be false is a look at it, which keeps its age (SPEC §8.3)
       const mending = isDoubtful(watch, viewer.id);
@@ -77,6 +77,7 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
             same = !!previous?.same;
           }),
         (undoneAt) => (earlier ? restoreOpinion({ ...key, opinion: earlier }, undoneAt, givenBy) : deleteOpinion(key, undoneAt, givenBy)),
+        givenBy,
       );
       // A skip changes no row, nor does an answer kept as it was
       if (opinion !== 'skip' && !same) await rebuildAfterAnswers();
@@ -91,10 +92,11 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const active = await activeViewers();
       const instead = parsed.data.viewers && active.filter(({ slug }) => parsed.data.viewers!.includes(slug)).map(({ id }) => id);
       // It takes a rating with it, which of their own only they may take back
-      if (givenBy && (await hasOwnRating(titleId, viewer.id))) return theirOwn(c);
+      const own = active.length > 1 ? hasOwnRating(titleId, viewer.id) : hasOwnOpinion({ titleId, viewerId: viewer.id });
+      if (givenBy && (await own)) return theirOwn(c);
       const result = await removeViewer(titleId, viewer.id, instead, new Date(), givenBy);
       if (result.undo) {
-        undos.keep(`not:${viewer.id}:${titleId}`, result.undo);
+        undos.keep(`not:${viewer.id}:${givenBy ?? ''}:${titleId}`, result.undo);
         await rebuildAfterAnswers();
       }
       return c.json({
@@ -104,7 +106,7 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
     .post('/:viewer/not-watched/undo', async (c) => {
       const parsed = whoUndoSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      const undone = await undos.take(`not:${c.var.viewer.id}:${parsed.data.title}`);
+      const undone = await undos.take(`not:${c.var.viewer.id}:${c.var.givenBy ?? ''}:${parsed.data.title}`);
       if (undone) await rebuildAfterAnswers();
       return undone ? c.body(null, 204) : c.json({ error: 'That can no longer be undone.' }, 409);
     });

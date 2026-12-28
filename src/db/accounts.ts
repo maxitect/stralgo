@@ -1,6 +1,5 @@
 import { and, asc, eq, gt, isNotNull } from 'drizzle-orm';
-import { getAuthDb } from './index.js';
-import { getDb } from './index.js';
+import { getAuthDb, getDb } from './index.js';
 import { companyTastes, conceptTastes, invites, networkTastes, personTastes, titleOpinions, users } from './schema/index.js';
 
 export const hasAccounts = async () =>

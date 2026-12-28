@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
 import { titles, versionRuns, versionTitles, versionVerdicts } from './schema/index.js';
 
@@ -51,6 +51,14 @@ export async function addVersionVerdict(row: typeof versionVerdicts.$inferInsert
   await getDb().insert(versionVerdicts).values(row).onConflictDoNothing();
 }
 
+// As for the other verdicts: their own that they did not take back goes before one given for them
+const standsAsOwn = sql`(${versionVerdicts.givenBy} is null and ${versionVerdicts.verdict} is not null and not exists (
+  select 1 from ${versionVerdicts} later
+  inner join ${versionRuns} of_later on of_later.id = later.version_run_id
+  where later.viewer_id = ${versionVerdicts.viewerId} and later.title_id = ${versionVerdicts.titleId}
+    and of_later.version = ${versionRuns.version}
+    and later.given_by is null and (later.answered_at, later.id) > (${versionVerdicts.answeredAt}, ${versionVerdicts.id})))`;
+
 /**
  * Of each viewer, version and title, the verdict tapped last, with the side that held the title in the comparison it
  * was given in. One that was taken back is left out.
@@ -79,7 +87,7 @@ export async function readVersionAnswers(viewerIds: number[]) {
     .where(inArray(versionVerdicts.viewerId, viewerIds))
     .orderBy(
       ...key.map((column) => asc(column)),
-      desc(isNull(versionVerdicts.givenBy)),
+      desc(standsAsOwn),
       desc(versionVerdicts.answeredAt),
       desc(versionVerdicts.id),
     );

@@ -20,6 +20,7 @@ describe('configSchema', () => {
       timezone: 'UTC',
       addon: { id: 'community.stralgo', name: 'Stralgo' },
       rows: {
+        picked: 'Picked by us',
         shared: 'For Us',
         viewer: 'For {name}',
         single: 'For You',

@@ -8,8 +8,10 @@ import type { configSchema } from '../config.js';
 import { moveRow, readBoard, readFavouriteRows, readInstalled, saveInstalled, setShown } from '../db/home-rows.js';
 import { getDb } from '../db/index.js';
 import { latestRunItems } from '../db/latest-run.js';
+import { readPicked } from '../db/picks.js';
 import { titles } from '../db/schema/index.js';
 import { params } from '../engine/params.js';
+import { PICKED_ROW } from '../engine/rows.js';
 import { shelfRowId } from '../engine/shelves.js';
 import { rowHeading } from './dismiss-entries.js';
 import { homeRowChangeSchema, type homeRowsPageSchema } from './schema/home-rows.js';
@@ -27,7 +29,8 @@ function tooLittle(held: number, waiting: boolean, unsure: boolean) {
 /** What each favourite's row lacks, by its id, and the items of the latest run by row. */
 async function held(rows: readonly BoardRow[]) {
   const run = await latestRunItems();
-  const byRow = Map.groupBy(run?.items ?? [], (item) => item.rowId);
+  const byRow = new Map<string, { titleId: string }[]>(Map.groupBy(run?.items ?? [], (item) => item.rowId));
+  byRow.set(PICKED_ROW, await readPicked());
   const answered = new Map((await readFavouriteRows()).map((one) => [shelfRowId(one.key), one.since]));
   // A run that holds no favourite's row may be from before they were made, or there is nothing for any of them
   const none = !rows.some((row) => row.favourite && byRow.has(row.id));

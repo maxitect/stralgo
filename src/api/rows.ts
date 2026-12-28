@@ -8,7 +8,8 @@ import { activeViewers } from '../db/labels.js';
 import { readBoard } from '../db/home-rows.js';
 import { latestRunItems } from '../db/latest-run.js';
 import { titleType } from '../db/schema/index.js';
-import { splitRowId } from '../engine/rows.js';
+import { readPicked, standingPicks } from '../db/picks.js';
+import { PICKED_ROW, splitRowId } from '../engine/rows.js';
 import type { rowsPageSchema, titlePlaceSchema } from './schema/rows.js';
 import { servingRows } from './serving-rows.js';
 import { dateFormat } from './status-jobs.js';
@@ -87,16 +88,31 @@ function viewerOf(rowId: string, rows: BoardRow[], config: z.infer<typeof config
   return config.viewers.find(({ slug }) => servingOwn(slug).includes(rowId))?.slug;
 }
 
+/** The household's row as `Watch` shows it, which needs no run. Nothing where it is off or empty. */
+async function pickedRow(rows: BoardRow[]) {
+  const row = rows.find((one) => one.id === PICKED_ROW);
+  if (!row?.on) return null;
+  const items = (await readPicked()).map(({ titleId, name }) => ({ titleId, name, poster: posterUrl(titleId) }));
+  return items.length ? { id: row.id, title: row.name, items } : null;
+}
+
+/** What stands in the household's row stands in no other (SPEC §8.3). */
+async function unpicked(items: Item[]) {
+  const picked = await standingPicks();
+  return items.filter((item) => !picked.has(item.titleId));
+}
+
 /** The latest run for the Watch page and a title's own (SPEC §8.3), under `/api/rows`. */
 export function rowsApi(config: z.infer<typeof configSchema>) {
   const page = async (slug: string | undefined, offTaste: boolean) => {
     const rows = await readBoard(config);
     const run = await latestRunItems();
     return {
+      picked: await pickedRow(rows),
       run: run
         ? {
             when: dateFormat(config).format(run.run.createdAt),
-            rows: sections(seenItems(slug, rows, run.items), rows),
+            rows: sections(await unpicked(seenItems(slug, rows, run.items)), rows),
             offTaste: offTaste ? run.offTaste.map(({ name }) => name) : [],
           }
         : null,
@@ -109,7 +125,7 @@ export function rowsApi(config: z.infer<typeof configSchema>) {
     .get('/title/:id', async (c) => {
       const rows = await readBoard(config);
       const run = await latestRunItems();
-      const items = run ? seenItems(await shownTo(c.var.principal), rows, run.items) : [];
+      const items = run ? await unpicked(seenItems(await shownTo(c.var.principal), rows, run.items)) : [];
       const item = items.find(({ titleId }) => titleId === c.req.param('id'));
       if (!item) return c.json({ place: null } satisfies z.infer<typeof titlePlaceSchema>);
       // Its score is the cosine to the anchor, which no other row's score compares with (SPEC §6.8)

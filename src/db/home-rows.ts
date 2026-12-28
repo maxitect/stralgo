@@ -1,5 +1,6 @@
 import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { type BoardRow, boardRows, type Favourite, householdRows, movedRow, placesOf } from '../addon/rows.js';
+import { PICKED_ROW } from '../engine/rows.js';
 import { isShelfRow, personKey } from '../engine/shelves.js';
 import { activeViewers } from './labels.js';
 import { getDb } from './index.js';
@@ -104,7 +105,9 @@ export const moveRow = (config: Config, id: string, by: -1 | 1): Promise<void> =
 /** The rows Stremio holds. Until the admin has said so once, those that an installation had before rows could be chosen. */
 export async function readInstalled(config: Config) {
   const stored = await getDb().select().from(installedRows).orderBy(asc(installedRows.position));
-  return stored.length ? stored : householdRows(config).map(({ id, name }, position) => ({ rowId: id, name, position }));
+  // The household's own row came later, so no installation has it until the admin says so
+  const before = householdRows(config).filter((row) => row.id !== PICKED_ROW);
+  return stored.length ? stored : before.map(({ id, name }, position) => ({ rowId: id, name, position }));
 }
 
 /** The admin says the addon was upgraded: Stremio holds the rows that are on. */

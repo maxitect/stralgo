@@ -12,6 +12,7 @@ import type { configSchema } from '../config.js';
 import { readBoard, servedType } from '../db/home-rows.js';
 import { getDb, getWriteDb } from '../db/index.js';
 import { currentSettings } from '../db/settings.js';
+import { PICKED_ROW } from '../engine/rows.js';
 import { errorMessage } from '../error-message.js';
 import { catalogMetas } from './catalog.js';
 import { health } from './health.js';
@@ -50,6 +51,8 @@ function addonRoutes(config: z.infer<typeof configSchema>, refresh: Refresh) {
     const found = (await rowType(id)) === type ? await catalogMetas(id, skip) : [];
     // An empty row is one that is waiting for a run, so no client may keep it
     if (!found.length) c.header('Cache-Control', 'no-store');
+    // A title is put on the TV to be seen there now, so the client asks again each time (SPEC §8.1)
+    else if (id === PICKED_ROW) c.header('Cache-Control', 'no-cache');
     return found;
   };
 

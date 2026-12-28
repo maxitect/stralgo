@@ -1,18 +1,20 @@
 import { z } from 'zod';
 
 /** The rows of the latest run that serve the caller: titles alone, with no reason and no score. */
+const rowSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  items: z.array(z.object({ titleId: z.string(), name: z.string(), poster: z.url() })),
+});
+
 export const rowsPageSchema = z.object({
+  /** The household's own row, which stands first. Nothing where it is empty or off. */
+  picked: rowSchema.nullable(),
   /** Nothing before the first rebuild. */
   run: z
     .object({
       when: z.string(),
-      rows: z.array(
-        z.object({
-          id: z.string(),
-          title: z.string(),
-          items: z.array(z.object({ titleId: z.string(), name: z.string(), poster: z.url() })),
-        }),
-      ),
+      rows: z.array(rowSchema),
       /** Picks the median rule kept out of the picks row. The admin's alone: empty for a member. */
       offTaste: z.array(z.string()),
     })

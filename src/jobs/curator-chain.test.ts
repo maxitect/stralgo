@@ -59,6 +59,9 @@ const clients: Parameters<typeof ingestStep>[1] = {
       release_date: released,
     }),
     fetchSeries: async (id) => ({ ...series, id, name: nameOf(id), first_air_date: released }),
+    fetchSeasonList: async () => ({ seasons: [] }),
+    fetchSeasons: async () => [],
+    fetchSeriesMeta: async () => ({ videos: [] }),
   },
   embed: vi.fn<typeof embedDocuments>(async (documents) => ({
     vectors: documents.map(() => Array.from({ length: currentModel.dimension }, (_, i) => (i === 0 ? 1 : 0))),

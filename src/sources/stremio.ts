@@ -164,15 +164,21 @@ export const seriesVideoSchema = z.object({
   released: unsettable(z.string()),
 });
 
-const seriesMetaSchema = z.object({ meta: z.object({ videos: z.array(seriesVideoSchema) }) });
+// An id Cinemeta does not know has nothing in `meta`
+const seriesMetaSchema = z.object({
+  meta: z.object({ releaseInfo: z.string().optional(), videos: z.array(seriesVideoSchema).default([]) }).default({ videos: [] }),
+});
 
-/** The episode list the watched bitfield indexes into. */
-export async function fetchSeriesVideos(seriesId: string): Promise<z.infer<typeof seriesVideoSchema>[]> {
+/** Cinemeta's public record of a series: the years it spans and its episodes. */
+export async function fetchSeriesMeta(seriesId: string): Promise<z.infer<typeof seriesMetaSchema>['meta']> {
   const response = await fetch(`${CINEMETA_URL}/meta/series/${encodeURIComponent(seriesId)}.json`, {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!response.ok) {
     throw new Error(`Cinemeta returned HTTP ${response.status}`);
   }
-  return seriesMetaSchema.parse(await response.json()).meta.videos;
+  return seriesMetaSchema.parse(await response.json()).meta;
 }
+
+/** The episode list the watched bitfield indexes into. */
+export const fetchSeriesVideos = async (seriesId: string) => (await fetchSeriesMeta(seriesId)).videos;

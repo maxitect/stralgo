@@ -27,7 +27,7 @@ import {
 import { saveSettings } from '../db/settings.js';
 import { useTestDb } from '../db/test-db.js';
 import { libraryItemSchema } from '../sources/stremio.js';
-import { findSchema, movieSchema, releaseDatesSchema, seasonSchema, seriesSchema } from '../sources/tmdb.js';
+import { externalIdsSchema, findSchema, movieSchema, releaseDatesSchema, seasonSchema, seriesPageSchema, seriesSchema } from '../sources/tmdb.js';
 import { enrich, OUTAGE_FAILURES, parseEnrichArgs } from './enrich.js';
 import { toEpisodeRows } from './episode-rows.js';
 import { isImdbId, toLibraryRow } from './library-row.js';
@@ -65,6 +65,10 @@ const fakeClient = () => ({
   fetchMovie: vi.fn(async (id: number) => movie(id)),
   fetchSeries: vi.fn(async (id: number) => series(id)),
   fetchReleaseDates: vi.fn(async (id: number) => releaseDatesSchema.parse(load(`movie-${id}-release_dates`))),
+  // No series here has another of its name (SPEC §4.1)
+  searchSeries: vi.fn(async () => seriesPageSchema.parse({ page: 1, total_pages: 1, total_results: 0, results: [] })),
+  fetchExternalIds: vi.fn(async (_type: string, id: number) => externalIdsSchema.parse({ id })),
+  fetchSeriesMeta: vi.fn(async () => ({ videos: [] })),
 });
 
 const run = (client = fakeClient(), cap?: number) => withJobRun('enrich', () => enrich(client, cap));

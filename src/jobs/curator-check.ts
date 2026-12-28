@@ -23,9 +23,12 @@ import { errorMessage } from '../error-message.js';
 import { extractJson } from '../sources/agent-output.js';
 import { type CuratorCall, readCalls } from '../sources/curator-call.js';
 import { curatorOutputSchema, curatorReplacementSchema } from '../sources/curator.js';
+import { fetchSeriesMeta } from '../sources/stremio.js';
 import {
   fetchExternalIds,
   fetchMovie,
+  fetchSeasonList,
+  fetchSeasons,
   fetchSeries,
   resolveTitle,
   searchMovies,
@@ -34,6 +37,7 @@ import {
 import { readShareable } from './curator-share.js';
 import { fetchDetails, isHttpStatus, retrying, tmdbTurn } from './enrich.js';
 import { isImdbId } from './library-row.js';
+import { findWhole } from './split-series.js';
 
 // Whether the agent's picks can be taken in, and what it is told when some cannot. Nothing here writes
 
@@ -41,8 +45,17 @@ const DAY_MS = 86_400_000;
 // Enough for 18 picks and three dossiers, so that a longer reply is no use to correct
 const MAX_QUOTED_CHARS = 60_000;
 
-export const tmdb = { searchMovies, searchSeries, fetchExternalIds, fetchMovie, fetchSeries };
-type Access = { api: typeof tmdb; request: Parameters<typeof resolveTitle>[1]; releaseRegions: readonly string[] };
+export const tmdb = {
+  searchMovies,
+  searchSeries,
+  fetchExternalIds,
+  fetchMovie,
+  fetchSeries,
+  fetchSeasonList,
+  fetchSeasons,
+  fetchSeriesMeta,
+};
+type Access = { api: typeof tmdb & NonNullable<Parameters<typeof resolveTitle>[2]>; request: Parameters<typeof resolveTitle>[1]; releaseRegions: readonly string[] };
 
 /** TMDB in turn with the other jobs, with the key and the household's settings. */
 async function tmdbAccess(client: typeof tmdb): Promise<Access> {
@@ -50,15 +63,20 @@ async function tmdbAccess(client: typeof tmdb): Promise<Access> {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the curator-ingest job needs it to resolve picks');
   const limit = retrying(tmdbTurn);
+  const request = { apiKey, language, region };
+  const api: typeof tmdb = {
+    searchMovies: limit(client.searchMovies),
+    searchSeries: limit(client.searchSeries),
+    fetchExternalIds: limit(client.fetchExternalIds),
+    fetchMovie: limit(client.fetchMovie),
+    fetchSeries: limit(client.fetchSeries),
+    fetchSeasonList: limit(client.fetchSeasonList),
+    fetchSeasons: limit(client.fetchSeasons),
+    fetchSeriesMeta: client.fetchSeriesMeta,
+  };
   return {
-    api: {
-      searchMovies: limit(client.searchMovies),
-      searchSeries: limit(client.searchSeries),
-      fetchExternalIds: limit(client.fetchExternalIds),
-      fetchMovie: limit(client.fetchMovie),
-      fetchSeries: limit(client.fetchSeries),
-    },
-    request: { apiKey, language, region },
+    api: { ...api, findWhole: (entry: Parameters<typeof findWhole>[0]) => findWhole(entry, request, api) },
+    request,
     releaseRegions,
   };
 }

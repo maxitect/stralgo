@@ -277,7 +277,7 @@ export const searchSeries = (query: string, request: Request, filters: Record<st
 export const searchPersons = (query: string, request: Request) =>
   get(personPageSchema, '/search/person', request, { include_adult: 'false', query });
 
-const comparable = (title: string) =>
+export const comparable = (title: string) =>
   title.normalize('NFKD').toLowerCase().replaceAll('&', 'and').replaceAll(/[^\p{L}\p{N}]/gu, '');
 
 // How many matches are asked for an IMDb id before the title is given up
@@ -291,7 +291,13 @@ const MAX_MATCHES = 3;
 export async function resolveTitle(
   { title, year, type }: { title: string; year: number; type: 'movie' | 'series' },
   request: Request,
-  client = { searchMovies, searchSeries, fetchExternalIds },
+  client: {
+    searchMovies: typeof searchMovies;
+    searchSeries: typeof searchSeries;
+    fetchExternalIds: typeof fetchExternalIds;
+    /** The series that covers one with no IMDb id of its own (SPEC §4.1). */
+    findWhole?: (entry: { tmdbId: number; name: string }) => Promise<{ tmdbId: number; imdbId: string; name: string; popularity: number } | undefined>;
+  } = { searchMovies, searchSeries, fetchExternalIds },
 ) {
   const search = async (filtered: boolean) => {
     if (type === 'movie') {
@@ -324,6 +330,11 @@ export async function resolveTitle(
   for (const { tmdbId, name, popularity } of best.slice(0, MAX_MATCHES)) {
     const { imdb_id: imdbId } = await client.fetchExternalIds(type, tmdbId, request);
     if (imdbId) return { tmdbId, imdbId, name, popularity };
+  }
+  if (type === 'movie' || !client.findWhole) return undefined;
+  for (const match of best.slice(0, MAX_MATCHES)) {
+    const whole = await client.findWhole(match);
+    if (whole) return { tmdbId: whole.tmdbId, imdbId: whole.imdbId, name: whole.name, popularity: whole.popularity };
   }
   return undefined;
 }

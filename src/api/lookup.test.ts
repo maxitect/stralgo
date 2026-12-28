@@ -113,6 +113,38 @@ describe('a lookup from a page', () => {
   });
 });
 
+describe('an addition that went to another entry’s title', () => {
+  const added = async (answer: string) => {
+    await db.update(titles).set({ type: 'series' }).where(eq(titles.imdbId, 'tt9900001'));
+    const { id } = await search();
+    await startLookup(id);
+    await finishLookup(id, [
+      { tmdbId: 8, type: 'series', name: 'Amélie Returns', department: null, year: 2019, imagePath: null, popularity: 1, known: [] },
+    ]);
+    const started = (await json(post('/api/lookup/alex/additions', { lookup: id, position: 0, answer, at: Date.now() }))) as { id: number };
+    await startAddition(started.id);
+    await finishAddition(started.id, 'added', 'tt9900001');
+    return json(app.request(`/api/lookup/alex/additions/${started.id}`));
+  };
+
+  it('says that IMDb and Stremio keep both as one, and gives the title to open', async () => {
+    await post('/api/rate/alex', { title: 'tt9900001', opinion: 'liked', at: Date.now() });
+    expect(await added('liked')).toMatchObject({
+      state: 'added',
+      message: expect.stringContaining('IMDb and Stremio keep both as one, so this is Amélie Returns (2001).'),
+      title: { id: 'tt9900001', answer: 'liked', said: 'IMDb and Stremio keep both as one, so this is Amélie Returns (2001).' },
+    });
+  });
+
+  it('shows the answer that was there', async () => {
+    await post('/api/rate/alex', { title: 'tt9900001', opinion: 'disliked', at: Date.now() });
+    expect(await added('loved')).toMatchObject({
+      message: expect.stringContaining('You had answered it already, so that answer stands.'),
+      title: { answer: 'disliked' },
+    });
+  });
+});
+
 describe('the search of the catalogue', () => {
   type Card = { id: string; name: string; note?: string; opinion?: string };
 

@@ -23,7 +23,9 @@ import {
 import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
+import { fetchSeriesMeta } from '../sources/stremio.js';
 import {
+  fetchExternalIds,
   fetchMovie,
   fetchReleaseDates,
   fetchSeasonList,
@@ -31,8 +33,10 @@ import {
   fetchSeries,
   findByImdbId,
   homeReleaseDate,
+  searchSeries,
 } from '../sources/tmdb.js';
 import { toEpisodeRows } from './episode-rows.js';
+import { findRest } from './split-series.js';
 
 const MAX_TITLES = 2000;
 const CONCURRENCY = 8;
@@ -43,7 +47,17 @@ const RECHECK_DAYS = 7;
 const RETRY_DELAY_MS = 1000;
 export const OUTAGE_FAILURES = 50;
 
-const tmdb = { findByImdbId, fetchMovie, fetchSeries, fetchSeasonList, fetchSeasons, fetchReleaseDates };
+const tmdb = {
+  findByImdbId,
+  fetchMovie,
+  fetchSeries,
+  fetchSeasonList,
+  fetchSeasons,
+  fetchReleaseDates,
+  searchSeries,
+  fetchExternalIds,
+  fetchSeriesMeta,
+};
 
 type Title = Pick<typeof titles.$inferSelect, 'imdbId' | 'tmdbId' | 'type'>;
 type Request = Parameters<typeof findByImdbId>[1];
@@ -407,14 +421,14 @@ async function checkHomeReleases(client: typeof tmdb, request: Request, releaseR
 /** Every series in the library, removed items included, that TMDB can be asked about. */
 const selectLibrarySeries = () =>
   getDb()
-    .select({ imdbId: titles.imdbId, tmdbId: titles.tmdbId })
+    .select({ imdbId: titles.imdbId, tmdbId: titles.tmdbId, name: titles.name })
     .from(libraryItems)
     .innerJoin(titles, eq(titles.imdbId, libraryItems.titleId))
     .where(and(eq(titles.type, 'series'), isNotNull(titles.tmdbId)))
     .orderBy(titles.imdbId);
 
 /** Adds new episodes and changed air dates. An unchanged episode is not written. */
-async function saveEpisodes(rows: (typeof seriesEpisodes.$inferInsert)[]) {
+export async function saveEpisodes(rows: (typeof seriesEpisodes.$inferInsert)[]) {
   if (!rows.length) return [];
   return getDb()
     .insert(seriesEpisodes)
@@ -434,11 +448,14 @@ async function saveEpisodes(rows: (typeof seriesEpisodes.$inferInsert)[]) {
 async function refreshEpisodes(client: typeof tmdb, request: Request) {
   const series = await selectLibrarySeries();
   const counts = { episodesAdded: 0, episodesUpdated: 0 };
-  for (const { imdbId, tmdbId } of series) {
+  for (const { imdbId, tmdbId, name } of series) {
     try {
       const { seasons } = await client.fetchSeasonList(tmdbId!, request);
       const numbers = seasons.map((season) => season.season_number);
       const written = await saveEpisodes(toEpisodeRows(imdbId, await client.fetchSeasons(tmdbId!, numbers, request)));
+      // SPEC §4.1: a series TMDB splits in two has its later seasons under the other entry
+      const later = await findRest({ tmdbId: tmdbId!, imdbId, name }, request, client);
+      if (later) written.push(...(await saveEpisodes(later.map((episode) => ({ ...episode, titleId: imdbId })))));
       const added = written.filter((row) => row.added).length;
       counts.episodesAdded += added;
       counts.episodesUpdated += written.length - added;
@@ -478,6 +495,9 @@ export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES,
     fetchSeries: async (...args) => (await wait(), client.fetchSeries(...args)),
     fetchSeasonList: async (...args) => (await wait(), client.fetchSeasonList(...args)),
     fetchSeasons: async (...args) => (await wait(), client.fetchSeasons(...args)),
+    searchSeries: async (...args) => (await wait(), client.searchSeries(...args)),
+    fetchExternalIds: async (...args) => (await wait(), client.fetchExternalIds(...args)),
+    fetchSeriesMeta: client.fetchSeriesMeta,
     fetchReleaseDates: retrying(wait)(client.fetchReleaseDates),
   };
 

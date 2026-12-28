@@ -20,6 +20,8 @@ import {
   titlePeople,
   titles,
   titleSources,
+  titleYears,
+  seriesEpisodes,
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { activeViewers } from '../db/labels.js';
@@ -32,9 +34,13 @@ import {
   personCreditsSchema,
   personPageSchema,
   seriesPageSchema,
+  seasonListSchema,
+  seasonSchema,
   seriesSchema,
 } from '../sources/tmdb.js';
+import type { fetchSeriesMeta } from '../sources/stremio.js';
 import { add, bring, embedAdded, lookup, parseId, parseTitleIds } from './lookup.js';
+import { NAME, REST, splitStub, videos, WHOLE } from './test-split.js';
 
 const db = useTestDb();
 
@@ -53,6 +59,9 @@ const client = () => ({
   ),
   fetchMovie: vi.fn(async () => paddington),
   fetchSeries: vi.fn(async () => seriesSchema.parse(fixture('tv-68595'))),
+  fetchSeasonList: vi.fn<(id: number) => Promise<ReturnType<typeof seasonListSchema.parse>>>(async () => seasonListSchema.parse({ seasons: [] })),
+  fetchSeasons: vi.fn<(id: number) => Promise<ReturnType<typeof seasonSchema.parse>[]>>(async () => [seasonSchema.parse({ episodes: [] })]),
+  fetchSeriesMeta: vi.fn<typeof fetchSeriesMeta>(async () => ({ videos: [] })),
 });
 
 let userId: string;
@@ -357,5 +366,46 @@ describe('vectors for what was added', () => {
     expect(parseTitleIds(['tt1,tt2'])).toEqual(['tt1', 'tt2']);
     expect(() => parseTitleIds(['x'])).toThrow();
     expect(parseId(['4'])).toBe(4);
+  });
+});
+
+describe('a series TMDB splits in two (SPEC §4.1)', () => {
+  const stand = () => {
+    const series = seriesSchema.parse(fixture('tv-68595'));
+    return {
+      ...client(),
+      ...splitStub(),
+      searchMovies: vi.fn(async () => moviePageSchema.parse(page([]))),
+      fetchSeries: vi.fn(async () => ({ ...series, name: NAME, first_air_date: '2011-10-31' })),
+    };
+  };
+  const later = async () => {
+    const { id, found } = await searched('title', NAME, alex, stand());
+    return picked(id, found.results.find((result) => result.tmdbId === REST.tmdbId)!.position, 'loved');
+  };
+
+  it('opens the title that covers it, with all its seasons, and keeps the answer there', async () => {
+    await add(await later(), stand());
+    expect(await db.select().from(additions)).toMatchObject([{ outcome: 'added', titleId: WHOLE.imdbId }]);
+    expect(await db.select().from(titles)).toMatchObject([{ imdbId: WHOLE.imdbId, tmdbId: WHOLE.tmdbId }]);
+    expect(await db.select().from(titleOpinions)).toMatchObject([{ titleId: WHOLE.imdbId, opinion: 'loved' }]);
+    expect(await db.select().from(titleYears)).toEqual([{ titleId: WHOLE.imdbId, startYear: 2011, endYear: 2023 }]);
+    expect(await db.$count(seriesEpisodes)).toBe(videos.length);
+  });
+
+  it('does not write over an answer the title has', async () => {
+    await db.insert(titles).values({ imdbId: WHOLE.imdbId, tmdbId: WHOLE.tmdbId, type: 'series', name: NAME });
+    await db.insert(titleOpinions).values({ titleId: WHOLE.imdbId, viewerId: alex, opinion: 'disliked', updatedAt: new Date() });
+    await add(await later(), stand());
+    expect(await db.select().from(additions)).toMatchObject([{ outcome: 'added', titleId: WHOLE.imdbId }]);
+    expect(await db.select().from(titleOpinions)).toMatchObject([{ opinion: 'disliked' }]);
+  });
+
+  it('stores nothing where no title covers it', async () => {
+    const client = stand();
+    client.fetchSeriesMeta.mockResolvedValue({ videos: [] });
+    await add(await later(), client);
+    expect(await outcomes()).toEqual(['no_imdb_id']);
+    expect(await db.$count(titles)).toBe(0);
   });
 });

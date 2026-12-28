@@ -43,4 +43,6 @@ export const additionReplySchema = z.object({
   /** `waiting`: the scheduler has not got to it, and still will. */
   state: z.enum(['adding', 'waiting', 'added', 'no_imdb_id', 'gone', 'failed']),
   message: z.string(),
+  /** Set where the title added is another entry's, which covers the one picked: it is to be opened. */
+  title: z.object({ id: z.string(), answer: z.string().optional(), said: z.string() }).optional(),
 });

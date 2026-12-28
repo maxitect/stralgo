@@ -16,25 +16,46 @@ import {
   withoutVector,
 } from '../db/lookups.js';
 import { giverOf } from '../db/accounts.js';
-import { writeOpinion } from '../db/opinions.js';
-import { titles, titleSources } from '../db/schema/index.js';
+import { readViewerOpinions, writeOpinion } from '../db/opinions.js';
+import { titles, titleSources, titleYears } from '../db/schema/index.js';
 import { folded } from '../db/title-search.js';
 import { writePersonTaste } from '../db/tastes.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { BATCH_SIZE, embedDocuments } from '../sources/embeddings.js';
-import { fetchExternalIds, fetchMovie, fetchSeries, searchMovies, searchPersons, searchSeries } from '../sources/tmdb.js';
+import { fetchSeriesMeta } from '../sources/stremio.js';
+import {
+  fetchExternalIds,
+  fetchMovie,
+  fetchSeasonList,
+  fetchSeasons,
+  fetchSeries,
+  searchMovies,
+  searchPersons,
+  searchSeries,
+} from '../sources/tmdb.js';
 import { judgeSoon } from './categories.js';
 import { pendingDocuments, saveVectors } from './embed.js';
-import { fetchDetails, isHttpStatus, retrying, tmdbTurn, writeDetails } from './enrich.js';
+import { fetchDetails, isHttpStatus, retrying, saveEpisodes, tmdbTurn, writeDetails } from './enrich.js';
 import { expand } from './expand.js';
 import { isImdbId } from './library-row.js';
+import { findWhole } from './split-series.js';
 
 // SPEC §8.3: what a page shows of one search
 const RESULTS = 10;
 const KNOWN_TITLES = 3;
 
-const tmdb = { searchMovies, searchSeries, searchPersons, fetchExternalIds, fetchMovie, fetchSeries };
+const tmdb = {
+  searchMovies,
+  searchSeries,
+  searchPersons,
+  fetchExternalIds,
+  fetchMovie,
+  fetchSeries,
+  fetchSeasonList,
+  fetchSeasons,
+  fetchSeriesMeta,
+};
 
 export const parseId = (args: string[]) => z.tuple([z.coerce.number().int().positive()]).parse(args)[0];
 export const parseTitleIds = (args: string[]) =>
@@ -56,6 +77,9 @@ function limitedClient(client: typeof tmdb): typeof tmdb {
     fetchExternalIds: limit(client.fetchExternalIds),
     fetchMovie: limit(client.fetchMovie),
     fetchSeries: limit(client.fetchSeries),
+    fetchSeasonList: limit(client.fetchSeasonList),
+    fetchSeasons: limit(client.fetchSeasons),
+    fetchSeriesMeta: client.fetchSeriesMeta,
   };
 }
 
@@ -124,8 +148,10 @@ type Picked = NonNullable<Awaited<ReturnType<typeof startAddition>>>;
 const recordSource = (db: Pick<ReturnType<typeof getDb>, 'insert'>, titleId: string) =>
   db.insert(titleSources).values({ titleId, source: 'added' }).onConflictDoNothing();
 
+type Stored = { outcome: 'gone' | 'no_imdb_id' } | { outcome: 'added'; titleId: string; covered?: true };
+
 /** Stores the picked title whole, in one write, unless the catalogue holds it already (SPEC §4.2). */
-async function storeTitle({ result }: Picked, client: typeof tmdb) {
+async function storeTitle({ result }: Pick<Picked, 'result'>, client: typeof tmdb): Promise<Stored> {
   const { tmdbId, type, name, popularity } = result;
   const titleType = type!;
   let titleId = await titleByTmdbId(titleType, tmdbId);
@@ -136,11 +162,13 @@ async function storeTitle({ result }: Picked, client: typeof tmdb) {
       throw error;
     };
     const external = await client.fetchExternalIds(titleType, tmdbId, tmdbRequest).catch(gone);
-    if (!external) return { outcome: 'gone' as const };
+    if (!external) return { outcome: 'gone' };
     const imdbId = external.imdb_id;
-    if (!imdbId || !isImdbId(imdbId)) return { outcome: 'no_imdb_id' as const };
+    if (!imdbId || !isImdbId(imdbId)) {
+      return titleType === 'series' ? storeCovering(result, client, tmdbRequest) : { outcome: 'no_imdb_id' };
+    }
     const details = await fetchDetails(titleType, tmdbId, client, tmdbRequest, releaseRegions).catch(gone);
-    if (!details) return { outcome: 'gone' as const };
+    if (!details) return { outcome: 'gone' };
     await getDb().transaction(async (tx) => {
       // Waits for another that stores the same title, then finds it there
       const inserted = await tx
@@ -159,20 +187,39 @@ async function storeTitle({ result }: Picked, client: typeof tmdb) {
     titleId = (await titleByTmdbId(titleType, tmdbId)) ?? imdbId;
   }
   await recordSource(getDb(), titleId);
-  return { outcome: 'added' as const, titleId };
+  return { outcome: 'added', titleId };
+}
+
+/** For a series with no IMDb id of its own: the title that covers it, with all its seasons (SPEC §4.1). */
+async function storeCovering(result: Picked['result'], client: typeof tmdb, request: Parameters<typeof findWhole>[1]): Promise<Stored> {
+  const whole = await findWhole(result, request, client);
+  if (!whole) return { outcome: 'no_imdb_id' };
+  const { tmdbId, name, popularity, years, episodes } = whole;
+  const stored = await storeTitle({ result: { ...result, tmdbId, name, popularity } }, client);
+  if (stored.outcome !== 'added') return stored;
+  await saveEpisodes(episodes.map((episode) => ({ ...episode, titleId: stored.titleId })));
+  // IMDb's own years take their place at the next `imdb-genres`
+  if (years) await getDb().insert(titleYears).values({ ...years, titleId: stored.titleId }).onConflictDoNothing();
+  return { ...stored, covered: true };
 }
 
 async function addTitle(pick: Picked, client: typeof tmdb) {
   const stored = await storeTitle(pick, client);
   if (stored.outcome !== 'added') return stored;
   const { opinion, answeredAt } = pick.addition;
-  await writeOpinion({
-    titleId: stored.titleId,
-    viewerId: pick.viewerId,
-    opinion: opinion!,
-    updatedAt: answeredAt,
-    givenBy: await giverOf(pick.userId, pick.viewerId),
-  });
+  // The title that covers the pick may have been answered already: that answer is not written over unseen
+  const answered =
+    stored.covered &&
+    (await readViewerOpinions(pick.viewerId)).some((one) => one.titleId === stored.titleId && one.opinion !== 'skip');
+  if (!answered) {
+    await writeOpinion({
+      titleId: stored.titleId,
+      viewerId: pick.viewerId,
+      opinion: opinion!,
+      updatedAt: answeredAt,
+      givenBy: await giverOf(pick.userId, pick.viewerId),
+    });
+  }
   await prepare(await withoutVector([stored.titleId]));
   return stored;
 }

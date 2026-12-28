@@ -80,6 +80,9 @@ const fakeTmdb = () => ({
   ),
   fetchMovie: vi.fn(async (id: number) => ({ ...recordedFilm, id, title: nameOf(id) })),
   fetchSeries: vi.fn(async (id: number) => ({ ...recordedSeries, id, name: nameOf(id) })),
+  fetchSeasonList: vi.fn(async () => ({ seasons: [] })),
+  fetchSeasons: vi.fn(async () => []),
+  fetchSeriesMeta: vi.fn(async () => ({ videos: [] })),
 });
 const fakeEmbed = () =>
   vi.fn<typeof embedDocuments>(async (documents) => ({

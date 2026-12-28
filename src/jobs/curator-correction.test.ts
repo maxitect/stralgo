@@ -64,6 +64,9 @@ const tmdb = {
     return { ...film, id, title, release_date: since(title), release_dates: digital(since(title)) };
   },
   fetchSeries: async (id: number) => ({ ...series, id, name: names[id - 1000]!, first_air_date: since(names[id - 1000]!) }),
+  fetchSeasonList: async () => ({ seasons: [] }),
+  fetchSeasons: async () => [],
+  fetchSeriesMeta: async () => ({ videos: [] }),
 };
 const clients: Parameters<typeof ingestStep>[1] = {
   tmdb,

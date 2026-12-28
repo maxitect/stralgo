@@ -5,7 +5,8 @@
 // The titles are split by a hash of their id: Jev's mistakes on the first part make a change, the second part says
 // whether it is kept, and the third is asked once at the end. Every answer is stored in the folder as it comes, and the
 // same command goes on from there. It changes no code: the wordings that did better are written to <folder>/tuned.json,
-// for `src/sources/jev-questions.ts`. `--stand-in <url>` sends everything there instead, to prove the limit.
+// for `src/sources/jev-questions.ts`. An example may be a title that somebody here put right: look them through before
+// a wording goes into a public repository. `--stand-in <url>` sends everything there instead, to prove the limit.
 import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

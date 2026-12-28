@@ -111,7 +111,7 @@ function Rows({ data, session, send }: { data: Start; session: Session; send: (p
         <div className="flex flex-wrap gap-2">
           {session.isAdmin && (
             <Button asChild variant="answer">
-              <a href="/rows">See the rows</a>
+              <a href="/watch">See the rows</a>
             </Button>
           )}
           {mine.map(({ slug, name }) => (

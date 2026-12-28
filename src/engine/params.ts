@@ -202,6 +202,12 @@ export const params = {
   // SPEC §8.3: what one account may ask TMDB for from a page, searches and additions together
   lookups_per_minute: 10,
   lookups_per_day: 200,
+  // SPEC §8.3: searching by description, which is paid
+  description_per_minute: 5,
+  description_per_day: 50,
+  description_results: 20,
+  description_max_distance: 0.36,
+  description_timeout_ms: 2500,
   // SPEC §4.2: the loved people whose titles are brought in at once. The weekly run takes any past it
   brings_per_day: 100,
   bring_again_days: 7,

@@ -100,6 +100,14 @@ describe('a favourite’s row', () => {
     expect(assembleRows(input(household, { impressions: shown }), today)).toEqual(assembleRows(input(household), today));
   });
 
+  it('stands behind the others and is not gone where the household put it on the TV itself', () => {
+    const picked = new Set([id(149)]);
+    const rows = assembleRows({ ...input(households.one), picked, shelves: [shelf([1], [149, 150, 152])] }, today);
+    const items = rows.at(-1)!.items.map((item) => item.titleId);
+    expect(items).toHaveLength(3);
+    expect(items.at(-1)).toBe(id(149));
+  });
+
   it('counts a title served in several rows on one day once for its rest', () => {
     const served = ['for-us-movie', 'fav-comedy', 'fav-drama', 'fav-person-1', 'fav-studio-2'].map((rowId) => ({
       titleId: id(1),
@@ -111,6 +119,28 @@ describe('a favourite’s row', () => {
     const rows = assembleRows(input(households.one, { impressions: served }), today);
     const item = rows.flatMap((row) => row.items).find((one) => one.titleId === id(1))!;
     expect(item.breakdown.decay).toBeCloseTo(-decay(1), 12);
+  });
+});
+
+describe('what the household put on the TV itself', () => {
+  it.each(Object.values(households))('takes no place in another row, which is as long and scored as before (%#)', (...household) => {
+    const given = input(household);
+    const before = assembleRows(given, today);
+    const picked = new Set(before.flatMap((row) => row.items.slice(0, 3).map((item) => item.titleId)));
+    const after = assembleRows({ ...given, picked }, today);
+    expect(picked.size).toBeGreaterThan(0);
+    expect(after.map(({ rowId }) => rowId)).toEqual(before.map(({ rowId }) => rowId));
+    expect(after.flatMap((row) => row.items.filter((item) => picked.has(item.titleId)))).toEqual([]);
+    const films = (rows: typeof before) => rows.find((row) => /^for-(us|alex)-movie$/.test(row.rowId))!.items.length;
+    expect(films(after)).toBe(params.row_size);
+    expect(films(before)).toBe(params.row_size);
+    const totals = new Map(before.flatMap((row) => row.items.map((item) => [`${row.rowId} ${item.titleId}`, item.total])));
+    for (const row of after) {
+      for (const item of row.items) {
+        const total = totals.get(`${row.rowId} ${item.titleId}`);
+        if (total !== undefined) expect(item.total).toBe(total);
+      }
+    }
   });
 });
 

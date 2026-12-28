@@ -20,6 +20,7 @@ export const householdSettings = pgTable(
     rowSingle: text('row_single'),
     rowPicks: text('row_picks'),
     rowBecause: text('row_because'),
+    rowPicked: text('row_picked'),
     categoryRunUsd: doublePrecision('category_run_usd'),
     categoryMonthUsd: doublePrecision('category_month_usd'),
     // Whether stralgo marks films as watched, and sends likes and loves (SPEC §4.4)
@@ -31,7 +32,7 @@ export const householdSettings = pgTable(
     check('household_settings_region', sql`${table.region} ~ ${sql.raw(region)}`),
     check(
       'household_settings_not_empty',
-      sql`'' not in (coalesce(${table.language}, '-'), coalesce(${table.timezone}, '-'), coalesce(${table.rowShared}, '-'), coalesce(${table.rowViewer}, '-'), coalesce(${table.rowSingle}, '-'), coalesce(${table.rowPicks}, '-'), coalesce(${table.rowBecause}, '-'))`,
+      sql`'' not in (coalesce(${table.language}, '-'), coalesce(${table.timezone}, '-'), coalesce(${table.rowShared}, '-'), coalesce(${table.rowViewer}, '-'), coalesce(${table.rowSingle}, '-'), coalesce(${table.rowPicks}, '-'), coalesce(${table.rowBecause}, '-'), coalesce(${table.rowPicked}, '-'))`,
     ),
     check('household_settings_timezone_dated', sql`(${table.timezone} is null) = (${table.timezoneChosenAt} is null)`),
     check('household_settings_limits', sql`${table.categoryRunUsd} > 0 and ${table.categoryMonthUsd} > 0`),

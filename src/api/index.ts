@@ -14,6 +14,7 @@ import { labelApi } from './label.js';
 import { lookupApi } from './lookup.js';
 import { notificationsApi } from './notifications.js';
 import { peopleApi } from './people.js';
+import { pickedApi } from './picked.js';
 import { rateApi } from './rate.js';
 import { rowsApi } from './rows.js';
 import { searchApi } from './title-search.js';
@@ -49,6 +50,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/dossier', dossierApi(config))
     .route('/people', peopleApi())
     .route('/rows', rowsApi(config))
+    .route('/picked', pickedApi(config))
     .route('/home-rows', homeRowsApi(config))
     .route('/stats', statsApi(config))
     .route('/curator-traces', curatorTracesApi(config))

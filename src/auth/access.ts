@@ -95,6 +95,9 @@ export const rules: Record<string, Rule> = {
   'GET /api/rows': signedInData,
   'GET /api/rows/title/:id': signedInData,
   'GET /api/rows/:viewer': viewerData,
+  // The household's own row: every member puts titles there and takes them off
+  'GET /api/picked': signedInData,
+  'POST /api/picked': signedInData,
   'GET /api/home-rows': adminData,
   'POST /api/home-rows': adminData,
   'GET /api/stats': adminData,

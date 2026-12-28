@@ -172,6 +172,8 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'POST /api/who', path: '/api/who', body: { json: {} }, expected: ['401', '400', '400', '400'] },
   { route: 'POST /api/who/undo', path: '/api/who/undo', body: { json: {} }, expected: ['401', '400', '400', '400'] },
   // Everyone's own: what a member gets of them is tested below
+  { route: 'GET /api/picked', path: '/api/picked', expected: ['401', '200', '200', '200'] },
+  { route: 'POST /api/picked', path: '/api/picked', expected: ['401', '400', '400', '400'] },
   { route: 'GET /api/rows', path: '/api/rows', expected: ['401', '200', '200', '200'] },
   { route: 'GET /api/rows/title/:id', path: '/api/rows/title/tt0', expected: ['401', '200', '200', '200'] },
   { route: 'GET /api/home-rows', path: '/api/home-rows', expected: ['401', '403', '403', '200'] },

@@ -300,6 +300,7 @@ const within = <Value,>(group: string, changed: Record<string, string>, read: (t
   Object.fromEntries(Object.entries(changed).map(([field, text]) => [field.slice(group.length + 1), read(text)]));
 
 const ROWS = [
+  { key: 'picked', label: 'What you put on the TV', people: 0 },
   { key: 'shared', label: 'Shared rows', people: 2 },
   { key: 'viewer', label: 'Each viewer’s rows', hint: '{name} stands for the viewer’s name', people: 2 },
   { key: 'single', label: 'Your rows', people: 1 },

@@ -64,7 +64,7 @@ describe('the rows there can be', () => {
     const away = boardRows({ ...two, curator: { ...two.curator, enabled: false } }, [], places);
     const after = placesOf(movedRow(away, 'because', -1), places).map((rowId, position) => stored(rowId, { position }));
     expect(boardRows(two, [], after).map((row) => row.id)).toEqual([
-      'for-us-movie', 'for-us-series', 'picks', 'for-alex-movie', 'for-alex-series', 'for-sam-movie', 'because', 'for-sam-series',
+      'picked', 'for-us-movie', 'for-us-series', 'picks', 'for-alex-movie', 'for-alex-series', 'for-sam-movie', 'because', 'for-sam-series',
     ]);
   });
 
@@ -72,7 +72,7 @@ describe('the rows there can be', () => {
     const order = householdRows({ ...two, curator: { ...two.curator, enabled: false } }).map((row) => row.id);
     const moved = [order.at(-1)!, ...order.slice(0, -1)].map((rowId, position) => stored(rowId, { position }));
     const rows = boardRows(two, [comedy], moved).map((row) => row.id);
-    expect(rows).toEqual(['because', 'for-us-movie', 'for-us-series', 'picks', ...order.slice(2, -1), 'fav-british-comedy']);
+    expect(rows).toEqual(['because', 'picked', 'for-us-movie', 'for-us-series', 'picks', ...order.slice(3, -1), 'fav-british-comedy']);
   });
 
   it('keep a stored type, and leave out a setting of a favourite that is one no more', () => {

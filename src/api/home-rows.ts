@@ -2,12 +2,13 @@ import { inArray } from 'drizzle-orm';
 import { Hono } from 'hono';
 import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
-import { type BoardRow, upgradeState } from '../addon/rows.js';
+import { type BoardRow, PICKED_ROW, upgradeState } from '../addon/rows.js';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { moveRow, readBoard, readFavouriteRows, readInstalled, saveInstalled, setShown } from '../db/home-rows.js';
 import { getDb } from '../db/index.js';
 import { latestRunItems } from '../db/latest-run.js';
+import { readPicked, standingPicks } from '../db/picks.js';
 import { titles } from '../db/schema/index.js';
 import { params } from '../engine/params.js';
 import { shelfRowId } from '../engine/shelves.js';
@@ -27,7 +28,8 @@ function tooLittle(held: number, waiting: boolean, unsure: boolean) {
 /** What each favourite's row lacks, by its id, and the items of the latest run by row. */
 async function held(rows: readonly BoardRow[]) {
   const run = await latestRunItems();
-  const byRow = Map.groupBy(run?.items ?? [], (item) => item.rowId);
+  const byRow = new Map<string, { titleId: string }[]>(Map.groupBy(run?.items ?? [], (item) => item.rowId));
+  byRow.set(PICKED_ROW, await readPicked());
   const answered = new Map((await readFavouriteRows()).map((one) => [shelfRowId(one.key), one.since]));
   // A run that holds no favourite's row may be from before they were made, or there is nothing for any of them
   const none = !rows.some((row) => row.favourite && byRow.has(row.id));
@@ -44,7 +46,9 @@ export function homeRowsApi(config: z.infer<typeof configSchema>) {
   const page = async () => {
     const rows = await readBoard(config);
     const { byRow, why } = await held(rows);
-    const first = (row: BoardRow) => (byRow.get(row.id) ?? []).slice(0, PREVIEW);
+    const picked = await standingPicks();
+    const first = (row: BoardRow) =>
+      (byRow.get(row.id) ?? []).filter(({ titleId }) => row.id === PICKED_ROW || !picked.has(titleId)).slice(0, PREVIEW);
     const ids = rows.flatMap((row) => first(row).map((item) => item.titleId));
     const found = await getDb().select({ id: titles.imdbId, name: titles.name }).from(titles).where(inArray(titles.imdbId, ids));
     const names = new Map(found.map(({ id, name }) => [id, name]));

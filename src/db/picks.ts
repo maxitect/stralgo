@@ -1,0 +1,40 @@
+import { desc, eq, inArray, sql } from 'drizzle-orm';
+import { PICKED_ROW } from '../addon/rows.js';
+import { getDb } from './index.js';
+import { homeRows, pickedTitles, titles, users } from './schema/index.js';
+
+/** The household's row, the title added last first, each with the name of who added it. */
+export const readPicked = () =>
+  getDb()
+    .select({
+      titleId: pickedTitles.titleId,
+      name: titles.name,
+      type: titles.type,
+      releaseDate: titles.releaseDate,
+      addedBy: users.name,
+    })
+    .from(pickedTitles)
+    .innerJoin(titles, eq(titles.imdbId, pickedTitles.titleId))
+    .leftJoin(users, eq(users.id, pickedTitles.addedBy))
+    .orderBy(desc(pickedTitles.addedAt), pickedTitles.titleId);
+
+/** What the other rows leave out: what stands in the household's row, and nothing where that row is off. */
+export async function standingPicks(): Promise<Set<string>> {
+  const found = await getDb()
+    .select({ titleId: pickedTitles.titleId })
+    .from(pickedTitles)
+    .where(sql`not exists (select 1 from ${homeRows} where ${homeRows.rowId} = ${PICKED_ROW} and not ${homeRows.shown})`);
+  return new Set(found.map(({ titleId }) => titleId));
+}
+
+/** Puts a title first in the row, also one that is there already. */
+export async function addPick(titleId: string, addedBy: string): Promise<void> {
+  await getDb()
+    .insert(pickedTitles)
+    .values({ titleId, addedBy })
+    .onConflictDoUpdate({ target: pickedTitles.titleId, set: { addedBy, addedAt: sql`now()` } });
+}
+
+export async function removePicks(titleIds: string[]): Promise<void> {
+  await getDb().delete(pickedTitles).where(inArray(pickedTitles.titleId, titleIds));
+}

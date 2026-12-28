@@ -4,6 +4,7 @@ import { type FormEvent, useContext, useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Poster } from '@/components/poster';
+import { PutOnTv } from '@/components/put-on-tv';
 import { Page } from '@/components/shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -123,6 +124,7 @@ export function SearchPage() {
                             </span>
                           )}
                           {title.note && <span className="block text-sm text-muted-foreground">{title.note}</span>}
+                          <PutOnTv id={title.id} className="mt-1.5 flex" />
                         </span>
                       </li>
                     );

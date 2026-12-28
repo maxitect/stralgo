@@ -31,7 +31,8 @@ export const metaPreviewSchema = z.strictObject({
   type: z.enum(titleType.enumValues),
   name: z.string(),
   poster: z.url(),
-  description: z.string(),
+  // Left out where there is no reason to give, so that a client shows the title's own
+  description: z.string().optional(),
   releaseInfo: z.string().optional(),
   imdbRating: z.string().optional(),
 });

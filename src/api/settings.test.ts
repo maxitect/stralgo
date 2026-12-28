@@ -52,7 +52,7 @@ describe('a change', () => {
     expect(await rowNames()).toContain('For Alex');
     expect((await save({ group: 'viewers', viewers: [{ slug: 'alex', name: 'Ash' }, sam] })).status).toBe(204);
     expect((await save({ group: 'rows', rows })).status).toBe(204);
-    expect(await rowNames()).toEqual(['Both', 'Both', 'Ash alone', 'Ash alone', 'Sam alone', 'Sam alone', 'Since you saw']);
+    expect(await rowNames()).toEqual(['Picked by us', 'Both', 'Both', 'Ash alone', 'Ash alone', 'Sam alone', 'Sam alone', 'Since you saw']);
     const session = sessionSchema.parse(await (await app.request('/api/session')).json());
     expect(session.viewers.map(({ name }) => name)).toEqual(['Ash', 'Sam']);
   });

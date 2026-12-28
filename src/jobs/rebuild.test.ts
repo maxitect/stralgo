@@ -17,6 +17,7 @@ import {
   curatorRuns,
   currentModel,
   genres,
+  homeRows,
   titleCountries,
   titleGenres,
   titleImdbGenres,
@@ -25,6 +26,7 @@ import {
   imdbRatings,
   impressions,
   people,
+  pickedTitles,
   titlePeople,
   jobRunCounts,
   jobRuns,
@@ -305,6 +307,19 @@ describe('rebuild', () => {
     }
     const item = (await latestRunItems())!.items.find((found) => found.titleId === worst!.imdbId)!;
     expect(item.reason).toBe('Because you love Horror');
+  });
+
+  it('places nothing that the household put on the TV, and fills its place, unless that row is off', async () => {
+    await rebuild(options);
+    const before = await latestRun('for-us-movie');
+    const taken = before[0]!.titleId;
+    await db.insert(pickedTitles).values({ titleId: taken });
+    await rebuild(options);
+    expect((await latestRunItems())!.items.map((item) => item.titleId)).not.toContain(taken);
+    expect(await latestRun('for-us-movie')).toHaveLength(before.length);
+    await db.insert(homeRows).values({ rowId: 'picked', shown: false });
+    await rebuild(options);
+    expect((await latestRun('for-us-movie'))[0]!.titleId).toBe(taken);
   });
 
   it('leaves a title out while it cools after being shown', async () => {

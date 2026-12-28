@@ -72,6 +72,7 @@ describe('the page that arranges the rows', () => {
   it('offers every row, the favourites’ off and with what they hold', async () => {
     const { rows, upgrade } = await page();
     expect(rows.map(({ id, on }) => [id, on])).toEqual([
+      ['picked', true],
       ['for-us-movie', true],
       ['for-us-series', true],
       ['for-alex-movie', true],
@@ -82,10 +83,11 @@ describe('the page that arranges the rows', () => {
       ['fav-comedy', false],
       ['fav-person-7', false],
     ]);
-    expect(rows[7]).toMatchObject({ title: 'Comedy for Alex', favourite: true });
-    expect(rows[7]!.titles.map((one) => one.name)).toEqual(['Film 1', 'Film 2', 'Film 3', 'Film 4', 'Film 5', 'Film 6']);
-    expect(rows[8]!.why).toMatch(/^1 title to recommend. A row needs 8/);
-    expect(upgrade.needed).toBe(false);
+    expect(rows[8]).toMatchObject({ title: 'Comedy for Alex', favourite: true });
+    expect(rows[8]!.titles.map((one) => one.name)).toEqual(['Film 1', 'Film 2', 'Film 3', 'Film 4', 'Film 5', 'Film 6']);
+    expect(rows[9]!.why).toMatch(/^1 title to recommend. A row needs 8/);
+    // An installation from before lacks the household's own row, and nothing else
+    expect(upgrade).toMatchObject({ needed: true, lacks: ['Picked by us'], reordered: false });
   });
 
   it('turns a row off and on and moves it, and the manifest and catalogs follow', async () => {
@@ -95,7 +97,8 @@ describe('the page that arranges the rows', () => {
 
     expect((await read(await post({ change: 'show', id: 'fav-comedy', on: true }))).upgrade).toMatchObject({
       needed: true,
-      lacks: ['Comedy for Alex'],
+      // The household's own row came later than rows could be chosen, so it is lacked too
+      lacks: ['Picked by us', 'Comedy for Alex'],
     });
     expect((await manifest()).at(-1)).toMatchObject({ id: 'fav-comedy', type: 'movie', name: 'Comedy for Alex' });
     expect(await catalog('movie', 'fav-comedy')).toHaveLength(many.length);

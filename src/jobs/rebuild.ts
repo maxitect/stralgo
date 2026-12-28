@@ -7,6 +7,7 @@ import { readDismissals } from '../db/dismissals.js';
 import { readPackedVectors } from '../db/embeddings.js';
 import { getDb } from '../db/index.js';
 import { readCredits, readNames } from '../db/people.js';
+import { standingPicks } from '../db/picks.js';
 import { loadRowsInputs } from '../db/rows-inputs.js';
 import { favouriteRowItems, recommendationItems, recommendationOffTastePicks, recommendationRuns } from '../db/schema/index.js';
 import { typeClusters } from '../engine/diversity.js';
@@ -128,6 +129,7 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
     lovedByOne: lovedByOne(inputs),
     opinions: inputs.titles.flatMap(({ titleId, opinions }) => (opinions ?? []).map((one) => ({ ...one, titleId }))),
     ...(await readPicks(curator.enabled, timezone, today)),
+    picked: await standingPicks(),
     poolMeans,
   };
   const { exempt, sentences } = curatorSets(context, today);

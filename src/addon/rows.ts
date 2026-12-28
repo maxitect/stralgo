@@ -7,10 +7,15 @@ import { shelfRowId } from '../engine/shelves.js';
 // Films first. Both share one name, because Stremio adds the type to the name it shows
 const split = (id: string, name: string) => titleType.enumValues.map((type) => ({ id: splitRowId(id, type), type, name }));
 
+/** The household's own row, which the engine does not fill (SPEC §2.3). */
+export const PICKED_ROW = 'picked';
+
 /** The rows this household sees, in home-board order (SPEC §2.3). */
 export function householdRows({ viewers, rows, curator }: Pick<z.infer<typeof configSchema>, 'viewers' | 'rows' | 'curator'>) {
   const single = viewers.length === 1;
   return [
+    // What the household put there itself. It holds films and series, and stays empty until a title is added
+    { id: PICKED_ROW, type: 'movie' as const, name: rows.picked },
     ...(single ? [] : split('for-us', rows.shared)),
     // Mixed, like `because`
     ...(curator.enabled ? [{ id: 'picks', type: 'movie' as const, name: rows.picks }] : []),

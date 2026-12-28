@@ -19,11 +19,13 @@ beforeEach(() => {
 describe('catalog', () => {
   it('gives the stored reason as the description, under every declared catalog', async () => {
     const manifest = manifestSchema.parse(await (await app.request(`/${token}/manifest.json`)).json());
-    const ids = manifest.catalogs.map((_, index) => `tt99000${String(index).padStart(2, '0')}`);
+    // The household's own row holds no run's titles and gives no reason
+    const catalogs = manifest.catalogs.filter(({ id }) => id !== 'picked');
+    const ids = catalogs.map((_, index) => `tt99000${String(index).padStart(2, '0')}`);
     await db.insert(titles).values(ids.map((imdbId) => ({ imdbId, name: imdbId, type: 'series' as const })));
     const [run] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' }).returning();
     await db.insert(recommendationItems).values(
-      manifest.catalogs.map(({ id }, index) => ({
+      catalogs.map(({ id }, index) => ({
         runId: run!.id,
         rowId: id,
         rank: 1,
@@ -31,7 +33,7 @@ describe('catalog', () => {
         reason: `Because of ${id}`,
       })),
     );
-    for (const { type, id } of manifest.catalogs) {
+    for (const { type, id } of catalogs) {
       const response = await app.request(`/${token}/catalog/${type}/${id}.json`);
       expect(await response.json()).toMatchObject({ metas: [{ description: `Because of ${id}` }] });
     }

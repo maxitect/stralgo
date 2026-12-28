@@ -1,7 +1,9 @@
 import type { rateLists } from '@schema/rate';
 import { useState } from 'react';
 import { Notice } from '@/components/notice';
+import { PutOnTv } from '@/components/put-on-tv';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Answers } from '../deck/answers-sheet';
 import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
@@ -40,7 +42,10 @@ export default function RatePage({ slug }: { slug: string }) {
   const reason = card?.marked ? 'Marked as watched in Stremio. ' : '';
   const [title, about] = card ? [card.name, `${reason}${raters(card)}${facts(card)}`] : WAITING[deck.waiting()];
   const said = deck.said();
+  const together = said && `${said.name}: ${togetherWords(said.opinion, said.others)}`;
   const [asking, setAsking] = useState<RateCard>();
+  // Offered after “I’d watch it” until the next answer, and passed over by giving one
+  const [offer, setOffer] = useState<RateCard>();
   // "Not seen" is also an answer to "did you watch this?", and where nobody has said who did, it asks
   const answered = (one: RateCard, answer: string) => {
     if (answer in UNSEEN && one.watchedBy?.length === 0) setAsking(one);
@@ -53,7 +58,7 @@ export default function RatePage({ slug }: { slug: string }) {
 
   return (
     // Room for a long name and the facts, so that the answers stay put. On a low phone the picture gives way
-    <DeckMain className="[--picture:2.25rem] min-[900px]:[--about:10rem]">
+    <DeckMain className={cn(offer ? '[--picture:0px]' : '[--picture:2.25rem]', 'min-[900px]:[--about:10rem]')}>
       <Lists label="Which titles" lists={tabs} current={deck.list()} choose={deck.choose}>
         <Find
           deck={deck}
@@ -67,6 +72,7 @@ export default function RatePage({ slug }: { slug: string }) {
           describe={describeResult}
           view={(one, set) => <TitleView card={one} deck={deck} answer={set} />}
           onAnswer={answered}
+          extra={(one) => <PutOnTv id={one.id} className="mt-1 flex" />}
           empty={NOTHING}
           lookup={{
             subject: 'title',
@@ -90,7 +96,15 @@ export default function RatePage({ slug }: { slug: string }) {
       />
       <Dock>
         {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}
-        {said && <Notice>{`${said.name}: ${togetherWords(said.opinion, said.others)}`}</Notice>}
+        {together && !offer && <Notice>{together}</Notice>}
+        {offer && (
+          <div className="flex items-center gap-3">
+            <p role={together ? 'status' : undefined} className="line-clamp-2 min-w-0 flex-1 text-sm break-words">
+              {together ?? `You’d watch ${offer.name}.`}
+            </p>
+            <PutOnTv key={offer.id} id={offer.id} className="shrink-0" />
+          </div>
+        )}
         <RateAnswers
           card={card}
           chosen={earlier}
@@ -99,13 +113,17 @@ export default function RatePage({ slug }: { slug: string }) {
           choose={(value) => {
             deck.answer(value);
             answered(card!, value);
+            setOffer(value === 'interested' ? card : undefined);
           }}
           notWatched={notWatched}
         />
         <Foot
           start={
             <>
-              <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
+              <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => {
+                setOffer(undefined);
+                deck.undo();
+              })}>
                 Undo
               </Button>
               <Answers
@@ -122,7 +140,10 @@ export default function RatePage({ slug }: { slug: string }) {
           // An earlier answer counts until it is looked at, so there is nothing to skip
           end={
             !earlier && (
-              <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
+              <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => {
+                setOffer(undefined);
+                deck.answer('skip');
+              })}>
                 Don’t know it, skip
               </Button>
             )

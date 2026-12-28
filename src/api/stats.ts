@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
+import { PICKED_ROW } from '../addon/rows.js';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { readBoard } from '../db/home-rows.js';
@@ -13,7 +14,8 @@ export function statsApi(config: z.infer<typeof configSchema>) {
   return new Hono<AccessEnv>().get('/', async (c) => {
     // A week is a calendar day, so it is formatted as the UTC day it was parsed as
     const date = new Intl.DateTimeFormat(config.language, { day: 'numeric', month: 'short', timeZone: 'UTC' });
-    const served = await readBoard(config);
+    // The household's own row is no recommendation: it is not measured
+    const served = (await readBoard(config)).filter((row) => row.id !== PICKED_ROW);
     // The two rows of a pair share a name, so the type tells them apart
     const { weeks, byRow, measure, trailing } = await conversionStats(config.timezone, new Date());
     // A favourite's row that was never on has no figures to give

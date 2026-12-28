@@ -37,6 +37,7 @@ const storedSchema = z.object({
       row_single: kept(field.name),
       row_picks: kept(field.name),
       row_because: kept(field.name),
+      row_picked: kept(field.name),
       category_run_usd: kept(field.dollars),
       category_month_usd: kept(field.dollars),
       stremio_marks: z.boolean().nullable(),
@@ -108,6 +109,7 @@ function overlay(config: Partial<Config>, { household, regions, times, names, ch
         single: saved?.row_single ?? rows.single,
         picks: saved?.row_picks ?? rows.picks,
         because: saved?.row_because ?? rows.because,
+        picked: saved?.row_picked ?? rows.picked,
       },
     }),
     ...(config.region && { region: saved?.region ?? config.region }),
@@ -183,6 +185,7 @@ export async function savedSettings(): Promise<string[]> {
     'rows.single': household?.row_single,
     'rows.picks': household?.row_picks,
     'rows.because': household?.row_because,
+    'rows.picked': household?.row_picked,
     'limits.maxPerRunUsd': household?.category_run_usd,
     'limits.maxPerMonthUsd': household?.category_month_usd,
   };
@@ -225,6 +228,7 @@ export const saveSettings = (change: Change, config: Config, times: Record<strin
       rowSingle: differs(change.rows?.single, held.rows.single),
       rowPicks: differs(change.rows?.picks, held.rows.picks),
       rowBecause: differs(change.rows?.because, held.rows.because),
+      rowPicked: differs(change.rows?.picked, held.rows.picked),
       categoryRunUsd: differs(change.limits?.maxPerRunUsd, held.categories.maxPerRunUsd),
       categoryMonthUsd: differs(change.limits?.maxPerMonthUsd, held.categories.maxPerMonthUsd),
     };

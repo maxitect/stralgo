@@ -1,8 +1,9 @@
 import type { rateCardSchema, rateLists } from '@schema/rate';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { z } from 'zod';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Answers } from '../deck/answers-sheet';
 import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
@@ -63,7 +64,12 @@ export default function RatePage({ slug }: { slug: string }) {
     if (answer in UNSEEN && one.watchedBy?.length === 0) setAsking(one);
   };
 
-  const group = (label: string, id: string, answers: Record<string, string>, columns: string, text = 'text-[0.95rem]') => (
+  // Beside the two unseen answers it takes no height of its own from the card
+  const notWatched = card?.played && !card.watchedBy?.length && (card.marked || deck.list() === 'library') && (
+    <NotWatched key={card.id} slug={slug} card={card} deck={deck} />
+  );
+
+  const group = (label: string, id: string, answers: Record<string, string>, columns: string, text = 'text-[0.95rem]', more?: ReactNode) => (
     <>
       <h2 id={id} className="text-sm font-semibold text-muted-foreground">
         {label}
@@ -85,6 +91,7 @@ export default function RatePage({ slug }: { slug: string }) {
             {name}
           </Button>
         ))}
+        {more}
       </div>
     </>
   );
@@ -118,8 +125,9 @@ export default function RatePage({ slug }: { slug: string }) {
       <Dock>
         {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}
         {group(earlier ? `Does “${SEEN[earlier]}” still fit? Tap it to keep it.` : 'I’ve seen it', 'seen', SEEN, SCALE, ON_SCALE)}
-        {!card?.seen && group('I haven’t seen it', 'unseen', UNSEEN, 'grid grid-cols-2 gap-2')}
-        {card?.played && !card.watchedBy?.length && (card.marked || deck.list() === 'library') && <NotWatched key={card.id} slug={slug} card={card} deck={deck} />}
+        {card?.seen
+          ? notWatched
+          : group('I haven’t seen it', 'unseen', UNSEEN, cn('grid gap-2', notWatched ? 'grid-cols-3' : 'grid-cols-2'), undefined, notWatched)}
         <div className="flex justify-between">
           <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
             Undo

@@ -50,7 +50,7 @@ export function NotWatched<Card extends DeckCard>({ slug, card, deck }: Props<Ca
         close={() => setOthers(undefined)}
       />
       {failed && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="col-span-full text-sm text-destructive">
           {failed}
         </p>
       )}

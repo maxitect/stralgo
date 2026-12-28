@@ -35,6 +35,12 @@ describe('configSchema', () => {
     });
   });
 
+  test('takes Jev for the categories alone', () => {
+    expect(configSchema.parse({ ...minimal, categories: { runtime: 'jev' } }).categories.runtime).toBe('jev');
+    expect(failedPaths({ ...minimal, curator: { runtime: 'jev' } })).toEqual(['curator.runtime']);
+    expect(failedPaths({ ...minimal, dossierRefresh: { runtime: 'jev' } })).toEqual(['dossierRefresh.runtime']);
+  });
+
   test('rejects an empty viewer list', () => {
     expect(failedPaths({ ...minimal, viewers: [] })).toEqual(['viewers']);
   });

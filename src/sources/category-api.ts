@@ -11,7 +11,7 @@ import {
   type TitleFacts,
 } from './categories.js';
 
-// The one place that knows which model sorts the titles, how it is asked, how its reply is read and what it costs. What
+// The one place that knows which Claude model sorts the titles, how it is asked, how its reply is read and what it costs. What
 // is stored, when it is asked and what may be spent is `src/jobs/categories.ts`
 
 // SPEC §11, D25
@@ -63,7 +63,7 @@ export class RefusedError extends Error {
 // Raised only before a connection stands, so the request never left. An unreachable host can also cut one that stood
 const UNSENT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT']);
 
-function neverSent(error: unknown): boolean {
+export function neverSent(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return ('code' in error && UNSENT.has(String(error.code))) || neverSent(error.cause);
 }
@@ -96,7 +96,13 @@ const refusedSchema = z.object({ error: z.object({ type: z.literal('invalid_requ
  * The categories named for each title, by its number in the request, only when the reply is complete and fits. What it
  * cost. `unanswered`: nothing came and nothing is paid, so it can be asked again.
  */
-export type Answer = { named?: ReturnType<typeof namedByNumber>; usd: number; unanswered?: true };
+export type Answer = {
+  named?: ReturnType<typeof namedByNumber>;
+  /** From a model that answers with these (`jev.ts`), in the place of `named`. */
+  probabilities?: ReadonlyMap<number, { category: string; probability: number }[]>;
+  usd: number;
+  unanswered?: true;
+};
 
 /** What a reply may name: the categories asked about, and the titles of each request. */
 type Asked = { categories: readonly string[]; sizes: readonly number[] };

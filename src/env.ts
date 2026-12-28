@@ -19,6 +19,8 @@ export const envSchema = z.object({
   GEMINI_API_KEY: z.string().regex(/^[\x21-\x7e]+$/, { error: 'must be one line with no spaces' }).optional(),
   // Claude API key. Required only by the AI features that the Claude API runs (SPEC §8.3)
   ANTHROPIC_API_KEY: z.string().regex(/^[\x21-\x7e]+$/, { error: 'must be one line with no spaces' }).optional(),
+  // TypeSafe API key. Required only while Jev sorts the titles into categories (SPEC §8.3)
+  TYPESAFE_API_KEY: z.string().regex(/^[\x21-\x7e]+$/, { error: 'must be one line with no spaces' }).optional(),
   // The key pair that signs notifications (RFC 8292), unpadded base64url. Without both, none are offered or sent
   VAPID_PUBLIC_KEY: z.string().regex(/^[\w-]{87}$/, { error: 'must be a VAPID public key' }).optional(),
   VAPID_PRIVATE_KEY: z.string().regex(/^[\w-]{43}$/, { error: 'must be a VAPID private key' }).optional(),

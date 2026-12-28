@@ -87,6 +87,7 @@ Run the block once, before the first start: the database keeps the password it w
 | `TMDB_API_KEY` | Uncomment, and paste the TMDB key |
 | `GEMINI_API_KEY` | Uncomment, and paste the Gemini key |
 | `ANTHROPIC_API_KEY` | Only for what is optional and billed: [the curator](#enabling-the-curator), [the dossier refresh](#refreshing-the-dossiers) and [sorting titles into categories](#sorting-titles-into-categories) |
+| `TYPESAFE_API_KEY` | Only where [Jev sorts the titles into categories](#sorting-titles-into-categories), which is optional and billed |
 
 `DATABASE_URL`, `PORT`, `CONFIG_PATH` and `POSTGRES_PORT` are for development: the compose file sets what the containers need.
 
@@ -301,11 +302,11 @@ docker compose -f deploy/compose.yaml run --rm scheduler job wiki-genres --all
 
 ## AI features
 
-Three features use a language model, and all are optional: the [dossier refresh](#refreshing-the-dossiers), the [categories](#sorting-titles-into-categories) and the weekly [curator](#enabling-the-curator). The admin switches each on or off under _More_, _AI features_, and chooses who runs it: the Claude API, billed to `ANTHROPIC_API_KEY`, or [Claude Code on the server](#claude-code-on-the-server), on the plan it is signed in with. The page says what each cost this month, what the next run may cost at most, and what is missing where a provider cannot be chosen.
+Three features use a language model, and all are optional: the [dossier refresh](#refreshing-the-dossiers), the [categories](#sorting-titles-into-categories) and the weekly [curator](#enabling-the-curator). The admin switches each on or off under _More_, _AI features_, and chooses who runs it: the Claude API, billed to `ANTHROPIC_API_KEY`, or [Claude Code on the server](#claude-code-on-the-server), on the plan it is signed in with. For the categories there is a third choice, Jev, billed to `TYPESAFE_API_KEY`. The page says what each cost this month, what the next run may cost at most, and what is missing where a provider cannot be chosen.
 
 A choice holds from the next run, with no restart, and starts none: what was due before it is not made up for. Off means that nothing new is sent. What was made stays, and what is under way is still taken in.
 
-`config.json` gives the values of a new instance, as `enabled` and `runtime` (`"api"` or `"host"`) under `curator`, `dossierRefresh` and `categories`. Once a feature was chosen in the app, its two values in the file no longer count. The limits in dollars of the categories can be changed under _Settings_.
+`config.json` gives the values of a new instance, as `enabled` and `runtime` (`"api"` or `"host"`, and for the categories also `"jev"`) under `curator`, `dossierRefresh` and `categories`. Once a feature was chosen in the app, its two values in the file no longer count. The limits in dollars of the categories can be changed under _Settings_.
 
 ## Refreshing the dossiers
 
@@ -350,7 +351,7 @@ What was written is recorded in the database and `sync` relies on the record of 
 
 ## Sorting titles into categories
 
-Optional, billed and off by default. The Tastes page asks about genres, themes and universes, and an answer acts on the titles that belong to them. Without this, rules over the tags of TMDB, IMDb, Wikidata and Wikipedia decide which those are: free, but about one in five is wrong and many are missing. With it, a Claude model judges each title once, and the answer is stored ([SPEC §8.3](../docs/SPEC.md#83-admin-pages)). Only public facts about titles leave your machine, nothing about who watches.
+Optional, billed and off by default. The Tastes page asks about genres, themes and universes, and an answer acts on the titles that belong to them. Without this, rules over the tags of TMDB, IMDb, Wikidata and Wikipedia decide which those are: free, but about one in five is wrong and many are missing. With it, a model judges each title once, a Claude model or [Jev](#jev-in-the-place-of-claude), and the answer is stored ([SPEC §8.3](../docs/SPEC.md#83-admin-pages)). Only public facts about titles leave your machine, nothing about who watches.
 
 **What it costs.** About US$2.60 for 1,000 titles in the first run, which takes those that can reach your rows: about 16,000 of a catalogue of 28,000, so about $43. New titles after that cost about $1 a week if 200 arrive. Two limits hold it, `maxPerRunUsd` and `maxPerMonthUsd`, under _Settings_ in the app (`config.json` gives a new instance its values). Before a request is sent, the most it could cost must fit in both, so they are never passed; costs are worked out from the prices of December 2026 (`PRICE` in `src/sources/category-api.ts`), and the Claude Console shows the bill. For a second lock, give the key a workspace of its own with a spend limit.
 
@@ -403,6 +404,18 @@ A wrong title is put right on the Tastes page, with _Wrong title?_. That needs n
 To carry judgements from another database of yours, write them there with `job categories --export`, then load the file as under [What is there](#what-is-there), with `job categories --import .private/labels/<file>.jsonl`.
 
 A version before the one that brought it does not know `categories` in `config.json`, or `runtime` in it, and stops on them: take the line out before going back.
+
+### Jev in the place of Claude
+
+Jev is TypeSafe's classification model. It costs about US$0.32 for 1,000 titles at the standard price of December 2026 (`PRICE` in `src/sources/jev.ts`), is faster, and gives a probability for each category and no reason. The two sort some titles differently.
+
+1. Create a key at [console.typesafe.ai](https://console.typesafe.ai) and put it in `deploy/.env` as `TYPESAFE_API_KEY`.
+2. Recreate the two containers: `docker compose -f deploy/compose.yaml up -d --force-recreate app scheduler`.
+3. Choose Jev for the categories under _More_, _AI features_.
+
+It holds for new titles: what Claude has judged, and what people put right, stays as it is, and a change back does the same for Jev. The limits, `--status` and the first run are as above, except that Jev takes no batches: `--all` asks for eight minutes and ends, and the scheduler goes on every ten minutes, so some 16,000 titles take about an hour and US$5. With the usual limit of 5 for a run it may stop just short: start `--all` again. `--export` carries Claude's judgements alone.
+
+Before going back to a version that does not know Jev, choose the Claude API or switch the categories off. That version finds no category for the titles that Jev sorted but those of IMDb's genres and your corrections.
 
 ## Enabling the curator
 

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, max, min, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, exists, getTableColumns, gte, inArray, isNotNull, isNull, max, min, ne, or, sql } from 'drizzle-orm';
 import type { Judged } from '../engine/categories.js';
 import type { TitleFacts } from '../sources/categories.js';
 import { knownCategory, knownGenre } from '../engine/wiki-names.js';
@@ -20,6 +20,7 @@ import {
   titleImdbGenres,
   titleJudgements,
   titleKeywords,
+  titleProbabilities,
   titles,
   titleSources,
 } from './schema/index.js';
@@ -30,6 +31,7 @@ export type Call = typeof categoryCalls.$inferSelect;
 type CallTitle = typeof categoryCallTitles.$inferSelect;
 type Outcome = NonNullable<CallTitle['outcome']>;
 type Named = Pick<typeof titleCategories.$inferSelect, 'category' | 'verdict' | 'reason'>;
+export type Probability = Pick<typeof titleProbabilities.$inferSelect, 'category' | 'probability'>;
 type Correction = typeof categoryCorrections.$inferSelect;
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 
@@ -38,8 +40,11 @@ const ROWS = 5000;
 const chunks = <T>(rows: readonly T[]) =>
   Array.from({ length: Math.ceil(rows.length / ROWS) }, (_, i) => rows.slice(i * ROWS, (i + 1) * ROWS));
 
-/** What the model has said about the categories and what people have put right, for `categoryTitles`. */
-export async function readJudged(categories: string[]): Promise<Judged> {
+/**
+ * What the models have said about the categories and what people have put right, for `categoryTitles`. `among`: of these
+ * titles alone.
+ */
+export async function readJudged(categories: string[], among?: string[]): Promise<Judged> {
   const db = getDb();
   const definitions = await db
     .select({ versionId: categoryDefinitions.versionId, category: categoryDefinitions.category })
@@ -47,20 +52,66 @@ export async function readJudged(categories: string[]): Promise<Judged> {
   const ofVersion = new Map(
     [...Map.groupBy(definitions, (one) => one.versionId)].map(([id, rows]) => [id, new Set(rows.map((row) => row.category))]),
   );
+  // What Jev answered puts a title in a category by the cut of the wording it was asked by
+  const over = and(
+    eq(titleProbabilities.titleId, titleJudgements.titleId),
+    eq(categoryDefinitions.versionId, categoryRuns.versionId),
+    gte(titleProbabilities.probability, categoryDefinitions.cut),
+  );
+  const wanted = among && inArray(titleJudgements.titleId, among);
+  const sameCategory = eq(categoryDefinitions.category, titleProbabilities.category);
   const judged = await db
     .select({ titleId: titleJudgements.titleId, versionId: categoryRuns.versionId })
     .from(titleJudgements)
     .innerJoin(categoryCalls, eq(categoryCalls.id, titleJudgements.callId))
-    .innerJoin(categoryRuns, eq(categoryRuns.id, categoryCalls.runId));
+    .innerJoin(categoryRuns, eq(categoryRuns.id, categoryCalls.runId))
+    .where(
+      and(
+        wanted,
+        or(
+          ne(categoryRuns.provider, 'jev'),
+          // Every title is of some genre at least, so the rules do not give way to answers that put it in none
+          exists(db.select({ one: sql`1` }).from(titleProbabilities).innerJoin(categoryDefinitions, sameCategory).where(over)),
+        ),
+      ),
+    );
+  const byJev = await db
+    .select({ titleId: titleProbabilities.titleId, category: titleProbabilities.category })
+    .from(titleJudgements)
+    .innerJoin(categoryCalls, eq(categoryCalls.id, titleJudgements.callId))
+    .innerJoin(categoryRuns, eq(categoryRuns.id, categoryCalls.runId))
+    .innerJoin(titleProbabilities, eq(titleProbabilities.titleId, titleJudgements.titleId))
+    .innerJoin(categoryDefinitions, sameCategory)
+    .where(and(wanted, inArray(titleProbabilities.category, categories), over));
   return {
     covers: new Map(judged.map(({ titleId, versionId }) => [titleId, ofVersion.get(versionId)!])),
-    named: await db
-      .select({ titleId: titleCategories.titleId, category: titleCategories.category, verdict: titleCategories.verdict })
-      .from(titleCategories)
-      .where(and(inArray(titleCategories.category, categories), eq(titleCategories.verdict, 'about'))),
+    named: [
+      ...(await db
+        .select({ titleId: titleCategories.titleId, category: titleCategories.category, verdict: titleCategories.verdict })
+        .from(titleCategories)
+        .where(
+          and(
+            among && inArray(titleCategories.titleId, among),
+            inArray(titleCategories.category, categories),
+            eq(titleCategories.verdict, 'about'),
+          ),
+        )),
+      ...byJev.map((one) => ({ ...one, verdict: 'about' as const })),
+    ],
     corrections: await readCorrections(categories),
   };
 }
+
+/** The probability of the category that Jev gave those of the titles that it sorted, from `jev_min_kept` on. */
+export const readProbabilities = async (category: string, titleIds: string[]) =>
+  new Map(
+    (
+      await getDb()
+        .select({ titleId: titleProbabilities.titleId, probability: titleProbabilities.probability })
+        .from(titleProbabilities)
+        .where(and(eq(titleProbabilities.category, category), inArray(titleProbabilities.titleId, titleIds)))
+    ).map((one) => [one.titleId, one.probability]),
+  );
 
 /** Those of the titles that IMDb gives the genre. */
 export const readOfImdbGenre = async (genre: string, titleIds: string[]) =>
@@ -91,12 +142,27 @@ export async function deleteCorrection({ titleId, category }: Pick<Correction, '
     .where(and(eq(categoryCorrections.titleId, titleId), eq(categoryCorrections.category, category)));
 }
 
-/** The row of a wording of the definitions, made when it is new. */
-export async function versionId(hash: string, definitions: Readonly<Record<string, string>>): Promise<number> {
+/** The row of a wording that was asked by before, with today's `cut` for its answers. */
+export async function knownVersion(hash: string, cut: number): Promise<number | undefined> {
+  const [found] = await getDb().select().from(categoryVersions).where(eq(categoryVersions.hash, hash));
+  if (found) await setCut(found.id, cut);
+  return found?.id;
+}
+
+const setCut = (id: number, cut: number) =>
+  getDb()
+    .update(categoryDefinitions)
+    .set({ cut })
+    .where(and(eq(categoryDefinitions.versionId, id), ne(categoryDefinitions.cut, cut)));
+
+/** The row of a wording of the definitions, made when it is new. `cut`: for one that is answered with probabilities. */
+export async function versionId(hash: string, definitions: Readonly<Record<string, string>>, cut?: number): Promise<number> {
+  const known = cut === undefined ? undefined : await knownVersion(hash, cut);
+  if (known) return known;
   return getDb().transaction(async (tx) => {
     const [made] = await tx.insert(categoryVersions).values({ hash }).onConflictDoNothing().returning();
     if (made) {
-      const rows = Object.entries(definitions).map(([category, definition]) => ({ versionId: made.id, category, definition }));
+      const rows = Object.entries(definitions).map(([category, definition]) => ({ versionId: made.id, category, definition, cut }));
       await tx.insert(categoryDefinitions).values(rows);
       return made.id;
     }
@@ -113,8 +179,8 @@ export const categoriesOfVersion = async (id: number) =>
 export const inputHash = (overview: string | null, genreIds: readonly number[]) =>
   createHash('sha256').update(JSON.stringify([overview, [...genreIds].sort((a, b) => a - b)])).digest('hex');
 
-/** Every title, with what decides whether it is judged and when. */
-export async function readStates(currentVersion: number) {
+/** Every title, with what decides whether it is judged and when. `askedBy`: the wording whose failed tries count. */
+export async function readStates(askedBy: number) {
   const db = getDb();
   const rows = await db
     .select({
@@ -144,7 +210,12 @@ export async function readStates(currentVersion: number) {
   const judged = new Map(
     (
       await db
-        .select({ titleId: titleJudgements.titleId, inputHash: categoryCallTitles.inputHash, versionId: categoryRuns.versionId })
+        .select({
+          titleId: titleJudgements.titleId,
+          inputHash: categoryCallTitles.inputHash,
+          versionId: categoryRuns.versionId,
+          provider: categoryRuns.provider,
+        })
         .from(titleJudgements)
         .innerJoin(
           categoryCallTitles,
@@ -161,7 +232,7 @@ export async function readStates(currentVersion: number) {
         .from(categoryCallTitles)
         .innerJoin(categoryCalls, eq(categoryCalls.id, categoryCallTitles.callId))
         .innerJoin(categoryRuns, eq(categoryRuns.id, categoryCalls.runId))
-        .where(and(eq(categoryCallTitles.outcome, 'failed'), eq(categoryRuns.versionId, currentVersion)))
+        .where(and(eq(categoryCallTitles.outcome, 'failed'), eq(categoryRuns.versionId, askedBy)))
         .groupBy(categoryCallTitles.titleId, categoryCallTitles.inputHash)
     ).map((one) => [`${one.titleId} ${one.inputHash}`, one.times]),
   );
@@ -344,12 +415,15 @@ export function closeCall(
     costUsd,
     outcomes,
     judged = new Map(),
+    probabilities = new Map(),
     changes = [],
     now,
   }: {
     costUsd: number;
     outcomes: ReadonlyMap<string, Outcome>;
     judged?: ReadonlyMap<string, readonly Named[]>;
+    /** What Jev answered for each title, in the place of `judged`. */
+    probabilities?: ReadonlyMap<string, readonly Probability[]>;
     changes?: readonly Omit<typeof categoryRunChanges.$inferInsert, 'runId'>[];
     now: Date;
   },
@@ -367,7 +441,7 @@ export function closeCall(
         .set({ outcome })
         .where(and(eq(categoryCallTitles.callId, call.id), inArray(categoryCallTitles.titleId, group.map(([titleId]) => titleId))));
     }
-    const titleIds = [...judged.keys()];
+    const titleIds = [...judged.keys(), ...probabilities.keys()];
     if (titleIds.length) {
       await tx.delete(titleJudgements).where(inArray(titleJudgements.titleId, titleIds));
       for (const some of chunks(titleIds)) {
@@ -375,6 +449,8 @@ export function closeCall(
       }
       const rows = [...judged].flatMap(([titleId, named]) => named.map((one) => ({ titleId, ...one })));
       for (const some of chunks(rows)) await tx.insert(titleCategories).values(some);
+      const answers = [...probabilities].flatMap(([titleId, given]) => given.map((one) => ({ titleId, ...one })));
+      for (const some of chunks(answers)) await tx.insert(titleProbabilities).values(some);
     }
     for (const some of chunks(changes.map((one) => ({ ...one, runId: call.runId })))) {
       await tx.insert(categoryRunChanges).values(some).onConflictDoNothing();

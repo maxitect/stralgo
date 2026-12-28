@@ -7,7 +7,7 @@ import { askedRequests } from '../db/job-requests.js';
 import { jobHistory } from '../db/job-run.js';
 import { dayTaken, stremioSwitches } from '../db/settings.js';
 import { activeViewers } from '../db/labels.js';
-import { categoriesState } from '../jobs/categories.js';
+import { categoriesKey, categoriesState } from '../jobs/categories.js';
 import { refreshState } from '../jobs/dossier-state.js';
 import { params } from '../engine/params.js';
 import { nextStart, scheduleWith } from '../schedule.js';
@@ -46,7 +46,7 @@ const KNOWN: Known[] = [
   {
     id: 'categories',
     name: 'Sort titles into categories',
-    about: 'A Claude model says which concepts and universes a title is about.',
+    about: 'A model says which concepts and universes a title is about.',
     request: ['categories'],
     paid: true,
   },
@@ -174,7 +174,7 @@ const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Jo
       cost: `At most ${usd(maxPerRunUsd)} a run and ${usd(maxPerMonthUsd)} a month. ${usd(month)} is spent this month.`,
       blocked:
         categoriesState(config) !== 'on'
-          ? 'Switched off, or the Claude API key is not set.'
+          ? `Switched off, or ${categoriesKey(config)} is not set.`
           : month >= maxPerMonthUsd
             ? 'This month’s limit is spent.'
             : null,

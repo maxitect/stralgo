@@ -14,6 +14,7 @@ import {
   askHost as askCategories,
   awaitsBatch,
   categories,
+  categoriesKey,
   categoriesState,
   categoriesStatus,
   exportCategories,
@@ -57,9 +58,10 @@ import { parseWikiArgs, wikiGenres } from './wiki-genres.js';
  * was paid for and, with that script, going on with the run over the catalogue it was part of.
  */
 async function mayJudge(): Promise<boolean> {
-  const state = categoriesState(await loadSettings());
+  const config = await loadSettings();
+  const state = categoriesState(config);
   if (state === 'on' || (state === 'off' && (await awaitsBatch())) || (state === 'host' && (await apiUnderWay()))) return true;
-  const why = { off: 'switched off', 'no key': 'ANTHROPIC_API_KEY is not set', host: 'left to Claude Code on the server' }[state];
+  const why = { off: 'switched off', 'no key': `${categoriesKey(config)} is not set`, host: 'left to Claude Code on the server' }[state];
   console.log(`categories: ${why}, nothing is sent`);
   return false;
 }

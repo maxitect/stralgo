@@ -8,8 +8,11 @@ import {
   categoryRunChanges,
   categoryRuns,
   categoryVersions,
+  aiChoices,
+  dossierRefreshes,
   titleCategories,
   titleJudgements,
+  titleProbabilities,
   titles,
 } from './schema/index.js';
 import { closeCall, inputHash, openCall, startRun, versionId } from './categories.js';
@@ -131,6 +134,39 @@ it('keeps each wording of the definitions once', async () => {
   expect(other).not.toBe(same);
   expect(await db.$count(categoryVersions)).toBe(2);
   expect(await db.$count(categoryDefinitions)).toBe(3);
+});
+
+it('stores a probability from 0 to 1, once for a title and a category, of a title that is judged', async () => {
+  const { id } = (await call(runId))!;
+  const add = (probability: number, category = 'sport') => db.insert(titleProbabilities).values({ titleId: title, category, probability });
+  expect(await refusal(add(0.5))).toBe('title_probabilities_title_id_title_judgements_title_id_fk');
+  await db.insert(titleJudgements).values({ titleId: title, callId: id });
+  expect(await refusal(add(1.01))).toBe('title_probabilities_probability_check');
+  expect(await refusal(add(-0.01))).toBe('title_probabilities_probability_check');
+  expect(await refusal(add(1))).toBeUndefined();
+  expect(await refusal(add(0))).toBe('title_probabilities_title_id_category_pk');
+  await db.delete(titleJudgements);
+  expect(await db.$count(titleProbabilities)).toBe(0);
+});
+
+it('holds one cut with each definition, above nought and up to 1', async () => {
+  const cuts = async () => (await db.select().from(categoryDefinitions)).map(({ cut }) => cut);
+  await versionId('jev', { food: 'About food.' }, 0.75);
+  await versionId('jev', { food: 'About food.' }, 0.8);
+  // The other was made without one
+  expect((await cuts()).sort()).toEqual([0.8, null]);
+  const set = (cut: number) => db.update(categoryDefinitions).set({ cut });
+  expect(await refusal(set(0))).toBe('category_definitions_cut_check');
+  expect(await refusal(set(1.1))).toBe('category_definitions_cut_check');
+});
+
+it('lets Jev be chosen for the categories, and asked for no other feature', async () => {
+  const choose = (feature: 'curator' | 'dossier_refresh' | 'categories') => db.insert(aiChoices).values({ feature, enabled: true, provider: 'jev' });
+  expect(await refusal(choose('curator'))).toBe('ai_choices_jev_check');
+  expect(await refusal(choose('dossier_refresh'))).toBe('ai_choices_jev_check');
+  expect(await refusal(choose('categories'))).toBeUndefined();
+  expect(await refusal(db.insert(dossierRefreshes).values({ provider: 'jev' }))).toBe('dossier_refreshes_jev_check');
+  expect(await refusal(db.insert(dossierRefreshes).values({ provider: 'host' }))).toBeUndefined();
 });
 
 it('knows an input by its overview and genres, in any order of the genres', () => {

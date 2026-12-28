@@ -87,6 +87,7 @@ function FeatureCard({ feature, reload }: { feature: Feature; reload: () => Prom
               />
               <span className="flex min-w-0 flex-col gap-1">
                 <span className="font-semibold">{provider.name}</span>
+                {provider.about && <span className="text-sm">{provider.about}</span>}
                 <span className="text-sm">{provider.limits}</span>
                 {provider.missing && (
                   <span className={cn('text-sm break-words', here && on && 'font-bold text-destructive')}>
@@ -134,7 +135,7 @@ function FeatureCard({ feature, reload }: { feature: Feature; reload: () => Prom
           <AlertDialogFooter>
             <AlertDialogCancel>Not now</AlertDialogCancel>
             <AlertDialogAction onClick={() => asking && void send(asking, true)}>
-              {on ? 'Use the Claude API' : 'Switch it on'}
+              {!on ? 'Switch it on' : `Use ${asking?.provider === 'jev' ? 'Jev' : 'the Claude API'}`}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -149,7 +150,7 @@ export function AiPage() {
     <Page wide className="min-[900px]:max-w-6xl">
       <h1>AI features</h1>
       <p>
-        What a language model does for you, and who runs it. A choice holds from the next run and starts none. What was
+        What an AI model does for you, and who runs it. A choice holds from the next run and starts none. What was
         made stays when you switch something off.
       </p>
       {!data ? (

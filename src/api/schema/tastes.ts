@@ -70,6 +70,8 @@ export const categoryTitlesSchema = z.array(
     belongs: z.boolean(),
     /** The genre that IMDb gives it, where that is the same thing as the category. It puts the title in unless corrected. */
     imdbGenre: z.string().nullable(),
+    /** From 0 to 1, where Jev sorted the title and gave the category more than next to nothing. */
+    probability: z.number().nullable(),
     /** A person decided it, against what the title was sorted by. `fixed`: only the admin may change it. */
     corrected: z.boolean(),
     fixed: z.boolean(),

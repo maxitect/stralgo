@@ -7,10 +7,12 @@ import { stremioSwitches } from '../db/settings.js';
 import { saveConnection } from '../db/stremio-connection.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
+import { isLook } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { fetchLibrary } from '../sources/stremio.js';
 import { compareWithStored } from './compare-library.js';
 import { markWatched, parseMarkArgs, type Switches } from './mark-watched.js';
+import { planLikes } from './send-likes.js';
 import { sync } from './sync.js';
 
 const db = useTestDb();
@@ -179,6 +181,19 @@ describe('sending', () => {
       created: false,
       previousWatched: new Date(String(before.state.lastWatched)),
     });
+  });
+
+  it('leaves a film alone that was only looked at, though it is no watch, and still sends its like', async () => {
+    const look = { duration: 6_000_000, timeWatched: 60_000, overallTimeWatched: 60_000, timeOffset: 60_000 };
+    const account = stremio(libraryFilm('tt9900001', { removed: true }, look));
+    await film('tt9900001');
+    await sync();
+    expect(isLook((await stored())[0]!)).toBe(true);
+    await answer('tt9900001', 'loved');
+    await run();
+    // The mark would take the position of the play (SPEC §4.4)
+    expect([account.puts, await marks()]).toEqual([[], []]);
+    expect(await planLikes()).toMatchObject([{ titleId: 'tt9900001', wanted: 'loved' }]);
   });
 
   it.each([

@@ -167,3 +167,7 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T123](./T123-a-slip-can-be-mended.md) | A rating given by mistake can become I'd watch it | T103, T104, T120 | | |
 | [T124](./T124-nobody-watched-it.md) | Who watched what: nobody | T104, T115, T123 | ✔ | |
 | [T125](./T125-from-the-library-again.md) | From the library asks about the library again | T112 | | |
+| [T130](./T130-watched-and-rated-elsewhere.md) | Watched and rated elsewhere: sources, and the first file | T115, T123, T124 | ✔ | |
+| [T131](./T131-trakt-connected.md) | Trakt, connected: history and ratings, read again every day | T130 | ✔ | ✔ |
+| [T132](./T132-netflix-viewing-file.md) | Netflix's viewing activity, from its file | T130 | | ✔ |
+| [T133](./T133-letterboxd.md) | Letterboxd: the diary read daily, and its export | T130 | | |

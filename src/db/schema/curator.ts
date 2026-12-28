@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   foreignKey,
   integer,
@@ -64,12 +65,16 @@ export const curatorPicks = pgTable(
     // Null when the pick resolved to nothing, or to a title a failed run did not add
     titleId: text('title_id').references(() => titles.imdbId),
     outcome: pickOutcome('outcome').notNull(),
+    // One viewer loves it and another has not seen it: it was on the brief's list of those (SPEC §7.2)
+    forOther: boolean('for_other').notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.runId, table.position] }),
     uniqueIndex('curator_picks_valid_title_unique')
       .on(table.runId, table.titleId)
       .where(sql`${table.outcome} = 'valid'`),
+    uniqueIndex('curator_picks_one_for_other').on(table.runId).where(sql`${table.forOther} and ${table.outcome} = 'valid'`),
+    check('curator_picks_for_other_check', sql`not ${table.forOther} or ${table.viewerId} is null`),
     check('curator_picks_position_check', sql`${table.position} > 0`),
     check('curator_picks_unresolved_check', sql`${table.outcome} <> 'unresolved' or ${table.titleId} is null`),
   ],

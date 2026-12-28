@@ -93,7 +93,13 @@ const AGAINST = new Set<Opinion>(['disliked', 'not_interested']);
  * The titles the shared rows may hold although somebody has seen them (SPEC §6.1): who of them loves each, and who has
  * not seen it, every one of whom said they would watch it.
  */
-export const lovedByOne = ({ viewers: household, titles }: ProfileInputs): Map<string, { by: ViewerId[]; wanted: ViewerId[] }> =>
+export const lovedByOne = ({
+  viewers: household,
+  titles,
+}: {
+  viewers: readonly Pick<typeof viewers.$inferSelect, 'id'>[];
+  titles: readonly (Title & { titleId: string })[];
+}): Map<string, { by: ViewerId[]; wanted: ViewerId[] }> =>
   new Map(
     titles.flatMap((title) => {
       const opinion = (viewerId: ViewerId) => answerOf(title, viewerId)?.opinion;

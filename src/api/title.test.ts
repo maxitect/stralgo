@@ -1,8 +1,9 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
-import { genres, imdbRatings, people, seriesEpisodes, titleGenres, titleOpinions, titlePeople, titles, viewers } from '../db/schema/index.js';
+import { externalWatches, genres, imdbRatings, people, seriesEpisodes, titleGenres, titleOpinions, titlePeople, titles, viewers } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import type { rateTitleSchema } from './schema/rate.js';
@@ -120,5 +121,20 @@ describe('one title’s card', () => {
     if (configured.length > 1) {
       expect((await get(`/api/rate/sam/title/${film}`)).body.card).toMatchObject({ opinion: 'not_interested', seen: false });
     }
+  });
+
+  // SPEC §6.1: such a title may be in For Us, and its reason has to show
+  it.each(['marked as seen', 'only rated'])('does not say that a title one loves and the other would see is not recommended, %s', async (state) => {
+    const get = await app();
+    const [first, second] = await db.select().from(viewers).orderBy(viewers.position);
+    if (state === 'marked as seen') await db.insert(externalWatches).values({ titleId: film, viewerId: first!.id });
+    await db.insert(titleOpinions).values([
+      { titleId: film, viewerId: first!.id, opinion: 'loved' },
+      { titleId: film, viewerId: second!.id, opinion: 'interested' },
+    ]);
+    const note = async (slug: string) => (await get(`/api/rate/${slug}/title/${film}`)).body.card.note;
+    expect([await note('alex'), await note('sam')]).toEqual([undefined, undefined]);
+    await db.update(titleOpinions).set({ opinion: 'liked' }).where(eq(titleOpinions.viewerId, first!.id));
+    expect(await note('alex')).toBe('Seen, so it is not recommended.');
   });
 });

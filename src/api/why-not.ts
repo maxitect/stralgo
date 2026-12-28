@@ -1,11 +1,12 @@
 import { eq, inArray } from 'drizzle-orm';
 import { getDb } from '../db/index.js';
+import { activeViewers } from '../db/labels.js';
 import { poolMeans } from '../db/pool-means.js';
 import { imdbRatings, titles } from '../db/schema/index.js';
 import { readWatches } from '../db/watches.js';
 import { params } from '../engine/params.js';
 import { watchableDate, weightedRating } from '../engine/score.js';
-import { hasSeen, isDoubtful, isPlayed, wantsUnseen } from '../engine/seen.js';
+import { hasSeen, isDoubtful, isPlayed, lovedByOne, wantsUnseen } from '../engine/seen.js';
 
 const SEEN = 'Seen, so it is not recommended.';
 const PLAYED = 'Played on this account, so it is recommended to you only if you’d watch it.';
@@ -31,12 +32,18 @@ export async function whyNot(titleIds: string[], viewerId: number, today: Date):
     .where(inArray(titles.imdbId, titleIds));
   const watches = await readWatches(titleIds);
   const means = await poolMeans();
+  const shared = lovedByOne({
+    viewers: await activeViewers(),
+    titles: [...watches].map(([titleId, watch]) => ({ titleId, ...watch })),
+  });
   return new Map(
     found.flatMap<[string, string]>(({ titleId, type, averageRating, voteCount, ...dates }) => {
       const watch = watches.get(titleId)!;
-      // A mark by anybody takes it out of every row (SPEC §6.1)
-      if (watch.seen.length || (hasSeen(watch, viewerId) && !isDoubtful(watch, viewerId))) return [[titleId, SEEN]];
-      if (isPlayed(watch) && !wantsUnseen(watch, viewerId)) {
+      // SPEC §6.1: a title one loves and the others would see may be in For Us, whoever has seen it
+      const seenStays = shared.has(titleId);
+      // A mark by anybody takes it out of every other row
+      if (!seenStays && (watch.seen.length || (hasSeen(watch, viewerId) && !isDoubtful(watch, viewerId)))) return [[titleId, SEEN]];
+      if (!seenStays && isPlayed(watch) && !wantsUnseen(watch, viewerId)) {
         const wished = watch.opinions.some((one) => one.viewerId === viewerId && one.opinion === 'interested');
         return [[titleId, wished ? PLAYED_SINCE : PLAYED]];
       }

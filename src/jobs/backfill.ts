@@ -1,19 +1,20 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { readUnphotographed, writePortrait } from '../db/people.js';
 import { loadSettings } from '../db/settings.js';
 import { getDb } from '../db/index.js';
 import { imdbRatings, libraryItems, titles } from '../db/schema/index.js';
 import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { fetchMovieProduction, fetchSeriesProduction } from '../sources/tmdb.js';
+import { fetchMovieProduction, fetchPerson, fetchSeriesProduction } from '../sources/tmdb.js';
 import { isHttpStatus, OUTAGE_FAILURES, retrying, tmdbTurn, writeProduction } from './enrich.js';
 
 // SPEC §10.4: a daily run takes a few minutes of a quiet hour
 export const BACKFILL_BATCH = 5000;
 const CONCURRENCY = 8;
 
-const tmdb = { fetchMovieProduction, fetchSeriesProduction };
+const tmdb = { fetchMovieProduction, fetchSeriesProduction, fetchPerson };
 
 /**
  * The enriched titles not yet asked about, those most likely to be shown first: the library, then the titles over the
@@ -43,8 +44,48 @@ export function parseBackfillArgs(args: string[]): boolean {
 }
 
 /**
- * Stores the film series and production companies of titles enriched before they were kept (SPEC §4.1). Each title is
- * written on its own, so a run that stops is taken up by the next. One that fails is asked again on the next run.
+ * Asks TMDB about each, a few at a time, and stores each reply on its own, so that a run that stops is taken up by the
+ * next. One that fails is asked again on the next run. One TMDB no longer has is stored as `undefined`, and so not
+ * asked again. A rejected key, or many failures in a row, throws.
+ */
+async function askEach<T, Found>(
+  due: T[],
+  named: (one: T) => string,
+  ask: (one: T) => Promise<Found>,
+  store: (one: T, found: Found | undefined) => Promise<unknown>,
+) {
+  const counts = { written: 0, gone: 0, failed: 0 };
+  const queue = due.values();
+  let failedInARow = 0;
+  let fatal: unknown;
+  const worker = async () => {
+    for (const one of queue) {
+      if (fatal) return;
+      try {
+        const found = await ask(one).catch((error: unknown) => {
+          if (isHttpStatus(error, 404)) return undefined;
+          throw error;
+        });
+        await store(one, found);
+        failedInARow = 0;
+        counts[found === undefined ? 'gone' : 'written'] += 1;
+      } catch (error) {
+        // A response that does not parse is an answer, so it is no sign of an outage
+        failedInARow = error instanceof z.ZodError ? 0 : failedInARow + 1;
+        if (isHttpStatus(error, 401) || failedInARow >= OUTAGE_FAILURES) fatal ??= error;
+        counts.failed += 1;
+        console.warn(`backfill: ${named(one)} failed: ${errorMessage(error)}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  if (fatal) throw fatal;
+  return counts;
+}
+
+/**
+ * Stores what titles and people stored earlier lack (SPEC §4.1): the film series and production companies of titles
+ * enriched before they were kept, then the photos of people no title has been read again for.
  */
 export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATCH) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
@@ -54,42 +95,23 @@ export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATC
   const limited = retrying(tmdbTurn);
   const movie = limited(client.fetchMovieProduction);
   const series = limited(client.fetchSeriesProduction);
+  const person = limited(client.fetchPerson);
 
   const due = await selectDue(limit);
-  const counts = { written: 0, gone: 0, failed: 0 };
-  const queue = due.values();
-  let failedInARow = 0;
-  let fatal: unknown;
-  const worker = async () => {
-    for (const { imdbId, tmdbId, type } of queue) {
-      if (fatal) return;
-      try {
-        const found = await (type === 'movie'
-          ? movie(tmdbId!, request).then((one) => ({ collection: one.belongs_to_collection, companies: one.production_companies }))
-          : series(tmdbId!, request).then((one) => ({ collection: null, companies: one.production_companies }))
-        ).catch((error: unknown) => {
-          if (isHttpStatus(error, 404)) return undefined;
-          throw error;
-        });
-        await getDb().transaction(async (tx) => {
-          if (found) await writeProduction(tx, imdbId, found);
-          // A title TMDB no longer has is not asked about again
-          else await tx.update(titles).set({ productionFetchedAt: sql`now()` }).where(eq(titles.imdbId, imdbId));
-        });
-        failedInARow = 0;
-        counts[found ? 'written' : 'gone'] += 1;
-      } catch (error) {
-        // A response that does not parse is an answer, so it is no sign of an outage
-        failedInARow = error instanceof z.ZodError ? 0 : failedInARow + 1;
-        if (isHttpStatus(error, 401) || failedInARow >= OUTAGE_FAILURES) fatal ??= error;
-        counts.failed += 1;
-        console.warn(`backfill: ${imdbId} failed: ${errorMessage(error)}`);
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-  if (fatal) throw fatal;
-
+  const counts = await askEach(
+    due,
+    ({ imdbId }) => imdbId,
+    ({ tmdbId, type }) =>
+      type === 'movie'
+        ? movie(tmdbId!, request).then((one) => ({ collection: one.belongs_to_collection, companies: one.production_companies }))
+        : series(tmdbId!, request).then((one) => ({ collection: null, companies: one.production_companies })),
+    ({ imdbId }, found) =>
+      getDb().transaction(async (tx) => {
+        if (found) await writeProduction(tx, imdbId, found);
+        // A title TMDB no longer has is not asked about again
+        else await tx.update(titles).set({ productionFetchedAt: sql`now()` }).where(eq(titles.imdbId, imdbId));
+      }),
+  );
   const left = await getDb().$count(
     titles,
     and(isNull(titles.productionFetchedAt), isNotNull(titles.enrichedAt), isNotNull(titles.tmdbId)),
@@ -98,5 +120,21 @@ export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATC
     `backfill: ${due.length} selected, ${counts.written} written, ${counts.gone} gone from TMDB, ` +
       `${counts.failed} failed, ${left} left`,
   );
-  return { rowsRead: due.length, rowsWritten: counts.written, rowsSkipped: counts.gone };
+
+  const people = await readUnphotographed(limit);
+  const photos = await askEach(
+    people,
+    (personId) => `person ${personId}`,
+    (personId) => person(personId, request),
+    (personId, found) => writePortrait(personId, found?.profile_path ?? null),
+  );
+  console.log(
+    `backfill: ${people.length} people selected, ${photos.written} asked, ${photos.gone} gone from TMDB, ` +
+      `${photos.failed} failed`,
+  );
+  return {
+    rowsRead: due.length + people.length,
+    rowsWritten: counts.written + photos.written,
+    rowsSkipped: counts.gone + photos.gone,
+  };
 }

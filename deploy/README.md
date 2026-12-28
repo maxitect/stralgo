@@ -466,6 +466,10 @@ It pulls the code, carries on with the `update.sh` it has just pulled, adds an `
 DOCKER='sudo docker' ./deploy/update.sh
 ```
 
+### Photos of people
+
+_Tastes_ shows the face of an actor. New titles bring the photos with them; the daily `backfill` job fetches those of people stored earlier, 5,000 a run, so a large catalogue has them after a few days. `job backfill --all` fetches them at once, in a few minutes. Until then a card shows posters.
+
 ### When an update adds or removes a row
 
 An update that brings in universes and studios leaves the titles already stored without their film series and production companies. The daily `backfill` job fetches them, 5,000 titles a run at about 30 a second, the library and the most voted first: about 30,000 titles take 6 days. To do them all at once, in about 15 minutes, and have the rows use them (start it away from the times of the other jobs, which ask TMDB too):

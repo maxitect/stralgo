@@ -233,6 +233,12 @@ export const params = {
   people_further_share: 0.1,
   // SPEC §6.3: what is left of the liked side of a title, once its `less` side is taken off
   people_liked_share: 0.5,
+  // SPEC §8.3, who is known by face: a cast part billed at this order or higher counts as high (the first is 0), and
+  // the share of a person's titles with such a part that makes them a face whatever else they did
+  taste_face_top_billed: 3,
+  taste_face_share: 1 / 3,
+  // SPEC §10.4: the titles a person is in before the backfill asks for their photo
+  taste_photo_min_titles: 3,
   // SPEC §8.3, who the Tastes page takes for a performer known for comedy, and how often it asks about one
   taste_comedy_min_titles: 3,
   taste_comedy_share: 0.5,

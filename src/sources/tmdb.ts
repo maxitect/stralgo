@@ -14,6 +14,8 @@ const date = z
 const id = z.number().int().positive();
 const count = z.number().int().nonnegative();
 const named = z.object({ id, name: z.string() });
+// A person as a title's credits name them: their portrait comes with them
+const credited = { id, name: z.string(), profile_path: z.string().nullish() };
 
 export const findSchema = z.object({
   movie_results: z.array(z.object({ id })),
@@ -68,8 +70,8 @@ export const movieSchema = z.object({
   runtime: count.nullable(),
   keywords: z.object({ keywords: z.array(named) }),
   credits: z.object({
-    cast: z.array(z.object({ id, name: z.string(), order: count })),
-    crew: z.array(z.object({ id, name: z.string(), job: z.string() })),
+    cast: z.array(z.object({ ...credited, order: count })),
+    crew: z.array(z.object({ ...credited, job: z.string() })),
   }),
   release_dates: releaseDatesSchema,
   belongs_to_collection: named.nullable(),
@@ -85,9 +87,9 @@ export const seriesSchema = z.object({
   number_of_seasons: count,
   number_of_episodes: count,
   networks: z.array(named),
-  created_by: z.array(named),
+  created_by: z.array(z.object(credited)),
   keywords: z.object({ results: z.array(named) }),
-  aggregate_credits: z.object({ cast: z.array(z.object({ id, name: z.string(), order: count })) }),
+  aggregate_credits: z.object({ cast: z.array(z.object({ ...credited, order: count })) }),
 });
 
 /** The part of the details that the backfill of titles already stored asks for (SPEC §4.1). */
@@ -136,6 +138,8 @@ export const personPageSchema = page(
     known_for: z.array(knownFor).default([]),
   }),
 );
+
+export const personSchema = z.object({ id, profile_path: z.string().nullable() });
 
 export const externalIdsSchema = z.object({ id, imdb_id: z.string().nullish() });
 
@@ -258,6 +262,8 @@ export const fetchTrendingMovies = (page: number, request: Request) =>
 
 export const fetchTrendingSeries = (page: number, request: Request) =>
   get(seriesPageSchema, '/trending/tv/week', request, { page: String(page) });
+
+export const fetchPerson = (personId: number, request: Request) => get(personSchema, `/person/${personId}`, request);
 
 export const fetchPersonCredits = (personId: number, request: Request) =>
   get(personCreditsSchema, `/person/${personId}/combined_credits`, request);

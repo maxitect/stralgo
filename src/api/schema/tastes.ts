@@ -44,6 +44,8 @@ export const tasteCardSchema = z.object({
   meta: z.string(),
   titles: z.array(z.string()),
   posters: z.array(z.url()),
+  /** Of a person known by face alone. The posters stand in where it does not load. */
+  photo: z.url().optional(),
   /** A person can put its titles right: a concept or a universe, whose titles are judged and not known. */
   correctable: z.boolean().optional(),
   /** In the list of answers and in a search alone. */

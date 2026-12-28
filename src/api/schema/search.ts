@@ -17,7 +17,7 @@ export const searchQuerySchema = z.object({
 export const searchGroupSchema = z.object({
   /** Asked for to open the group. */
   key: z.string(),
-  kind: z.enum(['titles', 'person', 'category', 'studio', 'channel', 'mix']),
+  kind: z.enum(['titles', 'person', 'category', 'studio', 'channel', 'mix', 'description']),
   /** What the titles of the group were found by, such as "Directed by" somebody. */
   label: z.string(),
   /** How many titles the group holds, of which some are given. */

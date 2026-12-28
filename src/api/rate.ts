@@ -17,7 +17,7 @@ import {
 import { readWatches } from '../db/watches.js';
 import { removeViewer } from '../db/who.js';
 import { isDoubtful, isSeenAnswer, playedByOthers } from '../engine/seen.js';
-import { rateAnswers, rateQuestions, rateSearch, rateTitle } from './rate-questions.js';
+import { rateAnswers, rateDescribed, rateQuestions, rateSearch, rateTitle } from './rate-questions.js';
 import {
   type rateAnsweredSchema,
   rateAnswerSchema,
@@ -25,7 +25,13 @@ import {
   rateLists,
   type rateQuestionsSchema,
   type rateTitleSchema,
+  describedQuerySchema,
+  type describeServiceSchema,
 } from './schema/rate.js';
+import { describedTitles } from '../db/description-searches.js';
+import { params } from '../engine/params.js';
+import { envSchema } from '../env.js';
+import { embedQuery } from '../sources/embeddings.js';
 import { searchQuerySchema } from './schema/search.js';
 import { notWatchedSchema, type notWatchedReplySchema, whoUndoSchema } from './schema/who.js';
 import type { Save } from './undo.js';
@@ -51,6 +57,12 @@ async function othersSaid(titleId: string, viewerId: number) {
   });
 }
 
+const geminiKey = () => envSchema.pick({ GEMINI_API_KEY: true }).parse(process.env).GEMINI_API_KEY;
+const DESCRIBE_LIMITS = {
+  limited: 'Too many searches at once. Try again in a minute.',
+  limited_day: 'That is enough searches by description for one day. Try again tomorrow.',
+};
+
 /** The Rate page's data (SPEC §8.3), under `/api/rate`. */
 export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof configSchema>) =>
   new Hono<AccessEnv>()
@@ -69,6 +81,30 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const today = localDate(config.timezone, new Date());
       const found = await rateSearch(c.var.viewer.id, q.trim(), today, group, from);
       return c.json(found satisfies z.infer<typeof rateCardSchema>[]);
+    })
+    .get('/:viewer/describe', (c) =>
+      c.json({ service: geminiKey() ? 'Google Gemini' : null } satisfies z.infer<typeof describeServiceSchema>),
+    )
+    .post('/:viewer/describe', async (c) => {
+      const apiKey = geminiKey();
+      if (!apiKey) return c.body(null, 404);
+      const parsed = describedQuerySchema.safeParse(await c.req.json().catch(() => null));
+      const words = parsed.success ? parsed.data.q.trim() : '';
+      if (!words) return c.body(null, 400);
+      try {
+        // SPEC §8.3: the one call to an embedding service that a request makes
+        const found = await describedTitles(c.var.principal.userId, words, async (text) => {
+          const { vector } = await embedQuery(text, { apiKey, timeoutMs: params.description_timeout_ms });
+          return vector;
+        });
+        if (typeof found === 'string') return c.json({ error: DESCRIBE_LIMITS[found] }, 429);
+        const today = localDate(config.timezone, new Date());
+        return c.json((await rateDescribed(c.var.viewer.id, found, today)) satisfies z.infer<typeof rateCardSchema>[]);
+      } catch (error) {
+        // Its name alone: a message could quote the words
+        console.error(`Search by description failed: ${error instanceof Error ? error.name : 'unknown'}`);
+        return c.json({ error: 'The search by description did not work. Try again.' }, 503);
+      }
     })
     .get('/:viewer/title/:id', async (c) => {
       const today = localDate(config.timezone, new Date());

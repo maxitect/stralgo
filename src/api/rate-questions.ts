@@ -238,6 +238,13 @@ async function answeredCards(viewerId: number, ids: string[], today: Date) {
   });
 }
 
+/** The titles found by a description, as one group, the nearest first. */
+export async function rateDescribed(viewerId: number, ids: string[], today: Date) {
+  const byId = new Map((await answeredCards(viewerId, ids, today)).map((card) => [card.id, card]));
+  const group = { key: 'description', kind: 'description' as const, label: 'Nearest to your description', total: byId.size, close: false };
+  return ids.flatMap((id) => (byId.has(id) ? [{ ...byId.get(id)!, group }] : []));
+}
+
 /**
  * What answers `query`, group by group, each title with the viewer's own answer, why it cannot be recommended and the
  * group it was found in. A title may stand in two groups.

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { opinion } from '../../db/schema/index.js';
 import { SEEN_ANSWERS } from '../../engine/seen.js';
-import { searchGroupSchema } from './search.js';
+import { searchGroupSchema, searchTextSchema } from './search.js';
 import { titleFactsSchema } from './title.js';
 
 export const rateLists = ['discover', 'library', 'again'] as const;
@@ -50,6 +50,12 @@ export const rateCardSchema = z.object({
   /** In a search alone: the group it was found in. */
   group: searchGroupSchema.optional(),
 });
+
+/** What describes a title somebody is after. In the body, so that it stands in no address and no log. */
+export const describedQuerySchema = z.object({ q: searchTextSchema });
+
+/** Whether a title can be searched for by description, and by which service the words are read: null where not. */
+export const describeServiceSchema = z.object({ service: z.string().nullable() });
 
 /** The reply to an answer. */
 export const rateAnsweredSchema = z.object({

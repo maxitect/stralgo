@@ -1,0 +1,2 @@
+ALTER TABLE "title_audiences" ADD COLUMN "nobody" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "title_audiences" ADD CONSTRAINT "title_audiences_nobody_check" CHECK (not "title_audiences"."nobody" or "title_audiences"."source" = 'manual');

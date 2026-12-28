@@ -276,6 +276,10 @@ export const params = {
   // The share of a category that may change in one run before it is called out, from this many titles on
   category_warn_share: 0.2,
   category_warn_min_titles: 5,
+  // The probability from which a title that Jev was asked about belongs to a category (SPEC §11, D53), and the least that
+  // is stored
+  jev_cut: 0.75,
+  jev_min_kept: 0.05,
   // SPEC §4.1: how long the daily reading of Wikidata and Wikipedia goes on, and after how long a title is read again
   wiki_minutes: 5,
   wiki_refresh_days: 90,

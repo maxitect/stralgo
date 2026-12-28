@@ -17,12 +17,13 @@ export type Like = {
 /**
  * The titles where Stremio may have to be told something, as far as the database can say: nothing is asked of Stremio
  * for the others. A title whose answers did not change since it was looked at is not looked at again, so a like removed
- * or changed in Stremio stays so.
+ * or changed in Stremio stays so. One that was tried before comes last, so that a few that are always refused do not hold
+ * up the rest.
  */
 export async function planLikes(): Promise<Like[]> {
   const wanted = new Map((await readWantedLikes()).map((one) => [one.titleId, one]));
   const standing = new Map((await readStandingLikes()).map((one) => [one.like.titleId, one]));
-  return [...new Set([...wanted.keys(), ...standing.keys()])].sort().flatMap((titleId) => {
+  const likes = [...new Set([...wanted.keys(), ...standing.keys()])].sort().flatMap((titleId) => {
     const want = wanted.get(titleId);
     const have = standing.get(titleId);
     const { name, type } = (want ?? have)!;
@@ -31,6 +32,8 @@ export async function planLikes(): Promise<Like[]> {
     const settled = !!row && row.status === status && (!!row.leftAt || row.sentStatus === status);
     return settled || !isImdbId(titleId) ? [] : [{ titleId, name, type, wanted: status, row }];
   });
+  const tried = ({ row }: Like) => Number(!!row && !row.sentStatus && !row.leftAt);
+  return likes.sort((a, b) => tried(a) - tried(b));
 }
 
 /** What the row says is not to be asked about: somebody else's status was found, and the answers have changed since. */
@@ -78,7 +81,10 @@ export async function sendLike(
     if (!planned.wanted) return false;
   }
   const media = { id: titleId, type };
-  const decision = decide({ wanted: planned.wanted, row }, await likes.read(await key(), media));
+  const current = await likes.read(await key(), media);
+  const decision = decide({ wanted: planned.wanted, row }, current);
+  // Of ours, when something is written: until that has arrived, the row says what was there before it
+  const there = current === 'watched' ? null : current;
   if (dryRun) {
     if (decision.do === 'send') console.log(`mark-watched: would set ${decision.status} for ${titleId} ${name}`);
     if (decision.do === 'takeBack') console.log(`mark-watched: would take back the status of ${titleId}`);
@@ -98,6 +104,8 @@ export async function sendLike(
       await updateLike(row!.id, { status: planned.wanted!, sentStatus: planned.wanted });
       return false;
     case 'takeBack':
+      // No longer known to be there, so that an answer given again after a lost reply is looked at again
+      await updateLike(row!.id, { status: there!, sentStatus: null });
       await likes.send(await key(), media, decision.status);
       await updateLike(row!.id, { takenBackAt: now() });
       return true;
@@ -105,7 +113,7 @@ export async function sendLike(
       const { status, previousWatched } = decision;
       // Stored before it is sent
       const id = row ? row.id : (await insertLike({ titleId, status, previousWatched })).id;
-      if (row) await updateLike(id, { status, previousWatched });
+      if (row) await updateLike(id, { status, previousWatched, sentStatus: there });
       await likes.send(await key(), media, status);
       await updateLike(id, { sentStatus: status });
       return true;

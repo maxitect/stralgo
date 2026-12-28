@@ -87,6 +87,18 @@ const ofSam: [string, Opinion][] = [
   [both, 'loved'],
 ];
 
+const snapshot = { stremioType: 'movie', removed: false, temp: false, mtime: new Date(Date.UTC(2026, 0, 1)), timeWatched: 0, timeOffset: 0, duration: 0, overallTimeWatched: 0 };
+const played = { ...snapshot, name: 'Held', timesWatched: 1, flaggedWatched: 1, lastWatched: new Date(Date.UTC(2026, 0, 1)) };
+/** Watched to the end, in the order given. */
+const own = (...ids: string[]) =>
+  db.insert(librarySnapshots).values(ids.map((titleId, at) => ({ ...played, titleId, lastWatched: new Date(Date.UTC(2026, 0, 20 - at)) })));
+/** Opened and left almost at once. */
+const look = (titleId: string) =>
+  db.insert(librarySnapshots).values({ ...played, titleId, timesWatched: 0, flaggedWatched: 0, duration: 6_000_000, timeWatched: 1_000, overallTimeWatched: 1_000 });
+/** Marked as watched by hand, each a minute after the one before. */
+const mark = (...ids: string[]) =>
+  db.insert(librarySnapshots).values(ids.map((titleId, at) => ({ ...played, titleId, flaggedWatched: 0, capturedAt: new Date(Date.now() + at * 60_000) })));
+
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   await ensureViewers({ viewers: [alex, sam] });
@@ -121,13 +133,44 @@ describe('the other’s titles on Rate', () => {
     const server = await app();
     await rate('sam', ofSam);
     await rate('alex', [[favourite, 'liked'], [disliked, 'skip']]);
-    const snapshot = { stremioType: 'movie', removed: false, temp: false, mtime: new Date(Date.UTC(2026, 0, 1)), timeWatched: 0, timeOffset: 0, duration: 0, overallTimeWatched: 0 };
-    await db.insert(librarySnapshots).values({ ...snapshot, titleId: pool[0]!, name: 'Held', timesWatched: 1, flaggedWatched: 1, lastWatched: new Date(Date.UTC(2026, 0, 1)) });
+    await own(pool[0]!, favourite, disliked, loved, liked, fine, both);
     const found = await asked(server, 'alex', 'library');
     expect(found.map((card) => card.id)).toEqual([loved, pool[0], both, liked, fine]);
     // Held cards are not sent again, and the turns go on
     const more = await asked(server, 'alex', 'library', [loved]);
     expect(more.map((card) => card.id)).toEqual([pool[0], both, liked, fine]);
+  });
+
+  it.each([[[alex, sam]], [[alex, sam, robin]]])('gives each list its own of them, in a household of %j', async (household) => {
+    const server = await app(household);
+    await settled('alex');
+    await rate('sam', ofSam);
+    // Two of Alex's own, and three that Sam rated, one of them only looked at
+    await own(pool[0]!, pool[1]!, disliked, liked);
+    await look(loved);
+    const [library, discover] = [await asked(server, 'alex', 'library'), await asked(server, 'alex')];
+    expect(library.map((card) => card.id)).toEqual([disliked, pool[0], liked, pool[1]]);
+    expect(discover.filter((card) => card.ratedBy).map((card) => card.id)).toEqual([favourite, loved, both, fine]);
+    expect(discover.filter((_, at) => at % 2 === 0).slice(0, 4).map((card) => card.id)).toEqual([favourite, loved, both, fine]);
+    const shared = discover.filter((card) => library.some((one) => one.id === card.id));
+    expect(shared).toEqual([]);
+  });
+
+  it('never opens the two lists alike while the library list has another to ask', async () => {
+    const server = await app();
+    await settled('alex');
+    await rate('sam', ofSam);
+    await own(favourite, pool[0]!);
+    await mark(pool[1]!, pool[2]!);
+    const heads = async (answered: string[] = []) => {
+      for (const titleId of answered) await server.post('alex', { title: titleId, opinion: 'skip', at: Date.now() });
+      const [discover, library] = [await asked(server, 'alex'), await asked(server, 'alex', 'library')];
+      return [discover[0]!.id, library.map((card) => card.id)] as const;
+    };
+    // The latest mark leads Discover, and the marked close the library list, the oldest mark first
+    expect(await heads()).toEqual([pool[2], [favourite, pool[0], pool[1], pool[2]]]);
+    expect(await heads([favourite, pool[0]!])).toEqual([pool[2], [pool[1], pool[2]]]);
+    expect(await heads([pool[1]!])).toEqual([pool[2], [pool[2]]]);
   });
 
   it('keeps every second card for the rest where the other rated most of the pool', async () => {
@@ -140,6 +183,7 @@ describe('the other’s titles on Rate', () => {
   });
 
   it('asks still where the skip was given for the viewer, and not the one who gave it', async () => {
+    await own(loved);
     const giver = await createAccount('alex', 'admin', (await viewerIds()).get('alex'));
     await rate('alex', [[loved, 'loved']]);
     await rate('sam', [[loved, 'skip']]);

@@ -129,13 +129,15 @@ async function libraryEntries(today: Date) {
 
 /**
  * The library titles that may be the viewer's, without those held: those marked by hand that the viewer has not rated,
- * the latest mark first, and those not answered at all.
+ * the latest mark first, and those not answered at all. `library` is every title that counts as in the library, asked
+ * about or not.
  */
 async function fromLibrary(viewerId: number, held: string[], today: Date, forThem: boolean) {
   const answers = (await readViewerOpinions(viewerId)).filter((one) => forThem || !skippedForThem(one));
   const given = new Map(answers.map((one) => [one.titleId, one]));
   // A title nobody has labelled joins every profile (SPEC §5.3), so every viewer is asked
-  const open = (await libraryEntries(today)).filter(
+  const entries = await libraryEntries(today);
+  const open = entries.filter(
     ({ titleId, audience }) => !held.includes(titleId) && (audience?.includes(viewerId) ?? true),
   );
   const ended = ({ titleId, snapshots }: (typeof open)[number]) => {
@@ -152,7 +154,7 @@ async function fromLibrary(viewerId: number, held: string[], today: Date, forThe
     const own = given.get(entry.titleId);
     return !first.has(entry.titleId) && (!own || (own.opinion === 'skip' && !ended(entry)));
   });
-  return { marked, rest };
+  return { marked, rest, library: new Set(entries.map(({ titleId }) => titleId)) };
 }
 
 /** The titles the viewer is asked about again, each with the answer that stands, and how many more wait. */
@@ -181,11 +183,12 @@ export async function rateQuestions(
 ) {
   const answered = await countOpinions(viewer.id);
   if (list === 'again') return { answered, ...(await askedAgain(viewer, held, today, forThem)) };
-  const { marked, rest } = await fromLibrary(viewer.id, held, today, forThem);
+  const { marked, rest, library } = await fromLibrary(viewer.id, held, today, forThem);
   const answers = await householdAnswers(viewer.id, forThem);
   const first = new Set(marked.map(({ titleId }) => titleId));
+  // Each list has its own of them, so that the two do not open with the same title
   const theirs = (await othersRated(viewer.id, list, answered, answers)).filter(
-    (titleId) => !held.includes(titleId) && !first.has(titleId),
+    (titleId) => !held.includes(titleId) && !first.has(titleId) && library.has(titleId) === (list === 'library'),
   );
   const ofTheirs = new Set(theirs);
   const own = list === 'discover' ? await discover(viewer.id, held, answers, theirs) : rest;
@@ -195,7 +198,9 @@ export async function rateQuestions(
     params.question_others_every,
     held.length,
   );
-  return { answered, questions: await cards(viewer.id, [...marked, ...queue].slice(0, batch), answers) };
+  // The marked lead the list the page opens with and close the other, from the far end (SPEC §8.3)
+  const ordered = list === 'discover' ? [...marked, ...queue] : [...queue, ...marked.toReversed()];
+  return { answered, questions: await cards(viewer.id, ordered.slice(0, batch), answers) };
 }
 
 /** What the viewer is asked because another rated it. In Discover a new viewer has the opening block first (SPEC §8.3). */

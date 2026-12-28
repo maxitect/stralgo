@@ -88,6 +88,7 @@ beforeEach(async () => {
 describe('what another said of a title', () => {
   it.each(['sam', 'boss'])('is told to %s only once the title has an answer for Sam', async (who) => {
     const { call, rate, ids } = await household();
+    await db.insert(librarySnapshots).values(played(film));
     await db.insert(titleOpinions).values({ titleId: film, viewerId: ids.get('alex')!, opinion: 'favourite', updatedAt: new Date(0) });
     const asked = await (await call(who, '/api/rate/sam/questions?list=library')).text();
     expect(asked).toContain('"ratedBy":["Alex"]');

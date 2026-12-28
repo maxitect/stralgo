@@ -19,6 +19,7 @@ const CHAINS: Record<Head, string> = {
   sync: 'Read the watch history, then look up and prepare titles',
   ratings: 'Fetch ratings',
   'imdb-genres': 'Fetch genres',
+  'wiki-genres': 'Fetch narrower genres',
   categories: 'Sort new titles into categories',
   rebuild: 'Make the rows',
   expand: 'Look for new releases',

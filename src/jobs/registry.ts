@@ -49,6 +49,7 @@ import { sync } from './sync.js';
 import { syncFinished } from './sync-finished.js';
 import { exportVerdicts, importVerdicts } from './verdicts.js';
 import { compareVersions, parseVersionArgs, reportVersions } from './versions.js';
+import { parseWikiArgs, wikiGenres } from './wiki-genres.js';
 
 /**
  * Runs nothing while the categories are off, without a key or left to the server's script, but for taking in a batch that
@@ -207,6 +208,11 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   backfill: async (args) => {
     const all = parseBackfillArgs(args);
     await withJobRun('backfill', () => backfill(undefined, all ? Infinity : undefined));
+  },
+  // `--all` reads every title that waits in one run, by hand
+  'wiki-genres': async (args) => {
+    const all = parseWikiArgs(args);
+    await withJobRun('wiki-genres', () => wikiGenres(all));
   },
   // Recorded with its sources, so that the daily and the weekly run are told apart (SPEC §10.4)
   expand: async (args) => {

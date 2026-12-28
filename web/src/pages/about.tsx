@@ -6,6 +6,6 @@ export const AboutPage = () => (
     <h1>About</h1>
     <p className="text-muted-foreground">What these pages know about films and series comes from others.</p>
     <Notices />
-    <p className="text-sm text-muted-foreground">Not affiliated with Stremio, TMDB or IMDb.</p>
+    <p className="text-sm text-muted-foreground">Not affiliated with Stremio, TMDB, IMDb or the Wikimedia Foundation.</p>
   </Page>
 );

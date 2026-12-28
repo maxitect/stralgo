@@ -36,7 +36,7 @@ const fakeJobs = (failing?: string) =>
 const DAILY = ['sync', 'enrich', 'expand tmdb_related', 'embed'];
 const WEEKLY = 'expand tmdb_discover tmdb_trending people';
 const SUNDAY = [WEEKLY, 'embed'];
-const [DAILY_CHAIN, RATINGS_CHAIN, , CATEGORIES_CHAIN, REBUILD_CHAIN, WEEKLY_CHAIN, CURATOR_CHAIN, BACKUP_CHAIN] = schedule;
+const [DAILY_CHAIN, RATINGS_CHAIN, , , CATEGORIES_CHAIN, REBUILD_CHAIN, WEEKLY_CHAIN, CURATOR_CHAIN, BACKUP_CHAIN] = schedule;
 const at = (time: string) => ({ at: time });
 
 const record = (jobName: string, startedAt: string, outcome: 'running' | 'succeeded' | 'failed' = 'succeeded') =>
@@ -61,11 +61,12 @@ beforeEach(() => {
 });
 
 describe('the table', () => {
-  it('holds the 05:30 chain, ratings at 05:45, IMDb genres at 05:50, categories at 05:55, rebuild at 06:15, and on Sundays expand at 06:00 curator at 06:30 and backup at 07:00', () => {
+  it('holds the 05:30 chain, ratings at 05:45, IMDb genres at 05:50, those of Wikidata and Wikipedia at 05:52, categories at 05:55, rebuild at 06:15, and on Sundays expand at 06:00 curator at 06:30 and backup at 07:00', () => {
     expect(schedule).toEqual([
       { at: '05:30', jobs: DAILY },
       { at: '05:45', jobs: ['ratings'] },
       { at: '05:50', jobs: ['imdb-genres'] },
+      { at: '05:52', noCatchUp: true, jobs: ['wiki-genres'] },
       { at: '05:55', once: true, jobs: ['categories'] },
       { at: '06:15', jobs: ['rebuild'] },
       { at: '06:00', weekday: 'SUN', jobs: SUNDAY },
@@ -80,9 +81,9 @@ describe('the table', () => {
   });
 
   it('takes a chain time from the configuration', () => {
-    expect(scheduleWith({ rebuild: '07:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '07:00', '06:00', '07:00', '08:30', '08:55', '09:00']);
-    expect(scheduleWith({ expand: '03:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '06:15', '03:00', '07:00', '08:30', '08:55', '09:00']);
-    expect(scheduleWith({ backup: '08:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '06:15', '06:00', '08:00', '08:30', '08:55', '09:00']);
+    expect(scheduleWith({ rebuild: '07:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '05:52', '07:00', '06:00', '07:00', '08:30', '08:55', '09:00']);
+    expect(scheduleWith({ expand: '03:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '05:52', '06:15', '03:00', '07:00', '08:30', '08:55', '09:00']);
+    expect(scheduleWith({ backup: '08:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '05:52', '06:15', '06:00', '08:00', '08:30', '08:55', '09:00']);
   });
 
   it('rejects a time for a job that starts no chain', () => {
@@ -422,7 +423,7 @@ describe('the categories', () => {
   it('are judged only when switched on, after the genres and before the rows', () => {
     expect(scheduleWith({}, off)).not.toContainEqual(CATEGORIES_CHAIN);
     const jobs = scheduleWith({}, on).flatMap((chain) => chain.jobs);
-    expect(jobs.slice(jobs.indexOf('imdb-genres'), jobs.indexOf('rebuild') + 1)).toEqual(['imdb-genres', 'categories', 'rebuild']);
+    expect(jobs.slice(jobs.indexOf('imdb-genres'), jobs.indexOf('rebuild') + 1)).toEqual(['imdb-genres', 'wiki-genres', 'categories', 'rebuild']);
   });
 
   it('are not paid for by the start that switches them on', async () => {

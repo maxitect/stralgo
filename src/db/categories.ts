@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, max, min, ne, sql } from 'drizzle-orm';
 import type { Judged } from '../engine/categories.js';
 import type { TitleFacts } from '../sources/categories.js';
+import { knownCategory, knownGenre } from '../engine/wiki-names.js';
 import { getDb } from './index.js';
 import {
   categoryCalls,
@@ -22,6 +23,7 @@ import {
   titles,
   titleSources,
 } from './schema/index.js';
+import { readWikidataGenres, readWikipediaCategories } from './wiki.js';
 
 export type Run = typeof categoryRuns.$inferSelect;
 export type Call = typeof categoryCalls.$inferSelect;
@@ -106,7 +108,8 @@ export async function versionId(hash: string, definitions: Readonly<Record<strin
 export const categoriesOfVersion = async (id: number) =>
   (await getDb().select().from(categoryDefinitions).where(eq(categoryDefinitions.versionId, id))).map((one) => one.category);
 
-/** What a new judgement is called for by. IMDb's genres are left out: they reach a title a day after it does. */
+/** What a new judgement is called for by. The genres of IMDb, Wikidata and Wikipedia are left out: they reach a title later than
+ * it is judged, and a change of theirs is not worth paying again. */
 export const inputHash = (overview: string | null, genreIds: readonly number[]) =>
   createHash('sha256').update(JSON.stringify([overview, [...genreIds].sort((a, b) => a - b)])).digest('hex');
 
@@ -210,6 +213,8 @@ export async function readFacts(titleIds: string[]): Promise<Map<string, TitleFa
       .innerJoin(keywords, eq(keywords.id, titleKeywords.keywordId))
       .where(inArray(titleKeywords.titleId, titleIds)),
   );
+  const wikidata = namesOf(await readWikidataGenres(knownGenre, titleIds));
+  const wikipedia = namesOf(await readWikipediaCategories(knownCategory, titleIds));
   const rows = await db.select().from(titles).where(inArray(titles.imdbId, titleIds));
   return new Map(
     rows.map((row) => [
@@ -220,6 +225,8 @@ export async function readFacts(titleIds: string[]): Promise<Map<string, TitleFa
         type: row.type === 'movie' ? 'film' : 'series',
         genres: tmdb(row.imdbId),
         imdbGenres: imdb(row.imdbId),
+        wikidataGenres: wikidata(row.imdbId),
+        wikipediaCategories: wikipedia(row.imdbId),
         keywords: words(row.imdbId),
         overview: row.overview,
       },

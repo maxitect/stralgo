@@ -17,7 +17,7 @@ _The app's own pages: today's rows and why a title is in them, with invented tit
 | Part | State |
 |---|---|
 | Guided setup on the first visit: what is left for each viewer, the state of the first jobs, _Apply now_, and rows that follow new answers | Built |
-| Daily sync of the Stremio library, TMDB details, IMDb ratings and genres, catalogue growth, title embeddings, weekly database backup | Built |
+| Daily sync of the Stremio library, TMDB details, IMDb ratings and genres, narrower genres from Wikidata and Wikipedia, catalogue growth, title embeddings, weekly database backup | Built |
 | Catalog addon: a film row and a series row for each viewer, the same pair for everyone together with two or more viewers, and _Because You Watched_ | Built |
 | The engine that ranks those rows: taste match, scores, eligibility, diversity, freshness | Built |
 | Admin pages: label who watched what (two or more viewers), rate titles, and read and correct each viewer's taste dossier | Built. The rows use the labels and the ratings |
@@ -106,12 +106,13 @@ There is no telemetry. The running instance talks to these services:
 | Stremio API (`api.strem.io`) | Your auth key | To read the library. Nothing is written to the account |
 | TMDB (`api.themoviedb.org`) | Your TMDB key, the ids of titles and people, the titles in your library included, and the names of the titles the curator proposes, with your language and region | Title details and candidates. TMDB can infer what is in the library |
 | IMDb datasets (`datasets.imdbws.com`) | Nothing but the download request | Ratings and genres |
+| Wikidata (`query-next.wikidata.org`) and Wikipedia (`en.wikipedia.org`) | The IMDb ids of the whole catalogue and the names of their articles, 50 at a time, in an order that does not depend on your library. They could tell which titles are new to the catalogue, but not what brought them in. The request names stralgo and this repository, not you | Narrower genres |
 | Gemini API (`generativelanguage.googleapis.com`) | Your Gemini key and a text of public catalogue facts per title, such as its name, year, genres, overview and cast. Nothing about viewers or history | Embeddings |
 | Metahub (`images.metahub.space`, `live.metahub.space`) | Title ids, from the Stremio client or your browser | Posters and landscape art |
 
 The weekly curator also sends a brief with each viewer's taste and recent watches to the Claude API, billed to your key ([SPEC §7.2](docs/SPEC.md#72-run)). It is optional and does not run without `ANTHROPIC_API_KEY`: `config.example.json` has it on, and the admin turns it off in the app, under _AI features_, as the two below on.
 
-Sorting titles into categories, off unless you turn it on, sends the Claude API public facts about titles (name, year, genres, keywords, overview) and nothing about you, billed to your key within the limits you set ([deploy/README.md](deploy/README.md#sorting-titles-into-categories)).
+Sorting titles into categories, off unless you turn it on, sends the Claude API public facts about titles (name, year, genres, keywords, categories, overview) and nothing about you, billed to your key within the limits you set ([deploy/README.md](deploy/README.md#sorting-titles-into-categories)).
 
 The dossier refresh, off unless you turn it on, sends the Claude API **every answer** of each viewer on titles, people, genres and themes, what was watched, the dossier and your household notes, **under the viewer's slug**, billed to your key ([SPEC §7.4](docs/SPEC.md#74-taste-dossier)). A slug is often a first name: choose it with that in mind.
 
@@ -147,6 +148,8 @@ Information courtesy of IMDb (https://www.imdb.com). Used with permission.
 
 Ratings come from [IMDb's non-commercial datasets](https://data.imdb.com/non-commercial-datasets/), which are licensed for personal and non-commercial use. Each instance downloads them for itself. This repository redistributes no dataset, and its test samples are synthetic.
 
-stralgo is not affiliated with, endorsed by or sponsored by Stremio, TMDB or IMDb.
+Narrower genres come from [Wikidata](https://www.wikidata.org), under [CC0](https://creativecommons.org/publicdomain/zero/1.0/), and from the categories of the articles on [Wikipedia](https://en.wikipedia.org), by its contributors, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Each instance reads them for itself.
+
+stralgo is not affiliated with, endorsed by or sponsored by Stremio, TMDB, IMDb or the Wikimedia Foundation.
 
 The code is released under the [MIT licence](LICENSE). It covers the code only, not the data that an instance downloads.

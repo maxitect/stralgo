@@ -268,6 +268,7 @@ Times are in the household's time zone: the `timezone` of `config.json`, or the 
 | Daily 05:30 | `sync`, then `enrich`, then `expand tmdb_related`, then `embed` |
 | Daily 05:45 | `ratings` |
 | Daily 05:50 | `imdb-genres`: a download of about 230 MB, to a temporary file |
+| Daily 05:52 | `wiki-genres`: asks Wikidata and Wikipedia about some titles, for five minutes at most. A missed one is not made up |
 | Daily 05:55 | `categories`, only when it is [switched on](#ai-features) and run by the Claude API |
 | Daily 06:15 | `rebuild` |
 | Daily 08:30 | `push`: the [notifications](#phone-notifications). A missed one is not made up |
@@ -291,6 +292,12 @@ docker compose -f deploy/compose.yaml restart scheduler
 ```
 
 No cron job or timer is needed on the machine.
+
+**Narrower genres.** `wiki-genres` reads about 1,400 titles a day until it has read the catalogue once, the most voted first, then each again after 90 days. To read all that waits at once, about 100 minutes for 28,000 titles, run it by hand. It goes at the pace the two services ask for, and can be stopped and started again:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm scheduler job wiki-genres --all
+```
 
 ## AI features
 
@@ -338,7 +345,7 @@ The marks made are recorded in the database and `sync` relies on that record. Af
 
 ## Sorting titles into categories
 
-Optional, billed and off by default. The Tastes page asks about genres, themes and universes, and an answer acts on the titles that belong to them. Without this, rules over TMDB's and IMDb's tags decide which those are: free, but about one in five is wrong and many are missing. With it, a Claude model judges each title once, and the answer is stored ([SPEC §8.3](../docs/SPEC.md#83-admin-pages)). Only public facts about titles leave your machine, nothing about who watches.
+Optional, billed and off by default. The Tastes page asks about genres, themes and universes, and an answer acts on the titles that belong to them. Without this, rules over the tags of TMDB, IMDb, Wikidata and Wikipedia decide which those are: free, but about one in five is wrong and many are missing. With it, a Claude model judges each title once, and the answer is stored ([SPEC §8.3](../docs/SPEC.md#83-admin-pages)). Only public facts about titles leave your machine, nothing about who watches.
 
 **What it costs.** About US$2.60 for 1,000 titles in the first run, which takes those that can reach your rows: about 16,000 of a catalogue of 28,000, so about $43. New titles after that cost about $1 a week if 200 arrive. Two limits hold it, `maxPerRunUsd` and `maxPerMonthUsd`, under _Settings_ in the app (`config.json` gives a new instance its values). Before a request is sent, the most it could cost must fit in both, so they are never passed; costs are worked out from the prices of December 2026 (`PRICE` in `src/sources/category-api.ts`), and the Claude Console shows the bill. For a second lock, give the key a workspace of its own with a spend limit.
 

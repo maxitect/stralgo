@@ -1,4 +1,5 @@
-import { date, integer, pgEnum, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { check, date, index, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 import { titles } from './titles.js';
 
 export const titleRole = pgEnum('title_role', ['cast', 'director', 'creator']);
@@ -40,6 +41,54 @@ export const titleImdbGenres = pgTable(
     genre: text('genre').notNull(),
   },
   (table) => [primaryKey({ columns: [table.titleId, table.genre] })],
+);
+
+const itemId = sql.raw(`'^Q[1-9][0-9]*$'`);
+
+// SPEC §4.1: when Wikidata and Wikipedia were last asked about a title, and the title's item there. Null: it has none
+export const titleWikiReads = pgTable(
+  'title_wiki_reads',
+  {
+    titleId: titleId().primaryKey(),
+    itemId: text('item_id'),
+    readAt: timestamp('read_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [check('title_wiki_reads_item', sql`${table.itemId} ~ ${itemId}`)],
+);
+
+// Keyed by Wikidata's own id. Anybody may change the name, and the next reading of a title with the genre follows it
+export const wikidataGenres = pgTable(
+  'wikidata_genres',
+  { id: text('id').primaryKey(), name: text('name').notNull() },
+  (table) => [check('wikidata_genres_id', sql`${table.id} ~ ${itemId}`)],
+);
+
+export const titleWikidataGenres = pgTable(
+  'title_wikidata_genres',
+  {
+    titleId: titleId(),
+    genreId: text('genre_id')
+      .notNull()
+      .references(() => wikidataGenres.id),
+  },
+  (table) => [primaryKey({ columns: [table.titleId, table.genreId] }), index().on(table.genreId)],
+);
+
+// The categories of English Wikipedia's articles as they are named there, without the "Category:"
+export const wikipediaCategories = pgTable('wikipedia_categories', {
+  id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+  name: text('name').notNull().unique(),
+});
+
+export const titleWikipediaCategories = pgTable(
+  'title_wikipedia_categories',
+  {
+    titleId: titleId(),
+    categoryId: integer('category_id')
+      .notNull()
+      .references(() => wikipediaCategories.id),
+  },
+  (table) => [primaryKey({ columns: [table.titleId, table.categoryId] }), index().on(table.categoryId)],
 );
 
 export const titleKeywords = pgTable(

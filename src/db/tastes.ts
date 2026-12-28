@@ -2,7 +2,9 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lte, or, sql } fro
 import { categoryTitles, imdbTitles } from '../engine/categories.js';
 import { conceptNames, entityKey, imdbCounterparts, listed, parseEntityKey, retired } from '../engine/concepts.js';
 import { conceptTitles } from '../engine/tastes.js';
+import { isWikidataGenre, isWikipediaCategory, wikiMarks } from '../engine/wiki-names.js';
 import { readJudged } from './categories.js';
+import { readWikidataGenres, readWikipediaCategories } from './wiki.js';
 import { getDb } from './index.js';
 import {
   companies,
@@ -269,7 +271,10 @@ export async function readConceptTags(named: readonly (typeof listed)[number][])
   const all = <T>(pick: (one: (typeof listed)[number]) => readonly T[]) => [...new Set(named.flatMap(pick))];
   const loose = all((one) => one.loose);
   const looseImdb = all((one) => one.looseImdb);
+  const marked = named.map(({ slug }) => slug).filter((slug) => wikiMarks.has(slug));
   return {
+    wikidataGenres: await readWikidataGenres((name) => marked.some((slug) => isWikidataGenre(slug, name))),
+    wikipediaCategories: await readWikipediaCategories((name) => marked.some((slug) => isWikipediaCategory(slug, name))),
     genres: await db
       .select()
       .from(titleGenres)

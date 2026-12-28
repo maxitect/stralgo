@@ -11,6 +11,9 @@ export type TitleFacts = {
   /** TMDB's. */
   genres: readonly string[];
   imdbGenres: readonly string[];
+  /** Those of Wikidata, and the categories of the Wikipedia article, that the list knows (SPEC §8.3). */
+  wikidataGenres: readonly string[];
+  wikipediaCategories: readonly string[];
   keywords: readonly string[];
   overview: string | null;
 };
@@ -47,6 +50,10 @@ const imdbGuide = `
 
 "imdbGenres" is apart from those hints: it is what IMDb lists the title as. Go by it. Name the category of the same kind for each genre in it, and leave one out only where it is plainly wrong for a category that is narrower here: "Music" for a talk show with a band, "News" for satire, "Game-Show" for a contest over weeks. These are at most three, the start of a longer list, so one that is missing says nothing against a category. Where you know the title, also name the categories that a film guide such as IMDb would list for it, narrower ones included, as far as their definitions below allow.`;
 
+const wikiGuide = `
+
+"wikidataGenres" is what Wikidata calls the title, and "wikipediaCategories" where its article on Wikipedia is filed. They are hints like the others: often narrower, but anybody can edit them, and they also file a title under what only colours it, a story with one teenager under "teen films". A category that neither names is not ruled out: lesser known titles have few of them or none.`;
+
 const wording = (guide: string) => `You sort films and television series into categories for a recommendation engine.
 
 A person answers "love it", "less of this" or "never show me this" about a category. A title belongs to a category when that person would expect the title to count: the title is about it, or is of that kind. It does not belong because the thing occurs in it.
@@ -66,7 +73,7 @@ The categories:
 
 ${listed.map(({ slug, name }) => `${slug} (${name}): ${definitions[slug]}`).join('\n')}`;
 
-export const categoriesPrompt = wording(imdbGuide);
+export const categoriesPrompt = wording(imdbGuide + wikiGuide);
 
 /**
  * What a reply names for each of the `size` titles that were asked about, by number. A title it leaves out is not in
@@ -90,8 +97,9 @@ export const categoriesInput = (titles: readonly TitleFacts[]) =>
   JSON.stringify(titles.map((title, index) => ({ number: index + 1, ...title })));
 
 /**
- * The wording the titles are judged by. A change of it calls for a new judgement of every title. What it says of IMDb's
- * genres is left out: they act on the stored judgements as those are read, so nothing need be paid for again.
+ * The wording the titles are judged by. A change of it calls for a new judgement of every title. What it says of the
+ * genres of IMDb, Wikidata and Wikipedia is left out: it is for titles judged from then on, and calls for no other to be
+ * paid for again.
  */
 export const categoriesHash = createHash('sha256')
   .update(wording('') + JSON.stringify(categoriesReplyFormat))

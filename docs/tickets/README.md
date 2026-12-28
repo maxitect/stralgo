@@ -157,3 +157,4 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T117](./T117-sort-it-yourself.md) | Sort titles into categories yourself, and let the model learn from it | T100, T101, T106, T116 | ✔ | |
 | [T118](./T118-the-name-at-the-top.md) | The name at the top opens a menu, and switches between people | T103 | ✔ | |
 | [T119](./T119-quick-checks.md) | CI for the essentials, and tests that take a minute or two | T002 | | |
+| [T120](./T120-where-the-pages-meet.md) | Where the pages meet: the right person, and one story on every page | T105, T111, T112, T116, T118 | | |

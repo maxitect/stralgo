@@ -96,9 +96,9 @@ export default function RatePage({ slug }: { slug: string }) {
         {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}
         {said && <Notice>{`${said.name}: ${togetherWords(said.opinion, said.others)}`}</Notice>}
         {offer && (
-          <div className="col-span-full flex items-center justify-between gap-3">
-            <p className="min-w-0 text-sm break-words">You’d watch {offer.name}.</p>
-            <PutOnTv key={offer.id} id={offer.id} className="shrink-0" />
+          <div className="col-span-full flex min-w-0 flex-col gap-1">
+            <p className="truncate text-sm">You’d watch {offer.name}.</p>
+            <PutOnTv key={offer.id} id={offer.id} />
           </div>
         )}
         <RateAnswers

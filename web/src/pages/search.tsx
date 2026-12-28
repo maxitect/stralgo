@@ -10,8 +10,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { getJson } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
+import { DescribeButton, NOT_NEAR } from '../deck/described';
 import { Lookup } from '../deck/lookup';
 import { LABELS, UNSEEN } from '../deck/rate-answers';
+import { saved } from '../deck/saved';
 import { SEEN } from '../deck/seen';
 import { CloseOnly, GroupHeading, NOTHING } from '../search/groups';
 import { AnyTitle } from '../title/any';
@@ -40,7 +42,8 @@ export function SearchPage() {
   const { data, failed, reload } = useLoad<Data>(`${base}?${new URLSearchParams({ q: query })}`);
   // The groups opened, each with what has been read of it, and the answers given since they were read
   const [opened, setOpened] = useState<Record<string, Title[]>>({});
-  const [answered, setAnswered] = useState<Record<string, string | undefined>>({});
+  const [answered, setAnswered] = useState<Record<string, Pick<Title, 'opinion' | 'givenBy' | 'note'>>>({});
+  const [described, setDescribed] = useState<{ query: string; titles: Title[] }>();
   const overlay = useTitleOverlay();
   const shown = useRef<Data>(undefined);
   const latest = useRef(query);
@@ -65,6 +68,25 @@ export function SearchPage() {
   // The results of the last words stay while the next are on their way, so that nothing jumps under a finger
   if (data) shown.current = data;
   const groups = query ? (data ?? shown.current)?.groups : undefined;
+
+  // What was found by description is one more group, while the words are the same
+  const near = described?.query === query ? described.titles : undefined;
+  const shownGroups: Data['groups'] = [
+    ...(groups ?? []),
+    ...(near?.length
+      ? [{ key: 'description', kind: 'description' as const, label: 'Nearest to your description', total: near.length, close: false, titles: near }]
+      : []),
+  ];
+
+  // An answer changes why a title is not recommended, which only the server can say, once it has the answer
+  const follow = (id: string, value: string | undefined) => {
+    const put = (now: (typeof answered)[string]) => setAnswered((before) => ({ ...before, [id]: now }));
+    put({ opinion: value as Title['opinion'], givenBy: undefined, note: undefined });
+    const deck = ownDeck(slug!);
+    void saved(deck, id)
+      .then(() => deck.one(id))
+      .then(({ current, givenBy, note }) => put({ opinion: current as Title['opinion'], givenBy, note }), () => {});
+  };
 
   const more = async (key: string, have: Title[]) => {
     // What is shown may still be of the words before
@@ -96,17 +118,17 @@ export function SearchPage() {
       </form>
       {query && !data && (failed || !groups) && <Loading failed={failed} retry={reload} />}
       {groups && !groups.length && <p className="text-muted-foreground">{NOTHING}</p>}
-      {groups && groups.length > 0 && (
+      {shownGroups.length > 0 && (
         <div>
-          {groups.every((group) => group.close) && <CloseOnly />}
-          {groups.map((group) => {
+          {!!groups?.length && groups.every((group) => group.close) && <CloseOnly />}
+          {shownGroups.map((group) => {
             const titles = opened[group.key] ?? group.titles;
             return (
               <section key={group.key} aria-label={group.label}>
-                <GroupHeading group={group} />
+                <GroupHeading group={group} as="h2" />
                 <ul className="min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:gap-x-6">
                   {titles.map((title) => {
-                    const answer = title.id in answered ? answered[title.id] : title.opinion;
+                    const { opinion: answer, givenBy, note } = { ...title, ...answered[title.id] };
                     const open = () => overlay.open(title.id);
                     return (
                       <li key={title.id} className="flex items-start gap-3 border-b py-3">
@@ -120,10 +142,10 @@ export function SearchPage() {
                           </span>
                           {answer && (
                             <span className="block text-sm">
-                              {[LABELS[answer as keyof typeof LABELS], !(title.id in answered) && title.givenBy && `answered by ${title.givenBy}`].filter(Boolean).join(', ')}
+                              {[LABELS[answer], givenBy && `answered by ${givenBy}`].filter(Boolean).join(', ')}
                             </span>
                           )}
-                          {title.note && <span className="block text-sm text-muted-foreground">{title.note}</span>}
+                          {note && <span className="block text-sm text-muted-foreground">{note}</span>}
                           <PutOnTv id={title.id} className="mt-1.5 flex" />
                         </span>
                       </li>
@@ -141,8 +163,23 @@ export function SearchPage() {
           })}
         </div>
       )}
+      {near && !near.length && <p className="text-muted-foreground">{NOT_NEAR}</p>}
+      {slug && data && query && !near && (
+        <DescribeButton
+          key={`described ${query}`}
+          deck={ownDeck(slug)}
+          slug={slug}
+          query={query}
+          answerField="opinion"
+          found={(cards) =>
+            latest.current === query &&
+            setDescribed({ query, titles: cards.map((card) => ({ ...card, opinion: card.current as Title['opinion'] })) })
+          }
+        />
+      )}
       {slug && data && query && (
         <Lookup
+          as="h2"
           key={query}
           deck={ownDeck(slug)}
           slug={slug}
@@ -153,7 +190,7 @@ export function SearchPage() {
         />
       )}
       <TitleSheet overlay={overlay}>
-        {(id) => <AnyTitle id={id} onAnswered={(value) => setAnswered((before) => ({ ...before, [id]: value }))} />}
+        {(id) => <AnyTitle id={id} onAnswered={(value) => follow(id, value)} />}
       </TitleSheet>
     </Page>
   );

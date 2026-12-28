@@ -155,10 +155,12 @@ type Props = {
   subject: Subject;
   labels: Record<string, string>;
   title?: ResultProps['title'];
+  /** The level of its heading, under those of the page it is on. */
+  as?: 'h2' | 'h3';
 };
 
 /** The search at TMDB for what the catalogue's own search did not find (SPEC §8.3). */
-export function Lookup({ deck, slug, query, subject, labels, title }: Props) {
+export function Lookup({ deck, slug, query, subject, labels, title, as: Heading = 'h3' }: Props) {
   const poll = usePoll();
   const base = `/api/lookup/${slug}`;
   const [state, setState] = useState<'searching' | { error: string } | (Reply & { id: number })>();
@@ -193,7 +195,7 @@ export function Lookup({ deck, slug, query, subject, labels, title }: Props) {
   if (!state.results.length) return <p role="status">TMDB has nothing by that name.</p>;
   return (
     <section aria-label="Found at TMDB">
-      <h3 className="pt-2 text-sm font-semibold text-muted-foreground">Found at TMDB</h3>
+      <Heading className="pt-2 text-sm font-semibold text-muted-foreground">Found at TMDB</Heading>
       <ul>
         {state.results.map((result) => (
           <Found key={result.position} deck={deck} base={base} lookup={state.id} result={result} labels={labels} title={title} />

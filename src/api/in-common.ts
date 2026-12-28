@@ -10,7 +10,7 @@ import { readVotes } from '../db/title-facts.js';
 import { conceptNames, concepts } from '../engine/concepts.js';
 import { PAIR_GROUPS, sortPairs, standOut } from '../engine/in-common.js';
 import { franchises, partsOf } from '../engine/people.js';
-import { placed } from '../engine/placed.js';
+import { isWider, placed } from '../engine/placed.js';
 import { inCommonQuerySchema, type inCommonSchema } from './schema/in-common.js';
 
 type Viewer = Awaited<ReturnType<typeof activeViewers>>[number];
@@ -29,6 +29,9 @@ async function peopleOf(titleIds: string[]) {
   return { people, franchiseOf: (titleId: string) => franchise.get(titleId) ?? titleId };
 }
 
+// British comedies are comedies: one of the two says enough
+const akin = (one: string, other: string) => isWider(one, other) || isWider(other, one);
+
 /** Two viewers' answers beside each other (SPEC §8.3). */
 async function compare([first, second]: [Viewer, Viewer]) {
   const active = new Set([first.id, second.id]);
@@ -41,7 +44,7 @@ async function compare([first, second]: [Viewer, Viewer]) {
   const { people, franchiseOf } = await peopleOf(rated);
   const found = shown.map((key) => {
     const ids = groups[key].map(({ titleId }) => titleId);
-    return { key, ids, genres: standOut(ids, rated, categories), people: standOut(ids, rated, people, franchiseOf) };
+    return { key, ids, genres: standOut(ids, rated, categories, { akin }), people: standOut(ids, rated, people, { countedAs: franchiseOf }) };
   });
   const personNames = await readNames(found.flatMap((group) => group.people));
   return {

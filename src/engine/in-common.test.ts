@@ -119,9 +119,20 @@ describe('what stands out', () => {
     expect(standOut(group.slice(0, 9), rated, new Map([['here', new Set(group)]]))).toEqual([]);
   });
 
+  it('names only the further above of two that say the same more widely or narrowly', () => {
+    const features = new Map([
+      ['wide', new Set(group.slice(0, 7))],
+      ['narrow', new Set(group.slice(0, 5))],
+      ['other', new Set(group.slice(5, 9))],
+    ]);
+    const akin = (one: string, other: string) => one !== 'other' && other !== 'other';
+    expect(standOut(group, rated, features)).toEqual(['wide', 'narrow', 'other']);
+    expect(standOut(group, rated, features, { akin })).toEqual(['wide', 'other']);
+  });
+
   it('counts a franchise once', () => {
     const franchise = (id: string) => (['g0', 'g1', 'g2', 'g3'].includes(id) ? 'g0' : id);
     const features = new Map([['cast', new Set(['g0', 'g1', 'g2', 'g3'])]]);
-    expect(standOut([...group, ...ids('h', 3)], rated, features, franchise)).toEqual([]);
+    expect(standOut([...group, ...ids('h', 3)], rated, features, { countedAs: franchise })).toEqual([]);
   });
 });

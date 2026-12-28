@@ -102,13 +102,17 @@ export function sortPairs(
 /**
  * The features, such as genres or people, that are more common among the titles of a group than among all that the two
  * rated, the furthest above that first. A small group says nothing, nor does a feature few of its titles have.
- * `countedAs` gives titles that count as one, such as a franchise.
+ * `countedAs` gives titles that count as one, such as a franchise, and `akin` says which features say the same more
+ * widely or narrowly: only the first of those is named.
  */
 export function standOut<Feature>(
   group: readonly string[],
   rated: readonly string[],
   features: ReadonlyMap<Feature, ReadonlySet<string>>,
-  countedAs: (titleId: string) => string = (titleId) => titleId,
+  {
+    countedAs = (titleId) => titleId,
+    akin = () => false,
+  }: { countedAs?: (titleId: string) => string; akin?: (one: Feature, other: Feature) => boolean } = {},
 ): Feature[] {
   const all = new Set(rated.map(countedAs)).size;
   const within = new Set(group.map(countedAs)).size;
@@ -122,6 +126,7 @@ export function standOut<Feature>(
       return [{ feature, above: here - expected }];
     })
     .sort((a, b) => b.above - a.above || String(a.feature).localeCompare(String(b.feature)))
-    .slice(0, params.common_stand_out_shown)
-    .map(({ feature }) => feature);
+    .map(({ feature }) => feature)
+    .reduce<Feature[]>((named, feature) => (named.some((one) => akin(one, feature)) ? named : [...named, feature]), [])
+    .slice(0, params.common_stand_out_shown);
 }

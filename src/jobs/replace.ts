@@ -89,7 +89,7 @@ const times = (said: readonly { at: Date }[]) => said.map(({ at }) => at.getTime
  * answer, or by being marked as seen or named in the audience without having answered since that they have not.
  */
 export async function householdWishes() {
-  const { answers, named, marked, active } = await readHouseholdAnswers();
+  const { answers, named, marked, active, nobody } = await readHouseholdAnswers();
   const stored = await readStoredItems([...new Set(answers.map(({ titleId }) => titleId))]);
   const namedOf = Map.groupBy(named, ({ titleId }) => titleId);
   const markedOf = Map.groupBy(marked, ({ titleId }) => titleId);
@@ -106,7 +106,8 @@ export async function householdWishes() {
     const namedSeen = (namedOf.get(titleId) ?? []).filter(stands);
     const watched = [...answeredSeen, ...markedSeen, ...(item && wasWatched(item) ? namedSeen : [])];
     const unseen = !answeredSeen.length && !markedSeen.length && !namedSeen.length && notSeen.length > 0;
-    const unsure = unseen && !namedOf.has(titleId) && active.some((id) => !ofTitle.some(({ viewerId }) => viewerId === id));
+    // Where the household says nobody watched it, what was played is not the silent viewer's
+    const unsure = unseen && !namedOf.has(titleId) && !nobody.has(titleId) && active.some((id) => !ofTitle.some(({ viewerId }) => viewerId === id));
 
     // A film is unmarked by what every one of them said, so the earliest counts
     const mark: Wish | undefined =

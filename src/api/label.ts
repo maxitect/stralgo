@@ -8,6 +8,8 @@ import { activeViewers, isLibraryTitle, readLabels, writeLabel } from '../db/lab
 import { readRatings } from '../db/title-facts.js';
 import { labelEntries } from './label-entries.js';
 import { type labelPageSchema, labelSchema } from './schema/label.js';
+import { type Answered, NOBODY } from '../db/audiences.js';
+import { seenRaters } from '../db/opinions.js';
 
 /** The Label page's data (SPEC §4.5, §8.3), under `/api/label`. */
 export function labelApi(config: z.infer<typeof configSchema>) {
@@ -17,7 +19,8 @@ export function labelApi(config: z.infer<typeof configSchema>) {
     .get('/', async (c) => {
       const { viewers, unlabelled, labelled } = await labelEntries(new Date());
       const ratings = await readRatings([...unlabelled, ...labelled].map(({ titleId }) => titleId));
-      const shown = ({ titleId, name, type, year, engagement, lastWatched, audience, seen }: (typeof labelled)[number]) => ({
+      const raters = await seenRaters();
+      const shown = ({ titleId, name, type, year, engagement, lastWatched, audience, seen, unplayed }: (typeof labelled)[number]) => ({
         titleId,
         name,
         type,
@@ -28,6 +31,8 @@ export function labelApi(config: z.infer<typeof configSchema>) {
         lastWatched: lastWatched ? date().format(lastWatched) : null,
         audience: viewers.filter(({ id }) => audience.includes(id)).map(({ slug }) => slug),
         seen,
+        unplayed,
+        stays: audience.length ? [] : viewers.filter(({ id }) => raters.get(titleId)?.includes(id)).map(({ slug }) => slug),
       });
       return c.json({
         viewers: viewers.map(({ slug, name }) => ({ slug, name })),
@@ -39,11 +44,15 @@ export function labelApi(config: z.infer<typeof configSchema>) {
       const parsed = form.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success || !(await isLibraryTitle(parsed.data.title))) return c.body(null, 400);
       const { title, viewers: slugs, seen } = parsed.data;
-      const viewerIds = slugs
-        ? (await activeViewers()).filter(({ slug }) => slugs.includes(slug)).map(({ id }) => id)
-        : (await readLabels([title])).get(title)?.viewerIds;
-      if (!viewerIds) return c.body(null, 400);
-      await writeLabel(title, viewerIds, seen ? viewerIds : []);
+      let answered: Answered | undefined;
+      if (slugs === NOBODY) answered = NOBODY;
+      else if (slugs) answered = (await activeViewers()).filter(({ slug }) => slugs.includes(slug)).map(({ id }) => id);
+      else {
+        const stored = (await readLabels([title])).get(title)?.viewerIds;
+        answered = stored && (stored.length ? stored : NOBODY);
+      }
+      if (!answered) return c.body(null, 400);
+      await writeLabel(title, answered, seen && answered !== NOBODY ? answered : []);
       await rebuildAfterAnswers();
       return c.body(null, 204);
     });

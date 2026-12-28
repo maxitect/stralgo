@@ -5,7 +5,7 @@ import { viewers } from './viewers.js';
 
 export const audienceSource = pgEnum('audience_source', ['guess', 'auto', 'manual']);
 
-// SPEC §4.5. A trigger rejects, at commit, an audience with no viewer
+// SPEC §4.5. Triggers reject, at commit, an audience with no viewer, and one of nobody that names somebody
 export const titleAudiences = pgTable(
   'title_audiences',
   {
@@ -13,10 +13,16 @@ export const titleAudiences = pgTable(
       .primaryKey()
       .references(() => titles.imdbId),
     source: audienceSource('source').notNull(),
+    // The household's answer that nobody watched it. An audience that lost its viewers does not say so
+    nobody: boolean('nobody').notNull().default(false),
     confidence: doublePrecision('confidence'),
     decidedAt: timestamp('decided_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [check('title_audiences_confidence_check', sql`${table.confidence} between 0 and 1`)],
+  (table) => [
+    check('title_audiences_confidence_check', sql`${table.confidence} between 0 and 1`),
+    // Only a person says so
+    check('title_audiences_nobody_check', sql`not ${table.nobody} or ${table.source} = 'manual'`),
+  ],
 );
 
 export const titleAudienceViewers = pgTable(

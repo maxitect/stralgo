@@ -38,6 +38,8 @@ import { readShareable } from './curator-share.js';
 import { fetchDetails, isHttpStatus, retrying, tmdbTurn } from './enrich.js';
 import { isImdbId } from './library-row.js';
 import { findWhole } from './split-series.js';
+import { nobodyWatched } from '../engine/seen.js';
+import { readAudiences } from '../db/audiences.js';
 
 // Whether the agent's picks can be taken in, and what it is told when some cannot. Nothing here writes
 
@@ -162,7 +164,10 @@ async function known(ids: string[], now: Date) {
   const db = getDb();
   const items = await db.select().from(libraryItems).where(inArray(libraryItems.titleId, ids));
   const episodes = await db.select().from(seriesEpisodes).where(inArray(seriesEpisodes.titleId, ids));
+  // What nobody watched is no reason to think the household knows it
+  const audiences = await readAudiences(ids);
   const inLibrary = items
+    .filter((item) => !nobodyWatched({ audience: audiences.get(item.titleId) }))
     // The history only tells a rewatch from a finish, and both are engaged
     .filter((item) => {
       const { kind } = engagement(item, [], episodes.filter((e) => e.titleId === item.titleId), now);

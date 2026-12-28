@@ -8,8 +8,10 @@ import { Page } from '@/components/shell';
 import { Button } from '@/components/ui/button';
 import { audienceNames } from '@/components/who';
 import { Check, WhoButtons } from '@/components/who-buttons';
+import { answered, ratingsStay } from '../who/options';
 import { postJson } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
+import { cn } from '@/lib/utils';
 import { useShown } from '../deck/use-shown';
 import { ratingText } from '../title/facts';
 import { TitleName, TitlePicture } from '../title/links';
@@ -67,6 +69,7 @@ function Question({ entry, viewers, busy, save, later, open }: QuestionProps) {
         viewers={viewers}
         label={`Who watched ${entry.name}?`}
         guess={entry.audience}
+        nobody
         disabled={busy}
         tap={tap}
         choose={(slugs) => save(entry, slugs, seen)}
@@ -77,6 +80,41 @@ function Question({ entry, viewers, busy, save, later, open }: QuestionProps) {
         </Button>
       )}
     </section>
+  );
+}
+
+type LabelledProps = Pick<QuestionProps, 'entry' | 'viewers' | 'busy' | 'save' | 'open'>;
+
+/** A title already answered for, which can be answered again. */
+function Labelled({ entry, viewers, busy, save, open }: LabelledProps) {
+  return (
+    <li className="flex flex-col gap-2.5 border-b py-4">
+      <div className="flex gap-3">
+        <TitlePicture open={() => open(entry.titleId)}>
+          <Poster src={entry.poster} name="" className="h-18 w-12 shrink-0 object-cover" />
+        </TitlePicture>
+        <span className="min-w-0">
+          <TitleName name={entry.name} open={() => open(entry.titleId)} />
+          <Facts entry={entry} />
+          <span className="block text-sm">Labelled: {audienceNames(viewers, entry.audience)}</span>
+          {entry.stays.length > 0 && <span className="block text-sm">{ratingsStay(viewers, entry.stays)}</span>}
+        </span>
+      </div>
+      <WhoButtons
+        viewers={viewers}
+        label={`Who watched ${entry.name}?`}
+        current={entry.audience}
+        nobody
+        disabled={busy}
+        choose={(slugs) => save(entry, slugs, entry.seen)}
+      />
+      {entry.audience.length > 0 && (
+        <Check checked={entry.seen} disabled={busy} onChange={({ target }) => save(entry, undefined, target.checked)}>
+          {SEEN}
+          <span className="sr-only">: {entry.name}</span>
+        </Check>
+      )}
+    </li>
   );
 }
 
@@ -98,7 +136,7 @@ export function LabelPage() {
   const { viewers, unlabelled, labelled } = data;
   const save: Save = async (entry, slugs, seen) => {
     setBusy(true);
-    const sent = await postJson('/api/label', { title: entry.titleId, viewers: slugs, seen });
+    const sent = await postJson('/api/label', { title: entry.titleId, viewers: slugs && answered(slugs), seen });
     if (sent.ok) await reload();
     setSaid(
       sent.ok
@@ -107,6 +145,14 @@ export function LabelPage() {
     );
     setBusy(false);
   };
+  // Labelled with somebody although nothing shows a watch: a person goes through them, and nothing is changed by itself
+  const doubtful = labelled.filter((entry) => entry.unplayed && entry.audience.length);
+  const lists: [string, string | undefined, Entry[]][] = [
+    ...(doubtful.length
+      ? [['Never played or only looked at', 'Answer Nobody for those that no one watched.', doubtful] satisfies [string, string, Entry[]]]
+      : []),
+    ['Labelled', undefined, labelled.filter((entry) => !doubtful.includes(entry))],
+  ];
   const later = (entry: Entry) => () => setPut([...put.filter((id) => id !== entry.titleId), entry.titleId]);
   const next =
     unlabelled.find(({ titleId }) => !put.includes(titleId)) ??
@@ -141,36 +187,21 @@ export function LabelPage() {
           later={unlabelled.length > 1 ? later(next) : undefined}
         />
       )}
-      <section className={next ? 'min-[900px]:col-start-2' : 'min-[900px]:col-span-full'}>
-        <h2>Labelled ({labelled.length})</h2>
-        <ul>
-          {labelled.map((entry) => (
-            <li key={entry.titleId} className="flex flex-col gap-2.5 border-b py-4">
-              <div className="flex gap-3">
-                <TitlePicture open={() => title.open(entry.titleId)}>
-                  <Poster src={entry.poster} name="" className="h-18 w-12 shrink-0 object-cover" />
-                </TitlePicture>
-                <span className="min-w-0">
-                  <TitleName name={entry.name} open={() => title.open(entry.titleId)} />
-                  <Facts entry={entry} />
-                  <span className="block text-sm">Labelled: {audienceNames(viewers, entry.audience)}</span>
-                </span>
-              </div>
-              <WhoButtons
-                viewers={viewers}
-                label={`Who watched ${entry.name}?`}
-                current={entry.audience}
-                disabled={busy}
-                choose={(slugs) => save(entry, slugs, entry.seen)}
-              />
-              <Check checked={entry.seen} disabled={busy} onChange={({ target }) => save(entry, undefined, target.checked)}>
-                {SEEN}
-                <span className="sr-only">: {entry.name}</span>
-              </Check>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <div className={cn('flex flex-col gap-5', next ? 'min-[900px]:col-start-2' : 'min-[900px]:col-span-full')}>
+        {lists.map(([heading, about, entries]) => (
+          <section key={heading}>
+            <h2>
+              {heading} ({entries.length})
+            </h2>
+            {about && <p className="text-muted-foreground">{about}</p>}
+            <ul>
+              {entries.map((entry) => (
+                <Labelled key={entry.titleId} entry={entry} viewers={viewers} busy={busy} save={save} open={title.open} />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
       {title.sheet}
     </Page>
   );

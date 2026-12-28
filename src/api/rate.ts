@@ -10,6 +10,7 @@ import {
   deleteOpinion,
   hasOwnOpinion,
   isKnownTitle,
+  raterSlugs,
   readTitleOpinions,
   restoreOpinion,
   writeOpinion,
@@ -38,6 +39,7 @@ import type { Save } from './undo.js';
 import { playedTitles } from './who-questions.js';
 import type { UndoStore } from './who-undo.js';
 import { theirOwn } from './their-own.js';
+import { NOBODY } from '../db/audiences.js';
 
 const hasOwnRating = async (titleId: string, viewerId: number) => {
   const answer = (await readWatches([titleId])).get(titleId)?.opinions.find((one) => one.viewerId === viewerId);
@@ -151,7 +153,9 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const titleId = parsed.data.title;
       if (!(await playedTitles()).some((item) => item.titleId === titleId)) return c.body(null, 400);
       const active = await activeViewers();
-      const instead = parsed.data.viewers && active.filter(({ slug }) => parsed.data.viewers!.includes(slug)).map(({ id }) => id);
+      const { viewers } = parsed.data;
+      const instead =
+        viewers === NOBODY ? NOBODY : viewers && active.filter(({ slug }) => viewers.includes(slug)).map(({ id }) => id);
       // It takes a rating with it, which of their own only they may take back
       const hasOwn = () => (active.length > 1 ? hasOwnRating(titleId, viewer.id) : hasOwnOpinion({ titleId, viewerId: viewer.id }));
       if (givenBy && (await hasOwn())) return theirOwn(c);
@@ -162,6 +166,7 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       }
       return c.json({
         others: result.others && active.filter(({ id }) => result.others.includes(id)).map(({ slug, name }) => ({ slug, name })),
+        stays: result.undo && instead === NOBODY ? await raterSlugs(titleId, active) : undefined,
       } satisfies z.infer<typeof notWatchedReplySchema>);
     })
     .post('/:viewer/not-watched/undo', async (c) => {

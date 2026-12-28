@@ -12,10 +12,9 @@ import { loadRowsInputs } from '../db/rows-inputs.js';
 import { favouriteRowItems, recommendationItems, recommendationOffTastePicks, recommendationRuns } from '../db/schema/index.js';
 import { typeClusters } from '../engine/diversity.js';
 import { eligible } from '../engine/eligibility.js';
-import { engagement } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { peopleAffinity, viewerPeople } from '../engine/people.js';
-import { answer, buildProfile } from '../engine/profile.js';
+import { answer, buildProfile, titleEngagement } from '../engine/profile.js';
 import { assembleRows, curatorSets, reason } from '../engine/rows.js';
 import { viewerTaste } from '../engine/score.js';
 import { lovedByOne, wantedUnseen, worthShowing } from '../engine/seen.js';
@@ -128,8 +127,8 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
   );
   const context = {
     library: new Map(
-      inputs.titles.flatMap(({ titleId, item, snapshots, episodes }) =>
-        item ? [[titleId, engagement(item, snapshots, episodes, today).kind] as const] : [],
+      inputs.titles.flatMap(({ item, ...title }) =>
+        item ? [[title.titleId, titleEngagement({ ...title, item }, today).kind] as const] : [],
       ),
     ),
     dismissals: await readDismissals(),

@@ -146,6 +146,53 @@ describe('constraints', () => {
     expect(await db.$count(titleAudiences)).toBe(0);
   });
 
+  describe('nobody watched it', () => {
+    const ofNobody = (tx: Transaction) => tx.insert(titleAudiences).values({ titleId: title, source: 'manual', nobody: true });
+    const naming = () => db.insert(titleAudienceViewers).values({ titleId: title, viewerId: alexId });
+
+    it('is stored alone, and never with a viewer', async () => {
+      await db.transaction(ofNobody);
+      expect(await audience()).toEqual({ viewerIds: [], source: 'manual' });
+      await expect(naming()).rejects.toMatchObject(check!);
+      expect(await db.$count(titleAudienceViewers)).toBe(0);
+    });
+
+    it('is refused with a viewer in the same transaction', async () => {
+      await expect(
+        db.transaction(async (tx) => {
+          await ofNobody(tx);
+          await tx.insert(titleAudienceViewers).values({ titleId: title, viewerId: alexId });
+        }),
+      ).rejects.toMatchObject(check!);
+      expect(await db.$count(titleAudiences)).toBe(0);
+    });
+
+    it('is told apart from an audience that lost its viewers, either way round', async () => {
+      await write([alexId]);
+      await expect(db.update(titleAudiences).set({ source: 'manual', nobody: true })).rejects.toMatchObject(check!);
+      await db.transaction(async (tx) => {
+        await tx.update(titleAudiences).set({ source: 'manual', nobody: true });
+        await tx.delete(titleAudienceViewers);
+      });
+      await expect(db.update(titleAudiences).set({ nobody: false })).rejects.toMatchObject(check!);
+    });
+
+    it('is a person’s answer alone', async () => {
+      await expect(
+        db.insert(titleAudiences).values({ titleId: title, source: 'guess', nobody: true }),
+      ).rejects.toMatchObject(check!);
+    });
+
+    it('takes the place of an audience and gives way to one', async () => {
+      await writeManualAudience(title, [alexId]);
+      await writeManualAudience(title, 'nobody');
+      expect(await stored()).toEqual([]);
+      expect(await audience()).toEqual({ viewerIds: [], source: 'manual' });
+      await writeManualAudience(title, [samId]);
+      expect(await audience()).toEqual({ viewerIds: [samId], source: 'manual' });
+    });
+  });
+
   it('rejects moving an audience with no viewer to another title before commit', async () => {
     await db.insert(titles).values({ imdbId: 'tt9900002', name: 'Second Film', type: 'movie' });
     await expect(

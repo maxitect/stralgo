@@ -2,7 +2,7 @@ import { readVectors } from '../db/embeddings.js';
 import { readSpans } from '../db/title-years.js';
 import { activeViewers, readLabels, readLibrary } from '../db/labels.js';
 import { guessAudience } from '../engine/attribution.js';
-import { engagement, hasPlayed, isLook, isMarked } from '../engine/engagement.js';
+import { engagement, hasPlayed, isLook, isMarked, wasPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { isImdbId } from '../jobs/library-row.js';
 
@@ -65,6 +65,7 @@ export async function labelEntries(today: Date) {
         year: spans.get(item.titleId) ?? title.releaseDate?.slice(0, 4),
         engagement: text,
         strength: Math.abs(state.value),
+        unplayed: !wasPlayed(item, episodes, today),
         lastWatched: played && !isMarked(item, snapshots) ? item.lastWatched : null,
       };
     })
@@ -78,7 +79,8 @@ export async function labelEntries(today: Date) {
 
   const neighbours = [...labels].flatMap(([titleId, label]) => {
     const vector = vectors.get(titleId);
-    return vector ? [{ titleId, vector, viewerIds: label.viewerIds }] : [];
+    // What nobody watched teaches the guess nothing, and takes no neighbour's place
+    return vector && label.viewerIds.length ? [{ titleId, vector, viewerIds: label.viewerIds }] : [];
   });
   return {
     viewers,

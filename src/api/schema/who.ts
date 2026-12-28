@@ -41,14 +41,20 @@ export const whoSchema = z.object({
   questions: z.array(whoQuestionSchema),
 });
 
-export const whoAnswerSchema = z.object({ title: titleId, viewers: slugs });
+const answered = z.union([z.literal('nobody'), slugs]);
+export const whoAnswerSchema = z.object({ title: titleId, viewers: answered });
 export const whoUndoSchema = z.object({ title: titleId });
-/** `saved` is false when somebody else had answered: `viewers` is then what they said. */
-export const whoSavedSchema = z.object({ saved: z.boolean(), viewers: z.array(z.string()) });
+const stays = z.array(z.string()).optional();
+/**
+ * `saved` is false when somebody else had answered: `viewers` is then what they said, and empty is nobody. `stays`
+ * names whose rating of a title that nobody watched is kept.
+ */
+export const whoSavedSchema = z.object({ saved: z.boolean(), viewers: z.array(z.string()), stays });
 
 /** "I didn't watch this". `viewers` says who did, for a title where nobody else is left. */
-export const notWatchedSchema = z.object({ title: titleId, viewers: slugs.optional() });
+export const notWatchedSchema = z.object({ title: titleId, viewers: answered.optional() });
 /** `others` names who can have watched it, when that has to be said before anything changes. */
 export const notWatchedReplySchema = z.object({
   others: z.array(z.object({ slug: z.string(), name: z.string() })).optional(),
+  stays,
 });

@@ -4,6 +4,15 @@ export type Option = { viewers: string[]; label: string };
 export const names = (list: readonly string[]) =>
   list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : (list[0] ?? '');
 
+/** An answer as it is sent: no viewer is the answer "nobody". */
+export const answered = (viewers: readonly string[]) => (viewers.length ? viewers : 'nobody');
+
+/** "Alex's rating stays.", of those whose rating of a title that nobody watched is kept. */
+export function ratingsStay(viewers: readonly Person[], stays: readonly string[] = []) {
+  const whose = viewers.filter(({ slug }) => stays.includes(slug)).map(({ name }) => `${name}’s`);
+  return whose.length ? `${names(whose)} rating${whose.length > 1 ? 's stay' : ' stays'}.` : '';
+}
+
 const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((one) => b.includes(one));
 
 type Choice = {

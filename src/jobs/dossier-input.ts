@@ -5,6 +5,7 @@ import type { conceptTastes, personTastes, tasteDossiers, titleOpinions } from '
 import { engagement, hasPlayed, isMarked } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { answer, outplayed, type ProfileInputs } from '../engine/profile.js';
+import { nobodyWatched } from '../engine/seen.js';
 
 type Version = typeof tasteDossiers.$inferSelect;
 type Title = ProfileInputs['titles'][number];
@@ -75,8 +76,9 @@ const LIKED_KINDS = new Set(['watched', 'rewatched', 'completed', 'committed']);
 const DROPPED_KINDS = new Set(['dropped_early', 'abandoned', 'sampled']);
 
 /** The library item's kind of watch, none for a title only saved. */
-function watchKind({ item, snapshots, episodes }: Title, today: Date) {
-  if (!item) return undefined;
+function watchKind(title: Title, today: Date) {
+  const { item, snapshots, episodes } = title;
+  if (!item || nobodyWatched(title)) return undefined;
   const { kind } = engagement(item, snapshots, episodes, today);
   // A removed item never played reads as in progress, and is neither a watch nor a drop
   return kind === 'watchlist' || kind === 'looked' || (item.removed && !hasPlayed(item) && !item.watched) ? undefined : kind;

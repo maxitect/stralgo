@@ -11,6 +11,7 @@ import {
   titles,
   viewers,
 } from './schema/index.js';
+import { readAudiences } from './audiences.js';
 
 export const readReplacement = async () => (await getDb().select().from(stremioReplacement))[0];
 
@@ -117,5 +118,6 @@ export async function readHouseholdAnswers() {
     .from(externalWatches)
     .where(inArray(externalWatches.titleId, ids));
   const active = (await db.select({ id: viewers.id }).from(viewers).where(eq(viewers.active, true))).map(({ id }) => id);
-  return { answers, named, marked, active };
+  const nobody = new Set([...(await readAudiences(ids))].flatMap(([titleId, audience]) => (audience.viewerIds.length ? [] : [titleId])));
+  return { answers, named, marked, active, nobody };
 }

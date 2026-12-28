@@ -20,7 +20,7 @@ import { engagement, isLook } from '../engine/engagement.js';
 import { askedOfOthers, takeTurns } from '../engine/in-common.js';
 import { params } from '../engine/params.js';
 import { pickQuestions, questionRegions, type PoolTitle } from '../engine/questions.js';
-import { isPlayed, isSeenAnswer, knownToHaveSeen, watchedByOthers } from '../engine/seen.js';
+import { isPlayed, isSeenAnswer, knownToHaveSeen, nobodyWatched, watchedByOthers } from '../engine/seen.js';
 import { markedSince } from '../engine/who.js';
 import { isImdbId } from '../jobs/library-row.js';
 import type { rateLists } from './schema/rate.js';
@@ -112,8 +112,10 @@ async function discover(viewerId: number, held: string[], answers: Opinions, els
 
 /** The viewer's library titles, what they are likeliest to have finished first. */
 async function libraryEntries(today: Date) {
-  const library = (await readLibrary()).filter(({ item }) => isImdbId(item.titleId) && !isLook(item));
-  const audiences = await readAudiences(library.map(({ item }) => item.titleId));
+  const stored = (await readLibrary()).filter(({ item }) => isImdbId(item.titleId) && !isLook(item));
+  const audiences = await readAudiences(stored.map(({ item }) => item.titleId));
+  // What nobody watched is as little in the library as what was only looked at (SPEC §8.3)
+  const library = stored.filter(({ item }) => !nobodyWatched({ audience: audiences.get(item.titleId) }));
   return library
     .map(({ item, snapshots, episodes }) => ({
       titleId: item.titleId,

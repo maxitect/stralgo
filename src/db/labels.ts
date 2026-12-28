@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { readAudiences, writeManualAudience } from './audiences.js';
+import { type Answered, readAudiences, writeManualAudience } from './audiences.js';
 import { getDb } from './index.js';
 import { externalWatches, libraryItems, librarySnapshots, seriesEpisodes, titles, viewers } from './schema/index.js';
 
@@ -11,7 +11,7 @@ export const activeViewers = () =>
  * in `seenBy`, in one transaction (SPEC §8.3). A mark made on the Dismiss page stays; one saved here becomes
  * the Label page's.
  */
-export async function writeLabel(titleId: string, viewerIds: number[], seenBy: number[], db: Pick<ReturnType<typeof getDb>, 'select' | 'transaction'> = getDb()) {
+export async function writeLabel(titleId: string, viewerIds: Answered, seenBy: number[], db: Pick<ReturnType<typeof getDb>, 'select' | 'transaction'> = getDb()) {
   await db.transaction(async (tx) => {
     await writeManualAudience(titleId, viewerIds, tx);
     await tx.delete(externalWatches).where(and(eq(externalWatches.titleId, titleId), eq(externalWatches.fromDismiss, false)));

@@ -17,7 +17,7 @@ import { useOpenTitle } from '../title/openable';
 import { AnswerButtons } from './answer-buttons';
 import { bringBack, isPutOff, putOff } from './later';
 import { notWatched, undoNotWatched } from './not-watched';
-import { names, type Person, whoQuestion, withGuess } from './options';
+import { answered, names, type Person, ratingsStay, whoQuestion, withGuess } from './options';
 
 type Reply = z.infer<typeof whoSchema>;
 type Item = Reply['questions'][number];
@@ -98,15 +98,15 @@ export function Visit({ reply, slug, aside }: Props) {
 
   const whoWatched = (chosen: string[]) =>
     send(
-      () => postJson<z.infer<typeof whoSavedSchema>>('/api/who', { title: item!.id, viewers: chosen }),
-      ({ saved, viewers }) => {
-        const who = names(reply.viewers.filter((one) => viewers.includes(one.slug)).map(({ name }) => name));
+      () => postJson<z.infer<typeof whoSavedSchema>>('/api/who', { title: item!.id, viewers: answered(chosen) }),
+      ({ saved, viewers, stays }) => {
+        const who = names(reply.viewers.filter((one) => viewers.includes(one.slug)).map(({ name }) => name)) || 'nobody';
         if (!saved) return move(next(), { text: `Already answered: ${who} watched it.` });
         const rate = slug && viewers.includes(slug) && !item!.rated && !item!.known.includes(slug) && item!.over;
         // It is on the screen, so the bell need not count it
         if (inList && rate) void postJson('/api/notifications/read', { ids: [`how:${item!.id}`] });
         move(rate ? { at: step.at, ask: 'how' } : next(), {
-          text: `Saved: ${who} watched it.`,
+          text: [`Saved: ${who} watched it.`, ratingsStay(reply.viewers, stays)].filter(Boolean).join(' '),
           undo: () => postJson('/api/who/undo', { title: item!.id }),
         });
       },
@@ -123,10 +123,11 @@ export function Visit({ reply, slug, aside }: Props) {
   const didNotWatch = (instead?: string[]) =>
     send(
       () => notWatched(slug!, item!.id, instead),
-      ({ others }) => {
+      ({ others, stays }) => {
         if (others) return setStep({ at: step.at, ask: 'who else', others });
         const id = item!.id;
-        move(next(), { text: 'Saved: you didn’t watch it.', undo: () => undoNotWatched(slug!, id) });
+        const text = instead?.length === 0 ? `Saved: nobody watched it. ${ratingsStay(reply.viewers, stays)}`.trim() : 'Saved: you didn’t watch it.';
+        move(next(), { text, undo: () => undoNotWatched(slug!, id) });
       },
     );
 
@@ -262,8 +263,9 @@ export function Visit({ reply, slug, aside }: Props) {
             busy={busy}
             tap={tap}
             choose={didNotWatch}
-          />
-          <div className="flex">{quiet('Cancel', () => setStep({ at: step.at, ask: 'how' }))}</div>
+          >
+            {quiet('Cancel', () => setStep({ at: step.at, ask: 'how' }))}
+          </AnswerButtons>
         </>
       );
     }
@@ -283,8 +285,9 @@ export function Visit({ reply, slug, aside }: Props) {
           busy={busy}
           tap={tap}
           choose={whoWatched}
-        />
-        {!inList && <div className="flex">{quiet('Ask me later', later)}</div>}
+        >
+          {!inList && quiet('Ask me later', later)}
+        </AnswerButtons>
       </>
     );
   };

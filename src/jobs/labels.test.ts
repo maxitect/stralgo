@@ -77,6 +77,40 @@ describe('labels', () => {
     expect(await state()).toEqual(before);
   });
 
+  it('round-trips a title that nobody watched, as a line with no viewer', async () => {
+    const [a] = (await db.select().from(viewers).orderBy(viewers.position)).map(({ id }) => id);
+    await writeLabel(first, 'nobody', []);
+    await writeLabel(second, [a!], []);
+    const before = await state();
+
+    const cwd = process.cwd();
+    process.chdir(directory);
+    try {
+      await exportLabels();
+      const [name] = await readdir('.private/labels');
+      const path = join('.private/labels', name!);
+      expect(await readFile(path, 'utf8')).toBe(`imdb_id,viewer,seen_before\n${first},,false\n${second},alex,false\n`);
+      await clear();
+      await importLabels([path]);
+      expect(await state()).toEqual(before);
+      expect((await db.select().from(titleAudiences)).filter(({ nobody }) => nobody).map(({ titleId }) => titleId)).toEqual([first]);
+      await importLabels([path]);
+    } finally {
+      process.chdir(cwd);
+    }
+    expect(console.log).toHaveBeenLastCalledWith('labels:import: 2 titles read, 0 written, 0 not in this database');
+  });
+
+  it.each([
+    ['a viewer beside nobody', [`${first},,false`, `${first},alex,false`]],
+    ['nobody beside a viewer', [`${first},alex,false`, `${first},,false`]],
+    ['nobody marked as having seen it', [`${second},alex,false`, `${first},,true`]],
+  ])('rejects %s and writes nothing', async (_, lines) => {
+    const path = await file('imdb_id,viewer,seen_before', ...lines);
+    await expect(importLabels([path])).rejects.toThrow(/line 3/i);
+    expect(await state()).toEqual({ audiences: [], members: [], seen: [] });
+  });
+
   it('writes nothing when nothing changed', async () => {
     const path = await file('imdb_id,viewer,seen_before', `${first},alex,true`);
     await importLabels([path]);

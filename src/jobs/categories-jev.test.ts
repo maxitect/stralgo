@@ -306,6 +306,25 @@ describe('the run over the catalogue', () => {
     expect(await db.$count(categoryRuns, isNull(categoryRuns.finishedAt))).toBe(0);
   });
 
+  it('asks in the order of votes, whichever titles the household chose', async () => {
+    settings.category_new_at_once = 1;
+    await films(1, 3);
+    await db.insert(titleSources).values({ titleId: id(3), source: 'library' });
+    const jev = standInJev(sport);
+    await run('all', jev);
+    expect(jev.names()).toEqual(['Film 1', 'Film 2', 'Film 3']);
+  });
+
+  it('ends after a look that brought no reply of use, though each was paid for', async () => {
+    const jev = standInJev();
+    jev.reply = () => ({ model: 'jev-1.17.0', answers: {}, usage: { input_tokens: 7600 } });
+    await films(1, 3);
+    await run('all', jev);
+    expect(await db.$count(categoryRuns, isNull(categoryRuns.finishedAt))).toBe(0);
+    await run('next', standInJev(sport), later(10));
+    expect(jev.requests).toHaveLength(3);
+  });
+
   it('goes on with Jev after a change to Claude, and is paid for once', async () => {
     settings.category_new_minutes = -1;
     const jev = standInJev(sport);

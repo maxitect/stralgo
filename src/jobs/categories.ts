@@ -333,7 +333,13 @@ async function leftOf(run: Run, wanted: (state: State) => boolean, now: Date): P
   const current = await currentVersions();
   const states = (await readStates(version))
     .filter((state) => wanted(state) && askable(state) && isDue(state, asker, current))
-    .sort((a, b) => Number(b.chosen) - Number(a.chosen) || (b.voteCount ?? 0) - (a.voteCount ?? 0) || a.titleId.localeCompare(b.titleId));
+    .sort(
+      (a, b) =>
+        // Jev gets one title a request, so the household's own first would tell which they are
+        (asker === 'jev' ? 0 : Number(b.chosen) - Number(a.chosen)) ||
+        (b.voteCount ?? 0) - (a.voteCount ?? 0) ||
+        a.titleId.localeCompare(b.titleId),
+    );
   if (!states.length) await finish(run, now);
   return states;
 }
@@ -438,6 +444,7 @@ async function askNow(
   const deadline = Date.now() + minutes(params.category_new_minutes);
   const late = () => Date.now() > deadline;
   let judged = 0;
+  let asked = 0;
   let stopped: { error?: unknown } | undefined;
 
   const ask = async (group: Group) => {
@@ -449,6 +456,7 @@ async function askNow(
       stopped ??= {};
       return;
     }
+    asked += group.length;
     for (let attempt = 0; ; attempt++) {
       try {
         // Read after the wait: several requests add to it at once
@@ -477,7 +485,7 @@ async function askNow(
       }
     }),
   );
-  return { judged, stopped };
+  return { judged, asked, stopped };
 }
 
 /** Judges what has come in or changed. */
@@ -511,9 +519,12 @@ async function goOn(run: Run, wanted: (state: State) => boolean, work: Work, ret
   const { now } = work;
   const states = await leftOf(run, wanted, now);
   if (!states.length) return 0;
-  const { judged, stopped } = await askNow(run, states, wayOf('jev', work), work, retryMs);
+  const { judged, asked, stopped } = await askNow(run, states, wayOf('jev', work), work, retryMs);
   log(`${judged} of ${states.length} titles judged by Jev`);
-  const forGood = stopped && (!stopped.error || (stopped.error instanceof RefusedError && !stopped.error.passing));
+  // Replies of which none was of use would go on so, and each is paid for
+  const forGood = stopped
+    ? !stopped.error || (stopped.error instanceof RefusedError && !stopped.error.passing)
+    : asked > 0 && !judged;
   if (run.kind === 'listed' || forGood) await finish(run, now);
   if (stopped?.error) throw stopped.error;
   return judged;

@@ -40,6 +40,24 @@ export function categoryTitles(
   return found;
 }
 
+/** Who puts a title in a category or keeps it out (SPEC §8.3). `others`: it is worked out from other categories. */
+export type Sayer = 'person' | 'imdb' | 'model' | 'rules' | 'others';
+
+/** For a title and a category, the one whose word `categoryTitles` goes by. */
+export function whoSays(byRules: Members, byImdb: Members, { covers, named, corrections }: Judged) {
+  const key = (titleId: string, category: Slug) => `${titleId} ${category}`;
+  const corrected = new Map(corrections.map((one) => [key(one.titleId, one.category), one.belongs]));
+  const about = new Set(named.flatMap((one) => (one.verdict === 'about' ? [key(one.titleId, one.category)] : [])));
+  return (titleId: string, category: Slug): { by: Sayer; belongs: boolean } => {
+    const said = corrected.get(key(titleId, category));
+    if (said !== undefined) return { by: 'person', belongs: said };
+    if (byImdb.get(category)?.has(titleId)) return { by: 'imdb', belongs: true };
+    const named = about.has(key(titleId, category));
+    if (named || covers.get(titleId)?.has(category)) return { by: 'model', belongs: named };
+    return { by: 'rules', belongs: byRules.get(category)?.has(titleId) ?? false };
+  };
+}
+
 /** The titles that are in a category after and not before, and the reverse, among `titleIds`. */
 export function categoryChanges(before: Members, after: Members, titleIds: Iterable<string>) {
   const among = [...titleIds];

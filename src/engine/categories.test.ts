@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categoryChanges, categoryTitles, imdbTitles, type Judged } from './categories.js';
+import { categoryChanges, categoryTitles, imdbTitles, type Judged, whoSays } from './categories.js';
 import { conceptNames, concepts, imdbCounterparts, listed, retired } from './concepts.js';
 import { askedChannels, askedStudios } from './studios.js';
 
@@ -40,6 +40,45 @@ describe('the titles of a category', () => {
     ];
     const judged = { covers: new Map([['a', all]]), named: [about('a', 'crime')], corrections };
     expect(categoryTitles(rules, unlisted, judged)).toEqual(members({ sport: ['c'], crime: [] }));
+  });
+});
+
+describe('who says so', () => {
+  it('is the one whose word decides, for every mix of a person, IMDb, the model and the rules', () => {
+    const titles: string[] = [];
+    const [ruled, listedAs, covers, named, corrections]: [string[], string[], Map<string, Set<string>>, Judged['named'][number][], Judged['corrections'][number][]] =
+      [[], [], new Map(), [], []];
+    const expected = new Map<string, { by: string; belongs: boolean }>();
+    for (const person of [undefined, true, false]) {
+      for (const imdb of [true, false]) {
+        for (const model of [undefined, true, false]) {
+          for (const rule of [true, false]) {
+            const id = `${person} ${imdb} ${model} ${rule}`;
+            titles.push(id);
+            if (rule) ruled.push(id);
+            if (imdb) listedAs.push(id);
+            if (model !== undefined) covers.set(id, all);
+            if (model) named.push(about(id, 'crime'));
+            if (person !== undefined) corrections.push({ titleId: id, category: 'crime', belongs: person });
+            expected.set(
+              id,
+              person !== undefined
+                ? { by: 'person', belongs: person }
+                : imdb
+                  ? { by: 'imdb', belongs: true }
+                  : model !== undefined
+                    ? { by: 'model', belongs: model }
+                    : { by: 'rules', belongs: rule },
+            );
+          }
+        }
+      }
+    }
+    const [byRules, byImdb, judged] = [members({ crime: ruled }), members({ crime: listedAs }), { covers, named, corrections }];
+    const says = whoSays(byRules, byImdb, judged);
+    expect(new Map(titles.map((id) => [id, says(id, 'crime')]))).toEqual(expected);
+    // And it is never at odds with the list
+    expect(new Set(titles.filter((id) => says(id, 'crime').belongs))).toEqual(categoryTitles(byRules, byImdb, judged).get('crime'));
   });
 });
 

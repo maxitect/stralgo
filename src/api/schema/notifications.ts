@@ -17,6 +17,7 @@ export const notificationSchema = z.discriminatedUnion('kind', [
     ...item,
     kind: z.literal('stremio'),
     films: z.number(),
+    marksOn: z.boolean(),
     likes: z.number(),
     likesOn: z.boolean(),
     /** When sending starts, in the household's words. Null: it has started. */

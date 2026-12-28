@@ -446,7 +446,7 @@ describe('that ratings go to Stremio (SPEC §4.4)', () => {
     await announce(new Date());
 
     expect((await home.items('boss')).filter(({ kind }) => kind === 'stremio')).toEqual([
-      { id: 'stremio', read: false, kind: 'stremio', films: 1, likes: 2, likesOn: false, startsAt: expect.any(String) },
+      { id: 'stremio', read: false, kind: 'stremio', films: 1, marksOn: true, likes: 2, likesOn: false, startsAt: expect.any(String) },
     ]);
     expect(await home.list('sam')).not.toContain('stremio');
     // Nothing is taken from a member's list, and nothing written for them

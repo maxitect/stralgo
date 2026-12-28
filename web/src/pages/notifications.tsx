@@ -24,6 +24,7 @@ const nameOf = (item: Item) => {
   if (item.kind === 'question') return item.question.name;
   if (item.kind === 'picks') return `New in ${item.row}`;
   if (item.kind === 'tastes') return 'Some categories have changed';
+  if (!item.marksOn && !item.likesOn) return 'Nothing is written to Stremio';
   return item.startsAt ? 'Your ratings will go to Stremio' : 'Your ratings now go to Stremio';
 };
 
@@ -31,7 +32,7 @@ const count = (number: number, one: string) => `${number} ${number === 1 ? one :
 
 /** Told once, before anything is written to the account (SPEC §4.4). */
 function Stremio({ item, aside, reload }: { item: Extract<Item, { kind: 'stremio' }>; aside: ReactNode; reload: () => Promise<unknown> }) {
-  const { films, likes, likesOn, startsAt } = item;
+  const { films, marksOn, likes, likesOn, startsAt } = item;
   return (
     <section className="flex flex-col gap-2">
       <div className="flex gap-4">
@@ -40,7 +41,9 @@ function Stremio({ item, aside, reload }: { item: Extract<Item, { kind: 'stremio
       </div>
       {startsAt && <p>Nothing has been sent yet. It starts on {startsAt}.</p>}
       <p>
-        Films answered as seen are marked as watched there, also those answered before: {count(films, 'film')} so far.
+        {marksOn
+          ? `Films answered as seen are marked as watched there, also those answered before: ${count(films, 'film')} so far.`
+          : 'Marking films as watched there is switched off.'}
       </p>
       <p>
         {likesOn

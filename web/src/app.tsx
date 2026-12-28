@@ -61,7 +61,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/accounts') return <AccountsPage />;
     if (path === '/dismiss') return <DismissPage session={session} viewer={viewer} />;
     if (path === '/dossier') return <DossierPage session={session} viewer={viewer} />;
-    if (path === '/watch') return <WatchPage slug={viewer?.slug === session.viewer ? undefined : viewer?.slug} />;
+    if (path === '/watch') return <WatchPage session={session} slug={viewer?.slug === session.viewer ? undefined : viewer?.slug} />;
     if (path === '/start') return <StartPage session={session} />;
     if (path === '/stats') return <StatsPage />;
     if (path === '/status') return <StatusPage />;

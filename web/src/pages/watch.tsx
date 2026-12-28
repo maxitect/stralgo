@@ -2,18 +2,26 @@ import type { rowsPageSchema } from '@schema/rows';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Poster } from '@/components/poster';
+import type { Session } from '@/components/session';
 import { Page } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
 import { useOpenTitle } from '../title/openable';
 
 /** The rows that serve whoever is signed in, or the viewer they answer for (`slug`), each a line of posters to swipe (SPEC §8.3). */
-export function WatchPage({ slug }: { slug?: string }) {
+export function WatchPage({ session, slug }: { session: Session; slug?: string }) {
   const { data, failed, reload } = useLoad<z.infer<typeof rowsPageSchema>>(slug ? `/api/rows/${slug}` : '/api/rows');
   const title = useOpenTitle();
   const run = data?.run;
   return (
     <Page wide className="min-[900px]:max-w-6xl">
-      <h1>Watch</h1>
+      <div className="flex items-baseline justify-between gap-4">
+        <h1>Watch</h1>
+        {session.labelled && (
+          <a href="/in-common" className="-my-3 py-3 font-semibold">
+            In common
+          </a>
+        )}
+      </div>
       {!data && <Loading failed={failed} retry={reload} />}
       {data && !run?.rows.length && <p className="text-muted-foreground">No rows yet. They appear after the first rebuild.</p>}
       {run?.rows.map((row) => (

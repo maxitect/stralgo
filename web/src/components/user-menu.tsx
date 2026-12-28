@@ -66,7 +66,8 @@ export function UserMenu({ session, viewer, path }: Props) {
   if (wide) {
     const item = 'min-h-11 gap-2 px-3 text-base';
     return (
-      <DropdownMenu>
+      // Not modal: it is a small menu, and hiding the page behind it would hide what can still be focused
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Name session={session} viewer={viewer} />
         </DropdownMenuTrigger>

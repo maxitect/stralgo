@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { check, customType, pgTable, smallint, timestamp } from 'drizzle-orm/pg-core';
-
-const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
+import { check, pgTable, smallint, timestamp } from 'drizzle-orm/pg-core';
+import { bytea } from './bytea.js';
 
 // SPEC §10.5: the key of the account connected in the app, encrypted with AES-256-GCM. No row: none was connected
 export const stremioConnection = pgTable(

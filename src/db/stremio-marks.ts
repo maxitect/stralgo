@@ -1,9 +1,7 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { SEEN_ANSWERS } from '../engine/seen.js';
 import { getDb } from './index.js';
-import { libraryItems, stremioMarking, stremioMarks, type opinion, titleOpinions, titles } from './schema/index.js';
-
-/** The answers that say the viewer saw the title (SPEC §4.4). */
-export const SEEN_ANSWERS = ['favourite', 'loved', 'liked', 'fine', 'disliked'] as const satisfies readonly (typeof opinion.enumValues)[number][];
+import { libraryItems, stremioMarking, stremioMarks, titleOpinions, titles } from './schema/index.js';
 
 /**
  * Notes since when marking is on, and forgets it while off, so that the answers given before it is turned on stay for

@@ -12,5 +12,5 @@
   "curator": { "enabled": true, "runtime": "api" },
   "dossierRefresh": { "enabled": false },
   "categories": { "enabled": false, "maxPerRunUsd": 5, "maxPerMonthUsd": 10 },
-  "stremioMarks": { "enabled": false }
+  "stremioLikes": { "enabled": false }
 }

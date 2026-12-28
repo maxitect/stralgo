@@ -1,0 +1,70 @@
+import { eq, inArray, isNull, sql } from 'drizzle-orm';
+import { params } from '../engine/params.js';
+import { getDb } from './index.js';
+import { stremioAnnouncement, stremioLikes, titleOpinions, titles } from './schema/index.js';
+
+export const readAnnouncement = async () => (await getDb().select().from(stremioAnnouncement))[0];
+
+/** Once: a second time changes nothing. */
+export async function announce(now: Date) {
+  await getDb().insert(stremioAnnouncement).values({ announcedAt: now }).onConflictDoNothing();
+}
+
+/** _Start now_: what waits may be sent from this moment. */
+export async function startSending(now = new Date()) {
+  await getDb()
+    .insert(stremioAnnouncement)
+    .values({ announcedAt: now, startedAt: now })
+    .onConflictDoUpdate({
+      target: stremioAnnouncement.id,
+      set: { startedAt: sql`coalesce(${stremioAnnouncement.startedAt}, greatest(excluded.started_at, ${stremioAnnouncement.announcedAt}))` },
+    });
+}
+
+/** When what was announced starts to be sent: the moment of _Start now_, or a day after the announcement. */
+export const startsAt = ({ announcedAt, startedAt }: typeof stremioAnnouncement.$inferSelect) =>
+  startedAt ?? new Date(announcedAt.getTime() + params.stremio_start_wait_hours * 3_600_000);
+
+/**
+ * The status each title should have for the household, films and series: loved if anybody loved it, else liked if
+ * anybody liked it (SPEC §4.4). A title with neither is not listed.
+ */
+export const readWantedLikes = () =>
+  getDb()
+    .select({
+      titleId: titleOpinions.titleId,
+      name: titles.name,
+      type: titles.type,
+      status: sql<'liked' | 'loved'>`case when bool_or(${titleOpinions.opinion} in ('loved', 'favourite')) then 'loved' else 'liked' end`,
+    })
+    .from(titleOpinions)
+    .innerJoin(titles, eq(titles.imdbId, titleOpinions.titleId))
+    .where(inArray(titleOpinions.opinion, ['liked', 'loved', 'favourite']))
+    .groupBy(titleOpinions.titleId, titles.name, titles.type)
+    .orderBy(titleOpinions.titleId);
+
+/** The rows not taken back: one a title at most. */
+export const readStandingLikes = async () =>
+  getDb()
+    .select({ like: stremioLikes, name: titles.name, type: titles.type })
+    .from(stremioLikes)
+    .innerJoin(titles, eq(titles.imdbId, stremioLikes.titleId))
+    .where(isNull(stremioLikes.takenBackAt))
+    .orderBy(stremioLikes.titleId);
+
+export async function insertLike(like: typeof stremioLikes.$inferInsert) {
+  const [row] = await getDb().insert(stremioLikes).values(like).returning();
+  return row!;
+}
+
+export async function updateLike(id: number, values: Partial<typeof stremioLikes.$inferInsert>) {
+  await getDb().update(stremioLikes).set(values).where(eq(stremioLikes.id, id));
+}
+
+/**
+ * Another account was connected: what stands there under the same titles is not ours, so nothing of it is taken back,
+ * and only a changed answer is sent again.
+ */
+export async function releaseLikes(now = new Date()) {
+  await getDb().update(stremioLikes).set({ leftAt: now, sentStatus: null }).where(isNull(stremioLikes.takenBackAt));
+}

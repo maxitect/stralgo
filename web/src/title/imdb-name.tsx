@@ -12,7 +12,7 @@ export const ImdbName = ({ id, name, className, inline }: Props) => (
     aria-label={`${name}, opens IMDb in a new window`}
     className={cn(
       'pointer-events-auto py-2 underline decoration-2 underline-offset-4',
-      !inline && '-my-2 inline-flex min-h-11 max-w-full items-center',
+      inline ? 'py-3.5' : '-my-2 inline-flex min-h-11 max-w-full items-center',
     )}
   >
     <span className={cn('break-words', className)}>{name}</span>

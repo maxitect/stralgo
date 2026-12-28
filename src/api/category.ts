@@ -53,7 +53,7 @@ async function readPlaces(named: readonly Category[], titleIds: string[], princi
   const corrections = new Map((await readCorrections(slugs)).map((one) => [`${one.titleId} ${one.category}`, one]));
   return (titleId: string, one: Category): Place => {
     const key = `${titleId} ${one.slug}`;
-    const { by, belongs, halves } = who(titleId, one);
+    const { by, belongs, halves, byName } = who(titleId, one);
     const correction = corrections.get(key);
     const { reason, probability } = words.get(key) ?? {};
     const jev = probability !== undefined && `Jev gives it ${Math.round(probability * 100)}%`;
@@ -63,7 +63,7 @@ async function readPlaces(named: readonly Category[], titleIds: string[], princi
       imdb: () => `IMDb lists it as ${imdbCounterparts.get(one.slug)}`,
       model: () =>
         belongs ? jev || (reason ? `The AI model says: ${reason}` : 'The AI model put it in') : jev ? `Not in it. ${jev}` : 'Not in it, says the AI model',
-      rules: () => (belongs ? 'Found by its genres and keywords' : 'Not in it'),
+      rules: () => (!belongs ? 'Not in it' : byName ? 'Found by what Wikidata or Wikipedia calls it' : 'Found by its genres and keywords'),
       others: () => ('country' in one && halves ? halvesSay(one, halves) : ''),
     }[by]();
     return { belongs, by, says, fixed: isFixed(correction, principal) };

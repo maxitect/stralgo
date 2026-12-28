@@ -402,7 +402,7 @@ export async function readConceptTags(named: readonly (typeof listed)[number][],
 async function readSayers(named: readonly (typeof listed)[number][], among?: string[]) {
   const judged = await readJudged(named.map(({ slug }) => slug), among);
   const tags = await readConceptTags(named, among);
-  return { byRules: conceptTitles(named, tags), byImdb: imdbTitles(tags.imdbGenres), judged };
+  return { tags, byRules: conceptTitles(named, tags), byImdb: imdbTitles(tags.imdbGenres), judged };
 }
 
 async function readJudgedTitles(named: readonly (typeof listed)[number][], uncorrected: boolean) {
@@ -470,13 +470,14 @@ export async function readListedTitles(
 
 /**
  * For each of the titles and categories, who says whether the one is in the other, and for a category worked out from
- * others, by which of its halves (SPEC §8.3).
+ * others, by which of its halves (SPEC §8.3). `byName`: the rules find it by a name of Wikidata or Wikipedia alone.
  */
 export async function readWhoSays(named: readonly ((typeof listed)[number] | Placed)[], titleIds: string[]) {
   const workedOut = named.filter((one): one is Placed => 'country' in one);
   const slugs = new Set([...named.map(({ slug }) => slug), ...workedOut.flatMap((one) => one.of)]);
   const judging = listed.filter(({ slug }) => slugs.has(slug));
-  const { byRules, byImdb, judged } = await readSayers(judging, titleIds);
+  const { tags, byRules, byImdb, judged } = await readSayers(judging, titleIds);
+  const unnamed = conceptTitles(judging, { ...tags, wikidataGenres: [], wikipediaCategories: [] });
   const says = whoSays(byRules, byImdb, judged);
   const corrections = [...judged.corrections, ...(await readCorrections(workedOut.map(({ slug }) => slug)))];
   const corrected = new Map(corrections.map((one) => [`${one.titleId} ${one.category}`, one.belongs]));
@@ -485,8 +486,8 @@ export async function readWhoSays(named: readonly ((typeof listed)[number] | Pla
   for (const { country } of workedOut) {
     if (!halvesOf.has(country)) halvesOf.set(country, placedHalves(wider, await readPlacedTags(country, new Set(titleIds)), corrections));
   }
-  return (titleId: string, one: (typeof listed)[number] | Placed): { by: Sayer; belongs: boolean; halves?: Halves } => {
-    if (!('country' in one)) return says(titleId, one.slug);
+  return (titleId: string, one: (typeof listed)[number] | Placed): { by: Sayer; belongs: boolean; halves?: Halves; byName?: boolean } => {
+    if (!('country' in one)) return { ...says(titleId, one.slug), byName: !unnamed.get(one.slug)?.has(titleId) };
     const halves = halvesOf.get(one.country)!(one, titleId);
     const said = corrected.get(`${titleId} ${one.slug}`);
     return said === undefined ? { by: 'others', belongs: isPlaced(halves), halves } : { by: 'person', belongs: said };

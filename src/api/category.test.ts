@@ -29,9 +29,11 @@ import {
   titleKeywords,
   titleNetworks,
   titlePeople,
+  titleWikipediaCategories,
   titleProbabilities,
   titles,
   users,
+  wikipediaCategories,
   viewers,
 } from '../db/schema/index.js';
 import { readListedTitles, readStatedTastes, readSubjectTitles } from '../db/tastes.js';
@@ -230,6 +232,19 @@ describe('correcting a category', () => {
     expect(Object.fromEntries([...inIt, ...rest].map(({ id, place }) => [id, place]))).toMatchObject(expected);
     for (const [id, place] of Object.entries(expected)) expect((await ofTitle('alex', id)).get('drama')).toMatchObject(place);
     expect(await members()).toEqual([drama, byImdb, byModel, byJev]);
+  });
+
+  it('says so where the rules go by a name of Wikipedia’s alone', async () => {
+    await household();
+    const [named] = await db.insert(wikipediaCategories).values({ name: '2000s murder mystery films' }).returning();
+    await db.insert(titleWikipediaCategories).values([drama, comedy].map((titleId) => ({ titleId, categoryId: named!.id })));
+    // Whodunnits are mysteries, by whatever name
+    await db.insert(genres).values({ id: 9648, name: 'Mystery' }).onConflictDoNothing();
+    await db.insert(titleGenres).values([drama, comedy].map((titleId) => ({ titleId, genreId: 9648 })));
+    await db.insert(keywords).values({ id: 1, name: 'whodunit' });
+    await db.insert(titleKeywords).values({ titleId: drama, keywordId: 1 });
+    expect((await ofTitle('alex', comedy)).get('whodunnit')).toMatchObject({ belongs: true, by: 'rules', says: 'Found by what Wikidata or Wikipedia calls it' });
+    expect((await ofTitle('alex', drama)).get('whodunnit')).toMatchObject({ belongs: true, by: 'rules', says: 'Found by its genres and keywords' });
   });
 
   it('of someone else is the admin’s alone to undo', async () => {

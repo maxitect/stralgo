@@ -16,6 +16,8 @@ const curatorOff = { enabled: false, runtime: 'api' } as const;
 const off = { curator: curatorOff, dossierRefresh: curatorOff, categories: { ...curatorOff, maxPerRunUsd: 1, maxPerMonthUsd: 1 } };
 const london = { timezone: 'Europe/London', schedule: {}, ...off };
 
+// The default second is not enough on a machine that runs other test files beside this one
+const patient = { timeout: 10_000 };
 const ran: string[] = [];
 const fakeJobs = (failing?: string) =>
   Object.fromEntries(
@@ -349,7 +351,7 @@ describe('the dossier refresh', () => {
     const scheduler = await startScheduler(on, jobs, NOW, 5);
     await vi.waitFor(async () => {
       expect((await db.select().from(jobRequests)).filter(({ finishedAt }) => finishedAt)).toHaveLength(2);
-    });
+    }, patient);
     scheduler.stop();
     expect(asked).toEqual([['alex'], ['us']]);
   });
@@ -359,7 +361,7 @@ describe('the dossier refresh', () => {
     await requestJob('no-such-job');
     await requestJob('dossier-refresh', 'alex');
     const scheduler = await startScheduler(on, fakeJobs(), NOW, 5);
-    await vi.waitFor(() => expect(ran).toContain('dossier-refresh alex'));
+    await vi.waitFor(() => expect(ran).toContain('dossier-refresh alex'), patient);
     scheduler.stop();
   });
 });

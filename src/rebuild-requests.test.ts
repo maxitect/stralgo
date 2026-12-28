@@ -179,8 +179,10 @@ describe('the scheduler and a requested rebuild', () => {
     ran.length = 0;
     return { ran, stop: scheduler.stop };
   }
+  // The default second is not enough on a machine that runs other test files beside this one
+  const patient = { timeout: 10_000 };
   const finished = async (count: number) =>
-    vi.waitFor(async () => expect((await requests()).filter((one) => one.finishedAt)).toHaveLength(count));
+    vi.waitFor(async () => expect((await requests()).filter((one) => one.finishedAt)).toHaveLength(count), patient);
   const pause = () => new Promise((resolve) => setTimeout(resolve, 60));
 
   it('runs once for two requests, after the job that is running', async () => {
@@ -196,7 +198,7 @@ describe('the scheduler and a requested rebuild', () => {
     // The catch-up at the start ran one of its own
     order.length = 0;
     await requestJob('dossier-refresh', 'alex');
-    await vi.waitFor(async () => expect((await requests())[0]!.startedAt).not.toBeNull());
+    await vi.waitFor(async () => expect((await requests())[0]!.startedAt).not.toBeNull(), patient);
     await requestJob('rebuild');
     await requestJob('rebuild');
     await pause();

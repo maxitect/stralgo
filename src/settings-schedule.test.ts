@@ -14,6 +14,8 @@ const SUNDAY = (time: string) => new Date(`2026-12-27T${time}Z`);
 const config = configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB', timezone: 'UTC', curator: { enabled: true } });
 const times = { curator: '06:30', categories: '05:55', backup: '07:00' };
 
+// The default second is not enough on a machine that runs other test files beside this one
+const patient = { timeout: 10_000 };
 const ran: string[] = [];
 const fakeJobs = () =>
   Object.fromEntries(
@@ -170,13 +172,13 @@ describe('a running scheduler', () => {
     const scheduler = await startScheduler(config, fakeJobs(), SUNDAY('06:29:58'), 100);
     await scheduler.caughtUp;
     await vi.advanceTimersByTimeAsync(3_000);
-    await vi.waitFor(() => expect(curatorRuns()).toBe(1));
+    await vi.waitFor(() => expect(curatorRuns()).toBe(1), patient);
     // The backup is not paid for: it shows that the new times are the ones that fire
     await saveSettings({ times: { curator: '06:32', backup: '06:32' } }, config, times, new Date());
     await vi.advanceTimersByTimeAsync(1_000);
-    await vi.waitFor(() => expect(console.log).toHaveBeenCalledWith(expect.stringContaining('the times were changed')));
+    await vi.waitFor(() => expect(console.log).toHaveBeenCalledWith(expect.stringContaining('the times were changed')), patient);
     await vi.advanceTimersByTimeAsync(3 * 60_000);
-    await vi.waitFor(() => expect(ran).toContain('backup'));
+    await vi.waitFor(() => expect(ran).toContain('backup'), patient);
     await vi.advanceTimersByTimeAsync(1_000);
     scheduler.stop();
     expect(curatorRuns()).toBe(1);

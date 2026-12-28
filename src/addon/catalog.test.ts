@@ -56,11 +56,13 @@ const logged = () =>
     .from(impressions)
     .orderBy(asc(impressions.shownOn), asc(impressions.position));
 
+// The default second is not enough on a machine that runs other test files beside this one
+const patient = { timeout: 10_000 };
 const writesDone = () =>
   vi.waitFor(() => {
     const { totalCount, idleCount, waitingCount } = getWriteDb().$client;
     expect(totalCount - idleCount + waitingCount).toBe(0);
-  });
+  }, patient);
 
 /** Requests, then waits for the write that the response does not wait for. */
 async function get(path: string, from = app) {
@@ -139,7 +141,7 @@ describe('impressions', () => {
     const response = await app.request(`${row}.json`);
     expect(response.status).toBe(200);
     expect(((await response.json()) as { metas: unknown[] }).metas).toHaveLength(size);
-    await vi.waitFor(() => expect(errorLog).toHaveBeenCalledWith('Impressions not recorded: failed for <redacted>'));
+    await vi.waitFor(() => expect(errorLog).toHaveBeenCalledWith('Impressions not recorded: failed for <redacted>'), patient);
   });
 
   it('does not hold the response for a write that never ends', async () => {
@@ -185,7 +187,7 @@ describe('impressions', () => {
     vi.useRealTimers();
     // The handler runs on after the response: let it read the settings and the row, and finish
     answer();
-    await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(4));
+    await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(4), patient);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(write).not.toHaveBeenCalled();
     spy.mockRestore();

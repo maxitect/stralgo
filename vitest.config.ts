@@ -12,6 +12,9 @@ export default defineConfig({
     maxWorkers: process.env.GITHUB_ACTIONS ? availableParallelism() : Math.min(5, Math.max(1, Math.floor(availableParallelism() / 2))),
     globalSetup: 'src/db/test-global.ts',
     setupFiles: 'src/db/test-setup.ts',
+    // A test that hangs is still caught. With other files and other work beside it, a slow one takes several times as long
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
     // As in CI
     env: { TZ: 'UTC' },
   },

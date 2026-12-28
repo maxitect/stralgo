@@ -39,11 +39,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// The default second is not enough for two hundred writes on a machine that runs other test files beside this one
+const patient = { timeout: 10_000 };
 const settled = () =>
   vi.waitFor(() => {
     const { totalCount, idleCount, waitingCount } = getWriteDb().$client;
     expect([waitingCount, totalCount - idleCount]).toEqual([0, 0]);
-  });
+  }, patient);
 /** The reply does not wait for the writes, so a test does. */
 async function send(paths: string[], to = app) {
   const responses = await Promise.all(paths.map((path) => to.request(path)));

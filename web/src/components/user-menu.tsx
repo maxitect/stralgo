@@ -25,7 +25,7 @@ const Name = forwardRef<HTMLButtonElement, ComponentProps<'button'> & { session:
       <button ref={ref} type="button" {...props} className="-my-1 flex min-h-11 min-w-11 items-center justify-end gap-2 rounded-full font-semibold">
         <span className="sr-only">Menu, </span>
         {/* Clear of the tabs, which stand between it and the brand in a wide window */}
-        <span className="truncate min-[900px]:max-w-24 min-[1200px]:max-w-56">{name}</span>
+        <span className="truncate min-[900px]:max-[1099px]:sr-only min-[1100px]:max-w-24 min-[1200px]:max-w-56">{name}</span>
         <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-viewer font-extrabold text-viewer-foreground">
           {name.slice(0, 1).toUpperCase()}
         </span>

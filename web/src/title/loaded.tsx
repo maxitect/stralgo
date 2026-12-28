@@ -82,8 +82,8 @@ function ownDeck(slug: string) {
 }
 
 /** For a page that has no deck of its own. */
-export function OwnTitle({ id, slug }: { id: string; slug: string }) {
+export function OwnTitle({ id, slug, onAnswered }: Pick<Props, 'id' | 'slug' | 'onAnswered'>) {
   const deck = ownDeck(slug);
   useSyncExternalStore(deck.subscribe, deck.version);
-  return <LoadedTitle id={id} slug={slug} deck={deck} />;
+  return <LoadedTitle id={id} slug={slug} deck={deck} onAnswered={onAnswered} />;
 }

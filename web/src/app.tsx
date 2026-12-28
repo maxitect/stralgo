@@ -17,6 +17,7 @@ import { NotificationsPage } from './pages/notifications';
 import { PeoplePage } from './pages/people';
 import { PickViewerPage } from './pages/pick-viewer';
 import RatePage from './pages/rate';
+import { SearchPage } from './pages/search';
 import { SettingsPage } from './pages/settings';
 import { StartPage } from './pages/start';
 import { InvitePage, SetupPage, SignInPage } from './pages/sign-in';
@@ -65,6 +66,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/dossier') return <DossierPage session={session} viewer={viewer} />;
     if (path === '/watch') return <WatchPage session={session} slug={viewer?.slug === session.viewer ? undefined : viewer?.slug} />;
     if (path === '/arrange') return <ArrangePage />;
+    if (path === '/search') return <SearchPage />;
     if (path === '/start') return <StartPage session={session} />;
     if (path === '/stats') return <StatsPage />;
     if (path === '/status') return <StatusPage />;

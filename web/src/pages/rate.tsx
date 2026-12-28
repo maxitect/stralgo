@@ -16,6 +16,7 @@ import { FactLines } from '../title/fact-lines';
 import { ImdbName } from '../title/imdb-name';
 import { LoadedTitle } from '../title/loaded';
 import { TitleView } from '../title/view';
+import { NOTHING } from '../search/groups';
 import { AskWho } from '../who/ask-who';
 import { NotWatched } from '../who/not-watched-button';
 
@@ -58,7 +59,7 @@ export default function RatePage({ slug }: { slug: string }) {
           deck={deck}
           slug={slug}
           title="Search films and series"
-          field="Name of a film or series"
+          field="Title, person or genre"
           answerField="opinion"
           path={(query) => `search?q=${encodeURIComponent(query)}`}
           labels={LABELS}
@@ -66,7 +67,7 @@ export default function RatePage({ slug }: { slug: string }) {
           describe={describeResult}
           view={(one, set) => <TitleView card={one} deck={deck} answer={set} />}
           onAnswer={answered}
-          empty="Nothing by that name in the catalogue."
+          empty={NOTHING}
           lookup={{
             subject: 'title',
             labels: { ...SEEN, ...UNSEEN },

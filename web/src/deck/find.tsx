@@ -2,7 +2,7 @@ import { Search } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { CardList, DeckSheet } from './answers-sheet';
+import { CardList, DeckSheet, groupOf } from './answers-sheet';
 import type { Deck, DeckCard, Listed } from './deck';
 import { Lookup, type Subject } from './lookup';
 
@@ -45,6 +45,17 @@ export function Find<Card extends DeckCard>({ deck, slug, title, answerField, fi
     setCards('loading');
     deck.listed(path(words), answerField).then(setCards, () => setCards('failed'));
   };
+  const openGroup = (key: string, from: number) =>
+    void deck.listed(`${path(query)}&${new URLSearchParams({ group: key, from: String(from) })}`, answerField).then(
+      (found) =>
+        setCards((shown) => {
+          if (!Array.isArray(shown)) return shown;
+          // After the last of its group
+          const end = shown.findLastIndex((card) => groupOf(card)?.key === key) + 1;
+          return [...shown.slice(0, end), ...found, ...shown.slice(end)];
+        }),
+      () => {},
+    );
   return (
     <DeckSheet
       trigger={
@@ -66,7 +77,7 @@ export function Find<Card extends DeckCard>({ deck, slug, title, answerField, fi
           Search
         </Button>
       </form>
-      {cards && <CardList deck={deck} cards={cards} onChange={setCards} {...list} />}
+      {cards && <CardList deck={deck} cards={cards} onChange={setCards} slug={slug} openGroup={openGroup} {...list} />}
       {lookup && Array.isArray(cards) && <Lookup key={query} deck={deck} slug={slug} query={query} {...lookup} />}
     </DeckSheet>
   );

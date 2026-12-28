@@ -7,6 +7,7 @@ import { CategoryTitles } from '../deck/category-titles';
 import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Foot, Lists } from '../deck/layout';
+import { TASTE_ANSWERS, TASTE_LABELS } from '../deck/taste-answers';
 import { preloadTastes, TastePictures } from '../deck/taste-pictures';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
@@ -23,15 +24,6 @@ const NEVER = {
   studios: 'what is known to be theirs',
   [AGAIN]: 'it',
 };
-
-const ANSWERS = [
-  { value: 'favourite', label: 'All-time favourite' },
-  { value: 'love', label: 'Love it' },
-  { value: 'fine', label: 'Fine' },
-  { value: 'less', label: 'Less of this', hint: 'rarely, surprise me' },
-  { value: 'never', label: 'Never', hint: 'keep it out' },
-];
-const LABELS = { favourite: 'All-time favourite', love: 'Love it', fine: 'Fine', less: 'Less of this', never: 'Never', skip: 'Don’t know' };
 
 // The first of the titles, however many the card has posters of
 const named = (card: TasteCard) => card.titles.slice(0, 3).join(', ');
@@ -93,10 +85,10 @@ export default function TastesPage({ slug }: { slug: string }) {
           {...SEARCHES[searched(list)]}
           answerField="answer"
           path={(query) => `search?list=${searched(list)}&q=${encodeURIComponent(query)}`}
-          labels={LABELS}
+          labels={TASTE_LABELS}
           describe={describe}
           extra={wrongTitle}
-          lookup={list === 'people' ? { subject: 'person', labels: Object.fromEntries(ANSWERS.map(({ value, label }) => [value, label])) } : undefined}
+          lookup={list === 'people' ? { subject: 'person', labels: Object.fromEntries(TASTE_ANSWERS.map(({ value, label }) => [value, label])) } : undefined}
         />
       </Lists>
       <Card
@@ -120,7 +112,7 @@ export default function TastesPage({ slug }: { slug: string }) {
       <Dock>
         {earlier && (
           <h2 id="still" className="text-sm font-semibold text-muted-foreground">
-            Does “{LABELS[earlier]}” still fit? Tap it to keep it.
+            Does “{TASTE_LABELS[earlier]}” still fit? Tap it to keep it.
           </h2>
         )}
         <div
@@ -128,7 +120,7 @@ export default function TastesPage({ slug }: { slug: string }) {
           {...(earlier ? { 'aria-labelledby': 'still' } : { 'aria-label': 'Your answer' })}
           className="grid grid-cols-6 gap-2"
         >
-          {ANSWERS.map(({ value, label, hint }) => (
+          {TASTE_ANSWERS.map(({ value, label, hint }) => (
             <Button
               key={value}
               variant="answer"
@@ -155,7 +147,7 @@ export default function TastesPage({ slug }: { slug: string }) {
               <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
                 Undo
               </Button>
-              <Answers deck={deck} field="answer" labels={LABELS} describe={describe} extra={wrongTitle} />
+              <Answers deck={deck} field="answer" labels={TASTE_LABELS} describe={describe} extra={wrongTitle} />
             </>
           }
           // An earlier answer counts until it is looked at, so there is nothing to skip

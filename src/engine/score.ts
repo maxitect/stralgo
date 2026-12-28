@@ -55,11 +55,11 @@ export function intent(titleId: string, library: ReadonlyMap<string, ReturnType<
   return library.get(titleId) === 'watchlist' ? 1 : 0;
 }
 
-type Profile = Pick<ReturnType<typeof buildProfile>, 'exemplars' | 'antiExemplars'>;
+export type Profile = Pick<ReturnType<typeof buildProfile>, 'exemplars' | 'antiExemplars'>;
 /** By title id. The exemplars' and anti-exemplars' vectors are looked up here; one without a vector does not count. */
-type Vectors = ReadonlyMap<string, ArrayLike<number>>;
+export type Vectors = ReadonlyMap<string, ArrayLike<number>>;
 
-function unit(vector: ArrayLike<number>): Float32Array {
+export function unit(vector: ArrayLike<number>): Float32Array {
   const copy = Float32Array.from(vector);
   let squares = 0;
   for (let i = 0; i < copy.length; i++) squares += copy[i]! * copy[i]!;
@@ -171,11 +171,11 @@ type Item = typeof recommendationItems.$inferSelect;
 
 /**
  * What each component adds to a score. The entries sum to the total, so `decay` is zero or below. `concept` has no
- * column: it is the total less the stored ones.
+ * column: it is the total less the stored ones. Nor has `learned`, which adds 0 while `w_learned` is 0.
  */
 export type Breakdown = {
   [K in 'taste' | 'quality' | 'freshness' | 'intent' | 'curator' | 'people' | 'decay']: NonNullable<Item[K]>;
-} & { concept: number };
+} & { concept: number; learned: number };
 
 export type Exemplar = ReturnType<ReturnType<typeof tasteMatcher>>['exemplars'][number];
 
@@ -186,7 +186,7 @@ type TasteEntry = { taste: number; rank?: number; exemplars: readonly Exemplar[]
 
 /** The viewer score. `curator` and `decay` are the components before their weights and sign. */
 export function score(
-  viewer: { taste: ViewerTaste; people: ViewerPeople; concepts?: ViewerConcepts },
+  viewer: { taste: ViewerTaste; people: ViewerPeople; concepts?: ViewerConcepts; learned?: ReadonlyMap<string, number> },
   candidate: Candidate,
   { library, poolMeans }: Pick<Context, 'library' | 'poolMeans'>,
   date: Date,
@@ -203,6 +203,7 @@ export function score(
     curator: params.w_curator * curator,
     people: params.w_people * (viewer.people.get(imdbId)?.value ?? 0),
     concept: params.w_concept * (viewer.concepts?.get(imdbId)?.value ?? 0),
+    learned: params.w_learned * (viewer.learned?.get(imdbId) ?? 0),
     decay: 0 - decay,
   };
   return { total: Object.values(breakdown).reduce((sum, value) => sum + value, 0), breakdown };

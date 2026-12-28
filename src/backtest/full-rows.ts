@@ -78,6 +78,7 @@ export function rowsInput(data: FullData, visible: ProfileInputs, variant: Varia
         byConcept: data.byConcept,
       },
       eligibleIds: (viewerId) => eligibleIds([viewerId]),
+      learnedOf: variant.learned,
     },
     date,
   ).map((viewer, index) => {

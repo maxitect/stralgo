@@ -8,7 +8,7 @@ import { lowestCounts, partShares, rowTops, tasteLeads } from './row-order.js';
 import { answer, audience, day, entry, film, viewers } from './test-history.js';
 import { engine } from './trial.js';
 
-const none = { taste: 0, quality: 0, freshness: 0, intent: 0, curator: 0, people: 0, concept: 0, decay: 0 };
+const none = { taste: 0, quality: 0, freshness: 0, intent: 0, curator: 0, people: 0, concept: 0, learned: 0, decay: 0 };
 const item = (titleId: string, taste: number, freshness: number) => ({
   titleId,
   total: taste + freshness,

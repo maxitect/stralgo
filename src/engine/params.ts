@@ -12,6 +12,13 @@ export const params = {
   w_curator: 0.05,
   w_people: 0.2,
   w_concept: 0.01,
+  // The part a model learns from the answers (SPEC §6.4)
+  w_learned: 0,
+  // SPEC §6.3, that model: its regularisation (chosen by the rule of §9.2), the least rows on each side, and its fit
+  learned_l2: 0.003,
+  learned_min_answers: 10,
+  learned_max_steps: 1000,
+  learned_tolerance: 1e-7,
   // SPEC §6.3: how long a pick scores the curator component and is exempt from the floors
   curator_window_weeks: 4,
   // SPEC §6.5

@@ -46,7 +46,10 @@ export function rowTops(data: FullData, variant: Variant, date: Date) {
  */
 export function partShares(ranked: readonly Scored[]): Record<Part, { order: number; choice: number }> {
   const top = ranked.slice(0, TOP);
-  const parts = Object.keys(ranked[0]!.breakdown) as Part[];
+  // `learned` is left out while it weighs nothing, so that it does not count against what comes first
+  const parts = (Object.keys(ranked[0]!.breakdown) as Part[]).filter(
+    (part) => part !== 'learned' || ranked.some((item) => item.breakdown.learned !== 0),
+  );
   const pairs = top.flatMap((one, index) => top.slice(index + 1).map((other) => [one, other] as const));
   const squares = pairs.reduce((sum, [one, other]) => sum + (one.total - other.total) ** 2, 0);
   const inTop = new Set(top.map(({ titleId }) => titleId));

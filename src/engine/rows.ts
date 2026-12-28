@@ -31,6 +31,8 @@ export type RowViewer = Pick<Viewer, 'id' | 'slug'> & {
   clusters: Record<Type | 'mixed', readonly Pick<ReturnType<typeof buildProfile>['clusters'][number], 'centroid'>[]>;
   people: ViewerPeople;
   concepts?: ViewerConcepts;
+  /** Left out while `w_learned` is 0. */
+  learned?: ReadonlyMap<string, number>;
 };
 
 /** A valid stored pick, which always has its title. A null viewer is the viewers together. */
@@ -241,7 +243,7 @@ function because(input: RowsInput & Pick<Context, 'cooling' | 'curatorPicks'>, p
     ({ titleId, similarity }) => ({
       titleId,
       total: similarity,
-      breakdown: { taste: similarity, quality: 0, freshness: 0, intent: 0, curator: 0, people: 0, concept: 0, decay: 0 },
+      breakdown: { taste: similarity, quality: 0, freshness: 0, intent: 0, curator: 0, people: 0, concept: 0, learned: 0, decay: 0 },
       exemplars: [{ titleId: anchor.titleId, share: similarity }],
     }),
   );

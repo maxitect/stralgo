@@ -16,6 +16,7 @@ import { conceptNames, concepts, entityKey, parseEntityKey } from '../engine/con
 import { tastesAskedAgain } from '../db/schema/index.js';
 import { folded, searchEntities } from '../db/title-search.js';
 import { params } from '../engine/params.js';
+import { placed } from '../engine/placed.js';
 import { askedChannels, askedStudios } from '../engine/studios.js';
 import { orderConcepts, orderPeople } from '../engine/tastes.js';
 import { universes } from '../engine/universes.js';
@@ -134,12 +135,15 @@ export async function setCards(viewerId: number, keys: string[]) {
   );
 }
 
+const placedSlugs = new Set(placed.map(({ slug }) => slug));
+
 /**
  * The concepts of the catalogue not yet taken: those in the place of one the viewer had answered, then those they rated
  * most of.
  */
 async function conceptQuestions(viewerId: number, taken: ReadonlySet<string>) {
-  const open = orderConcepts(await readListedTitles(concepts), await ratedBy(viewerId))
+  const open = orderConcepts(await readListedTitles([...concepts, ...placed]), await ratedBy(viewerId))
+    .filter(({ slug, size }) => !placedSlugs.has(slug) || size >= params.taste_placed_min_titles)
     .map(({ slug }) => slug)
     .filter((slug) => !taken.has(slug));
   const first = new Set(await conceptsToAnswer(viewerId));
@@ -252,7 +256,7 @@ const holds = (name: string, query: string) => folded(name).includes(folded(quer
 
 /** The concepts whose name holds `query`, or the universes, studios and channels. */
 async function searchSets(viewerId: number, query: string, list: 'concepts' | 'studios') {
-  if (list === 'concepts') return concepts.filter((one) => holds(one.name, query)).map((one) => one.slug);
+  if (list === 'concepts') return [...concepts, ...placed].filter((one) => holds(one.name, query)).map((one) => one.slug);
   const found = await Promise.all(
     (['studio', 'channel'] as const).map(async (kind) =>
       (await searchEntities(kind, query, RESULTS)).map((id) => entityKey(kind, id)),

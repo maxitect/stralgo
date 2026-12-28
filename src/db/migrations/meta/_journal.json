@@ -421,6 +421,20 @@
       "when": 1798433489559,
       "tag": "0059_stremio_rewrites_append_only",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1798434688544,
+      "tag": "0060_true_lucky_pierre",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798434689207,
+      "tag": "0061_search_names",
+      "breakpoints": true
     }
   ]
 }

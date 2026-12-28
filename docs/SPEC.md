@@ -520,7 +520,7 @@ A change stays only if it helps at least one viewer and hurts neither, over the 
 
 - **Learned** (D70). A model fitted again each time the rows are built, per viewer, to the profile's exemplars as liked and its anti-exemplars as not, with their weights (5.3). It weighs nothing yet (6.4), and is then not fitted at all. With fewer than `learned_min_answers = 10` rows on either side, the part is 0 for every title of that viewer.
   - _Features._ The title's unit vector less the plain mean `m` of the rows' unit vectors, and a constant 1. Titles with no vector are left out.
-  - _Fit._ Row weights are `0.5 × weight / (sum of the weights of its side)`, so that the sides weigh the same. The loss is the weighted logistic loss plus `(λ / 2)·‖θ‖²`, the constant penalised too, with `λ = learned_l2`. It is minimised by gradient descent with Nesterov's momentum at the step `1 / L`, `L = 0.25 × R² + λ`, `R²` the largest squared length of a row, from `θ = 0` until the gradient is shorter than `learned_tolerance = 1e-7` or for `learned_max_steps = 1000`. Rows are taken in title order, and no random number is drawn.
+  - _Fit._ Row weights are `0.5 × weight / (sum of the weights of its side)`, so that the sides weigh the same. The loss is the weighted logistic loss plus `(λ / 2)·‖θ‖²`, the constant penalised too, with `λ = learned_l2 = 0.003` (9.2). It is minimised by gradient descent with Nesterov's momentum at the step `1 / L`, `L = 0.25 × R² + λ`, `R²` the largest squared length of a row, from `θ = 0` until the gradient is shorter than `learned_tolerance = 1e-7` or for `learned_max_steps = 1000`. Rows are taken in title order, and no random number is drawn.
   - _Part._ `θ·x` of each candidate, as a percentile rank among the candidates. **A title never teaches its own score:** a candidate that is also a row, as a watchlist title is, takes its value from a second fit without any such row, and has none where that leaves too few.
 
 ### 6.4 Viewer score
@@ -1118,6 +1118,20 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 
 **The learned model's regularisation** (T126, the rule written before any figure). `learned_l2` is one of 0.001, 0.003, 0.01, 0.03 and 0.1, and no other value is tried. For each, every open answer is held out a quarter at a time, and no profile reads a sealed answer (those given after 25 December 2026). The figure is liked over disliked, over all pairs, of the learned part alone (`w_learned = 1` and every other weight of 6.4 at 0), summed over the viewers that have a model. The largest wins; a value within 0.005 of the largest counts as equal to it, and of equals the largest `λ` stands, the more cautious model. This chooses on answers that a later test scores on too, which flatters the model a little; the sealed answers, unread, are the guard. Run with `scripts/test-learned.ts`.
 
+- **Result: the regularisation** (T126, 29 Dec 2026). `learned_l2 = 0.003`, the largest. No other value is within 0.005 of it. Liked over disliked over all pairs, with 180 answers sealed: 808 answers of `viewer-1` (25,617 pairs) and 294 of `viewer-2` (4,937), each held out a quarter at a time. Every fit reached the tolerance.
+
+| learned alone, `learned_l2` | `viewer-1` | `viewer-2` | sum |
+|---|---|---|---|
+| 0.001 | 0.709 | 0.664 | 1.3725 |
+| **0.003** | 0.704 | 0.678 | **1.3812** |
+| 0.01 | 0.693 | 0.681 | 1.3748 |
+| 0.03 | 0.686 | 0.681 | 1.3670 |
+| 0.1 | 0.683 | 0.679 | 1.3617 |
+| _taste alone_ | 0.729 | 0.662 | 1.391 |
+| _the engine_ | 0.744 | 0.706 | 1.450 |
+
+  A fit of the whole history takes about 0.2 s for `viewer-1` (815 rows) and 0.1 s for `viewer-2` (302 rows), and scoring the pool of 25,752 titles 0.07 s. What the figures say for the part, and whether it is adopted, is a later test.
+
 ### 9.3 Live measure
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.
@@ -1499,4 +1513,4 @@ It gives a new instance its values. What the admin saves in the app (8.3, _Setti
 | D67 | Each list of _Rate_ asks its own titles (28 Dec 2026), the maintainer's report that a tap on _From the library_ left the same title on the card. What another rated is split by whether the title is in the library. A marked title stays in both lists, first in _Discover_ and last in _From the library_: placed anywhere earlier in the second, it would come to open both once the cards before it were answered | Decided 28 Dec 2026 |
 | D68 | What is watched and rated elsewhere is read in as _sources_ (29 Dec 2026), from `docs/research/outside-services.md`. An outside watch is the mark of _Seen elsewhere_ and an outside rating the viewer's answer of its day, so nothing that reads either changes. Each is applied once, so what a person takes back stays back, and none of it is sent to Stremio. IMDb's ratings file is read first, as it carries ids (4.7). | Decided 29 Dec 2026 |
 | D69 | Letterboxd is read by a member's public feed, once a day, and by the three files of their export (29 Dec 2026). Its API is refused to projects like this one. The terms bar automated tools except as they authorise, and Letterboxd offers each member's feed as a machine-readable way to their own data: whether that covers this use is not plain, and is the maintainer's to decide. A refusal is taken as said and never worked round (4.7). | Decided 29 Dec 2026 by the build. The feed's fields are from a published parser and its sample: the one request made by hand answered 404 |
-| D70 | A model learns each viewer's taste from the answers (T126, 29 Dec 2026): a regularised logistic model over the title vectors, fitted inside `rebuild`, as a part of the score of its own, `learned` (6.3). `w_learned = 0`, so no row changes and nothing is fitted | Built and measured, not adopted. T128 compares and decides |
+| D70 | A model learns each viewer's taste from the answers (T126, 29 Dec 2026): a regularised logistic model over the title vectors, fitted inside `rebuild`, as a part of the score of its own, `learned` (6.3). `w_learned = 0`, so no row changes and nothing is fitted | Built and measured, not adopted: `learned_l2 = 0.003` by the rule of 9.2. T128 compares and decides |

@@ -15,6 +15,7 @@ import {
   titleByTmdbId,
   withoutVector,
 } from '../db/lookups.js';
+import { giverOf } from '../db/accounts.js';
 import { writeOpinion } from '../db/opinions.js';
 import { titles, titleSources } from '../db/schema/index.js';
 import { folded } from '../db/title-search.js';
@@ -165,15 +166,27 @@ async function addTitle(pick: Picked, client: typeof tmdb) {
   const stored = await storeTitle(pick, client);
   if (stored.outcome !== 'added') return stored;
   const { opinion, answeredAt } = pick.addition;
-  await writeOpinion({ titleId: stored.titleId, viewerId: pick.viewerId, opinion: opinion!, updatedAt: answeredAt });
+  await writeOpinion({
+    titleId: stored.titleId,
+    viewerId: pick.viewerId,
+    opinion: opinion!,
+    updatedAt: answeredAt,
+    givenBy: await giverOf(pick.userId, pick.viewerId),
+  });
   await prepare(await withoutVector([stored.titleId]));
   return stored;
 }
 
-async function addPerson({ addition, result, viewerId }: Picked) {
+async function addPerson({ addition, result, viewerId, userId }: Picked) {
   const { tmdbId: personId, name } = result;
   await insertPerson({ id: personId, name, profilePath: result.imagePath, profileFetchedAt: new Date() });
-  await writePersonTaste({ viewerId, personId, answer: addition.taste!, answeredAt: addition.answeredAt });
+  await writePersonTaste({
+    viewerId,
+    personId,
+    answer: addition.taste!,
+    answeredAt: addition.answeredAt,
+    givenBy: await giverOf(userId, viewerId),
+  });
   if (addition.taste === 'favourite' || addition.taste === 'love') await bringAfterLove(personId);
   if (addition.taste !== 'skip') await rebuildAfterAnswers();
   return { outcome: 'added' as const, titleId: null };

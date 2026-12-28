@@ -1,6 +1,6 @@
 /**
  * Saves one answer of the Rate or Tastes page, or with no `write` undoes it, tapped at `at` on the phone
- * (SPEC §8.3).
+ * (SPEC §8.3). `givenBy`: somebody else gave or undid it, which says nothing of what the viewer answers themselves.
  */
 export function answerSaver() {
   // When each answer was last taken back: a request that was still on its way must not bring it back. Kept only
@@ -11,13 +11,17 @@ export function answerSaver() {
     at: number,
     write: ((at: Date) => Promise<unknown>) | null,
     remove: (at: Date) => Promise<unknown>,
+    givenBy: string | null = null,
   ) => {
+    const own = undone.get(key) ?? 0;
+    const forThem = `${key}:given`;
     // A phone's clock running ahead must not outrank later answers
     const tapped = new Date(Math.min(at, Date.now()));
     if (!write) {
-      undone.set(key, Math.max(tapped.getTime(), undone.get(key) ?? 0));
+      const undoneAs = givenBy ? forThem : key;
+      undone.set(undoneAs, Math.max(tapped.getTime(), undone.get(undoneAs) ?? 0));
       await remove(tapped);
-    } else if (tapped.getTime() > (undone.get(key) ?? 0)) {
+    } else if (tapped.getTime() > (givenBy ? Math.max(own, undone.get(forThem) ?? 0) : own)) {
       await write(tapped);
     }
   };

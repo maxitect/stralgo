@@ -1,7 +1,7 @@
 import { posterUrl } from '../addon/catalog.js';
 import { readAudiences } from '../db/audiences.js';
 import { activeViewers, readLibrary } from '../db/labels.js';
-import { readOpinions, readTitleCards } from '../db/opinions.js';
+import { readOpinions, readTitleCards, skippedForThem } from '../db/opinions.js';
 import { readTitleFacts } from '../db/title-facts.js';
 import { doneWatching, engagement, lastPlayed, wasWatched } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
@@ -37,9 +37,10 @@ export const playedTitles = async () => (await playedLibrary()).map(({ item }) =
  * What is not answered yet (SPEC §5.4): who watched each title, and, for a viewer, how they liked each one they
  * watched. `done` is when a title was finished or left. A film is asked about only once it was, or once it is marked,
  * and so is how a series was. `marked` is when a mark by hand was first seen: a viewer who has rated such a title is
- * asked nothing of it, and it has no `played`, the time of a play.
+ * asked nothing of it, and it has no `played`, the time of a play. `forThem`: somebody else is asked, for whom a skip
+ * that was given for the viewer ends the question too.
  */
-export async function openQuestions(viewerId: number | undefined, today: Date) {
+export async function openQuestions(viewerId: number | undefined, today: Date, forThem = false) {
   const active = await activeViewers();
   const ids = active.map(({ id }) => id);
 
@@ -59,7 +60,7 @@ export async function openQuestions(viewerId: number | undefined, today: Date) {
   const questions = played.flatMap(({ item, snapshots, episodes }) => {
     const given = answers.get(item.titleId) ?? [];
     const audience = confirmed(item.titleId);
-    const mine = given.find((one) => one.viewerId === viewerId);
+    const mine = given.find((one) => one.viewerId === viewerId && (forThem || !skippedForThem(one)));
     const rated = !!mine && endsQuestion(mine, snapshots);
     const marked = markedSince(item, snapshots);
     if (marked && rated) return [];
@@ -118,8 +119,8 @@ export async function questionCards({ timezone, language }: Household, { active,
 }
 
 /** What the home page asks: every title nobody has answered for, and how the viewer liked the recent ones. */
-export async function whoQuestions(household: Household, viewerId: number | undefined, today: Date) {
-  const open = await openQuestions(viewerId, today);
+export async function whoQuestions(household: Household, viewerId: number | undefined, today: Date, forThem = false) {
+  const open = await openQuestions(viewerId, today, forThem);
   const recent = new Date(today.getTime() - params.who_rating_days * 86_400_000);
   const asked = open.questions.filter((question) => {
     const { item, ask, done, marked } = question;

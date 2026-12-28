@@ -50,6 +50,8 @@ export const tasteCardSchema = z.object({
   correctable: z.boolean().optional(),
   /** In the list of answers and in a search alone. */
   answer: z.enum(taste.enumValues).optional(),
+  /** Who gave the answer for the viewer, where somebody did. */
+  givenBy: z.string().optional(),
   /** In the list of those asked about again alone: the answer from before the present levels. */
   earlier: z.enum(tastesAskedAgain).optional(),
 });

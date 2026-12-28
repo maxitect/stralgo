@@ -1,7 +1,13 @@
 import { z } from 'zod';
 
 /** A viewer whose pages the caller may open. `colour` is their place in the configuration, from 1. */
-const viewerSchema = z.object({ slug: z.string(), name: z.string(), colour: z.number() });
+const viewerSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  colour: z.number(),
+  /** Another person with an account of their own, who lets the admin answer for them. */
+  account: z.literal(true).optional(),
+});
 
 export const sessionSchema = z.object({
   username: z.string(),
@@ -11,7 +17,11 @@ export const sessionSchema = z.object({
   viewers: z.array(viewerSchema),
   /** Two viewers or more, so there is something to label. */
   labelled: z.boolean(),
+  /** Whether the caller lets the admin answer for them. Absent where there is no such switch. */
+  letsAdmin: z.boolean().optional(),
 });
+
+export const letAdminSchema = z.object({ allow: z.boolean() });
 
 export const summarySchema = z.object({
   rated: z.number(),

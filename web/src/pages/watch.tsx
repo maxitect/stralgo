@@ -6,9 +6,9 @@ import { Page } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
 import { useOpenTitle } from '../title/openable';
 
-/** The rows that serve whoever is signed in, each a line of posters to swipe (SPEC §8.3). */
-export function WatchPage() {
-  const { data, failed, reload } = useLoad<z.infer<typeof rowsPageSchema>>('/api/rows');
+/** The rows that serve whoever is signed in, or the viewer they answer for (`slug`), each a line of posters to swipe (SPEC §8.3). */
+export function WatchPage({ slug }: { slug?: string }) {
+  const { data, failed, reload } = useLoad<z.infer<typeof rowsPageSchema>>(slug ? `/api/rows/${slug}` : '/api/rows');
   const title = useOpenTitle();
   const run = data?.run;
   return (

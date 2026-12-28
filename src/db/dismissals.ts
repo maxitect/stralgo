@@ -27,20 +27,29 @@ export const replaceable = (answer: Answer) => answer === 'skip' || answer === '
  * "Not for {viewer}" (SPEC §8.3): answers _didn't like_ for a played library title of theirs or of nobody's,
  * _don't want to_ otherwise, and keeps what that wrote over.
  */
-export async function dismissForViewer(key: Key, at: Date) {
+export async function dismissForViewer(key: Key, at: Date, givenBy: string | null = null) {
   await getDb().transaction(async (tx) => {
     await lockTitle(tx, key.titleId);
     // Locked, so that the Rate page cannot change it before it is written over
-    const [stored] = await tx.select({ opinion: titleOpinions.opinion }).from(titleOpinions).where(answerKey(key)).for('update');
+    const [stored] = await tx
+      .select({ opinion: titleOpinions.opinion, givenBy: titleOpinions.givenBy })
+      .from(titleOpinions)
+      .where(answerKey(key))
+      .for('update');
     if (stored && !replaceable(stored.opinion)) return;
     const [item] = await tx.select().from(libraryItems).where(eq(libraryItems.titleId, key.titleId));
     const audience = (await readAudiences([key.titleId], tx)).get(key.titleId);
     // SPEC §5.3: a guess is not a label
     const theirs = !audience || audience.source === 'guess' || audience.viewerIds.includes(key.viewerId);
     const opinion = item && wasWatched(item) && theirs ? 'disliked' : 'not_interested';
-    const previous = await writeOpinion({ ...key, opinion, updatedAt: at }, tx);
+    const previous = await writeOpinion({ ...key, opinion, updatedAt: at, givenBy }, tx);
     if (!previous) return;
-    const record = { createdAt: at, previousOpinion: previous.opinion, previousUpdatedAt: previous.updatedAt };
+    const record = {
+      createdAt: at,
+      previousOpinion: previous.opinion,
+      previousUpdatedAt: previous.updatedAt,
+      previousGivenBy: stored?.givenBy ?? null,
+    };
     await tx
       .insert(opinionDismissals)
       .values({ ...key, ...record })
@@ -61,7 +70,7 @@ export async function undoForViewer(key: Key, at: Date) {
     const { previousOpinion, previousUpdatedAt } = record;
     // A check keeps the two together
     if (previousOpinion && previousUpdatedAt) {
-      await tx.update(titleOpinions).set({ opinion: previousOpinion, updatedAt: previousUpdatedAt, confirmedAt: null }).where(written);
+      await tx.update(titleOpinions).set({ opinion: previousOpinion, updatedAt: previousUpdatedAt, confirmedAt: null, givenBy: record.previousGivenBy }).where(written);
     } else {
       await tx.delete(titleOpinions).where(written);
     }

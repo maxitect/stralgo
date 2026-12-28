@@ -150,7 +150,7 @@ export const createAddition = (
     return row!.id;
   });
 
-const additionColumns = { addition: additions, result: lookupResults, viewerId: lookups.viewerId };
+const additionColumns = { addition: additions, result: lookupResults, viewerId: lookups.viewerId, userId: lookups.userId };
 
 const selectAddition = () =>
   getDb()

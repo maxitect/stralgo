@@ -1,6 +1,4 @@
-import type { nextSchema } from '@schema/accounts';
 import { useState } from 'react';
-import type { z } from 'zod';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,18 +14,15 @@ import { InstallSteps } from '@/components/install';
 import { Button } from '@/components/ui/button';
 import { RowLink } from '@/components/row-link';
 import { Notice } from '@/components/notice';
-import { backToYours, type Session, type Viewer } from '@/components/session';
+import { dossierHref, signOut as leave, switchable, useLetAdmin } from '@/components/account';
+import { type Session, switchTo, type Viewer } from '@/components/session';
 import { Page } from '@/components/shell';
-import { postJson } from '@/lib/api';
 
 export function MorePage({ session, viewer }: { session: Session; viewer: Viewer | undefined }) {
   const [error, setError] = useState<string>();
-  const signOut = async (path: 'sign-out' | 'sign-out-everywhere') => {
-    const sent = await postJson<z.infer<typeof nextSchema>>(`/api/${path}`);
-    if (!sent.ok) return setError(`You may still be signed in. ${sent.error}`);
-    backToYours();
-    location.assign(sent.data.next);
-  };
+  const signOut = async (path: 'sign-out' | 'sign-out-everywhere') => setError(await leave(path));
+  const letAdmin = useLetAdmin(session);
+  const viewers = switchable(session);
   return (
     <Page wide>
       <h1>More</h1>
@@ -41,10 +36,41 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
           />
           <RowLink href="/notifications" title="Notifications" about="What is new, and what waits for your answer" />
           <RowLink href="/start" title="Setup" about="What is left to do, and the state of the first jobs" />
-          <RowLink href="/dossier" title="Your dossier" about="What the curator is told about you" />
+          <RowLink href={dossierHref(session)} title="Your dossier" about="What the curator is told about you" />
           <RowLink href="/dismiss" title="Not for me" about="Take a title out of your rows" />
         </ul>
       </section>
+      {viewers.length > 0 && (
+        <section className="flex flex-col gap-2.5">
+          <h2>Answer for</h2>
+          <ul className="flex flex-wrap gap-2.5">
+            {viewers.map(({ slug, name }) => (
+              <li key={slug}>
+                <Button
+                  variant="answer"
+                  className="px-6"
+                  aria-pressed={slug === viewer?.slug}
+                  onClick={() => location.assign(switchTo(session, slug, '/more'))}
+                >
+                  {name}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {letAdmin && (
+        <section className="flex flex-col gap-2 rounded-lg border bg-card p-4">
+          <Button variant="answer" role="switch" aria-checked={letAdmin.on} onClick={() => void letAdmin.set(!letAdmin.on)}>
+            Let the admin answer for me: {letAdmin.on ? 'on' : 'off'}
+          </Button>
+          <p className="text-sm text-muted-foreground">
+            The admin can then rate, set tastes and pick what to watch as you. Your notifications, password and devices stay yours, and
+            what you answer yourself is never written over.
+          </p>
+          {letAdmin.error && <Notice bad>{letAdmin.error}</Notice>}
+        </section>
+      )}
       {session.isAdmin && (
         <section className="flex flex-col gap-2.5">
           <h2>The household</h2>

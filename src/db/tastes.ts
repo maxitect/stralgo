@@ -1,4 +1,5 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, not, or, sql } from 'drizzle-orm';
+import { ownWord } from './given.js';
 import { categoryTitles, imdbTitles } from '../engine/categories.js';
 import { conceptNames, entityKey, imdbCounterparts, listed, parseEntityKey, retired } from '../engine/concepts.js';
 import { placed, type Placed, placedTitles, tellsOrigin } from '../engine/placed.js';
@@ -43,20 +44,29 @@ const toLookAt = (table: TasteTable) => and(isNull(table.confirmedAt), inArray(t
 // When the viewer last had a say, which decides between two answers. The date of one may be from earlier
 const saidAt = (table: TasteTable) => sql`coalesce(${table.confirmedAt}, ${table.answeredAt})`;
 
-// An older answer than is stored is left out: it was queued. One that is asked about again keeps its date
+const own = (table: TasteTable) => ownWord(table, sql`${table.answer} = 'skip'`);
+const givenNow = sql`excluded.given_by`;
+
+// An older answer than is stored is left out: it was queued. One that is asked about again keeps its date. One given
+// for the viewer never replaces their own word, and their own replaces one given for them (SPEC §8.3)
 const replacing = (table: TasteTable) => ({
   set: {
     answer: sql`excluded.answer`,
     answeredAt: sql`case when ${toLookAt(table)} and excluded.confirmed_at is not null then ${table.answeredAt} else excluded.answered_at end`,
     confirmedAt: sql`excluded.confirmed_at`,
+    givenBy: givenNow,
   },
-  setWhere: lte(saidAt(table), sql`coalesce(excluded.confirmed_at, excluded.answered_at)`),
+  setWhere: or(
+    and(lte(saidAt(table), sql`coalesce(excluded.confirmed_at, excluded.answered_at)`), or(sql`${givenNow} is null`, not(own(table)))),
+    and(sql`${givenNow} is null`, isNotNull(table.givenBy)),
+  ),
 });
 
 /** `confirmedAt` is null for an answer of a page that did not offer every level. */
-type Written<Row extends { confirmedAt: Date | null }> = Omit<Row, 'confirmedAt'> & Partial<Pick<Row, 'confirmedAt'>>;
+type Written<Row extends { confirmedAt: Date | null; givenBy: string | null }> = Omit<Row, 'confirmedAt' | 'givenBy'> &
+  Partial<Pick<Row, 'confirmedAt' | 'givenBy'>>;
 
-const confirmed = ({ answeredAt, confirmedAt }: Written<Pick<PersonTaste, 'answeredAt' | 'confirmedAt'>>) =>
+const confirmed = ({ answeredAt, confirmedAt }: Written<Pick<PersonTaste, 'answeredAt' | 'confirmedAt' | 'givenBy'>>) =>
   confirmedAt === undefined ? answeredAt : confirmedAt;
 
 /** What an answer wrote over. `same`: the answer and its date are as they were. */
@@ -107,14 +117,14 @@ export async function writeConceptTaste({ concept, ...given }: Written<ConceptTa
 }
 
 /** The stored answer about a person, unless it was given after `at`. */
-const personTasteBy = ({ viewerId, personId }: Pick<PersonTaste, 'viewerId' | 'personId'>, at: Date) => ({
+const personTasteBy = ({ viewerId, personId }: Pick<PersonTaste, 'viewerId' | 'personId'>, at?: Date) => ({
   table: personTastes,
   where: and(eq(personTastes.viewerId, viewerId), eq(personTastes.personId, personId), beforeOrAt(personTastes, at)),
 });
 
-const beforeOrAt = (table: TasteTable, at: Date) => lte(saidAt(table), sql.param(at, table.answeredAt));
+const beforeOrAt = (table: TasteTable, at: Date | undefined) => at && lte(saidAt(table), sql.param(at, table.answeredAt));
 
-function conceptTasteBy({ viewerId, concept }: Pick<ConceptTaste, 'viewerId' | 'concept'>, at: Date) {
+function conceptTasteBy({ viewerId, concept }: Pick<ConceptTaste, 'viewerId' | 'concept'>, at?: Date) {
   const entity = parseEntityKey(concept);
   const [table, subject] = !entity
     ? ([conceptTastes, eq(conceptTastes.concept, concept)] as const)
@@ -124,29 +134,43 @@ function conceptTasteBy({ viewerId, concept }: Pick<ConceptTaste, 'viewerId' | '
   return { table, where: and(eq(table.viewerId, viewerId), subject, beforeOrAt(table, at)) };
 }
 
-/** Takes an answer back, unless a later one has replaced it. */
-export async function deletePersonTaste(key: Pick<PersonTaste, 'viewerId' | 'personId'>, at: Date) {
-  const { table, where } = personTasteBy(key, at);
-  await getDb().delete(table).where(where);
+/** Whether the viewer has said something of the person or subject themselves, so that no one else may. */
+export async function hasOwnTaste(key: Pick<PersonTaste, 'viewerId' | 'personId'> | Pick<ConceptTaste, 'viewerId' | 'concept'>) {
+  const { table, where } = 'personId' in key ? personTasteBy(key) : conceptTasteBy(key);
+  return (await getDb().$count(table, and(where, own(table)))) > 0;
 }
 
-export async function deleteConceptTaste(key: Pick<ConceptTaste, 'viewerId' | 'concept'>, at: Date) {
+/** Takes an answer back, unless a later one has replaced it. `givenBy`: someone else is taking it back. */
+export async function deletePersonTaste(key: Pick<PersonTaste, 'viewerId' | 'personId'>, at: Date, givenBy: string | null = null) {
+  const { table, where } = personTasteBy(key, at);
+  await getDb().delete(table).where(and(where, givenBy ? not(own(table)) : undefined));
+}
+
+export async function deleteConceptTaste(key: Pick<ConceptTaste, 'viewerId' | 'concept'>, at: Date, givenBy: string | null = null) {
   const { table, where } = conceptTasteBy(key, at);
-  await getDb().delete(table).where(where);
+  await getDb().delete(table).where(and(where, givenBy ? not(own(table)) : undefined));
 }
 
 /** A look at an old answer leaves its date before the look, where one given since has a date of its own. */
 const lookedAt = (table: TasteTable) => gt(table.confirmedAt, table.answeredAt);
 
 /** Puts back an answer that was asked about again, as if it had not been. One given since stays. */
-export async function restorePersonTaste({ answer, ...key }: Pick<PersonTaste, 'viewerId' | 'personId' | 'answer'>, at: Date) {
+export async function restorePersonTaste(
+  { answer, ...key }: Pick<PersonTaste, 'viewerId' | 'personId' | 'answer'>,
+  at: Date,
+  givenBy: string | null = null,
+) {
   const { table, where } = personTasteBy(key, at);
-  await getDb().update(table).set({ answer, confirmedAt: null }).where(and(where, lookedAt(table)));
+  await getDb().update(table).set({ answer, confirmedAt: null }).where(and(where, lookedAt(table), givenBy ? not(own(table)) : undefined));
 }
 
-export async function restoreConceptTaste({ answer, ...key }: Pick<ConceptTaste, 'viewerId' | 'concept' | 'answer'>, at: Date) {
+export async function restoreConceptTaste(
+  { answer, ...key }: Pick<ConceptTaste, 'viewerId' | 'concept' | 'answer'>,
+  at: Date,
+  givenBy: string | null = null,
+) {
   const { table, where } = conceptTasteBy(key, at);
-  await getDb().update(table).set({ answer, confirmedAt: null }).where(and(where, lookedAt(table)));
+  await getDb().update(table).set({ answer, confirmedAt: null }).where(and(where, lookedAt(table), givenBy ? not(own(table)) : undefined));
 }
 
 export async function isKnownEntity({ kind, id }: NonNullable<ReturnType<typeof parseEntityKey>>): Promise<boolean> {
@@ -184,6 +208,7 @@ async function readSubjectTastes(where: { viewerId: number } | { stated: true })
     answer: table.answer,
     answeredAt: table.answeredAt,
     confirmedAt: table.confirmedAt,
+    givenBy: table.givenBy,
   });
   const ofConcepts = await db
     .select({ ...columns(conceptTastes), concept: conceptTastes.concept })

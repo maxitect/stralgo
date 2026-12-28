@@ -44,7 +44,8 @@ export function dismissApi(config: z.infer<typeof configSchema>) {
         const viewer = viewers.find(({ slug }) => slug === not);
         if (!viewer) return c.body(null, 400);
         const key = { titleId: title, viewerId: viewer.id };
-        await (at ? undoForViewer(key, at) : dismissForViewer(key, now));
+        const givenBy = viewer.id === c.var.principal.viewerId ? null : c.var.principal.userId;
+        await (at ? undoForViewer(key, at) : dismissForViewer(key, now, givenBy));
       } else if (us) {
         await (at ? undoForUs(title, at) : dismissForUs(title, now));
       } else if (at) {

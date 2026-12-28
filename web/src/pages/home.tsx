@@ -31,11 +31,14 @@ function ViewerTasks({ viewer }: { viewer: Viewer }) {
             : `${data.tastes} answered. “Never” keeps a genre out of your rows.`
         }
       />
-      <RowLink
-        href="/dossier"
-        title="Read your dossier"
-        about={data.dossier ? `Updated ${data.dossier}.` : 'No draft yet.'}
-      />
+      {/* A dossier of somebody with an account is theirs alone, whoever answers for them */}
+      {!viewer.account && (
+        <RowLink
+          href="/dossier"
+          title="Read your dossier"
+          about={data.dossier ? `Updated ${data.dossier}.` : 'No draft yet.'}
+        />
+      )}
     </ul>
   );
 }

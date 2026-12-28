@@ -9,6 +9,7 @@ import {
   countTastes,
   deleteConceptTaste,
   deletePersonTaste,
+  hasOwnTaste,
   isKnownEntity,
   restoreConceptTaste,
   restorePersonTaste,
@@ -29,6 +30,7 @@ import { categoryTitlesFor, correct } from './category-titles.js';
 import { forgetSettled } from './taste-changes.js';
 import { setCards, tasteAnswers, tasteQuestions, tasteSearch } from './tastes-questions.js';
 import type { Save } from './undo.js';
+import { theirOwn } from './their-own.js';
 
 const loves = (answer: z.infer<typeof tasteAnswerSchema>['answer'] | undefined) => answer === 'favourite' || answer === 'love';
 
@@ -39,7 +41,7 @@ export const tastesApi = (save: Save) =>
       const list = tasteLists.find((one) => one === c.req.query('list'));
       if (!list) return c.body(null, 400);
       const held = (c.req.query('held') ?? '').split(',').filter(Boolean);
-      const found = await tasteQuestions(c.var.viewer, list, held, new Date());
+      const found = await tasteQuestions(c.var.viewer, list, held, new Date(), !!c.var.givenBy);
       return c.json({ now: Date.now(), ...found } satisfies z.infer<typeof tasteQuestionsSchema>);
     })
     .get('/:viewer/answers', async (c) => c.json((await tasteAnswers(c.var.viewer.id)) satisfies z.infer<typeof tasteCardSchema>[]))
@@ -68,20 +70,22 @@ export const tastesApi = (save: Save) =>
       return c.json(card! satisfies z.infer<typeof tasteCardSchema>);
     })
     .post('/:viewer', async (c) => {
-      const { viewer } = c.var;
+      const { viewer, givenBy } = c.var;
       const parsed = tasteAnswerSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
       const { subject, answer, at, everyLevel, earlier } = parsed.data;
-      const timed = (answeredAt: Date) => ({ answeredAt, confirmedAt: everyLevel ? answeredAt : null });
+      const timed = (answeredAt: Date) => ({ answeredAt, confirmedAt: everyLevel ? answeredAt : null, givenBy });
       let previous: Awaited<ReturnType<typeof writePersonTaste>>;
       if ('personId' in subject) {
         if (!(await isKnownPerson(subject.personId))) return c.body(null, 400);
         const key = { viewerId: viewer.id, ...subject };
+        if (givenBy && (await hasOwnTaste(key))) return theirOwn(c);
         await save(
           `${viewer.id}:p${subject.personId}`,
           at,
           answer && (async (answeredAt) => (previous = await writePersonTaste({ ...key, answer, ...timed(answeredAt) }))),
-          (undoneAt) => (earlier ? restorePersonTaste({ ...key, answer: earlier }, undoneAt) : deletePersonTaste(key, undoneAt)),
+          (undoneAt) => (earlier ? restorePersonTaste({ ...key, answer: earlier }, undoneAt, givenBy) : deletePersonTaste(key, undoneAt, givenBy)),
+          givenBy,
         );
         // Their titles were brought in when they were first loved
         if (loves(answer) && !loves(previous?.answer)) await bringAfterLove(subject.personId);
@@ -89,13 +93,15 @@ export const tastesApi = (save: Save) =>
         const entity = parseEntityKey(subject.concept);
         if (entity && !(await isKnownEntity(entity))) return c.body(null, 400);
         const key = { viewerId: viewer.id, ...subject };
+        if (givenBy && (await hasOwnTaste(key))) return theirOwn(c);
         await save(
           `${viewer.id}:c:${subject.concept}`,
           at,
           answer && (async (answeredAt) => (previous = await writeConceptTaste({ ...key, answer, ...timed(answeredAt) }))),
-          (undoneAt) => (earlier ? restoreConceptTaste({ ...key, answer: earlier }, undoneAt) : deleteConceptTaste(key, undoneAt)),
+          (undoneAt) => (earlier ? restoreConceptTaste({ ...key, answer: earlier }, undoneAt, givenBy) : deleteConceptTaste(key, undoneAt, givenBy)),
+          givenBy,
         );
-        if (answer) await forgetSettled(viewer.id, subject.concept);
+        if (answer && !givenBy) await forgetSettled(viewer.id, subject.concept);
       }
       // A skip changes no row, nor does an answer kept as it was
       if (answer !== 'skip' && !previous?.same) await rebuildAfterAnswers();

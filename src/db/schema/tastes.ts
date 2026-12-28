@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { givenBy } from './given.js';
 import { companies, networks, people } from './metadata.js';
 import { viewers } from './viewers.js';
 
@@ -29,6 +30,7 @@ export const personTastes = pgTable(
     answer: taste('answer').notNull().default('love'),
     answeredAt: answeredAt(),
     confirmedAt: confirmedAt(),
+    givenBy: givenBy(),
   },
   (table) => [
     primaryKey({ columns: [table.viewerId, table.personId] }),
@@ -47,6 +49,7 @@ export const companyTastes = pgTable(
     answer: taste('answer').notNull(),
     answeredAt: answeredAt(),
     confirmedAt: confirmedAt(),
+    givenBy: givenBy(),
   },
   (table) => [
     primaryKey({ columns: [table.viewerId, table.companyId] }),
@@ -64,6 +67,7 @@ export const networkTastes = pgTable(
     answer: taste('answer').notNull(),
     answeredAt: answeredAt(),
     confirmedAt: confirmedAt(),
+    givenBy: givenBy(),
   },
   (table) => [
     primaryKey({ columns: [table.viewerId, table.networkId] }),
@@ -80,6 +84,7 @@ export const conceptTastes = pgTable(
     answer: taste('answer').notNull(),
     answeredAt: answeredAt(),
     confirmedAt: confirmedAt(),
+    givenBy: givenBy(),
   },
   (table) => [
     primaryKey({ columns: [table.viewerId, table.concept] }),

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -6,6 +6,7 @@ import { useTitleOverlay } from '../title/overlay';
 import { TitleName, TitlePicture } from '../title/links';
 import { TitleSheet } from '../title/sheet';
 import type { Deck, DeckCard, Listed } from './deck';
+import { Status } from './status';
 
 type Props<Card extends DeckCard> = {
   deck: Deck<Card>;
@@ -37,10 +38,16 @@ export function CardList<Card extends DeckCard>({
   view,
 }: Props<Card> & { cards: Listed<Card>[] | 'loading' | 'failed'; empty: string; onChange: (cards: Listed<Card>[]) => void }) {
   const overlay = useTitleOverlay();
+  const before = useRef(new Map<string, string | undefined>());
+  const { theirs } = deck.outbox.state;
   if (cards === 'loading') return <p className="text-muted-foreground">Loading…</p>;
   if (cards === 'failed') return <p role="alert">Can’t load this. Close it and try again.</p>;
   if (!cards.length) return <p className="text-muted-foreground">{empty}</p>;
+  // Where the viewer has answered themselves, that answer stands
+  const standing = (card: Listed<Card>) =>
+    theirs.some(({ id }) => id === card.id) && before.current.has(card.id) ? before.current.get(card.id) : card.current;
   const answer = (card: Listed<Card>, current: string | undefined) => {
+    if (!before.current.has(card.id)) before.current.set(card.id, card.current);
     if (current) {
       deck.set(card, current);
       onAnswer?.(card, current);
@@ -48,52 +55,56 @@ export function CardList<Card extends DeckCard>({
     onChange(cards.map((one) => (one.id === card.id ? { ...one, current } : one)));
   };
   return (
-    <ul>
-      {cards.map((card) => {
-        const { poster, about } = describe(card);
-        const set = (value: string) => answer(card, value === TAKE_BACK ? undefined : value);
-        const image = poster && <Poster src={poster} name="" className="h-18 w-12 shrink-0" />;
-        return (
-          <li key={card.id} className="flex items-center gap-3 border-b py-3">
-            {view && image ? <TitlePicture open={() => overlay.open(card.id)}>{image}</TitlePicture> : image}
-            <span className="min-w-0 flex-1">
-              {view ? <TitleName name={card.name} open={() => overlay.open(card.id)} /> : <b className="font-semibold">{card.name}</b>}
-              <span className="block text-sm text-muted-foreground">
-                {about} {extra?.(card)}
+    <>
+      {theirs.length > 0 && <Status outbox={deck.outbox} />}
+      <ul>
+        {cards.map((listed) => {
+          const card = { ...listed, current: standing(listed) };
+          const { poster, about } = describe(card);
+          const set = (value: string) => answer(card, value === TAKE_BACK ? undefined : value);
+          const image = poster && <Poster src={poster} name="" className="h-18 w-12 shrink-0" />;
+          return (
+            <li key={card.id} className="flex items-center gap-3 border-b py-3">
+              {view && image ? <TitlePicture open={() => overlay.open(card.id)}>{image}</TitlePicture> : image}
+              <span className="min-w-0 flex-1">
+                {view ? <TitleName name={card.name} open={() => overlay.open(card.id)} /> : <b className="font-semibold">{card.name}</b>}
+                <span className="block text-sm text-muted-foreground">
+                  {about} {extra?.(card)}
+                </span>
               </span>
-            </span>
-            <select
-              aria-label={card.name}
-              value={card.current ?? ''}
-              onChange={(event) => set(event.target.value)}
-              className="min-h-11 max-w-[50%] shrink-0 rounded-md border border-input bg-card px-2"
-            >
-              {!card.current && (
-                <option value="" disabled>
-                  No answer
-                </option>
-              )}
-              {Object.entries(labels)
-                .filter(([value]) => value === card.current || !allows || allows(card, value))
-                .map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
+              <select
+                aria-label={card.name}
+                value={card.current ?? ''}
+                onChange={(event) => set(event.target.value)}
+                className="min-h-11 max-w-[50%] shrink-0 rounded-md border border-input bg-card px-2"
+              >
+                {!card.current && (
+                  <option value="" disabled>
+                    No answer
                   </option>
-                ))}
-              {card.current && <option value={TAKE_BACK}>Take back</option>}
-            </select>
-          </li>
-        );
-      })}
-      {view && (
-        <TitleSheet overlay={overlay}>
-          {(id) => {
-            const card = cards.find((one) => one.id === id);
-            return card && view(card, (value) => answer(card, value));
-          }}
-        </TitleSheet>
-      )}
-    </ul>
+                )}
+                {Object.entries(labels)
+                  .filter(([value]) => value === card.current || !allows || allows(card, value))
+                  .map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                {card.current && <option value={TAKE_BACK}>Take back</option>}
+              </select>
+            </li>
+          );
+        })}
+        {view && (
+          <TitleSheet overlay={overlay}>
+            {(id) => {
+              const card = cards.find((one) => one.id === id);
+              return card && view({ ...card, current: standing(card) }, (value) => answer(card, value));
+            }}
+          </TitleSheet>
+        )}
+      </ul>
+    </>
   );
 }
 

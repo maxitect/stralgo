@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 import { Bell } from './bell';
 import { Notice } from './notice';
 import { backToYours, type Session, type Viewer } from './session';
+import { Unsent } from '../deck/unsent';
+import { UserMenu } from './user-menu';
 
 const brand = () => document.title;
 
@@ -93,18 +95,7 @@ export function Shell({ session, viewer, path, children }: Props) {
     <div className="flex min-h-0 flex-1 flex-col" style={{ '--viewer': colour } as CSSProperties}>
       <Top back={path !== '/more' && (path === '/start' || path.startsWith('/verdicts') || UNDER_MORE.includes(path))}>
         <span className="flex min-w-0 items-center gap-2 font-semibold">
-          {viewer && (
-            <>
-              {/* Clear of the tabs, which stand between it and the brand in a wide window */}
-              <span className="truncate min-[900px]:max-w-24 min-[1200px]:max-w-56">{viewer.name}</span>
-              <span
-                aria-hidden="true"
-                className="grid size-9 shrink-0 place-items-center rounded-full bg-viewer font-extrabold text-viewer-foreground"
-              >
-                {viewer.name.slice(0, 1)}
-              </span>
-            </>
-          )}
+          <UserMenu session={session} viewer={viewer} path={path} />
           <Bell here={path === '/notifications'} />
         </span>
       </Top>
@@ -126,6 +117,7 @@ export function Shell({ session, viewer, path, children }: Props) {
           </Notice>
         </div>
       )}
+      <Unsent path={path} viewer={viewer?.slug} />
       {children}
       {!above && nav}
     </div>

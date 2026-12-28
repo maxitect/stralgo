@@ -16,14 +16,14 @@ export type Household = Pick<z.infer<typeof configSchema>, 'timezone' | 'languag
  * for a played title that has no answer, or to take back their own.
  */
 export function whoApi(household: Household, undos: UndoStore) {
-  const questions = async (viewerId?: number) => {
+  const questions = async (viewerId?: number, forThem = false) => {
     const today = new Date();
-    const found = await whoQuestions(household, viewerId, today);
+    const found = await whoQuestions(household, viewerId, today, forThem);
     return { now: today.getTime(), ...found } satisfies z.infer<typeof whoSchema>;
   };
   return new Hono<AccessEnv>()
     .get('/', async (c) => c.json(await questions()))
-    .get('/:viewer', async (c) => c.json(await questions(c.var.viewer.id)))
+    .get('/:viewer', async (c) => c.json(await questions(c.var.viewer.id, !!c.var.givenBy)))
     .post('/', async (c) => {
       const parsed = whoAnswerSchema.safeParse(await c.req.json().catch(() => null));
       const active = await activeViewers();

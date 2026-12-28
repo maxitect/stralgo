@@ -144,6 +144,7 @@ export function DismissPage({ session, viewer }: { session: Session; viewer: Vie
           </a>
         )}
       </p>
+      {viewer?.account && <p>What is not for {viewer.name} is theirs to say. For your own rows, go back to yours.</p>}
       <p className="text-sm text-muted-foreground">A change shows in the rows once they are rebuilt.</p>
       {said && (
         <div className="sticky top-[calc(0.5rem+env(safe-area-inset-top,0px))] z-10">

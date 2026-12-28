@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { Deck, Listed } from '../deck/deck';
 import { Card, DeckMain, Dock, Foot } from '../deck/layout';
 import { Picture } from '../deck/picture';
-import { facts, type RateCard, RateAnswers, watched } from '../deck/rate-answers';
+import { facts, given, type RateCard, RateAnswers, watched } from '../deck/rate-answers';
 import { SEEN } from '../deck/seen';
 import { useShown } from '../deck/use-shown';
 import { FactLines } from './fact-lines';
 import { ImdbName } from './imdb-name';
+import { TitleViewer } from './viewer';
 import { Why } from './why';
 
 type Props = {
@@ -20,6 +21,7 @@ type Props = {
 /** A title's own card: that of Rate, with the answer the viewer gave before (SPEC §8.3). */
 export function TitleView({ card, deck, answer }: Props) {
   const { heading, tap } = useShown(card.id);
+  const { account } = useContext(TitleViewer);
   // Told to a screen reader, and seen by one who wonders whether the tap was taken
   const [said, setSaid] = useState(false);
   const choose = (value: string | undefined) => {
@@ -36,7 +38,7 @@ export function TitleView({ card, deck, answer }: Props) {
         title={<ImdbName id={card.id} name={card.name} className="line-clamp-2" />}
         about={
           <>
-            {`${watched(card)}${facts(card)}`}
+            {[`${watched(card)}${facts(card)}`, card.current === card.opinion && given(card)].filter(Boolean).join(' · ')}
             <FactLines facts={card.facts} />
             {/* The picture makes room for a second line */}
             <Why key={card.id} id={card.id} note={seen ? 'Seen, so it is not recommended.' : card.note} />
@@ -63,9 +65,11 @@ export function TitleView({ card, deck, answer }: Props) {
             </>
           }
           end={
-            <Button variant="quiet" asChild>
-              <a href={`/dismiss?${new URLSearchParams({ q: card.name })}`}>Not for me</a>
-            </Button>
+            !account && (
+              <Button variant="quiet" asChild>
+                <a href={`/dismiss?${new URLSearchParams({ q: card.name })}`}>Not for me</a>
+              </Button>
+            )
           }
         />
         <p role="status" className="sr-only">

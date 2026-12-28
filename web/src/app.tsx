@@ -1,6 +1,7 @@
 import { Loading } from '@/components/load';
 import { currentViewer, type Session } from '@/components/session';
 import { Page, Shell } from '@/components/shell';
+import { signedInAs } from './deck/me';
 import { useLoad } from '@/lib/use-load';
 import { AboutPage } from './pages/about';
 import { AccountsPage } from './pages/accounts';
@@ -42,6 +43,7 @@ function SignedIn({ path }: { path: string }) {
       </Page>
     );
   }
+  signedInAs(session);
   const viewer = currentViewer(session, path);
   const [, base, slug] = path.split('/');
   const page = () => {
@@ -58,7 +60,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/accounts') return <AccountsPage />;
     if (path === '/dismiss') return <DismissPage session={session} viewer={viewer} />;
     if (path === '/dossier') return <DossierPage session={session} viewer={viewer} />;
-    if (path === '/watch') return <WatchPage />;
+    if (path === '/watch') return <WatchPage slug={viewer?.slug === session.viewer ? undefined : viewer?.slug} />;
     if (path === '/start') return <StartPage session={session} />;
     if (path === '/stats') return <StatsPage />;
     if (path === '/status') return <StatusPage />;
@@ -72,13 +74,13 @@ function SignedIn({ path }: { path: string }) {
       if (!slug) return <PickViewerPage session={session} base={base} />;
       return base === 'rate' ? <RatePage slug={slug} /> : <TastesPage slug={slug} />;
     }
-    if (base === 'verdicts') return slug ? <VerdictsPage slug={slug} /> : <PickViewerPage session={session} base={base} />;
+    if (base === 'verdicts') return slug ? <VerdictsPage slug={slug} theirs={viewer?.account} /> : <PickViewerPage session={session} base={base} />;
     return <HomePage session={session} viewer={viewer} />;
   };
   const answeringFor = viewer?.slug === session.viewer ? undefined : viewer?.name;
   return (
     <Shell session={session} viewer={viewer} path={path}>
-      <TitleViewer.Provider value={{ slug: viewer?.slug, answeringFor }}>{page()}</TitleViewer.Provider>
+      <TitleViewer.Provider value={{ slug: viewer?.slug, answeringFor, account: viewer?.account }}>{page()}</TitleViewer.Provider>
     </Shell>
   );
 }

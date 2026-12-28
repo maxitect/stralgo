@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { dismissPageSchema } from '../api/schema/dismiss.js';
@@ -6,7 +7,7 @@ import { configSchema } from '../config.js';
 import { addDossierVersion } from '../db/dossiers.js';
 import { activeViewers } from '../db/labels.js';
 import { writeOpinion } from '../db/opinions.js';
-import { librarySnapshots, recommendationItems, recommendationRuns, titleOpinions, titles } from '../db/schema/index.js';
+import { librarySnapshots, recommendationItems, recommendationRuns, titleOpinions, titles, users } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { rules, safeNext } from './access.js';
@@ -61,8 +62,14 @@ const theirs = (anonymous: string, admin: string, ok = '200'): Expected => [anon
 
 const at = Date.now();
 
-/** What alex's pages answer: `admin` is what the admin gets, `200` or `403`. */
-const viewerCases = (admin: string): Case[] => {
+/** An answer of the Rate or Tastes page, which the admin's may not be where alex has given their own. */
+const written = (admin: string): Expected => ['401', '200', '403', admin];
+
+/**
+ * What alex's pages answer: `admin` is what the admin gets, `200` or `403`. `over` is what the admin's answer gets
+ * after alex has given their own.
+ */
+const viewerCases = (admin: string, over = admin): Case[] => {
   const page = (route: string, path: string): Case => ({ route, path, expected: theirs(signIn(path), admin) });
   const data = (route: string, path: string): Case => ({ route, path, expected: theirs('401', admin) });
   return [
@@ -91,14 +98,15 @@ const viewerCases = (admin: string): Case[] => {
     ).map(([route, path, ok]): Case => ({ route, path, body: { json: {} }, expected: theirs('401', admin, ok) })),
     { ...data('GET /api/lookup/:viewer/:id', '/api/lookup/alex/1'), expected: theirs('401', admin, '404') },
     { ...data('GET /api/lookup/:viewer/additions/:id', '/api/lookup/alex/additions/1'), expected: theirs('401', admin, '404') },
-    { ...data('POST /api/rate/:viewer', '/api/rate/alex'), body: { json: { title, opinion: 'liked', at } } },
+    { ...data('POST /api/rate/:viewer', '/api/rate/alex'), body: { json: { title, opinion: 'liked', at } }, expected: written(over) },
     data('GET /api/tastes/:viewer/questions', '/api/tastes/alex/questions?list=concepts'),
     data('GET /api/tastes/:viewer/answers', '/api/tastes/alex/answers'),
     data('GET /api/tastes/:viewer/search', '/api/tastes/alex/search?q=a'),
-    { ...data('POST /api/tastes/:viewer', '/api/tastes/alex'), body: { json: { subject: 'c:drama', answer: 'love', at } } },
+    { ...data('POST /api/tastes/:viewer', '/api/tastes/alex'), body: { json: { subject: 'c:drama', answer: 'love', at } }, expected: written(over) },
     data('GET /api/tastes/:viewer/titles', '/api/tastes/alex/titles?category=drama'),
     { ...data('POST /api/tastes/:viewer/titles', '/api/tastes/alex/titles'), body: { json: { category: 'drama', title, belongs: true } } },
     data('GET /api/who/:viewer', '/api/who/alex'),
+    data('GET /api/rows/:viewer', '/api/rows/alex'),
     // An empty form and nothing to undo: these are the routes' own answers, so the caller got that far
     ...(['', '/undo'] as const).map((path): Case => ({
       route: `POST /api/rate/:viewer/not-watched${path}`,
@@ -141,6 +149,8 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'POST /api/sign-out', path: '/api/sign-out', body: { json: {} }, expected: ['401', '200', '200', '200'] },
   { route: 'POST /api/sign-out-everywhere', path: '/api/sign-out-everywhere', body: { json: {} }, expected: ['401', '200', '200', '200'] },
   { route: 'GET /api/session', path: '/api/session', expected: ['401', '200', '200', '200'] },
+  // An empty form is the route's own 400: the caller's own switch, which names nobody else's
+  { route: 'POST /api/let-admin', path: '/api/let-admin', body: { json: {} }, expected: ['401', '400', '400', '400'] },
   { route: 'GET /api/verdict-stats', path: '/api/verdict-stats', expected: ['401', '403', '403', '200'] },
   { route: 'GET /api/household', path: '/api/household', expected: ['401', '403', '403', '200'] },
   // Everyone's own list
@@ -321,6 +331,41 @@ describe('every route', { timeout: 60_000 }, () => {
     await check(app, [...viewerCases('200'), ...cases('303')], ['nobody', 'admin']);
   });
 
+  it('lets the admin answer for a viewer who allows it, until they take it back', async () => {
+    const { app, ids } = await household([alex, sam]);
+    await seedDossiers(ids);
+    await createAccount('boss', 'admin');
+    await createAccount('alex', 'user', ids.get('alex'));
+    await createAccount('sam', 'user', ids.get('sam'));
+    const allow = async (value: boolean) =>
+      expect(await answer(app, 'alex', { route: 'POST /api/let-admin', path: '/api/let-admin', body: { json: { allow: value } }, expected: all('204') })).toBe('204');
+
+    await check(app, viewerCases('403'), ['admin']);
+    await allow(true);
+    // The pages of one viewer open to the admin. Their dossier, "Not for Alex" and the rest stay refused
+    await check(app, [...viewerCases('200', '409'), ...cases('403', 'alex')]);
+    await allow(false);
+    await check(app, [...viewerCases('403'), ...cases('403')]);
+  });
+
+  it('keeps the switch for the person alone', async () => {
+    const { app, ids } = await household([alex, sam]);
+    await createAccount('boss', 'admin');
+    await createAccount('alex', 'user', ids.get('alex'));
+    await createAccount('sam', 'user', ids.get('sam'));
+    const userId = (await db.select().from(users).where(eq(users.username, 'alex')))[0]!.id;
+    const ask = (who: Who, json: unknown) => answer(app, who, { route: 'POST /api/let-admin', path: '/api/let-admin', body: { json }, expected: all('204') });
+
+    // Naming another account changes nothing but the caller's own
+    expect(await ask('admin', { allow: true, userId })).toBe('400');
+    expect(await ask('sam', { allow: true, userId })).toBe('204');
+    const allowed = await db.select().from(users).where(eq(users.adminMayAnswer, true));
+    expect(allowed.map(({ username }) => username)).toEqual(['sam']);
+    expect(await answer(app, 'admin', { route: 'GET /rate/:viewer', path: '/rate/alex', expected: all('403') })).toBe('403');
+    // No member ever answers for another
+    expect(await answer(app, 'alex', { route: 'GET /rate/:viewer', path: '/rate/sam', expected: all('403') })).toBe('403');
+  });
+
   it('answers each caller with one viewer, where the label page does not exist', async () => {
     const { app, ids } = await household([alex]);
     await seedDossiers(ids);
@@ -407,6 +452,10 @@ describe('what a page shows', () => {
       // The admin has it all
       expect(await page('boss', path)).toMatch(/For Sam/);
     }
+    // Answering for Alex, who lets them, the admin sees what Alex does
+    await db.update(users).set({ adminMayAnswer: true }).where(eq(users.username, 'alex'));
+    expect(JSON.parse(await page('boss', '/api/rows/alex')).run.rows).toEqual([]);
+    expect(JSON.parse(await page('boss', '/api/rows/sam')).run.rows).toHaveLength(1);
   });
 
   it('is a viewer’s own alone', async () => {
@@ -419,6 +468,7 @@ describe('what a page shows', () => {
       viewer: 'alex',
       viewers: [{ slug: 'alex', name: 'Alex', colour: 1 }],
       labelled: true,
+      letsAdmin: false,
     });
 
     const dossier = await page('alex', '/api/dossier');

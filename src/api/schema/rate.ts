@@ -45,6 +45,8 @@ export const rateCardSchema = z.object({
   marked: z.boolean().optional(),
   /** In the list of answers alone. */
   opinion: z.enum(opinion.enumValues).optional(),
+  /** Who gave the answer for the viewer, where somebody did. */
+  givenBy: z.string().optional(),
   /** In the list of those asked about again alone: the answer that stands until it is looked at. */
   earlier: z.enum(SEEN_ANSWERS).optional(),
   /** In a search alone: why it cannot be recommended. */

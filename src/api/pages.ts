@@ -1,6 +1,6 @@
 import { type Context, Hono } from 'hono';
 import type { z } from 'zod';
-import { type AccessEnv, viewersFor } from '../auth/access.js';
+import { type AccessEnv, answerableBy } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { hasAccounts } from '../db/accounts.js';
 import { serviceWorker } from './service-worker.js';
@@ -12,7 +12,7 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
   // A viewer's pages under `/rate`, `/tastes` and `/verdicts`: their own, or the only other the caller may open. With
   // several, the page lists them
   const ownPages = (base: 'rate' | 'tastes' | 'verdicts') => async (c: Context<AccessEnv>) => {
-    const viewers = await viewersFor(c.var.principal);
+    const viewers = await answerableBy(c.var.principal);
     const own = viewers.find(({ id }) => id === c.var.principal.viewerId) ?? (viewers.length === 1 ? viewers[0] : undefined);
     return own ? c.redirect(`/${base}/${own.slug}`, 303) : page(c);
   };

@@ -22,7 +22,7 @@ const WAITING = {
   loading: ['Loading…', ' '],
 } as const;
 
-export default function VerdictsPage({ slug }: { slug: string }) {
+export default function VerdictsPage({ slug, theirs }: { slug: string; theirs?: boolean }) {
   const deck = useDeck<VerdictCard>({
     kind: 'verdicts',
     slug,
@@ -74,7 +74,8 @@ export default function VerdictsPage({ slug }: { slug: string }) {
               <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
                 Undo
               </Button>
-              {card ? (
+              {/* "Not for me" is for one's own rows, and theirs to say */}
+              {theirs ? null : card ? (
                 <Button variant="quiet" asChild>
                   <a href={`/dismiss?${new URLSearchParams({ q: card.name })}`}>Not for me</a>
                 </Button>

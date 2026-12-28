@@ -31,16 +31,19 @@ export const facts = (card: RateCard) =>
 const note = (card: RateCard & { current?: string }) =>
   card.current && card.current in SEEN ? 'Seen, so it is not recommended.' : card.note;
 
+// An answer somebody else gave for the viewer says so
+export const given = ({ givenBy }: RateCard) => givenBy && `Answered by ${givenBy}`;
+
 /** A row of the search. */
 export const describeResult = (card: RateCard) => ({
   poster: card.poster,
-  about: [ratingText(card.facts.rating), watched(card).trim(), facts(card), note(card)].filter(Boolean).join(' · '),
+  about: [ratingText(card.facts.rating), watched(card).trim(), facts(card), note(card), given(card)].filter(Boolean).join(' · '),
 });
 
 /** A row of the viewer's answers. */
 export const describeAnswer = (card: RateCard) => ({
   poster: card.poster,
-  about: [ratingText(card.facts.rating), `${watched(card)}${facts(card)}`].filter(Boolean).join(' · '),
+  about: [ratingText(card.facts.rating), `${watched(card)}${facts(card)}`, given(card)].filter(Boolean).join(' · '),
 });
 
 type Props = {

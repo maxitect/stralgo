@@ -1,4 +1,5 @@
 import { photoUrl, posterUrl } from '../addon/catalog.js';
+import { usernames } from '../db/accounts.js';
 import { readViewerOpinions } from '../db/opinions.js';
 import { readComedians, readKnownTitles, readMostSeenPeople, readNames, readPortraits, searchPeople } from '../db/people.js';
 import {
@@ -11,6 +12,7 @@ import {
   readTypical,
   readViewerConceptTastes,
   readViewerPersonTastes,
+  hasOwnTaste,
 } from '../db/tastes.js';
 import { conceptNames, concepts, entityKey, parseEntityKey } from '../engine/concepts.js';
 import { tastesAskedAgain } from '../db/schema/index.js';
@@ -181,9 +183,13 @@ async function studioQuestions(viewerId: number, taken: ReadonlySet<string>) {
     .slice(0, batch);
 }
 
-async function people(viewerId: number, held: ReadonlySet<string>, today: Date) {
+/** A skip given for the viewer says nothing of them, so they are still asked. */
+const counts = (forThem: boolean) => ({ answer, givenBy }: { answer: string; givenBy: string | null }) =>
+  forThem || answer !== 'skip' || !givenBy;
+
+async function people(viewerId: number, held: ReadonlySet<string>, today: Date, forThem: boolean) {
   const taken = new Set([
-    ...(await readViewerPersonTastes(viewerId)).map((one) => one.personId),
+    ...(await readViewerPersonTastes(viewerId)).filter(counts(forThem)).map((one) => one.personId),
     ...[...held].flatMap((id) => (/^p\d{1,9}$/.test(id) ? [Number(id.slice(1))] : [])),
   ]);
   const learned = (await loadLearnedPeople(today))
@@ -205,8 +211,17 @@ async function cardsOf(viewerId: number, ids: string[]) {
 }
 
 /** What the viewer answered before the present levels, each with that answer, and how many more wait. */
-async function askedAgain(viewer: { id: number; slug: string }, held: ReadonlySet<string>) {
-  const waiting = (await tastesToLookAt(viewer)).filter(({ id }) => !held.has(id));
+async function askedAgain(viewer: { id: number; slug: string }, held: ReadonlySet<string>, forThem: boolean) {
+  let waiting = (await tastesToLookAt(viewer)).filter(({ id }) => !held.has(id));
+  // What they said themselves is theirs to look at again
+  if (forThem) {
+    const theirs = await Promise.all(
+      waiting.map(({ id }) =>
+        hasOwnTaste({ viewerId: viewer.id, ...(id.startsWith('p') ? { personId: Number(id.slice(1)) } : { concept: id.slice(2) }) }),
+      ),
+    );
+    waiting = waiting.filter((_, i) => !theirs[i]);
+  }
   const next = new Map(waiting.slice(0, batch).map(({ id, answer }) => [id, answer]));
   const cards = await cardsOf(viewer.id, [...next.keys()]);
   return {
@@ -221,16 +236,17 @@ export async function tasteQuestions(
   list: (typeof tasteLists)[number],
   held: string[],
   today: Date,
+  forThem = false,
 ) {
   const { id: viewerId } = viewer;
   const holding = new Set(held);
-  if (list === 'again') return { answered: await countTastes(viewerId), ...(await askedAgain(viewer, holding)) };
+  if (list === 'again') return { answered: await countTastes(viewerId), ...(await askedAgain(viewer, holding, forThem)) };
   let questions;
   if (list === 'people') {
-    questions = await people(viewerId, holding, today);
+    questions = await people(viewerId, holding, today, forThem);
   } else {
     const taken = new Set([
-      ...(await readViewerConceptTastes(viewerId)).map((one) => one.concept),
+      ...(await readViewerConceptTastes(viewerId)).filter(counts(forThem)).map((one) => one.concept),
       ...held.map((id) => id.slice(2)),
     ]);
     const keys = list === 'concepts' ? await conceptQuestions(viewerId, taken) : await studioQuestions(viewerId, taken);
@@ -248,12 +264,13 @@ export async function tasteAnswers(viewerId: number) {
     ...ofConcepts.map((one) => ({ id: `c:${one.concept}`, ...one })),
   ];
   const cards = new Map((await cardsOf(viewerId, answers.map(({ id }) => id))).map((card) => [card.id, card]));
+  const names = await usernames();
   const saidAt = ({ answeredAt, confirmedAt }: (typeof answers)[number]) => (confirmedAt ?? answeredAt).getTime();
   return answers
     .sort((a, b) => saidAt(b) - saidAt(a))
-    .flatMap(({ id, answer }) => {
+    .flatMap(({ id, answer, givenBy }) => {
       const card = cards.get(id);
-      return card ? [{ ...card, answer }] : [];
+      return card ? [{ ...card, answer, givenBy: names.get(givenBy!) }] : [];
     });
 }
 
@@ -277,11 +294,20 @@ export async function tasteSearch(viewerId: number, query: string, list: (typeof
   if (list !== 'people') {
     const keys = (await searchSets(viewerId, query, list)).slice(0, RESULTS);
     if (!keys.length) return [];
-    const answered = new Map((await readViewerConceptTastes(viewerId)).map((one) => [`c:${one.concept}`, one.answer]));
-    return (await setCards(viewerId, keys)).map((card) => ({ ...card, answer: answered.get(card.id) }));
+    const answered = new Map((await readViewerConceptTastes(viewerId)).map((one) => [`c:${one.concept}`, one]));
+    const names = await usernames();
+    return (await setCards(viewerId, keys)).map((card) => ({
+      ...card,
+      answer: answered.get(card.id)?.answer,
+      givenBy: names.get(answered.get(card.id)?.givenBy ?? ''),
+    }));
   }
   const found = await searchPeople(query, RESULTS);
-  const answers = new Map((await readViewerPersonTastes(viewerId)).map((one) => [one.personId, one.answer]));
+  const answers = new Map((await readViewerPersonTastes(viewerId)).map((one) => [one.personId, one]));
+  const names = await usernames();
   const cards = await personCards(found.map((person) => person.personId));
-  return cards.map((card, i) => ({ ...card, answer: answers.get(found[i]!.personId) }));
+  return cards.map((card, i) => {
+    const one = answers.get(found[i]!.personId);
+    return { ...card, answer: one?.answer, givenBy: names.get(one?.givenBy ?? '') };
+  });
 }

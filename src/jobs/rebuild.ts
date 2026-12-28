@@ -157,6 +157,9 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
   return { viewers: inputs.viewers, catalogue, candidates, tastes, sentences, assemble };
 }
 
+// PostgreSQL takes 65,535 values in one statement, which many favourites' rows would pass
+const INSERT_ROWS = 1000;
+
 /** Writes a new recommendation run holding the rows of the day in the configured time zone (SPEC §2.3). */
 export async function rebuild({ now = new Date(), timezone: zone, curator: given }: Options = {}) {
   // Both given, nothing is read: a caller with no configuration file has them
@@ -191,13 +194,18 @@ export async function rebuild({ now = new Date(), timezone: zone, curator: given
     const ofRun = placed.map((item) => ({ ...item, runId: run!.id }));
     const shelved = ofRun.filter((item) => isShelfRow(item.rowId));
     await tx.insert(recommendationItems).values(ofRun.filter((item) => !isShelfRow(item.rowId)));
-    if (shelved.length) await tx.insert(favouriteRowItems).values(shelved);
+    for (let from = 0; from < shelved.length; from += INSERT_ROWS) {
+      await tx.insert(favouriteRowItems).values(shelved.slice(from, from + INSERT_ROWS));
+    }
     if (offTaste.length) {
       await tx.insert(recommendationOffTastePicks).values(offTaste.map((titleId) => ({ titleId, runId: run!.id })));
     }
     await tx.update(recommendationRuns).set({ outcome: 'succeeded' }).where(eq(recommendationRuns.id, run!.id));
   });
 
-  console.log(`rebuild: ${rows.map(({ rowId, items }) => `${items.length} titles in row ${rowId}`).join(', ')}`);
+  const main = rows.filter(({ rowId }) => !isShelfRow(rowId));
+  console.log(
+    `rebuild: ${main.map(({ rowId, items }) => `${items.length} titles in row ${rowId}`).join(', ')}, and ${rows.length - main.length} rows of favourites`,
+  );
   return { rowsRead: candidates.length, rowsWritten: placed.length };
 }

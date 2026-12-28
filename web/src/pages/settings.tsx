@@ -5,6 +5,7 @@ import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
 import { Page } from '@/components/shell';
 import { StartNow } from '@/components/start-now';
+import { Tvs } from '@/components/tvs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { postJson } from '@/lib/api';
@@ -321,6 +322,7 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
   return (
     <div className="flex flex-col gap-5 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start">
       <Stremio stremio={stremio} saved={here} reload={reload} />
+      <Tvs />
       <Section
         title="Viewers’ names"
         about="Shows in the app at once. In the names of the rows in Stremio, after the addon is installed again there."

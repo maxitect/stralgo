@@ -8,7 +8,10 @@ type DeckProps = {
   children: ReactNode;
   /** Up to three posters side by side, not one. */
   several?: boolean;
-  /** In a wide window, `--about` is the room kept for the name and what is said of it, so the answers stay put. */
+  /**
+   * In a wide window, `--about` is the room kept for the name and what is said of it, so the answers stay put. On a
+   * phone, `--picture` is the least height of the picture.
+   */
   className?: string;
 };
 
@@ -73,7 +76,7 @@ export const Lists = ({ label, lists, current, choose, children }: ListsProps) =
 
 type CardProps = {
   posters: ReactNode;
-  title: string;
+  title: ReactNode;
   about: ReactNode;
   heading: Ref<HTMLHeadingElement>;
   outbox: Outbox;
@@ -100,7 +103,7 @@ export const Card = ({ posters, title, about, heading, outbox, empty }: CardProp
     </div>
     <div
       className={cn(
-        'relative min-h-20 flex-1 min-[900px]:@container-size min-[900px]:col-start-1 min-[900px]:row-span-5 min-[900px]:row-start-2',
+        'relative min-h-(--picture,5rem) flex-1 min-[900px]:@container-size min-[900px]:col-start-1 min-[900px]:row-span-5 min-[900px]:row-start-2',
         empty && 'min-[900px]:hidden',
       )}
     >

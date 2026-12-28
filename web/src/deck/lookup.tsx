@@ -5,6 +5,9 @@ import { Notice } from '@/components/notice';
 import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
 import { getJson, postJson } from '@/lib/api';
+import { TitleName, TitlePicture } from '../title/links';
+import { useTitleOverlay } from '../title/overlay';
+import { TitleSheet } from '../title/sheet';
 import type { Deck, DeckCard } from './deck';
 
 export type Subject = z.infer<typeof lookupSchema>['subject'];
@@ -47,11 +50,14 @@ type ResultProps = {
   lookup: number;
   result: Result;
   labels: Record<string, string>;
+  /** A title's own card, where titles are looked up and the catalogue's can be opened. */
+  title?: (id: string, answered: (value: string | undefined) => void) => React.ReactNode;
 };
 
 /** One thing TMDB found: answered as it is where the catalogue holds it, and added with its answer where not. */
-function Found({ deck, base, lookup, result, labels }: ResultProps) {
+function Found({ deck, base, lookup, result, labels, title }: ResultProps) {
   const poll = usePoll();
+  const overlay = useTitleOverlay();
   const [answer, setAnswer] = useState(result.answer ?? '');
   const [said, setSaid] = useState<Addition>();
   const add = async (value: string) => {
@@ -80,16 +86,19 @@ function Found({ deck, base, lookup, result, labels }: ResultProps) {
     deck.set({ id: result.id, name: result.name, current: answer || undefined }, value);
     setSaid({ state: 'added', message: 'Saved.' });
   };
+  const id = title ? result.id : undefined;
+  const open = id ? () => overlay.open(id) : undefined;
+  const image = result.image ? (
+    <Poster src={result.image} name="" className="h-18 w-12 shrink-0 object-cover" />
+  ) : (
+    <span aria-hidden className="block h-18 w-12 shrink-0 rounded-md bg-secondary" />
+  );
   return (
     <li className="flex flex-col gap-2 border-b py-3">
       <div className="flex items-start gap-3">
-        {result.image ? (
-          <Poster src={result.image} name="" className="h-18 w-12 shrink-0 object-cover" />
-        ) : (
-          <span aria-hidden className="h-18 w-12 shrink-0 rounded-md bg-secondary" />
-        )}
+        {open ? <TitlePicture open={open}>{image}</TitlePicture> : image}
         <span className="min-w-0 flex-1">
-          <b className="font-semibold">{result.name}</b>
+          {open ? <TitleName name={result.name} open={open} /> : <b className="font-semibold">{result.name}</b>}
           <span className="block text-sm text-muted-foreground">{result.about}</span>
           {result.id && <span className="block text-sm">Already in the catalogue.</span>}
           {result.note && <span className="block text-sm text-muted-foreground">{result.note}</span>}
@@ -116,6 +125,7 @@ function Found({ deck, base, lookup, result, labels }: ResultProps) {
           {said.message}
         </p>
       )}
+      {title && <TitleSheet overlay={overlay}>{(open) => title(open, (value) => setAnswer(value ?? ''))}</TitleSheet>}
     </li>
   );
 }
@@ -126,10 +136,11 @@ type Props = {
   query: string;
   subject: Subject;
   labels: Record<string, string>;
+  title?: ResultProps['title'];
 };
 
 /** The search at TMDB for what the catalogue's own search did not find (SPEC §8.3). */
-export function Lookup({ deck, slug, query, subject, labels }: Props) {
+export function Lookup({ deck, slug, query, subject, labels, title }: Props) {
   const poll = usePoll();
   const base = `/api/lookup/${slug}`;
   const [state, setState] = useState<'searching' | { error: string } | (Reply & { id: number })>();
@@ -167,7 +178,7 @@ export function Lookup({ deck, slug, query, subject, labels }: Props) {
       <h3 className="pt-2 text-sm font-semibold text-muted-foreground">Found at TMDB</h3>
       <ul>
         {state.results.map((result) => (
-          <Found key={result.position} deck={deck} base={base} lookup={state.id} result={result} labels={labels} />
+          <Found key={result.position} deck={deck} base={base} lookup={state.id} result={result} labels={labels} title={title} />
         ))}
       </ul>
     </section>

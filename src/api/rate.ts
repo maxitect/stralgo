@@ -9,13 +9,14 @@ import { countOpinions, deleteOpinion, isKnownTitle, restoreOpinion, writeOpinio
 import { readWatches } from '../db/watches.js';
 import { removeViewer } from '../db/who.js';
 import { isDoubtful, isSeenAnswer, playedByOthers } from '../engine/seen.js';
-import { rateAnswers, rateQuestions, rateSearch } from './rate-questions.js';
+import { rateAnswers, rateQuestions, rateSearch, rateTitle } from './rate-questions.js';
 import {
   rateAnswerSchema,
   type rateCardSchema,
   rateLists,
   type rateQuestionsSchema,
   rateSearchQuerySchema,
+  type rateTitleSchema,
 } from './schema/rate.js';
 import { notWatchedSchema, type notWatchedReplySchema, whoUndoSchema } from './schema/who.js';
 import type { Save } from './undo.js';
@@ -39,6 +40,11 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const today = localDate(config.timezone, new Date());
       const found = await rateSearch(c.var.viewer.id, query.data.trim(), today);
       return c.json(found satisfies z.infer<typeof rateCardSchema>[]);
+    })
+    .get('/:viewer/title/:id', async (c) => {
+      const today = localDate(config.timezone, new Date());
+      const card = await rateTitle(c.var.viewer.id, c.req.param('id'), today);
+      return card ? c.json({ now: Date.now(), card } satisfies z.infer<typeof rateTitleSchema>) : c.body(null, 404);
     })
     .post('/:viewer', async (c) => {
       const { viewer } = c.var;

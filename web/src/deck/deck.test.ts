@@ -395,6 +395,32 @@ describe('the list of earlier answers', () => {
   });
 });
 
+describe('one title’s card, in a deck with no list', () => {
+  it('has the answer as it stands on the phone, and sends one given offline once back', async () => {
+    const phone = new Phone();
+    const { fetcher, sent, state } = server();
+    const card = { id: 'tt1', name: 'Film tt1', opinion: 'liked' };
+    const reads = (async (path: string, init?: RequestInit) =>
+      path.endsWith('/title/tt1') ? Response.json({ now: Date.now(), card }) : fetcher(path, init)) as typeof fetch;
+    const deck = createDeck({ kind: 'rate', slug: 'alex', lists: [], storage: phone.storage, fetcher: reads });
+    deck.start();
+    const found = await deck.one('tt1');
+    expect(found.current).toBe('liked');
+
+    state.online = false;
+    deck.set(found, 'loved');
+    await settle();
+    expect((await deck.one('tt1')).current).toBe('loved');
+    deck.takeBack(found);
+    expect((await deck.one('tt1')).current).toBeUndefined();
+
+    state.online = true;
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(sent.map(([, body]) => body.opinion)).toEqual(['loved', null]);
+    expect(phone.keys()).toEqual([]);
+  });
+});
+
 describe('answers left by the pages before', () => {
   // As `deck.client.js` wrote them, on the version with the token in the address and on the one with accounts
   const old = (phone: Phone, kind: string, slug: string, title: string, opinion: string, at: number) =>

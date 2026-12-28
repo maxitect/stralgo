@@ -1,46 +1,25 @@
-import type { rateCardSchema, rateLists } from '@schema/rate';
-import { type ReactNode, useState } from 'react';
-import type { z } from 'zod';
+import type { rateLists } from '@schema/rate';
+import { useState } from 'react';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
 import { Answers } from '../deck/answers-sheet';
 import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Lists } from '../deck/layout';
 import { Picture, preloadPicture } from '../deck/picture';
-import { ON_SCALE, SCALE, SEEN } from '../deck/seen';
+import { allows, describeAnswer, describeResult, facts, LABELS, type RateCard, RateAnswers, UNSEEN, watched } from '../deck/rate-answers';
+import { SEEN } from '../deck/seen';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
+import { FactLines } from '../title/fact-lines';
+import { ImdbName } from '../title/imdb-name';
+import { LoadedTitle } from '../title/loaded';
+import { TitleView } from '../title/view';
 import { AskWho } from '../who/ask-who';
 import { NotWatched } from '../who/not-watched-button';
 
-type RateCard = z.infer<typeof rateCardSchema>;
-
 const LISTS = ['discover', 'library', AGAIN] satisfies typeof rateLists;
 const TABS = { discover: 'Discover', library: 'From the library' };
-
-const UNSEEN = { interested: 'I’d watch it', not_interested: 'Wouldn’t watch it' };
-// Every answer, as the list of answers names it
-const LABELS = { ...SEEN, ...UNSEEN, skip: 'Skipped' };
-
-// A title the viewer has seen is offered the seen answers alone
-const allows = (card: RateCard, answer: string) => !(card.seen && answer in UNSEEN);
-
-// Who watched a played title that was not this viewer's watch, so that the question is clear
-const watched = ({ watchedBy }: RateCard) => {
-  if (!watchedBy) return '';
-  return watchedBy.length
-    ? `${new Intl.ListFormat('en-GB').format(watchedBy)} watched it. `
-    : 'Nobody has said who watched it. ';
-};
-
-const facts = (card: RateCard) =>
-  [card.type === 'series' ? 'Series' : 'Film', card.year, card.genres.join(', ')].filter(Boolean).join(' · ');
-
-// A title one has seen is not recommended, and the search says so
-const note = (card: RateCard & { current?: string }) =>
-  card.current && card.current in SEEN ? 'Seen, so it is not recommended.' : card.note;
 
 const WAITING = {
   end: ['You have rated everything we had to ask.', 'More titles arrive as the catalogue grows.'],
@@ -69,35 +48,9 @@ export default function RatePage({ slug }: { slug: string }) {
     <NotWatched key={card.id} slug={slug} card={card} deck={deck} />
   );
 
-  const group = (label: string, id: string, answers: Record<string, string>, columns: string, text = 'text-[0.95rem]', more?: ReactNode) => (
-    <>
-      <h2 id={id} className="text-sm font-semibold text-muted-foreground">
-        {label}
-      </h2>
-      <div role="group" aria-labelledby={id} className={columns}>
-        {Object.entries(answers).map(([value, name]) => (
-          <Button
-            key={value}
-            variant="answer"
-            data-answer={value}
-            disabled={!card || !allows(card, value)}
-            aria-pressed={earlier && value === earlier}
-            className={text}
-            {...tap(() => {
-              deck.answer(value);
-              answered(card!, value);
-            })}
-          >
-            {name}
-          </Button>
-        ))}
-        {more}
-      </div>
-    </>
-  );
-
   return (
-    <DeckMain>
+    // Room for a long name and the facts, so that the answers stay put. On a low phone the picture gives way
+    <DeckMain className="[--picture:2.25rem] min-[900px]:[--about:10rem]">
       <Lists label="Which titles" lists={tabs} current={deck.list()} choose={deck.choose}>
         <Find
           deck={deck}
@@ -108,26 +61,43 @@ export default function RatePage({ slug }: { slug: string }) {
           path={(query) => `search?q=${encodeURIComponent(query)}`}
           labels={LABELS}
           allows={allows}
-          describe={(one) => ({ poster: one.poster, about: [watched(one).trim(), facts(one), note(one)].filter(Boolean).join(' · ') })}
+          describe={describeResult}
+          view={(one, set) => <TitleView card={one} deck={deck} answer={set} />}
           onAnswer={answered}
           empty="Nothing by that name in the catalogue."
-          lookup={{ subject: 'title', labels: { ...SEEN, ...UNSEEN } }}
+          lookup={{
+            subject: 'title',
+            labels: { ...SEEN, ...UNSEEN },
+            title: (id, answered) => <LoadedTitle id={id} slug={slug} deck={deck} onAnswered={answered} />,
+          }}
         />
       </Lists>
       <Card
         outbox={deck.outbox}
         empty={!card}
         heading={heading}
-        title={title}
-        about={`${about}${card && count !== undefined ? ` · ${count} answered` : ''}`}
+        title={card ? <ImdbName key={card.id} id={card.id} name={title} className="line-clamp-2" /> : title}
+        about={
+          <>
+            {about}
+            {card && <FactLines facts={card.facts} more={count === undefined ? undefined : `${count} answered`} />}
+          </>
+        }
         posters={card && <Picture key={card.id} card={card} />}
       />
       <Dock>
         {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}
-        {group(earlier ? `Does “${SEEN[earlier]}” still fit? Tap it to keep it.` : 'I’ve seen it', 'seen', SEEN, SCALE, ON_SCALE)}
-        {card?.seen
-          ? notWatched
-          : group('I haven’t seen it', 'unseen', UNSEEN, cn('grid gap-2', notWatched ? 'grid-cols-3' : 'grid-cols-2'), undefined, notWatched)}
+        <RateAnswers
+          card={card}
+          chosen={earlier}
+          heading={earlier ? `Does “${SEEN[earlier]}” still fit? Tap it to keep it.` : 'I’ve seen it'}
+          tap={tap}
+          choose={(value) => {
+            deck.answer(value);
+            answered(card!, value);
+          }}
+          notWatched={notWatched}
+        />
         <div className="flex justify-between">
           <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
             Undo
@@ -137,7 +107,8 @@ export default function RatePage({ slug }: { slug: string }) {
             field="opinion"
             labels={LABELS}
             allows={allows}
-            describe={(one) => ({ poster: one.poster, about: `${watched(one)}${facts(one)}` })}
+            describe={describeAnswer}
+            view={(one, set) => <TitleView card={one} deck={deck} answer={set} />}
             onAnswer={answered}
           />
           {/* An earlier answer counts until it is looked at, so there is nothing to skip */}

@@ -21,7 +21,9 @@ import { InvitePage, SetupPage, SignInPage } from './pages/sign-in';
 import { StatsPage } from './pages/stats';
 import { StatusPage } from './pages/status';
 import TastesPage from './pages/tastes';
+import { TitlePage } from './pages/title';
 import VerdictsPage from './pages/verdicts';
+import { TitleViewer } from './title/viewer';
 
 /** The pages seen without a session, by address. */
 const BARE: Record<string, () => React.ReactNode> = { '/sign-in': SignInPage, '/setup': SetupPage, '/invite': InvitePage };
@@ -65,6 +67,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/label') return <LabelPage />;
     if (path === '/notifications') return <NotificationsPage session={session} />;
     if (path === '/people') return <PeoplePage />;
+    if (base === 'title' && slug) return <TitlePage id={slug} />;
     if (base === 'rate' || base === 'tastes') {
       if (!slug) return <PickViewerPage session={session} base={base} />;
       return base === 'rate' ? <RatePage slug={slug} /> : <TastesPage slug={slug} />;
@@ -72,9 +75,10 @@ function SignedIn({ path }: { path: string }) {
     if (base === 'verdicts') return slug ? <VerdictsPage slug={slug} /> : <PickViewerPage session={session} base={base} />;
     return <HomePage session={session} viewer={viewer} />;
   };
+  const answeringFor = viewer?.slug === session.viewer ? undefined : viewer?.name;
   return (
     <Shell session={session} viewer={viewer} path={path}>
-      {page()}
+      <TitleViewer.Provider value={{ slug: viewer?.slug, answeringFor }}>{page()}</TitleViewer.Provider>
     </Shell>
   );
 }

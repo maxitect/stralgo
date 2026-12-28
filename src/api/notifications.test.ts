@@ -227,7 +227,7 @@ describe('This Week’s Picks', () => {
     expect(await home.list('sam')).toEqual([]);
     await old.rows();
     for (const who of ['boss', 'sam']) {
-      expect(await home.items(who)).toEqual([{ id: `picks:${old.id}`, read: false, kind: 'picks', row: "This Week's Picks", titles: ['First Film'] }]);
+      expect(await home.items(who)).toEqual([{ id: `picks:${old.id}`, read: false, kind: 'picks', row: "This Week's Picks", titles: [{ id: film, name: 'First Film' }] }]);
     }
     await home.clear('sam', [`picks:${old.id}`]);
     await rows(ago(8), [film]);

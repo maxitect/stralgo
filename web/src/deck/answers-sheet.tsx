@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Poster } from '@/components/poster';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { useTitleOverlay } from '../title/overlay';
+import { TitleName, TitlePicture } from '../title/links';
+import { TitleSheet } from '../title/sheet';
 import type { Deck, DeckCard, Listed } from './deck';
 
 type Props<Card extends DeckCard> = {
@@ -14,6 +17,8 @@ type Props<Card extends DeckCard> = {
   extra?: (card: Card) => React.ReactNode;
   /** Told of each answer given in the list. */
   onAnswer?: (card: Card, answer: string) => void;
+  /** A title's own card, where the list is of titles. `set` answers it, or with nothing takes the answer back. */
+  view?: (card: Listed<Card>, set: (answer: string | undefined) => void) => React.ReactNode;
 };
 
 const TAKE_BACK = 'take-back';
@@ -29,27 +34,30 @@ export function CardList<Card extends DeckCard>({
   onAnswer,
   empty,
   onChange,
+  view,
 }: Props<Card> & { cards: Listed<Card>[] | 'loading' | 'failed'; empty: string; onChange: (cards: Listed<Card>[]) => void }) {
+  const overlay = useTitleOverlay();
   if (cards === 'loading') return <p className="text-muted-foreground">Loading…</p>;
   if (cards === 'failed') return <p role="alert">Can’t load this. Close it and try again.</p>;
   if (!cards.length) return <p className="text-muted-foreground">{empty}</p>;
+  const answer = (card: Listed<Card>, current: string | undefined) => {
+    if (current) {
+      deck.set(card, current);
+      onAnswer?.(card, current);
+    } else deck.takeBack(card);
+    onChange(cards.map((one) => (one.id === card.id ? { ...one, current } : one)));
+  };
   return (
     <ul>
       {cards.map((card) => {
         const { poster, about } = describe(card);
-        const set = (answer: string) => {
-          const current = answer === TAKE_BACK ? undefined : answer;
-          if (current) {
-            deck.set(card, current);
-            onAnswer?.(card, current);
-          } else deck.takeBack(card);
-          onChange(cards.map((one) => (one.id === card.id ? { ...one, current } : one)));
-        };
+        const set = (value: string) => answer(card, value === TAKE_BACK ? undefined : value);
+        const image = poster && <Poster src={poster} name="" className="h-18 w-12 shrink-0" />;
         return (
           <li key={card.id} className="flex items-center gap-3 border-b py-3">
-            {poster && <Poster src={poster} name="" className="h-18 w-12 shrink-0" />}
+            {view && image ? <TitlePicture open={() => overlay.open(card.id)}>{image}</TitlePicture> : image}
             <span className="min-w-0 flex-1">
-              <b className="font-semibold">{card.name}</b>
+              {view ? <TitleName name={card.name} open={() => overlay.open(card.id)} /> : <b className="font-semibold">{card.name}</b>}
               <span className="block text-sm text-muted-foreground">
                 {about} {extra?.(card)}
               </span>
@@ -77,6 +85,14 @@ export function CardList<Card extends DeckCard>({
           </li>
         );
       })}
+      {view && (
+        <TitleSheet overlay={overlay}>
+          {(id) => {
+            const card = cards.find((one) => one.id === id);
+            return card && view(card, (value) => answer(card, value));
+          }}
+        </TitleSheet>
+      )}
     </ul>
   );
 }

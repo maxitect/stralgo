@@ -1,0 +1,61 @@
+import { and, asc, countDistinct, eq, gt, inArray } from 'drizzle-orm';
+import type { z } from 'zod';
+import type { titleFactsSchema } from '../api/schema/title.js';
+import { getDb } from './index.js';
+import { imdbRatings, people, seriesEpisodes, titlePeople, titles } from './schema/index.js';
+
+const CAST_SHOWN = 3;
+
+/** The IMDb rating of each title that has one. */
+export async function readRatings(titleIds: string[]) {
+  const found = await getDb()
+    .select({ titleId: imdbRatings.imdbId, rating: imdbRatings.averageRating })
+    .from(imdbRatings)
+    .where(inArray(imdbRatings.imdbId, titleIds));
+  return new Map(found.map(({ titleId, rating }) => [titleId, rating]));
+}
+
+/** What a card about one title says of it, by IMDb id. */
+export async function readTitleFacts(titleIds: string[]) {
+  const db = getDb();
+  const found = await db
+    .select({
+      titleId: titles.imdbId,
+      type: titles.type,
+      runtime: titles.runtime,
+      rating: imdbRatings.averageRating,
+      votes: imdbRatings.voteCount,
+    })
+    .from(titles)
+    .leftJoin(imdbRatings, eq(imdbRatings.imdbId, titles.imdbId))
+    .where(inArray(titles.imdbId, titleIds));
+  const linked = await db
+    .select({ titleId: titlePeople.titleId, role: titlePeople.role, name: people.name })
+    .from(titlePeople)
+    .innerJoin(people, eq(people.id, titlePeople.personId))
+    .where(inArray(titlePeople.titleId, titleIds))
+    .orderBy(asc(titlePeople.billingOrder), asc(people.name), asc(people.id));
+  const seasons = await db
+    .select({ titleId: seriesEpisodes.titleId, count: countDistinct(seriesEpisodes.seasonNumber) })
+    .from(seriesEpisodes)
+    .where(and(inArray(seriesEpisodes.titleId, titleIds), gt(seriesEpisodes.seasonNumber, 0)))
+    .groupBy(seriesEpisodes.titleId);
+  const counted = new Map(seasons.map(({ titleId, count }) => [titleId, count]));
+  const credits = Map.groupBy(linked, ({ titleId }) => titleId);
+  return new Map(
+    found.map(({ titleId, type, runtime, rating, votes }) => {
+      const given = credits.get(titleId) ?? [];
+      const named = (role: (typeof given)[number]['role']) => given.filter((one) => one.role === role).map((one) => one.name);
+      const facts: z.infer<typeof titleFactsSchema> = {
+        rating: rating ?? undefined,
+        votes: votes ?? undefined,
+        // A series' stored running time is that of one episode
+        runtime: type === 'movie' ? (runtime ?? undefined) : undefined,
+        seasons: type === 'series' ? counted.get(titleId) : undefined,
+        makers: named(type === 'movie' ? 'director' : 'creator'),
+        cast: named('cast').slice(0, CAST_SHOWN),
+      };
+      return [titleId, facts];
+    }),
+  );
+}

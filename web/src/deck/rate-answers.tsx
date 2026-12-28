@@ -1,0 +1,92 @@
+import type { rateCardSchema } from '@schema/rate';
+import type { ReactNode } from 'react';
+import type { z } from 'zod';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { ratingText } from '../title/facts';
+import { ON_SCALE, SCALE, SEEN } from './seen';
+
+/** What the answers to a title about the viewer's watching are, on Rate and on a title's own card. */
+export type RateCard = z.infer<typeof rateCardSchema>;
+
+export const UNSEEN = { interested: 'I’d watch it', not_interested: 'Wouldn’t watch it' };
+// Every answer, as the list of answers names it
+export const LABELS = { ...SEEN, ...UNSEEN, skip: 'Skipped' };
+
+// A title the viewer has seen is offered the seen answers alone
+export const allows = (card: RateCard, answer: string) => !(card.seen && answer in UNSEEN);
+
+// Who watched a played title that was not this viewer's watch, so that the question is clear
+export const watched = ({ watchedBy }: RateCard) => {
+  if (!watchedBy) return '';
+  return watchedBy.length
+    ? `${new Intl.ListFormat('en-GB').format(watchedBy)} watched it. `
+    : 'Nobody has said who watched it. ';
+};
+
+export const facts = (card: RateCard) =>
+  [card.type === 'series' ? 'Series' : 'Film', card.year, card.genres.slice(0, 3).join(', ')].filter(Boolean).join(' · ');
+
+// A title one has seen is not recommended, and the search says so
+const note = (card: RateCard & { current?: string }) =>
+  card.current && card.current in SEEN ? 'Seen, so it is not recommended.' : card.note;
+
+/** A row of the search. */
+export const describeResult = (card: RateCard) => ({
+  poster: card.poster,
+  about: [ratingText(card.facts.rating), watched(card).trim(), facts(card), note(card)].filter(Boolean).join(' · '),
+});
+
+/** A row of the viewer's answers. */
+export const describeAnswer = (card: RateCard) => ({
+  poster: card.poster,
+  about: [ratingText(card.facts.rating), `${watched(card)}${facts(card)}`].filter(Boolean).join(' · '),
+});
+
+type Props = {
+  card: RateCard | undefined;
+  /** The answer that shows as chosen. */
+  chosen: string | undefined;
+  /** What is asked above the seen answers. */
+  heading: string;
+  tap: (act: () => void) => object;
+  choose: (answer: string) => void;
+  /** Stands beside the unseen answers, or in their place for a title that was seen. */
+  notWatched?: ReactNode;
+};
+
+/** The seen answers as a scale, and under them those of a title not seen. */
+export function RateAnswers({ card, chosen, heading, tap, choose, notWatched }: Props) {
+  const group = (label: string, id: string, answers: Record<string, string>, columns: string, text = 'text-[0.95rem]', more?: ReactNode) => (
+    <>
+      <h2 id={id} className="text-sm font-semibold text-muted-foreground">
+        {label}
+      </h2>
+      <div role="group" aria-labelledby={id} className={columns}>
+        {Object.entries(answers).map(([value, name]) => (
+          <Button
+            key={value}
+            variant="answer"
+            data-answer={value}
+            disabled={!card || !allows(card, value)}
+            aria-pressed={chosen ? value === chosen : undefined}
+            className={text}
+            {...tap(() => choose(value))}
+          >
+            {name}
+          </Button>
+        ))}
+        {more}
+      </div>
+    </>
+  );
+
+  return (
+    <>
+      {group(heading, 'seen', SEEN, SCALE, ON_SCALE)}
+      {card?.seen
+        ? notWatched
+        : group('I haven’t seen it', 'unseen', UNSEEN, cn('grid gap-2', notWatched ? 'grid-cols-3' : 'grid-cols-2'), undefined, notWatched)}
+    </>
+  );
+}

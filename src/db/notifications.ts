@@ -87,7 +87,7 @@ export async function shownPicks() {
     .limit(1);
   if (!curated) return undefined;
   const items = await db
-    .select({ name: titles.name })
+    .select({ titleId: titles.imdbId, name: titles.name })
     .from(recommendationItems)
     .innerJoin(titles, eq(titles.imdbId, recommendationItems.titleId))
     .innerJoin(
@@ -103,5 +103,5 @@ export async function shownPicks() {
     .where(and(eq(recommendationRuns.outcome, 'succeeded'), gte(recommendationRuns.createdAt, curated.finishedAt)))
     .orderBy(asc(recommendationRuns.createdAt))
     .limit(1);
-  return { runId: curated.id, at: first!.at, names: items.map(({ name }) => name) };
+  return { runId: curated.id, at: first!.at, titles: items };
 }

@@ -5,6 +5,7 @@ import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { activeViewers, isLibraryTitle, readLabels, writeLabel } from '../db/labels.js';
+import { readRatings } from '../db/title-facts.js';
 import { labelEntries } from './label-entries.js';
 import { type labelPageSchema, labelSchema } from './schema/label.js';
 
@@ -15,11 +16,13 @@ export function labelApi(config: z.infer<typeof configSchema>) {
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
       const { viewers, unlabelled, labelled } = await labelEntries(new Date());
+      const ratings = await readRatings([...unlabelled, ...labelled].map(({ titleId }) => titleId));
       const shown = ({ titleId, name, type, year, engagement, lastWatched, audience, seen }: (typeof labelled)[number]) => ({
         titleId,
         name,
         type,
         year: year ?? null,
+        rating: ratings.get(titleId),
         poster: posterUrl(titleId),
         engagement,
         lastWatched: lastWatched ? date().format(lastWatched) : null,

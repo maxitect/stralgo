@@ -21,9 +21,15 @@ type Props<Card extends DeckCard> = {
   describe: (card: Listed<Card>) => { poster?: string; about: string };
   extra?: (card: Card) => React.ReactNode;
   onAnswer?: (card: Card, answer: string) => void;
+  /** A title's own card, where titles are searched for. */
+  view?: (card: Listed<Card>, set: (answer: string | undefined) => void) => React.ReactNode;
   empty: string;
   /** Given where what is not found can be looked up at TMDB, with the answers one can be added with. */
-  lookup?: { subject: Subject; labels: Record<string, string> };
+  lookup?: {
+    subject: Subject;
+    labels: Record<string, string>;
+    title?: (id: string, answered: (value: string | undefined) => void) => React.ReactNode;
+  };
 };
 
 /** The search for what was not asked about, opened by the button beside the tabs. */

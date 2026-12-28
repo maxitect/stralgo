@@ -7,9 +7,10 @@ import { metaPreviewSchema } from './schemas.js';
 
 export const posterUrl = (titleId: string) => `https://images.metahub.space/poster/medium/${titleId}/img`;
 
-/** Landscape art, 480 by 270: the host's next size is the original, about 700 kB. */
 /** A portrait of 2:3, the largest TMDB has below the original. */
 export const photoUrl = (profilePath: string) => `https://image.tmdb.org/t/p/h632${profilePath}`;
+
+/** Landscape art, 480 by 270: the host's next size is the original, about 700 kB. */
 export const artUrl = (titleId: string) => `https://images.metahub.space/background/small/${titleId}/img`;
 
 /** The row's meta previews from the latest run, in rank order (SPEC §8.2). */

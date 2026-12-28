@@ -48,7 +48,7 @@ const tmdb = { findByImdbId, fetchMovie, fetchSeries, fetchSeasonList, fetchSeas
 type Title = Pick<typeof titles.$inferSelect, 'imdbId' | 'tmdbId' | 'type'>;
 type Request = Parameters<typeof findByImdbId>[1];
 type Entity = Pick<typeof people.$inferSelect, 'id' | 'name'>;
-type Credited = Pick<Entity, 'id' | 'name'> & { profile_path?: string | null };
+type Credited = Entity & { profile_path?: string | null };
 type Person = Credited & Pick<typeof titlePeople.$inferSelect, 'role' | 'billingOrder'>;
 type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 

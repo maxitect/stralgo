@@ -135,9 +135,13 @@ describe('catalog', () => {
 
   it('carries the cache and CORS headers', async () => {
     await seedRun();
-    for (const path of [catalog, `/${token}/manifest.json`]) {
+    for (const [path, kept] of [
+      [catalog, 'max-age=900, stale-while-revalidate=3600, stale-if-error=86400'],
+      // The addon is installed again after a change of the rows, and must not come from a cache
+      [`/${token}/manifest.json`, 'no-store'],
+    ] as const) {
       const { headers } = await app.request(path);
-      expect(headers.get('cache-control')).toBe('max-age=900, stale-while-revalidate=3600, stale-if-error=86400');
+      expect(headers.get('cache-control')).toBe(kept);
       expect(headers.get('access-control-allow-origin')).toBe('*');
     }
   });

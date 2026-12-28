@@ -31,6 +31,8 @@ export const params = {
   because_rotation_size: 3,
   // SPEC §6.6: the positions of a served row that are logged as impressions
   impression_depth: 20,
+  // SPEC §2.3: a favourite with fewer titles to recommend than this gets no row
+  favourite_row_min_titles: 8,
   // SPEC §6.6, decay and cooldown
   decay_max: 0.01,
   decay_rate: 0.85,

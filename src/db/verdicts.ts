@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
-import { recommendationItems, titles, verdicts } from './schema/index.js';
+import { favouriteRowItems, recommendationItems, titles, verdicts } from './schema/index.js';
 
 /** Adds one verdict, or its undoing. The same one sent again adds nothing. */
 export async function addVerdict(row: typeof verdicts.$inferInsert): Promise<boolean> {
@@ -30,30 +30,46 @@ export const readRecentVerdicts = (viewerId: number, runId: number, since: Date)
     .where(and(eq(verdicts.viewerId, viewerId), or(eq(verdicts.runId, runId), gte(verdicts.answeredAt, since))))
     .orderBy(...latestFirst);
 
-/** The run's items in the given rows, with what a card shows of each. */
-export const readRunCards = (runId: number, rowIds: string[]) =>
-  getDb()
-    .select({
-      titleId: recommendationItems.titleId,
-      rowId: recommendationItems.rowId,
-      reason: recommendationItems.reason,
-      name: titles.name,
-      type: titles.type,
-      releaseDate: titles.releaseDate,
-    })
-    .from(recommendationItems)
-    .innerJoin(titles, eq(titles.imdbId, recommendationItems.titleId))
-    .where(and(eq(recommendationItems.runId, runId), inArray(recommendationItems.rowId, rowIds)));
+// The rows of a run, main and favourites', in one table's shape
+const ITEMS = [recommendationItems, favouriteRowItems] as const;
 
-export async function isRunItem(runId: number, titleId: string, rowIds: string[]): Promise<boolean> {
-  const found = await getDb()
-    .select({ rank: recommendationItems.rank })
-    .from(recommendationItems)
-    .where(
-      and(eq(recommendationItems.runId, runId), eq(recommendationItems.titleId, titleId), inArray(recommendationItems.rowId, rowIds)),
-    );
-  return found.length > 0;
-}
+/** The run's items in the given rows, with what a card shows of each, the main rows' first. */
+export const readRunCards = async (runId: number, rowIds: string[]) =>
+  (
+    await Promise.all(
+      ITEMS.map((items) =>
+        getDb()
+          .select({
+            titleId: items.titleId,
+            rowId: items.rowId,
+            reason: items.reason,
+            name: titles.name,
+            type: titles.type,
+            releaseDate: titles.releaseDate,
+          })
+          .from(items)
+          .innerJoin(titles, eq(titles.imdbId, items.titleId))
+          .where(and(eq(items.runId, runId), inArray(items.rowId, rowIds)))
+          .orderBy(asc(items.rowId), asc(items.rank)),
+      ),
+    )
+  ).flat();
+
+/** Those of the given rows that hold the title in the run, the main ones first. */
+export const readRowsOf = async (runId: number, titleId: string, rowIds: string[]) =>
+  (
+    await Promise.all(
+      ITEMS.map((items) =>
+        getDb()
+          .select({ rowId: items.rowId })
+          .from(items)
+          .where(and(eq(items.runId, runId), eq(items.titleId, titleId), inArray(items.rowId, rowIds)))
+          .orderBy(asc(items.rowId)),
+      ),
+    )
+  )
+    .flat()
+    .map(({ rowId }) => rowId);
 
 /** Every row of the history, for the export. */
 export const readVerdictHistory = () =>

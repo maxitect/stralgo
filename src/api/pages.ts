@@ -34,6 +34,7 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/watch', page)
     // Where the rows were, for the admin alone (SPEC §8.3)
     .get('/rows', (c) => c.redirect('/watch', 303))
+    .get('/arrange', page)
     .get('/stats', page)
     .get('/status', page)
     .get('/ai', page)

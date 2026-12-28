@@ -282,6 +282,7 @@ export async function readStatedTastes() {
         name: people.name,
         answer: personTastes.answer,
         answeredAt: personTastes.answeredAt,
+        confirmedAt: personTastes.confirmedAt,
       })
       .from(personTastes)
       .innerJoin(people, eq(people.id, personTastes.personId))

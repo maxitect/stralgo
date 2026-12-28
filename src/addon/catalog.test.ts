@@ -187,7 +187,7 @@ describe('impressions', () => {
     vi.useRealTimers();
     // The handler runs on after the response: let it read the settings and the row, and finish
     answer();
-    await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(4), patient);
+    await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(5), patient);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(write).not.toHaveBeenCalled();
     spy.mockRestore();

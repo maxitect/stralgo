@@ -78,6 +78,7 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
           <ul className="flex flex-col gap-2.5 min-[900px]:grid min-[900px]:grid-cols-2">
             {session.labelled && <RowLink href="/label" title="Who watched what" about="Correct or finish the labels" />}
             <RowLink href="/people" title="People" about="Who each viewer keeps coming back to" />
+            <RowLink href="/arrange" title="Choose the rows" about="Which rows the TV has, in what order, and a row for each favourite" />
             <RowLink href="/stats" title="Stats" about="How often the rows are opened" />
             <RowLink href="/status" title="Is it working?" about="Jobs, the Stremio connection and backups" />
             <RowLink href="/ai" title="AI features" about="What a language model does, who runs it and what it costs" />

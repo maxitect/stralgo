@@ -167,7 +167,8 @@ export function startApi(config: Config) {
       const { principal } = c.var;
       const chains = scheduleWith(config.schedule, config);
       const jobs = await jobStates(principal.isAdmin);
-      const titles = (await latestRunItems())?.items.length ?? 0;
+      // A favourite's row may repeat a title
+      const titles = new Set((await latestRunItems())?.items.map(({ titleId }) => titleId)).size;
       // One that waits for the answers to stop leaves Apply now to bring it forward
       const waiting = (await waitingRequests('rebuild')).some((request) => !request.notBefore);
       return c.json({

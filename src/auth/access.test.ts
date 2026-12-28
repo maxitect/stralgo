@@ -171,6 +171,8 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   // Everyone's own: what a member gets of them is tested below
   { route: 'GET /api/rows', path: '/api/rows', expected: ['401', '200', '200', '200'] },
   { route: 'GET /api/rows/title/:id', path: '/api/rows/title/tt0', expected: ['401', '200', '200', '200'] },
+  { route: 'GET /api/home-rows', path: '/api/home-rows', expected: ['401', '403', '403', '200'] },
+  { route: 'POST /api/home-rows', path: '/api/home-rows', body: { json: {} }, expected: ['401', '403', '403', '400'] },
   { route: 'GET /api/stats', path: '/api/stats', expected: ['401', '403', '403', '200'] },
   { route: 'GET /api/curator-traces', path: '/api/curator-traces', expected: ['401', '403', '403', '200'] },
   // No trace has the id: the route's own answer, so the caller got that far
@@ -223,6 +225,7 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   },
   { route: 'GET /watch', path: '/watch', expected: signedIn('/watch', '200') },
   { route: 'GET /rows', path: '/rows', expected: signedIn('/rows', '303 /watch') },
+  { route: 'GET /arrange', path: '/arrange', expected: household_('/arrange', '200') },
   { route: 'GET /stats', path: '/stats', expected: household_('/stats', '200') },
   { route: 'GET /people', path: '/people', expected: household_('/people', '200') },
   { route: 'GET /status', path: '/status', expected: household_('/status', '200') },

@@ -9,6 +9,7 @@ import {
   conceptTastes,
   curatorPicks,
   curatorRuns,
+  homeRows,
   librarySnapshots,
   picksNotices,
   recommendationItems,
@@ -237,6 +238,10 @@ describe('This Week’s Picks', () => {
     expect(await home.list('sam')).toEqual([]);
     await next.rows();
     expect(await home.list('sam')).toEqual([`picks:${next.id}`]);
+    // The admin has turned the row off
+    await db.insert(homeRows).values({ rowId: 'picks', shown: false });
+    expect(await home.list('sam')).toEqual([]);
+    await db.delete(homeRows);
     // A household that has turned the curator off
     await rows(ago(1), []);
     expect(await home.list('sam')).toEqual([]);

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { recommendationItems, recommendationRuns, titles, verdicts, viewers } from './schema/index.js';
+import { favouriteRowItems, recommendationItems, recommendationRuns, titles, verdicts, viewers } from './schema/index.js';
 import { useTestDb } from './test-db.js';
 import { addVerdict, readStandingVerdicts, readVerdictHistory } from './verdicts.js';
 import { ensureViewers } from './viewers.js';
@@ -35,6 +35,24 @@ describe('verdicts', () => {
     await db.insert(verdicts).values({ ...base, runId: null, rowId: 'because', runAt });
     expect(await readVerdictHistory()).toMatchObject([{ runId: null, rowId: 'because', runAt }]);
     await refused(db.insert(verdicts).values({ ...base, runId: null }), '23502');
+  });
+
+  it('keep the row they were asked under where it holds the title, and take a main row’s first where none is given', async () => {
+    await db.insert(favouriteRowItems).values(
+      ['fav-comedy', 'fav-drama'].map((rowId) => ({ runId: base.runId!, rowId, rank: 1, titleId: film, reason: 'Because' })),
+    );
+    await db.insert(verdicts).values([{ ...base, rowId: 'fav-drama' }, { ...base, answeredAt: new Date(0) }]);
+    expect((await readVerdictHistory()).map((row) => row.rowId)).toEqual(['picks', 'fav-drama']);
+  });
+
+  it('keep the item they are on, in a main row or a favourite’s', async () => {
+    const inShelf = { runId: base.runId!, rowId: 'fav-drama', rank: 1, titleId: film, reason: 'Because' };
+    await db.insert(favouriteRowItems).values([inShelf, { ...inShelf, rowId: 'fav-comedy' }]);
+    await db.insert(verdicts).values([{ ...base, rowId: 'fav-drama' }, { ...base, answeredAt: new Date(0) }]);
+    await refused(db.execute(sql`delete from recommendation_items`), '23503');
+    await refused(db.execute(sql`update favourite_row_items set title_id = 'tt9900002' where row_id = 'fav-drama'`), '23503');
+    await db.execute(sql`delete from favourite_row_items where row_id = 'fav-comedy'`);
+    await refused(db.insert(verdicts).values({ ...base, runId: 999 }), '23503');
   });
 
   it('name a title the run holds', async () => {

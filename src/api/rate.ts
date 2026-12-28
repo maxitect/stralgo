@@ -24,9 +24,9 @@ import {
   type rateCardSchema,
   rateLists,
   type rateQuestionsSchema,
-  rateSearchQuerySchema,
   type rateTitleSchema,
 } from './schema/rate.js';
+import { searchQuerySchema } from './schema/search.js';
 import { notWatchedSchema, type notWatchedReplySchema, whoUndoSchema } from './schema/who.js';
 import type { Save } from './undo.js';
 import { playedTitles } from './who-questions.js';
@@ -63,10 +63,11 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
     })
     .get('/:viewer/answers', async (c) => c.json((await rateAnswers(c.var.viewer.id, localDate(config.timezone, new Date()))) satisfies z.infer<typeof rateCardSchema>[]))
     .get('/:viewer/search', async (c) => {
-      const query = rateSearchQuerySchema.safeParse(c.req.query('q'));
+      const query = searchQuerySchema.safeParse(c.req.query());
       if (!query.success) return c.body(null, 400);
+      const { q, group, from } = query.data;
       const today = localDate(config.timezone, new Date());
-      const found = await rateSearch(c.var.viewer.id, query.data.trim(), today);
+      const found = await rateSearch(c.var.viewer.id, q.trim(), today, group, from);
       return c.json(found satisfies z.infer<typeof rateCardSchema>[]);
     })
     .get('/:viewer/title/:id', async (c) => {

@@ -8,10 +8,12 @@ import { activeViewers } from '../db/labels.js';
 import { latestRun } from '../db/latest-run.js';
 import { readTitleCards } from '../db/opinions.js';
 import { titleType } from '../db/schema/index.js';
-import { searchTitles } from '../db/title-search.js';
+import { searchGroups } from './search-groups.js';
 import { splitRowId } from '../engine/rows.js';
 
 const RESULTS = 30;
+// Of a person or a category, before the group is opened
+const FEW = 4;
 const RECENT = 30;
 
 const ANSWERS = {
@@ -45,6 +47,7 @@ export async function dismissEntries(
   mine: Viewers,
   household: boolean,
   date: Intl.DateTimeFormat,
+  group?: string,
 ) {
   const viewers = await activeViewers();
   const mineIds = new Set(mine.map(({ id }) => id));
@@ -54,7 +57,7 @@ export async function dismissEntries(
       .filter(({ id }) => !household && !mineIds.has(id))
       .flatMap(({ slug }) => titleType.enumValues.map((type) => splitRowId(`for-${slug}`, type))),
   );
-  const found = query ? await searchTitles(query, RESULTS + 1) : [];
+  const found = query ? await searchGroups(query, group, 0, FEW) : [];
   const rows = query
     ? []
     : await Promise.all(
@@ -65,7 +68,13 @@ export async function dismissEntries(
             titleIds: (await latestRun(row.id)).map(({ titleId }) => titleId),
           })),
       );
-  const sections = query ? [{ heading: 'Found', titleIds: found.slice(0, RESULTS) }] : rows;
+  // What was found by name is headed "Found", as it was. An opened group holds all of it
+  const sections = query
+    ? found.map(({ kind, label, ids, total, key, close }) => {
+        const titleIds = kind === 'titles' && !group ? ids.slice(0, RESULTS) : ids;
+        return { heading: kind === 'titles' ? 'Found' : label, titleIds, key, total, close };
+      })
+    : rows.map((row) => ({ ...row, key: undefined, total: undefined, close: false }));
   const shown = sections.flatMap(({ titleIds }) => titleIds);
   const recent = await recentActions(RECENT);
   const cards = await readTitleCards([...shown, ...recent.map(({ titleId }) => titleId)]);
@@ -109,10 +118,10 @@ export async function dismissEntries(
     viewers: viewers.map(named),
     household,
     query,
-    more: found.length > RESULTS,
+    more: !group && found.some(({ kind, total }) => kind === 'titles' && total > RESULTS),
     sections: sections
       .filter(({ titleIds }) => titleIds.length)
-      .map(({ heading, titleIds }) => ({ heading, entries: titleIds.map(entry) })),
+      .map(({ titleIds, ...section }) => ({ ...section, entries: titleIds.map(entry) })),
     recent: recent
       // A "Not for" is its viewer's to take back, the rest the household's
       .filter((action) => (action.action === 'not' ? action.viewerIds.every((id) => mineIds.has(id)) : household))

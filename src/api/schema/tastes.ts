@@ -66,6 +66,8 @@ export const categoryTitlesSchema = z.array(
     id: z.string(),
     name: z.string(),
     about: z.string(),
+    /** In a search: found only by forgiving a typo. */
+    close: z.boolean(),
     poster: z.url(),
     belongs: z.boolean(),
     /** The genre that IMDb gives it, where that is the same thing as the category. It puts the title in unless corrected. */

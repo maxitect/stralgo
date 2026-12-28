@@ -318,5 +318,6 @@ export async function tasteCard(viewerId: number, id: string) {
   const answered = id.startsWith('p')
     ? (await readViewerPersonTastes(viewerId)).find((one) => `p${one.personId}` === id)
     : (await readViewerConceptTastes(viewerId)).find((one) => `c:${one.concept}` === id);
-  return { ...card, answer: answered?.answer };
+  const names = await usernames();
+  return { ...card, answer: answered?.answer, givenBy: names.get(answered?.givenBy ?? '') };
 }

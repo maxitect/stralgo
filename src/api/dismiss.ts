@@ -14,6 +14,7 @@ import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
 import { isKnownTitle } from '../db/opinions.js';
 import { dismissEntries } from './dismiss-entries.js';
+import { searchQuerySchema } from './schema/search.js';
 import { type dismissPageSchema, dismissSchema, searchSchema } from './schema/dismiss.js';
 
 /** The data of the "Not for me" page (SPEC §8.3), under `/api/dismiss`. */
@@ -24,7 +25,8 @@ export function dismissApi(config: z.infer<typeof configSchema>) {
     .get('/', async (c) => {
       const query = searchSchema.parse(c.req.query('q') ?? '');
       const mine = await viewersFor(c.var.principal);
-      const found = await dismissEntries(config, query, mine, c.var.principal.isAdmin, date());
+      const group = searchQuerySchema.shape.group.safeParse(c.req.query('group')).data;
+      const found = await dismissEntries(config, query, mine, c.var.principal.isAdmin, date(), group);
       return c.json(found satisfies z.infer<typeof dismissPageSchema>);
     })
     .post('/', async (c) => {

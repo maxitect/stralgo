@@ -1,0 +1,21 @@
+import { search } from '../db/title-search.js';
+import { params } from '../engine/params.js';
+import { isImdbId } from '../jobs/library-row.js';
+
+// An opened group is read in parts: a category can hold thousands
+const PART = 100;
+
+/**
+ * The groups of a search with the titles each shows: a few, or the best matches by name. With `group`, that one group
+ * from `from` on.
+ */
+export async function searchGroups(text: string, group?: string, from = 0, shown: number = params.search_group_shown) {
+  const found = await search(text);
+  return found
+    .filter((one) => !group || one.key === group)
+    .map(({ titleIds, rank: _rank, ...one }) => {
+      const ids = titleIds.filter(isImdbId);
+      const first = one.kind === 'titles' ? params.search_titles_shown : shown;
+      return { ...one, total: ids.length, ids: group ? ids.slice(from, from + PART) : ids.slice(0, first) };
+    });
+}

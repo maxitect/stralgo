@@ -1,16 +1,10 @@
 import { z } from 'zod';
 import { opinion } from '../../db/schema/index.js';
 import { SEEN_ANSWERS } from '../../engine/seen.js';
+import { searchGroupSchema } from './search.js';
 import { titleFactsSchema } from './title.js';
 
 export const rateLists = ['discover', 'library', 'again'] as const;
-
-export const rateSearchQuerySchema = z
-  .string()
-  .max(100)
-  // PostgreSQL takes no NUL in text
-  .refine((text) => !text.includes('\0'))
-  .default('');
 
 /**
  * One answer, or its undoing (`null`), with the time it was tapped on the phone. Undoing an answer to a title that was
@@ -53,6 +47,8 @@ export const rateCardSchema = z.object({
   earlier: z.enum(SEEN_ANSWERS).optional(),
   /** In a search, the list of answers and a title's own card: why it cannot be recommended. */
   note: z.string().optional(),
+  /** In a search alone: the group it was found in. */
+  group: searchGroupSchema.optional(),
 });
 
 /** The reply to an answer. */

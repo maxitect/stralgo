@@ -4,7 +4,7 @@ import type { Principal } from '../auth/access.js';
 import { deleteCorrection, readCorrections, readOfImdbGenre, readProbabilities, writeCorrection } from '../db/categories.js';
 import { readTitleCards } from '../db/opinions.js';
 import { readListedTitles, readTitleSizes } from '../db/tastes.js';
-import { searchTitles } from '../db/title-search.js';
+import { searchGroups } from './search-groups.js';
 import { imdbCounterparts, listed } from '../engine/concepts.js';
 import { placed } from '../engine/placed.js';
 import { examples, kindOf } from './tastes-questions.js';
@@ -29,8 +29,14 @@ export async function categoryTitlesFor(category: string, query: string, princip
   const members = (await readListedTitles([subject])).get(category)!;
   const corrections = new Map((await readCorrections([category])).map((one) => [one.titleId, one]));
   let ids: string[];
-  if (query) ids = await searchTitles(query, FOUND);
-  else {
+  // What each was found by, where that was not its name, and whether a typo was forgiven
+  const why = new Map<string, { label?: string; close: boolean }>();
+  if (query) {
+    for (const { kind, label, close, ids: found } of await searchGroups(query, undefined, 0, FOUND)) {
+      for (const id of found) if (!why.has(id)) why.set(id, { label: kind === 'titles' ? undefined : label, close });
+    }
+    ids = [...why.keys()];
+  } else {
     const sizes = await readTitleSizes();
     const best = [...members].sort((a, b) => sizes.get(b)!.votes - sizes.get(a)!.votes || a.localeCompare(b));
     // Those on the card come first: they are why the sheet was opened. Then what people put right, to be undone
@@ -49,7 +55,8 @@ export async function categoryTitlesFor(category: string, query: string, princip
       {
         id,
         name: card.name,
-        about: [card.type === 'movie' ? 'Film' : 'Series', card.year].filter(Boolean).join(' · '),
+        about: [card.type === 'movie' ? 'Film' : 'Series', card.year, why.get(id)?.label].filter(Boolean).join(' · '),
+        close: why.get(id)?.close ?? false,
         poster: posterUrl(id),
         belongs: members.has(id),
         imdbGenre: genre && ofGenre?.has(id) ? genre : null,

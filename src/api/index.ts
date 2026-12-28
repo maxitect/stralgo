@@ -16,6 +16,7 @@ import { notificationsApi } from './notifications.js';
 import { peopleApi } from './people.js';
 import { rateApi } from './rate.js';
 import { rowsApi } from './rows.js';
+import { searchApi } from './title-search.js';
 import { sessionApi } from './session.js';
 import { settingsApi } from './settings.js';
 import { startApi } from './start.js';
@@ -38,6 +39,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/', accountsApi(authFor, setupCode))
     .route('/rate', rateApi(save, undos, config))
     .route('/title', titleApi())
+    .route('/search', searchApi(config))
     .route('/who', whoApi(config, undos))
     .route('/notifications', notificationsApi(config, pushKey))
     .route('/tastes', tastesApi(save))

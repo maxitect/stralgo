@@ -1,5 +1,6 @@
 import { ChevronLeft, Ellipsis, Heart, House, Play, Star } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import { type CSSProperties, type ReactNode, useContext } from 'react';
+import { MainTag } from '@/lib/main-tag';
 import { tabOf, UNDER_MORE } from '@/lib/tabs';
 import { useWideWindow } from '@/lib/use-wide-window';
 import { cn } from '@/lib/utils';
@@ -93,7 +94,7 @@ export function Shell({ session, viewer, path, children }: Props) {
   );
   return (
     <div className="flex min-h-0 flex-1 flex-col" style={{ '--viewer': colour } as CSSProperties}>
-      <Top back={path !== '/more' && (path === '/start' || path.startsWith('/verdicts') || UNDER_MORE.includes(path))}>
+      <Top back={path !== '/more' && (path.startsWith('/verdicts') || UNDER_MORE.includes(path))}>
         <span className="flex min-w-0 items-center gap-2 font-semibold">
           <UserMenu session={session} viewer={viewer} path={path} />
           <Bell here={path === '/notifications'} />
@@ -132,14 +133,17 @@ type PageProps = {
 };
 
 /** A plain page: one column, two panels wide on a desktop where it asks for them. */
-export const Page = ({ children, wide, className }: PageProps) => (
-  <main
-    className={cn(
-      'mx-auto flex w-full max-w-[30rem] flex-col gap-5 px-4 pb-4 min-[900px]:px-8 min-[900px]:pt-2 min-[900px]:pb-8',
-      wide && 'min-[900px]:max-w-4xl',
-      className,
-    )}
-  >
-    {children}
-  </main>
-);
+export function Page({ children, wide, className }: PageProps) {
+  const Main = useContext(MainTag);
+  return (
+    <Main
+      className={cn(
+        'mx-auto flex w-full max-w-[30rem] flex-col gap-5 px-4 pb-4 min-[900px]:px-8 min-[900px]:pt-2 min-[900px]:pb-8',
+        wide && 'min-[900px]:max-w-4xl',
+        className,
+      )}
+    >
+      {children}
+    </Main>
+  );
+}

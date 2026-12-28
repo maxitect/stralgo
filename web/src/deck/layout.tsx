@@ -1,5 +1,6 @@
-import type { ReactNode, Ref } from 'react';
+import { type ReactNode, type Ref, useContext } from 'react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { MainTag } from '@/lib/main-tag';
 import { cn } from '@/lib/utils';
 import { Status } from './status';
 import type { Outbox } from './outbox';
@@ -20,8 +21,10 @@ type DeckProps = {
  * window the posters stand beside one column holding the lists, the name and the answers, as tall as the window up to a
  * limit and in the middle of it. With no card, the column stands alone.
  */
-export const DeckMain = ({ children, several, className }: DeckProps) => (
-  <main
+export function DeckMain({ children, several, className }: DeckProps) {
+  const Main = useContext(MainTag);
+  return (
+  <Main
     data-deck
     data-several={several || undefined}
     className={cn(
@@ -35,8 +38,9 @@ export const DeckMain = ({ children, several, className }: DeckProps) => (
     )}
   >
     {children}
-  </main>
-);
+  </Main>
+  );
+}
 
 type ListsProps = {
   label: string;

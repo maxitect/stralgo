@@ -38,7 +38,7 @@ export const recommendationItems = pgTable(
   ],
 );
 
-// The current run's picks that the median rule kept out of the picks row (SPEC §7.3), for the Rows page. Such a pick
+// The current run's picks that the median rule kept out of the picks row (SPEC §7.3), for the admin's Watch page. Such a pick
 // may still be an item of another row, so it cannot be a row of `recommendation_items`
 export const recommendationOffTastePicks = pgTable(
   'recommendation_off_taste_picks',

@@ -6,7 +6,7 @@ import { Answers } from '../deck/answers-sheet';
 import { CategoryTitles } from '../deck/category-titles';
 import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
-import { Card, DeckMain, Dock, Lists } from '../deck/layout';
+import { Card, DeckMain, Dock, Foot, Lists } from '../deck/layout';
 import { preloadTastes, TastePictures } from '../deck/taste-pictures';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
@@ -146,18 +146,24 @@ export default function TastesPage({ slug }: { slug: string }) {
           {/* In a line that is there anyway, so that it takes no height from the posters */}
           {card && wrongTitle(card)}
         </div>
-        <div className="flex justify-between">
-          <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
-            Undo
-          </Button>
-          <Answers deck={deck} field="answer" labels={LABELS} describe={describe} extra={wrongTitle} />
-          {/* An earlier answer counts until it is looked at, so there is nothing to skip */}
-          {!earlier && (
-            <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
-              Don’t know
-            </Button>
-          )}
-        </div>
+        <Foot
+          start={
+            <>
+              <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
+                Undo
+              </Button>
+              <Answers deck={deck} field="answer" labels={LABELS} describe={describe} extra={wrongTitle} />
+            </>
+          }
+          // An earlier answer counts until it is looked at, so there is nothing to skip
+          end={
+            !earlier && (
+              <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
+                Don’t know
+              </Button>
+            )
+          }
+        />
       </Dock>
     </DeckMain>
   );

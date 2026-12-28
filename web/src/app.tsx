@@ -14,7 +14,6 @@ import { NotificationsPage } from './pages/notifications';
 import { PeoplePage } from './pages/people';
 import { PickViewerPage } from './pages/pick-viewer';
 import RatePage from './pages/rate';
-import { RowsPage } from './pages/rows';
 import { SettingsPage } from './pages/settings';
 import { StartPage } from './pages/start';
 import { InvitePage, SetupPage, SignInPage } from './pages/sign-in';
@@ -23,6 +22,7 @@ import { StatusPage } from './pages/status';
 import TastesPage from './pages/tastes';
 import { TitlePage } from './pages/title';
 import VerdictsPage from './pages/verdicts';
+import { WatchPage } from './pages/watch';
 import { TitleViewer } from './title/viewer';
 
 /** The pages seen without a session, by address. */
@@ -58,7 +58,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/accounts') return <AccountsPage />;
     if (path === '/dismiss') return <DismissPage session={session} viewer={viewer} />;
     if (path === '/dossier') return <DossierPage session={session} viewer={viewer} />;
-    if (path === '/rows') return <RowsPage />;
+    if (path === '/watch') return <WatchPage />;
     if (path === '/start') return <StartPage session={session} />;
     if (path === '/stats') return <StatsPage />;
     if (path === '/status') return <StatusPage />;

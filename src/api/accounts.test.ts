@@ -93,7 +93,7 @@ describe('the first account (AC1)', () => {
     const response = await post(app, '/setup', { ...first, code: code.replaceAll('-', '').toUpperCase() });
 
     expect(await to(response)).toBe('200 /start');
-    expect((await app.request('/rows', { headers: { cookie: cookieOf(response) } })).status).toBe(200);
+    expect((await app.request('/stats', { headers: { cookie: cookieOf(response) } })).status).toBe(200);
     expect(await listAccounts()).toMatchObject([{ username: 'boss', role: 'admin', viewerId: null }]);
   });
 

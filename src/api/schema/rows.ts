@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+/** The rows of the latest run that serve the caller: titles alone, with no reason and no score. */
 export const rowsPageSchema = z.object({
   /** Nothing before the first rebuild. */
   run: z
@@ -9,25 +10,35 @@ export const rowsPageSchema = z.object({
         z.object({
           id: z.string(),
           title: z.string(),
-          /** The row is in order of likeness to one title, and its figure compares with no other row's. */
-          anchored: z.boolean(),
-          items: z.array(
-            z.object({
-              rank: z.number(),
-              titleId: z.string(),
-              name: z.string(),
-              rating: z.number().optional(),
-              poster: z.url(),
-              reason: z.string(),
-              score: z.number().nullable(),
-              /** The score's breakdown, whatever parts the run stores. */
-              parts: z.array(z.object({ name: z.string(), value: z.union([z.number(), z.boolean()]).nullable() })),
-            }),
-          ),
+          items: z.array(z.object({ titleId: z.string(), name: z.string(), poster: z.url() })),
         }),
       ),
-      /** Picks the median rule kept out of the picks row. */
+      /** Picks the median rule kept out of the picks row. The admin's alone: empty for a member. */
       offTaste: z.array(z.string()),
+    })
+    .nullable(),
+});
+
+/** Why the latest run holds one title, as far as the caller may know. */
+export const titlePlaceSchema = z.object({
+  /** A title is in one row at most (SPEC §2.3). Nothing where no row of the caller's holds it. */
+  place: z
+    .object({
+      row: z.string(),
+      /** The slug of the viewer whose own row it is. A shared row has none. */
+      viewer: z.string().optional(),
+      rank: z.number(),
+      reason: z.string(),
+      /** The admin's alone. */
+      breakdown: z
+        .object({
+          /** The row is in order of likeness to one title, and its figure compares with no other row's. */
+          anchored: z.boolean(),
+          score: z.number().nullable(),
+          /** Whatever parts the run stores. */
+          parts: z.array(z.object({ name: z.string(), value: z.union([z.number(), z.boolean()]).nullable() })),
+        })
+        .optional(),
     })
     .nullable(),
 });

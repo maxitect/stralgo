@@ -2,16 +2,21 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
 import { householdRows } from '../addon/rows.js';
-import type { AccessEnv } from '../auth/access.js';
+import type { AccessEnv, Principal } from '../auth/access.js';
 import type { configSchema } from '../config.js';
+import { activeViewers } from '../db/labels.js';
 import { latestRunItems } from '../db/latest-run.js';
-import { readRatings } from '../db/title-facts.js';
-import type { rowsPageSchema } from './schema/rows.js';
+import { titleType } from '../db/schema/index.js';
+import { splitRowId } from '../engine/rows.js';
+import type { rowsPageSchema, titlePlaceSchema } from './schema/rows.js';
+import { servingRows } from './serving-rows.js';
 import { dateFormat } from './status-jobs.js';
 
 type Item = NonNullable<Awaited<ReturnType<typeof latestRunItems>>>['items'][number];
 
 const TYPE_NAMES = { movie: 'films', series: 'series' };
+
+const servingOwn = (slug: string) => titleType.enumValues.map((type) => splitRowId(`for-${slug}`, type));
 
 // What places an item and names it. Its other figures are the parts of its score
 const NOT_PARTS = new Set(['runId', 'rank', 'score']);
@@ -33,47 +38,70 @@ function conceptPart(item: Item) {
 }
 
 /** The rows the run holds, in home-board order, each under its configured name. */
-function sections(items: Item[], rows: ReturnType<typeof householdRows>, ratings: Map<string, number>) {
+function sections(items: Item[], rows: ReturnType<typeof householdRows>) {
   const found = Map.groupBy(items, (item) => item.rowId);
   const order = [...rows.map((row) => row.id).filter((id) => found.has(id)), ...found.keys()];
-  return [...new Set(order)].map((id) => {
-    const row = rows.find((one) => one.id === id);
-    // A film row and a series row share a name
-    const paired = row && rows.filter((one) => one.name === row.name).length > 1;
-    // Its score is the cosine to the anchor, which no other row's score compares with (SPEC §6.8)
-    const anchored = id === 'because';
-    return {
-      id,
-      title: !row ? id : paired ? `${row.name}: ${TYPE_NAMES[row.type]}` : row.name,
-      anchored,
-      items: found.get(id)!.map((item) => ({
-        rank: item.rank,
-        titleId: item.titleId,
-        name: item.name,
-        rating: ratings.get(item.titleId),
-        poster: posterUrl(item.titleId),
-        reason: item.reason,
-        score: item.score,
-        parts: anchored ? [] : [...parts(item), conceptPart(item)],
-      })),
-    };
-  });
+  return [...new Set(order)].map((id) => ({
+    id,
+    title: rowTitle(id, rows),
+    items: found.get(id)!.map(({ titleId, name }) => ({ titleId, name, poster: posterUrl(titleId) })),
+  }));
 }
 
-/** The latest run for the Rows page (SPEC §8.3), under `/api/rows`. */
+function rowTitle(id: string, rows: ReturnType<typeof householdRows>) {
+  const row = rows.find((one) => one.id === id);
+  if (!row) return id;
+  // A film row and a series row share a name
+  return rows.filter((one) => one.name === row.name).length > 1 ? `${row.name}: ${TYPE_NAMES[row.type]}` : row.name;
+}
+
+/** Whether the caller may see a row: every one for the admin, and for a member the shared ones and their own. */
+async function seenBy({ isAdmin, viewerId }: Principal) {
+  if (isAdmin) return () => true;
+  const own = (await activeViewers()).find(({ id }) => id === viewerId);
+  const serving = new Set(servingRows(own?.slug ?? ''));
+  return (rowId: string) => serving.has(rowId);
+}
+
+/** The latest run for the Watch page and a title's own (SPEC §8.3), under `/api/rows`. */
 export function rowsApi(config: z.infer<typeof configSchema>) {
-  return new Hono<AccessEnv>().get('/', async (c) => {
-    const rows = householdRows(config);
-    const run = await latestRunItems();
-    const ratings = await readRatings((run?.items ?? []).map(({ titleId }) => titleId));
-    return c.json({
-      run: run
-        ? {
-            when: dateFormat(config).format(run.run.createdAt),
-            rows: sections(run.items, rows, ratings),
-            offTaste: run.offTaste.map(({ name }) => name),
-          }
-        : null,
-    } satisfies z.infer<typeof rowsPageSchema>);
-  });
+  return new Hono<AccessEnv>()
+    .get('/', async (c) => {
+      const rows = householdRows(config);
+      const run = await latestRunItems();
+      const seen = await seenBy(c.var.principal);
+      return c.json({
+        run: run
+          ? {
+              when: dateFormat(config).format(run.run.createdAt),
+              rows: sections(
+                run.items.filter(({ rowId }) => seen(rowId)),
+                rows,
+              ),
+              offTaste: c.var.principal.isAdmin ? run.offTaste.map(({ name }) => name) : [],
+            }
+          : null,
+      } satisfies z.infer<typeof rowsPageSchema>);
+    })
+    .get('/title/:id', async (c) => {
+      const rows = householdRows(config);
+      const seen = await seenBy(c.var.principal);
+      const item = (await latestRunItems())?.items.find(
+        ({ titleId, rowId }) => titleId === c.req.param('id') && seen(rowId),
+      );
+      if (!item) return c.json({ place: null } satisfies z.infer<typeof titlePlaceSchema>);
+      // Its score is the cosine to the anchor, which no other row's score compares with (SPEC §6.8)
+      const anchored = item.rowId === 'because';
+      return c.json({
+        place: {
+          row: rowTitle(item.rowId, rows),
+          viewer: config.viewers.find(({ slug }) => servingOwn(slug).includes(item.rowId))?.slug,
+          rank: item.rank,
+          reason: item.reason,
+          ...(c.var.principal.isAdmin && {
+            breakdown: { anchored, score: item.score, parts: anchored ? [] : [...parts(item), conceptPart(item)] },
+          }),
+        },
+      } satisfies z.infer<typeof titlePlaceSchema>);
+    });
 }

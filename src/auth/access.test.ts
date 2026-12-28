@@ -6,7 +6,7 @@ import { configSchema } from '../config.js';
 import { addDossierVersion } from '../db/dossiers.js';
 import { activeViewers } from '../db/labels.js';
 import { writeOpinion } from '../db/opinions.js';
-import { librarySnapshots, titleOpinions, titles } from '../db/schema/index.js';
+import { librarySnapshots, recommendationItems, recommendationRuns, titleOpinions, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { rules, safeNext } from './access.js';
@@ -158,7 +158,9 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'GET /api/who', path: '/api/who', expected: ['401', '200', '200', '200'] },
   { route: 'POST /api/who', path: '/api/who', body: { json: {} }, expected: ['401', '400', '400', '400'] },
   { route: 'POST /api/who/undo', path: '/api/who/undo', body: { json: {} }, expected: ['401', '400', '400', '400'] },
-  { route: 'GET /api/rows', path: '/api/rows', expected: ['401', '403', '403', '200'] },
+  // Everyone's own: what a member gets of them is tested below
+  { route: 'GET /api/rows', path: '/api/rows', expected: ['401', '200', '200', '200'] },
+  { route: 'GET /api/rows/title/:id', path: '/api/rows/title/tt0', expected: ['401', '200', '200', '200'] },
   { route: 'GET /api/stats', path: '/api/stats', expected: ['401', '403', '403', '200'] },
   { route: 'GET /api/curator-traces', path: '/api/curator-traces', expected: ['401', '403', '403', '200'] },
   // No trace has the id: the route's own answer, so the caller got that far
@@ -209,7 +211,8 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
     body: { json: { title, not: 'alex' } },
     expected: ['401', '204', '403', editor === '303' ? '204' : editor],
   },
-  { route: 'GET /rows', path: '/rows', expected: household_('/rows', '200') },
+  { route: 'GET /watch', path: '/watch', expected: signedIn('/watch', '200') },
+  { route: 'GET /rows', path: '/rows', expected: signedIn('/rows', '303 /watch') },
   { route: 'GET /stats', path: '/stats', expected: household_('/stats', '200') },
   { route: 'GET /people', path: '/people', expected: household_('/people', '200') },
   { route: 'GET /status', path: '/status', expected: household_('/status', '200') },
@@ -384,6 +387,26 @@ describe('what a page shows', () => {
     expect(await page('alex', '/rate/alex')).not.toContain('name="refused"');
     // A script gets the status alone
     expect(await page('alex', '/api/accounts')).toBe('');
+  });
+
+  it('holds no row, reason or score of another viewer', async () => {
+    const { page } = await two();
+    const [run] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' }).returning();
+    await db.insert(recommendationItems).values({
+      runId: run!.id,
+      rowId: 'for-sam-movie',
+      rank: 1,
+      titleId: title,
+      reason: 'Because you liked Second Film',
+      score: 0.4321,
+    });
+    expect(JSON.parse(await page('alex', '/api/rows')).run.rows).toEqual([]);
+    expect(await page('alex', `/api/rows/title/${title}`)).toBe('{"place":null}');
+    for (const path of ['/api/rows', `/api/rows/title/${title}`]) {
+      expect(await page('alex', path)).not.toMatch(/First Film|Second Film|0\.4321|for-sam|for sam/i);
+      // The admin has it all
+      expect(await page('boss', path)).toMatch(/For Sam/);
+    }
   });
 
   it('is a viewer’s own alone', async () => {

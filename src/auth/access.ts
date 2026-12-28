@@ -65,7 +65,8 @@ export const rules: Record<string, Rule> = {
 
   'GET /dossier': signedIn,
   'GET /dismiss': signedIn,
-  'GET /rows': adminOnly,
+  'GET /watch': signedIn,
+  'GET /rows': signedIn,
   'GET /stats': adminOnly,
   'GET /status': adminOnly,
   'GET /ai': adminOnly,
@@ -82,7 +83,9 @@ export const rules: Record<string, Rule> = {
   'GET /api/summary/:viewer': viewerData,
   'GET /api/household': adminData,
   'GET /api/people': adminData,
-  'GET /api/rows': adminData,
+  // What a member gets of the rows is theirs and the shared ones: the route sees to it
+  'GET /api/rows': signedInData,
+  'GET /api/rows/title/:id': signedInData,
   'GET /api/stats': adminData,
   'GET /api/curator-traces': adminData,
   'GET /api/curator-traces/:id': adminData,

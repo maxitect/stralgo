@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { tabToCarry } from '@/lib/tabs';
 
 // Those whose list is on the page, so that they can show a title
 const shown = new Set<unknown>();
@@ -40,7 +41,8 @@ export function useTitleOverlay() {
   const open = useCallback(
     (title: string) => {
       opener.current = document.activeElement as HTMLElement | null;
-      history.pushState({ owner, title }, '', `/title/${title}`);
+      // The tab is for the title's page, should this entry be loaded as one
+      history.pushState({ owner, title, tab: tabToCarry(location.pathname, history.state) }, '', `/title/${title}`);
       setId(title);
     },
     [owner],

@@ -57,7 +57,7 @@ export async function dismissEntries(
       .filter(({ id }) => !household && !mineIds.has(id))
       .flatMap(({ slug }) => titleType.enumValues.map((type) => splitRowId(`for-${slug}`, type))),
   );
-  const found = query ? await searchGroups(query, group, 0, FEW) : [];
+  const found = query ? await searchGroups(query, group, 0, FEW, RESULTS) : [];
   const rows = query
     ? []
     : await Promise.all(
@@ -70,10 +70,13 @@ export async function dismissEntries(
       );
   // What was found by name is headed "Found", as it was. An opened group holds all of it
   const sections = query
-    ? found.map(({ kind, label, ids, total, key, close }) => {
-        const titleIds = kind === 'titles' && !group ? ids.slice(0, RESULTS) : ids;
-        return { heading: kind === 'titles' ? 'Found' : label, titleIds, key, total, close };
-      })
+    ? found.map(({ kind, label, ids, total, key, close }) => ({
+        heading: kind === 'titles' ? 'Found' : label,
+        titleIds: ids,
+        key,
+        total,
+        close,
+      }))
     : rows.map((row) => ({ ...row, key: undefined, total: undefined, close: false }));
   const shown = sections.flatMap(({ titleIds }) => titleIds);
   const recent = await recentActions(RECENT);

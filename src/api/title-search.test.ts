@@ -56,6 +56,19 @@ describe('the search on every page', () => {
     expect(await get('/api/search/alex/card?subject=p1')).toMatchObject({ id: 'p1', name: 'Ottoline Brask', meta: '6 titles' });
   });
 
+  it('lists thirty titles by name on Not for me, and says when there are more', async () => {
+    const more = Array.from({ length: 25 }, (_, at) => ({ imdbId: `tt99002${String(at).padStart(2, '0')}`, name: `Copper ${at}`, type: 'movie' as const }));
+    await db.insert(titles).values(more);
+    const get = await app();
+    const counted = async () => {
+      const { sections, more: rest } = await get<{ sections: { entries: unknown[] }[]; more: boolean }>('/api/dismiss?q=copper');
+      return [sections[0]!.entries.length, rest];
+    };
+    expect(await counted()).toEqual([25, false]);
+    await db.insert(titles).values(more.map((one, at) => ({ ...one, imdbId: `tt99003${String(at).padStart(2, '0')}` })));
+    expect(await counted()).toEqual([30, true]);
+  });
+
   it('gives Rate the same groups, each card with the one it was found in', async () => {
     const get = await app();
     const cards = await get<Card[]>('/api/rate/alex/search?q=brask');

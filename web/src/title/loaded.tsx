@@ -56,7 +56,7 @@ export function LoadedTitle({ id, slug, deck, onAnswered }: Props) {
     setAsking(undefined);
     // Somebody may be named now, which the card has to say. The answer just given may still be on its way
     deck.one(id).then(
-      (found) => setCard((last) => (last && last !== 'failed' ? { ...found, current: last.current } : found)),
+      (found) => setCard((last) => (last && last !== 'failed' && last.id === found.id ? { ...found, current: last.current } : last)),
       () => {},
     );
   };

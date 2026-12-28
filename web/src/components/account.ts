@@ -16,6 +16,15 @@ export async function signOut(path: 'sign-out' | 'sign-out-everywhere'): Promise
 export const switchable = (session: Session) =>
   session.viewers.some(({ slug }) => slug !== session.viewer) ? session.viewers : [];
 
+const list = new Intl.ListFormat('en-GB');
+
+/** What to do about the viewers that the admin cannot switch to yet, or nothing where there are none. */
+export function notYet(names: readonly string[]): string | undefined {
+  if (!names.length) return undefined;
+  const who = names.length === 1 ? `${names[0]} has` : 'Each has';
+  return `You can’t answer for ${list.format(names)} yet. ${who} to tap their own name at the top and turn on “Let the admin answer for me”.`;
+}
+
 /** Where the caller's own dossier is. */
 export const dossierHref = (session: Session) => (session.viewer ? `/dossier#viewer-${session.viewer}` : '/dossier');
 

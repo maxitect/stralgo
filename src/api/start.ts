@@ -10,7 +10,9 @@ import { activeViewers } from '../db/labels.js';
 import { latestRunItems, latestSucceededRun } from '../db/latest-run.js';
 import { libraryCounts } from '../db/library-counts.js';
 import { countRatings, hasEmbeddedTitles, isPutAway, setPutAway } from '../db/setup.js';
+import { stremioSwitches } from '../db/settings.js';
 import { stremioKey } from '../db/stremio-connection.js';
+import { readAnnouncement, startsAt } from '../db/stremio-likes.js';
 import { countTastes } from '../db/tastes.js';
 import { params } from '../engine/params.js';
 import { rebuildHold, scheduleWith } from '../schedule.js';
@@ -51,6 +53,26 @@ async function jobStates(isAdmin: boolean): Promise<Start['jobs']> {
   });
 }
 
+/** What stralgo writes to Stremio as the switches stand, said before anything is written (SPEC §4.4). */
+async function whatIsWritten(config: Config, now: Date): Promise<string> {
+  const { marks, likes } = await stremioSwitches(config);
+  const announced = await readAnnouncement();
+  // Marks that a person switched on in the app are not announced, and wait only for a day that runs already
+  const waits = marks.on && (announced ? startsAt(announced) > now : marks.by !== 'app');
+  const day = 'from a day after your notifications say so';
+  const marked = 'films you answer as seen are marked as watched';
+  const said = marks.on
+    ? !waits
+      ? `${marked}.`
+      : marks.by === 'file'
+        ? `${marked}, and those answered before ${day}.`
+        : `${marked}, ${day}.`
+    : '';
+  const liked = likes.on ? (marks.on ? 'Likes and loves are sent too.' : 'likes and loves are sent. Films are not marked as watched.') : 'Likes are off.';
+  if (!marks.on && !likes.on) return 'It writes nothing there: marks and likes are both off. The switches are under More, Settings.';
+  return `It also writes there: ${[said, liked].filter(Boolean).join(' ')} The switches are under More, Settings.`;
+}
+
 async function householdSteps(config: Config, principal: Principal): Promise<Step[]> {
   const viewers = await activeViewers();
   const names = new Intl.ListFormat('en-GB').format(viewers.map(({ name }) => name));
@@ -73,8 +95,7 @@ async function householdSteps(config: Config, principal: Principal): Promise<Ste
   const stremio = step(
     'stremio',
     'Connect Stremio',
-    // SPEC §4.4: said before anything is written, to a household that is new
-    'So that it sees what is watched. It also writes there: films you answer as seen are marked as watched, from a day after your notifications say so. Likes are off. Both switches are under More, Settings.',
+    `So that it sees what is watched. ${await whatIsWritten(config, new Date())}`,
     connected ? 'done' : 'todo',
     '/status',
   );

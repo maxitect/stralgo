@@ -14,7 +14,7 @@ import { InstallSteps } from '@/components/install';
 import { Button } from '@/components/ui/button';
 import { RowLink } from '@/components/row-link';
 import { Notice } from '@/components/notice';
-import { dossierHref, signOut as leave, switchable, useLetAdmin } from '@/components/account';
+import { dossierHref, notYet, signOut as leave, switchable, useLetAdmin } from '@/components/account';
 import { type Session, switchTo, type Viewer } from '@/components/session';
 import { Page } from '@/components/shell';
 
@@ -23,6 +23,7 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
   const signOut = async (path: 'sign-out' | 'sign-out-everywhere') => setError(await leave(path));
   const letAdmin = useLetAdmin(session);
   const viewers = switchable(session);
+  const missing = notYet(session.closed ?? []);
   return (
     <Page wide>
       <h1>More</h1>
@@ -41,10 +42,10 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
           {session.labelled && <RowLink href="/in-common" title="In common" about="What two of you like, and where you differ" />}
         </ul>
       </section>
-      {viewers.length > 0 && (
+      {(viewers.length > 0 || missing) && (
         <section className="flex flex-col gap-2.5">
           <h2>Answer for</h2>
-          <ul className="flex flex-wrap gap-2.5">
+          <ul className="flex flex-wrap gap-2.5 empty:hidden">
             {viewers.map(({ slug, name }) => (
               <li key={slug}>
                 <Button
@@ -58,6 +59,7 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
               </li>
             ))}
           </ul>
+          {missing && <p className="text-sm text-muted-foreground">{missing}</p>}
         </section>
       )}
       {letAdmin && (

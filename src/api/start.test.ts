@@ -20,6 +20,8 @@ import {
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
+import { saveSettings } from '../db/settings.js';
+import { announce, startSending } from '../db/stremio-likes.js';
 import { params } from '../engine/params.js';
 import { startSchema } from './schema/start.js';
 
@@ -38,8 +40,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-async function app(configured = [alex, sam]) {
-  const config = configSchema.parse({ viewers: configured, region: 'GB' });
+async function app(configured = [alex, sam], file: object = {}) {
+  const config = configSchema.parse({ viewers: configured, region: 'GB', ...file });
   await ensureViewers(config);
   const hono = signedInApp({ token, config });
   const send = (path: string, body?: unknown) =>
@@ -116,6 +118,37 @@ describe('on a new instance', () => {
     const claimed: string[] = [];
     for (let request = await claimRequest(); request; request = await claimRequest()) claimed.push(request.jobName);
     expect(claimed).toEqual(['sync', 'enrich', 'expand', 'embed', 'ratings', 'rebuild']);
+  });
+});
+
+describe('what the step about Stremio says of the writing', () => {
+  const said = async (read: Awaited<ReturnType<typeof app>>['read']) => (await read()).household.find(({ id }) => id === 'stremio')!.why;
+  const day = 'from a day after your notifications say so';
+  const marked = 'films you answer as seen are marked as watched';
+
+  it.each([
+    [true, true, `It also writes there: ${marked}. Likes and loves are sent too.`],
+    [true, false, `It also writes there: ${marked}. Likes are off.`],
+    [false, true, 'It also writes there: likes and loves are sent. Films are not marked as watched.'],
+    [false, false, 'It writes nothing there: marks and likes are both off.'],
+  ])('follows the switches set in the app: marks %s, likes %s', async (marks, likes, words) => {
+    const { config, read } = await app([alex, sam], { stremioMarks: { enabled: !marks }, stremioLikes: { enabled: !likes } });
+    await saveSettings({ stremio: { marks, likes } }, config, {});
+    expect(await said(read)).toBe(`So that it sees what is watched. ${words} The switches are under More, Settings.`);
+  });
+
+  it('names the day that marks wait for until it is over', async () => {
+    const { read } = await app();
+    expect(await said(read)).toContain(`${marked}, ${day}. Likes are off.`);
+    await announce(new Date());
+    expect(await said(read)).toContain(`${marked}, ${day}.`);
+    await startSending(new Date());
+    expect(await said(read)).toContain(`${marked}. Likes are off.`);
+  });
+
+  it('says that only the earlier answers wait where the file has marks on', async () => {
+    const { read } = await app([alex, sam], { stremioMarks: { enabled: true } });
+    expect(await said(read)).toContain(`${marked}, and those answered before ${day}.`);
   });
 });
 

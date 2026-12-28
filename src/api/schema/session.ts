@@ -15,6 +15,8 @@ export const sessionSchema = z.object({
   /** The caller's own viewer, if they are one. */
   viewer: z.string().nullable(),
   viewers: z.array(viewerSchema),
+  /** For the admin alone: the names of the viewers whose account does not let them be answered for. */
+  closed: z.array(z.string()).optional(),
   /** Two viewers or more, so there is something to label. */
   labelled: z.boolean(),
   /** Whether the caller lets the admin answer for them. Absent where there is no such switch. */

@@ -25,6 +25,7 @@ import { readStandingVerdicts } from '../db/verdicts.js';
 import { addVersionRun, readVersionAnswers } from '../db/versions.js';
 import { ensureViewers } from '../db/viewers.js';
 import { rateQuestionsSchema } from './schema/rate.js';
+import { sessionSchema } from './schema/session.js';
 
 const db = useTestDb();
 
@@ -34,8 +35,8 @@ const sam = { slug: 'sam', name: 'Sam' };
 const [film, other] = ['tt9900001', 'tt9900002'] as const;
 
 /** Alex and Sam have accounts, and Sam lets the admin answer for them. */
-async function household() {
-  const config = configSchema.parse({ viewers: [alex, sam], region: 'GB' });
+async function household(viewers = [alex, sam]) {
+  const config = configSchema.parse({ viewers, region: 'GB' });
   await ensureViewers(config);
   const app = createApp({ token, config, authSecret });
   const ids = new Map((await activeViewers()).map(({ slug, id }) => [slug, id]));
@@ -303,6 +304,27 @@ describe('an answer given for somebody', { timeout: 30_000 }, () => {
     expect(await summary('boss')).toBeNull();
     expect(await summary('sam')).not.toBeNull();
     expect(await (await call('boss', '/api/dossier')).text()).not.toContain('Likes films.');
+  });
+
+  it('is not open yet where they do not let the admin, who alone is told their names', async () => {
+    const jo = { slug: 'jo', name: 'Jo' };
+    const { call, allow, ids } = await household([alex, sam, jo]);
+    const session = async (who: string) => sessionSchema.parse(await (await call(who, '/api/session')).json());
+    const names = (viewers: { name: string }[]) => viewers.map(({ name }) => name);
+    // Sam allows it, Alex does not, and Jo has no account
+    const open = await session('boss');
+    expect([names(open.viewers), open.closed]).toEqual([['Sam', 'Jo'], ['Alex']]);
+    await allow(false);
+    expect((await session('boss')).closed).toEqual(['Alex', 'Sam']);
+    for (const who of ['alex', 'sam']) {
+      const text = await (await call(who, '/api/session')).text();
+      expect(JSON.parse(text)).not.toHaveProperty('closed');
+      expect(text).not.toContain(who === 'sam' ? 'Alex' : 'Sam');
+    }
+    // An admin who is a viewer is not told of themselves
+    await db.delete(users).where(eq(users.username, 'alex'));
+    await setAccountViewer((await db.select().from(users).where(eq(users.username, 'boss')))[0]!.id, ids.get('alex')!);
+    expect((await session('boss')).closed).toEqual(['Sam']);
   });
 
   it('is nobody’s once the account that gave it is that viewer’s, and ends the leave', async () => {

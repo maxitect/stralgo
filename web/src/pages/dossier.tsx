@@ -252,6 +252,17 @@ export function DossierPage({ session, viewer }: { session: Session; viewer: Vie
       : subject.slug === session.viewer
         ? 'Your dossier'
         : `${subject.name}’s dossier`;
+  // While the caller answers for somebody, the header names that one and the page may hold another's
+  const other = viewer && viewer.slug !== session.viewer ? viewer : undefined;
+  const theirs = other?.account && `What is written about ${other.name} is on their own account, and not open to you.`;
+  const whose =
+    other &&
+    [
+      subject?.slug && subject.slug !== other.slug && `This is ${subject.slug === session.viewer ? 'your own' : `${subject.name}’s`}, not ${other.name}’s.`,
+      !(subject && !subject.slug) && theirs,
+    ]
+      .filter(Boolean)
+      .join(' ');
   // With no viewer of these pages, every dossier the caller may open. Otherwise theirs and the shared one
   const others = subjects.filter(
     ({ slug }) => slug !== subject?.slug && (!viewer || slug === viewer.slug || !slug),
@@ -260,6 +271,7 @@ export function DossierPage({ session, viewer }: { session: Session; viewer: Vie
   return (
     <Page wide>
       <h1>{title}</h1>
+      {whose && <p className="text-muted-foreground">{whose}</p>}
       {others.length > 0 && (
         <p className="flex flex-wrap gap-x-4">
           {others.map(({ slug, name }) => (

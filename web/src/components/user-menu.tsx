@@ -12,7 +12,7 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useWideWindow } from '@/lib/use-wide-window';
 import { cn } from '@/lib/utils';
-import { dossierHref, signOut, switchable, useLetAdmin } from './account';
+import { dossierHref, notYet, signOut, switchable, useLetAdmin } from './account';
 import { type Session, switchTo, type Viewer } from './session';
 
 const ITEM = 'flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-base';
@@ -43,6 +43,7 @@ export function UserMenu({ session, viewer, path }: Props) {
   const [error, setError] = useState<string>();
   const [open, setOpen] = useState(false);
   const viewers = switchable(session);
+  const missing = notYet(session.closed ?? []);
   const links = [
     { href: dossierHref(session), text: 'Your dossier' },
     ...(session.isAdmin
@@ -75,7 +76,7 @@ export function UserMenu({ session, viewer, path }: Props) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72">
           <DropdownMenuLabel className="px-3 text-muted-foreground">{signedIn}</DropdownMenuLabel>
-          {viewers.length > 0 && (
+          {(viewers.length > 0 || missing) && (
             <>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="px-3">Answer for</DropdownMenuLabel>
@@ -89,6 +90,7 @@ export function UserMenu({ session, viewer, path }: Props) {
                   {name}
                 </DropdownMenuCheckboxItem>
               ))}
+              {missing && <p className="px-3 py-1.5 text-sm text-muted-foreground">{missing}</p>}
             </>
           )}
           <DropdownMenuSeparator />
@@ -140,21 +142,24 @@ export function UserMenu({ session, viewer, path }: Props) {
           <SheetTitle>Menu</SheetTitle>
           <SheetDescription>{signedIn}</SheetDescription>
         </SheetHeader>
-        {viewers.length > 0 && (
+        {(viewers.length > 0 || missing) && (
           <div className="border-t pt-2">
             <h3 id="answer-for" className="px-3 text-sm font-semibold text-muted-foreground">
               Answer for
             </h3>
-            <ul aria-labelledby="answer-for" className="py-1">
-              {viewers.map(({ slug, name }) => (
-                <li key={slug}>
-                  <button type="button" aria-current={slug === viewer?.slug || undefined} onClick={() => go(slug)} className={cn(ITEM, 'aria-[current]:font-bold')}>
-                    <Check aria-hidden="true" className={cn('size-5', slug !== viewer?.slug && 'invisible')} />
-                    {name}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {viewers.length > 0 && (
+              <ul aria-labelledby="answer-for" className="py-1">
+                {viewers.map(({ slug, name }) => (
+                  <li key={slug}>
+                    <button type="button" aria-current={slug === viewer?.slug || undefined} onClick={() => go(slug)} className={cn(ITEM, 'aria-[current]:font-bold')}>
+                      <Check aria-hidden="true" className={cn('size-5', slug !== viewer?.slug && 'invisible')} />
+                      {name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {missing && <p className="px-3 pt-1 pb-2.5 text-sm text-muted-foreground">{missing}</p>}
           </div>
         )}
         {section(

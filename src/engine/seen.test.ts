@@ -92,6 +92,15 @@ describe('worth showing another (SPEC §7.2)', () => {
   ])('takes none where %s', (_, over) => {
     expect(found(over)).toBeUndefined();
   });
+
+  it('takes none in a household of one, and of three names who has not seen it', () => {
+    const of = (viewers: { id: number }[], opinions: Title['opinions']) =>
+      worthShowing({ viewers, titles: [{ ...title({ item: undefined, opinions }), titleId: 'tt0000001' }] }).get('tt0000001');
+    const three = [...household, { id: 3 }];
+    expect(of([{ id: alex }], [loved])).toBeUndefined();
+    expect(of(three, [loved, said(sam, 'fine')])).toEqual({ by: [alex], wanted: [3] });
+    expect(of(three, [loved, said(3, 'not_interested')])).toBeUndefined();
+  });
 });
 
 describe('loved by one, wanted by the others (SPEC §6.1)', () => {

@@ -18,8 +18,10 @@ import {
   jobRuns,
   librarySnapshots,
   tasteDossiers,
+  titleCountries,
   titleEmbeddings,
   titleGenres,
+  titleImdbGenres,
   titleOpinions,
   titles,
   titleSources,
@@ -717,8 +719,32 @@ describe('one title to show another (SPEC §7.2)', () => {
       ['of a kind they never want', never],
     ])('leaves off a title that the other has %s', async (_, say) => {
       await loves(title!);
+      // On the list when the brief is written, and answered before the reply is taken in
+      expect(await listFor()).toEqual([imdbId(title!)]);
       await say();
 
+      expect(await listFor()).toEqual([]);
+      await run(output((picks) => (picks[0]!.audience = 'us')));
+      expect((await outcomes())[0]).toBe('engaged');
+      expect(await chosen()).toEqual([]);
+    });
+
+    it('goes by the answer about the narrower kind', async () => {
+      await loves(title!);
+      await db.insert(genres).values({ id: 35, name: 'Comedy' });
+      await db.insert(titleGenres).values({ titleId: imdbId(title!), genreId: 35 });
+      await db.insert(titleImdbGenres).values({ titleId: imdbId(title!), genre: 'Comedy' });
+      await db.insert(titleCountries).values({ titleId: imdbId(title!), countryCode: 'GB' });
+      const says = async (concept: string, answer: 'never' | 'love') =>
+        db.insert(conceptTastes).values({ viewerId: await sam(), concept, answer });
+
+      await says('comedy', 'never');
+      expect(await listFor()).toEqual([]);
+      await says('british-comedy', 'love');
+      expect(await listFor()).toEqual([imdbId(title!)]);
+      await db.delete(conceptTastes);
+      await says('comedy', 'love');
+      await says('british-comedy', 'never');
       expect(await listFor()).toEqual([]);
     });
 
@@ -756,6 +782,22 @@ describe('one title to show another (SPEC §7.2)', () => {
     });
   });
 
+  it('asks after each of three viewers', async () => {
+    await ensureViewers({ viewers: ['alex', 'sam', 'kim'].map((slug) => ({ slug, name: slug })) });
+    const [title] = titlesOf();
+    await loves(title!);
+    const says = async (slug: string, opinion: 'fine' | 'not_interested') => {
+      const [viewer] = await db.select().from(viewers).where(eq(viewers.slug, slug));
+      await db.insert(titleOpinions).values({ titleId: imdbId(title!), viewerId: viewer!.id, opinion });
+    };
+
+    expect((await readShareable(NOW))[0]!.to).toEqual(['sam', 'kim']);
+    await says('sam', 'fine');
+    expect((await readShareable(NOW))[0]!.to).toEqual(['kim']);
+    await says('kim', 'not_interested');
+    expect(await listFor()).toEqual([]);
+  });
+
   it('does not offer a chosen title again within the time set', async () => {
     const [title] = titlesOf();
     await loves(title!);
@@ -765,6 +807,9 @@ describe('one title to show another (SPEC §7.2)', () => {
 
     expect(await offered(1)).toBe(0);
     expect(await offered(params.curator_share_again_weeks - 1)).toBe(0);
+    // A later run that failed changes nothing
+    await expect(run('nothing', clients(), later(20))).rejects.toThrow();
+    expect(await offered(21)).toBe(0);
     expect(await offered(params.curator_share_again_weeks + 1)).toBe(1);
   });
 

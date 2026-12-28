@@ -211,6 +211,20 @@ describe('a rejected pick', () => {
 });
 
 describe('two titles of the list to show another', () => {
+  it('are one too many across the rounds', async () => {
+    const [alex] = await db.select().from(viewers).where(eq(viewers.slug, 'alex'));
+    for (const title of [output.picks[0]!.title, 'Another To Show']) {
+      await db.insert(titles).values({ imdbId: imdbId(title), name: title, type: 'movie', releaseDate: '2025-03-01' });
+      await db.insert(titleOpinions).values({ titleId: imdbId(title), viewerId: alex!.id, opinion: 'loved' });
+    }
+    await see(output.picks[3]!.title);
+
+    await run(agentWith(whole, picksJson(pick('Another To Show'))).agent);
+
+    expect((await stored()).at(-1)).toEqual(['Another To Show', 'engaged']);
+    expect((await db.select().from(curatorPicks)).filter(({ forOther }) => forOther).map(({ title }) => title)).toEqual([output.picks[0]!.title]);
+  });
+
   it('are sent back with the second named, and its replacement is taken in', async () => {
     const [first, second] = output.picks;
     const [alex] = await db.select().from(viewers).where(eq(viewers.slug, 'alex'));

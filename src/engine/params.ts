@@ -287,6 +287,8 @@ export const params = {
   // is stored
   jev_cut: 0.75,
   jev_min_kept: 0.05,
+  // `scripts/tune-jev.ts`: the least labels of a category, of titles in it and as many of titles that are not
+  jev_tune_min_labels: 40,
   // SPEC §4.1: how long the daily reading of Wikidata and Wikipedia goes on, and after how long a title is read again
   wiki_minutes: 5,
   wiki_refresh_days: 90,

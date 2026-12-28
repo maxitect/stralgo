@@ -38,6 +38,20 @@ describe('the questions', () => {
     expect(Object.keys(jevDefinitions)).toHaveLength(listed.length);
   });
 
+  it('of a category that was tuned hold its examples, by name and year', async () => {
+    const api = standInJev(() => ({}));
+    await api.client.ask(film);
+    const { questions } = api.requests[0]!;
+    const { yes, no, examples } = jevQuestions.whodunnit!;
+    expect(questions.whodunnit!.criteria).toEqual({ true: { what: yes, examples: examples!.yes }, false: { what: no, examples: examples!.no } });
+    expect(questions.sport!.criteria).toEqual({ true: jevQuestions.sport!.yes, false: jevQuestions.sport!.no });
+    for (const { examples: shown } of Object.values(jevQuestions)) {
+      for (const title of [...(shown?.yes ?? []), ...(shown?.no ?? [])]) expect(title).toMatch(/^.+ \(\d{4}\)$/);
+    }
+    // The wording that is stored says them too
+    expect(jevDefinitions.whodunnit).toContain(examples!.no[0]);
+  });
+
   it('are answered with more than is stored where a title belongs', () => {
     expect(params.jev_min_kept).toBeLessThan(params.jev_cut);
   });

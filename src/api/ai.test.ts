@@ -178,7 +178,7 @@ describe('Jev', () => {
   it('is told apart from Claude by cost, speed and what it gives, and neither is called better', async () => {
     const { providers, notes } = await one(appOf(), 'categories');
     const about = (id: string) => providers.find((provider) => provider.id === id)!;
-    expect(about('jev').about).toMatch(/faster.*probability.*no reason.*\$0\.32 for 1,000 titles/);
+    expect(about('jev').about).toMatch(/faster.*probability.*no reason.*\$0\.36 for 1,000 titles/);
     expect(about('api').about).toMatch(/reason.*\$2\.60 for 1,000 titles/);
     expect(about('jev').limits).toBe(about('api').limits);
     expect(about('jev').cost).toBe(about('api').cost);

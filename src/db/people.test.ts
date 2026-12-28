@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { readFavourites, searchPeople } from './people.js';
+import { readFavourites } from './people.js';
 import { people, personTastes, titlePeople, titles, viewers } from './schema/index.js';
 import { useTestDb } from './test-db.js';
+import { searchPeople } from './title-search.js';
 
 const db = useTestDb();
 

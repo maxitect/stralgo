@@ -1,7 +1,7 @@
 import { photoUrl, posterUrl } from '../addon/catalog.js';
 import { usernames } from '../db/accounts.js';
 import { readViewerOpinions } from '../db/opinions.js';
-import { readComedians, readKnownTitles, readMostSeenPeople, readNames, readPortraits, searchPeople } from '../db/people.js';
+import { readComedians, readKnownTitles, readMostSeenPeople, readNames, readPortraits } from '../db/people.js';
 import {
   countTastes,
   readAskedEntities,
@@ -16,7 +16,7 @@ import {
 } from '../db/tastes.js';
 import { conceptNames, concepts, entityKey, parseEntityKey } from '../engine/concepts.js';
 import { tastesAskedAgain } from '../db/schema/index.js';
-import { folded, searchEntities } from '../db/title-search.js';
+import { searchCategories, searchEntities, searchPeople } from '../db/title-search.js';
 import { params } from '../engine/params.js';
 import { placed } from '../engine/placed.js';
 import { askedChannels, askedStudios } from '../engine/studios.js';
@@ -274,17 +274,16 @@ export async function tasteAnswers(viewerId: number) {
     });
 }
 
-const holds = (name: string, query: string) => folded(name).includes(folded(query));
-
-/** The concepts whose name holds `query`, or the universes, studios and channels. */
+/** The concepts whose name holds `query` or nearly, or the universes, studios and channels. */
 async function searchSets(viewerId: number, query: string, list: 'concepts' | 'studios') {
-  if (list === 'concepts') return [...concepts, ...placed].filter((one) => holds(one.name, query)).map((one) => one.slug);
-  const found = await Promise.all(
+  const found = await searchCategories(query);
+  if (list === 'concepts') return found.filter((slug) => !universeSlugs.has(slug));
+  const entities = await Promise.all(
     (['studio', 'channel'] as const).map(async (kind) =>
       (await searchEntities(kind, query, RESULTS)).map((id) => entityKey(kind, id)),
     ),
   );
-  return [...universes.filter((one) => holds(one.name, query)).map((one) => one.slug), ...found.flat()];
+  return [...found.filter((slug) => universeSlugs.has(slug)), ...entities.flat()];
 }
 
 /** What a tab holds under a name like `query`, each with the viewer's own answer where they gave one. */
@@ -310,4 +309,14 @@ export async function tasteSearch(viewerId: number, query: string, list: (typeof
     const one = answers.get(found[i]!.personId);
     return { ...card, answer: one?.answer, givenBy: names.get(one?.givenBy ?? '') };
   });
+}
+
+/** What a tab holds of one person, category, studio or channel, with the viewer's own answer. */
+export async function tasteCard(viewerId: number, id: string) {
+  const [card] = await cardsOf(viewerId, [id]);
+  if (!card) return undefined;
+  const answered = id.startsWith('p')
+    ? (await readViewerPersonTastes(viewerId)).find((one) => `p${one.personId}` === id)
+    : (await readViewerConceptTastes(viewerId)).find((one) => `c:${one.concept}` === id);
+  return { ...card, answer: answered?.answer };
 }

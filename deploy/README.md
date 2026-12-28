@@ -193,7 +193,7 @@ Changing `AUTH_SECRET` in `deploy/.env` and running `up -d` signs everybody out.
 
 ### What is there
 
-Five tabs: **Home** (who watched what you played, and what is left to do), **Rate**, **Watch** (your rows and the shared ones), **Tastes** and **More**, which links the rest: the setup, _Would you watch these?_, your dossier and _Not for me_, and for the admin who watched what, People, Stats and Accounts. Each page says what it is for.
+Five tabs: **Home** (who watched what you played, and what is left to do), **Rate**, **Watch** (your rows and the shared ones), **Tastes** and **More**, which links the rest: the setup, _Would you watch these?_, your dossier and _Not for me_, and for the admin who watched what, People, Choose the rows, Stats and Accounts. Each page says what it is for. _Choose the rows_ turns rows on and off, orders them and gives a row to each all-time favourite; after such a change, install the addon again in Stremio, as the page says.
 
 Your answers reach the rows about half an hour after you stop (never just before or just after a scheduled job), or ask with **Apply now** on the setup page. The **Dossier** page can write a first draft from the answers, at no cost, and draft again until you, the curator or a refresh has written one.
 

@@ -32,7 +32,7 @@ const note = (card: RateCard & { current?: string }) =>
   card.current && card.current in SEEN ? 'Seen, so it is not recommended.' : card.note;
 
 // An answer somebody else gave for the viewer says so
-const given = ({ givenBy }: RateCard) => givenBy && `Answered by ${givenBy}`;
+export const given = ({ givenBy }: RateCard) => givenBy && `Answered by ${givenBy}`;
 
 /** A row of the search. */
 export const describeResult = (card: RateCard) => ({

@@ -66,8 +66,8 @@ export function createOutbox({ kind, slug, storage, fetcher, onChange, onStored,
     unstored: false,
     /** Answers for somebody who no longer lets them be given, and dropped. */
     withdrawn: 0,
-    /** Titles they have answered themselves, so the answer given for them was dropped. */
-    theirs: [] as string[],
+    /** What they have answered themselves, so the answer given for them was dropped. */
+    theirs: [] as { id: string; name: string }[],
     forThem,
   };
   let sending = false;
@@ -127,7 +127,7 @@ export function createOutbox({ kind, slug, storage, fetcher, onChange, onStored,
           continue;
         }
         if (status === 409) {
-          state.theirs.push(name);
+          if (!state.theirs.some(({ id }) => id === title)) state.theirs.push({ id: title, name });
           forget();
           onRefused?.(title);
           continue;
@@ -175,7 +175,7 @@ export function outboxStatus({ entries, state }: Pick<Outbox, 'entries' | 'state
   const count = entries.length;
   const answers = count === 1 ? '1 answer' : `${count} answers`;
   let text = '';
-  const theirs = state.theirs.length ? ` Not saved, as they have answered it themselves: ${state.theirs.join(', ')}.` : '';
+  const theirs = state.theirs.length ? ` Not saved, as they have answered it themselves: ${state.theirs.map(({ name }) => name).join(', ')}.` : '';
   if (state.forThem && (state.shutOut === 403 || state.withdrawn)) {
     const lost = state.withdrawn === 1 ? ' 1 answer was not saved.' : state.withdrawn ? ` ${state.withdrawn} answers were not saved.` : '';
     return { text: `You may no longer answer for them.${lost}`, action: undefined };

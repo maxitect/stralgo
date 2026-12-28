@@ -59,7 +59,11 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     fetcher,
     onChange: changed,
     onStored: (count) => (stored = count),
-    onRefused: (title) => answered.delete(title),
+    onRefused: (title) => {
+      answered.delete(title);
+      // There is nothing to undo where the viewer's own answer stands
+      if (outbox.state.theirs.some(({ id }) => id === title)) undoable = undoable.filter(({ card }) => card.id !== title);
+    },
   });
   for (const { title, opinion } of outbox.entries) {
     if (opinion) answered.add(title);

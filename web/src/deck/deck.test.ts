@@ -503,8 +503,11 @@ describe('answers given for somebody, kept on the phone', () => {
 
   it('waits in Sam’s queue after switching back, and arrives there with who gave it', async () => {
     const { phone, api } = await begun();
-    expect(waitingQueues(phone.storage(), 'boss', '/rate/alex')).toEqual([{ kind: 'rate', slug: 'sam' }]);
-    expect(waitingQueues(phone.storage(), 'boss', '/rate/sam')).toEqual([]);
+    expect(waitingQueues(phone.storage(), 'boss', '/rate/alex', 'alex')).toEqual([{ kind: 'rate', slug: 'sam' }]);
+    // A page that sends them itself, and one that Sam's leave no longer opens
+    for (const path of ['/rate/sam', '/', '/title/tt1']) expect(waitingQueues(phone.storage(), 'boss', path, 'sam')).toEqual([]);
+    for (const path of ['/tastes/sam', '/more']) expect(waitingQueues(phone.storage(), 'boss', path, 'sam')).toHaveLength(1);
+    expect(waitingQueues(phone.storage(), 'boss', '/rate/sam', 'alex')).toHaveLength(1);
     const seen: (string | null)[] = [];
     await send(phone, (path, init) => {
       seen.push(new Headers(init?.headers).get('x-answered-by'));
@@ -519,7 +522,7 @@ describe('answers given for somebody, kept on the phone', () => {
     const { phone, api } = await begun();
     signedInAs({ username: 'sam', viewer: 'sam' });
     await send(phone, api.fetcher);
-    expect(waitingQueues(phone.storage(), 'sam', '/')).toEqual([]);
+    expect(waitingQueues(phone.storage(), 'sam', '/', 'alex')).toEqual([]);
     expect(api.sent).toEqual([]);
     expect(phone.keys()).toHaveLength(1);
   });
@@ -538,6 +541,20 @@ describe('answers given for somebody, kept on the phone', () => {
     const outbox = await send(phone, api.fetcher);
     expect(phone.keys()).toEqual([]);
     expect(outboxStatus(outbox).text).toBe('Not saved, as they have answered it themselves: Film tt1.');
+  });
+
+  it('leaves nothing to undo where they have answered themselves', async () => {
+    const phone = new Phone();
+    const api = server(cards);
+    signedInAs(admin);
+    const deck = open(phone, api.fetcher, 'sam');
+    deck.start();
+    await settle();
+    api.state.status = 409;
+    deck.answer('liked');
+    await settle();
+    expect(deck.canUndo()).toBe(false);
+    deck.stop();
   });
 });
 

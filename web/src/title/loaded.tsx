@@ -20,6 +20,8 @@ export function LoadedTitle({ id, slug, deck, onAnswered }: Props) {
   const [card, setCard] = useState<Listed<RateCard> | 'failed'>();
   const [asking, setAsking] = useState<RateCard>();
   const [tries, setTries] = useState(0);
+  // Their own answer stands, which the card has to show again
+  const refused = deck.outbox.state.theirs.some((one) => one.id === id);
   useEffect(() => {
     let gone = false;
     setCard(undefined);
@@ -32,7 +34,7 @@ export function LoadedTitle({ id, slug, deck, onAnswered }: Props) {
       () => !gone && setCard('failed'),
     );
     return () => void (gone = true);
-  }, [deck, id, tries]);
+  }, [deck, id, tries, refused]);
 
   if (!card || card === 'failed') {
     return (

@@ -117,7 +117,7 @@ export function Shell({ session, viewer, path, children }: Props) {
           </Notice>
         </div>
       )}
-      <Unsent path={path} />
+      <Unsent path={path} viewer={viewer?.slug} />
       {children}
       {!above && nav}
     </div>

@@ -41,6 +41,7 @@ export function UserMenu({ session, viewer, path }: Props) {
   const wide = useWideWindow();
   const letAdmin = useLetAdmin(session);
   const [error, setError] = useState<string>();
+  const [open, setOpen] = useState(false);
   const viewers = switchable(session);
   const links = [
     { href: dossierHref(session), text: 'Your dossier' },
@@ -53,6 +54,7 @@ export function UserMenu({ session, viewer, path }: Props) {
   ];
   const leave = async () => setError(await signOut('sign-out'));
   const go = (slug: string) => {
+    setOpen(false);
     if (slug !== viewer?.slug) location.assign(switchTo(session, slug, path));
   };
   const failed = error ?? letAdmin?.error;
@@ -126,7 +128,7 @@ export function UserMenu({ session, viewer, path }: Props) {
 
   const section = (children: ReactNode) => <ul className="border-t py-1.5 first:border-t-0">{children}</ul>;
   return (
-    <Sheet>
+    <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <Name session={session} viewer={viewer} />
       </SheetTrigger>
@@ -159,7 +161,8 @@ export function UserMenu({ session, viewer, path }: Props) {
           <>
             {links.map(({ href, text }) => (
               <li key={href}>
-                <a href={href} className={ITEM}>
+                {/* An address of the page that is open loads nothing, so the menu has to go */}
+                <a href={href} onClick={() => setOpen(false)} className={ITEM}>
                   {text}
                 </a>
               </li>

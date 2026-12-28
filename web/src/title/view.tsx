@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import type { Deck, Listed } from '../deck/deck';
 import { Card, DeckMain, Dock, Foot } from '../deck/layout';
 import { Picture } from '../deck/picture';
-import { facts, type RateCard, RateAnswers, watched } from '../deck/rate-answers';
+import { facts, given, type RateCard, RateAnswers, watched } from '../deck/rate-answers';
 import { SEEN } from '../deck/seen';
 import { useShown } from '../deck/use-shown';
 import { FactLines } from './fact-lines';
@@ -36,7 +36,7 @@ export function TitleView({ card, deck, answer }: Props) {
         title={<ImdbName id={card.id} name={card.name} className="line-clamp-2" />}
         about={
           <>
-            {`${watched(card)}${facts(card)}`}
+            {[`${watched(card)}${facts(card)}`, card.current === card.opinion && given(card)].filter(Boolean).join(' · ')}
             <FactLines facts={card.facts} />
             {/* The picture makes room for a second line */}
             <Why key={card.id} id={card.id} note={seen ? 'Seen, so it is not recommended.' : card.note} />

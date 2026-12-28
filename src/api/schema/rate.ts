@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { opinion, opinionsAskedAgain } from '../../db/schema/index.js';
+import { opinion } from '../../db/schema/index.js';
+import { SEEN_ANSWERS } from '../../engine/seen.js';
 
 export const rateLists = ['discover', 'library', 'again'] as const;
 
@@ -20,7 +21,7 @@ export const rateAnswerSchema = z.object({
   at: z.number().int().positive(),
   /** Every present level was on offer. A page from before them does not say so, and its answers are asked again. */
   everyLevel: z.boolean().default(false),
-  earlier: z.enum(opinionsAskedAgain).optional(),
+  earlier: z.enum(SEEN_ANSWERS).optional(),
 });
 
 export const rateCardSchema = z.object({
@@ -32,14 +33,18 @@ export const rateCardSchema = z.object({
   poster: z.url(),
   /** Landscape, for a phone. Not every title has it. */
   art: z.url(),
-  /** Only the seen answers apply. */
+  /** Somebody of the household played it. */
   played: z.boolean(),
+  /** This viewer has seen it, so only the seen answers apply. */
+  seen: z.boolean(),
+  /** Played, and not by this viewer: who watched it, empty where nobody has said. */
+  watchedBy: z.array(z.string()).optional(),
   /** Marked as watched by hand and not answered: it comes before every other question. */
   marked: z.boolean().optional(),
   /** In the list of answers alone. */
   opinion: z.enum(opinion.enumValues).optional(),
-  /** In the list of those asked about again alone: the answer from before the present levels. */
-  earlier: z.enum(opinionsAskedAgain).optional(),
+  /** In the list of those asked about again alone: the answer that stands until it is looked at. */
+  earlier: z.enum(SEEN_ANSWERS).optional(),
   /** In a search alone: why it cannot be recommended. */
   note: z.string().optional(),
 });

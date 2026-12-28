@@ -6,7 +6,9 @@ import { localDate } from '../day.js';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
 import { countOpinions, deleteOpinion, isKnownTitle, restoreOpinion, writeOpinion } from '../db/opinions.js';
+import { readWatches } from '../db/watches.js';
 import { removeViewer } from '../db/who.js';
+import { isDoubtful, isSeenAnswer, playedByOthers } from '../engine/seen.js';
 import { rateAnswers, rateQuestions, rateSearch } from './rate-questions.js';
 import {
   rateAnswerSchema,
@@ -44,13 +46,19 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       if (!parsed.success || !(await isKnownTitle(parsed.data.title))) return c.body(null, 400);
       const { title: titleId, opinion, at, everyLevel, earlier } = parsed.data;
       const key = { titleId, viewerId: viewer.id };
+      const watch = (await readWatches([titleId])).get(titleId)!;
+      // An answer to one that may be false is a look at it, which keeps its age (SPEC §8.3)
+      const mending = isDoubtful(watch, viewer.id);
+      // So is a seen answer from outside the audience with every one on offer: it is meant, and not asked about
+      const meant = !!opinion && isSeenAnswer(opinion) && playedByOthers(watch, viewer.id) && !mending;
       let same = false;
       await save(
         `${viewer.id}:${titleId}`,
         at,
         opinion &&
           (async (updatedAt) => {
-            const previous = await writeOpinion({ ...key, opinion, updatedAt, confirmedAt: everyLevel ? updatedAt : null });
+            const confirmedAt = everyLevel ? new Date(updatedAt.getTime() + (meant ? 1 : 0)) : null;
+            const previous = await writeOpinion({ ...key, opinion, updatedAt, confirmedAt }, undefined, mending);
             same = !!previous?.same;
           }),
         (undoneAt) => (earlier ? restoreOpinion({ ...key, opinion: earlier }, undoneAt) : deleteOpinion(key, undoneAt)),

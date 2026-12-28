@@ -1,13 +1,15 @@
 import { latestSucceededRun } from '../db/latest-run.js';
-import { readOpinionsToLookAt } from '../db/opinions.js';
+import { readOpinionsToLookAt, readViewerOpinions } from '../db/opinions.js';
 import { readCredits } from '../db/people.js';
 import { readPackedVectors } from '../db/embeddings.js';
 import { loadProfileInputs } from '../db/profile-inputs.js';
 import { readSubjectTitles, readTastesToLookAt } from '../db/tastes.js';
 import { readRunCards } from '../db/verdicts.js';
+import { readWatches } from '../db/watches.js';
 import { shapes } from '../engine/look-again.js';
 import { isGuest } from '../engine/people.js';
 import { buildProfile } from '../engine/profile.js';
+import { isDoubtful, isSeenAnswer } from '../engine/seen.js';
 import { servingRows } from './serving-rows.js';
 
 /** The titles in the viewer's rows of the latest run. */
@@ -34,9 +36,22 @@ async function shapesOfRows(viewer: { id: number; slug: string }, today: Date) {
   return found;
 }
 
-/** The viewer's title answers to look at again (SPEC §8.3), those that shape their present rows most first. */
+/** The seen answers on titles that only others are said to have watched. */
+async function doubtful(viewerId: number) {
+  const seen = (await readViewerOpinions(viewerId)).filter(({ opinion }) => isSeenAnswer(opinion));
+  const watches = await readWatches(seen.map(({ titleId }) => titleId));
+  return seen.filter(({ titleId }) => isDoubtful(watches.get(titleId)!, viewerId));
+}
+
+/**
+ * The viewer's title answers to look at again (SPEC §8.3): those from before the present levels, and those that may be
+ * false. Those that shape their present rows most come first.
+ */
 export async function titlesToLookAt(viewer: { id: number; slug: string }, today: Date) {
-  const waiting = await readOpinionsToLookAt(viewer.id);
+  const maybeFalse = await doubtful(viewer.id);
+  const asked = new Set(maybeFalse.map(({ titleId }) => titleId));
+  const old = (await readOpinionsToLookAt(viewer.id)).filter(({ titleId }) => !asked.has(titleId));
+  const waiting = [...old, ...maybeFalse];
   if (!waiting.length) return [];
   const weight = await shapesOfRows(viewer, today);
   return waiting.toSorted((a, b) => (weight.get(b.titleId) ?? 0) - (weight.get(a.titleId) ?? 0));

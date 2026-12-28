@@ -24,6 +24,8 @@ export type Context = {
   /** The titles each viewer's `never` answers name, by `neverTitles`. */
   never: ReadonlyMap<ViewerId, ReadonlySet<string>>;
   curatorPicks: ReadonlySet<string>;
+  /** Who said they would watch a title that only others have, by `wantedUnseen`. For rows that are a viewer's own. */
+  wanted?: ReadonlyMap<string, ReadonlySet<ViewerId>>;
   /** The titles in cooldown on the date, by `rotationState`. */
   cooling: ReadonlySet<string>;
   /** The mean rating of each type, for the types that have rated titles. */
@@ -37,7 +39,12 @@ type Rule = (candidate: Candidate, context: Context, date: Date) => boolean;
 
 /** Each holds when it removes the candidate, in the order of SPEC §6.1. Curator picks skip `quality_floor` and `min_votes`. */
 const rules = {
-  library: ({ imdbId }, { library }) => library.has(imdbId) && library.get(imdbId) !== 'watchlist',
+  library: ({ imdbId }, { library, viewerIds, wanted }) => {
+    if (!library.has(imdbId) || library.get(imdbId) === 'watchlist') return false;
+    // Lifted in the row of who asked for it, never in a shared one. No viewer: whether any row could hold it
+    const asked = wanted?.get(imdbId);
+    return !asked || viewerIds.length > 1 || !viewerIds.every((id) => asked.has(id));
+  },
   dismissed: ({ imdbId }, { viewerIds, dismissals, seenElsewhere, opinions }) =>
     seenElsewhere.some((mark) => mark.titleId === imdbId) ||
     opinions.some(

@@ -12,6 +12,8 @@ type Props<Card extends DeckCard> = {
   describe: (card: Card) => { poster?: string; about: string };
   /** What else can be done with a card, under what is said of it. */
   extra?: (card: Card) => React.ReactNode;
+  /** Told of each answer given in the list. */
+  onAnswer?: (card: Card, answer: string) => void;
 };
 
 const TAKE_BACK = 'take-back';
@@ -24,6 +26,7 @@ export function CardList<Card extends DeckCard>({
   allows,
   describe,
   extra,
+  onAnswer,
   empty,
   onChange,
 }: Props<Card> & { cards: Listed<Card>[] | 'loading' | 'failed'; empty: string; onChange: (cards: Listed<Card>[]) => void }) {
@@ -36,8 +39,10 @@ export function CardList<Card extends DeckCard>({
         const { poster, about } = describe(card);
         const set = (answer: string) => {
           const current = answer === TAKE_BACK ? undefined : answer;
-          if (current) deck.set(card, current);
-          else deck.takeBack(card);
+          if (current) {
+            deck.set(card, current);
+            onAnswer?.(card, current);
+          } else deck.takeBack(card);
           onChange(cards.map((one) => (one.id === card.id ? { ...one, current } : one)));
         };
         return (
@@ -86,7 +91,8 @@ export const DeckSheet = ({
   quiet,
   children,
 }: {
-  trigger: React.ReactNode;
+  /** Absent where the sheet opens by itself. */
+  trigger?: React.ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -96,7 +102,7 @@ export const DeckSheet = ({
   children: React.ReactNode;
 }) => (
   <Sheet open={open} onOpenChange={onOpenChange}>
-    <SheetTrigger asChild>{trigger}</SheetTrigger>
+    {trigger && <SheetTrigger asChild>{trigger}</SheetTrigger>}
     <SheetContent
       side="bottom"
       onOpenAutoFocus={(event) => {

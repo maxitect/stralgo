@@ -1,13 +1,15 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { getDb } from '../db/index.js';
 import { poolMeans } from '../db/pool-means.js';
-import { externalWatches, imdbRatings, libraryItems, titleOpinions, titles } from '../db/schema/index.js';
-import { hasPlayed } from '../engine/engagement.js';
+import { imdbRatings, titles } from '../db/schema/index.js';
+import { readWatches } from '../db/watches.js';
 import { params } from '../engine/params.js';
 import { watchableDate, weightedRating } from '../engine/score.js';
+import { hasSeen, isDoubtful, isPlayed, wantsUnseen } from '../engine/seen.js';
 
-const SEEN_ANSWERS = new Set(['favourite', 'loved', 'liked', 'fine', 'disliked']);
 const SEEN = 'Seen, so it is not recommended.';
+const PLAYED = 'Played on this account, so it is recommended to you only if you’d watch it.';
+const PLAYED_SINCE = 'Played since you said you’d watch it, so it is not recommended until somebody says who watched.';
 const NOT_OUT = 'Not out at home yet, so it is not recommended for now.';
 const UNDER_FLOOR = 'Under the quality floor (IMDb rating or too few votes), so it is not recommended.';
 
@@ -27,21 +29,17 @@ export async function whyNot(titleIds: string[], viewerId: number, today: Date):
     .from(titles)
     .leftJoin(imdbRatings, eq(imdbRatings.imdbId, titles.imdbId))
     .where(inArray(titles.imdbId, titleIds));
-  const played = await db.select().from(libraryItems).where(inArray(libraryItems.titleId, titleIds));
-  const elsewhere = await db.select().from(externalWatches).where(inArray(externalWatches.titleId, titleIds));
-  const answers = await db
-    .select()
-    .from(titleOpinions)
-    .where(and(eq(titleOpinions.viewerId, viewerId), inArray(titleOpinions.titleId, titleIds)));
-  const seen = new Set([
-    ...played.filter(hasPlayed).map((item) => item.titleId),
-    ...elsewhere.map((mark) => mark.titleId),
-    ...answers.flatMap(({ titleId, opinion }) => (SEEN_ANSWERS.has(opinion) ? [titleId] : [])),
-  ]);
+  const watches = await readWatches(titleIds);
   const means = await poolMeans();
   return new Map(
     found.flatMap<[string, string]>(({ titleId, type, averageRating, voteCount, ...dates }) => {
-      if (seen.has(titleId)) return [[titleId, SEEN]];
+      const watch = watches.get(titleId)!;
+      // A mark by anybody takes it out of every row (SPEC §6.1)
+      if (watch.seen.length || (hasSeen(watch, viewerId) && !isDoubtful(watch, viewerId))) return [[titleId, SEEN]];
+      if (isPlayed(watch) && !wantsUnseen(watch, viewerId)) {
+        const wished = watch.opinions.some((one) => one.viewerId === viewerId && one.opinion === 'interested');
+        return [[titleId, wished ? PLAYED_SINCE : PLAYED]];
+      }
       const since = watchableDate({ type, ...dates });
       if (since === null || since > today.toISOString().slice(0, 10)) return [[titleId, NOT_OUT]];
       const low =

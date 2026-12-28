@@ -147,7 +147,7 @@ function rotation({ impressions, picks }: Pick<RowsInput, 'impressions' | 'picks
   const pickedOn = new Map(picks.map(({ titleId, pickedAt }) => [titleId, pickedAt.toISOString().slice(0, 10)]));
   const cooling = new Set<string>();
   const decays = new Map<string, number>();
-  // An opened title is in the library, so eligibility removes it and its open day needs no care here
+  // An opened title is in the library, so eligibility all but removes it and its open day needs no care here
   for (const [titleId, ofTitle] of Map.groupBy(impressions, (impression) => impression.titleId)) {
     const from = pickedOn.get(titleId) ?? '';
     const { d, coolingUntil } = rotationState(
@@ -212,7 +212,8 @@ function because(input: RowsInput & Pick<Context, 'cooling' | 'curatorPicks'>, p
   // Every answer counts here: one given since the date has not yet taken its title out of the rotation
   const viewerIds = anchor ? anchorAudience(anchor, input.viewers, date) : [];
   if (!anchor || !viewerIds.length) return { rowId, items: [] };
-  const context = { ...input, viewerIds };
+  // A shared row, so no viewer's wish lifts a watched title into it (SPEC §6.1)
+  const context = { ...input, viewerIds, wanted: undefined };
   // SPEC §6.1: in a household of two or more the row is one of the shared, however few the anchor serves
   const forUs = new Set(
     input.viewers.length > 1 ? input.dismissals.flatMap(({ titleId, viewerId }) => (viewerId === null ? [titleId] : [])) : [],
@@ -324,8 +325,8 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
     item: (titleId: string) => of(viewer, titleId),
   }));
   type Audience = (typeof apart)[number] | NonNullable<typeof together>;
-  const may = (candidate: Candidate, { serves }: Audience) =>
-    eligible(candidate, { ...context, viewerIds: serves.map((viewer) => viewer.id) }, date).eligible;
+  const may = (candidate: Candidate, { serves }: Audience, own = context) =>
+    eligible(candidate, { ...own, viewerIds: serves.map((viewer) => viewer.id) }, date).eligible;
 
   const placed = new Set<string>();
   const split = (audience: Audience) => {
@@ -369,6 +370,8 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
 
   // SPEC §6.8 step 2: each pick is judged and scored as a title for the audience it was made for
   const picksRow = (): Row => {
+    // A row the household shares: no viewer's wish lifts a watched title into it (SPEC §6.1)
+    const unlifted = { ...context, wanted: undefined };
     const byId = new Map(candidates.map((candidate) => [candidate.imdbId, candidate]));
     const fresh = new Set<string>();
     const made = input.picks.flatMap(({ titleId, viewerId, pickedAt }) => {
@@ -380,7 +383,7 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
             ? together
             : apart.find((one) => one.serves[0]!.id === viewerId);
       const candidate = byId.get(titleId);
-      if (!audience || !candidate || !may(candidate, audience)) return [];
+      if (!audience || !candidate || !may(candidate, audience, unlifted)) return [];
       // A pick's reason is the curator's sentence, so no person is named for it
       const { total, breakdown, exemplars } = audience.item(titleId);
       const item = { titleId, total, breakdown, exemplars };
@@ -393,7 +396,7 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
     const poolScores = new Map(
       [...new Map(made.map((pick) => [pick.audience, pick.of]))].map(([audience, of]) => [
         audience,
-        candidates.filter((candidate) => may(candidate, of)).map((candidate) => undecayed(of.item(candidate.imdbId))),
+        candidates.filter((candidate) => may(candidate, of, unlifted)).map((candidate) => undecayed(of.item(candidate.imdbId))),
       ]),
     );
     const kept = new Set(aboveMedian(made, poolScores));

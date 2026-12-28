@@ -4,15 +4,15 @@ import { activeViewers, readLibrary } from '../db/labels.js';
 import { readOpinions, readTitleCards } from '../db/opinions.js';
 import { doneWatching, hasPlayed, lastPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
+import { isSeenAnswer } from '../engine/seen.js';
 import { likeliestAudience, markedSince, playedAt } from '../engine/who.js';
 import { isImdbId } from '../jobs/library-row.js';
 import type { Household } from './who.js';
 
 // More than a visit shows, so that the ones put off can be left out
 const HELD = 30;
-const SEEN = new Set(['favourite', 'loved', 'liked', 'fine', 'disliked']);
 /** Whether an answer leaves nothing to ask its viewer about how the title was. */
-export const isRated = (opinion: string) => SEEN.has(opinion) || opinion === 'skip';
+export const isRated = (opinion: Parameters<typeof isSeenAnswer>[0]) => isSeenAnswer(opinion) || opinion === 'skip';
 
 /** Every played library title, the latest first. */
 const playedLibrary = async () =>
@@ -58,7 +58,7 @@ export async function openQuestions(viewerId: number | undefined, today: Date) {
     if (!audience) ask = 'who';
     else if (viewerId !== undefined && audience.includes(viewerId) && !rated && over) ask = 'how';
     else return [];
-    const seen = ids.filter((id) => given.some((one) => one.viewerId === id && SEEN.has(one.opinion)));
+    const seen = ids.filter((id) => given.some((one) => one.viewerId === id && isSeenAnswer(one.opinion)));
     // A rating may be from before Stremio: when all have one, nothing is left to ask about but everything
     const known = ask === 'who' && seen.length < ids.length ? seen : [];
     return [{ item, snapshots, episodes, ask, rated, known, done, over, marked, played: marked ? null : playedAt(item) }];

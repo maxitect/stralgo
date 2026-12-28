@@ -819,3 +819,21 @@ describe('reason', () => {
     expect(reason('because', item([2], 0.1), names)).toBe('Because you watched Title 2');
   });
 });
+
+describe('a watched title somebody would watch', () => {
+  const given = input({
+    viewers: [viewer(1, 'alex', { [id(1)]: 1 }), viewer(2, 'sam', { [id(1)]: 1 })],
+    candidates: [title(1), title(2), title(3)],
+    library: new Map([[id(1), 'watched']]),
+    opinions: [{ titleId: id(1), viewerId: 1, opinion: 'interested' }],
+    picks: [{ titleId: id(1), viewerId: 1, reason: 'A pick', pickedAt: today }],
+    recentPicks: [{ titleId: id(1), viewerId: 1, reason: 'A pick', pickedAt: today }],
+  });
+  const holding = (rows: Row[]) => rows.filter((row) => row.items.some((item) => item.titleId === id(1))).map((row) => row.rowId);
+
+  it('enters their own row alone, never a shared one nor the other viewer’s', () => {
+    expect(holding(assembleRows(given, today))).toEqual([]);
+    const wanted = new Map([[id(1), new Set([1])]]);
+    expect(holding(assembleRows({ ...given, wanted }, today))).toEqual(['for-alex-movie']);
+  });
+});

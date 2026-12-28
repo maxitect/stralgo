@@ -1,13 +1,14 @@
 import { artUrl, posterUrl } from '../addon/catalog.js';
 import { readAudiences } from '../db/audiences.js';
 import { readVectors } from '../db/embeddings.js';
-import { readLibrary } from '../db/labels.js';
+import { activeViewers, readLibrary } from '../db/labels.js';
 import { countOpinions, readOpinions, readQuestionPool, readTitleCards, readViewerOpinions } from '../db/opinions.js';
-import { opinionsAskedAgain } from '../db/schema/index.js';
 import { searchTitles } from '../db/title-search.js';
-import { engagement, hasPlayed } from '../engine/engagement.js';
+import { readWatches } from '../db/watches.js';
+import { engagement } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { pickQuestions, questionRegions, type PoolTitle } from '../engine/questions.js';
+import { hasSeen, isDoubtful, isPlayed, isSeenAnswer, watchedByOthers } from '../engine/seen.js';
 import { markedSince } from '../engine/who.js';
 import { isImdbId } from '../jobs/library-row.js';
 import type { rateLists } from './schema/rate.js';
@@ -45,16 +46,25 @@ function questionPool() {
   return next;
 }
 
-async function cards(entries: { titleId: string; played?: boolean; marked?: boolean }[]) {
-  const found = await readTitleCards(entries.map(({ titleId }) => titleId));
-  return entries.map(({ titleId, played = false, marked }) => ({
-    id: titleId,
-    ...found.get(titleId)!,
-    poster: posterUrl(titleId),
-    art: artUrl(titleId),
-    played,
-    marked,
-  }));
+async function cards(viewerId: number, entries: { titleId: string; marked?: boolean }[]) {
+  const ids = entries.map(({ titleId }) => titleId);
+  const found = await readTitleCards(ids);
+  const watches = await readWatches(ids);
+  const names = new Map((await activeViewers()).map(({ id, name }) => [id, name]));
+  return entries.map(({ titleId, marked }) => {
+    const watch = watches.get(titleId)!;
+    return {
+      id: titleId,
+      ...found.get(titleId)!,
+      poster: posterUrl(titleId),
+      art: artUrl(titleId),
+      played: isPlayed(watch),
+      // An answer that may be false is mended with every answer on offer, wherever it is met
+      seen: hasSeen(watch, viewerId) && !isDoubtful(watch, viewerId),
+      watchedBy: watchedByOthers(watch, viewerId)?.map((id) => names.get(id)!),
+      marked,
+    };
+  });
 }
 
 async function discover(viewerId: number, held: string[]) {
@@ -78,7 +88,6 @@ async function libraryEntries(today: Date) {
     .map(({ item, snapshots, episodes }) => ({
       titleId: item.titleId,
       audience: audiences.get(item.titleId)?.viewerIds,
-      played: hasPlayed(item),
       value: engagement(item, snapshots, episodes, today).value,
       lastWatched: item.lastWatched?.getTime() ?? 0,
       markedAt: markedSince(item, snapshots)?.getTime(),
@@ -97,20 +106,23 @@ async function fromLibrary(viewerId: number, held: string[], today: Date) {
     ({ titleId, audience }) => !held.includes(titleId) && (audience?.includes(viewerId) ?? true),
   );
   const marked = open
-    .filter(({ titleId, markedAt }) => markedAt !== undefined && !isRated(given.get(titleId) ?? ''))
+    .filter(({ titleId, markedAt }) => markedAt !== undefined && !(given.has(titleId) && isRated(given.get(titleId)!)))
     .sort((a, b) => b.markedAt! - a.markedAt!)
-    .map(({ titleId }) => ({ titleId, played: true, marked: true }));
+    .map(({ titleId }) => ({ titleId, marked: true }));
   const first = new Set(marked.map(({ titleId }) => titleId));
   return { marked, rest: open.filter(({ titleId }) => !first.has(titleId) && !given.has(titleId)) };
 }
 
-/** The titles the viewer answered before the present levels, each with that answer, and how many more wait. */
+/** The titles the viewer is asked about again, each with the answer that stands, and how many more wait. */
 async function askedAgain(viewer: { id: number; slug: string }, held: string[], today: Date) {
   const waiting = (await titlesToLookAt(viewer, today)).filter(({ titleId }) => !held.includes(titleId));
   const next = waiting.slice(0, batch);
-  const found = await cards(next);
+  const found = await cards(viewer.id, next);
   return {
-    questions: found.map((card, i) => ({ ...card, earlier: opinionsAskedAgain.find((one) => one === next[i]!.opinion) })),
+    questions: found.map((card, i) => {
+      const { opinion } = next[i]!;
+      return { ...card, earlier: isSeenAnswer(opinion) ? opinion : undefined };
+    }),
     left: waiting.length - next.length,
   };
 }
@@ -121,14 +133,13 @@ export async function rateQuestions(viewer: { id: number; slug: string }, list: 
   if (list === 'again') return { answered, ...(await askedAgain(viewer, held, today)) };
   const { marked, rest } = await fromLibrary(viewer.id, held, today);
   const others = list === 'discover' ? await discover(viewer.id, held) : rest;
-  return { answered, questions: await cards([...marked, ...others].slice(0, batch)) };
+  return { answered, questions: await cards(viewer.id, [...marked, ...others].slice(0, batch)) };
 }
 
 /** Every answer of one viewer, the latest first. */
 export async function rateAnswers(viewerId: number) {
   const answers = await readViewerOpinions(viewerId);
-  const played = new Set((await readLibrary()).flatMap(({ item }) => (hasPlayed(item) ? [item.titleId] : [])));
-  const found = await cards(answers.map(({ titleId }) => ({ titleId, played: played.has(titleId) })));
+  const found = await cards(viewerId, answers);
   return found.map((card, i) => ({ ...card, opinion: answers[i]!.opinion }));
 }
 
@@ -139,8 +150,7 @@ export async function rateSearch(viewerId: number, query: string, today: Date) {
   if (!query) return [];
   const ids = (await searchTitles(query, RESULTS)).filter(isImdbId);
   const answers = new Map((await readViewerOpinions(viewerId)).map((one) => [one.titleId, one.opinion]));
-  const played = new Set((await readLibrary()).flatMap(({ item }) => (hasPlayed(item) ? [item.titleId] : [])));
   const notes = await whyNot(ids, viewerId, today);
-  const found = await cards(ids.map((titleId) => ({ titleId, played: played.has(titleId) })));
+  const found = await cards(viewerId, ids.map((titleId) => ({ titleId })));
   return found.map((card) => ({ ...card, opinion: answers.get(card.id), note: notes.get(card.id) }));
 }

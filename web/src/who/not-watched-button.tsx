@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { DeckSheet } from '../deck/answers-sheet';
 import type { Deck, DeckCard } from '../deck/deck';
 import { useShown } from '../deck/use-shown';
-import { AnswerButtons } from './answer-buttons';
 import { notWatched, undoNotWatched } from './not-watched';
-import { type Person, whoQuestion } from './options';
+import type { Person } from './options';
+import { WhoDidSheet } from './who-did-sheet';
 
 type Props<Card extends DeckCard> = { slug: string; card: Card & { marked?: boolean }; deck: Deck<Card> };
 
@@ -27,10 +26,11 @@ export function NotWatched<Card extends DeckCard>({ slug, card, deck }: Props<Ca
     deck.drop(card.id, () => undoNotWatched(slug, card.id));
   }
 
-  const asked = others && whoQuestion(card.name, { viewers: others, known: [] });
   return (
     <>
-      <DeckSheet
+      <WhoDidSheet
+        card={card}
+        others={others}
         trigger={
           <Button
             variant="answer"
@@ -44,24 +44,13 @@ export function NotWatched<Card extends DeckCard>({ slug, card, deck }: Props<Ca
             I didn’t watch this
           </Button>
         }
-        open={!!others}
-        onOpenChange={(open) => !open && setOthers(undefined)}
-        title={`Who did watch ${card.name}?`}
-        description={`Somebody did: ${card.marked ? 'it was marked as watched' : 'the title was played'}.`}
-      >
-        {others && asked && (
-          <AnswerButtons
-            options={asked.options}
-            combine={asked.combine}
-            three={others.length > 2}
-            busy={busy}
-            tap={tap}
-            choose={send}
-          />
-        )}
-      </DeckSheet>
+        busy={busy}
+        tap={tap}
+        choose={send}
+        close={() => setOthers(undefined)}
+      />
       {failed && (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="col-span-full text-sm text-destructive">
           {failed}
         </p>
       )}

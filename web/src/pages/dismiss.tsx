@@ -36,7 +36,7 @@ function Title({ entry, data, session, viewer, busy, act, tap }: EntryProps) {
   // The viewer of these pages, and with none every viewer the caller may answer for
   const mine = entry.notFor.filter((one) => !viewer || one.slug === viewer.slug);
   const seen = (slugs: string[]) => act({ title: entry.titleId, seen: slugs }, `Seen elsewhere: ${entry.name}.`);
-  const outline = 'min-h-11 text-sm aria-pressed:border-2 aria-pressed:border-foreground aria-pressed:bg-secondary';
+  const outline = 'min-h-11 text-sm aria-pressed:border-2 aria-pressed:border-foreground aria-pressed:bg-secondary aria-pressed:text-foreground';
   return (
     <li className="flex flex-col gap-2.5 border-b py-3 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:items-center min-[900px]:gap-x-6">
       <div className="flex gap-3 min-[900px]:flex-1">

@@ -131,6 +131,23 @@ describe('the answers of SPEC 6.1', () => {
   });
 });
 
+describe('a title only others have watched, and somebody would watch', () => {
+  const played = { library: new Map([[titleId, 'watched' as const]]) };
+  const wanted = new Map([[titleId, new Set([alex])]]);
+  const rows = (over: Partial<Context>) =>
+    [[alex], [sam], [alex, sam], []].map((viewerIds) => verdict(film(), { viewerIds, ...played, ...over }).eligible);
+
+  it('may enter the row of who would watch it, and no other', () => {
+    expect(rows({})).toEqual([false, false, false, false]);
+    // The last: that some row could hold it
+    expect(rows({ wanted })).toEqual([true, false, false, true]);
+  });
+
+  it('is still removed by the other rules', () => {
+    expect(verdict(film(), { viewerIds: [alex], ...played, wanted, seenElsewhere: [{ titleId }] })).toEqual(removedBy('dismissed'));
+  });
+});
+
 describe('the actions of the Dismiss page', () => {
   const [forAlex, forUs, forSam] = [[alex], [alex, sam], [sam]];
   const rows = (over: Partial<Context>) => [forAlex, forUs, forSam].map((viewerIds) => verdict(film(), { viewerIds, ...over }).eligible);

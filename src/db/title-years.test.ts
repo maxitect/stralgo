@@ -39,6 +39,11 @@ describe('the span a title says', () => {
     expect(spanOf({ startYear: 2019, endYear: 2019 })).toBe('2019');
   });
 
+  it('says no year still to come', () => {
+    expect(spanOf({ startYear: 2005, endYear: 2027 }, 2026)).toBe('2005–');
+    expect(spanOf({ startYear: 2005, endYear: 2027 }, 2027)).toBe('2005–2027');
+  });
+
   it('takes no end before its start', async () => {
     await expect(db.insert(titleYears).values({ titleId: 'tt9900005', startYear: 2000, endYear: 1999 })).rejects.toThrow();
   });

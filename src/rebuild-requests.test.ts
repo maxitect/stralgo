@@ -9,7 +9,7 @@ import { jobRequests, jobRuns, librarySnapshots, recommendationItems, recommenda
 import { useTestDb } from './db/test-db.js';
 import { ensureViewers } from './db/viewers.js';
 import { params } from './engine/params.js';
-import { rebuildHold, scheduleWith, startScheduler } from './schedule.js';
+import { chainHeads, rebuildHold, scheduleWith, startScheduler } from './schedule.js';
 
 const db = useTestDb();
 
@@ -165,7 +165,7 @@ describe('the scheduler and a requested rebuild', () => {
     curator: { enabled: false, runtime: 'api' } as const,
     dossierRefresh: { enabled: false, runtime: 'api' } as const,
     categories,
-    schedule: { sync: time, ratings: time, rebuild: time, expand: time, backup: time },
+    schedule: Object.fromEntries(chainHeads().map((head) => [head, time])),
   };
 
   async function scheduled(rebuild: () => Promise<void>, others: Record<string, () => Promise<void>> = {}) {

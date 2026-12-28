@@ -13,7 +13,10 @@ const viewer = z.strictObject({
 
 // Who runs an AI feature until the admin chooses in the app (SPEC §8.3). `api`: the scheduler, through the Claude API.
 // `host`: Claude Code on the server, whose script asks for the work (SPEC §10.8)
-const runtime = z.enum(['api', 'host']).default('api');
+export const runtimes = ['api', 'host'] as const;
+const runtime = z.enum(runtimes).default('api');
+// `jev`: the scheduler too, through TypeSafe's API. For the categories alone
+export const categoriesRuntimes = [...runtimes, 'jev'] as const;
 
 export const configSchema = z
   .strictObject({
@@ -54,12 +57,12 @@ export const configSchema = z
       .prefault({}),
     // The weekly rewrite of the dossiers is paid for, so it is off until asked for (SPEC §7.4)
     dossierRefresh: z.strictObject({ enabled: z.boolean().default(false), runtime }).prefault({}),
-    // A Claude model sorts the titles into categories (SPEC §8.3). Paid for, so it is off until asked for, and limited:
+    // A model sorts the titles into categories (SPEC §8.3). Paid for, so it is off until asked for, and limited:
     // a run ends, and a month is over, before the most that the next request can cost would pass its limit
     categories: z
       .strictObject({
         enabled: z.boolean().default(false),
-        runtime,
+        runtime: z.enum(categoriesRuntimes).default('api'),
         maxPerRunUsd: dollars.default(5),
         maxPerMonthUsd: dollars.default(10),
       })

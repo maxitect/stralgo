@@ -9,6 +9,9 @@ export type AiFeature = Choice['feature'];
 /** Where `config.json` keeps each feature. */
 export const settingOf = { curator: 'curator', dossier_refresh: 'dossierRefresh', categories: 'categories' } as const;
 
+/** Who has the titles of a run, in a sentence. */
+export const providerNames: Record<Choice['provider'], string> = { api: 'the API', host: 'Claude Code', jev: 'Jev' };
+
 export const readChoices = async (): Promise<Map<AiFeature, Choice>> =>
   new Map((await getDb().select().from(aiChoices)).map((choice) => [choice.feature, choice]));
 

@@ -1,6 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { type configSchema, loadConfig } from '../config.js';
+import { categoriesRuntimes, type configSchema, loadConfig, runtimes } from '../config.js';
 import { sameDayOrMoved } from '../day.js';
 import { params } from '../engine/params.js';
 import * as field from '../settings-fields.js';
@@ -87,9 +87,14 @@ type Stored = Awaited<ReturnType<typeof readStored>>;
 /** `config` with what was saved over it, in the parts that `config` has. */
 function overlay(config: Partial<Config>, { household, regions, times, names, choices }: Stored): Partial<Config> {
   const saved = household ?? undefined;
-  const feature = <Setting extends Config['curator'] | Config['dossierRefresh']>(setting: Setting, id: (typeof aiFeature.enumValues)[number]) => {
+  const feature = <Runtime extends string>(
+    setting: { enabled: boolean; runtime: Runtime },
+    id: (typeof aiFeature.enumValues)[number],
+    known: readonly Runtime[],
+  ) => {
     const choice = choices.find((one) => one.feature === id);
-    return choice ? { ...setting, enabled: choice.enabled, runtime: choice.provider } : setting;
+    if (!choice) return setting;
+    return { enabled: choice.enabled, runtime: known.find((one) => one === choice.provider) ?? setting.runtime };
   };
   const { viewers: people, rows, curator, dossierRefresh, categories, schedule } = config;
   return {
@@ -110,11 +115,11 @@ function overlay(config: Partial<Config>, { household, regions, times, names, ch
     ...(config.language && { language: saved?.language ?? config.language }),
     ...(config.timezone && { timezone: saved?.timezone ?? config.timezone }),
     ...(schedule && { schedule: { ...schedule, ...Object.fromEntries(times.map(({ job, at }) => [job, at])) } }),
-    ...(curator && { curator: feature(curator, 'curator') }),
-    ...(dossierRefresh && { dossierRefresh: feature(dossierRefresh, 'dossier_refresh') }),
+    ...(curator && { curator: feature(curator, 'curator', runtimes) }),
+    ...(dossierRefresh && { dossierRefresh: feature(dossierRefresh, 'dossier_refresh', runtimes) }),
     ...(categories && {
       categories: {
-        ...feature(categories, 'categories'),
+        ...feature(categories, 'categories', categoriesRuntimes),
         maxPerRunUsd: saved?.category_run_usd ?? categories.maxPerRunUsd,
         maxPerMonthUsd: saved?.category_month_usd ?? categories.maxPerMonthUsd,
       },

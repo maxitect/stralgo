@@ -4,6 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { configSchema } from '../config.js';
+import { providerNames } from '../db/ai-settings.js';
 import { loadSettings } from '../db/settings.js';
 import {
   type Call,
@@ -13,12 +14,14 @@ import {
   correctionsByName,
   endRun,
   knownBatchIds,
+  knownVersion,
   latestRun,
   leftOpenRuns,
   meanCostUsd,
   openCall,
   openCalls,
   openRun,
+  type Probability,
   readCallTitles,
   readFacts,
   readJudged,
@@ -47,10 +50,11 @@ import { weightedRating } from '../engine/score.js';
 import { conceptTitles } from '../engine/tastes.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { categoriesHash, categoriesInput, categoriesPrompt, categoriesReplyFormat, readNamed } from '../sources/categories.js';
+import { categoriesHash, categoriesInput, categoriesPrompt, categoriesReplyFormat, readNamed, type TitleFacts } from '../sources/categories.js';
 import { type Answer, type CategoryClient, categoryClient, categoryModel, effort, mostUsd, RefusedError } from '../sources/category-api.js';
 import { definitions } from '../sources/category-definitions.js';
 import { type HostAsk, readHostWork } from '../sources/host-call.js';
+import { type JevClient, jevClient, jevDefinitions, jevHash, jevModel, mostJevUsd, usualJevUsd } from '../sources/jev.js';
 import { isImdbId } from './library-row.js';
 
 /** What the scheduler is asked to run after the job itself: it looks at the batch, and at titles that have come in. */
@@ -59,6 +63,7 @@ const slugs = listed.map(({ slug }) => slug);
 const log = (text: string) => console.log(`categories: ${text}`);
 const usd = (amount: number) => `$${amount.toFixed(2)}`;
 const minutes = (count: number) => count * 60_000;
+const modelOf = { api: categoryModel, jev: jevModel };
 
 export const usage = 'Usage: categories [--all | --titles <file> | --status | --export | --import <file>]';
 export const parseCategoryArgs = (args: string[]) =>
@@ -80,13 +85,18 @@ export const parseCategoryArgs = (args: string[]) =>
 export function categoriesState(config: Pick<z.infer<typeof configSchema>, 'categories'>): 'on' | 'off' | 'no key' | 'host' {
   if (!config.categories.enabled) return 'off';
   if (config.categories.runtime === 'host') return 'host';
-  return apiKey() ? 'on' : 'no key';
+  return (config.categories.runtime === 'jev' ? jevKey() : apiKey()) ? 'on' : 'no key';
 }
 
-/** Whether the API has titles still, or goes on with a run over the catalogue that began before the host was chosen. */
+/** The key that the chosen provider needs. */
+export const categoriesKey = ({ categories: { runtime } }: Pick<z.infer<typeof configSchema>, 'categories'>) =>
+  runtime === 'jev' ? 'TYPESAFE_API_KEY' : 'ANTHROPIC_API_KEY';
+
+/** Whether an API has titles still, or goes on with a run over the catalogue that began before the host was chosen. */
 export const apiUnderWay = async () => (await awaitsBatch()) || (await openRun('all')) !== undefined;
 
 const apiKey = () => envSchema.pick({ ANTHROPIC_API_KEY: true }).parse(process.env).ANTHROPIC_API_KEY;
+const jevKey = () => envSchema.pick({ TYPESAFE_API_KEY: true }).parse(process.env).TYPESAFE_API_KEY;
 
 /**
  * Asks for the titles that have come in to be judged, before the next rebuild. Nothing while it is switched off, or the
@@ -97,11 +107,17 @@ export async function judgeSoon() {
   if (enabled && runtime !== 'host') await requestJob(NEXT_JOB);
 }
 
-type Options = { client?: CategoryClient; now?: Date };
+type Options = { client?: CategoryClient; jev?: JevClient; now?: Date };
 type Settings = z.infer<typeof configSchema>['categories'];
 type Group = Pick<State, 'titleId' | 'inputHash'>[];
 
-const currentVersion = () => versionId(categoriesHash, definitions);
+/** Whose wording a title is asked about by. Claude Code gets that of the Claude API. */
+type Asker = Exclude<Run['provider'], 'host'>;
+
+const currentVersion = (asker: Asker = 'api') =>
+  asker === 'jev' ? versionId(jevHash, jevDefinitions, params.jev_cut) : versionId(categoriesHash, definitions);
+/** The wording of each model as it is today, by which a judgement stands. Jev has none before it was first asked. */
+const currentVersions = async () => new Set([await currentVersion(), await knownVersion(jevHash, params.jev_cut)]);
 
 /** Whether some row could hold the title: by its rating (SPEC §6.1), or because someone chose it. */
 const reaches = (means: Awaited<ReturnType<typeof poolMeans>>) => (state: State) =>
@@ -113,13 +129,21 @@ const reaches = (means: Awaited<ReturnType<typeof poolMeans>>) => (state: State)
 
 const changedSince = (state: State) => state.judged?.inputHash !== state.inputHash;
 
+/**
+ * Whether there is something to ask about the title: it was not judged, or has changed since. With `current`, also when
+ * the wording has. Jev is not asked about what Claude has judged, whatever has changed (SPEC §8.3).
+ */
+const isDue = (state: State, asker: Asker, current?: ReadonlySet<number | undefined>) =>
+  !state.judged ||
+  ((asker !== 'jev' || state.judged.provider === 'jev') &&
+    (changedSince(state) || (current !== undefined && !current.has(state.judged.versionId))));
+
 /** Can be asked about now. One TMDB was not asked about yet has nothing to be judged by. */
 const askable = (state: State) => !state.open && state.enrichedAt !== null && state.failures < params.category_max_attempts;
 
 /** The titles in requests. One whose answer could not be used goes alone, so that it spoils no other's again. */
-function inRequests(states: readonly State[]): Group[] {
+function inRequests(states: readonly State[], size: number = params.category_titles_per_request): Group[] {
   const first = states.filter((state) => !state.failures);
-  const size = params.category_titles_per_request;
   return [
     ...Array.from({ length: Math.ceil(first.length / size) }, (_, i) => first.slice(i * size, (i + 1) * size)),
     ...states.filter((state) => state.failures).map((state) => [state]),
@@ -135,31 +159,46 @@ function rulesOnce() {
 type Rules = ReturnType<typeof rulesOnce>;
 
 type Judgements = Parameters<typeof closeCall>[1]['judged'] & {};
+type Probabilities = ReadonlyMap<string, readonly Probability[]>;
 
 /** Closes a call, and records what its judgements bring into a category and take out of it. */
 async function settle(
   call: Call,
   run: Run,
-  { cost, outcomes, judged }: { cost: number; outcomes: Map<string, 'judged' | 'failed' | 'unanswered'>; judged: Judgements },
+  {
+    cost,
+    outcomes,
+    judged,
+    probabilities = new Map(),
+  }: { cost: number; outcomes: Map<string, 'judged' | 'failed' | 'unanswered'>; judged: Judgements; probabilities?: Probabilities },
   rules: Rules,
   now: Date,
 ) {
   let changes: ReturnType<typeof categoryChanges> = [];
-  if (judged.size) {
+  const titleIds = [...judged.keys(), ...probabilities.keys()];
+  if (titleIds.length) {
     const { byRules, byImdb } = await rules();
     const among = (members: typeof byRules) =>
-      new Map([...members].map(([slug, ids]) => [slug, new Set([...judged.keys()].filter((id) => ids.has(id)))]));
+      new Map([...members].map(([slug, ids]) => [slug, new Set(titleIds.filter((id) => ids.has(id)))]));
     const [ruled, given] = [among(byRules), among(byImdb)];
-    const was = await readJudged(slugs);
+    const was = await readJudged(slugs, titleIds);
     const covers = new Set(await categoriesOfVersion(run.versionId));
+    const named = [
+      ...[...judged].flatMap(([titleId, all]) => all.map((one) => ({ titleId, ...one }))),
+      ...[...probabilities].flatMap(([titleId, all]) =>
+        all.flatMap(({ category, probability }) =>
+          probability >= params.jev_cut ? [{ titleId, category, verdict: 'about' as const }] : [],
+        ),
+      ),
+    ];
     const is = {
       corrections: was.corrections,
-      covers: new Map([...judged.keys()].map((titleId) => [titleId, covers])),
-      named: [...judged].flatMap(([titleId, named]) => named.map((one) => ({ titleId, ...one }))),
+      covers: new Map([...judged.keys(), ...named.map(({ titleId }) => titleId)].map((titleId) => [titleId, covers])),
+      named,
     };
-    changes = categoryChanges(categoryTitles(ruled, given, was), categoryTitles(ruled, given, is), judged.keys());
+    changes = categoryChanges(categoryTitles(ruled, given, was), categoryTitles(ruled, given, is), titleIds);
   }
-  await closeCall(call, { costUsd: cost, outcomes, judged, changes, now });
+  await closeCall(call, { costUsd: cost, outcomes, judged, probabilities, changes, now });
 }
 
 /** Closes a call that brought nothing. `failed` counts as a try, so that what may have been paid for has an end. */
@@ -174,6 +213,7 @@ async function store(call: Call, answers: ReadonlyMap<number, Answer>, rules: Ru
   const run = await readRun(call.runId);
   const outcomes = new Map<string, 'judged' | 'failed' | 'unanswered'>();
   const judged = new Map<string, NonNullable<ReturnType<Judgements['get']>>>();
+  const probabilities = new Map<string, Probability[]>();
   let cost = 0;
   for (const [request, rows] of Map.groupBy(await readCallTitles(call.id), (row) => row.request)) {
     const answer = answers.get(request);
@@ -183,11 +223,13 @@ async function store(call: Call, answers: ReadonlyMap<number, Answer>, rules: Ru
       // Every title is of some genre at least, so one put in none was not judged: the rules must not give way to it
       const about = named?.some(({ verdict }) => verdict === 'about') ? named : undefined;
       if (about) judged.set(titleId, about);
-      outcomes.set(titleId, about ? 'judged' : !answer || answer.unanswered ? 'unanswered' : 'failed');
+      const given = answer?.probabilities?.get(number);
+      if (given) probabilities.set(titleId, given.filter(({ probability }) => probability >= params.jev_min_kept));
+      outcomes.set(titleId, about || given ? 'judged' : !answer || answer.unanswered ? 'unanswered' : 'failed');
     }
   }
-  await settle(call, run, { cost, outcomes, judged }, rules, now);
-  return judged.size;
+  await settle(call, run, { cost, outcomes, judged, probabilities }, rules, now);
+  return judged.size + probabilities.size;
 }
 
 /** Ends a run, and says what it changed: by category, and by name where it goes against a named case or a person. */
@@ -208,7 +250,7 @@ async function finish(run: Run, now: Date) {
   for (const line of wrong) console.warn(`categories: against a named case or a correction: ${line}`);
 }
 
-type Work = { settings: Settings; timezone: string; client: () => CategoryClient; rules: Rules; now: Date };
+type Work = { settings: Settings; timezone: string; client: () => CategoryClient; jev: () => JevClient; rules: Rules; now: Date };
 
 const limitsOf = ({ maxPerRunUsd, maxPerMonthUsd }: Settings) => ({ perRun: maxPerRunUsd, perMonth: maxPerMonthUsd });
 
@@ -279,17 +321,27 @@ async function collect({ client, rules, now }: Work): Promise<number> {
   return judged;
 }
 
-/** Hands over as many of the run's titles as fit in one batch and in the limits, or ends the run when none is left. */
-async function handOver(run: Run, wanted: (state: State) => boolean, { settings, timezone, client, now }: Work) {
-  const version = await currentVersion();
+/** What is left of a run over many titles, most voted first, or nothing when it is over. */
+async function leftOf(run: Run, wanted: (state: State) => boolean, now: Date): Promise<State[]> {
+  const asker = run.provider === 'jev' ? 'jev' : 'api';
+  const version = await currentVersion(asker);
   if (run.versionId !== version) {
     log('the definitions have changed since the run started: start another');
-    return finish(run, now);
+    await finish(run, now);
+    return [];
   }
+  const current = await currentVersions();
   const states = (await readStates(version))
-    .filter((state) => wanted(state) && askable(state) && (changedSince(state) || state.judged?.versionId !== version))
+    .filter((state) => wanted(state) && askable(state) && isDue(state, asker, current))
     .sort((a, b) => Number(b.chosen) - Number(a.chosen) || (b.voteCount ?? 0) - (a.voteCount ?? 0) || a.titleId.localeCompare(b.titleId));
-  if (!states.length) return finish(run, now);
+  if (!states.length) await finish(run, now);
+  return states;
+}
+
+/** Hands over as many of the run's titles as fit in one batch and in the limits, or ends the run when none is left. */
+async function handOver(run: Run, wanted: (state: State) => boolean, { settings, timezone, client, now }: Work) {
+  const states = await leftOf(run, wanted, now);
+  if (!states.length) return;
 
   const limits = limitsOf(settings);
   const so = await spent(run.id, timezone, now);
@@ -329,13 +381,14 @@ async function handOver(run: Run, wanted: (state: State) => boolean, { settings,
 const RETRY_MS = [5_000, 15_000];
 
 /** The titles that a day's run takes: what has come in or changed since the run over the catalogue. */
-async function newTitles(now: Date, say: typeof log) {
-  const version = await currentVersion();
+async function newTitles(now: Date, say: typeof log, asker: Asker = 'api') {
+  const version = await currentVersion(asker);
+  const current = await currentVersions();
   const reached = (await readStates(version)).filter(reaches(await poolMeans()));
-  const old = reached.filter((state) => state.judged && state.judged.versionId !== version).length;
+  const old = reached.filter((state) => state.judged && isDue(state, asker, current) && !current.has(state.judged.versionId)).length;
   if (old) say(`${old} titles were judged by earlier definitions: "categories --all" judges them again`);
 
-  const waiting = reached.filter((state) => askable(state) && changedSince(state));
+  const waiting = reached.filter((state) => askable(state) && isDue(state, asker));
   const catalogue = await openRun('all');
   const since =
     catalogue?.startedAt ??
@@ -348,22 +401,40 @@ async function newTitles(now: Date, say: typeof log) {
   return { version, fresh };
 }
 
-/** Judges what has come in or changed, at once and not in a batch, within the job's time and the limits. */
-async function judgeNew({ settings, timezone, client, rules, now }: Work, retryMs: readonly number[]): Promise<number> {
-  if (!(await catalogueRunStarted())) {
-    log('no run over the catalogue yet, so nothing is sent: start it with "categories --all"');
-    return 0;
+/** One model's way of being asked about a few titles at once: it is made before anything is booked. */
+function wayOf(asker: Asker, { client, jev }: Work) {
+  if (asker === 'jev') {
+    const { ask } = jev();
+    return {
+      perRequest: 1,
+      mostUsd: () => mostJevUsd,
+      ask: ([title]: TitleFacts[]) => ask(title!),
+      // A lost answer stays booked. It costs so little that the limits in dollars are end enough, and the title waits
+      lost: 'unanswered' as const,
+    };
   }
-  if (await openRun('new')) {
-    log('Claude Code on the server has not brought its titles back yet, so nothing is sent');
-    return 0;
-  }
-  const { version, fresh } = await newTitles(now, log);
-  if (!fresh.length) return 0;
+  const { ask } = client();
+  return {
+    perRequest: params.category_titles_per_request,
+    mostUsd: (titles: TitleFacts[]) => mostUsd(titles, false),
+    ask: (titles: TitleFacts[]) => ask(titles, slugs),
+    lost: 'failed' as const,
+  };
+}
 
-  const run = await startRun({ kind: 'new', versionId: version, model: categoryModel, startedAt: now });
-  const facts = await readFacts(fresh.map(({ titleId }) => titleId));
-  const queue = inRequests(fresh).values();
+/**
+ * Asks about the titles at once and not in a batch, within the job's time and the limits. `stopped`: at a limit, or by
+ * the error, before all were asked about.
+ */
+async function askNow(
+  run: Run,
+  states: readonly State[],
+  way: ReturnType<typeof wayOf>,
+  { settings, timezone, rules, now }: Work,
+  retryMs: readonly number[],
+) {
+  const facts = await readFacts(states.map(({ titleId }) => titleId));
+  const queue = inRequests(states, way.perRequest).values();
   const deadline = Date.now() + minutes(params.category_new_minutes);
   const late = () => Date.now() > deadline;
   let judged = 0;
@@ -371,7 +442,7 @@ async function judgeNew({ settings, timezone, client, rules, now }: Work, retryM
 
   const ask = async (group: Group) => {
     const about = group.map(({ titleId }) => facts.get(titleId)!);
-    const reservedUsd = mostUsd(about, false);
+    const reservedUsd = way.mostUsd(about);
     const call = await openCall({ runId: run.id, batched: false, reservedUsd }, [group], limitsOf(settings), timezone, now);
     if (!call) {
       log('stopped at a limit, the rest waits');
@@ -380,7 +451,9 @@ async function judgeNew({ settings, timezone, client, rules, now }: Work, retryM
     }
     for (let attempt = 0; ; attempt++) {
       try {
-        judged += await store(call, new Map([[0, await client().ask(about, slugs)]]), rules, now);
+        // Read after the wait: several requests add to it at once
+        const stored = await store(call, new Map([[0, await way.ask(about)]]), rules, now);
+        judged += stored;
         return;
       } catch (error) {
         const refused = error instanceof RefusedError;
@@ -390,7 +463,7 @@ async function judgeNew({ settings, timezone, client, rules, now }: Work, retryM
           continue;
         }
         // The connection went after the request did: it may have been paid for
-        await giveUp(call, refused ? 0 : reservedUsd, refused ? 'unanswered' : 'failed', rules, now);
+        await giveUp(call, refused ? 0 : reservedUsd, refused ? 'unanswered' : way.lost, rules, now);
         stopped ??= { error };
         return;
       }
@@ -404,7 +477,44 @@ async function judgeNew({ settings, timezone, client, rules, now }: Work, retryM
       }
     }),
   );
+  return { judged, stopped };
+}
+
+/** Judges what has come in or changed. */
+async function judgeNew(work: Work, retryMs: readonly number[]): Promise<number> {
+  const { settings, now } = work;
+  if (!(await catalogueRunStarted())) {
+    log('no run over the catalogue yet, so nothing is sent: start it with "categories --all"');
+    return 0;
+  }
+  if (await openRun('new')) {
+    log('Claude Code on the server has not brought its titles back yet, so nothing is sent');
+    return 0;
+  }
+  const asker = settings.runtime === 'jev' ? 'jev' : 'api';
+  const { version, fresh } = await newTitles(now, log, asker);
+  if (!fresh.length) return 0;
+
+  const way = wayOf(asker, work);
+  const run = await startRun({ kind: 'new', versionId: version, model: modelOf[asker], provider: asker, startedAt: now });
+  const { judged, stopped } = await askNow(run, fresh, way, work, retryMs);
   await finish(run, now);
+  if (stopped?.error) throw stopped.error;
+  return judged;
+}
+
+/**
+ * Goes on with a run of Jev's over the catalogue or a list, which it answers at once: as many titles as the job has time
+ * for, and the scheduler comes back for the rest. A list has the one turn.
+ */
+async function goOn(run: Run, wanted: (state: State) => boolean, work: Work, retryMs: readonly number[]): Promise<number> {
+  const { now } = work;
+  const states = await leftOf(run, wanted, now);
+  if (!states.length) return 0;
+  const { judged, stopped } = await askNow(run, states, wayOf('jev', work), work, retryMs);
+  log(`${judged} of ${states.length} titles judged by Jev`);
+  const forGood = stopped && (!stopped.error || (stopped.error instanceof RefusedError && !stopped.error.passing));
+  if (run.kind === 'listed' || forGood) await finish(run, now);
   if (stopped?.error) throw stopped.error;
   return judged;
 }
@@ -520,22 +630,24 @@ type Order = { command: 'daily' | 'next' | 'all' } | { command: 'titles'; titleI
  * Judges titles (SPEC §8.3, §10.4). Every order first takes in what batches have brought. `all` starts a run over the
  * catalogue or goes on with it, `titles` one over the titles given, `next` goes on with an open run, and `daily` and
  * `next` judge what has come in. While it is switched off nothing is sent, and what was paid for is still taken in.
- * While the server's script is chosen, a run over the catalogue that began before goes on, and no other work is done.
+ * A run over the catalogue goes on with whom it began. Beside it, while the server's script is chosen, no work is done.
  */
 export async function categories(
   order: Order,
-  { client, now = new Date(), retryMs = RETRY_MS }: Options & { retryMs?: readonly number[] } = {},
+  { client, jev, now = new Date(), retryMs = RETRY_MS }: Options & { retryMs?: readonly number[] } = {},
 ) {
   const { timezone, categories: settings } = await loadSettings();
   const hosted = settings.enabled && settings.runtime === 'host';
   if (hosted && (order.command === 'titles' || (order.command === 'all' && !(await openRun('all'))))) {
-    throw new Error('A run over the catalogue or a list stays with the Claude API: choose it for the categories under "AI features" first');
+    throw new Error('A run over the catalogue or a list stays with the Claude API or Jev: choose one of them for the categories under "AI features" first');
   }
   let made = client;
+  let madeJev = jev;
   const work: Work = {
     settings,
     timezone,
     client: () => (made ??= categoryClient({ apiKey: apiKey() })),
+    jev: () => (madeJev ??= jevClient({ apiKey: jevKey() })),
     rules: rulesOnce(),
     now,
   };
@@ -559,23 +671,28 @@ export async function categories(
       if (run && !(await openCalls()).length) await finish(run, now);
       return judged;
     }
-    // What stopped the look at a batch would stop a request too, or have it paid for and lost
-    if (failures.length) return judged;
+    // What stopped the look at a batch would stop a request too, or have it paid for and lost. Not one to the other API
+    if (failures.length && settings.runtime !== 'jev') return judged;
+    const asker = settings.runtime === 'jev' ? 'jev' : 'api';
     const begin = async (kind: 'all' | 'listed') =>
-      (await openRun(kind)) ?? startRun({ kind, versionId: await currentVersion(), model: categoryModel, startedAt: now });
+      (await openRun(kind)) ??
+      startRun({ kind, versionId: await currentVersion(asker), model: modelOf[asker], provider: asker, startedAt: now });
+    // A run stays with whoever began it
+    const send = (run: Run, wanted: (state: State) => boolean) =>
+      attempt(() => (run.provider === 'jev' ? goOn(run, wanted, work, retryMs) : handOver(run, wanted, work).then(() => 0)));
     const busy = async (run: Run) => (await openCalls()).some((call) => call.runId === run.id);
     if (order.command === 'titles') {
       if (await openRun('listed')) throw new Error('Titles from a list are being judged already');
       const wanted = new Set(order.titleIds);
-      await attempt(async () => handOver(await begin('listed'), (state) => wanted.has(state.titleId), work));
-      return judged;
+      return judged + ((await send(await begin('listed'), (state) => wanted.has(state.titleId))) ?? 0);
     }
     const run = order.command === 'all' ? await begin('all') : order.command === 'next' ? await openRun('all') : undefined;
     if (run && !(await busy(run))) {
       const can = reaches(await poolMeans());
-      const sent = await attempt(async () => handOver(run, can, work).then(() => true));
-      // What stopped the batch would stop these too, or have them asked about at the full price
-      if (!sent) return judged;
+      const sent = await send(run, can);
+      // What stopped the run would stop these too, or have them asked about at the full price
+      if (sent === undefined) return judged;
+      judged += sent;
     }
     if (order.command !== 'all' && !hosted) judged += (await attempt(() => judgeNew(work, retryMs))) ?? 0;
     return judged;
@@ -597,16 +714,20 @@ export const readTitleList = async (file: string) =>
 export async function categoriesStatus(now = new Date()) {
   const config = await loadSettings();
   const { timezone, categories: settings } = config;
-  const version = await currentVersion();
-  const states = (await readStates(version)).filter(reaches(await poolMeans()));
-  const waiting = states.filter((state) => !state.judged || state.judged.versionId !== version || changedSince(state));
+  const asker = settings.runtime === 'jev' ? 'jev' : 'api';
+  const current = await currentVersions();
+  const states = (await readStates(await currentVersion(asker))).filter(reaches(await poolMeans()));
+  const waiting = states.filter((state) => isDue(state, asker, current));
   const askableNow = waiting.filter(askable);
   const facts = await readFacts(askableNow.map(({ titleId }) => titleId));
-  const most = inRequests(askableNow).reduce((sum, group) => sum + mostUsd(group.map(({ titleId }) => facts.get(titleId)!), true), 0);
+  const most =
+    asker === 'jev'
+      ? askableNow.length * mostJevUsd
+      : inRequests(askableNow).reduce((sum, group) => sum + mostUsd(group.map(({ titleId }) => facts.get(titleId)!), true), 0);
   const { month } = await spent(0, timezone, now);
   // Before the first batch: what the pilot measured (SPEC §11, D25)
-  const mean = (await meanCostUsd()) ?? 0.0026;
-  log({ on: 'switched on', off: 'switched off', 'no key': 'ANTHROPIC_API_KEY is not set', host: 'run by Claude Code on the server' }[categoriesState(config)]);
+  const mean = asker === 'jev' ? usualJevUsd : ((await meanCostUsd()) ?? 0.0026);
+  log({ on: 'switched on', off: 'switched off', 'no key': `${categoriesKey(config)} is not set`, host: 'run by Claude Code on the server' }[categoriesState(config)]);
   log(`${states.length} titles can reach a row: ${states.length - waiting.length} judged, ${waiting.length} not yet`);
   log(`a run over those would cost about ${usd(askableNow.length * mean)}, at most ${usd(most)}`);
   log(`this month ${usd(month)} of ${usd(settings.maxPerMonthUsd)}, a run may cost ${usd(settings.maxPerRunUsd)}`);
@@ -620,7 +741,7 @@ export async function categoriesStatus(now = new Date()) {
     log(
       `run ${run.id} (${run.kind}) started ${run.startedAt.toISOString()}, ${run.finishedAt ? `over ${run.finishedAt.toISOString()}` : 'under way'}: ` +
         `${judged} titles judged, ${failed} answers of no use, ${usd(paid)} paid` +
-        (sent ? `; ${sent} titles with ${run.provider === 'host' ? 'Claude Code' : 'the API'} since ${lastCall!.toISOString()}, at most ${usd(booked - paid)}` : ''),
+        (sent ? `; ${sent} titles with ${providerNames[run.provider]} since ${lastCall!.toISOString()}, at most ${usd(booked - paid)}` : ''),
     );
   }
 }
@@ -657,12 +778,13 @@ export async function importCategories(file: string, now = new Date()) {
   });
   const done = await locked(async () => {
     const version = await currentVersion();
+    const current = await currentVersions();
     const states = new Map((await readStates(version)).map((state) => [state.titleId, state]));
     const usable = new Map(
       lines
         .filter(({ imdb_id: id, input }) => {
           const state = states.get(id);
-          return state && !state.open && state.inputHash === input && (changedSince(state) || state.judged?.versionId !== version);
+          return state && !state.open && state.inputHash === input && isDue(state, 'api', current);
         })
         .map((line) => [line.imdb_id, line]),
     );

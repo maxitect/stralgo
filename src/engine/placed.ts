@@ -94,7 +94,7 @@ function bySelf(tags: PlacedTags) {
 type Self = ReturnType<typeof bySelf> extends Map<string, infer One> ? One : never;
 
 /**
- * Whether a title is of a country (SPEC §8.3, D45). A series that names no other country is, and a film too unless it
+ * Whether a title is of a country (SPEC §8.3, D50). A series that names no other country is, and a film too unless it
  * speaks of a place elsewhere and of none there. One made with others, or that Wikipedia alone calls so, is only where
  * it speaks of a place there and of none elsewhere: money and studios make no British film.
  */

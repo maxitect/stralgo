@@ -1,5 +1,6 @@
-import { ChevronLeft, Ellipsis, Heart, House, Star } from 'lucide-react';
+import { ChevronLeft, Ellipsis, Heart, House, Play, Star } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
+import { tabOf, UNDER_MORE } from '@/lib/tabs';
 import { useWideWindow } from '@/lib/use-wide-window';
 import { cn } from '@/lib/utils';
 import { Bell } from './bell';
@@ -31,42 +32,61 @@ export const Bare = ({ children }: { children: ReactNode }) => (
   </>
 );
 
-// The pages with no tab of their own are reached from More
-const UNDER_MORE = ['/more', '/accounts', '/people', '/label', '/rows', '/stats', '/status', '/ai', '/settings', '/dossier', '/dismiss', '/about', '/notifications'];
-
 type Props = { session: Session; viewer: Viewer | undefined; path: string; children: ReactNode };
 
 /** The header, the line saying whose pages these are, and the tabs. */
 export function Shell({ session, viewer, path, children }: Props) {
   // The tabs are above the page in a wide window and below it on a phone, and the keyboard meets them there too
   const above = useWideWindow();
+  const current = tabOf(path, history.state);
   const tabs = [
-    { name: 'Home', href: '/', Icon: House, here: path === '/' || path === '/start' },
-    { name: 'Rate', href: viewer ? `/rate/${viewer.slug}` : '/rate', Icon: Star, here: path.startsWith('/rate') },
-    { name: 'Tastes', href: viewer ? `/tastes/${viewer.slug}` : '/tastes', Icon: Heart, here: path.startsWith('/tastes') },
-    { name: 'More', href: '/more', Icon: Ellipsis, here: UNDER_MORE.includes(path) || path.startsWith('/verdicts') },
-  ];
+    { tab: 'home', name: 'Home', href: '/', Icon: House },
+    { tab: 'rate', name: 'Rate', href: viewer ? `/rate/${viewer.slug}` : '/rate', Icon: Star },
+    { tab: 'watch', name: 'Watch', href: '/watch', Icon: Play },
+    { tab: 'tastes', name: 'Tastes', href: viewer ? `/tastes/${viewer.slug}` : '/tastes', Icon: Heart },
+    { tab: 'more', name: 'More', href: '/more', Icon: Ellipsis },
+  ] as const;
   const colour = `var(--viewer-${(((viewer?.colour ?? 1) - 1) % 4) + 1})`;
   const nav = (
     <nav
       data-tabs
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-card pr-[env(safe-area-inset-right,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] min-[900px]:absolute min-[900px]:top-[calc(1rem+env(safe-area-inset-top,0px))] min-[900px]:bottom-auto min-[900px]:left-1/2 min-[900px]:w-md min-[900px]:-translate-x-1/2 min-[900px]:overflow-hidden min-[900px]:rounded-lg min-[900px]:border min-[900px]:p-0"
+      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-card pr-[env(safe-area-inset-right,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] min-[900px]:absolute min-[900px]:top-[calc(1rem+env(safe-area-inset-top,0px))] min-[900px]:bottom-auto min-[900px]:left-1/2 min-[900px]:w-md min-[900px]:-translate-x-1/2 min-[900px]:overflow-hidden min-[900px]:rounded-lg min-[900px]:border min-[900px]:p-0"
     >
-      {tabs.map(({ name, href, Icon, here }) => (
-        <a
-          key={name}
-          href={href}
-          aria-current={here ? 'page' : undefined}
-          className={cn(
-            'flex h-16 flex-col items-center justify-center gap-0.5 text-[0.8rem] text-muted-foreground min-[900px]:h-12 min-[900px]:flex-row min-[900px]:gap-2 min-[900px]:text-[0.95rem]',
-            here && 'font-bold text-foreground shadow-[inset_0_3px_0_var(--viewer)]',
-          )}
-        >
-          <Icon aria-hidden="true" className="size-6" />
-          {name}
-        </a>
-      ))}
+      {tabs.map(({ tab, name, href, Icon }) => {
+        const here = tab === current;
+        // On a phone Watch is a round button that stands out of the bar, in the viewer's colour (SPEC §8.3)
+        if (tab === 'watch' && !above) {
+          return (
+            <div key={tab} className="relative flex h-16 justify-center">
+              <a
+                href={href}
+                aria-label={name}
+                aria-current={here ? 'page' : undefined}
+                className="absolute -top-6 grid size-18 place-items-center rounded-full border-3 border-background bg-viewer text-viewer-foreground"
+              >
+                <Icon aria-hidden="true" className="size-8 translate-x-0.5 fill-current" />
+              </a>
+              {/* The circle is always in colour, so the open tab has a mark of its own under it */}
+              {here && <span aria-hidden="true" className="absolute bottom-1.5 h-1 w-8 rounded-full bg-viewer" />}
+            </div>
+          );
+        }
+        return (
+          <a
+            key={tab}
+            href={href}
+            aria-current={here ? 'page' : undefined}
+            className={cn(
+              'flex h-16 min-w-0 flex-col items-center justify-center gap-0.5 text-[0.8rem] whitespace-nowrap text-muted-foreground min-[900px]:h-12 min-[900px]:flex-row min-[900px]:gap-1.5 min-[900px]:text-[0.95rem]',
+              here && 'font-bold text-foreground shadow-[inset_0_3px_0_var(--viewer)]',
+            )}
+          >
+            <Icon aria-hidden="true" className="size-6" />
+            {name}
+          </a>
+        );
+      })}
     </nav>
   );
   return (

@@ -153,6 +153,10 @@
 
 /* A page of answers fits one screen, so that they stay under the thumb. What cannot fit scrolls, and never overlaps */
 @media (max-width: 899px) {
+  /* A page that scrolls ends clear of the round tab. A page of answers leaves it the middle of its last line */
+  body:has(nav[data-tabs]):not(:has([data-deck])) {
+    padding-bottom: calc(var(--tabs-height) + 1.5rem + env(safe-area-inset-bottom, 0px));
+  }
   body:has([data-deck]) {
     min-height: max(100dvh, 40rem);
   }

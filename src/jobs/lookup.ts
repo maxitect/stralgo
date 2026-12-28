@@ -45,7 +45,7 @@ import { findWhole } from './split-series.js';
 const RESULTS = 10;
 const KNOWN_TITLES = 3;
 
-const tmdb = {
+export const tmdb = {
   searchMovies,
   searchSeries,
   searchPersons,

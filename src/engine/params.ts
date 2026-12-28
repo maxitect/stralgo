@@ -355,4 +355,10 @@ export const params = {
   outside_series_min_episodes: 3,
   // SPEC §10.4: the failed calls of TMDB in a row after which `outside` asks no more in that run
   outside_max_failures_in_row: 10,
+  // SPEC §10.4: the titles `outside` adds to the catalogue in a run before it leaves the rest waiting
+  outside_titles_a_run: 500,
+  // SPEC §4.7: the other lines of Netflix's file with the same start that make a line an episode of a show
+  netflix_show_min_lines: 3,
+  // SPEC §4.7: how many times the popularity of the next result of the same name the first must have
+  outside_match_lead: 5,
 } as const;

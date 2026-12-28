@@ -27,7 +27,7 @@ import {
 import { saveSettings } from '../db/settings.js';
 import { useTestDb } from '../db/test-db.js';
 import { fetchSeriesMeta, libraryItemSchema } from '../sources/stremio.js';
-import { externalIdsSchema, findSchema, movieSchema, releaseDatesSchema, seasonSchema, seriesPageSchema, seriesSchema } from '../sources/tmdb.js';
+import { externalIdsSchema, findSchema, movieSchema, releaseDatesSchema, seasonSchema, searchSeries, seriesPageSchema, seriesSchema } from '../sources/tmdb.js';
 import { enrich, OUTAGE_FAILURES, parseEnrichArgs } from './enrich.js';
 import { toEpisodeRows } from './episode-rows.js';
 import { isImdbId, toLibraryRow } from './library-row.js';
@@ -67,9 +67,9 @@ const fakeClient = () => ({
   fetchSeries: vi.fn(async (id: number) => series(id)),
   fetchReleaseDates: vi.fn(async (id: number) => releaseDatesSchema.parse(load(`movie-${id}-release_dates`))),
   // No series here has another of its name (SPEC §4.1)
-  searchSeries: vi.fn(async () => seriesPageSchema.parse({ page: 1, total_pages: 1, total_results: 0, results: [] })),
+  searchSeries: vi.fn<typeof searchSeries>(async () => seriesPageSchema.parse({ page: 1, total_pages: 1, total_results: 0, results: [] })),
   fetchExternalIds: vi.fn(async (_type: string, id: number) => externalIdsSchema.parse({ id })),
-  fetchSeriesMeta: vi.fn(async () => ({ videos: [] })),
+  fetchSeriesMeta: vi.fn<typeof fetchSeriesMeta>(async () => ({ videos: [] })),
 });
 
 const run = (client = fakeClient(), cap?: number) => withJobRun('enrich', () => enrich(client, cap));
@@ -551,11 +551,9 @@ describe('enrich: episodes', () => {
   it('succeeds and counts what it stored when Stremio refuses the list of a series with a namesake', async () => {
     await seed();
     vi.stubGlobal('fetch', async () => new Response('', { status: 401 }));
-    const client = {
-      ...fakeClient(),
-      searchSeries: vi.fn(async (name: string) => results(entry(99, name))),
-      fetchSeriesMeta: vi.fn(fetchSeriesMeta),
-    };
+    const client = fakeClient();
+    client.searchSeries.mockImplementation(async (name) => results(entry(99, name)));
+    client.fetchSeriesMeta.mockImplementation(fetchSeriesMeta);
     await run(client);
     vi.unstubAllGlobals();
 

@@ -103,13 +103,13 @@ export function InCommonPage() {
       {data.viewers.length > 2 && <Choose viewers={data.viewers} pair={data.pair} />}
       {data.answered === 0 ? (
         <p>
-          {names[0]} and {names[1]} have no title in common yet. <i>Rate</i> asks each of you about what the other has seen.
+          {names[0]} and {names[1]} have no title in common yet. <i>Rate</i> asks each about what the other has seen.
         </p>
       ) : (
         <>
           <p className="text-muted-foreground">
             {counted(data.answered)} answered by both.
-            {elsewhere > 0 && ` ${elsewhere} in none of these, such as one you both found fine.`}
+            {elsewhere > 0 && ` ${elsewhere} in none of these, such as one that both found fine.`}
           </p>
           <div className="contents min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-5">
             {data.groups.map((group) => (

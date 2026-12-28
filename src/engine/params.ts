@@ -128,6 +128,13 @@ export const params = {
   question_disagreement_weight: 1,
   question_series_every: 2,
   question_favourite_every: 5,
+  // Every second card is a title another viewer rated as seen, while there are any
+  question_others_every: 2,
+  // SPEC §8.3, In common: what a genre or person needs to stand out in a group
+  common_stand_out_min_group: 10,
+  common_stand_out_min_titles: 3,
+  common_stand_out_lift: 1.5,
+  common_stand_out_shown: 3,
   // SPEC §7.4: the longest dossier a version may hold, and its one-line note
   dossier_max_chars: 8000,
   dossier_note_max_chars: 200,

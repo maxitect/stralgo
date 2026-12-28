@@ -59,3 +59,12 @@ export async function readTitleFacts(titleIds: string[]) {
     }),
   );
 }
+
+/** The IMDb votes of each title that has some. */
+export async function readVotes(titleIds: string[]) {
+  const found = await getDb()
+    .select({ titleId: imdbRatings.imdbId, votes: imdbRatings.voteCount })
+    .from(imdbRatings)
+    .where(inArray(imdbRatings.imdbId, titleIds));
+  return new Map(found.map(({ titleId, votes }) => [titleId, votes]));
+}

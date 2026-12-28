@@ -310,6 +310,15 @@ export const params = {
   // that another account's must hold to count as the same one
   stremio_code_minutes: 10,
   stremio_same_library_share: 0.5,
+  // SPEC §8.3, "Open on the TV": how long one port of a TV may take to answer, how long opening may take with waking it,
+  // and how long the TV's question may stand. A request is given up after 10 s, so opening stays under that
+  tv_reach_seconds: 2,
+  tv_open_seconds: 7,
+  tv_pair_seconds: 60,
+  // SPEC §8.3: the titles one account may open, and the pairings and trials an admin may start, in that many minutes
+  tv_opens: 5,
+  tv_pairings: 10,
+  tv_limit_minutes: 10,
   // SPEC §4.4, "Marks of our own": the items one run may write, and the failed writes after which it gives up
   stremio_marks_per_run: 100,
   stremio_marks_max_failures: 3,

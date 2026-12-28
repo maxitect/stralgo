@@ -27,6 +27,7 @@ import { statusApi } from './status.js';
 import { stremioApi } from './stremio.js';
 import { tastesApi } from './tastes.js';
 import { titleApi } from './title.js';
+import { tvApi } from './tv.js';
 import { answerSaver } from './undo.js';
 import { verdictsApi, verdictStatsApi } from './verdicts.js';
 import { whoApi } from './who.js';
@@ -53,6 +54,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/people', peopleApi())
     .route('/rows', rowsApi(config))
     .route('/picked', pickedApi(config))
+    .route('/tv', tvApi(config))
     .route('/home-rows', homeRowsApi(config))
     .route('/stats', statsApi(config))
     .route('/curator-traces', curatorTracesApi(config))

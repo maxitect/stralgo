@@ -99,6 +99,15 @@ export const rules: Record<string, Rule> = {
   // The household's own row: every member puts titles there and takes them off
   'GET /api/picked': signedInData,
   'POST /api/picked': signedInData,
+  // Every member may open a title on a TV. Which TVs there are, and calling a new address, is the admin's
+  'GET /api/tv': signedInData,
+  'POST /api/tv/open': signedInData,
+  'POST /api/tv/pair': adminData,
+  'POST /api/tv/pair/check': adminData,
+  'POST /api/tv/rename': adminData,
+  'POST /api/tv/remove': adminData,
+  'POST /api/tv/try': adminData,
+  'POST /api/tv/saw': adminData,
   'GET /api/home-rows': adminData,
   'POST /api/home-rows': adminData,
   'GET /api/stats': adminData,

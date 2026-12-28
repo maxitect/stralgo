@@ -5,7 +5,8 @@ import { categoryTitles, imdbTitles } from './categories.js';
 import { concepts, imdbCounterparts } from './concepts.js';
 import { conceptTitles, type ConceptTags } from './tastes.js';
 
-// Public titles and what is publicly said of them, as TMDB and IMDb tag them
+// Public titles and what is publicly said of them, as TMDB, IMDb, Wikidata and Wikipedia (CC BY-SA 4.0) tag them
+// Of the last two, the names that the rules of some concept go by
 const fixture = (name: string): unknown => JSON.parse(readFileSync(`fixtures/concepts/${name}.json`, 'utf8'));
 const titles = z.array(z.tuple([z.string(), z.enum(['movie', 'series']), z.string()]));
 const testSet = z.record(z.string(), z.object({ belongs: titles, not: titles })).parse(fixture('test-set'));
@@ -19,6 +20,8 @@ const facts = z
       genres: z.array(z.number()),
       imdbGenres: z.array(z.string()),
       keywords: z.array(z.tuple([z.number(), z.string()])),
+      wikidataGenres: z.array(z.string()),
+      wikipediaCategories: z.array(z.string()),
     }),
   )
   .parse(fixture('facts'));
@@ -29,6 +32,8 @@ const tags: ConceptTags = {
   keywords: facts.flatMap(({ titleId, keywords }) => keywords.map(([keywordId, name]) => ({ titleId, keywordId, name }))),
   collections: facts,
   texts: facts,
+  wikidataGenres: facts.flatMap(({ titleId, wikidataGenres }) => wikidataGenres.map((name) => ({ titleId, name }))),
+  wikipediaCategories: facts.flatMap(({ titleId, wikipediaCategories }) => wikipediaCategories.map((name) => ({ titleId, name }))),
 };
 const byRules = conceptTitles(concepts, tags);
 const withImdb = categoryTitles(byRules, imdbTitles(tags.imdbGenres), { covers: new Map(), named: [], corrections: [] });

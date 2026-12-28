@@ -6,7 +6,7 @@ import { universes } from './universes.js';
 
 const [alex, sam] = [1, 2];
 
-const noTags = { genres: [], imdbGenres: [], keywords: [], collections: [], texts: [] };
+const noTags = { genres: [], imdbGenres: [], keywords: [], collections: [], texts: [], wikidataGenres: [], wikipediaCategories: [] };
 
 describe('the concepts', () => {
   it('have distinct slugs and names, and something to be found by', () => {

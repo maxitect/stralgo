@@ -11,6 +11,7 @@ import type {
 import type { Listed } from './listed.js';
 import { params } from './params.js';
 import { isGuest } from './people.js';
+import { type WikiName, wikiTitles } from './wiki-names.js';
 
 type ViewerId = (typeof personTastes.$inferSelect)['viewerId'];
 type PersonId = (typeof personTastes.$inferSelect)['personId'];
@@ -24,6 +25,8 @@ export type ConceptTags = {
   keywords: readonly (typeof titleKeywords.$inferSelect & Pick<typeof keywords.$inferSelect, 'name'>)[];
   collections: readonly (Pick<typeof titles.$inferSelect, 'collectionId'> & { titleId: string })[];
   texts: readonly (Pick<typeof titles.$inferSelect, 'name' | 'overview'> & { titleId: string })[];
+  wikidataGenres: readonly WikiName[];
+  wikipediaCategories: readonly WikiName[];
 };
 
 /**
@@ -50,6 +53,7 @@ export function conceptTitles(list: readonly Listed[], tags: ConceptTags): Map<S
       ...ofKeywords(concept.keywords),
       ...ofKeywordIds(concept.keywordIds),
       ...ofCollections(concept.collections),
+      ...wikiTitles(concept.slug, tags.wikidataGenres, tags.wikipediaCategories),
     ]);
     for (const { genres, imdb, without = [] } of concept.together) {
       const barred = ofGenres(without);

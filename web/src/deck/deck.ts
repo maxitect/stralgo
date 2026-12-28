@@ -186,6 +186,8 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     undoError: () => undoError,
     said: () => said,
     left,
+    /** A card waits in that list. */
+    has: (name: string) => listOf(name).queue.length > 0,
     choose,
     answer(opinion: string) {
       const card = listOf(current).queue[0];

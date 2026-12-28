@@ -40,7 +40,12 @@ export default function RatePage({ slug }: { slug: string }) {
   const tabs = left ? { ...TABS, [AGAIN]: `Look again (${left})` } : TABS;
   const earlier = card?.earlier;
   const reason = card?.marked ? 'Marked as watched in Stremio. ' : '';
-  const [title, about] = card ? [card.name, `${reason}${raters(card)}${facts(card)}`] : WAITING[deck.waiting()];
+  const waiting = deck.waiting();
+  const [title, about] = card
+    ? [card.name, `${reason}${raters(card)}${facts(card)}`]
+    : waiting === 'end' && deck.list() === 'library'
+      ? ['Nothing left to ask from the library.', deck.has('discover') ? 'Discover has more.' : ' ']
+      : WAITING[waiting];
   const said = deck.said();
   const together = said && `${said.name}: ${togetherWords(said.opinion, said.others)}`;
   const [asking, setAsking] = useState<RateCard>();

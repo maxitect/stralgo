@@ -49,8 +49,8 @@ export default function RatePage({ slug }: { slug: string }) {
   );
 
   return (
-    // In a wide window: room for a long name and the facts, so that the answers stay put
-    <DeckMain className="min-[900px]:[--about:10rem]">
+    // Room for a long name and the facts, so that the answers stay put. On a low phone the picture gives way
+    <DeckMain className="[--picture:2.25rem] min-[900px]:[--about:10rem]">
       <Lists label="Which titles" lists={tabs} current={deck.list()} choose={deck.choose}>
         <Find
           deck={deck}
@@ -79,8 +79,8 @@ export default function RatePage({ slug }: { slug: string }) {
         title={card ? <ImdbName key={card.id} id={card.id} name={title} className="line-clamp-2" /> : title}
         about={
           <>
-            {`${about}${card && count !== undefined ? ` · ${count} answered` : ''}`}
-            {card && <FactLines facts={card.facts} />}
+            {about}
+            {card && <FactLines facts={card.facts} more={count === undefined ? undefined : `${count} answered`} />}
           </>
         }
         posters={card && <Picture key={card.id} card={card} />}

@@ -27,7 +27,7 @@ export function TitleView({ card, deck, answer }: Props) {
   };
   const seen = card.current && card.current in SEEN;
   return (
-    <DeckMain className="min-[900px]:[--about:11rem]">
+    <DeckMain className="[--picture:2.25rem] min-[900px]:[--about:12.5rem]">
       <Card
         outbox={deck.outbox}
         empty={false}
@@ -37,8 +37,8 @@ export function TitleView({ card, deck, answer }: Props) {
           <>
             {`${watched(card)}${facts(card)}`}
             <FactLines facts={card.facts} />
-            {/* One line kept, whether there is something to say or not, so that the answers stay where they are */}
-            <span className="block h-5 truncate leading-5">{seen ? 'Seen, so it is not recommended.' : card.note}</span>
+            {/* A line kept, whether there is something to say or not. The picture makes room for a second */}
+            <span className="line-clamp-2 min-h-5 leading-5">{seen ? 'Seen, so it is not recommended.' : card.note}</span>
           </>
         }
         posters={<Picture key={card.id} card={card} />}

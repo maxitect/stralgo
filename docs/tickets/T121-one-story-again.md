@@ -25,6 +25,7 @@ A second walk through all pages (28 December 2026), with the search, the househo
 
 - **_Setup_ says what is true about Stremio.** Its sentence about marks and likes is fixed text and does not follow the switches.
 - **The dossier while answering for somebody.** The header and the line name Sam, and the page holds the admin's own dossier. The server is right to keep Sam's private: the page says whose it is, or that it is not open to the admin.
+- **The admin's menu names a viewer it cannot switch to yet**, and how: that person taps their own name and turns on _Let the admin answer for me_. Today such a viewer is missing from the menu with no word, and the maintainer looked for them in vain (28 December 2026). _Accounts_ says the same beside the person. The rule itself stays.
 - **"Wouldn't watch it, so it leaves the rows"** is not true of a title that stands in "Picked by us". The sentence says so there; the row is right (SPEC §2.3).
 - **The tab that a category's page was opened from stays marked**, as SPEC §8.3 says.
 - The order of headings on the search page.
@@ -41,13 +42,13 @@ A second walk through all pages (28 December 2026), with the search, the househo
 
 ## Notes
 
-- Likely places: `src/api/start.ts`, `web/src/components/account.ts`, `web/src/title/view.tsx`, `web/src/lib/tabs.ts` with `web/src/title/categories.tsx`, `web/src/search/groups.tsx`, `web/src/components/put-on-tv.tsx`, `web/src/deck/find.tsx`, `src/api/rows.ts`, `src/db/opinions.ts`, `web/src/category/answer.tsx`, `web/src/pages/category.tsx`, `web/src/pages/search.tsx`, `src/api/dismiss-entries.ts`.
+- Likely places: `src/api/start.ts`, `web/src/components/account.ts`, `web/src/components/user-menu.tsx`, `src/api/session.ts`, `web/src/title/view.tsx`, `web/src/lib/tabs.ts` with `web/src/title/categories.tsx`, `web/src/search/groups.tsx`, `web/src/components/put-on-tv.tsx`, `web/src/deck/find.tsx`, `src/api/rows.ts`, `src/db/opinions.ts`, `web/src/category/answer.tsx`, `web/src/pages/category.tsx`, `web/src/pages/search.tsx`, `src/api/dismiss-entries.ts`.
 - _Search by description_ sends what is typed to a service and only after a tap (T107): the same words before the first use belong there.
 
 ## Acceptance criteria
 
 - [ ] **AC1**: Each sentence is true.
-  - _Verify (unit):_ _Setup_ for each pair of switches. _Verify (browser):_ the dossier as the admin answering for Sam, and a title in "Picked by us" that is answered with _Wouldn't watch it_.
+  - _Verify (unit):_ _Setup_ for each pair of switches. The menu of the admin with a viewer who allows it, one who does not, and one with no account. _Verify (browser):_ the dossier as the admin answering for Sam, and a title in "Picked by us" that is answered with _Wouldn't watch it_.
 - [ ] **AC2**: The right tab is marked.
   - _Verify (browser):_ a category's page opened from each tab, from the search and from a title, reloaded, left and come back to.
 - [ ] **AC3**: The other points hold.

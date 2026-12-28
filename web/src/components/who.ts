@@ -15,11 +15,13 @@ export const hasCombinations = (viewers: Named[]) => viewers.length > 2;
 export const isCombination = (viewers: Named[], audience: string[]) =>
   audience.length > 1 && audience.length < viewers.length;
 
-/** An audience in words. */
-export const audienceNames = (viewers: Named[], audience: string[]) =>
-  audience.length === viewers.length && viewers.length > 1
+/** An audience in words: one with no viewer is what nobody watched. */
+export const audienceNames = (viewers: Named[], audience: string[]) => {
+  if (!audience.length) return 'Nobody';
+  return audience.length === viewers.length && viewers.length > 1
     ? 'Everyone'
     : viewers
         .filter(({ slug }) => audience.includes(slug))
         .map(({ name }) => name)
         .join(', ');
+};

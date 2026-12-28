@@ -22,6 +22,8 @@ type Props = {
   disabled?: boolean;
   /** How a button takes a tap, with the guard of the card it is on. */
   tap?: (act: () => void) => React.ComponentProps<'button'>;
+  /** Offers _Nobody_ too, which chooses no viewer. */
+  nobody?: boolean;
   choose: (slugs: string[]) => void;
 };
 
@@ -33,6 +35,7 @@ export function WhoButtons({
   guess,
   disabled,
   tap = (act) => ({ onClick: act }),
+  nobody,
   choose,
 }: Props) {
   const combined = current && isCombination(viewers, current);
@@ -40,7 +43,8 @@ export function WhoButtons({
   const [open, setOpen] = useState(Boolean(combined));
   const isGuess = (slugs: string[]) => Boolean(guess && sameAudience(slugs, guess));
   // The guess comes first for the eye and so for the keyboard
-  const choices = audienceChoices(viewers).sort((a, b) => Number(isGuess(b.slugs)) - Number(isGuess(a.slugs)));
+  const offered = [...audienceChoices(viewers), ...(nobody ? [{ label: 'Nobody', slugs: [] }] : [])];
+  const choices = offered.sort((a, b) => Number(isGuess(b.slugs)) - Number(isGuess(a.slugs)));
   return (
     <div role="group" aria-label={group} className="grid grid-cols-2 gap-2">
       {choices.map(({ label, slugs }) => (

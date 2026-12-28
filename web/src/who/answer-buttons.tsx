@@ -12,11 +12,14 @@ type Props = {
   three: boolean;
   busy: boolean;
   tap: ReturnType<typeof useShown>['tap'];
+  /** With no viewer, the answer is nobody. */
   choose: (viewers: string[]) => void;
+  /** The quiet action beside _Nobody watched it_. */
+  children?: React.ReactNode;
 };
 
 /** One button for each answer, and ticks for any other combination. No answer looks chosen before a tap. */
-export function AnswerButtons({ options, guess, combine, known = [], three, busy, tap, choose }: Props) {
+export function AnswerButtons({ options, guess, combine, known = [], three, busy, tap, choose, children }: Props) {
   const [ticked, setTicked] = useState<string[]>([]);
   return (
     <div className={three ? 'grid grid-cols-3 gap-2.5 pt-2.5' : 'grid grid-cols-2 gap-2.5 pt-2.5'}>
@@ -63,6 +66,13 @@ export function AnswerButtons({ options, guess, combine, known = [], three, busy
           </fieldset>
         </details>
       )}
+      {/* In the row of the quiet actions, so that it adds no height on a low phone */}
+      <div className="col-span-full flex flex-wrap justify-between">
+        {children}
+        <Button variant="quiet" disabled={busy} {...tap(() => choose([]))}>
+          Nobody watched it
+        </Button>
+      </div>
     </div>
   );
 }

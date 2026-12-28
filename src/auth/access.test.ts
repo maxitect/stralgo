@@ -179,6 +179,15 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'POST /api/who/undo', path: '/api/who/undo', body: { json: {} }, expected: ['401', '400', '400', '400'] },
   // Everyone's own: what a member gets of them is tested below
   { route: 'GET /api/picked', path: '/api/picked', expected: ['401', '200', '200', '200'] },
+  { route: 'GET /api/tv', path: '/api/tv', expected: ['401', '200', '200', '200'] },
+  { route: 'POST /api/tv/open', path: '/api/tv/open', body: { json: {} }, expected: ['401', '400', '400', '400'] },
+  ...['pair', 'rename', 'remove', 'try', 'saw'].map((name): Case => ({
+    route: `POST /api/tv/${name}`,
+    path: `/api/tv/${name}`,
+    body: { json: {} },
+    expected: ['401', '403', '403', '400'],
+  })),
+  { route: 'POST /api/tv/pair/check', path: '/api/tv/pair/check', body: { json: {} }, expected: ['401', '403', '403', '409'] },
   { route: 'POST /api/picked', path: '/api/picked', expected: ['401', '400', '400', '400'] },
   { route: 'GET /api/rows', path: '/api/rows', expected: ['401', '200', '200', '200'] },
   { route: 'GET /api/rows/title/:id', path: '/api/rows/title/tt0', expected: ['401', '200', '200', '200'] },

@@ -189,7 +189,7 @@ For another person: on **Accounts**, set a new one. It also signs them out every
 docker compose -f deploy/compose.yaml run --rm scheduler job admin-password
 ```
 
-Changing `AUTH_SECRET` in `deploy/.env` and running `up -d` signs everybody out. If Stremio was connected in the app, [connect it](#connecting-stremio) again.
+Changing `AUTH_SECRET` in `deploy/.env` and running `up -d` signs everybody out. If Stremio was connected in the app, [connect it](#connecting-stremio) again, and pair your [TVs](#opening-titles-on-a-tv) again.
 
 ### What is there
 
@@ -231,6 +231,32 @@ docker compose -f deploy/compose.yaml run --rm --no-deps scheduler job versions:
 ```
 
 `job versions chance` compares another version, and `job versions engine` stops the asking and brings the usual cards back at once; the answers given so far stay in the report. Run it again to ask about today's rows. No row on the TV changes (SPEC §9.7).
+
+## Opening titles on a TV
+
+A title's page can open the title in Stremio on an LG TV with webOS. It works only where the server is in the same home as the TV: an instance hosted elsewhere cannot reach it, and no port should be opened in a router for it.
+
+1. On the TV, switch on _LG Connect Apps_ in the network settings, and _Turn on via Wi-Fi_ (some models call it _Mobile TV On_ or _Wake on LAN_) so that it can be woken.
+2. In the router, give the TV a fixed address. Read the address in the TV's network settings.
+3. With the TV on, open _More_, _Settings_, _TVs_: type a name and the address, choose _Pair_, and say yes with the remote.
+4. Choose _Try it_. It says which steps worked, and asks whether the title showed. If only Stremio opens, titles are also put first in the row _Picked by us_.
+
+What the network must allow, from the `app` container to the TV: TCP 3001 (3000 on older firmware) and UDP 9, which wakes it. Nothing comes from the TV to the server but the answers. A guest network or a separate one for such devices often blocks this.
+
+To check it, with the TV on and its address in the place of `<address>`:
+
+```bash
+docker compose -f deploy/compose.yaml exec app node -e "require('node:net').connect(3001, '<address>').on('connect', () => { console.log('reached'); process.exit() }).on('error', (e) => { console.log(e.code); process.exit(1) }).setTimeout(3000, () => { console.log('no answer'); process.exit(1) })"
+```
+
+- `reached`, but pairing says that no TV was reached: another device has that address, or _LG Connect Apps_ is off.
+- `no answer`, or `EHOSTUNREACH`: look at a firewall on the server or in the router, and at whether both are in one network. If the home network uses the same range of addresses as one of Docker's networks (`docker network inspect`), the container never gets out to it: give that Docker network another range.
+
+Only private addresses are taken (10.x, 172.16 to 172.31, 192.168.x), and none on a network the container itself is attached to. The compose file as it comes works; `network_mode: host` and a `macvlan` network do not, as the TV is then on the container's own network.
+
+The wake-up packet goes to the TV's address alone. A TV that sleeps so deeply that the network no longer finds its address has to be switched on with the remote.
+
+A TV's key is stored encrypted under `AUTH_SECRET`, as Stremio's is: after a change of it, choose _Pair again_. So too when the TV has forgotten this server or was replaced. If a TV was replaced by an older one that has no encryption (port 3000), _Remove_ it first: the key of such a TV crosses the home network unprotected, and _Settings_ says so. _Remove_ forgets the key here; to take the permission back on the TV as well, use its own list of connected devices.
 
 ## Settings for your machine
 

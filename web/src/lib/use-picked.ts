@@ -38,8 +38,13 @@ export function usePicked() {
 export async function setPicked(title: string, on: boolean): Promise<string | undefined> {
   const sent = await postJson('/api/picked', { title, on });
   if (!sent.ok) return sent.error;
-  // A read that began before the write says nothing of it
+  await readPicked();
+  return undefined;
+}
+
+/** Reads the row again after something else changed it. */
+export async function readPicked(): Promise<void> {
+  // A read that began before the change says nothing of it
   await reading;
   await read();
-  return undefined;
 }

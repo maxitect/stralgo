@@ -402,17 +402,19 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
           items = items.toSpliced(rank - 1, 0, found.item);
           claimed.add(found.item.titleId);
         }
-      } else {
-        // What For Us took leaves the row, and the next in line close it up at the end
-        const kept = items.filter(({ titleId }) => !claimed.has(titleId));
-        const next = ranking
-          .filter(({ titleId }) => !claimed.has(titleId) && !placed.has(titleId))
-          .slice(0, items.length - kept.length);
-        for (const { titleId } of next) placed.add(titleId);
-        items = [...kept, ...next];
       }
-      return { rowId, items: items.slice(0, params.row_size).map((found) => withReason(found, line, context)) };
+      return { rowId, items: items.slice(0, params.row_size).map((found) => withReason(found, line, context)), ranking, line };
     });
+  };
+  // What For Us took leaves a viewer's own row, and the next that no row holds close it up at the end. Last of all, so
+  // that no other row is drawn without them
+  const closeUp = ({ rowId, items, ranking, line }: ReturnType<typeof split>[number]): Row => {
+    const kept = items.filter(({ titleId }) => !claimed.has(titleId));
+    const next = ranking
+      .filter(({ titleId }) => !claimed.has(titleId) && !placed.has(titleId))
+      .slice(0, items.length - kept.length);
+    for (const { titleId } of next) placed.add(titleId);
+    return { rowId, items: [...kept, ...next.map((found) => withReason(found, line, context))] };
   };
 
   // SPEC §6.8 step 2: each pick is judged and scored as a title for the audience it was made for
@@ -471,7 +473,9 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
 
   // SPEC §6.8: the picks row is filled first, and still comes out after the shared rows
   const picked = picksRow();
-  const forUs = together ? split(together) : [];
+  const forUs = together ? split(together).map(({ rowId, items }) => ({ rowId, items })) : [];
   const own = apart.flatMap(split);
-  return [...forUs, picked, ...own, because(context, new Set([...placed, ...claimed]), date)];
+  const anchored = because(context, new Set([...placed, ...claimed]), date);
+  for (const { titleId } of anchored.items) placed.add(titleId);
+  return [...forUs, picked, ...own.map(closeUp), anchored];
 }

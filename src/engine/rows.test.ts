@@ -876,18 +876,40 @@ describe('a title one viewer loves and the other would see (SPEC §6.8)', () => 
     expect(rows.find((row) => row.rowId === 'for-us-movie')!.items[7]!.loved).toEqual({ by: [1], wanted: [2] });
   });
 
-  it('leaves every other place of every row as it was', () => {
-    const before = assembleRows({ ...given, lovedByOne: undefined }, today);
-    const after = assembleRows(given, today);
-    const others = (rows: Row[]) =>
-      rows.map(({ rowId }) => ({ rowId, items: ids(rows, rowId).filter((titleId) => !lovedByOne.has(titleId)) }));
-    const [was, is] = [others(before), others(after)];
-    for (const [index, { rowId, items }] of is.entries()) {
+  it.each([
+    ['the last viewer', 1, 2],
+    ['the first viewer', 2, 1],
+  ])('leaves every other place of every row as it was, where %s would see it', (_, by, wanting) => {
+    // Series too, and tastes that leave the rows different titles to draw and explore
+    const next = random(3);
+    const series = Array.from({ length: 200 }, (_, index) => title(index + 301, { type: 'series' }));
+    const candidates = [...films, ...series, ...theirs];
+    const mixed = {
+      ...given,
+      candidates,
+      viewers: household().map((one) => ({ ...one, ...viewer(one.id, one.slug, Object.fromEntries(candidates.map(({ imdbId }) => [imdbId, next()]))) })),
+      opinions: opinions.map((one) => ({ ...one, viewerId: one.opinion === 'loved' ? by : wanting })),
+      seenElsewhere: [],
+      library: new Map(lovedIds.map((titleId) => [titleId, 'watched' as const])),
+      wanted: new Map(lovedIds.map((titleId) => [titleId, new Set([wanting])])),
+      lovedByOne: new Map(lovedIds.map((titleId) => [titleId, { by: [by], wanted: [wanting] }])),
+    };
+    const before = assembleRows({ ...mixed, lovedByOne: undefined }, today);
+    const after = assembleRows(mixed, today);
+    const taken = new Set(ids(after, 'for-us-movie').filter((titleId) => lovedByOne.has(titleId)));
+    expect(taken.size).toBe(params.loved_by_one_ranks.length);
+    // They stood in the row of who would see them, so there is something to close up
+    expect(before.some(({ items }) => items.some(({ titleId }) => taken.has(titleId)))).toBe(true);
+    for (const { rowId } of after) {
+      const was = ids(before, rowId).filter((titleId) => !taken.has(titleId));
+      const is = ids(after, rowId).filter((titleId) => !taken.has(titleId));
+      const length = Math.min(was.length, is.length);
       // For Us loses its last titles to them; a viewer's own row loses those For Us took, and the next close it up
-      const length = Math.min(items.length, was[index]!.items.length);
-      expect([rowId, items.slice(0, length)]).toEqual([rowId, was[index]!.items.slice(0, length)]);
+      expect([rowId, is.slice(0, length)]).toEqual([rowId, was.slice(0, length)]);
+      expect(ids(after, rowId)).toHaveLength(ids(before, rowId).length);
     }
-    for (const { rowId } of after) expect(ids(after, rowId)).toHaveLength(ids(before, rowId).length);
+    const placed = after.flatMap(({ items }) => items.map(({ titleId }) => titleId));
+    expect(new Set(placed).size).toBe(placed.length);
   });
 
   it('takes turns over thirty days, those not shown lately first', () => {
@@ -905,6 +927,53 @@ describe('a title one viewer loves and the other would see (SPEC §6.8)', () => 
     expect(new Set(first).size).toBe(30);
     // The closest to the one who would see it opens
     expect(first[0]).toBe(lovedIds[0]);
+  });
+
+  it('takes turns with two, until each has been shown as often as any title may be', () => {
+    const two = new Map(lovedIds.slice(0, 2).map((titleId) => [titleId, { by: [1], wanted: [2] }]));
+    const impressions: RowsInput['impressions'][number][] = [];
+    const found: string[][] = [];
+    for (let day = 0; day < 30; day++) {
+      const date = new Date(Date.UTC(2026, 5, 15 + day));
+      const row = ids(assembleRows({ ...given, lovedByOne: two, impressions }, date), 'for-us-movie');
+      found.push(row.filter((titleId) => two.has(titleId)));
+      expect(row.slice(0, 7).some((titleId) => two.has(titleId))).toBe(false);
+      impressions.push(
+        ...row.slice(0, params.impression_depth).map((titleId) => ({ titleId, rowId: 'for-us-movie', shownOn: date.toISOString().slice(0, 10) })),
+      );
+    }
+    const [one, other] = [...two.keys()];
+    const turns = 2 * params.cooldown_after_days;
+    expect(found.slice(0, turns - 1).map(([first]) => first)).toEqual(
+      Array.from({ length: turns - 1 }, (_, day) => (day % 2 ? other : one)),
+    );
+    // Both cool then, and the row goes without
+    expect(found.slice(turns).flat()).toEqual([]);
+  });
+
+  it('is placed in the series row alike, with three viewers by the lowest score of those who would see it', () => {
+    const shows = Array.from({ length: 60 }, (_, index) => title(index + 301, { type: 'series' }));
+    const [even, split] = [title(901, { type: 'series' }), title(902, { type: 'series' })];
+    const loved = new Map([even, split].map(({ imdbId }) => [imdbId, { by: [1], wanted: [2, 3] }]));
+    const rows = assembleRows(
+      input({
+        viewers: [
+          viewer(1, 'alex'),
+          viewer(2, 'sam', { [even.imdbId]: 0.5, [split.imdbId]: 0.9 }),
+          viewer(3, 'kim', { [even.imdbId]: 0.5, [split.imdbId]: 0.1 }),
+        ],
+        candidates: [...shows, even, split],
+        opinions: [...loved.keys()].flatMap((titleId) => [
+          { titleId, viewerId: 1, opinion: 'favourite' as const },
+          ...[2, 3].map((viewerId) => ({ titleId, viewerId, opinion: 'interested' as const })),
+        ]),
+        lovedByOne: loved,
+      }),
+      today,
+    );
+    const row = ids(rows, 'for-us-series');
+    expect(params.loved_by_one_ranks.map((rank) => row[rank - 1])).toEqual([even.imdbId, split.imdbId]);
+    expect(ids(rows, 'for-us-movie')).toEqual([]);
   });
 
   it('cools as any title does, and one that cools leaves the row without it', () => {

@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { getJson } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import { SubjectAnswer } from '../category/answer';
+import { CategoryLink } from '../category/link';
 import { type Place, PlaceRow, usePlaced } from '../category/place';
 import { CloseOnly } from '../search/groups';
 import { AnyTitle } from '../title/any';
@@ -73,6 +74,7 @@ export function CategoryPage({ category }: { category: string }) {
   if (!data) {
     return (
       <Page>
+        {failed && <h1>No category to show</h1>}
         <Loading failed={failed} retry={reload} />
       </Page>
     );
@@ -133,9 +135,9 @@ export function CategoryPage({ category }: { category: string }) {
             {data.madeOf.categories.map((one, i) => (
               <span key={one.key}>
                 {i > 0 && ' or '}
-                <a href={`/category/${one.key}`} className="underline underline-offset-3">
+                <CategoryLink href={`/category/${one.key}`} className="underline underline-offset-3">
                   {one.name}
-                </a>
+                </CategoryLink>
               </span>
             ))}{' '}
             and what is {data.madeOf.country}: each title says how it stands in both. What is wrong in the first is best taken out there, and then

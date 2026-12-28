@@ -23,6 +23,7 @@ describe('who watched', () => {
     expect(audienceNames([alex, sam, jo], ['jo', 'alex'])).toBe('Alex, Jo');
     expect(audienceNames([alex, sam], ['sam', 'alex'])).toBe('Everyone');
     expect(audienceNames([alex], ['alex'])).toBe('Alex');
+    expect(audienceNames([alex, sam], [])).toBe('Nobody');
     expect(sameAudience(['sam', 'alex'], ['alex', 'sam'])).toBe(true);
     expect(sameAudience(['sam'], ['alex', 'sam'])).toBe(false);
   });

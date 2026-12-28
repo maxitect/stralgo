@@ -97,7 +97,7 @@ function Labelled({ entry, viewers, busy, save, open }: LabelledProps) {
           <TitleName name={entry.name} open={() => open(entry.titleId)} />
           <Facts entry={entry} />
           <span className="block text-sm">Labelled: {audienceNames(viewers, entry.audience)}</span>
-              {entry.stays.length > 0 && <span className="block text-sm">{ratingsStay(viewers, entry.stays)}</span>}
+          {entry.stays.length > 0 && <span className="block text-sm">{ratingsStay(viewers, entry.stays)}</span>}
         </span>
       </div>
       <WhoButtons

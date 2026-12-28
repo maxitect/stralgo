@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bringBack, isPutOff, putOff } from './later';
-import { whoQuestion, withGuess } from './options';
+import { answered, ratingsStay, whoQuestion, withGuess } from './options';
 
 const alex = { slug: 'alex', name: 'Alex' };
 const sam = { slug: 'sam', name: 'Sam' };
@@ -63,5 +63,15 @@ describe('ask me later', () => {
     };
     putOff(storage, 'tt1');
     expect(isPutOff(storage, 'tt1')).toBe(false);
+  });
+});
+
+describe('nobody', () => {
+  it('is sent for no viewer, and says whose rating stays', () => {
+    expect(answered([])).toBe('nobody');
+    expect(answered(['sam'])).toEqual(['sam']);
+    expect(ratingsStay([alex, sam], [])).toBe('');
+    expect(ratingsStay([alex, sam], ['sam'])).toBe('Sam’s rating stays.');
+    expect(ratingsStay([alex, sam, kim], ['kim', 'alex'])).toBe('Alex’s and Kim’s ratings stay.');
   });
 });

@@ -24,7 +24,7 @@ export function WhoDidSheet({ card, others, trigger, busy, tap, choose, close, c
       open={!!others}
       onOpenChange={(open) => !open && close()}
       title={`Who did watch ${card.name}?`}
-      description={`${card.marked ? 'It was marked as watched' : 'The title was played'}. A rating somebody gave it stays.`}
+      description={`${card.marked ? 'It was marked as watched' : 'The title was played'}. A rating somebody else gave it stays.`}
     >
       {others && asked && (
         <AnswerButtons

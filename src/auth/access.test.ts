@@ -354,7 +354,7 @@ describe('every route', { timeout: 60_000 }, () => {
     await check(app, [...viewerCases('200'), ...cases('303')], ['nobody', 'admin']);
   });
 
-  it('lets the admin answer for a viewer who allows it, until they take it back', async () => {
+  async function withSwitch() {
     const { app, ids } = await household([alex, sam]);
     await seedDossiers(ids);
     await createAccount('boss', 'admin');
@@ -362,11 +362,24 @@ describe('every route', { timeout: 60_000 }, () => {
     await createAccount('sam', 'user', ids.get('sam'));
     const allow = async (value: boolean) =>
       expect(await answer(app, 'alex', { route: 'POST /api/let-admin', path: '/api/let-admin', body: { json: { allow: value } }, expected: all('204') })).toBe('204');
+    return { app, allow };
+  }
+
+  // Two tests, since each goes through the whole table
+  it('lets the admin answer for a viewer who allows it', async () => {
+    const { app, allow } = await withSwitch();
 
     await check(app, viewerCases('403'), ['admin']);
     await allow(true);
     // The pages of one viewer open to the admin. Their dossier, "Not for Alex" and the rest stay refused
     await check(app, [...viewerCases('200', '409'), ...cases('403', 'alex')]);
+  });
+
+  it('refuses the admin again once the viewer takes it back', async () => {
+    const { app, allow } = await withSwitch();
+
+    await allow(true);
+    expect(await answer(app, 'admin', { route: 'GET /rate/:viewer', path: '/rate/alex', expected: all('200') })).toBe('200');
     await allow(false);
     await check(app, [...viewerCases('403'), ...cases('403')]);
   });

@@ -128,8 +128,9 @@ export function ArrangePage() {
               <Item
                 key={row.id}
                 row={row}
-                first={index === 0}
-                last={index === board.rows.length - 1}
+                // A row that is on passes those that are off
+                first={!board.rows.slice(0, index).some((other) => other.on || !row.on)}
+                last={!board.rows.slice(index + 1).some((other) => other.on || !row.on)}
                 busy={busy}
                 send={(change) => void send(change)}
               />

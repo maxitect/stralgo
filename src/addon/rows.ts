@@ -39,6 +39,12 @@ export type BoardRow = {
 
 const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]!);
 
+/** A favourite's name, with what it is where another has the same: a studio and a channel often do. */
+function toldApart({ key, name }: Favourite, favourites: readonly Favourite[]) {
+  const kind = /^(person|studio|channel)-\d+$/.exec(key)?.[1];
+  return kind && favourites.some((other) => other.key !== key && other.name === name) ? `${name} (${kind})` : name;
+}
+
 /** A favourite that every viewer has is named for no one (SPEC §2.3). */
 function favouriteRow(
   { key, name, viewers }: Favourite,
@@ -67,7 +73,7 @@ export function boardRows(
 ): BoardRow[] {
   const byId = new Map(stored.map((row) => [row.rowId, row]));
   const main: BoardRow[] = householdRows(config).map((row) => ({ ...row, on: byId.get(row.id)?.shown ?? true }));
-  const all = [...main, ...favourites.map((one) => favouriteRow(one, config.viewers, byId.get(shelfRowId(one.key))))];
+  const all = [...main, ...favourites.map((one) => favouriteRow({ ...one, name: toldApart(one, favourites) }, config.viewers, byId.get(shelfRowId(one.key))))];
   const at = (row: BoardRow) => byId.get(row.id)?.position;
   const ordered = all.filter((row) => at(row) != null).sort((a, b) => at(a)! - at(b)! || a.id.localeCompare(b.id));
   for (const [index, row] of all.entries()) {
@@ -77,6 +83,32 @@ export function boardRows(
     ordered.splice(before ? ordered.indexOf(before) + 1 : 0, 0, row);
   }
   return ordered;
+}
+
+/**
+ * The board with the row one place up (-1) or down (1). A row that is on passes those that are off, which nobody sees,
+ * to the next one that is on.
+ */
+export function movedRow(rows: readonly BoardRow[], id: string, by: -1 | 1): BoardRow[] {
+  const from = rows.findIndex((row) => row.id === id);
+  const row = rows[from];
+  if (!row) return [...rows];
+  let to = from + by;
+  while (row.on && rows[to] && !rows[to]!.on) to += by;
+  return rows[to] ? rows.toSpliced(from, 1).toSpliced(to, 0, row) : [...rows];
+}
+
+/**
+ * The ids in their order, with the rows that have a place but are not there now (a curator switched off, a viewer or a
+ * favourite gone) each after the one it followed, so that they come back to where they were.
+ */
+export function placesOf(rows: readonly BoardRow[], stored: readonly Stored[]): string[] {
+  const ids = rows.map((row) => row.id);
+  const before = stored.filter((row) => row.position != null).sort((a, b) => a.position! - b.position!);
+  for (const [index, { rowId }] of before.entries()) {
+    if (!ids.includes(rowId)) ids.splice(index ? ids.indexOf(before[index - 1]!.rowId) + 1 : 0, 0, rowId);
+  }
+  return ids;
 }
 
 type Installed = Pick<typeof installedRows.$inferSelect, 'rowId' | 'name'>;

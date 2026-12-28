@@ -17,8 +17,9 @@ import { homeRowChangeSchema, type homeRowsPageSchema } from './schema/home-rows
 const PREVIEW = 6;
 
 /** Why a favourite's row has too little to show, if it has. */
-function tooLittle(held: number, waiting: boolean) {
+function tooLittle(held: number, waiting: boolean, unsure: boolean) {
   if (waiting) return 'Its titles come with the next rebuild of the rows.';
+  if (unsure) return 'No titles yet. If the next rebuild of the rows brings none, there is none left to recommend.';
   if (held >= params.favourite_row_min_titles) return;
   return `${held || 'No'} ${held === 1 ? 'title' : 'titles'} to recommend. A row needs ${params.favourite_row_min_titles}: most of the others have been seen or answered, or are not well enough rated.`;
 }
@@ -27,13 +28,14 @@ function tooLittle(held: number, waiting: boolean) {
 async function held(rows: readonly BoardRow[]) {
   const run = await latestRunItems();
   const byRow = Map.groupBy(run?.items ?? [], (item) => item.rowId);
-  const answered = new Map((await readFavouriteRows()).map((one) => [shelfRowId(one.key), one.answeredAt]));
-  // A run of before the favourites had rows holds none of them
+  const answered = new Map((await readFavouriteRows()).map((one) => [shelfRowId(one.key), one.since]));
+  // A run that holds no favourite's row may be from before they were made, or there is nothing for any of them
   const none = !rows.some((row) => row.favourite && byRow.has(row.id));
-  const why = (row: BoardRow) =>
-    row.favourite
-      ? tooLittle(byRow.get(row.id)?.length ?? 0, !run || (!byRow.has(row.id) && (none || answered.get(row.id)! > run.run.createdAt)))
-      : undefined;
+  const why = (row: BoardRow) => {
+    if (!row.favourite) return;
+    const later = !run || (!byRow.has(row.id) && answered.get(row.id)! > run.run.createdAt);
+    return tooLittle(byRow.get(row.id)?.length ?? 0, later, none);
+  };
   return { byRow, why };
 }
 

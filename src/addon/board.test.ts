@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { configSchema } from '../config.js';
 import { buildManifest } from './manifest.js';
-import { boardRows, type Favourite, householdRows, upgradeState } from './rows.js';
+import { boardRows, type Favourite, householdRows, movedRow, placesOf, upgradeState } from './rows.js';
 
 const alex = { slug: 'alex', name: 'Alex' };
 const sam = { slug: 'sam', name: 'Sam' };
@@ -37,6 +37,35 @@ describe('the rows there can be', () => {
     expect(name(one, 'alex')).toMatchObject({ name: 'Comedy' });
     const three = household([alex, sam, { slug: 'kim', name: 'Kim' }]);
     expect(name(three, 'kim', 'alex')).toMatchObject({ name: 'Comedy for Alex and Kim' });
+  });
+
+  it('tells a studio from a channel of the same name', () => {
+    const same = [favourite('studio-3', 'Lamp', 'alex'), favourite('channel-4', 'Lamp', 'alex'), favourite('studio-5', 'Other', 'alex')];
+    expect(boardRows(two, same, []).slice(-3).map((row) => row.name)).toEqual([
+      'Lamp (studio) for Alex',
+      'Lamp (channel) for Alex',
+      'Other for Alex',
+    ]);
+  });
+
+  it('move past the rows that are off, where they are on themselves', () => {
+    const rows = boardRows(one, [comedy, favourite('drama', 'Drama', 'alex')], [stored('fav-drama')]);
+    const ids = (moved: typeof rows) => moved.slice(-3).map((row) => row.id);
+    expect(ids(rows)).toEqual(['because', 'fav-british-comedy', 'fav-drama']);
+    expect(ids(movedRow(rows, 'fav-drama', -1))).toEqual(['fav-drama', 'because', 'fav-british-comedy']);
+    expect(ids(movedRow(movedRow(rows, 'fav-drama', -1), 'fav-drama', 1))).toEqual(['because', 'fav-drama', 'fav-british-comedy']);
+    expect(ids(movedRow(rows, 'fav-british-comedy', 1))).toEqual(['because', 'fav-drama', 'fav-british-comedy']);
+    expect(movedRow(rows, 'fav-drama', 1)).toEqual(rows);
+    expect(movedRow(rows, rows[0]!.id, -1)).toEqual(rows);
+  });
+
+  it('keep the place of a row that is away while others move', () => {
+    const places = householdRows(two).map((row, position) => stored(row.id, { position }));
+    const away = boardRows({ ...two, curator: { ...two.curator, enabled: false } }, [], places);
+    const after = placesOf(movedRow(away, 'because', -1), places).map((rowId, position) => stored(rowId, { position }));
+    expect(boardRows(two, [], after).map((row) => row.id)).toEqual([
+      'for-us-movie', 'for-us-series', 'picks', 'for-alex-movie', 'for-alex-series', 'for-sam-movie', 'because', 'for-sam-series',
+    ]);
   });
 
   it('come in the stored order, a new favourite at the end and a new main row after the one it follows', () => {

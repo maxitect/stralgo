@@ -180,7 +180,16 @@ export function Visit({ reply, slug, aside }: Props) {
       <div className={cn('flex gap-4', !inList && 'items-end')}>
         {inList ? <TitlePicture open={() => title.open(item!.id)}>{poster}</TitlePicture> : poster}
         <div className="min-w-0 flex-1">
-          <Title ref={heading} tabIndex={-1} className={cn('break-words', !inList && 'min-[1200px]:text-[2.5rem]')}>
+          <Title
+            ref={heading}
+            tabIndex={-1}
+            className={cn(
+              'break-words',
+              !inList && 'min-[1200px]:text-[2.5rem]',
+              // A long name leaves room for the answers on a low window
+              !inList && words.length > 50 && '[@media(max-height:700px)]:text-xl',
+            )}
+          >
             {inList ? <TitleName name={words} open={() => title.open(item!.id)} /> : named(words, step.ask === 'how' ? -1 : words.lastIndexOf(item!.name))}
           </Title>
           <p className="text-muted-foreground">{named(about, step.ask === 'how' ? 0 : -1)}</p>

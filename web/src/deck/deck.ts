@@ -1,6 +1,7 @@
 import type { Sent } from '@/lib/api';
 import { createOutbox, type Kind, retryDelay } from './outbox';
 import { type Fetch, request, RequestError } from './request';
+import type { Others } from './together';
 
 const REFILL_BELOW = 12;
 
@@ -48,6 +49,8 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
   // `revert` takes back an answer that did not go through the outbox
   let undoable: { card: Card; list: string; revert?: () => Promise<Sent<unknown>>; also?: () => Promise<Sent<unknown>> }[] = [];
   let undoError: string | undefined;
+  // What the others said of the title last answered
+  let said: { name: string; opinion: string; others: Others } | undefined;
   // Times are the server's, so that a phone's wrong clock cannot put an answer out of order
   let offset: number | undefined;
   const retries = new Set<ReturnType<typeof setTimeout>>();
@@ -58,7 +61,11 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     storage,
     fetcher,
     onChange: changed,
-    onStored: (count) => (stored = count),
+    onStored: (count, { at, name, opinion }, others) => {
+      stored = count;
+      // One sent late, after another was given, is no longer what was just answered
+      if (at === lastAt && opinion && others) said = { name, opinion, others };
+    },
     onRefused: (title) => {
       answered.delete(title);
       // There is nothing to undo where the viewer's own answer stands
@@ -73,6 +80,7 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
 
   function send({ id, name }: DeckCard, opinion: string | null, delta: number, earlier?: string) {
     lastAt = Math.max(Date.now() + (offset ?? 0), lastAt + 1);
+    said = undefined;
     outbox.add({ title: id, name, opinion, at: lastAt, delta, everyLevel: kind !== 'verdicts' || undefined, earlier });
   }
 
@@ -176,6 +184,7 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
     canUndo: () => undoable.length > 0,
     /** Why the last undo did nothing. */
     undoError: () => undoError,
+    said: () => said,
     left,
     choose,
     answer(opinion: string) {

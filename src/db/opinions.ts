@@ -148,6 +148,9 @@ export async function countOpinions(viewerId: number): Promise<number> {
 export const readOpinions = () =>
   getDb().select().from(titleOpinions).orderBy(asc(titleOpinions.titleId), asc(titleOpinions.viewerId));
 
+export const readTitleOpinions = (titleId: string) =>
+  getDb().select().from(titleOpinions).where(eq(titleOpinions.titleId, titleId));
+
 export const readViewerOpinions = (viewerId: number) =>
   getDb()
     .select()

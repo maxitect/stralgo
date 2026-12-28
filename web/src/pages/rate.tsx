@@ -7,8 +7,9 @@ import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Foot, Lists } from '../deck/layout';
 import { Picture, preloadPicture } from '../deck/picture';
-import { allows, describeAnswer, describeResult, facts, LABELS, type RateCard, RateAnswers, UNSEEN, watched } from '../deck/rate-answers';
+import { allows, describeAnswer, describeResult, facts, LABELS, type RateCard, RateAnswers, raters, UNSEEN } from '../deck/rate-answers';
 import { SEEN } from '../deck/seen';
+import { togetherWords } from '../deck/together';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
 import { FactLines } from '../title/fact-lines';
@@ -36,7 +37,8 @@ export default function RatePage({ slug }: { slug: string }) {
   const tabs = left ? { ...TABS, [AGAIN]: `Look again (${left})` } : TABS;
   const earlier = card?.earlier;
   const reason = card?.marked ? 'Marked as watched in Stremio. ' : '';
-  const [title, about] = card ? [card.name, `${reason}${watched(card)}${facts(card)}`] : WAITING[deck.waiting()];
+  const [title, about] = card ? [card.name, `${reason}${raters(card)}${facts(card)}`] : WAITING[deck.waiting()];
+  const said = deck.said();
   const [asking, setAsking] = useState<RateCard>();
   // "Not seen" is also an answer to "did you watch this?", and where nobody has said who did, it asks
   const answered = (one: RateCard, answer: string) => {
@@ -87,6 +89,7 @@ export default function RatePage({ slug }: { slug: string }) {
       />
       <Dock>
         {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}
+        {said && <Notice>{`${said.name}: ${togetherWords(said.opinion, said.others)}`}</Notice>}
         <RateAnswers
           card={card}
           chosen={earlier}

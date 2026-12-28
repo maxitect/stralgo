@@ -309,6 +309,41 @@ describe('diversified rows', () => {
   });
 });
 
+describe('the pick to show another (SPEC §7.3)', () => {
+  // Alex loves it and has seen it. By the engine's score it is far below the median
+  const films = Array.from({ length: 100 }, (_, index) => title(index + 1));
+  const seen = title(500, { rating: { averageRating: 5, voteCount: 10 } });
+  const dated = { titleId: seen.imdbId, viewerId: null, reason: 'Alex would love to show this to Sam.', pickedAt: today };
+  const given = (over: Partial<RowsInput>) =>
+    input({
+      candidates: [...films, seen],
+      library: new Map([[seen.imdbId, 'watched']]),
+      opinions: [{ titleId: seen.imdbId, viewerId: 1, opinion: 'loved' }],
+      picks: [{ ...dated, forOther: true }],
+      recentPicks: [{ ...dated, forOther: true }],
+      showing: new Map([[seen.imdbId, { by: [1], wanted: [2] }]]),
+      ...over,
+    });
+  const holding = (rows: Row[]) => rows.filter((row) => row.items.some((item) => item.titleId === seen.imdbId)).map((row) => row.rowId);
+
+  it("stands in This Week's Picks with the curator's sentence, and in no other row", () => {
+    const rows = assembleRows(given({}), today);
+
+    expect(holding(rows)).toEqual(['picks']);
+    const [item] = rows.find((row) => row.rowId === 'picks')!.items;
+    expect(item!.loved).toBeUndefined();
+    expect(reason('picks', item!, new Map(), new Map(), curatorSets(given({}), today).sentences)).toBe(dated.reason);
+  });
+
+  it.each([
+    ['no longer may be shown', { showing: new Map() }],
+    ['is not the one chosen for that', { picks: [dated] }],
+    ['was put away', { dismissals: [{ titleId: seen.imdbId, viewerId: null }] }],
+  ])('is left out where it %s', (_, over: Partial<RowsInput>) => {
+    expect(holding(assembleRows(given(over), today))).toEqual([]);
+  });
+});
+
 describe('curator picks', () => {
   const pick = (n: number, viewerId: number | null = null): CuratorPick => ({
     titleId: id(n),

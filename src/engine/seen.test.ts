@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProfileInputs } from './profile.js';
-import { hasSeen, isDoubtful, lovedByOne, watchedByOthers, wantedUnseen } from './seen.js';
+import { hasSeen, isDoubtful, lovedByOne, worthShowing, watchedByOthers, wantedUnseen } from './seen.js';
 
 const [alex, sam] = [1, 2];
 const day = (n: number) => new Date(Date.UTC(2026, 0, n));
@@ -69,6 +69,37 @@ describe('who would watch what only others have watched (SPEC §6.1)', () => {
 
   it('takes no other answer', () => {
     expect(wanted(title({ audience: by(sam), opinions: [said(alex, 'not_interested')] }))).toEqual([]);
+  });
+});
+
+describe('worth showing another (SPEC §7.2)', () => {
+  const household = [{ id: alex }, { id: sam }];
+  const found = (over: Partial<Title>) =>
+    worthShowing({ viewers: household, titles: [{ ...title(over), titleId: 'tt0000001' }] }).get('tt0000001');
+  const loved = said(alex, 'loved');
+
+  it('takes a loved title that the other is not known to have seen', () => {
+    expect(found({ item: undefined, opinions: [loved] })).toEqual({ by: [alex], wanted: [sam] });
+    expect(found({ audience: by(alex), opinions: [loved] })).toEqual({ by: [alex], wanted: [sam] });
+  });
+
+  it.each<[string, Partial<Title>]>([
+    ['they watched it together', { audience: by(alex, sam), opinions: [loved] }],
+    ['nobody has said who watched', { audience: undefined, opinions: [loved] }],
+    ['the other said it was fine', { item: undefined, opinions: [loved, said(sam, 'fine')] }],
+    ['the other would not watch it', { item: undefined, opinions: [loved, said(sam, 'not_interested')] }],
+    ['nobody loves it', { item: undefined, opinions: [said(alex, 'liked')] }],
+  ])('takes none where %s', (_, over) => {
+    expect(found(over)).toBeUndefined();
+  });
+
+  it('takes none in a household of one, and of three names who has not seen it', () => {
+    const of = (viewers: { id: number }[], opinions: Title['opinions']) =>
+      worthShowing({ viewers, titles: [{ ...title({ item: undefined, opinions }), titleId: 'tt0000001' }] }).get('tt0000001');
+    const three = [...household, { id: 3 }];
+    expect(of([{ id: alex }], [loved])).toBeUndefined();
+    expect(of(three, [loved, said(sam, 'fine')])).toEqual({ by: [alex], wanted: [3] });
+    expect(of(three, [loved, said(3, 'not_interested')])).toBeUndefined();
   });
 });
 

@@ -370,6 +370,55 @@ describe('rebuild', () => {
     expect((await latestRunItems())!.items.map((item) => item.titleId)).not.toContain(theirs);
   });
 
+  it('puts the pick to show another in This Week’s Picks, and its page gives the reason and no note', async () => {
+    const theirs = 'tt9900999';
+    await add([{ imdbId: theirs, type: 'movie' }], 8, () => 1.2);
+    const [first, second] = await db.select().from(viewers).orderBy(viewers.position);
+    await db.insert(titleOpinions).values({ titleId: theirs, viewerId: first!.id, opinion: 'loved' });
+    const why = 'Alex would love to show this to Sam.';
+    const at = options.now;
+    const [made] = await db
+      .insert(curatorRuns)
+      .values({ startedAt: at, finishedAt: at, status: 'succeeded', raw: '' })
+      .returning();
+    await db.insert(curatorPicks).values({
+      runId: made!.id,
+      position: 1,
+      title: 'Shown',
+      year: 2025,
+      type: 'movie',
+      reason: why,
+      titleId: theirs,
+      outcome: 'valid',
+      forOther: true,
+    });
+    const enabled = { ...options, curator: { enabled: true, runtime: 'api' as const } };
+
+    await rebuild(enabled);
+
+    const places = (await latestRunItems())!.items.filter((item) => item.titleId === theirs);
+    expect(places).toMatchObject([{ rowId: 'picks', reason: why }]);
+    const app = signedInApp({ token: 'c'.repeat(64), config: configSchema.parse({ viewers: [alex, sam], region: 'GB' }) });
+    const page = (await (await app.request(`/api/rows/title/${theirs}`)).json()) as { note?: string };
+    expect(page).toMatchObject({ place: { reason: why } });
+    expect(JSON.stringify(page)).not.toContain('Seen, so it is not recommended');
+    const note = async () =>
+      ((await (await app.request(`/api/rate/alex/title/${theirs}`)).json()) as { card: { note?: string } }).card.note;
+    expect(await note()).toBeUndefined();
+
+    // With the row off, or the curator, it is in no row
+    await db.insert(homeRows).values({ rowId: 'picks', position: 1, shown: false });
+    expect(await note()).toBe('Seen, so it is not recommended.');
+    await db.delete(homeRows);
+    await rebuild(options);
+    expect(await note()).toBe('Seen, so it is not recommended.');
+
+    // Once the other says they would not watch it, it goes
+    await db.insert(titleOpinions).values({ titleId: theirs, viewerId: second!.id, opinion: 'not_interested' });
+    await rebuild(enabled);
+    expect((await latestRunItems())!.items.map((item) => item.titleId)).not.toContain(theirs);
+  });
+
   it('writes no shared row for one viewer', async () => {
     await ensureViewers({ viewers: [alex] });
     await rebuild(options);

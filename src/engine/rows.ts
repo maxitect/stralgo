@@ -37,13 +37,16 @@ export type RowViewer = Pick<Viewer, 'id' | 'slug'> & {
 export type CuratorPick = { titleId: Candidate['imdbId'] } & Pick<
   typeof curatorPicks.$inferSelect,
   'viewerId' | 'reason'
->;
+> &
+  Partial<Pick<typeof curatorPicks.$inferSelect, 'forOther'>>;
 
 type Picks = {
   /** The valid picks of the latest successful curator run, dated as `recentPicks`. Empty with the curator disabled. */
   picks: readonly (CuratorPick & { pickedAt: Date })[];
   /** The valid picks of successful runs, oldest first. Those older than `curator_window_weeks` count for nothing. */
   recentPicks: readonly (CuratorPick & { pickedAt: Date })[];
+  /** The titles of `picks` chosen to show another that still may be, by `worthShowing`. */
+  showing?: Context['lovedByOne'];
 };
 
 const DAY_MS = 86_400_000;
@@ -429,9 +432,11 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
   const picksRow = (): Row => {
     // A row the household shares: no viewer's wish lifts a watched title into it (SPEC §6.1)
     const unlifted = { ...context, wanted: undefined };
+    // Somebody has seen it: the curator's one title to show another (SPEC §7.3)
+    const seenToo = { ...unlifted, lovedByOne: input.showing };
     const byId = new Map(candidates.map((candidate) => [candidate.imdbId, candidate]));
     const fresh = new Set<string>();
-    const made = input.picks.flatMap(({ titleId, viewerId, pickedAt }) => {
+    const made = input.picks.flatMap(({ titleId, viewerId, pickedAt, forOther }) => {
       // With one viewer every pick is theirs
       const audience =
         household.length === 1
@@ -440,14 +445,14 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
             ? together
             : apart.find((one) => one.serves[0]!.id === viewerId);
       const candidate = byId.get(titleId);
-      if (!audience || !candidate || !may(candidate, audience, unlifted)) return [];
+      if (!audience || !candidate || !may(candidate, audience, forOther ? seenToo : unlifted)) return [];
       // A pick's reason is the curator's sentence, so no person is named for it
       const { total, breakdown, exemplars } = audience.item(titleId);
       const item = { titleId, total, breakdown, exemplars };
       const key = audience.serves.length > 1 ? null : audience.serves[0]!.id;
       // New on the day of the run, so that the order holds all week, or since then (SPEC §6.8 step 2)
-      if ([pickedAt, date].some((day) => isNew(candidate, day.toISOString().slice(0, 10)))) fresh.add(titleId);
-      return [{ audience: key, score: undecayed(item), item, of: audience }];
+      if (!forOther && [pickedAt, date].some((day) => isNew(candidate, day.toISOString().slice(0, 10)))) fresh.add(titleId);
+      return [{ audience: key, score: undecayed(item), item, of: audience, forOther }];
     });
     // SPEC §7.3: the pool of an audience is everything that may be recommended to it
     const poolScores = new Map(
@@ -456,7 +461,8 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
         candidates.filter((candidate) => may(candidate, of, unlifted)).map((candidate) => undecayed(of.item(candidate.imdbId))),
       ]),
     );
-    const kept = new Set(aboveMedian(made, poolScores));
+    // The median would judge by the engine's score what only the curator can (SPEC §7.3)
+    const kept = new Set([...aboveMedian(made, poolScores), ...made.filter((pick) => pick.forOther)]);
     const ranked = made
       .filter((pick) => kept.has(pick))
       .map((pick) => pick.item)

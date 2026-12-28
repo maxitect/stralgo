@@ -7,6 +7,7 @@ import { isNew } from '../engine/curator.js';
 import { params } from '../engine/params.js';
 
 type Pick_ = Pick<typeof curatorPicks.$inferSelect, 'outcome' | 'type'> &
+  Partial<Pick<typeof curatorPicks.$inferSelect, 'forOther'>> &
   Pick<typeof titles.$inferSelect, 'releaseDate' | 'homeReleaseDate'> & {
     /** The catalogue held the title before the run, so the engine could have found it. */
     known: boolean;
@@ -17,7 +18,7 @@ export type Scored = { picks: readonly Pick_[]; searches: number; day: string; f
 
 /** SPEC §9.6, over one run or several: counts, so that runs of different lengths add up. */
 export function score(runs: readonly Scored[]) {
-  const picks = runs.flatMap((run) => run.picks.map((pick) => ({ ...pick, fresh: isNew(pick, run.day) })));
+  const picks = runs.flatMap((run) => run.picks.map((pick) => ({ ...pick, fresh: !pick.forOther && isNew(pick, run.day) })));
   const valid = picks.filter(({ outcome }) => outcome === 'valid');
   const rejected: Partial<Record<Pick_['outcome'], number>> = {};
   for (const { outcome } of picks) if (outcome !== 'valid') rejected[outcome] = (rejected[outcome] ?? 0) + 1;

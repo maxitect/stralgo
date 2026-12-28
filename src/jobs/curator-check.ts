@@ -31,6 +31,7 @@ import {
   searchMovies,
   searchSeries,
 } from '../sources/tmdb.js';
+import { readShareable } from './curator-share.js';
 import { fetchDetails, isHttpStatus, retrying, tmdbTurn } from './enrich.js';
 import { isImdbId } from './library-row.js';
 
@@ -71,6 +72,10 @@ export type Checked = {
   viewerId: number | null;
   found?: Resolved;
   outcome: Outcome;
+  /** The one title of the run that somebody has seen, chosen to show to another. */
+  forOther?: true;
+  /** What the agent is told in place of the outcome's usual words. */
+  why?: string;
   /** TMDB did not answer for it, which says nothing about the pick. */
   requestFailed?: true;
   /** Of a valid pick, unless TMDB did not answer. */
@@ -199,8 +204,17 @@ async function resolvePicks(picks: CuratedPick[], { api, request }: Access, befo
   return found;
 }
 
+/** The brief's titles to show another, and whether the run's one is taken. */
+type Offer = { titles: ReadonlySet<string>; taken: boolean };
+
 /** SPEC §7.2 step 4. A title given twice counts once, at its first place. `seen`: the titles of the picks before these. */
-async function validate(picks: CuratedPick[], found: (Resolved | 'failed' | undefined)[], now: Date, seen: Set<string>) {
+async function validate(
+  picks: CuratedPick[],
+  found: (Resolved | 'failed' | undefined)[],
+  now: Date,
+  seen: Set<string>,
+  offer: Offer,
+) {
   const ids = found.flatMap((title) => (title && title !== 'failed' ? [title.imdbId] : []));
   const { engaged, turnedDown } = await known(ids, now);
   const since = new Date(now.getTime() - params.curator_brief_weeks * 7 * DAY_MS);
@@ -216,7 +230,7 @@ async function validate(picks: CuratedPick[], found: (Resolved | 'failed' | unde
     const { imdbId } = title;
     const outcome = seen.has(imdbId)
       ? 'duplicate'
-      : engaged.has(imdbId)
+      : engaged.has(imdbId) && !offer.titles.has(imdbId)
         ? 'engaged'
         : // A viewer's own answer counts for their picks and the shared ones, "not for us" for the shared ones (SPEC §7.2)
           turnedDown.some((mark) => mark.titleId === imdbId && (viewerId === null || mark.viewerId === viewerId))
@@ -225,7 +239,14 @@ async function validate(picks: CuratedPick[], found: (Resolved | 'failed' | unde
             ? 'repeated'
             : 'valid';
     seen.add(imdbId);
-    return { pick, viewerId, found: title, outcome };
+    // The one case where a title that somebody has seen is taken in, and it is the household's together
+    if (outcome !== 'valid' || !offer.titles.has(imdbId)) return { pick, viewerId, found: title, outcome };
+    if (offer.taken) {
+      const why = 'only one title of the list to show another may be picked, and an earlier pick is one';
+      return { pick, viewerId, found: title, outcome: 'engaged', why };
+    }
+    offer.taken = true;
+    return { pick, viewerId: null, found: title, outcome, forOther: true };
   });
 }
 
@@ -256,7 +277,9 @@ async function withDates(checked: Checked[], { api, request, releaseRegions }: A
 }
 
 /** Whether a valid pick is new on the day, by its dates (SPEC §7.2). */
-export const isNewPick = ({ pick: { type }, dates }: Checked, day: string) => dates !== undefined && isNew({ type, ...dates }, day);
+export const isNewPick = ({ pick: { type }, dates, forOther }: Checked, day: string) =>
+  // The one to show another counts among the older ones
+  !forOther && dates !== undefined && isNew({ type, ...dates }, day);
 
 /**
  * The older picks that would have to be new for `curator_new_share` of the valid ones to be: the last that the agent
@@ -266,7 +289,7 @@ function tooOld(checked: readonly Checked[], day: string): Checked[] {
   const dated = checked.filter(({ outcome, dates }) => outcome === 'valid' && dates);
   const old = dated.filter((one) => !isNewPick(one, day));
   const missing = Math.ceil(dated.length * params.curator_new_share) - (dated.length - old.length);
-  return missing > 0 ? old.slice(-missing) : [];
+  return missing > 0 ? old.filter(({ forOther }) => !forOther).slice(-missing) : [];
 }
 
 /**
@@ -302,12 +325,13 @@ export async function checkReplies(replies: readonly string[], client: typeof tm
   const { output, replacements } = readReplies(replies, viewers);
   const access = await tmdbAccess(client);
   const seen = new Set<string>();
-  let checked = await withDates(await validate(output.picks, await resolvePicks(output.picks, access), now, seen), access);
+  const offer = { titles: new Set((await readShareable(now)).map(({ titleId }) => titleId)), taken: false };
+  let checked = await withDates(await validate(output.picks, await resolvePicks(output.picks, access), now, seen, offer), access);
   const day = dayIn(timezone, now);
   if (replacements.length) {
     const found = await resolvePicks(replacements, access, checked.length);
     // A title of the first round given again is no replacement
-    const added = (await validate(replacements, found, now, seen)).filter(({ outcome }) => outcome !== 'duplicate');
+    const added = (await validate(replacements, found, now, seen, offer)).filter(({ outcome }) => outcome !== 'duplicate');
     checked = withReplacements(checked, await withDates(added, access), day);
   }
   return { checked, updates: output.dossier_updates, access, day };
@@ -346,7 +370,7 @@ function askForReplacements(checked: readonly Checked[], rejected: readonly Chec
     const { title, year, type, audience } = one.pick;
     const since = one.dates && watchableDate({ type, ...one.dates });
     const verdict = rejected.includes(one)
-      ? `REPLACE: ${WHY[one.outcome as Exclude<Outcome, 'valid'>]}`
+      ? `REPLACE: ${one.why ?? WHY[one.outcome as Exclude<Outcome, 'valid'>]}`
       : old.includes(one)
         ? `OLD: ${!since ? 'no date is known on which it became watchable at home' : since > day ? `it is not watchable at home before ${since}` : `it has been watchable at home since ${since}`}`
         : 'stands';

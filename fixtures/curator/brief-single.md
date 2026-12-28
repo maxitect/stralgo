@@ -27,6 +27,8 @@ None.
 - Paper Comet (2024, movie, tt9900004): watched
 - Salt Road (2024, movie, tt9900006): watchlist
 
+No title is listed to show another this week.
+
 ## Titles already in the rows
 
 ### for-alex-movie

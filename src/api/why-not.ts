@@ -1,12 +1,14 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { getDb } from '../db/index.js';
+import { latestPicks } from '../db/curator.js';
 import { activeViewers } from '../db/labels.js';
+import { latestRun } from '../db/latest-run.js';
 import { poolMeans } from '../db/pool-means.js';
-import { imdbRatings, titles } from '../db/schema/index.js';
+import { homeRows, imdbRatings, titles } from '../db/schema/index.js';
 import { readWatches } from '../db/watches.js';
 import { params } from '../engine/params.js';
 import { watchableDate, weightedRating } from '../engine/score.js';
-import { hasSeen, isDoubtful, isPlayed, lovedByOne, wantsUnseen } from '../engine/seen.js';
+import { hasSeen, isDoubtful, isPlayed, lovedByOne, wantsUnseen, worthShowing } from '../engine/seen.js';
 
 const SEEN = 'Seen, so it is not recommended.';
 const PLAYED = 'Played on this account, so it is recommended to you only if you’d watch it.';
@@ -32,10 +34,18 @@ export async function whyNot(titleIds: string[], viewerId: number, today: Date):
     .where(inArray(titles.imdbId, titleIds));
   const watches = await readWatches(titleIds);
   const means = await poolMeans();
-  const shared = lovedByOne({
+  const known = {
     viewers: await activeViewers(),
     titles: [...watches].map(([titleId, watch]) => ({ titleId, ...watch })),
-  });
+  };
+  const shared = lovedByOne(known);
+  // And the curator's one title to show another, while its row is on and holds it
+  const off = await db.$count(homeRows, and(eq(homeRows.rowId, 'picks'), eq(homeRows.shown, false)));
+  const placed = new Set(off ? [] : (await latestRun('picks')).map(({ titleId }) => titleId));
+  const fits = worthShowing(known);
+  for (const { titleId, forOther } of await latestPicks()) {
+    if (forOther && placed.has(titleId!) && fits.has(titleId!)) shared.set(titleId!, fits.get(titleId!)!);
+  }
   return new Map(
     found.flatMap<[string, string]>(({ titleId, type, averageRating, voteCount, ...dates }) => {
       const watch = watches.get(titleId)!;

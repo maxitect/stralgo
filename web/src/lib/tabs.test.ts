@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { tabOf, tabToCarry } from './tabs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { tabOf, tabToCarry, takeTab, withTab } from './tabs';
 
 describe('the marked tab', () => {
   it('is the page’s own', () => {
@@ -21,5 +21,32 @@ describe('the marked tab', () => {
 
   it('is kept by a title opened from a title’s page', () => {
     expect(tabToCarry('/title/tt1', { tab: 'rate' })).toBe('rate');
+  });
+});
+
+describe('a link to a category’s page', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Follows the link from a page, and gives the address and the tab it ends with. */
+  const follow = (from: string, state: unknown = null) => {
+    vi.stubGlobal('location', { pathname: from });
+    vi.stubGlobal('history', { state });
+    const { pathname, search, hash } = new URL(withTab('/category/crime'), 'http://localhost');
+    const entry = { state: null as unknown, address: pathname + hash };
+    vi.stubGlobal('location', { pathname, search, hash });
+    vi.stubGlobal('history', { state: null, replaceState: (now: unknown, _: string, address: string) => Object.assign(entry, { state: now, address }) });
+    takeTab();
+    return [entry.address, tabOf(pathname, entry.state)];
+  };
+
+  it('keeps the tab marked, and the address the same', () => {
+    expect(follow('/rate/alex')).toEqual(['/category/crime', 'rate']);
+    expect(follow('/title/tt1', { tab: 'home' })).toEqual(['/category/crime', 'home']);
+    expect(follow('/category/drama', { tab: 'watch' })).toEqual(['/category/crime', 'watch']);
+  });
+
+  it('marks Tastes where no tab led to it', () => {
+    expect(follow('/search')).toEqual(['/category/crime', 'tastes']);
+    expect(tabOf('/category/crime', { tab: 'nonsense' })).toBe('tastes');
   });
 });

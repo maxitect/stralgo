@@ -12,9 +12,11 @@ import { deleteOpinion, writeOpinion } from '../db/opinions.js';
 import {
   dismissals,
   externalWatches,
+  homeRows,
   imdbRatings,
   librarySnapshots,
   opinionDismissals,
+  pickedTitles,
   recommendationItems,
   recommendationRuns,
   titleOpinions,
@@ -369,6 +371,20 @@ describe('page', () => {
     expect(found.sections.map(({ heading }) => heading)).toEqual(['For Us: films']);
     expect(names(found)).toEqual(['First Film']);
     expect((await page.get('?q=zzz')).sections).toEqual([]);
+  });
+
+  it('leaves out of the rows what stands in the household’s own, while that is on, and still finds it', async () => {
+    const page = await app();
+    const [run] = await db.insert(recommendationRuns).values({ engine: 'naive', outcome: 'succeeded' }).returning();
+    await db.insert(recommendationItems).values([
+      { runId: run!.id, rowId: 'for-us-movie', rank: 1, titleId: film, reason: 'why' },
+      { runId: run!.id, rowId: 'for-us-movie', rank: 2, titleId: played, reason: 'why' },
+    ]);
+    await db.insert(pickedTitles).values({ titleId: film });
+    expect(names(await page.get())).toEqual(['Second Film']);
+    expect(names(await page.get('?q=first'))).toEqual(['First Film']);
+    await db.insert(homeRows).values({ rowId: 'picked', shown: false });
+    expect(names(await page.get())).toEqual(['First Film', 'Second Film']);
   });
 });
 

@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { WatchTitle } from '@/components/put-on-tv';
 import { Button } from '@/components/ui/button';
+import { usePicked } from '@/lib/use-picked';
+import { usePlaced } from '../category/place';
 import type { Deck, Listed } from '../deck/deck';
 import { Card, DeckMain, Dock, Foot } from '../deck/layout';
 import { Picture } from '../deck/picture';
@@ -27,8 +29,26 @@ export function TitleView({ card, deck, answer }: Props) {
     setSaid(!!value);
     answer(value);
   };
+  const picked = usePicked();
+  const unwanted = () => {
+    if (!picked) return 'Wouldn’t watch it.';
+    // No answer takes a title out of the household's own row (SPEC §2.3)
+    const stays = picked.on && picked.items.some(({ titleId }) => titleId === card.id);
+    return stays ? `Wouldn’t watch it. It stays in “${picked.name}”, which is the household’s.` : 'Wouldn’t watch it, so it leaves the rows.';
+  };
   // An answer that takes it out of the rows stands in place of the reason to watch it
-  const why = card.current === 'not_interested' ? 'Wouldn’t watch it, so it leaves the rows.' : note(card);
+  const why = card.current === 'not_interested' ? unwanted() : note(card);
+  // Its genres follow what is put right under _Categories_
+  const [corrected, setCorrected] = useState<Pick<RateCard, 'id' | 'genres'>>();
+  usePlaced(
+    useCallback(
+      (_, title) => {
+        if (title === card.id) deck.one(title).then(({ id, genres }) => setCorrected({ id, genres }), () => {});
+      },
+      [card.id, deck],
+    ),
+  );
+  const genres = corrected?.id === card.id ? corrected.genres : card.genres;
   return (
     <DeckMain className="[--picture:0px] min-[900px]:[--about:12.5rem]">
       <Card
@@ -38,7 +58,7 @@ export function TitleView({ card, deck, answer }: Props) {
         title={<ImdbName id={card.id} name={card.name} className="line-clamp-2" />}
         about={
           <>
-            {[`${watched(card)}${facts(card)}`, card.current === card.opinion && given(card)].filter(Boolean).join(' · ')}
+            {[`${watched(card)}${facts({ ...card, genres })}`, card.current === card.opinion && given(card)].filter(Boolean).join(' · ')}
             <FactLines facts={card.facts} />
             {/* The picture makes room for a second line */}
             <Why key={card.id} id={card.id} note={why} />

@@ -30,6 +30,9 @@ export function sessionApi(config: z.infer<typeof configSchema>) {
           colour: active.findIndex((one) => one.id === id) + 1,
           account: id !== principal.viewerId && claimed.has(id) ? true : undefined,
         })),
+        closed: principal.isAdmin
+          ? active.filter(({ id }) => id !== principal.viewerId && !mine.some((one) => one.id === id)).map(({ name }) => name)
+          : undefined,
         // The switch is a member's who is a viewer: the admin has nobody to allow
         letsAdmin: !principal.isAdmin && principal.viewerId !== null ? await adminMayAnswer(principal.userId) : undefined,
         labelled: config.viewers.length > 1,

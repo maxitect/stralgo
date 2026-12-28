@@ -6,6 +6,7 @@ import { RowLink } from '@/components/row-link';
 import type { Session, Viewer } from '@/components/session';
 import { Page } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
+import { cn } from '@/lib/utils';
 import { Waiting } from '../deck/waiting';
 import { SetupLink } from './setup-link';
 import { WhoQuestions } from '../who/questions';
@@ -64,10 +65,22 @@ function HouseholdTasks({ session }: { session: Session }) {
   );
 }
 
+// What the lines above the question take of the height: its picture gives way to them, and on a low window what is known
+// of the title gives way too where there are two, counting the one about the last question
+const ALERTED =
+  'has-[>:first-child>[role=alert]]:[--above:4.25rem] has-[>:first-child>[role=alert]]:[--least:4rem] max-[899px]:has-[>:first-child>[role=alert]]:gap-3 [@media(max-width:899px)_and_(max-height:760px)]:has-[>:first-child>[role=alert]]:[--facts-after:none]';
+const FOR_THEM =
+  '[--above:4.375rem] [--least:4rem] has-[>:first-child>[role=alert]]:[--above:8.625rem] max-[899px]:has-[>:first-child>[role=alert]]:gap-3 [@media(max-width:899px)_and_(max-height:760px)]:[--facts-after:none] [@media(max-width:899px)_and_(max-height:760px)]:has-[>:first-child>[role=alert]]:[--facts:none] [@media(max-width:899px)_and_(max-height:760px)]:has-[>:first-child>[role=alert]]:[--gap:0.5rem]';
+
 export function HomePage({ session, viewer }: Props) {
   return (
     // Two columns in a wide window: what is asked, and what is left to do
-    <Page className="min-[900px]:grid min-[900px]:max-w-6xl min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[900px]:items-start min-[900px]:gap-x-12">
+    <Page
+      className={cn(
+        'min-[900px]:grid min-[900px]:max-w-6xl min-[900px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[900px]:items-start min-[900px]:gap-x-12',
+        viewer && viewer.slug !== session.viewer ? FOR_THEM : ALERTED,
+      )}
+    >
       <div className="contents min-[900px]:col-span-full min-[900px]:flex min-[900px]:flex-col min-[900px]:gap-2.5 min-[900px]:empty:hidden">
         {session.isAdmin && <StatusAlert />}
         {viewer && <Waiting slug={viewer.slug} />}

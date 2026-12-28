@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import { Form, NewPasswordField, UserNameField } from '@/components/fields';
 import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
+import { notYet } from '@/components/account';
 import { backToYours } from '@/components/session';
 import { Page } from '@/components/shell';
 import {
@@ -63,6 +64,7 @@ function Person({ account, name, changed }: { account: Account; name: string | u
           </a>
         </>
       )}
+      {!account.you && name && !account.letsAnswer && <span className="text-sm">{notYet([name])}</span>}
       {!account.you && (
         <>
           <details>

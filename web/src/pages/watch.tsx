@@ -11,7 +11,7 @@ import { usePicked } from '@/lib/use-picked';
 import { useOpenTitle } from '../title/openable';
 
 /** One row, as a line of posters to swipe. */
-function Row({ row, open, action }: { row: Data['rows'][number]; open: (id: string) => void; action?: React.ReactNode }) {
+function Row({ row, open, action }: { row: Data['rows'][number]; open: (id: string, row: string) => void; action?: React.ReactNode }) {
   return (
     <section className="min-w-0">
       <div className="mb-2.5 flex items-baseline justify-between gap-3">
@@ -23,7 +23,7 @@ function Row({ row, open, action }: { row: Data['rows'][number]; open: (id: stri
       <ul className="-mx-4 -my-1.5 flex snap-x scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 py-1.5 min-[900px]:-mx-8 min-[900px]:scroll-px-8 min-[900px]:px-8">
         {row.items.map(({ titleId, name, poster }) => (
           <li key={titleId} className="w-28 shrink-0 snap-start min-[900px]:w-36">
-            <button type="button" className="flex w-full flex-col gap-1 rounded-md text-left" onClick={() => open(titleId)}>
+            <button type="button" className="flex w-full flex-col gap-1 rounded-md text-left" onClick={() => open(titleId, row.id)}>
               <Poster src={poster} name="" className="aspect-2/3 w-full object-cover" />
               <span className="line-clamp-2 text-sm leading-tight break-words">{name}</span>
             </button>

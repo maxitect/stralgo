@@ -5,12 +5,15 @@ import { changedAnswers } from '../db/dossier-refresh.js';
 import { writeOpinion } from '../db/opinions.js';
 import { addDossierVersion, readDossiers } from '../db/dossiers.js';
 import {
+  categoryCorrections,
   conceptTastes,
   dossierRefreshes,
+  genres,
   jobRuns,
   librarySnapshots,
   people,
   personTastes,
+  titleGenres,
   titleOpinions,
   titles,
   viewers,
@@ -179,6 +182,17 @@ describe('the input', () => {
       1: 'works', 2: 'works', 3: 'fails', 4: 'fails', 5: 'exceptions', 6: 'guesses', 7: 'guesses', 8: 'guesses',
     });
     expect(marks(await inputOf('alex'))).toMatchObject({ 3: 'fails', 5: 'works', 6: 'guesses', 8: 'works' });
+  });
+
+  it('has the genres of TMDB, since no correction is sent to a model by itself', async () => {
+    await household();
+    await db.insert(genres).values({ id: 18, name: 'Drama' });
+    await db.insert(titleGenres).values({ titleId: id(1), genreId: 18 });
+    await db.insert(categoryCorrections).values([
+      { titleId: id(1), category: 'drama', belongs: false },
+      { titleId: id(1), category: 'horror', belongs: true },
+    ]);
+    expect(await inputOf('alex')).toContain(`${film(1)} (2015, movie; Drama)`);
   });
 
   it('works with one viewer, who has no shared dossier', async () => {

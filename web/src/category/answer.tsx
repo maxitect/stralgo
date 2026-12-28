@@ -1,5 +1,5 @@
 import type { subjectCardSchema } from '@schema/title-search';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { getJson } from '@/lib/api';
@@ -28,18 +28,28 @@ export function SubjectAnswer({ slug, subject }: { slug: string; subject: string
   const deck = ownDeck(slug);
   useSyncExternalStore(deck.subscribe, deck.version);
   const [card, setCard] = useState<Listed<Card> | 'loading' | 'failed'>('loading');
-  const [asked, setAsked] = useState(false);
-  if (!asked) {
-    setAsked(true);
+  const { withdrawn, theirs } = deck.outbox.state;
+  // The answers given here, each over the one before, and how many had been refused when the first was
+  const [given, setGiven] = useState<{ before: (string | undefined)[]; refused: number }>({ before: [], refused: withdrawn });
+  // Their own answer stands, which the card has to show again
+  const own = theirs.filter(({ id }) => id === subject).length;
+  useEffect(() => {
+    let gone = false;
     getJson<Card>(`/api/search/${slug}/card?${new URLSearchParams({ subject })}`).then(
-      (found) => setCard({ ...found, current: found.answer }),
-      () => setCard('failed'),
+      (found) => !gone && setCard({ ...found, current: found.answer }),
+      () => !gone && setCard('failed'),
     );
-  }
+    return () => void (gone = true);
+  }, [slug, subject, own]);
   if (card === 'loading') return <p className="text-muted-foreground">Loading…</p>;
   if (card === 'failed') return <p role="alert">Can’t load your answer. Reload the page to try again.</p>;
+  // Once the leave is taken back none is saved, so the last ones given are those refused: what stood before them stands.
+  // Those refused may be of other categories too
+  const refused = Math.min(withdrawn - given.refused, given.before.length);
+  const current = refused ? given.before.at(-refused) : card.current;
   const answer = (value: string | undefined) => {
-    if (value) deck.set(card, value);
+    setGiven(withdrawn > given.refused ? { before: [current], refused: withdrawn } : { ...given, before: [...given.before, current] });
+    if (value) deck.set({ ...card, current }, value);
     else deck.takeBack(card);
     setCard({ ...card, current: value });
   };
@@ -52,7 +62,7 @@ export function SubjectAnswer({ slug, subject }: { slug: string; subject: string
           <Button
             key={value}
             variant="answer"
-            aria-pressed={card.current === value}
+            aria-pressed={current === value}
             className={hint ? 'col-span-3' : 'col-span-2 text-[0.95rem]'}
             onClick={() => answer(value)}
           >
@@ -63,7 +73,7 @@ export function SubjectAnswer({ slug, subject }: { slug: string; subject: string
       </div>
       <div className="flex min-h-11 items-center justify-between gap-3 text-sm text-muted-foreground">
         <span>{card.givenBy ? `Answered by ${card.givenBy}` : ''}</span>
-        <Button variant="quiet" disabled={!card.current} onClick={() => answer(undefined)}>
+        <Button variant="quiet" disabled={!current} onClick={() => answer(undefined)}>
           Take back
         </Button>
       </div>

@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react';
 import type { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { useLoad } from '@/lib/use-load';
+import { CategoryLink } from '../category/link';
 import { PlaceRow, savePlace } from '../category/place';
 import { DeckSheet } from '../deck/answers-sheet';
 
@@ -46,9 +47,9 @@ function List({ id }: { id: string }) {
                 void reload();
               }}
             >
-              <a href={`/category/${one.key}`} className="font-semibold underline underline-offset-3">
+              <CategoryLink href={`/category/${one.key}`} className="font-semibold underline underline-offset-3">
                 {one.name}
-              </a>
+              </CategoryLink>
             </PlaceRow>
           </li>
         ))}

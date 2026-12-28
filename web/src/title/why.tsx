@@ -69,7 +69,11 @@ function Breakdown({ place, breakdown }: { place: Place; breakdown: NonNullable<
  */
 export function Why({ id, note }: { id: string; note?: string }) {
   const { slug } = useContext(TitleViewer);
-  const { data } = useLoad<z.infer<typeof titlePlaceSchema>>(`/api/rows/title/${id}`);
+  // The entry of the history says which row it was opened from
+  const row = (history.state as { row?: unknown } | null)?.row;
+  const { data } = useLoad<z.infer<typeof titlePlaceSchema>>(
+    `/api/rows/title/${id}${typeof row === 'string' ? `?${new URLSearchParams({ row })}` : ''}`,
+  );
   const place = data?.place;
   const reason = place && (!place.viewer || place.viewer === slug) ? place.reason : undefined;
   return (

@@ -164,6 +164,23 @@ describe('correcting a category', () => {
     });
   });
 
+  it('is followed by the genres under the title’s name', async () => {
+    await household();
+    const genresOf = async (title: string) =>
+      [
+        (await read<{ genres: string[] }>('boss', `title/${title}`)).genres,
+        (await read<{ card: { genres: string[] } }>('sam', `rate/sam/title/${title}`)).card.genres,
+      ];
+    expect(await genresOf(drama)).toEqual([['Drama'], ['Drama']]);
+    await put('alex', drama, false);
+    await put('alex', drama, true, 'horror');
+    expect(await genresOf(drama)).toEqual([['Horror'], ['Horror']]);
+    expect(await genresOf(comedy)).toEqual([['Comedy'], ['Comedy']]);
+    await put('alex', drama, null);
+    await put('alex', drama, null, 'horror');
+    expect(await genresOf(drama)).toEqual([['Drama'], ['Drama']]);
+  });
+
   it('is undone by whoever made it, and leaves no trace', async () => {
     await household();
     await put('alex', drama, false);

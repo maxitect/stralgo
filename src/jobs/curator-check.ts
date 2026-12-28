@@ -141,7 +141,10 @@ async function known(ids: string[], now: Date) {
   const episodes = await db.select().from(seriesEpisodes).where(inArray(seriesEpisodes.titleId, ids));
   const inLibrary = items
     // The history only tells a rewatch from a finish, and both are engaged
-    .filter((item) => engagement(item, [], episodes.filter((e) => e.titleId === item.titleId), now).kind !== 'watchlist')
+    .filter((item) => {
+      const { kind } = engagement(item, [], episodes.filter((e) => e.titleId === item.titleId), now);
+      return kind !== 'watchlist' && kind !== 'looked';
+    })
     .map((item) => item.titleId);
   const seenElsewhere = await db
     .select({ titleId: externalWatches.titleId })

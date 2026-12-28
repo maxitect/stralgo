@@ -54,7 +54,7 @@ const rate = (titleId: string, viewerId: number, opinion: 'liked' | 'skip' | 'in
   writeOpinion({ titleId, viewerId, opinion, updatedAt: daysAgo(100) });
 const asked = (questions: z.infer<typeof whoSchema>['questions']) => questions.map(({ id, ask }) => `${id} ${ask}`);
 
-async function play(titleId: string, days: number, counters = { timeWatched: 1, flaggedWatched: 0, timesWatched: 0 }) {
+async function play(titleId: string, days: number, counters = { timeWatched: 1, flaggedWatched: 1, timesWatched: 0 }) {
   await db.insert(librarySnapshots).values({
     titleId,
     name: titleId,

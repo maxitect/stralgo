@@ -98,7 +98,7 @@ const episodes = () =>
     Array.from({ length: 10 }, (_, i) => ({ titleId: series, seasonNumber: 1, episodeNumber: i + 1, airDate: '2020-01-01' })),
   );
 const upTo = (episode: number, days: number) =>
-  played(series, days, { timeWatched: episode * 10, overallTimeWatched: episode * 10, timeOffset: 0, timesWatched: 0, flaggedWatched: 0, video_id: `${series}:1:${episode}` }, 'series');
+  played(series, days, { timeWatched: episode * 500, overallTimeWatched: episode * 500, timeOffset: 0, timesWatched: 0, flaggedWatched: 0, video_id: `${series}:1:${episode}` }, 'series');
 
 /** A week's picks: a curator run, and the rows made after it. */
 async function pick(week: number, titleIds: string[]) {
@@ -162,7 +162,7 @@ describe('a newly watched title', () => {
     const home = await household();
     await sync(async () => [played(film, 0.1, { timeOffset: 500, timesWatched: 0, flaggedWatched: 0 })]);
     expect(await home.list('sam')).toEqual([]);
-    expect(await home.asked('sam', 'sam')).toEqual([`who:${film}`]);
+    expect(await home.asked('sam', 'sam')).toEqual([]);
   });
 
   it('with one viewer asks how it was, and never who', async () => {
@@ -369,7 +369,7 @@ describe('a title marked as watched by hand', () => {
     await sync(async () => [upTo(2, 0.3)]);
     await home.answer('boss', series, ['sam']);
     expect(await home.list('sam')).toEqual([]);
-    await sync(async () => [played(series, 0.1, { timeWatched: 20, overallTimeWatched: 20, timeOffset: 0, flaggedWatched: 0, video_id: `${series}:1:2`, watched: `${series}:1:2:2:${deflateSync(Buffer.from([3])).toString('base64')}` }, 'series')]);
+    await sync(async () => [played(series, 0.1, { timeWatched: 1000, overallTimeWatched: 1000, timeOffset: 0, flaggedWatched: 0, video_id: `${series}:1:2`, watched: `${series}:1:2:2:${deflateSync(Buffer.from([3])).toString('base64')}` }, 'series')]);
     expect(await home.list('sam')).toEqual([`how:${series}`]);
     expect(await home.asked('sam', 'sam')).toEqual([`how:${series}`]);
   });

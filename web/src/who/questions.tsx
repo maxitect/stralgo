@@ -32,11 +32,12 @@ const BECAUSE = {
   weekend: 'Likeliest at the weekend',
 };
 
-const facts = ({ type, year, played, marked }: Item) =>
+const facts = ({ type, year, played, marked, left }: Item) =>
   [
     `${[type === 'series' ? 'Series' : 'Film', year].filter(Boolean).join(', ')}.`,
     played && `Played ${played}.`,
     marked && 'Marked as watched in Stremio.',
+    left && 'Stopped part way.',
   ]
     .filter(Boolean)
     .join(' ');
@@ -218,7 +219,10 @@ export function Visit({ reply, slug, aside }: Props) {
             ))}
           </div>
           <div className="flex flex-wrap justify-between">
-            {quiet('Skip', () => rate('skip', 'Skipped.'))}
+            {/* Stored as a skip, so that what was played keeps its own weight (SPEC §5.4) */}
+            {item.left
+              ? quiet('I didn’t finish it', () => rate('skip', 'Saved: you didn’t finish it.'))
+              : quiet('Skip', () => rate('skip', 'Skipped.'))}
             {quiet('I didn’t watch this', () => didNotWatch())}
           </div>
         </>

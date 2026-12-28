@@ -9,6 +9,17 @@ export function isAnchorMissing(watched: string, videos: readonly { id: string }
   return anchorId !== undefined && anchorId !== 'undefined' && !videos.some((video) => video.id === anchorId);
 }
 
+/** Whether any episode is marked, whatever list the bits index. An unreadable field counts as none. */
+export function hasWatchedBit(watched: string): boolean {
+  const encoded = BITFIELD.exec(watched)?.[3];
+  if (!encoded) return false;
+  try {
+    return inflateSync(Buffer.from(encoded, 'base64')).some((byte) => byte > 0);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Returns the watched episodes of `state.watched`, in bitfield order.
  *

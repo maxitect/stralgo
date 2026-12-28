@@ -6,7 +6,7 @@ import { countOpinions, isKnownTitle, readOpinions, readQuestionPool, readTitleC
 import { searchTitles } from '../db/title-search.js';
 import { readTitleFacts } from '../db/title-facts.js';
 import { readWatches } from '../db/watches.js';
-import { engagement } from '../engine/engagement.js';
+import { engagement, isLook } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { pickQuestions, questionRegions, type PoolTitle } from '../engine/questions.js';
 import { hasSeen, isDoubtful, isPlayed, isSeenAnswer, watchedByOthers } from '../engine/seen.js';
@@ -14,7 +14,7 @@ import { markedSince } from '../engine/who.js';
 import { isImdbId } from '../jobs/library-row.js';
 import type { rateLists } from './schema/rate.js';
 import { titlesToLookAt } from './look-again.js';
-import { isRated } from './who-questions.js';
+import { endsQuestion } from './who-questions.js';
 import { whyNot } from './why-not.js';
 
 // The page holds these ready, and asks for more while it still has some
@@ -85,7 +85,7 @@ async function discover(viewerId: number, held: string[]) {
 
 /** The viewer's library titles, what they are likeliest to have finished first. */
 async function libraryEntries(today: Date) {
-  const library = (await readLibrary()).filter(({ item }) => isImdbId(item.titleId));
+  const library = (await readLibrary()).filter(({ item }) => isImdbId(item.titleId) && !isLook(item));
   const audiences = await readAudiences(library.map(({ item }) => item.titleId));
   return library
     .map(({ item, snapshots, episodes }) => ({
@@ -94,6 +94,7 @@ async function libraryEntries(today: Date) {
       value: engagement(item, snapshots, episodes, today).value,
       lastWatched: item.lastWatched?.getTime() ?? 0,
       markedAt: markedSince(item, snapshots)?.getTime(),
+      snapshots,
     }))
     .sort((a, b) => b.value - a.value || b.lastWatched - a.lastWatched || a.titleId.localeCompare(b.titleId));
 }
@@ -103,17 +104,26 @@ async function libraryEntries(today: Date) {
  * the latest mark first, and those not answered at all.
  */
 async function fromLibrary(viewerId: number, held: string[], today: Date) {
-  const given = new Map((await readViewerOpinions(viewerId)).map((one) => [one.titleId, one.opinion]));
+  const given = new Map((await readViewerOpinions(viewerId)).map((one) => [one.titleId, one]));
   // A title nobody has labelled joins every profile (SPEC §5.3), so every viewer is asked
   const open = (await libraryEntries(today)).filter(
     ({ titleId, audience }) => !held.includes(titleId) && (audience?.includes(viewerId) ?? true),
   );
+  const ended = ({ titleId, snapshots }: (typeof open)[number]) => {
+    const own = given.get(titleId);
+    return !!own && endsQuestion(own, snapshots);
+  };
   const marked = open
-    .filter(({ titleId, markedAt }) => markedAt !== undefined && !(given.has(titleId) && isRated(given.get(titleId)!)))
+    .filter((entry) => entry.markedAt !== undefined && !ended(entry))
     .sort((a, b) => b.markedAt! - a.markedAt!)
     .map(({ titleId }) => ({ titleId, marked: true }));
   const first = new Set(marked.map(({ titleId }) => titleId));
-  return { marked, rest: open.filter(({ titleId }) => !first.has(titleId) && !given.has(titleId)) };
+  // A skip given after a look leaves the title to be asked about
+  const rest = open.filter((entry) => {
+    const own = given.get(entry.titleId);
+    return !first.has(entry.titleId) && (!own || (own.opinion === 'skip' && !ended(entry)));
+  });
+  return { marked, rest };
 }
 
 /** The titles the viewer is asked about again, each with the answer that stands, and how many more wait. */

@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
-import { hasPlayed } from '../engine/engagement.js';
+import { wasWatched } from '../engine/engagement.js';
 import { readAudiences } from './audiences.js';
 import { getDb } from './index.js';
 import { lockTitle, writeOpinion } from './opinions.js';
@@ -37,7 +37,7 @@ export async function dismissForViewer(key: Key, at: Date) {
     const audience = (await readAudiences([key.titleId], tx)).get(key.titleId);
     // SPEC §5.3: a guess is not a label
     const theirs = !audience || audience.source === 'guess' || audience.viewerIds.includes(key.viewerId);
-    const opinion = item && hasPlayed(item) && theirs ? 'disliked' : 'not_interested';
+    const opinion = item && wasWatched(item) && theirs ? 'disliked' : 'not_interested';
     const previous = await writeOpinion({ ...key, opinion, updatedAt: at }, tx);
     if (!previous) return;
     const record = { createdAt: at, previousOpinion: previous.opinion, previousUpdatedAt: previous.updatedAt };

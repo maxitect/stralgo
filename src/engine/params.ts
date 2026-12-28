@@ -76,6 +76,7 @@ export const params = {
   film_rewatched_engagement: 1,
   film_watched_engagement: 0.9,
   film_in_progress_engagement: 0,
+  looked_engagement: 0,
   film_unfinished_engagement: 0,
   film_abandoned_engagement: -0.6,
   film_sampled_engagement: -0.3,

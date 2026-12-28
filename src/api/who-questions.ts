@@ -2,11 +2,11 @@ import { posterUrl } from '../addon/catalog.js';
 import { readAudiences } from '../db/audiences.js';
 import { activeViewers, readLibrary } from '../db/labels.js';
 import { readOpinions, readTitleCards } from '../db/opinions.js';
-import { doneWatching, hasPlayed, lastPlayed } from '../engine/engagement.js';
+import { readTitleFacts } from '../db/title-facts.js';
+import { doneWatching, engagement, lastPlayed, wasWatched } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { isSeenAnswer } from '../engine/seen.js';
-import { likeliestAudience, markedSince, playedAt } from '../engine/who.js';
-import { readTitleFacts } from '../db/title-facts.js';
+import { likeliestAudience, markedSince, playedAt, wasLookAt } from '../engine/who.js';
 import { isImdbId } from '../jobs/library-row.js';
 import type { Household } from './who.js';
 
@@ -15,18 +15,27 @@ const HELD = 30;
 /** Whether an answer leaves nothing to ask its viewer about how the title was. */
 export const isRated = (opinion: Parameters<typeof isSeenAnswer>[0]) => isSeenAnswer(opinion) || opinion === 'skip';
 
-/** Every played library title, the latest first. */
+/** Whether an answer ends the question: a skip given after a look does not (SPEC §5.4). */
+export const endsQuestion = (
+  { opinion, updatedAt }: Pick<Awaited<ReturnType<typeof readOpinions>>[number], 'opinion' | 'updatedAt'>,
+  snapshots: Parameters<typeof wasLookAt>[0],
+) => isRated(opinion) && !(opinion === 'skip' && wasLookAt(snapshots, updatedAt));
+
+// A film left part way, between a look and a finish
+const LEFT = new Set<ReturnType<typeof engagement>['kind']>(['unfinished', 'abandoned', 'sampled']);
+
+/** Every watched library title, the latest first. */
 const playedLibrary = async () =>
   (await readLibrary())
-    .filter(({ item }) => isImdbId(item.titleId) && hasPlayed(item))
+    .filter(({ item }) => isImdbId(item.titleId) && wasWatched(item))
     .sort((a, b) => lastPlayed(b.item).getTime() - lastPlayed(a.item).getTime() || a.item.titleId.localeCompare(b.item.titleId));
 
 export const playedTitles = async () => (await playedLibrary()).map(({ item }) => item);
 
 /**
- * What is not answered yet (SPEC §5.4): who watched each played title, and, for a viewer, how they liked each one they
- * watched. `done` is when a title was finished or left, and a series is asked about only once it was, or once it is
- * marked. `marked` is when a mark by hand was first seen: a viewer who has rated such a title is asked nothing of it, and it
+ * What is not answered yet (SPEC §5.4): who watched each title, and, for a viewer, how they liked each one they
+ * watched. `done` is when a title was finished or left. A film is asked about only once it was, or once it is marked,
+ * and so is how a series was. `marked` is when a mark by hand was first seen: a viewer who has rated such a title is asked nothing of it, and it
  * has no `played`, the time of a play.
  */
 export async function openQuestions(viewerId: number | undefined, today: Date) {
@@ -50,11 +59,12 @@ export async function openQuestions(viewerId: number | undefined, today: Date) {
     const given = answers.get(item.titleId) ?? [];
     const audience = confirmed(item.titleId);
     const mine = given.find((one) => one.viewerId === viewerId);
-    const rated = !!mine && isRated(mine.opinion);
+    const rated = !!mine && endsQuestion(mine, snapshots);
     const marked = markedSince(item, snapshots);
     if (marked && rated) return [];
     const done = doneWatching(item, episodes, today);
-    const over = !!marked || item.stremioType !== 'series' || !!done;
+    const over = !!marked || !!done;
+    if (item.stremioType !== 'series' && !over) return [];
     let ask: 'who' | 'how';
     if (!audience) ask = 'who';
     else if (viewerId !== undefined && audience.includes(viewerId) && !rated && over) ask = 'how';
@@ -62,7 +72,9 @@ export async function openQuestions(viewerId: number | undefined, today: Date) {
     const seen = ids.filter((id) => given.some((one) => one.viewerId === id && isSeenAnswer(one.opinion)));
     // A rating may be from before Stremio: when all have one, nothing is left to ask about but everything
     const known = ask === 'who' && seen.length < ids.length ? seen : [];
-    return [{ item, snapshots, episodes, ask, rated, known, done, over, marked, played: marked ? null : playedAt(item) }];
+    const left =
+      item.stremioType !== 'series' && !marked && LEFT.has(engagement(item, snapshots, episodes, today).kind);
+    return [{ item, snapshots, episodes, ask, rated, known, done, over, left, marked, played: marked ? null : playedAt(item) }];
   });
   return { active, labelled, questions };
 }
@@ -81,7 +93,7 @@ export async function questionCards({ timezone, language }: Household, { active,
   const cards = await readTitleCards(shown.map(({ item }) => item.titleId));
   const facts = await readTitleFacts(shown.map(({ item }) => item.titleId));
   const day = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: timezone });
-  return shown.map(({ item, ask, rated, known, over, marked, played }) => {
+  return shown.map(({ item, ask, rated, known, over, left, marked, played }) => {
     const { name, type, year, genres } = cards.get(item.titleId)!;
     const guess = likeliestAudience(played, labelled, ids, timezone);
     return {
@@ -97,6 +109,7 @@ export async function questionCards({ timezone, language }: Household, { active,
       known: slugs(known),
       rated,
       over,
+      left,
       marked: !!marked,
       guess: { viewers: slugs(guess.viewerIds), when: guess.when },
     };
@@ -110,7 +123,7 @@ export async function whoQuestions(household: Household, viewerId: number | unde
   const asked = open.questions.filter((question) => {
     const { item, ask, done, marked } = question;
     if (ask === 'who') return true;
-    return marked ? isMarkedSince(question, recent) : ((item.stremioType === 'series' && done) || lastPlayed(item)) >= recent;
+    return marked ? isMarkedSince(question, recent) : (done ?? lastPlayed(item)) >= recent;
   });
   return {
     perVisit: params.who_questions_per_visit,

@@ -1,6 +1,6 @@
 import type { Principal } from '../auth/access.js';
 import { notificationsFrom, readDecisions, readNotices, shownPicks, type Notice } from '../db/notifications.js';
-import { watchedSince } from '../engine/who.js';
+import { wasLookAt, watchedSince } from '../engine/who.js';
 import { tasteChanges } from './taste-changes.js';
 import { isMarkedSince, openQuestions } from './who-questions.js';
 
@@ -56,7 +56,11 @@ export async function notificationItems({ userId, viewerId }: Pick<Principal, 'u
   const notices = new Map((await readNotices(userId)).map((one) => [noticeId(one), one]));
   const items = [...questions, ...shown, ...tastes]
     .map((item) => ({ ...item, id: noticeId(item.notice) }))
-    .filter(({ id }) => !notices.get(id)?.clearedAt)
+    // Cleared while the title had only been looked at, a question comes back once it is watched
+    .filter((item) => {
+      const cleared = notices.get(item.id)?.clearedAt;
+      return !cleared || ('question' in item && wasLookAt(item.question.snapshots, cleared));
+    })
     .map((item) => ({ ...item, read: notices.has(item.id) }))
     .sort((a, b) => b.at.getTime() - a.at.getTime() || a.id.localeCompare(b.id));
   return { open, viewer, items };

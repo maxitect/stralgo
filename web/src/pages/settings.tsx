@@ -152,7 +152,7 @@ const SENDING = [
   },
 ] as const;
 
-/** What one tap on _Yes_ would change, a line for each kind there is something of. */
+/** What _Yes_ would change, a line for each kind, also where that is none. */
 const changes = ({ marksAdded, marksRemoved, likesSet, likesRemoved }: Settings['stremio']['replace']) =>
   (
     [
@@ -169,9 +169,9 @@ function Replace({ stremio, reload }: { stremio: Settings['stremio']; reload: ()
   const [busy, setBusy] = useState(false);
   const { replace, marks, likes } = stremio;
   const { state } = replace;
-  const step = async (next: z.infer<typeof replaceStepSchema>['step']) => {
+  const step = async (next: z.infer<typeof replaceStepSchema>) => {
     setBusy(true);
-    const sent = await postJson('/api/settings/stremio/replace', { step: next } satisfies z.infer<typeof replaceStepSchema>);
+    const sent = await postJson('/api/settings/stremio/replace', next);
     setError(sent.ok ? undefined : sent.error);
     await reload();
     setBusy(false);
@@ -191,16 +191,17 @@ function Replace({ stremio, reload }: { stremio: Settings['stremio']; reload: ()
           className="mt-1 size-6 shrink-0 accent-primary"
           checked={state === 'on'}
           disabled={busy || (state === 'off' && !marks.on && !likes.on)}
-          onChange={(event) => void step(event.target.checked ? 'count' : 'off')}
+          onChange={(event) => void step({ step: event.target.checked ? 'count' : 'off' })}
           aria-describedby="stremio-replace"
         />
         <span className="flex min-w-0 flex-col">
           <span className="font-semibold">stralgo’s answers replace what is in Stremio</span>
           <span id="stremio-replace" className="text-sm text-muted-foreground">
-            What you answer here goes over what was set in Stremio. Fine and didn’t like it take a like or love away. A film
-            somebody has seen is marked, also where it was left part way, which puts its position back to 0. A film nobody has
-            seen loses its mark. This cannot be undone. A device that was offline may lose a play to a change made here, more
-            often now that more is changed. It goes for what is switched on above.
+            What you answer here goes over what was set in Stremio. Fine and didn’t like it take a like or love away, and so
+            do I’d watch it and wouldn’t watch it where nobody has seen the title. A film somebody has seen is marked, also
+            where it was left part way, which puts its position back to 0. A film nobody has seen loses its mark. This cannot
+            be undone. A device that was offline may lose a play to a change made here, more often now that more is changed.
+            It goes for what is switched on above.
           </span>
         </span>
       </label>
@@ -223,13 +224,13 @@ function Replace({ stremio, reload }: { stremio: Settings['stremio']; reload: ()
               <li key={line}>{line}</li>
             ))}
           </ul>
-          <Button variant="answer" className="min-[900px]:self-start min-[900px]:px-8" disabled={busy} onClick={() => void step('confirm')}>
+          <Button variant="answer" className="min-[900px]:self-start min-[900px]:px-8" disabled={busy} onClick={() => void step({ step: 'confirm', countedAt: replace.countedAt! })}>
             Yes, replace
           </Button>
         </>
       )}
       {(state === 'counted' || state === 'counting') && (
-        <Button variant="outline" className="min-[900px]:self-start min-[900px]:px-8" disabled={busy} onClick={() => void step('off')}>
+        <Button variant="outline" className="min-[900px]:self-start min-[900px]:px-8" disabled={busy} onClick={() => void step({ step: 'off' })}>
           Cancel
         </Button>
       )}

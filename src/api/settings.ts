@@ -104,8 +104,8 @@ export function settingsApi(config: Config) {
         await requestJob('mark-watched', '--count');
       } else if (parsed.data.step === 'confirm') {
         const since = new Date(now.getTime() - params.stremio_count_valid_minutes * 60_000);
-        if (!(await confirmReplacement(now, since))) {
-          return c.json({ error: 'The numbers are too old: count them again.' }, 409);
+        if (!(await confirmReplacement(now, new Date(parsed.data.countedAt), since))) {
+          return c.json({ error: 'These numbers are out of date: count them again.' }, 409);
         }
         await requestJob('mark-watched', '--later');
       } else {

@@ -32,13 +32,19 @@ export const settingsSaveSchema = z.discriminatedUnion('group', [
 /** What of one kind of rating is in Stremio, and what still waits (SPEC §4.4). */
 const sendingSchema = z.object({ on: z.boolean(), sent: z.number(), waiting: z.number() });
 
-export const replaceStepSchema = z.strictObject({ step: z.enum(['count', 'confirm', 'off']) });
+export const replaceStepSchema = z.discriminatedUnion('step', [
+  z.strictObject({ step: z.enum(['count', 'off']) }),
+  // The numbers that were on the page: others may have been counted since
+  z.strictObject({ step: z.literal('confirm'), countedAt: z.iso.datetime() }),
+]);
 
 /** The switch that lets answers replace what is in Stremio. `marks` and `likes`: the kinds that were counted. */
 const replaceSchema = z.object({
   state: z.enum(['off', 'counting', 'counted', 'on']),
   /** The counting did not get through. */
   failed: z.boolean(),
+  /** When these numbers were counted, which the _yes_ names. */
+  countedAt: z.string().nullable(),
   marks: z.boolean(),
   likes: z.boolean(),
   marksAdded: z.number(),

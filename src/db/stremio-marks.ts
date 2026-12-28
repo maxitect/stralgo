@@ -34,6 +34,9 @@ export const readSeenFilms = () =>
     .groupBy(titleOpinions.titleId, titles.name)
     .orderBy(titleOpinions.titleId);
 
+/** Every mark, also those taken back. */
+export const readTitleMarks = () => getDb().select().from(stremioMarks);
+
 /** The marks not taken back: one a title at most. */
 export const readStandingMarks = () =>
   getDb().select().from(stremioMarks).where(isNull(stremioMarks.takenBackAt)).orderBy(stremioMarks.titleId);

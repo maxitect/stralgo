@@ -14,10 +14,12 @@ export type Like = {
   row: Standing | undefined;
   /** Set where the answer goes over what somebody else set (SPEC §4.4): the latest answer on the title. */
   replace?: Date;
+  /** Nobody was named, and a viewer has said nothing: with a play in the item, the like may be theirs. */
+  unsure?: boolean;
 };
 
 /** An answer that has not been carried over yet, whatever stands in Stremio. */
-export type Replaced = Pick<Like, 'name' | 'type' | 'wanted'> & { replace: Date };
+export type Replaced = Pick<Like, 'name' | 'type' | 'wanted'> & { replace: Date; unsure: boolean };
 
 /**
  * The titles where Stremio may have to be told something, as far as the database can say: nothing is asked of Stremio

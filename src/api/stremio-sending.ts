@@ -1,6 +1,5 @@
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
-import { latestJobRuns } from '../db/job-run.js';
 import { stremioSwitches } from '../db/settings.js';
 import { readAnnouncement, readStandingLikes, startsAt } from '../db/stremio-likes.js';
 import { readMarkSwitch, readStandingMarks } from '../db/stremio-marks.js';
@@ -12,13 +11,15 @@ import { lastSyncProblem } from './status-jobs.js';
 
 async function replaceState(now: Date) {
   const row = await readReplacement();
-  const fresh = row?.countedAt && now.getTime() - row.countedAt.getTime() <= params.stremio_count_valid_minutes * 60_000;
+  const fresh = (at: Date) => now.getTime() - at.getTime() <= params.stremio_count_valid_minutes * 60_000;
   // Numbers that are too old to be agreed to are not shown: the switch is off until it is tapped again
-  const state = !row ? 'off' : row.confirmedAt ? 'on' : fresh ? 'counted' : row.countedAt ? 'off' : 'counting';
-  const [run] = state === 'counting' ? await latestJobRuns(['mark-watched']) : [];
+  const counted = row?.countedAt && (fresh(row.countedAt) ? 'counted' : 'off');
+  const state = !row ? 'off' : row.confirmedAt ? 'on' : (counted ?? 'counting');
   return {
     state: state as 'off' | 'counting' | 'counted' | 'on',
-    failed: run?.outcome === 'failed' && run.startedAt >= row!.askedAt,
+    // A count that a restart cut off never says so
+    failed: state === 'counting' && (!!row!.failedAt || !fresh(row!.askedAt)),
+    countedAt: row?.countedAt?.toISOString() ?? null,
     marks: row?.marks ?? false,
     likes: row?.likes ?? false,
     marksAdded: row?.marksAdded ?? 0,

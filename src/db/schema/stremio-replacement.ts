@@ -18,6 +18,8 @@ export const stremioReplacement = pgTable(
     id: smallint('id').primaryKey().default(1),
     askedAt: time('asked_at').notNull(),
     countedAt: time('counted_at'),
+    /** The counting did not get through. */
+    failedAt: time('failed_at'),
     confirmedAt: time('confirmed_at'),
     /** Whether marks, and likes, were on when the changes were counted. */
     marks: boolean('marks').notNull().default(false),
@@ -29,6 +31,10 @@ export const stremioReplacement = pgTable(
   },
   (table) => [
     check('stremio_replacement_one_row', sql`${table.id} = 1`),
+    check(
+      'stremio_replacement_counts_check',
+      sql`least(${table.marksAdded}, ${table.marksRemoved}, ${table.likesSet}, ${table.likesRemoved}) >= 0`,
+    ),
     check('stremio_replacement_confirmed_check', sql`${table.confirmedAt} is null or ${table.countedAt} is not null`),
   ],
 );
@@ -36,7 +42,10 @@ export const stremioReplacement = pgTable(
 export const stremioKind = pgEnum('stremio_kind', ['mark', 'like']);
 export const stremioWanted = pgEnum('stremio_wanted', ['watched', 'unwatched', 'loved', 'liked', 'none']);
 
-/** What was last settled for a title, so that it is done once for each answer and Stremio is not fought. */
+/**
+ * What was last settled for a title, so that it is done once for each answer and Stremio is not fought. The count settles
+ * what needs no change, so that nothing is changed that it did not name.
+ */
 export const stremioDecisions = pgTable(
   'stremio_decisions',
   {
@@ -53,8 +62,8 @@ export const stremioDecisions = pgTable(
 );
 
 /**
- * Every change of a film's count or position made to replace what was there, stored before it is sent. A row is never
- * deleted: `sync` needs it to read the item as the household left it.
+ * Every change of a film's count or position made to replace what was there, stored before it is sent. A trigger keeps
+ * it append-only: `sync` needs every row to read the item as the household left it.
  */
 export const stremioRewrites = pgTable(
   'stremio_rewrites',
@@ -72,5 +81,11 @@ export const stremioRewrites = pgTable(
     ownTimeOffset: bigint('own_time_offset', { mode: 'number' }).notNull(),
     createdAt: time('created_at').notNull().defaultNow(),
   },
-  (table) => [index().on(table.titleId)],
+  (table) => [
+    index().on(table.titleId),
+    check(
+      'stremio_rewrites_counts_check',
+      sql`least(${table.timesWatched}, ${table.timeOffset}, ${table.ownTimesWatched}, ${table.ownTimeOffset}) >= 0`,
+    ),
+  ],
 );

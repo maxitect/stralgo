@@ -23,7 +23,7 @@ export const rowsPageSchema = z.object({
 
 /** Why the latest run holds one title, as far as the caller may know. */
 export const titlePlaceSchema = z.object({
-  /** A title is in one row at most (SPEC §2.3). Nothing where no row of the caller's holds it. */
+  /** The row that was asked about, or the first that holds the title. Nothing where no row of the caller's does. */
   place: z
     .object({
       row: z.string(),

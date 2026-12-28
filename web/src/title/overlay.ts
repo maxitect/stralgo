@@ -46,10 +46,11 @@ export function useTitleOverlay() {
   }, [owner, slug]);
 
   const open = useCallback(
-    (title: string) => {
+    /** `row`: the row of the home board it was opened from, which its page explains. */
+    (title: string, row?: string) => {
       opener.current = document.activeElement as HTMLElement | null;
-      // The tab and the viewer are for the title's page, should this entry be loaded as one
-      history.pushState({ owner, title, viewer: slug, tab: tabToCarry(location.pathname, history.state) }, '', `/title/${title}`);
+      // The tab, the row and the viewer are for the title's page, should this entry be loaded as one
+      history.pushState({ owner, title, viewer: slug, row, tab: tabToCarry(location.pathname, history.state) }, '', `/title/${title}`);
       setId(title);
     },
     [owner, slug],

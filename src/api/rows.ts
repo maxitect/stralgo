@@ -126,7 +126,9 @@ export function rowsApi(config: z.infer<typeof configSchema>) {
       const rows = await readBoard(config);
       const run = await latestRunItems();
       const items = run ? await unpicked(seenItems(await shownTo(c.var.principal), rows, run.items)) : [];
-      const item = items.find(({ titleId }) => titleId === c.req.param('id'));
+      const held = items.filter(({ titleId }) => titleId === c.req.param('id'));
+      // A favourite's row may hold what another holds too: the one it was opened from is explained
+      const item = held.find(({ rowId }) => rowId === c.req.query('row')) ?? held[0];
       if (!item) return c.json({ place: null } satisfies z.infer<typeof titlePlaceSchema>);
       // Its score is the cosine to the anchor, which no other row's score compares with (SPEC §6.8)
       const anchored = item.rowId === 'because';

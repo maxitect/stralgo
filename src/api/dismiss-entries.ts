@@ -7,6 +7,7 @@ import { readBoard } from '../db/home-rows.js';
 import { activeViewers } from '../db/labels.js';
 import { latestRun } from '../db/latest-run.js';
 import { readTitleCards } from '../db/opinions.js';
+import { standingPicks } from '../db/picks.js';
 import { titleType } from '../db/schema/index.js';
 import { searchGroups } from './search-groups.js';
 import { splitRowId } from '../engine/rows.js';
@@ -57,6 +58,7 @@ export async function dismissEntries(
       .filter(({ id }) => !household && !mineIds.has(id))
       .flatMap(({ slug }) => titleType.enumValues.map((type) => splitRowId(`for-${slug}`, type))),
   );
+  const picked = await standingPicks();
   const found = query ? await searchGroups(query, group, 0, FEW, RESULTS) : [];
   const rows = query
     ? []
@@ -65,7 +67,8 @@ export async function dismissEntries(
           .filter((row) => row.on && !row.favourite && !others.has(row.id))
           .map(async (row) => ({
             heading: rowHeading(row),
-            titleIds: (await latestRun(row.id)).map(({ titleId }) => titleId),
+            // What stands in the household's row is in no other (SPEC §2.3)
+            titleIds: (await latestRun(row.id)).map(({ titleId }) => titleId).filter((titleId) => !picked.has(titleId)),
           })),
       );
   // What was found by name is headed "Found", as it was. An opened group holds all of it

@@ -20,7 +20,7 @@ import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
 import { homeRowsPageSchema } from './schema/home-rows.js';
-import { rowsPageSchema } from './schema/rows.js';
+import { rowsPageSchema, titlePlaceSchema } from './schema/rows.js';
 import { verdictQuestionsSchema } from './schema/verdicts.js';
 
 const db = useTestDb();
@@ -244,5 +244,18 @@ describe('a favourite’s row elsewhere', () => {
     await expect(db.insert(favouriteRowItems).values(item(runId, 'for-us-movie', 2))).rejects.toMatchObject({
       cause: { code: '23514' },
     });
+  });
+});
+
+describe('why a title is there', () => {
+  it('is said of the row it was opened from, and else of the first that holds it', async () => {
+    await db.insert(recommendationItems).values(item(runId, 'for-alex-movie', 3, 4));
+    await db.insert(homeRows).values({ rowId: 'fav-comedy', shown: true, position: 9, type: 'movie' });
+    const place = async (row?: string) =>
+      titlePlaceSchema.parse(await (await app.request(`/api/rows/title/${id(3)}${row ? `?row=${row}` : ''}`)).json()).place;
+    expect(await place('fav-comedy')).toMatchObject({ row: 'Comedy for Alex', viewer: 'alex', rank: 3 });
+    expect(await place('for-alex-movie')).toMatchObject({ row: 'For Alex: films', rank: 4 });
+    // A row that does not hold it, or that the caller does not have, explains nothing
+    for (const row of [undefined, 'picked', 'fav-person-7']) expect(await place(row)).toMatchObject({ row: 'For Alex: films' });
   });
 });

@@ -77,6 +77,8 @@ export type RowsInput = Omit<Context, 'viewerIds' | 'cooling' | 'curatorPicks'> 
     Partial<Pick<typeof impressions.$inferSelect, 'rowId'>>)[];
   /** The favourites to make a row of, after the main rows, which they do not move. */
   shelves?: readonly Shelf[];
+  /** What stands in the household's own row, which no other row shows (SPEC §6.8). */
+  picked?: ReadonlySet<string>;
 };
 
 export type RowItem = {
@@ -344,7 +346,8 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
   const may = (candidate: Candidate, { serves }: Pick<Audience, 'serves'>, own = context) =>
     eligible(candidate, { ...own, viewerIds: serves.map((viewer) => viewer.id) }, date).eligible;
 
-  const placed = new Set<string>();
+  // What the household put on the TV itself takes no place here (SPEC §6.8)
+  const placed = new Set(input.picked);
   // Those For Us takes a place for. They are not `placed`, so that the other rows are drawn as without them
   const claimed = new Set<string>();
   // SPEC §6.8 step 3: those not shown lately first, then by the score of who would see them
@@ -503,6 +506,10 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
   for (const { titleId } of anchored.items) placed.add(titleId);
   const main = [...forUs, picked, ...own.map(closeUp), anchored];
   // Drawn once the main rows are closed up, and not `placed`, so that they move none of them
-  const front = new Set(main.flatMap(({ items }) => items.slice(0, params.impression_depth).map((item) => item.titleId)));
+  const front = new Set([
+    ...main.flatMap(({ items }) => items.slice(0, params.impression_depth).map((item) => item.titleId)),
+    // Left out as the row is served. Behind the others and not gone, or a small row would be too short for it
+    ...(input.picked ?? []),
+  ]);
   return [...main, ...(input.shelves ?? []).map((one) => shelf(one, front))];
 }

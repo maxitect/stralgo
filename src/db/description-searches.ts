@@ -69,23 +69,32 @@ async function ask(userId: string, hash: string, words: string, embed: Embed): P
 
 /** The titles of each person named in full in the words, and whether they are to be left out. */
 async function namedPeople(words: string[]): Promise<{ titleIds: string[]; refused: boolean }[]> {
-  const phrases = new Map(
-    [2, 3].flatMap((length) =>
-      words.slice(0, words.length - length + 1).map((_, from) => [words.slice(from, from + length).join(' '), said(words, from)] as const),
-    ),
+  const phrases = [2, 3].flatMap((length) =>
+    words.slice(0, words.length - length + 1).map((_, from) => ({ name: words.slice(from, from + length).join(' '), from, to: from + length })),
   );
-  if (!phrases.size) return [];
+  if (!phrases.length) return [];
   const rows = await getDb()
     .select({ name: sql<string>`public.search_fold(${people.name})`, titleId: titlePeople.titleId })
     .from(people)
     .innerJoin(titlePeople, eq(titlePeople.personId, people.id))
     .where(
-      sql`public.search_terms(${people.name}) && ${sql.param(words)}::text[] and public.search_fold(${people.name}) = any(${sql.param([...phrases.keys()])}::text[])`,
+      sql`public.search_terms(${people.name}) && ${sql.param(words)}::text[] and public.search_fold(${people.name}) = any(${sql.param(phrases.map(({ name }) => name))}::text[])`,
     );
-  return [...Map.groupBy(rows, ({ name }) => name)].flatMap(([name, mine]) =>
-    // A film about somebody is seldom one with them
-    phrases.get(name) === 'about' ? [] : [{ titleIds: mine.map(({ titleId }) => titleId), refused: phrases.get(name) === 'refused' }],
-  );
+  const byName = Map.groupBy(rows, ({ name }) => name);
+  const refused = new Set<number>();
+  const found = phrases
+    .filter(({ name }) => byName.has(name))
+    .sort((a, b) => a.from - b.from)
+    .map(({ name, from, to }) => {
+      const how = said(words, from, refused);
+      if (how === 'refused') refused.add(to);
+      return { how, titleIds: byName.get(name)!.map(({ titleId }) => titleId) };
+    });
+  const either = found.some(({ how }) => how === 'either');
+  // A film about somebody is seldom one with them, and "one or the other" asks for no title with both
+  return found
+    .filter(({ how }) => how === 'refused' || (how === 'plainly' && !either))
+    .map(({ how, titleIds }) => ({ titleIds, refused: how === 'refused' }));
 }
 
 const among = (ids: Iterable<string>) => sql`${titles.imdbId} = any(${sql.param([...ids])}::text[])`;

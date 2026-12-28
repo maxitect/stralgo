@@ -69,8 +69,14 @@ beforeEach(async () => {
   );
   await db.insert(genres).values({ id: 27, name: 'Horror' });
   await db.insert(titleGenres).values({ titleId: 'tt9900104', genreId: 27 });
-  await db.insert(people).values({ id: 1, name: 'Ottoline Brask' });
-  await db.insert(titlePeople).values({ titleId: 'tt9900103', personId: 1, role: 'director' });
+  await db.insert(people).values([
+    { id: 1, name: 'Ottoline Brask' },
+    { id: 2, name: 'Pim Vandersloot' },
+  ]);
+  await db.insert(titlePeople).values([
+    { titleId: 'tt9900103', personId: 1, role: 'director' },
+    { titleId: 'tt9900101', personId: 2, role: 'director' },
+  ]);
 });
 
 afterEach(() => {
@@ -92,6 +98,8 @@ describe('searching by description', () => {
     const ask = await app();
     expect(await found(ask, 'the quiet one by Ottoline Brask')).toEqual(['Invented Old']);
     expect(await found(ask, 'a quiet one, not by Ottoline Brask')).toEqual(['Invented Near', 'Invented Series', 'Invented Scare']);
+    expect(await found(ask, 'without Ottoline Brask or Pim Vandersloot')).toEqual(['Invented Series', 'Invented Scare']);
+    expect(await found(ask, 'by Ottoline Brask or Pim Vandersloot')).toHaveLength(4);
     expect(await found(ask, 'the life and times, about Ottoline Brask')).toHaveLength(4);
   });
 

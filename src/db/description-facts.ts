@@ -26,13 +26,14 @@ const BETWEEN = new Set(['a', 'an', 'the', 'any', 'from', 'by', 'with', 'in', 'a
 
 /**
  * How the words before place `from` take what stands there: refused ("no", "not by", or "or" after what is `refused`
- * already, given as the places where that ends), as what it is about, or neither.
+ * already, given as the places where that ends), as what it is about, as one of several that would do, or plainly.
  */
-export function said(words: string[], from: number, refused: ReadonlySet<number> = new Set()): 'refused' | 'about' | 'plainly' {
+export function said(words: string[], from: number, refused: ReadonlySet<number> = new Set()): 'refused' | 'about' | 'either' | 'plainly' {
   let at = from - 1;
   while (at >= 0 && BETWEEN.has(words[at]!)) at -= 1;
   if (REFUSING.has(words[at] ?? '') || (/^n?or$/.test(words[at] ?? '') && refused.has(at))) return 'refused';
-  return words.slice(at + 1, from).includes('about') ? 'about' : 'plainly';
+  if (words.slice(at + 1, from).includes('about')) return 'about';
+  return words[at] === 'or' ? 'either' : 'plainly';
 }
 
 // A universe's name is a title's name, which is for the ordinary search
@@ -110,6 +111,7 @@ export function readFacts(text: string): Facts {
   const categories = new Set<string>();
   const excluded = new Set<string>();
   const refused = new Set<number>();
+  let either = false;
   // Where a word for a kind of title stands
   const kinds = new Set(words.flatMap((word, at) => (TYPE_WORD.test(word) ? [at] : [])));
   for (const { slug, from, to } of found) {
@@ -118,15 +120,17 @@ export function readFacts(text: string): Facts {
       excluded.add(slug);
       refused.add(to);
       // "About a heist" says what it is about, which the meaning finds better than a list does
-    } else if (how === 'plainly' && (KINDS.has(slug) || TYPE_WORD.test(words[to] ?? '') || found.some((one) => one.from === to))) {
+    } else if (how !== 'about' && (KINDS.has(slug) || TYPE_WORD.test(words[to] ?? '') || found.some((one) => one.from === to))) {
       categories.add(slug);
       kinds.add(from);
+      either ||= how === 'either';
     }
   }
   return {
     type: film === series ? undefined : film ? 'movie' : 'series',
     years: readYears(words, kinds),
-    categories: [...categories],
+    // "A comedy or a thriller" asks for no title to be both
+    categories: either ? [] : [...categories],
     excluded: [...excluded],
   };
 }

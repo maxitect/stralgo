@@ -50,6 +50,11 @@ describe('what a description says plainly', () => {
     expect(facts('no horror or comedy')).toMatchObject({ categories: [], excluded: ['horror', 'comedy'] });
   });
 
+  it('does not ask for one title to be both of two that would do', () => {
+    expect(facts('a comedy or a thriller').categories).toEqual([]);
+    expect(facts('a comedy or a thriller, no horror').excluded).toEqual(['horror']);
+  });
+
   it('refuses only what the "no" stands before', () => {
     expect(facts('a heist film, no violence, comedy')).toMatchObject({ categories: ['heist', 'comedy'], excluded: [] });
     expect(facts('a man with no name, western')).toMatchObject({ categories: ['western'], excluded: [] });

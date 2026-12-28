@@ -1,5 +1,7 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { signedInApp } from '../auth/test-session.js';
+import { configSchema } from '../config.js';
 import { writeManualAudience } from '../db/audiences.js';
 import { dismissForUs, dismissForViewer, markSeenElsewhere } from '../db/dismissals.js';
 import { withJobRun } from '../db/job-run.js';
@@ -318,6 +320,39 @@ describe('rebuild', () => {
     );
     await rebuild(options);
     expect((await latestRunItems())!.items.map((item) => item.titleId)).not.toContain(shown!.titleId);
+  });
+
+  it('puts a title one loves and the other would see into For Us, and says so by the names that are set', async () => {
+    const theirs = 'tt9900999';
+    await add([{ imdbId: theirs, type: 'movie' }], 8, () => 1.2);
+    const household = await db.select().from(viewers).orderBy(viewers.position);
+    const [first, second] = household;
+    await db.update(viewers).set({ name: 'Robin', nameChosen: true }).where(eq(viewers.id, first!.id));
+    await db.insert(titleOpinions).values([
+      { titleId: theirs, viewerId: first!.id, opinion: 'loved' },
+      { titleId: theirs, viewerId: second!.id, opinion: 'interested' },
+    ]);
+    await rebuild(options);
+    const why = 'Robin loves this, and Sam wants to see it.';
+    const places = (await latestRunItems())!.items.filter((item) => item.titleId === theirs);
+    expect(places).toMatchObject([{ rowId: 'for-us-movie', rank: params.loved_by_one_ranks[0], reason: why }]);
+
+    const token = 'b'.repeat(64);
+    const config = configSchema.parse({ viewers: [alex, sam], region: 'GB' });
+    const app = signedInApp({ token, config });
+    const catalog = (await (await app.request(`/${token}/catalog/movie/for-us-movie.json`)).json()) as {
+      metas: { id: string; description: string }[];
+    };
+    expect(catalog.metas.find((meta) => meta.id === theirs)?.description).toBe(why);
+    expect(await (await app.request(`/api/rows/title/${theirs}`)).json()).toMatchObject({ place: { reason: why } });
+
+    // Once the other has seen it, it goes
+    await db
+      .update(titleOpinions)
+      .set({ opinion: 'fine' })
+      .where(and(eq(titleOpinions.titleId, theirs), eq(titleOpinions.viewerId, second!.id)));
+    await rebuild(options);
+    expect((await latestRunItems())!.items.map((item) => item.titleId)).not.toContain(theirs);
   });
 
   it('writes no shared row for one viewer', async () => {

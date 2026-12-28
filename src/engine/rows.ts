@@ -88,6 +88,8 @@ export type RowItem = {
   concept?: NonNullable<ReturnType<ViewerConcepts['get']>>['loved'];
   /** Set on a surprise: the liked title it is close to (SPEC §6.6). */
   surprise?: string;
+  /** Set on a shared title that somebody has seen: who loves it, and who would see it (SPEC §6.1). */
+  loved?: NonNullable<Context['lovedByOne']> extends ReadonlyMap<string, infer Who> ? Who : never;
 };
 
 export type Row = {
@@ -257,12 +259,19 @@ const PERSON_REASONS = { cast: 'With', director: 'Directed by', creator: 'Create
  */
 export function reason(
   rowId: string,
-  { titleId, breakdown, exemplars, person, concept, surprise }: RowItem,
+  { titleId, breakdown, exemplars, person, concept, surprise, loved }: RowItem,
   names: ReadonlyMap<string, string>,
   personNames: ReadonlyMap<number, string> = new Map(),
   sentences: ReadonlyMap<string, string> = new Map(),
   subjectNames: ReadonlyMap<string, string> = conceptNames,
+  viewerNames: ReadonlyMap<number, string> = new Map(),
 ): string {
+  // Before every other reason: it says why a title somebody has seen is here
+  if (loved) {
+    const named = (ids: readonly number[], one: string, several: string) =>
+      `${new Intl.ListFormat('en-GB').format(ids.map((id) => viewerNames.get(id)!))} ${ids.length > 1 ? several : one}`;
+    return `${named(loved.by, 'loves', 'love')} this, and ${named(loved.wanted, 'wants', 'want')} to see it.`;
+  }
   const sentence = sentences.get(titleId);
   if (sentence) return sentence;
   const liked = exemplars.flatMap(({ titleId }) => names.get(titleId) ?? []).slice(0, params.reason_exemplars);
@@ -287,7 +296,9 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
   const { viewers: household, candidates } = input;
   const { cooling, decays } = rotation(input, date);
   const curator = curatorSets(input, date);
-  const context = { ...input, cooling, curatorPicks: curator.exempt };
+  // Only the places kept for them in For Us take a title somebody has seen
+  const { lovedByOne: loves, ...rest } = input;
+  const context = { ...rest, cooling, curatorPicks: curator.exempt };
   const scored = new Map(
     household.map((viewer) => [
       viewer.id,
@@ -329,6 +340,23 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
     eligible(candidate, { ...own, viewerIds: serves.map((viewer) => viewer.id) }, date).eligible;
 
   const placed = new Set<string>();
+  // Those For Us takes a place for. They are not `placed`, so that the other rows are drawn as without them
+  const claimed = new Set<string>();
+  // SPEC §6.8 step 3: those not shown lately first, then by the score of who would see them
+  const turns = (audience: Audience, type: Type) => {
+    const today = date.toISOString().slice(0, 10);
+    const lifted = { ...context, lovedByOne: loves };
+    return candidates
+      .flatMap((candidate) => {
+        const loved = loves?.get(candidate.imdbId);
+        const titleId = candidate.imdbId;
+        if (!loved || candidate.type !== type || placed.has(titleId) || !may(candidate, audience, lifted)) return [];
+        const shown = shownDays(input.impressions.filter((impression) => impression.titleId === titleId));
+        const theirs = Math.min(...audience.serves.filter(({ id }) => loved.wanted.includes(id)).map((v) => of(v, titleId).total));
+        return [{ item: { ...audience.item(titleId), loved }, last: shown.findLast((day) => day < today) ?? '', theirs }];
+      })
+      .sort((a, b) => a.last.localeCompare(b.last) || b.theirs - a.theirs || a.item.titleId.localeCompare(b.item.titleId));
+  };
   const split = (audience: Audience) => {
     const { id, serves, item } = audience;
     const rankings = TYPES.map((type) => {
@@ -363,9 +391,30 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
         const top = params.cap_top_n - 1;
         items = placeDraw(items, found, top, input.vectors, clusters, () => type).slice(0, params.row_size);
       }
+      // One pushed off the end of For Us stays placed, so that no other row changes by it
       for (const { titleId } of items) placed.add(titleId);
-      return { rowId, items: items.map((found) => withReason(found, line, context)) };
+      if (serves.length > 1) {
+        const theirs = turns(audience, type);
+        for (const [index, rank] of params.loved_by_one_ranks.entries()) {
+          const found = theirs[index];
+          // A row too short for the rank goes without
+          if (!found || items.length < rank - 1) break;
+          items = items.toSpliced(rank - 1, 0, found.item);
+          claimed.add(found.item.titleId);
+        }
+      }
+      return { rowId, items: items.slice(0, params.row_size).map((found) => withReason(found, line, context)), ranking, line };
     });
+  };
+  // What For Us took leaves a viewer's own row, and the next that no row holds close it up at the end. Last of all, so
+  // that no other row is drawn without them
+  const closeUp = ({ rowId, items, ranking, line }: ReturnType<typeof split>[number]): Row => {
+    const kept = items.filter(({ titleId }) => !claimed.has(titleId));
+    const next = ranking
+      .filter(({ titleId }) => !claimed.has(titleId) && !placed.has(titleId))
+      .slice(0, items.length - kept.length);
+    for (const { titleId } of next) placed.add(titleId);
+    return { rowId, items: [...kept, ...next.map((found) => withReason(found, line, context))] };
   };
 
   // SPEC §6.8 step 2: each pick is judged and scored as a title for the audience it was made for
@@ -424,6 +473,9 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
 
   // SPEC §6.8: the picks row is filled first, and still comes out after the shared rows
   const picked = picksRow();
-  const forUs = together ? split(together) : [];
-  return [...forUs, picked, ...apart.flatMap(split), because(context, placed, date)];
+  const forUs = together ? split(together).map(({ rowId, items }) => ({ rowId, items })) : [];
+  const own = apart.flatMap(split);
+  const anchored = because(context, new Set([...placed, ...claimed]), date);
+  for (const { titleId } of anchored.items) placed.add(titleId);
+  return [...forUs, picked, ...own.map(closeUp), anchored];
 }

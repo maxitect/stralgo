@@ -1,5 +1,5 @@
 import type { titleOpinions, viewers } from '../db/schema/index.js';
-import { lastPlayed, wasWatched } from './engagement.js';
+import { hasPlayed, lastPlayed, wasWatched } from './engagement.js';
 import type { ProfileInputs } from './profile.js';
 
 type ViewerId = (typeof viewers.$inferSelect)['id'];
@@ -83,5 +83,36 @@ export const wantedUnseen = ({ viewers: household, titles }: ProfileInputs): Map
     titles.flatMap((title) => {
       const wanting = household.flatMap(({ id }) => (wantsUnseen(title, id) ? [id] : []));
       return wanting.length ? [[title.titleId, new Set(wanting)] as const] : [];
+    }),
+  );
+
+const LOVES = new Set<Opinion>(['favourite', 'loved']);
+const AGAINST = new Set<Opinion>(['disliked', 'not_interested']);
+
+/**
+ * The titles the shared rows may hold although somebody has seen them (SPEC §6.1): who of them loves each, and who has
+ * not seen it, every one of whom said they would watch it.
+ */
+export const lovedByOne = ({
+  viewers: household,
+  titles,
+}: {
+  viewers: readonly Pick<typeof viewers.$inferSelect, 'id'>[];
+  titles: readonly (Title & { titleId: string })[];
+}): Map<string, { by: ViewerId[]; wanted: ViewerId[] }> =>
+  new Map(
+    titles.flatMap((title) => {
+      const opinion = (viewerId: ViewerId) => answerOf(title, viewerId)?.opinion;
+      const ids = household.map(({ id }) => id);
+      const by = ids.filter((id) => LOVES.has(opinion(id)!));
+      const wanted = ids.filter((id) => !hasSeen(title, id));
+      const fits =
+        by.length > 0 &&
+        wanted.length > 0 &&
+        wanted.every((id) => opinion(id) === 'interested' && (!isPlayed(title) || wantsUnseen(title, id))) &&
+        !ids.some((id) => AGAINST.has(opinion(id)!)) &&
+        // Taken out of the library without a play: that stays out (SPEC §6.1)
+        !(title.item?.removed && !hasPlayed(title.item));
+      return fits ? [[title.titleId, { by, wanted }] as const] : [];
     }),
   );

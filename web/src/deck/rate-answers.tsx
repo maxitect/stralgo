@@ -35,9 +35,10 @@ export const raters = (card: RateCard) => {
 export const facts = (card: RateCard) =>
   [card.type === 'series' ? 'Series' : 'Film', card.year, card.genres.slice(0, 3).join(', ')].filter(Boolean).join(' · ');
 
-// A title one has seen is not recommended, and the search says so
-const note = (card: RateCard & { current?: string }) =>
-  card.current && card.current in SEEN ? 'Seen, so it is not recommended.' : card.note;
+// A title one has just said they have seen is not recommended. Of a stored answer the server knows: one loves it, and
+// the others may want to see it (SPEC §6.1)
+export const note = (card: RateCard & { current?: string }) =>
+  card.current && card.current !== card.opinion && card.current in SEEN ? 'Seen, so it is not recommended.' : card.note;
 
 // An answer somebody else gave for the viewer says so
 export const given = ({ givenBy }: RateCard) => givenBy && `Answered by ${givenBy}`;

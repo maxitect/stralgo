@@ -3,8 +3,7 @@ import { Button } from '@/components/ui/button';
 import type { Deck, Listed } from '../deck/deck';
 import { Card, DeckMain, Dock, Foot } from '../deck/layout';
 import { Picture } from '../deck/picture';
-import { facts, given, type RateCard, RateAnswers, watched } from '../deck/rate-answers';
-import { SEEN } from '../deck/seen';
+import { facts, given, note, type RateCard, RateAnswers, watched } from '../deck/rate-answers';
 import { useShown } from '../deck/use-shown';
 import { FactLines } from './fact-lines';
 import { ImdbName } from './imdb-name';
@@ -28,7 +27,6 @@ export function TitleView({ card, deck, answer }: Props) {
     setSaid(!!value);
     answer(value);
   };
-  const seen = card.current && card.current in SEEN;
   return (
     <DeckMain className="[--picture:2.25rem] min-[900px]:[--about:12.5rem]">
       <Card
@@ -41,7 +39,7 @@ export function TitleView({ card, deck, answer }: Props) {
             {[`${watched(card)}${facts(card)}`, card.current === card.opinion && given(card)].filter(Boolean).join(' · ')}
             <FactLines facts={card.facts} />
             {/* The picture makes room for a second line */}
-            <Why key={card.id} id={card.id} note={seen ? 'Seen, so it is not recommended.' : card.note} />
+            <Why key={card.id} id={card.id} note={note(card)} />
           </>
         }
         posters={<Picture key={card.id} card={card} />}

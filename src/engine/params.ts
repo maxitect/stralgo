@@ -16,6 +16,8 @@ export const params = {
   curator_window_weeks: 4,
   // SPEC §6.5
   shared_bonus: 0.15,
+  // SPEC §6.8: the ranks of each For Us row that go to titles one viewer loves and the others would see
+  loved_by_one_ranks: [8, 28],
   // SPEC §6.6
   watchlist_cap: 2,
   // SPEC §6.7

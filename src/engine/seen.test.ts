@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProfileInputs } from './profile.js';
-import { hasSeen, isDoubtful, watchedByOthers, wantedUnseen } from './seen.js';
+import { hasSeen, isDoubtful, lovedByOne, watchedByOthers, wantedUnseen } from './seen.js';
 
 const [alex, sam] = [1, 2];
 const day = (n: number) => new Date(Date.UTC(2026, 0, n));
@@ -69,5 +69,84 @@ describe('who would watch what only others have watched (SPEC §6.1)', () => {
 
   it('takes no other answer', () => {
     expect(wanted(title({ audience: by(sam), opinions: [said(alex, 'not_interested')] }))).toEqual([]);
+  });
+});
+
+describe('loved by one, wanted by the others (SPEC §6.1)', () => {
+  const household = [{ id: alex, slug: 'alex', name: 'Alex' }, { id: sam, slug: 'sam', name: 'Sam' }];
+  const kim = { id: 3, slug: 'kim', name: 'Kim' };
+  const found = (over: Partial<Title>, viewers = household) => lovedByOne({ viewers, titles: [title(over)] }).get('tt0000001');
+  const unplayed = item({ timeWatched: 0, overallTimeWatched: 0, timesWatched: 0, flaggedWatched: 0 });
+  const wanting = said(sam, 'interested');
+  const marked = [{ viewerId: alex, createdAt: day(1) }];
+  const states: [string, Partial<Title>][] = [
+    ['played in Stremio', { audience: by(alex) }],
+    ['seen elsewhere', { item: undefined, seen: marked }],
+    ['only rated', { item: undefined }],
+    ['on the watchlist', { item: unplayed }],
+  ];
+
+  describe.each(states)('a title %s', (_, state) => {
+    const with_ = (...opinions: Answer[]) => found({ ...state, opinions });
+
+    it('is let in by loved or all-time favourite and I’d watch it', () => {
+      for (const opinion of ['loved', 'favourite'] as const) {
+        expect(with_(said(alex, opinion), wanting)).toEqual({ by: [alex], wanted: [sam] });
+      }
+    });
+
+    it('is not, by less than both', () => {
+      expect(with_(said(alex, 'liked'), wanting)).toBeUndefined();
+      expect(with_(said(alex, 'loved'))).toBeUndefined();
+      expect(with_(wanting)).toBeUndefined();
+      for (const opinion of ['not_interested', 'skip'] as const) {
+        expect(with_(said(alex, 'loved'), said(sam, opinion))).toBeUndefined();
+      }
+    });
+
+    it('is not once both have seen it', () => {
+      expect(with_(said(alex, 'loved'), said(sam, 'fine'))).toBeUndefined();
+      expect(found({ ...state, opinions: [said(alex, 'loved'), wanting], seen: [{ viewerId: sam, createdAt: day(1) }] })).toBeUndefined();
+    });
+  });
+
+  it('is not once the other is named in the audience, or may have been the one who played it', () => {
+    const opinions = [said(alex, 'loved'), said(sam, 'interested', 6)];
+    expect(found({ audience: by(alex, sam), opinions })).toBeUndefined();
+    expect(found({ opinions })).toEqual({ by: [alex], wanted: [sam] });
+    expect(found({ opinions: [said(alex, 'loved'), said(sam, 'interested', 4)] })).toBeUndefined();
+  });
+
+  it('is not where the other’s rating says seen, though they were not in the audience, until they put it right', () => {
+    const loved = said(alex, 'loved');
+    expect(found({ audience: by(alex), opinions: [loved, said(sam, 'liked')] })).toBeUndefined();
+    expect(found({ audience: by(alex), opinions: [loved, wanting] })).toBeDefined();
+    // The one who watched it is the other
+    expect(found({ audience: by(sam), opinions: [loved, wanting] })).toBeUndefined();
+  });
+
+  it('goes by the answers alone where it was only looked at', () => {
+    const look = item({ removed: true, duration: 6_000_000, timeWatched: 60_000, overallTimeWatched: 60_000, timeOffset: 60_000, timesWatched: 0, flaggedWatched: 0 });
+    expect(found({ item: look, opinions: [said(alex, 'loved'), said(sam, 'interested', 1)] })).toEqual({ by: [alex], wanted: [sam] });
+    expect(found({ item: look, opinions: [said(alex, 'loved')] })).toBeUndefined();
+  });
+
+  it('stays out where it was taken out of the library without a play', () => {
+    expect(found({ item: { ...unplayed, removed: true }, opinions: [said(alex, 'loved'), wanting] })).toBeUndefined();
+    expect(found({ item: item({ removed: true }), audience: by(alex), opinions: [said(alex, 'loved'), wanting] })).toBeDefined();
+  });
+
+  it('takes, with three, one or more who love it and the word of all who have not seen it', () => {
+    const three = [...household, kim];
+    const loved = said(alex, 'loved');
+    expect(found({ item: undefined, opinions: [loved, wanting] }, three)).toBeUndefined();
+    expect(found({ item: undefined, opinions: [loved, wanting, said(kim.id, 'interested')] }, three)).toEqual({ by: [alex], wanted: [sam, kim.id] });
+    expect(found({ item: undefined, opinions: [loved, wanting, said(kim.id, 'favourite')] }, three)).toEqual({ by: [alex, kim.id], wanted: [sam] });
+    expect(found({ item: undefined, opinions: [loved, wanting, said(kim.id, 'fine')] }, three)).toEqual({ by: [alex], wanted: [sam] });
+    expect(found({ item: undefined, opinions: [loved, wanting, said(kim.id, 'disliked')] }, three)).toBeUndefined();
+  });
+
+  it('is nothing with one viewer', () => {
+    expect(found({ opinions: [said(alex, 'loved')] }, [household[0]!])).toBeUndefined();
   });
 });

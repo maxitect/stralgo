@@ -8,6 +8,7 @@ import { params } from './params.js';
 import type { peopleComponent, ViewerPeople } from './people.js';
 import type { buildProfile, ProfileInputs } from './profile.js';
 import { decay, explore, rotationState, shownDays } from './rotation.js';
+import type { Shelf } from './shelves.js';
 import { type Breakdown, type Exemplar, score, scoreUs, type ViewerTaste } from './score.js';
 import { heldBack, pickSurprise } from './surprise.js';
 import type { ViewerConcepts } from './tastes.js';
@@ -74,6 +75,8 @@ export type RowsInput = Omit<Context, 'viewerIds' | 'cooling' | 'curatorPicks'> 
   /** Every impression so far, of any row. */
   impressions: readonly (Pick<typeof impressions.$inferSelect, 'titleId' | 'shownOn'> &
     Partial<Pick<typeof impressions.$inferSelect, 'rowId'>>)[];
+  /** The favourites to make a row of, after the main rows, which they do not move. */
+  shelves?: readonly Shelf[];
 };
 
 export type RowItem = {
@@ -336,7 +339,7 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
     item: (titleId: string) => of(viewer, titleId),
   }));
   type Audience = (typeof apart)[number] | NonNullable<typeof together>;
-  const may = (candidate: Candidate, { serves }: Audience, own = context) =>
+  const may = (candidate: Candidate, { serves }: Pick<Audience, 'serves'>, own = context) =>
     eligible(candidate, { ...own, viewerIds: serves.map((viewer) => viewer.id) }, date).eligible;
 
   const placed = new Set<string>();
@@ -471,11 +474,33 @@ export function assembleRows(input: RowsInput, date: Date): Row[] {
     return { rowId: 'picks', items, offTaste: made.filter((pick) => !kept.has(pick)).map((pick) => pick.item.titleId) };
   };
 
+  // SPEC §6.8 step 7: a favourite's row. Neither cooldown nor decay, so that a small one does not come and go
+  const shelf = ({ rowId, viewerIds, titleIds }: Shelf, front: ReadonlySet<string>): Row => {
+    const serves = household.filter((viewer) => viewerIds.includes(viewer.id));
+    const rested = { ...context, cooling: new Set<string>() };
+    const own = (viewer: RowViewer, titleId: string): Scored => {
+      const { total, breakdown, ...item } = of(viewer, titleId);
+      return { ...item, total: total - breakdown.decay, breakdown: { ...breakdown, decay: 0 } };
+    };
+    const ranked = (serves.length ? candidates : [])
+      .filter((candidate) => titleIds.has(candidate.imdbId) && may(candidate, { serves }, rested))
+      .map(({ imdbId }) => (serves.length > 1 ? shared(serves.map((viewer) => own(viewer, imdbId))) : own(serves[0]!, imdbId)))
+      .sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
+    // What the main rows show at the front does not open this one too
+    const items = [...ranked.filter((item) => !front.has(item.titleId)), ...ranked.filter((item) => front.has(item.titleId))]
+      .slice(0, params.row_size)
+      .map(({ titleId, total, breakdown, exemplars }) => ({ titleId, total, breakdown, exemplars }));
+    return { rowId, items };
+  };
+
   // SPEC §6.8: the picks row is filled first, and still comes out after the shared rows
   const picked = picksRow();
   const forUs = together ? split(together).map(({ rowId, items }) => ({ rowId, items })) : [];
   const own = apart.flatMap(split);
   const anchored = because(context, new Set([...placed, ...claimed]), date);
   for (const { titleId } of anchored.items) placed.add(titleId);
-  return [...forUs, picked, ...own.map(closeUp), anchored];
+  const main = [...forUs, picked, ...own.map(closeUp), anchored];
+  // Drawn once the main rows are closed up, and not `placed`, so that they move none of them
+  const front = new Set(main.flatMap(({ items }) => items.slice(0, params.impression_depth).map((item) => item.titleId)));
+  return [...main, ...(input.shelves ?? []).map((one) => shelf(one, front))];
 }

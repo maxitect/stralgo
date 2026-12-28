@@ -8,7 +8,7 @@ import { readPackedVectors } from '../db/embeddings.js';
 import { getDb } from '../db/index.js';
 import { readCredits, readNames } from '../db/people.js';
 import { loadRowsInputs } from '../db/rows-inputs.js';
-import { recommendationItems, recommendationOffTastePicks, recommendationRuns } from '../db/schema/index.js';
+import { favouriteRowItems, recommendationItems, recommendationOffTastePicks, recommendationRuns } from '../db/schema/index.js';
 import { typeClusters } from '../engine/diversity.js';
 import { eligible } from '../engine/eligibility.js';
 import { engagement } from '../engine/engagement.js';
@@ -18,6 +18,7 @@ import { answer, buildProfile } from '../engine/profile.js';
 import { assembleRows, curatorSets, reason } from '../engine/rows.js';
 import { viewerTaste } from '../engine/score.js';
 import { lovedByOne, wantedUnseen } from '../engine/seen.js';
+import { favouriteShelves, isShelfRow } from '../engine/shelves.js';
 import type { TasteOf } from '../engine/scales.js';
 import { neverTitles, viewerConcepts } from '../engine/tastes.js';
 
@@ -145,10 +146,13 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
     ...new Set([...candidates.map((candidate) => candidate.imdbId), ...inputs.titles.map((title) => title.titleId)]),
   ]);
 
+  const loved = <T extends { answer?: string }>(answers: readonly T[]) => answers.filter(({ answer }) => answer === 'favourite');
+  const shelves = favouriteShelves(loved(favourites), loved(tastes.concepts), credits, tastes.byConcept);
+
   const assemble = (tasteOf?: TasteOf) => {
     const eligibleIds = (viewerId: number) => eligibleFor([viewerId]).map((c) => c.imdbId);
     const viewers = household({ inputs, types, vectors, credits, favourites, tastes, eligibleIds, tasteOf }, today);
-    return assembleRows({ ...context, viewers, candidates, titles: inputs.titles, vectors, impressions }, today);
+    return assembleRows({ ...context, viewers, candidates, titles: inputs.titles, vectors, impressions, shelves }, today);
   };
   return { viewers: inputs.viewers, catalogue, candidates, tastes, sentences, assemble };
 }
@@ -178,13 +182,16 @@ export async function rebuild({ now = new Date(), timezone: zone, curator: given
   );
 
   // A run with nothing in it would blank every row. The previous run stays the latest, and the job fails
-  if (!placed.length) throw new Error('rebuild: no title to place. Are the ratings and the embeddings loaded?');
+  if (!placed.some((item) => !isShelfRow(item.rowId))) throw new Error('rebuild: no title to place. Are the ratings and the embeddings loaded?');
 
   const offTaste = rows.flatMap((row) => row.offTaste ?? []);
   const db = getDb();
   await db.transaction(async (tx) => {
     const [run] = await tx.insert(recommendationRuns).values({ engine: 'hybrid' }).returning();
-    await tx.insert(recommendationItems).values(placed.map((item) => ({ ...item, runId: run!.id })));
+    const ofRun = placed.map((item) => ({ ...item, runId: run!.id }));
+    const shelved = ofRun.filter((item) => isShelfRow(item.rowId));
+    await tx.insert(recommendationItems).values(ofRun.filter((item) => !isShelfRow(item.rowId)));
+    if (shelved.length) await tx.insert(favouriteRowItems).values(shelved);
     if (offTaste.length) {
       await tx.insert(recommendationOffTastePicks).values(offTaste.map((titleId) => ({ titleId, runId: run!.id })));
     }

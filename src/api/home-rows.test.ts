@@ -132,6 +132,33 @@ describe('the page that arranges the rows', () => {
     expect(await row('fav-drama')).toMatchObject({ title: 'Drama for Sam', why: 'Its titles come with the next rebuild of the rows.' });
   });
 
+  it('counts a favourite from when it became one, where the answer kept an earlier date', async () => {
+    const [sam] = await db.select().from(viewers).where(eq(viewers.slug, 'sam'));
+    await db.insert(conceptTastes).values({
+      viewerId: sam!.id,
+      concept: 'drama',
+      answer: 'favourite',
+      answeredAt: new Date('2025-12-01'),
+      confirmedAt: new Date(Date.now() + 60_000),
+    });
+    const { rows } = await page();
+    expect(rows.at(-1)).toMatchObject({ title: 'Drama for Sam', why: 'Its titles come with the next rebuild of the rows.' });
+  });
+
+  it('does not move a row that is on when its favourite is answered again', async () => {
+    await db.insert(favouriteRowItems).values(many.map((n) => item(runId, 'fav-person-7', n + 1)));
+    await read(await post({ change: 'show', id: 'fav-comedy', on: true }));
+    await read(await post({ change: 'show', id: 'fav-person-7', on: true }));
+    const before = await manifest();
+    await db.update(conceptTastes).set({ answeredAt: new Date(), confirmedAt: new Date() });
+    expect(await manifest()).toEqual(before);
+  });
+
+  it('waits for no second connection while it changes a row', async () => {
+    const all = Array.from({ length: 12 }, (_, n) => post({ change: 'move', id: 'because', by: n % 2 ? 1 : -1 }));
+    expect((await Promise.all(all)).map((response) => response.status)).toEqual(all.map(() => 200));
+  });
+
   it('refuses a change that is none, or of a row that is not there', async () => {
     expect((await post({ change: 'show', id: 'for-us-movie' })).status).toBe(400);
     expect((await post({ change: 'move', id: 'for-us-movie', by: 2 })).status).toBe(400);
@@ -190,6 +217,20 @@ describe('a favourite’s row elsewhere', () => {
     });
     expect(response.status).toBe(200);
     expect(await db.select({ rowId: verdicts.rowId }).from(verdicts)).toEqual([{ rowId: 'fav-comedy' }]);
+  });
+
+  it('takes a verdict under the viewer’s own row, though another’s main row holds the title, and after the row is off', async () => {
+    await db.insert(recommendationItems).values(item(runId, 'for-sam-movie', 2, 1));
+    await read(await post({ change: 'show', id: 'fav-comedy', on: false }));
+    const response = await app.request('/api/verdicts/alex', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ card: `${runId}:${id(2)}`, verdict: 'yes', at: Date.now() }),
+    });
+    expect(response.status).toBe(200);
+    expect(await db.select({ rowId: verdicts.rowId }).from(verdicts)).toEqual([{ rowId: 'fav-comedy' }]);
+    const asked = await (await app.request('/api/verdicts/alex/questions')).json();
+    expect(verdictQuestionsSchema.parse(asked).questions.map((one) => one.id)).toEqual([`${runId}:${id(20)}`]);
   });
 
   it('refuses a verdict on a title that is not of the run, and an item in a row that is no favourite’s', async () => {

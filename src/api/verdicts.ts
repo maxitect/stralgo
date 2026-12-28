@@ -9,13 +9,14 @@ import { latestSucceededRun } from '../db/latest-run.js';
 import { readTitleCards } from '../db/opinions.js';
 import { readTitleFacts } from '../db/title-facts.js';
 import { addVersionVerdict, isVersionTitle, latestVersionRun, readVersionAnswers, readVersionCards } from '../db/versions.js';
-import { addVerdict, isRunItem, readRecentVerdicts, readRunCards, weeklyVerdicts } from '../db/verdicts.js';
+import { addVerdict, readRecentVerdicts, readRowsOf, readRunCards, weeklyVerdicts } from '../db/verdicts.js';
 import {
   verdictAnswerSchema,
   type verdictCardSchema,
   type verdictQuestionsSchema,
   type verdictStatsSchema,
 } from './schema/verdicts.js';
+import { isTooShort } from '../engine/shelves.js';
 import { servingRows } from './serving-rows.js';
 import { versionOrder, verdictOrder } from './verdict-order.js';
 
@@ -82,8 +83,10 @@ async function questions(config: Config, viewer: { id: number; slug: string }, h
 
   const asked = new Set(titles.map(({ titleId }) => titleId));
   // One card for a title, under its first row
-  const cardsOfRun = run ? await readRunCards(run.id, await askedRows(config, viewer.slug)) : [];
-  const once = [...new Map(cardsOfRun.toReversed().map((item) => [item.titleId, item])).values()].toReversed();
+  const cardsOfRun = run ? await readRunCards(run.id, (await rowsOf(config, viewer.slug)).on) : [];
+  const byRow = Map.groupBy(cardsOfRun, (item) => item.rowId);
+  const served = cardsOfRun.filter(({ rowId }) => !isTooShort(rowId, byRow.get(rowId)!.length));
+  const once = [...new Map(served.toReversed().map((item) => [item.titleId, item])).values()].toReversed();
   const items = verdictOrder(once, today, viewer.id);
   const rest = items
     .filter(({ titleId }) => !judged.has(titleId) && !asked.has(titleId))
@@ -93,10 +96,12 @@ async function questions(config: Config, viewer: { id: number; slug: string }, h
   return { answered: judged.size, questions: await described(cards) };
 }
 
-/** The rows a viewer is asked about: the main ones, and the favourites' rows that are on and theirs. */
-async function askedRows(config: Config, slug: string) {
-  const shelves = (await readBoard(config)).filter((row) => row.on && row.favourite?.includes(slug));
-  return [...servingRows(slug), ...shelves.map((row) => row.id)];
+/** The viewer's rows, the main ones first: every one, and those that are on, which they are asked about. */
+async function rowsOf(config: Config, slug: string) {
+  const board = await readBoard(config);
+  const off = new Set(board.flatMap((row) => (row.on ? [] : [row.id])));
+  const all = [...servingRows(slug), ...board.flatMap((row) => (row.favourite?.includes(slug) ? [row.id] : []))];
+  return { all, on: all.filter((id) => !off.has(id)) };
 }
 
 /** Stores a verdict against the run its card names, or says that the run did not ask the viewer about the title. */
@@ -116,8 +121,12 @@ async function store(
     return true;
   }
   const runId = Number(run);
-  if (!(await isRunItem(runId, titleId, await askedRows(config, viewer.slug)))) return false;
-  await addVerdict({ viewerId: viewer.id, titleId, runId, verdict, answeredAt, givenBy });
+  // An answer may have waited on the phone while the admin turned its row off
+  const { all, on } = await rowsOf(config, viewer.slug);
+  const holding = await readRowsOf(runId, titleId, all);
+  const rowId = holding.find((id) => on.includes(id)) ?? holding[0];
+  if (!rowId) return false;
+  await addVerdict({ viewerId: viewer.id, titleId, runId, rowId, verdict, answeredAt, givenBy });
   return true;
 }
 

@@ -49,14 +49,27 @@ export const readRunCards = async (runId: number, rowIds: string[]) =>
           })
           .from(items)
           .innerJoin(titles, eq(titles.imdbId, items.titleId))
-          .where(and(eq(items.runId, runId), inArray(items.rowId, rowIds))),
+          .where(and(eq(items.runId, runId), inArray(items.rowId, rowIds)))
+          .orderBy(asc(items.rowId), asc(items.rank)),
       ),
     )
   ).flat();
 
-export async function isRunItem(runId: number, titleId: string, rowIds: string[]): Promise<boolean> {
-  return (await readRunCards(runId, rowIds)).some((item) => item.titleId === titleId);
-}
+/** Those of the given rows that hold the title in the run, the main ones first. */
+export const readRowsOf = async (runId: number, titleId: string, rowIds: string[]) =>
+  (
+    await Promise.all(
+      ITEMS.map((items) =>
+        getDb()
+          .select({ rowId: items.rowId })
+          .from(items)
+          .where(and(eq(items.runId, runId), eq(items.titleId, titleId), inArray(items.rowId, rowIds)))
+          .orderBy(asc(items.rowId)),
+      ),
+    )
+  )
+    .flat()
+    .map(({ rowId }) => rowId);
 
 /** Every row of the history, for the export. */
 export const readVerdictHistory = () =>

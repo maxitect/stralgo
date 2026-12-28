@@ -37,4 +37,5 @@ ALTER TABLE "verdicts" DROP CONSTRAINT "verdicts_run_item_fk";
 --> statement-breakpoint
 ALTER TABLE "favourite_row_items" ADD CONSTRAINT "favourite_row_items_run_id_recommendation_runs_id_fk" FOREIGN KEY ("run_id") REFERENCES "public"."recommendation_runs"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "favourite_row_items" ADD CONSTRAINT "favourite_row_items_title_id_titles_imdb_id_fk" FOREIGN KEY ("title_id") REFERENCES "public"."titles"("imdb_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "favourite_row_items_run_id_title_id_index" ON "favourite_row_items" USING btree ("run_id","title_id");
+CREATE INDEX "favourite_row_items_run_id_title_id_index" ON "favourite_row_items" USING btree ("run_id","title_id");--> statement-breakpoint
+ALTER TABLE "verdicts" ADD CONSTRAINT "verdicts_run_id_recommendation_runs_id_fk" FOREIGN KEY ("run_id") REFERENCES "public"."recommendation_runs"("id") ON DELETE no action ON UPDATE no action;

@@ -1,6 +1,6 @@
 {
-  "id": "0158d744-3b97-4b90-bcd8-b53d87bfc76c",
-  "prevId": "b8850049-b5cd-44dd-80da-09be8bf5e53b",
+  "id": "13296036-e81d-49c2-b7c5-28e6de382269",
+  "prevId": "e02f9701-2f96-4f2b-ace7-074839950cb5",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4743,6 +4743,19 @@
           "tableTo": "titles",
           "columnsTo": [
             "imdb_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "verdicts_run_id_recommendation_runs_id_fk": {
+          "name": "verdicts_run_id_recommendation_runs_id_fk",
+          "tableFrom": "verdicts",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "tableTo": "recommendation_runs",
+          "columnsTo": [
+            "id"
           ],
           "onUpdate": "no action",
           "onDelete": "no action"

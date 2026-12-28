@@ -115,7 +115,7 @@ async function categoriesPart(config: Config, runs: Runs, now: Date): Promise<Pa
       limits: `New titles only. ${PLAN}`,
     },
     jev: {
-      about: `TypeSafe’s classification model. It is faster, and gives a probability for each category and no reason. About ${usd(usualJevUsd * 1000)} for 1,000 titles.`,
+      about: `TypeSafe’s classification model. It is faster, and gives a probability for each category and no reason. About ${usd(usualJevUsd * 1000)} for 1,000 titles at the standard price.`,
       missing: notSet('TYPESAFE_API_KEY'),
       ...billed,
     },

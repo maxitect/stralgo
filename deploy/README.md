@@ -346,7 +346,7 @@ Stremio keeps the copy of a film that changed last. A film played on a device th
 
 Switching off stops the writing and leaves what was written. To have some taken back, undo those answers while it is on.
 
-What was written is recorded in the database and `sync` relies on the record of marks. After restoring a backup from before some marks were made, or before going back to an older version, expect those films to be read as watched by the household.
+What was written is recorded in the database and `sync` relies on the record of marks. After restoring a backup from before some marks were made, or before going back to an older version, expect those films to be read as watched by the household. An older version does not know `stremioLikes` in `config.json` and stops on it: take the line out before going back.
 
 ## Sorting titles into categories
 

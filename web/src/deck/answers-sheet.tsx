@@ -42,14 +42,12 @@ export function CardList<Card extends DeckCard>({
   empty,
   onChange,
   view,
-  slug,
   openGroup,
 }: Props<Card> & {
   cards: Listed<Card>[] | 'loading' | 'failed';
   empty: string;
   onChange: (cards: Listed<Card>[]) => void;
-  /** Whose search it is, and what reads the next of one of its groups, after those it has. */
-  slug?: string;
+  /** Reads the next of one of its groups, after those it has. */
   openGroup?: (key: string, from: number) => void;
 }) {
   const overlay = useTitleOverlay();
@@ -89,7 +87,7 @@ export function CardList<Card extends DeckCard>({
             <Fragment key={`${group?.key} ${card.id}`}>
             {group && first && headed && (
               <li>
-                <GroupHeading group={group} slug={slug} />
+                <GroupHeading group={group} />
               </li>
             )}
             <li className="flex items-center gap-3 border-b py-3">

@@ -106,8 +106,6 @@ const viewerCases = (admin: string, over = admin): Case[] => {
     data('GET /api/tastes/:viewer/answers', '/api/tastes/alex/answers'),
     data('GET /api/tastes/:viewer/search', '/api/tastes/alex/search?q=a'),
     { ...data('POST /api/tastes/:viewer', '/api/tastes/alex'), body: { json: { subject: 'c:drama', answer: 'love', at } }, expected: written(over) },
-    data('GET /api/tastes/:viewer/titles', '/api/tastes/alex/titles?category=drama'),
-    { ...data('POST /api/tastes/:viewer/titles', '/api/tastes/alex/titles'), body: { json: { category: 'drama', title, belongs: true } } },
     data('GET /api/who/:viewer', '/api/who/alex'),
     data('GET /api/rows/:viewer', '/api/rows/alex'),
     // An empty form and nothing to undo: these are the routes' own answers, so the caller got that far
@@ -140,6 +138,11 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'GET /title/:id', path: '/title/tt0', expected: signedIn('/title/tt0', '200') },
   // An id nothing has: the route's own answer, so the caller got that far
   { route: 'GET /api/title/:id', path: '/api/title/tt0', expected: ['401', '404', '404', '404'] },
+  { route: 'GET /api/title/:id/categories', path: '/api/title/tt0/categories', expected: ['401', '404', '404', '404'] },
+  { route: 'GET /category/:subject', path: '/category/drama', expected: signedIn('/category/drama', '200') },
+  { route: 'GET /api/category/:subject', path: '/api/category/drama', expected: ['401', '200', '200', '200'] },
+  { route: 'GET /api/category/:subject/search', path: '/api/category/drama/search?q=a', expected: ['401', '200', '200', '200'] },
+  { route: 'POST /api/category/:subject', path: '/api/category/drama', body: { json: { title, belongs: null } }, expected: ['401', '200', '200', '200'] },
   { route: 'GET /icons/*', path: '/icons/none.png', expected: all('404') },
   { route: 'GET /manifest.webmanifest', path: '/manifest.webmanifest', expected: all('200') },
   { route: 'GET /sw.js', path: '/sw.js', expected: all('200') },

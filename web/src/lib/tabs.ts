@@ -13,7 +13,7 @@ export function tabOf(path: string, state?: unknown): Tab | undefined {
   if (path === '/watch') return 'watch';
   if (path.startsWith('/title/')) return carried(state) ?? 'watch';
   if (path.startsWith('/rate')) return 'rate';
-  if (path.startsWith('/tastes')) return 'tastes';
+  if (path.startsWith('/tastes') || path.startsWith('/category/')) return 'tastes';
   if (UNDER_MORE.includes(path) || path.startsWith('/verdicts')) return 'more';
 }
 

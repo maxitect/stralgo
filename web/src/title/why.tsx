@@ -3,6 +3,7 @@ import { useContext } from 'react';
 import type { z } from 'zod';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useLoad } from '@/lib/use-load';
+import { TitleCategories } from './categories';
 import { TitleViewer } from './viewer';
 
 type Place = NonNullable<z.infer<typeof titlePlaceSchema>['place']>;
@@ -64,7 +65,7 @@ function Breakdown({ place, breakdown }: { place: Place; breakdown: NonNullable<
 }
 
 /**
- * The line of a title's page that says why it is, or is not, recommended. `note` says why not, and then stands in
+ * The line of a title's page that says why it is, or is not, recommended, with the way to its categories. `note` says why not, and then stands in
  * place of the row's reason. The reason of another viewer's row is in the admin's breakdown alone.
  */
 export function Why({ id, note }: { id: string; note?: string }) {
@@ -76,6 +77,7 @@ export function Why({ id, note }: { id: string; note?: string }) {
     // A line kept, whether there is something to say or not
     <span className="flex min-h-5 items-start justify-center gap-2 leading-5 min-[900px]:justify-start">
       <span className="line-clamp-2 min-w-0">{note ?? reason}</span>
+      <TitleCategories id={id} />
       {place?.breakdown && <Breakdown place={place} breakdown={place.breakdown} />}
     </span>
   );

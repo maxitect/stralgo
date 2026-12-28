@@ -18,6 +18,7 @@ describe('switching viewers', () => {
       ['/', '/'],
       ['/watch', '/watch'],
       ['/title/tt9900001', '/title/tt9900001'],
+      ['/category/drama', '/category/drama'],
       ['/rate/alex', '/rate/sam'],
       ['/tastes/alex', '/tastes/sam'],
       ['/verdicts/alex', '/verdicts/sam'],

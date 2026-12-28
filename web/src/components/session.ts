@@ -64,5 +64,5 @@ export function switchTo(session: Session, slug: string, path: string): string {
   if (own) return `/${own}/${slug}`;
   // The same address again, so what its entry says has to change with the viewer
   if (path.startsWith('/title/')) carry(slug);
-  return path === '/' || path === '/watch' || path.startsWith('/title/') ? path : `/rate/${slug}`;
+  return path === '/' || path === '/watch' || path.startsWith('/title/') || path.startsWith('/category/') ? path : `/rate/${slug}`;
 }

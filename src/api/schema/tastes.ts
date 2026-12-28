@@ -56,37 +56,6 @@ export const tasteCardSchema = z.object({
   earlier: z.enum(tastesAskedAgain).optional(),
 });
 
-const listedSlug = z.string().refine((slug) => conceptNames.has(slug));
-
-export const categoryTitlesQuerySchema = z.object({ category: listedSlug, q: tasteSearchQuerySchema });
-
-/** The titles of a concept or universe, or those a search finds, each with where it stands. */
-export const categoryTitlesSchema = z.array(
-  z.object({
-    id: z.string(),
-    name: z.string(),
-    about: z.string(),
-    /** In a search: found only by forgiving a typo. */
-    close: z.boolean(),
-    poster: z.url(),
-    belongs: z.boolean(),
-    /** The genre that IMDb gives it, where that is the same thing as the category. It puts the title in unless corrected. */
-    imdbGenre: z.string().nullable(),
-    /** From 0 to 1, where Jev sorted the title and gave the category more than next to nothing. */
-    probability: z.number().nullable(),
-    /** A person decided it, against what the title was sorted by. `fixed`: only the admin may change it. */
-    corrected: z.boolean(),
-    fixed: z.boolean(),
-  }),
-);
-
-/** Whether a title belongs to a concept or universe, for everyone in the household. */
-export const correctionSchema = z.object({
-  category: listedSlug,
-  title: z.string().regex(/^tt\d{7,}$/),
-  belongs: z.boolean(),
-});
-
 export const tasteQuestionsSchema = z.object({
   now: z.number(),
   answered: z.number(),

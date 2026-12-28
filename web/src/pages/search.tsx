@@ -103,7 +103,7 @@ export function SearchPage() {
             const titles = opened[group.key] ?? group.titles;
             return (
               <section key={group.key} aria-label={group.label}>
-                <GroupHeading group={group} slug={slug} />
+                <GroupHeading group={group} />
                 <ul className="min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:gap-x-6">
                   {titles.map((title) => {
                     const answer = title.id in answered ? answered[title.id] : title.opinion;

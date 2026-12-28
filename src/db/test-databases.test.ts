@@ -18,8 +18,23 @@ describe('the database of a worker', () => {
     expect(workerDatabaseUrl(configured, '3')).toBe('postgres://alex:pw@localhost:5433/stralgo_test_3?sslmode=disable');
   });
 
-  it.each([undefined, '', '0', '-1', '1.5', 'x'])('is made for no worker numbered %j', (worker) => {
+  it.each([undefined, '', '0', '-1', '1.5', 'x', '1000'])('is made for no worker numbered %j', (worker) => {
     expect(() => workerDatabaseUrl(configured, worker)).toThrow("Not a worker's number");
+  });
+
+  // PostgreSQL keeps 63 bytes of a name: a longer one would be another database's
+  it.each(['a'.repeat(63), 'a'.repeat(55), 'é'.repeat(28)])('is made for no database named %s', (name) => {
+    const url = `postgres://localhost/${name}`;
+    expect(() => testDatabaseUrl(url)).toThrow('too long to test beside');
+    expect(() => workerDatabaseUrl(url, '1')).toThrow('too long to test beside');
+  });
+
+  it.each(['a'.repeat(54), 'é'.repeat(27)])('fits for the longest name allowed, %s', (name) => {
+    const url = `postgres://localhost/${encodeURIComponent(name)}`;
+    expect(Buffer.byteLength(databaseName(testDatabaseUrl(url)))).toBeLessThanOrEqual(63);
+    const worker = databaseName(workerDatabaseUrl(url, '999'));
+    expect(worker).toBe(`${name}_test_999`);
+    expect(Buffer.byteLength(worker)).toBeLessThanOrEqual(63);
   });
 
   it.each(['stralgo', 'stralgo_test', 'stralgo_t119', 'stralgo_t119_test', 'postgres', 'stralgo_test_', 'stralgo_test_0'])(

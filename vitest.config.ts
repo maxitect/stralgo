@@ -8,7 +8,8 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts', 'curator/**/*.test.ts', 'scripts/**/*.test.ts', 'web/src/**/*.test.ts'],
     // Files run side by side, each worker on its own database. Half the cores on a machine that has other work, and
-    // never more than five, for the database server's connections; a runner of CI is the run's alone
+    // never more than five (a run held 25 of the server's connections at most; `test-global.ts` limits the runs at
+    // once); a runner of CI is the run's alone
     maxWorkers: process.env.GITHUB_ACTIONS ? availableParallelism() : Math.min(5, Math.max(1, Math.floor(availableParallelism() / 2))),
     globalSetup: 'src/db/test-global.ts',
     setupFiles: 'src/db/test-setup.ts',

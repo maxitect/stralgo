@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { describe, expect, inject, it } from 'vitest';
+import { describe, expect, inject, it, vi } from 'vitest';
 import { getDb } from './index.js';
 import { testDatabaseUrl, useTestDb } from './test-db.js';
 
@@ -24,6 +24,13 @@ describe('useTestDb', () => {
     expect(rows).toEqual([{ name }]);
     expect(getDb()).toBe(db);
     expect(new URL(process.env.DATABASE_URL!).pathname).toBe(`/${name}`);
+  });
+
+  // Refused before anything is opened or a hook is set
+  it.each(['stralgo', 'stralgo_test', 'stralgo_t119'])('refuses to work on %s', (name) => {
+    vi.stubEnv('DATABASE_URL', `postgres://localhost/${name}`);
+    expect(() => useTestDb()).toThrow(`Refusing to touch database "${name}"`);
+    vi.unstubAllEnvs();
   });
 
   it('keeps the tests from what the machine has in its environment', () => {

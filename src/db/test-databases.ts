@@ -11,15 +11,24 @@ export function withDatabase(url: string, name: string): string {
   return other.href;
 }
 
+// PostgreSQL cuts a longer name short, so that `<name>_test` could come out as `<name>` itself, which a run drops
+const NAME_BYTES = 63;
+// `_<worker>`, up to 999
+const WORKER_BYTES = 4;
+
 /** The connection string of the test database: the same server, with `_test` added to the name. */
 export function testDatabaseUrl(databaseUrl: string): string {
   if (!databaseName(databaseUrl)) throw new Error('DATABASE_URL must name a database');
-  return withDatabase(databaseUrl, `${databaseName(databaseUrl)}_test`);
+  const name = `${databaseName(databaseUrl)}_test`;
+  if (Buffer.byteLength(name) + WORKER_BYTES > NAME_BYTES) {
+    throw new Error(`DATABASE_URL names a database too long to test beside: at most ${NAME_BYTES - WORKER_BYTES - '_test'.length} bytes`);
+  }
+  return withDatabase(databaseUrl, name);
 }
 
 /** The database of one worker, which its test files share one after the other: `<name>_test_<worker>`. */
 export function workerDatabaseUrl(databaseUrl: string, worker: string | undefined): string {
-  if (!/^[1-9]\d*$/.test(worker ?? '')) throw new Error(`Not a worker's number: ${worker}`);
+  if (!/^[1-9]\d{0,2}$/.test(worker ?? '')) throw new Error(`Not a worker's number: ${worker}`);
   const test = testDatabaseUrl(databaseUrl);
   return withDatabase(test, `${databaseName(test)}_${worker}`);
 }

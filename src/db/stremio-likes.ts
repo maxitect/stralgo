@@ -1,4 +1,4 @@
-import { eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
 import { getDb } from './index.js';
 import { stremioAnnouncement, stremioLikes, titleOpinions, titles } from './schema/index.js';
@@ -42,6 +42,16 @@ export const readWantedLikes = () =>
     .where(inArray(titleOpinions.opinion, ['liked', 'loved', 'favourite']))
     .groupBy(titleOpinions.titleId, titles.name, titles.type)
     .orderBy(titleOpinions.titleId);
+
+/** The titles answered so lately that the answer may still be undone (SPEC §4.4). */
+export async function readJustAnswered(now: Date) {
+  const from = new Date(now.getTime() - params.stremio_answer_wait_seconds * 1000);
+  const rows = await getDb()
+    .selectDistinct({ titleId: titleOpinions.titleId })
+    .from(titleOpinions)
+    .where(and(gt(titleOpinions.updatedAt, from), lt(titleOpinions.updatedAt, now)));
+  return new Set(rows.map(({ titleId }) => titleId));
+}
 
 /** The rows not taken back: one a title at most. */
 export const readStandingLikes = async () =>

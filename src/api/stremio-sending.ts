@@ -16,7 +16,7 @@ export async function stremioState(config: Pick<z.infer<typeof configSchema>, 's
   const { marks, likes } = await stremioSwitches(config);
   const announced = await readAnnouncement();
   const work = await planMarks(await readMarkSwitch(), true);
-  const starts = announced && marks.on && marks.by !== 'app' ? startsAt(announced) : null;
+  const starts = announced && marks.on ? startsAt(announced) : null;
   const problem = await lastSyncProblem();
   return {
     marks: {
@@ -31,6 +31,6 @@ export async function stremioState(config: Pick<z.infer<typeof configSchema>, 's
       waiting: (await planLikes()).filter(({ wanted, row }) => wanted || !row?.leftAt).length,
     },
     startsAt: starts && starts > now ? starts : null,
-    problem: problem === 'no key' || problem === 'key' ? (problem as 'no key' | 'key') : null,
+    problem: problem === 'no key' || problem === 'key' || problem === 'unreadable' ? (problem as 'no key' | 'key' | 'unreadable') : null,
   };
 }

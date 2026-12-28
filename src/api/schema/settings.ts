@@ -55,7 +55,7 @@ export const settingsPageSchema = z.object({
     /** When what waits starts to be sent, in the household's words. Null: nothing holds it. */
     startsAt: z.string().nullable(),
     /** Null where nothing is in the way. */
-    problem: z.enum(['no key', 'key']).nullable(),
+    problem: z.enum(['no key', 'key', 'unreadable']).nullable(),
   }),
   /** The fields saved here, for which `config.json` no longer counts: `rows.picks`, `times.curator`. */
   saved: z.array(z.string()),

@@ -387,7 +387,7 @@ describe('off', () => {
   });
 
   it('reads its two options', () => {
-    expect(parseMarkArgs(['--dry-run', '--earlier'])).toEqual({ dryRun: true, earlier: true });
+    expect(parseMarkArgs(['--dry-run', '--earlier'])).toEqual({ dryRun: true, earlier: true, later: false });
     expect(() => parseMarkArgs(['--all'])).toThrow('Usage');
   });
 });

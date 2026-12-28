@@ -170,6 +170,51 @@ describe('an opinion arrives once (AC1)', () => {
   });
 });
 
+describe('a write whose reply was lost, or that was refused', () => {
+  it('is looked at again when the answer is given again after it was taken back', async () => {
+    const account = stremio();
+    await answer('tt9900001');
+    await run();
+    await undo('tt9900001');
+    account.faults.send = 'lost';
+    await expect(run()).rejects.toThrow('1 of the titles');
+    expect(account.statuses.get('tt9900001')).toBeNull();
+    delete account.faults.send;
+    await answer('tt9900001');
+    await run();
+    expect(account.statuses.get('tt9900001')).toBe('liked');
+  });
+
+  it('is sent again when a change back was refused', async () => {
+    const account = stremio();
+    await answer('tt9900001', 'liked');
+    await run();
+    await answer('tt9900001', 'loved', alex, later(1));
+    account.faults.send = 'lost';
+    await expect(run()).rejects.toThrow('1 of the titles');
+    await answer('tt9900001', 'liked', alex, later(2));
+    account.faults.send = 'refused';
+    await expect(run()).rejects.toThrow('1 of the titles');
+    expect(account.statuses.get('tt9900001')).toBe('loved');
+    delete account.faults.send;
+    await run();
+    expect(account.statuses.get('tt9900001')).toBe('liked');
+  });
+
+  it('does not hold up the others for ever where some titles are always refused', async () => {
+    const account = stremio();
+    const known = globalThis.fetch;
+    const refused = ['tt9900001', 'tt9900002', 'tt9900003'];
+    vi.stubGlobal('fetch', async (address: string, init?: { body?: string }) =>
+      address.endsWith('/send') && refused.includes(JSON.parse(init!.body!).mediaId) ? new Response('{}', { status: 400 }) : known(address, init),
+    );
+    for (const id of [...refused, 'tt9900004']) await answer(id);
+    await expect(run()).rejects.toThrow('3 of the titles');
+    await expect(run()).rejects.toThrow('3 of the titles');
+    expect(account.sent.map(([id]) => id)).toEqual(['tt9900004']);
+  });
+});
+
 describe('what was set in Stremio stays (AC3)', () => {
   it.each(['liked', 'loved'] as const)('leaves a %s that is there already, through a change and an undo', async (there) => {
     const account = stremio({ tt9900001: there });
@@ -362,6 +407,16 @@ describe('at once, and catching up (AC2)', () => {
     expect([account.sent, account.read, await likes()]).toEqual([[], [], []]);
   });
 
+  it('leaves an answer that may still be undone to its own run, while the earlier ones are sent', async () => {
+    const account = stremio();
+    await answer('tt9900001', 'liked', alex, seconds(-600));
+    await answer('tt9900002', 'liked', alex, seconds(-5));
+    await run(AT, said(true), parseMarkArgs(['--later']));
+    expect(account.sent.map(([id]) => id)).toEqual(['tt9900001']);
+    await run(AT, said(true), parseMarkArgs([]));
+    expect(account.sent.map(([id]) => id)).toEqual(['tt9900001', 'tt9900002']);
+  });
+
   it('sends 361 earlier answers in runs that follow one another, past a failure and a restart', async () => {
     const account = stremio();
     const ids = Array.from({ length: 361 }, (_, n) => `tt${9_910_000 + n}`);
@@ -421,6 +476,30 @@ describe('nobody is surprised (AC6)', () => {
     await answer('tt9900001');
     await run(AT, byDefault);
     await run(later(48), said(false, false, 'app'));
+    expect(await marks()).toEqual([]);
+  });
+
+  it('keeps the day when the switch is tapped off and on again in it', async () => {
+    stremio();
+    await answer('tt9900001', 'liked', alex, later(-500));
+    await run(AT, byDefault);
+    await run(later(1), said(false, false, 'app'));
+    await run(later(2), said(false, true, 'app'));
+    expect(await marks()).toEqual([]);
+    expect(await requests()).toMatchObject([{ argument: '--later', notBefore: later(params.stremio_start_wait_hours) }]);
+    await run(later(params.stremio_start_wait_hours), said(false, true, 'app'));
+    expect(await marks()).toHaveLength(1);
+  });
+
+  it('gives no day away to the command where nothing is connected, or the marks are off', async () => {
+    stremio();
+    await answer('tt9900001', 'liked', alex, later(-500));
+    vi.stubEnv('STREMIO_AUTH_KEY', '');
+    await run(AT, byDefault, { earlier: true }).catch(() => {});
+    vi.stubEnv('STREMIO_AUTH_KEY', KEY);
+    await run(AT, said(true, false), { earlier: true });
+    expect(await announced()).toEqual([]);
+    await run(later(1), byDefault);
     expect(await marks()).toEqual([]);
   });
 

@@ -3,7 +3,7 @@ import { latestJobRuns, withJobRun } from '../db/job-run.js';
 import { requestJob } from '../db/job-requests.js';
 import type { stremioSwitches } from '../db/settings.js';
 import { stremioKey, UNREADABLE_KEY } from '../db/stremio-connection.js';
-import { announce, readAnnouncement, startSending, startsAt } from '../db/stremio-likes.js';
+import { announce, readAnnouncement, readJustAnswered, startSending, startsAt } from '../db/stremio-likes.js';
 import {
   insertMark,
   noteMarkSwitch,
@@ -35,7 +35,7 @@ export function parseMarkArgs(args: string[]) {
   // `--later` marks the run that follows one which left something, so that answers do not move it
   const unknown = args.find((arg) => !['--dry-run', '--earlier', '--later'].includes(arg));
   if (unknown) throw new Error('Usage: mark-watched [--dry-run] [--earlier]');
-  return { dryRun: args.includes('--dry-run'), earlier: args.includes('--earlier') };
+  return { dryRun: args.includes('--dry-run'), earlier: args.includes('--earlier'), later: args.includes('--later') };
 }
 
 const stremioCalls = { fetch: fetchLibrary, read: readLibraryItem, write: writeLibraryItem, likes: stremioLikeCalls };
@@ -70,6 +70,8 @@ export async function planMarks(since: Date | undefined, earlier: boolean) {
     // A mark that was set out to be made is seen through, whenever its answer was given
     return !!mark || earlier || (!!since && answeredAt >= since);
   });
+  // One that was tried before comes last, so that a few that are always refused do not hold up the rest
+  send.sort((a, b) => Number(standing.has(a.titleId)) - Number(standing.has(b.titleId)));
   const takeBack = [...standing.values()].filter(({ titleId }) => !seenIds.has(titleId) && !played(titleId));
   return { send, takeBack, standing, stored };
 }
@@ -87,7 +89,7 @@ const after = (at: Date, seconds: number) => new Date(at.getTime() + seconds * 1
  */
 export async function markWatched(
   switches: Switches,
-  { dryRun = false, earlier = false }: Partial<ReturnType<typeof parseMarkArgs>> = {},
+  { dryRun = false, earlier = false, later = false }: Partial<ReturnType<typeof parseMarkArgs>> = {},
   stremio: Stremio = stremioCalls,
   now: () => Date = () => new Date(),
 ): Promise<void> {
@@ -101,19 +103,31 @@ export async function markWatched(
 
   // No key, or one that Stremio refused: nothing is announced, and nothing is asked for again (SPEC §8.3)
   const connected = (await stremioKey()).key !== null && (await lastSyncProblem()) !== 'key';
-  if (!dryRun && earlier) await startSending(at);
+  // Nor is the day given up for an instance with nothing to send, or nowhere to send it
+  if (!dryRun && earlier) {
+    if (marks.on && connected) await startSending(at);
+  }
   // What a person switched on in the app is not announced: the page said what it does
   else if (!dryRun && connected && marks.on && marks.by !== 'app') await announce(at);
   const announced = await readAnnouncement();
   const started = !!announced && startsAt(announced) <= at;
-  // Before the day is over: only what was switched on by a person, and only the answers given since
-  const all = earlier || started || marks.by === 'app' || (dryRun && marks.by === 'default');
+  // Before the day is over only the answers given since, and only where `config.json` says so. What was switched on in
+  // the app waits for a day that runs already: switched off and on again, it is no _Start now_
+  const all = earlier || started || (marks.by === 'app' && !announced) || (dryRun && marks.by !== 'file');
 
   const work = {
     marks: dryRun || (marks.on && (all || marks.by === 'file')) ? await planMarks(since, all) : NOTHING,
     // Also a dry run asks Stremio about a title only while likes are on
     likes: likes.on ? await planLikes() : [],
   };
+  // The run asked for by these answers waits for _Undo_, and this one leaves them to it
+  if (later) {
+    const fresh = await readJustAnswered(at);
+    const settled = ({ titleId }: { titleId: string }) => !fresh.has(titleId);
+    const { send, takeBack } = work.marks;
+    work.marks = { ...work.marks, send: send.filter(settled), takeBack: takeBack.filter(settled) };
+    work.likes = work.likes.filter(settled);
+  }
   // The answers that move a waiting run would leave the day unwatched
   if (!dryRun && marks.on && announced && !started) await requestJob(JOB, '--later', startsAt(announced));
 

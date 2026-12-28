@@ -18,6 +18,8 @@ export type QuestionInputs = {
   viewerId: number;
   /** Already on the viewer's screen and not yet answered. */
   held?: readonly string[];
+  /** Asked in turns of their own, so not picked here. */
+  elsewhere?: readonly string[];
   count: number;
 };
 
@@ -91,12 +93,12 @@ const nearestCentre = (vector: Float64Array, centres: readonly Float64Array[]) =
  * and every few questions the closest title to one of the viewer's favourites. Films and series take turns.
  */
 export function pickQuestions(
-  { pool, answers, viewerId, held = [], count }: QuestionInputs,
+  { pool, answers, viewerId, held = [], elsewhere = [], count }: QuestionInputs,
   { vectors, centres, region }: Regions = questionRegions(pool),
 ): string[] {
   const index = new Map(pool.map(({ titleId }, i) => [titleId, i]));
   const own = answers.filter((answer) => answer.viewerId === viewerId);
-  const asked = new Set([...own.map(({ titleId }) => titleId), ...held]);
+  const asked = new Set([...own.map(({ titleId }) => titleId), ...held, ...elsewhere]);
 
   const regionOf = ({ titleId, vector }: Pick<Answered, 'titleId' | 'vector'>) => {
     const i = index.get(titleId);

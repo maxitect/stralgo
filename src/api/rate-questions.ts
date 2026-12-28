@@ -99,13 +99,13 @@ async function cards(viewerId: number, entries: { titleId: string; marked?: bool
   });
 }
 
-async function discover(viewerId: number, held: string[], answers: Opinions) {
+async function discover(viewerId: number, held: string[], answers: Opinions, elsewhere: string[]) {
   const { pool, regions } = await questionPool();
   const inPool = new Set(pool.map(({ titleId }) => titleId));
   // An answered title that has since entered the library still counts where it belongs
   const gone = await readVectors(answers.flatMap(({ titleId }) => (inPool.has(titleId) ? [] : [titleId])));
   const picked = pickQuestions(
-    { pool, viewerId, held, count: batch, answers: answers.map((answer) => ({ ...answer, vector: gone.get(answer.titleId) })) },
+    { pool, viewerId, held, elsewhere, count: batch, answers: answers.map((answer) => ({ ...answer, vector: gone.get(answer.titleId) })) },
     regions,
   );
   return picked.map((titleId) => ({ titleId }));
@@ -183,12 +183,12 @@ export async function rateQuestions(
   if (list === 'again') return { answered, ...(await askedAgain(viewer, held, today, forThem)) };
   const { marked, rest } = await fromLibrary(viewer.id, held, today, forThem);
   const answers = await householdAnswers(viewer.id, forThem);
-  const own = list === 'discover' ? await discover(viewer.id, held, answers) : rest;
   const first = new Set(marked.map(({ titleId }) => titleId));
   const theirs = (await othersRated(viewer.id, list, answered, answers)).filter(
     (titleId) => !held.includes(titleId) && !first.has(titleId),
   );
   const ofTheirs = new Set(theirs);
+  const own = list === 'discover' ? await discover(viewer.id, held, answers, theirs) : rest;
   const queue = takeTurns(
     theirs.map((titleId) => ({ titleId })),
     own.filter(({ titleId }) => !ofTheirs.has(titleId)),

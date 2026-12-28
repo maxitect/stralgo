@@ -128,6 +128,15 @@ describe('the other’s titles on Rate', () => {
     expect(more.map((card) => card.id)).toEqual([pool[0], both, liked, fine]);
   });
 
+  it('keeps every second card for the rest where the other rated most of the pool', async () => {
+    const server = await app();
+    await settled('alex');
+    await rate('sam', pool.slice(0, 45).map((titleId) => [titleId, 'loved']));
+    const cards = await asked(server, 'alex');
+    expect(cards).toHaveLength(24);
+    expect(cards.map((card) => !!card.ratedBy)).toEqual(cards.map((_, at) => at % 2 === 0));
+  });
+
   it('gives a new viewer the opening block as before', async () => {
     const server = await app();
     const before = await asked(server, 'alex');

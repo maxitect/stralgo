@@ -10,7 +10,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { disputed, type Label, labelsForToday, meanOverCategories, type Named, namedForLabels, score, scoreByCategory } from '../src/backtest/categories.js';
 import { closeDb, getDb } from '../src/db/index.js';
@@ -98,8 +97,7 @@ function table(title: string, labels: readonly Label[], named: Named) {
 
 async function report() {
   const db = getDb();
-  const { covers } = await readJudged([...known]);
-  const rows = await db.select().from(titleCategories).where(eq(titleCategories.verdict, 'about'));
+  const { covers, named: rows } = await readJudged([...known]);
   const byTitle = Map.groupBy(rows, ({ titleId }) => titleId);
   const judged = await db.select({ titleId: titleJudgements.titleId }).from(titleJudgements);
   const named = namedForLabels(
@@ -116,10 +114,11 @@ async function report() {
     (a, b) => a.category.localeCompare(b.category) || a.titleId.localeCompare(b.titleId),
   );
   const facts = await readFacts([...new Set(differ.map(({ titleId }) => titleId))]);
+  const reasons = new Map((await db.select().from(titleCategories)).map((one) => [`${one.titleId} ${one.category}`, one.reason]));
   const answer = (belongs: boolean) => (belongs ? 'belongs' : 'does not belong');
   const file = differ.map(({ titleId, category, about }) => {
     const { name, year, type, overview } = facts.get(titleId)!;
-    const reason = byTitle.get(titleId)?.find((one) => one.category === category)?.reason ?? null;
+    const reason = reasons.get(`${titleId} ${category}`) ?? null;
     return { imdb_id: titleId, name, year, type, overview, category, category_name: conceptNames.get(category) ?? 'Disasters or Survival', definition: definitions[category] ?? null, label: answer(about), model: answer(!about), model_reason: reason };
   });
   mkdirSync(need('out'), { recursive: true });

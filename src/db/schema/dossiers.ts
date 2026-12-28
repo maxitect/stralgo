@@ -54,6 +54,7 @@ export const dossierRefreshes = pgTable(
   },
   (table) => [
     check('dossier_refreshes_finished_check', sql`${table.error} is null or ${table.finishedAt} is not null`),
+    check('dossier_refreshes_jev_check', sql`${table.provider}::text <> 'jev'`),
     check('dossier_refreshes_tokens_check', sql`${table.inputTokens} >= 0 and ${table.outputTokens} >= 0`),
   ],
 );

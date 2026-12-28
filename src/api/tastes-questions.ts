@@ -1,7 +1,7 @@
 import { photoUrl, posterUrl } from '../addon/catalog.js';
 import { usernames } from '../db/accounts.js';
 import { readViewerOpinions } from '../db/opinions.js';
-import { readComedians, readKnownTitles, readMostSeenPeople, readNames, readPortraits } from '../db/people.js';
+import { isKnownPerson, readComedians, readKnownTitles, readMostSeenPeople, readNames, readPortraits } from '../db/people.js';
 import {
   countTastes,
   readAskedEntities,
@@ -313,6 +313,7 @@ export async function tasteSearch(viewerId: number, query: string, list: (typeof
 
 /** What a tab holds of one person, category, studio or channel, with the viewer's own answer. */
 export async function tasteCard(viewerId: number, id: string) {
+  if (id.startsWith('p') && !(await isKnownPerson(Number(id.slice(1))))) return undefined;
   const [card] = await cardsOf(viewerId, [id]);
   if (!card) return undefined;
   const answered = id.startsWith('p')

@@ -315,8 +315,9 @@ async function personGroups(found: Named<number>[]): Promise<Found[]> {
     const mine = byPerson.get(id) ?? [];
     const known = mostKnown(new Set(mine.map(({ titleId }) => titleId)), sizes).slice(0, 2);
     // What they did most comes first: an actor who directed one film is found as an actor
+    const places = Object.keys(roles);
     return [...Map.groupBy(mine, ({ role }) => role)]
-      .sort(([, a], [, b]) => b.length - a.length)
+      .sort(([one, a], [two, b]) => b.length - a.length || places.indexOf(one) - places.indexOf(two))
       .map(([role, of]) => ({
         key: `p${id}.${role}`,
         kind: 'person' as const,

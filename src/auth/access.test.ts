@@ -85,6 +85,9 @@ const viewerCases = (admin: string, over = admin): Case[] => {
       expected: theirs('401', admin, '400'),
     },
     data('GET /api/summary/:viewer', '/api/summary/alex'),
+    data('GET /api/search/:viewer', '/api/search/alex?q=a'),
+    // A card nothing has: the route's own answer, so the caller got that far
+    { ...data('GET /api/search/:viewer/card', '/api/search/alex/card?subject=p999999999'), expected: theirs('401', admin, '404') },
     data('GET /api/rate/:viewer/questions', '/api/rate/alex/questions?list=discover'),
     data('GET /api/rate/:viewer/answers', '/api/rate/alex/answers'),
     data('GET /api/rate/:viewer/search', '/api/rate/alex/search?q=a'),
@@ -224,6 +227,8 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
     expected: ['401', '204', '403', editor === '303' ? '204' : editor],
   },
   { route: 'GET /watch', path: '/watch', expected: signedIn('/watch', '200') },
+  { route: 'GET /search', path: '/search', expected: signedIn('/search', '200') },
+  { route: 'GET /api/search', path: '/api/search?q=a', expected: ['401', '200', '200', '200'] },
   { route: 'GET /rows', path: '/rows', expected: signedIn('/rows', '303 /watch') },
   { route: 'GET /arrange', path: '/arrange', expected: household_('/arrange', '200') },
   { route: 'GET /stats', path: '/stats', expected: household_('/stats', '200') },

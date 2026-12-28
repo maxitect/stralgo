@@ -139,6 +139,22 @@ describe('the model', () => {
   });
 });
 
+describe('a feed and what it answered', () => {
+  it('is one for a viewer and a member, however the name is written, and another kind may share the name', async () => {
+    const feed = { kind: 'letterboxd_feed' as const, viewerId: alex, name: 'Quill' };
+    await db.insert(outsideSources).values(feed);
+    await fails(db.insert(outsideSources).values({ ...feed, name: 'quill' }), 'outside_sources_feed_unique');
+    await db.insert(outsideSources).values({ ...feed, kind: 'letterboxd_file' });
+  });
+
+  it('is noted whole or not at all', async () => {
+    await fails(
+      db.insert(outsideSources).values({ kind: 'letterboxd_feed', viewerId: alex, name: 'q', refusedStatus: 403 }),
+      'outside_sources_refused_check',
+    );
+  });
+});
+
 describe('marks', () => {
   it('writes one for a film by one play, dated by the latest, and nothing the second time', async () => {
     const id = await source([film({ plays: played(3, 5) })]);

@@ -87,6 +87,40 @@ export const addSource = (source: typeof outsideSources.$inferInsert, read: Read
     return added!.id;
   });
 
+/** A new feed of a member, read by the job. False where the viewer has that member's already. */
+export async function addFeed(source: Omit<typeof outsideSources.$inferInsert, 'kind'>): Promise<boolean> {
+  const added = await getDb()
+    .insert(outsideSources)
+    .values({ ...source, kind: 'letterboxd_feed' })
+    .onConflictDoNothing()
+    .returning({ id: outsideSources.id });
+  return added.length > 0;
+}
+
+/** Stores what a source was read to say, unless it is removed meanwhile. */
+export const storeRead = (sourceId: number, read: ReadItem[], at: Date) =>
+  getDb().transaction(async (tx) => {
+    const [held] = await tx
+      .update(outsideSources)
+      .set({ readAt: at, refusedStatus: null, refusedSince: null, refusedAt: null })
+      .where(eq(outsideSources.id, sourceId))
+      .returning({ id: outsideSources.id });
+    if (held) await addItems(tx, sourceId, read);
+  });
+
+/** Notes that a source was not read: since when it has answered with this status, and when it last did. */
+export async function noteRefusal(sourceId: number, status: number, at: Date): Promise<void> {
+  await getDb()
+    .update(outsideSources)
+    .set({
+      refusedStatus: status,
+      refusedSince: sql`case when ${outsideSources.refusedStatus} = ${status} then ${outsideSources.refusedSince}
+        else ${at.toISOString()}::timestamptz end`,
+      refusedAt: at,
+    })
+    .where(eq(outsideSources.id, sourceId));
+}
+
 export const readSources = () => getDb().select().from(outsideSources).orderBy(asc(outsideSources.id));
 
 export const readWaitingItems = () =>

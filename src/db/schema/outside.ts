@@ -18,22 +18,36 @@ export const outsideOutcome = pgEnum('outside_outcome', ['waiting', 'matched', '
 // Milliseconds, as `title_opinions`, so that an answer's time can be compared with the rating it came from
 const time = (name: string) => timestamp(name, { withTimezone: true, precision: 3 });
 
-export const outsideSources = pgTable('outside_sources', {
-  id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
-  kind: outsideKind('kind').notNull(),
-  viewerId: integer('viewer_id')
-    .notNull()
-    .references(() => viewers.id),
-  /** What the page shows: a file's name or an account's. It may hold a person's name, so it is never logged. */
-  name: text('name').notNull(),
-  /** Whether its ratings are taken. */
-  ratings: boolean('ratings').notNull().default(true),
-  addedAt: time('added_at').notNull().defaultNow(),
-  /** Who added it for the viewer (SPEC §8.3). Null: the viewer. */
-  addedBy: text('added_by').references(() => users.id, { onDelete: 'set null' }),
-  /** When its items were last read from the file or the service. */
-  readAt: time('read_at'),
-});
+export const outsideSources = pgTable(
+  'outside_sources',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    kind: outsideKind('kind').notNull(),
+    viewerId: integer('viewer_id')
+      .notNull()
+      .references(() => viewers.id),
+    /** What the page shows: a file's name or an account's. It may hold a person's name, so it is never logged. */
+    name: text('name').notNull(),
+    /** Whether its ratings are taken. */
+    ratings: boolean('ratings').notNull().default(true),
+    addedAt: time('added_at').notNull().defaultNow(),
+    /** Who added it for the viewer (SPEC §8.3). Null: the viewer. */
+    addedBy: text('added_by').references(() => users.id, { onDelete: 'set null' }),
+    /** When its items were last read from the file or the service. */
+    readAt: time('read_at'),
+    /** The status a feed answered with in place of the feed, since when and when last (SPEC §4.7). Null once read. */
+    refusedStatus: integer('refused_status'),
+    refusedSince: time('refused_since'),
+    refusedAt: time('refused_at'),
+  },
+  (table) => [
+    check('outside_sources_refused_check', sql`num_nulls(${table.refusedStatus}, ${table.refusedSince}, ${table.refusedAt}) in (0, 3)`),
+    // A viewer connects a member's feed once, however the name is written
+    uniqueIndex('outside_sources_feed_unique')
+      .on(table.viewerId, sql`lower(${table.name})`)
+      .where(sql`${table.kind} = 'letterboxd_feed'`),
+  ],
+);
 
 export const outsideItems = pgTable(
   'outside_items',

@@ -188,6 +188,7 @@ export const rules: Record<string, Rule> = {
   'POST /api/rate/:viewer/not-watched/undo': viewerData,
   'GET /api/outside/:viewer': viewerData,
   'POST /api/outside/:viewer/file': viewerData,
+  'POST /api/outside/:viewer/letterboxd': viewerData,
   'POST /api/outside/:viewer/sources/:id/remove': viewerData,
   'GET /api/verdicts/:viewer/questions': viewerData,
   'POST /api/verdicts/:viewer': viewerData,

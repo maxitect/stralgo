@@ -2,13 +2,19 @@ import { z } from 'zod';
 
 /** The kinds of source there are (SPEC §4.7), and of them the files the page takes. */
 export const outsideKindSchema = z.enum(['imdb_file', 'netflix_file', 'letterboxd_file', 'letterboxd_feed', 'trakt']);
-export const fileKindSchema = outsideKindSchema.extract(['imdb_file']);
+export const fileKindSchema = outsideKindSchema.extract(['imdb_file', 'letterboxd_file']);
 
 /** The form of one upload. A checkbox that is not ticked sends nothing. */
 export const uploadSchema = z.object({
   kind: fileKindSchema,
   ratings: z.literal('on').optional().transform((value) => value === 'on'),
   file: z.instanceof(File),
+});
+
+/** A member's feed to connect. The name is checked before anything is asked of Letterboxd. */
+export const letterboxdSchema = z.object({
+  name: z.string().trim().regex(/^[A-Za-z0-9_]{1,50}$/),
+  ratings: z.boolean(),
 });
 
 export const uploadedSchema = z.object({
@@ -30,6 +36,8 @@ const sourceSchema = z.object({
   ratingsTaken: z.number(),
   /** Its titles that another source of the viewer holds too. */
   elsewhere: z.number(),
+  /** A feed that was not read at its last try: the status it answered with, when, and whether no such member is found. */
+  notRead: z.object({ status: z.number(), on: z.string(), missing: z.boolean() }).nullable(),
 });
 
 export const outsidePageSchema = z.object({

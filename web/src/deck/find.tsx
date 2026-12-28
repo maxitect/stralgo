@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { CardList, DeckSheet, groupOf } from './answers-sheet';
 import type { Deck, DeckCard, Listed } from './deck';
+import { Described } from './described';
 import { Lookup, type Subject } from './lookup';
 
 type Props<Card extends DeckCard> = {
@@ -30,10 +31,12 @@ type Props<Card extends DeckCard> = {
     labels: Record<string, string>;
     title?: (id: string, answered: (value: string | undefined) => void) => React.ReactNode;
   };
+  /** Given where a title can be searched for by description. */
+  byDescription?: boolean;
 };
 
 /** The search for what was not asked about, opened by the button beside the tabs. */
-export function Find<Card extends DeckCard>({ deck, slug, title, answerField, field, path, lookup, ...list }: Props<Card>) {
+export function Find<Card extends DeckCard>({ deck, slug, title, answerField, field, path, lookup, byDescription, ...list }: Props<Card>) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const latest = useRef('');
@@ -84,6 +87,9 @@ export function Find<Card extends DeckCard>({ deck, slug, title, answerField, fi
         </Button>
       </form>
       {cards && <CardList deck={deck} cards={cards} onChange={setCards} openGroup={openGroup} {...list} />}
+      {byDescription && Array.isArray(cards) && (
+        <Described key={`described ${query}`} deck={deck} slug={slug} query={query} answerField={answerField} {...list} />
+      )}
       {lookup && Array.isArray(cards) && <Lookup key={query} deck={deck} slug={slug} query={query} {...lookup} />}
     </DeckSheet>
   );

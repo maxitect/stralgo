@@ -265,10 +265,10 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       moveOn();
     },
     /** The cards of the list of answers or of a search, each with its answer as it stands on this phone. */
-    async listed(path: string, field: 'opinion' | 'answer'): Promise<Listed<Card>[]> {
+    async listed(path: string, field: 'opinion' | 'answer', init?: RequestInit): Promise<Listed<Card>[]> {
       // An answer can be saved while the list is on its way, after the server read it
       const before = [...outbox.entries];
-      const cards = await request<(Card & Partial<Record<typeof field, string>>)[]>(fetcher, `/api/${kind}/${slug}/${path}`);
+      const cards = await request<(Card & Partial<Record<typeof field, string>>)[]>(fetcher, `/api/${kind}/${slug}/${path}`, init);
       // What was not saved then, or is not now, is newer than what the server sent
       const unsaved = new Map([...before, ...outbox.entries].map(({ title, opinion, earlier }) => [title, opinion ?? earlier]));
       const listed = cards.map((card) => ({

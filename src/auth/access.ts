@@ -136,6 +136,8 @@ export const rules: Record<string, Rule> = {
   'GET /api/rate/:viewer/questions': viewerData,
   'GET /api/rate/:viewer/answers': viewerData,
   'GET /api/rate/:viewer/search': viewerData,
+  'GET /api/rate/:viewer/describe': viewerData,
+  'POST /api/rate/:viewer/describe': viewerData,
   'GET /api/rate/:viewer/title/:id': viewerData,
   'GET /api/title/:id': signedInData,
   'GET /api/title/:id/categories': signedInData,

@@ -91,6 +91,9 @@ const viewerCases = (admin: string, over = admin): Case[] => {
     data('GET /api/rate/:viewer/questions', '/api/rate/alex/questions?list=discover'),
     data('GET /api/rate/:viewer/answers', '/api/rate/alex/answers'),
     data('GET /api/rate/:viewer/search', '/api/rate/alex/search?q=a'),
+    data('GET /api/rate/:viewer/describe', '/api/rate/alex/describe'),
+    // No key here: the route's own answer, so the caller got that far
+    { ...data('POST /api/rate/:viewer/describe', '/api/rate/alex/describe'), body: { json: {} }, expected: theirs('401', admin, '404') },
     { ...data('GET /api/rate/:viewer/title/:id', '/api/rate/alex/title/tt0'), expected: theirs('401', admin, '404') },
     // Empty forms and ids nothing has: these are the routes' own answers, so the caller got that far
     ...(

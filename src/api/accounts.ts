@@ -8,6 +8,7 @@ import { type AccessEnv, appendCookies, clientIp, isSecure, safeNext, sessionHea
 import { type AuthFor, CLIENT_IP_HEADER } from '../auth/auth.js';
 import { MAX_SIGNING_IN, MIN_PASSWORD } from '../auth/limits.js';
 import {
+  closedViewerIds,
   dropInvite,
   hasAccounts,
   listAccounts,
@@ -155,6 +156,7 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
       const accounts = await listAccounts();
       const viewers = await activeViewers();
       const invited = new Set((await pendingInvites(new Date())).map(({ viewerId }) => viewerId));
+      const closed = await closedViewerIds();
       const slugOf = (viewerId: number | null) => viewers.find((viewer) => viewer.id === viewerId)?.slug ?? null;
       return c.json({
         accounts: accounts.map((account) => ({
@@ -163,6 +165,8 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
           isAdmin: account.role === 'admin',
           viewer: slugOf(account.viewerId),
           you: account.id === c.var.principal.userId,
+          letsAnswer:
+            account.id !== c.var.principal.userId && slugOf(account.viewerId) !== null && !closed.has(account.viewerId!) ? true : undefined,
         })),
         viewers: viewers.map(({ id, slug, name }) => ({
           slug,

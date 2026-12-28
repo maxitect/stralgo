@@ -1,3 +1,4 @@
+import { accountsSchema } from './schema/accounts.js';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
@@ -261,6 +262,17 @@ describe('the admin’s page of accounts', () => {
     expect((await asAdmin('/accounts/remove', { id: await idOf('sam') })).status).toBe(204);
     expect((await listAccounts()).map(({ username }) => username)).toEqual(['boss']);
     expect(await db.select().from(sessions)).toHaveLength(1);
+  });
+
+  it('says who lets the admin answer for them', async () => {
+    await createAccount('sam', 'user', ids.get('sam'));
+    const read = async () => {
+      const found = accountsSchema.parse(await (await app.request('/api/accounts', { headers: { cookie } })).json());
+      return found.accounts.map(({ username, letsAnswer }) => [username, letsAnswer]);
+    };
+    expect(await read()).toEqual([['boss', undefined], ['sam', undefined]]);
+    await db.update(users).set({ adminMayAnswer: true }).where(eq(users.username, 'sam'));
+    expect(await read()).toEqual([['boss', undefined], ['sam', true]]);
   });
 
   it('does not change or remove the admin’s own account', async () => {

@@ -1,7 +1,9 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { signedInApp } from '../auth/test-session.js';
+import { createAccount, signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
-import { librarySnapshots, people, titlePeople, titles } from '../db/schema/index.js';
+import { activeViewers } from '../db/labels.js';
+import { librarySnapshots, people, titlePeople, titles, users } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { peopleSchema } from './schema/people.js';
@@ -69,5 +71,17 @@ describe('the People page', () => {
     expect(found.learned[0]!.people).toEqual([
       { name: 'Robin Invented', count: 2, titles: expect.arrayContaining(['First Film', 'Second Film']) },
     ]);
+  });
+
+  it('links the tastes of a viewer with an account only while they let the admin answer for them', async () => {
+    const hono = await app([alex, sam]);
+    const [, second] = await activeViewers();
+    await createAccount('boss', 'admin');
+    await createAccount('sam', 'user', second!.id);
+    const listed = async () =>
+      peopleSchema.parse(await (await hono.request('/api/people')).json()).viewers.map(({ slug }) => slug);
+    expect(await listed()).toEqual(['alex']);
+    await db.update(users).set({ adminMayAnswer: true }).where(eq(users.username, 'sam'));
+    expect(await listed()).toEqual(['alex', 'sam']);
   });
 });

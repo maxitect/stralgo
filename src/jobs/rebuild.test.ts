@@ -15,7 +15,9 @@ import {
   curatorRuns,
   currentModel,
   genres,
+  titleCountries,
   titleGenres,
+  titleImdbGenres,
   embeddingModels,
   personTastes,
   imdbRatings,
@@ -198,6 +200,27 @@ describe('rebuild', () => {
     const placed = (await latestRunItems())!.items.filter((item) => [byGenre, byPerson].includes(item.titleId));
     expect(placed.map((item) => item.rowId).filter((rowId) => !rowId.startsWith('for-sam-'))).toEqual([]);
     expect(placed).toHaveLength(2);
+  });
+
+  it.each(['love', 'fine'] as const)('keeps a British comedy in the rows of who says `never` to comedies and `%s` to British ones', async (answer) => {
+    await db.insert(genres).values({ id: 35, name: 'Comedy' });
+    const [british, other] = [pool[129]!.imdbId, pool[128]!.imdbId];
+    await db.insert(titleGenres).values([british, other].map((titleId) => ({ titleId, genreId: 35 })));
+    await db.insert(titleImdbGenres).values([british, other].map((titleId) => ({ titleId, genre: 'Comedy' })));
+    await db.insert(titleCountries).values([{ titleId: british, countryCode: 'GB' }, { titleId: other, countryCode: 'US' }]);
+    const household = await db.select().from(viewers);
+    const say = (concept: string, said: 'never' | typeof answer) =>
+      db.insert(conceptTastes).values(household.map(({ id }) => ({ viewerId: id, concept, answer: said })));
+    const held = async () => {
+      await rebuild(options);
+      const placed = new Set((await latestRunItems())!.items.map(({ titleId }) => titleId));
+      return [british, other].filter((titleId) => placed.has(titleId));
+    };
+    expect(await held()).toEqual([british, other]);
+    await say('comedy', 'never');
+    expect(await held()).toEqual([]);
+    await say('british-comedy', answer);
+    expect(await held()).toEqual([british]);
   });
 
   it.each([

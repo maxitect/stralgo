@@ -121,7 +121,7 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
       ),
     ),
     dismissals: await readDismissals(),
-    never: neverTitles(tastes.never.people, tastes.never.concepts, tastes.never.credits, tastes.byConcept),
+    never: neverTitles(tastes.never.people, tastes.never.concepts, tastes.never.credits, tastes.byConcept, tastes.concepts),
     seenElsewhere: inputs.titles.filter((title) => title.seen.length),
     wanted: wantedUnseen(inputs),
     opinions: inputs.titles.flatMap(({ titleId, opinions }) => (opinions ?? []).map((one) => ({ ...one, titleId }))),

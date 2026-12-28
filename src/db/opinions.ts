@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, not
 import { ownWord } from './given.js';
 import { getDb } from './index.js';
 import { currentModel, genres, imdbRatings, libraryItems, opinionDismissals, opinionsAskedAgain, titleEmbeddings, titleGenres, titleOpinions, titles } from './schema/index.js';
+import { readSpans } from './title-years.js';
 
 type Opinion = typeof titleOpinions.$inferInsert;
 type Db = Pick<ReturnType<typeof getDb>, 'insert'>;
@@ -196,10 +197,11 @@ export async function readTitleCards(titleIds: string[]) {
     .where(inArray(titleGenres.titleId, titleIds))
     .orderBy(asc(genres.name));
   const names = Map.groupBy(linked, ({ titleId }) => titleId);
+  const spans = await readSpans(titleIds);
   return new Map(
     found.map(({ titleId, name, type, releaseDate }) => [
       titleId,
-      { name, type, year: releaseDate?.slice(0, 4), genres: (names.get(titleId) ?? []).map((genre) => genre.name) },
+      { name, type, year: spans.get(titleId) ?? releaseDate?.slice(0, 4), genres: (names.get(titleId) ?? []).map((genre) => genre.name) },
     ]),
   );
 }

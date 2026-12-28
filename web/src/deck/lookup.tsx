@@ -61,12 +61,15 @@ function Found({ deck, base, lookup, result, labels, title }: ResultProps) {
   const overlay = useTitleOverlay();
   const [answer, setAnswer] = useState(result.answer ?? '');
   const [said, setSaid] = useState<Addition>();
+  // The title it became, where that is another entry's: it is answered like one the catalogue held
+  const [covering, setCovering] = useState<NonNullable<Addition['title']>>();
+  const titleId = result.id ?? covering?.id;
   const add = async (value: string) => {
     setAnswer(value);
     setSaid({ state: 'adding', message: 'Adding it…' });
-    const fail = (message: string) => {
+    const fail = (message: string, state: Addition['state'] = 'failed') => {
       setAnswer('');
-      setSaid({ state: 'failed', message });
+      setSaid({ state, message });
     };
     const body = { lookup, position: result.position, answer: value, at: Date.now() };
     const started = await start(`${base}/additions`, body);
@@ -74,20 +77,24 @@ function Found({ deck, base, lookup, result, labels, title }: ResultProps) {
     try {
       const reply = await poll<Addition>(`${base}/additions/${started.id}`, ({ state }) => state !== 'adding');
       if (!reply) return;
-      if (reply.state !== 'added' && reply.state !== 'waiting') return fail(reply.message);
+      if (reply.state !== 'added' && reply.state !== 'waiting') return fail(reply.message, reply.state);
       setSaid(reply);
       deck.refresh();
+      if (!reply.title) return;
+      setCovering(reply.title);
+      setAnswer(reply.title.answer ?? '');
+      if (title) overlay.open(reply.title.id);
     } catch {
       fail(OFFLINE);
     }
   };
   const choose = (value: string) => {
-    if (!result.id) return void add(value);
+    if (!titleId) return void add(value);
     setAnswer(value);
-    deck.set({ id: result.id, name: result.name, current: answer || undefined }, value);
+    deck.set({ id: titleId, name: result.name, current: answer || undefined }, value);
     setSaid({ state: 'added', message: 'Saved.' });
   };
-  const id = title ? result.id : undefined;
+  const id = title ? titleId : undefined;
   const open = id ? () => overlay.open(id) : undefined;
   const image = result.image ? (
     <Poster src={result.image} name="" className="h-18 w-12 shrink-0 object-cover" />
@@ -101,19 +108,19 @@ function Found({ deck, base, lookup, result, labels, title }: ResultProps) {
         <span className="min-w-0 flex-1">
           {open ? <TitleName name={result.name} open={open} /> : <b className="font-semibold">{result.name}</b>}
           <span className="block text-sm text-muted-foreground">{result.about}</span>
-          {result.id && <span className="block text-sm">Already in the catalogue.</span>}
+          {titleId && <span className="block text-sm">Already in the catalogue.</span>}
           {result.note && <span className="block text-sm text-muted-foreground">{result.note}</span>}
         </span>
       </div>
       <select
         aria-label={`Your answer: ${result.name}`}
         value={answer}
-        disabled={said?.state === 'adding' || (!result.id && (said?.state === 'added' || said?.state === 'waiting'))}
+        disabled={said?.state === 'adding' || (!titleId && (said?.state === 'added' || said?.state === 'waiting'))}
         onChange={(event) => choose(event.target.value)}
         className="min-h-11 w-full rounded-md border border-input bg-card px-2"
       >
         <option value="" disabled>
-          {result.id ? 'Answer' : 'This one: add it and answer'}
+          {titleId ? 'Answer' : 'This one: add it and answer'}
         </option>
         {Object.entries(labels).map(([value, label]) => (
           <option key={value} value={value}>
@@ -121,13 +128,22 @@ function Found({ deck, base, lookup, result, labels, title }: ResultProps) {
           </option>
         ))}
       </select>
-      {result.id && <PutOnTv id={result.id} />}
+      {titleId && <PutOnTv id={titleId} />}
       {said && (
         <p role="status" className={said.state === 'failed' ? 'text-sm text-destructive' : 'text-sm'}>
           {said.message}
         </p>
       )}
-      {title && <TitleSheet overlay={overlay}>{(open) => title(open, (value) => setAnswer(value ?? ''))}</TitleSheet>}
+      {title && (
+        <TitleSheet overlay={overlay}>
+          {(open) => (
+            <>
+              {open === covering?.id && <p className="px-4 text-center text-sm">{covering.said}</p>}
+              {title(open, (value) => setAnswer(value ?? ''))}
+            </>
+          )}
+        </TitleSheet>
+      )}
     </li>
   );
 }

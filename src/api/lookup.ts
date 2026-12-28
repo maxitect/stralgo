@@ -5,9 +5,10 @@ import type { configSchema } from '../config.js';
 import { localDate } from '../day.js';
 import { requestJob } from '../db/job-requests.js';
 import { createAddition, createLookup, readAddition, readLookup, titleByTmdbId } from '../db/lookups.js';
-import { readViewerOpinions } from '../db/opinions.js';
+import { readTitleCards, readViewerOpinions } from '../db/opinions.js';
 import { isKnownPerson } from '../db/people.js';
 import { readViewerPersonTastes } from '../db/tastes.js';
+import { readSpans } from '../db/title-years.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import {
@@ -37,10 +38,13 @@ const MESSAGES = {
   failed: 'Could not add it. Try again.',
 };
 
-const described = ({ type, year, department, known }: NonNullable<Awaited<ReturnType<typeof readLookup>>>['results'][number]) =>
+const described = (
+  { type, year, department, known }: NonNullable<Awaited<ReturnType<typeof readLookup>>>['results'][number],
+  span?: string,
+) =>
   [
     type ? (type === 'series' ? 'Series' : 'Film') : department,
-    year,
+    span ?? year,
     known.map((title) => (title.year ? `${title.name} (${title.year})` : title.name)).join(', '),
   ]
     .filter(Boolean)
@@ -76,7 +80,21 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
     const ids = await Promise.all(found.results.map(({ tmdbId, type }) => titleByTmdbId(type!, tmdbId)));
     const notes = await whyNot(ids.filter((id) => id !== undefined), viewerId, today());
     const answers = new Map((await readViewerOpinions(viewerId)).map((one) => [one.titleId, one.opinion]));
-    return ids.map((id) => (id ? { id, answer: answers.get(id), note: notes.get(id) } : {}));
+    const spans = await readSpans(ids.filter((id) => id !== undefined));
+    return ids.map((id) => (id ? { id, answer: answers.get(id), note: notes.get(id), span: spans.get(id) } : {}));
+  }
+
+  /**
+   * What to say of an addition that went to another entry's title, or nothing where it went to its own (SPEC §8.3).
+   */
+  async function covering(titleId: string, { addition, result, viewerId }: NonNullable<Awaited<ReturnType<typeof readAddition>>>) {
+    // A film is never two entries of one (SPEC §4.1)
+    if (result.type !== 'series' || (await titleByTmdbId(result.type, result.tmdbId)) === titleId) return undefined;
+    const { name, year } = (await readTitleCards([titleId])).get(titleId)!;
+    const answer = (await readViewerOpinions(viewerId)).find((one) => one.titleId === titleId)?.opinion;
+    const said = `IMDb and Stremio keep both as one, so this is ${name}${year ? ` (${year})` : ''}.`;
+    const stands = answer && answer !== addition.opinion && 'You had answered it already, so that answer stands.';
+    return { id: titleId, answer, said: [said, stands].filter(Boolean).join(' ') };
   }
 
   return new Hono<AccessEnv>()
@@ -101,13 +119,16 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
       const known = await held(found, c.var.viewer.id);
       return reply(
         'found',
-        found.results.map((result, i) => ({
-          position: result.position,
-          name: result.name,
-          about: described(result),
-          image: result.imagePath ? `${IMAGE}${result.imagePath}` : undefined,
-          ...known[i],
-        })),
+        found.results.map((result, i) => {
+          const { span, ...held }: { id?: string; answer?: string; note?: string; span?: string } = known[i]!;
+          return {
+            position: result.position,
+            name: result.name,
+            about: described(result, span),
+            image: result.imagePath ? `${IMAGE}${result.imagePath}` : undefined,
+            ...held,
+          };
+        }),
       );
     })
     .post('/:viewer/additions', async (c) => {
@@ -132,13 +153,16 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
       const late = Date.now() - requestedAt.getTime() > WAIT_MS;
       const state = outcome ?? (late ? (startedAt ? 'failed' : 'waiting') : 'adding');
       let message: string;
+      let title: z.infer<typeof additionReplySchema>['title'];
       if (state !== 'added') message = MESSAGES[state];
       else if (titleId) {
+        const whole = await covering(titleId, found);
+        title = whole;
         const note = (await whyNot([titleId], c.var.viewer.id, today())).get(titleId);
-        message = [`Added. ${soon} It counts for your taste once it is prepared, usually within minutes.`, note].filter(Boolean).join(' ');
+        message = [whole?.said ?? 'Added.', `${soon} It counts for your taste once it is prepared, usually within minutes.`, note].filter(Boolean).join(' ');
       } else {
         message = [`Added. ${soon}`, (answered === 'favourite' || answered === 'love') && 'Their films and series are brought in too, within a week at the latest.'].filter(Boolean).join(' ');
       }
-      return c.json({ state, message } satisfies z.infer<typeof additionReplySchema>);
+      return c.json({ state, message, title } satisfies z.infer<typeof additionReplySchema>);
     });
 }

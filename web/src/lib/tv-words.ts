@@ -9,8 +9,8 @@ export function openedWords({ state, sure, row }: z.infer<typeof openedSchema>, 
   if (state === 'unpaired') return { text: `${tv} no longer knows this app. The admin can pair it again in Settings.`, bad: true };
   if (state === 'missing') return { text: `Stremio did not open on ${tv}. Is it installed there?`, bad: true };
   if (state === 'title' && sure) return { text: `Opened on ${tv}. Choose there what to play.` };
-  const found = row ? `It is first in “${row}” there.` : 'Look for the title there.';
-  return { text: state === 'app' ? `Stremio is open on ${tv}, but not at the title. ${found}` : `${tv} took it. If Stremio shows its home: ${row ? `it is first in “${row}”.` : 'look for the title there.'}` };
+  const found = row ? `The title was put first in “${row}” there.` : 'Look for the title there.';
+  return { text: `${state === 'app' ? `Stremio is open on ${tv}, but not at the title.` : `Sent to ${tv}. Stremio may show its home instead.`} ${found}` };
 }
 
 /** How a pairing ended, while it does not work out. */

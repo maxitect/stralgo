@@ -5,9 +5,9 @@ describe('what is said of a TV', () => {
   it('is that the title opened only where that is known', () => {
     expect(openedWords({ state: 'title', sure: true }, 'Kitchen')).toEqual({ text: 'Opened on Kitchen. Choose there what to play.' });
     const unsure = openedWords({ state: 'title', sure: false, row: 'Picked by us' }, 'Kitchen').text;
-    expect(unsure).toContain('If Stremio shows its home: it is first in “Picked by us”');
+    expect(unsure).toBe('Sent to Kitchen. Stremio may show its home instead. The title was put first in “Picked by us” there.');
     expect(openedWords({ state: 'app', sure: false, row: 'Picked by us' }, 'Kitchen').text).toBe(
-      'Stremio is open on Kitchen, but not at the title. It is first in “Picked by us” there.',
+      'Stremio is open on Kitchen, but not at the title. The title was put first in “Picked by us” there.',
     );
     expect(openedWords({ state: 'app', sure: false }, 'Kitchen').text).toContain('Look for the title there');
     expect(openedWords({ state: 'unreached', sure: false }, 'Kitchen')).toMatchObject({ bad: true });

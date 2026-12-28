@@ -9,6 +9,7 @@ import { AiPage } from './pages/ai';
 import { DismissPage } from './pages/dismiss';
 import { DossierPage } from './pages/dossier';
 import { HomePage } from './pages/home';
+import { InCommonPage } from './pages/in-common';
 import { LabelPage } from './pages/label';
 import { MorePage } from './pages/more';
 import { NotificationsPage } from './pages/notifications';
@@ -67,6 +68,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/ai') return <AiPage />;
     if (path === '/settings') return <SettingsPage />;
     if (path === '/label') return <LabelPage />;
+    if (path === '/in-common') return <InCommonPage />;
     if (path === '/notifications') return <NotificationsPage session={session} />;
     if (path === '/people') return <PeoplePage />;
     if (base === 'title' && slug) return <TitlePage id={slug} />;

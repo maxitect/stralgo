@@ -8,6 +8,7 @@ import { aiApi } from './ai.js';
 import { curatorTracesApi } from './curator-traces.js';
 import { dismissApi } from './dismiss.js';
 import { dossierApi } from './dossier.js';
+import { inCommonApi } from './in-common.js';
 import { labelApi } from './label.js';
 import { lookupApi } from './lookup.js';
 import { notificationsApi } from './notifications.js';
@@ -53,6 +54,6 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/settings', settingsApi(config))
     .route('/verdicts', verdictsApi(config))
     .route('/verdict-stats', verdictStatsApi(config));
-  // One viewer has nothing to label (SPEC §4.5): the route does not exist
-  return config.viewers.length > 1 ? api.route('/label', labelApi(config)) : api;
+  // One viewer has nothing to label (SPEC §4.5), and nobody to compare with: the routes do not exist
+  return config.viewers.length > 1 ? api.route('/label', labelApi(config)).route('/in-common', inCommonApi()) : api;
 }

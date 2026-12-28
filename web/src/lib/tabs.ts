@@ -1,5 +1,5 @@
 /** The pages with no tab of their own, reached from More. */
-export const UNDER_MORE = ['/more', '/accounts', '/people', '/label', '/stats', '/status', '/ai', '/settings', '/dossier', '/dismiss', '/about', '/notifications'];
+export const UNDER_MORE = ['/more', '/accounts', '/people', '/label', '/stats', '/status', '/ai', '/settings', '/dossier', '/dismiss', '/about', '/notifications', '/in-common'];
 
 const TABS = ['home', 'rate', 'watch', 'tastes', 'more'] as const;
 export type Tab = (typeof TABS)[number];

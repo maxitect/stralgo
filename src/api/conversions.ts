@@ -1,6 +1,7 @@
-import { and, asc, countDistinct, count, desc, eq, gte, lt, or, sql } from 'drizzle-orm';
+import { and, asc, countDistinct, count, desc, eq, gte, like, lt, or, sql } from 'drizzle-orm';
 import { getDb } from '../db/index.js';
 import { impressions, librarySnapshots } from '../db/schema/index.js';
+import { shelfRowId } from '../engine/shelves.js';
 
 const WEEKS = 12;
 const TRAILING_WEEKS = 4;
@@ -43,7 +44,8 @@ export async function conversionStats(timeZone: string, now: Date) {
       )
       .orderBy(snapshot.titleId, asc(snapshot.capturedAt), asc(snapshot.id)),
   );
-  // The impression each opened title is credited to: the last one before its first play
+  // The impression each opened title is credited to: the last one before its first play. Of one day's, a main row's goes
+  // before a favourite's: a home board loads them all at once
   const credited = db.$with('credited').as(
     db
       .selectDistinctOn([impressions.titleId], {
@@ -53,7 +55,13 @@ export async function conversionStats(timeZone: string, now: Date) {
       })
       .from(impressions)
       .innerJoin(played, and(eq(played.titleId, impressions.titleId), lt(impressions.createdAt, played.playedAt)))
-      .orderBy(impressions.titleId, desc(impressions.createdAt), asc(impressions.rowId)),
+      .orderBy(
+        impressions.titleId,
+        desc(impressions.shownOn),
+        asc(like(impressions.rowId, shelfRowId('%'))),
+        desc(impressions.createdAt),
+        asc(impressions.rowId),
+      ),
   );
 
   const byRow = await db

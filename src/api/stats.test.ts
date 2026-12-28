@@ -97,6 +97,20 @@ describe('conversions by row', () => {
     });
   });
 
+  it('credits the main row before a favourite’s that the home board loaded a moment later', async () => {
+    await show('tt1', 'for-alex-movie', '2026-07-13T19:00:00.000Z');
+    await show('tt1', 'fav-comedy', '2026-07-13T19:00:00.200Z');
+    await show('tt2', 'for-alex-movie', '2026-07-13T19:00:00.000Z');
+    await show('tt2', 'fav-comedy', '2026-07-14T19:00:00.000Z');
+    await snapshot('tt1', '2026-07-15T21:00:00Z');
+    await snapshot('tt2', '2026-07-15T21:00:00Z');
+    const { byRow } = await conversionStats('Europe/London', now);
+    expect(byRow.toSorted((a, b) => a.rowId.localeCompare(b.rowId))).toEqual([
+      { week, rowId: 'fav-comedy', shown: 2, opened: 1 },
+      { week, rowId: 'for-alex-movie', shown: 2, opened: 1 },
+    ]);
+  });
+
   it('orders an impression and a play of the same day by their times', async () => {
     await show('tt9900001', 'for-us-movie', '2026-07-15T18:00:00Z');
     await snapshot('tt9900001', '2026-07-15T20:00:00Z');

@@ -29,6 +29,7 @@ import { planMarks } from './mark-watched.js';
 import { outside } from './outside.js';
 import { householdWishes } from './replace.js';
 import { planLikes } from './send-likes.js';
+import { NAME, REST, results, splitStub, WHOLE } from './test-split.js';
 
 const db = useTestDb();
 
@@ -270,6 +271,25 @@ describe('a Letterboxd feed', () => {
     expect(await counts()).toEqual([sources, held! + 1, plays! + 1, ratings, marks! + 1, watches! + 1, opinions]);
   });
 
+  it('keeps a changed rating and a day of a film seen again on the one item', async () => {
+    await connect('quillfeather');
+    await outside(client());
+    const [sources, held, plays, ratings, marks, watches, opinions] = (await counts()) as number[];
+
+    const again = `<item><letterboxd:filmTitle>Salt</letterboxd:filmTitle><letterboxd:watchedDate>2025-04-01</letterboxd:watchedDate>
+      <letterboxd:rewatch>Yes</letterboxd:rewatch><letterboxd:memberRating>5.0</letterboxd:memberRating><tmdb:movieId>9000002</tmdb:movieId></item>`;
+    answers.quillfeather = () => new Response(FEED.replace('>4.5<', '>3.0<').replace('<item>', `${again}<item>`));
+    await nextDay();
+    await outside(client());
+    expect(await counts()).toEqual([sources, held, plays! + 1, ratings, marks, watches, opinions]);
+    const stored = await db.select({ rating: outsideRatings.rating }).from(outsideRatings).orderBy(asc(outsideRatings.itemId));
+    expect(stored).toEqual([{ rating: 6 }, { rating: 10 }]);
+    const [salt] = await db.select().from(titleOpinions).where(eq(titleOpinions.titleId, SALT));
+    expect(salt).toMatchObject({ opinion: 'loved', updatedAt: new Date('2025-04-01') });
+    const [mark] = await db.select().from(externalWatches).where(eq(externalWatches.titleId, SALT));
+    expect(mark!.createdAt).toEqual(new Date('2025-04-01T12:00Z'));
+  });
+
   it.each([403, 404])('notes a %i with its status, reads the other source and succeeds', async (status) => {
     await addFeed({ viewerId: alex, name: 'gone' });
     answers.gone = () => new Response('no', { status });
@@ -324,6 +344,24 @@ describe('a Letterboxd feed', () => {
       'loved',
       'liked',
     ]);
+  });
+});
+
+describe('a series with TMDB’s id and no IMDb id of its own', () => {
+  const add = () =>
+    addSource({ kind: 'trakt', viewerId: alex, name: 'x' }, [{ name: NAME, tmdbId: REST.tmdbId, type: 'series' }]);
+
+  it('is the title that covers it (SPEC §4.1)', async () => {
+    await db.insert(titles).values({ imdbId: WHOLE.imdbId, tmdbId: WHOLE.tmdbId, name: NAME, type: 'series' });
+    await add();
+    await outside({ ...client(), ...splitStub() });
+    expect((await items())[0]).toMatchObject({ outcome: 'matched', titleId: WHOLE.imdbId });
+  });
+
+  it('is not matched where none covers it', async () => {
+    await add();
+    await outside({ ...client(), ...splitStub(), searchSeries: vi.fn(async () => results()) });
+    expect((await items())[0]).toMatchObject({ outcome: 'unmatched', titleId: null });
   });
 });
 

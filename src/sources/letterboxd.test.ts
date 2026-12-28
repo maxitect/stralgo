@@ -41,6 +41,39 @@ describe('the feed', () => {
     expect(parseFeed('not a feed')).toBeNull();
     expect(parseFeed('<rss><channel><item>')).toBeNull();
   });
+
+  const log = (film: string, watched = '2025-03-05', more = '') =>
+    `<rss><channel><item><letterboxd:filmTitle>${film}</letterboxd:filmTitle><letterboxd:watchedDate>${watched}</letterboxd:watchedDate>${more}</item></channel></rss>`;
+
+  it.each([
+    ['after a comment', `<!-- [ --><!DOCTYPE rss [<!ENTITY a "declared">]>${log('&a;')}`],
+    ['after a comment that names the feed', `<!-- <rss> [ --><!DOCTYPE rss [<!ENTITY a "declared">]>${log('&a;')}`],
+    ['hidden from the check', `<rss a="<!--"><!DOCTYPE rss [<!ENTITY a "declared">]><!-- -->${log('&a;').slice(5)}`],
+  ])('is nothing with a document type %s', (_where, body) => {
+    expect(parseFeed(body)).toBeNull();
+  });
+
+  it('may name a document type in a review', () => {
+    expect(parseFeed(log('A', '2025-03-05', '<description><![CDATA[<!DOCTYPE html>]]></description>'))).toHaveLength(1);
+  });
+
+  it('gives up at once on a body made to be slow', () => {
+    for (const part of ['<a>', '<a ', '<!--', '<![CDATA[', '<!DOCTYPE [']) {
+      expect(parseFeed(`<rss><channel>${part.repeat(200_000)}`)).toBeNull();
+    }
+  });
+
+  it('leaves out an entry of a day to come, and one whose name is no film’s', () => {
+    expect(parseFeed(log('A', '2025-06-03'), NOW)).toEqual([]);
+    expect(parseFeed(log('A', '2025-06-02'), NOW)).toHaveLength(1);
+    expect(parseFeed(log('x'.repeat(501)), NOW)).toEqual([]);
+  });
+
+  it('keeps a film with no id of TMDB, or a series, by its name', () => {
+    expect(parseFeed(log('A', '2025-03-05', '<tmdb:tvId>7</tmdb:tvId>'), NOW)).toEqual([
+      { name: 'A', year: null, type: 'movie', tmdbId: undefined, plays: [{ watchedAt: noon('2025-03-05') }] },
+    ]);
+  });
 });
 
 describe('asking for a feed', () => {
@@ -61,6 +94,15 @@ describe('asking for a feed', () => {
   it.each([403, 404, 503])('takes a %i as a refusal with its status', async (status) => {
     answer(() => new Response('no', { status }));
     expect(await fetchFeed('quillfeather')).toEqual({ refused: status });
+  });
+
+  it('follows no redirect, and writes the name as the address does', async () => {
+    const fetch = answer(() => new Response(null, { status: 302, headers: { location: 'https://example.com/' } }));
+    expect(await fetchFeed('Quill_Feather')).toEqual({ refused: 302 });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      'https://letterboxd.com/quill_feather/rss/',
+      expect.objectContaining({ redirect: 'manual' }),
+    );
   });
 
   it('takes a page in place of the feed, or one too long, as a refusal', async () => {
@@ -112,11 +154,16 @@ describe('the files of the export', () => {
     expect(() => parseLetterboxdFile(text, name, NOW)).toThrow(NOT_ONE);
   });
 
-  it.each(['watchlist.csv', 'films.csv', 'mywatched.csv'])('refuses the header of watched.csv under the name %s', (name) => {
+  it.each(['watchlist.csv', 'films.csv', 'mywatched.csv', 'watched to be.csv', 'watched-list.csv'])('refuses the header of watched.csv under the name %s', (name) => {
     expect(() => read('watched.csv', name)).toThrow('Keep the name watched.csv');
   });
 
+  it.each(['watched.csv', 'watched (1).csv', 'watched(2).csv', 'watched-1.csv', 'watched 2.csv', 'Watched copy.csv'])('reads %s', (name) => {
+    expect(read('watched.csv', name)).toHaveLength(2);
+  });
+
   it.each([
+    [`2025-01-02,${'x'.repeat(501)},2001,u,3`, 'Row 2 of the file has no valid “Name”.'],
     ['2025-01-02,A,2001,u,6', 'Row 2 of the file has no valid “Rating”.'],
     ['2025-01-02,A,2001,u,3.2', 'Row 2 of the file has no valid “Rating”.'],
     ['0000-01-02,A,2001,u,3', 'Row 2 of the file has no valid “Date”.'],

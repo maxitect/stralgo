@@ -10,6 +10,10 @@ const DAY_MS = 86_400_000;
 
 // People log what they saw long ago; a day before there were films is a mistake, and PostgreSQL has no year 0
 const day = z.iso.date().refine((value) => value >= '1888');
+// A day may have begun elsewhere before it does in UTC
+const toCome = (on: string, now: Date) => Date.parse(on) > now.getTime() + DAY_MS;
+// The name is indexed, and PostgreSQL limits how long an indexed value may be
+const filmName = z.string().trim().min(1).max(500);
 
 interface Log {
   name: string;
@@ -40,7 +44,7 @@ const yearOf = (written = '') => (/^\d{4}$/.test(written.trim()) ? Number(writte
 
 // The elements of a film's entry. Others, such as the review and the like, are not read
 const entry = z.object({
-  'letterboxd:filmTitle': z.string().min(1),
+  'letterboxd:filmTitle': filmName,
   'letterboxd:filmYear': z.string().optional(),
   'letterboxd:watchedDate': day,
   'letterboxd:memberRating': stars.optional(),
@@ -57,16 +61,21 @@ const feed = z.object({
 const parser = new XMLParser({
   parseTagValue: false,
   htmlEntities: true,
+  // The least the parser takes, for a document type that `declaresType` does not see
+  processEntities: { maxEntityCount: 1, maxEntitySize: 1 },
   isArray: (_name, path) => path === 'rss.channel.item',
 });
 
+// A feed declares no document type, and one could declare entities. A review may name one
+const declaresType = (body: string) =>
+  /<!DOCTYPE/i.test(body.replace(/<!--[^]*?(?:-->|$)|<!\[CDATA\[[^]*?(?:\]\]>|$)/g, ''));
+
 /**
  * The film logs of a feed, one item for each film, or null for what is no feed. An entry that is no film log, such as
- * a list, is left out.
+ * a list, or of a day still to come, is left out.
  */
-export function parseFeed(body: string): ReadItem[] | null {
-  // A feed declares no document type, and one could declare entities
-  if (/^[^[]*<!DOCTYPE/i.test(body)) return null;
+export function parseFeed(body: string, now = new Date()): ReadItem[] | null {
+  if (declaresType(body)) return null;
   let parsed;
   try {
     parsed = feed.safeParse(parser.parse(body));
@@ -79,6 +88,7 @@ export function parseFeed(body: string): ReadItem[] | null {
     const read = entry.safeParse(item);
     if (!read.success) return [];
     const watched = read.data['letterboxd:watchedDate'];
+    if (toCome(watched, now)) return [];
     const rating = read.data['letterboxd:memberRating'];
     return [
       {
@@ -106,14 +116,16 @@ async function textWithin(response: Response, limit: number): Promise<string | n
 }
 
 /**
- * Asks for a member's feed, with a plain name and no cookie. Anything but a feed is a refusal, with its status alone.
+ * Asks for a member's feed, with a plain name and no cookie. Anything but a feed is a refusal, with its status alone, a
+ * redirect too: no other address is asked.
  * An error names neither the member nor the address: errors are logged.
  */
 export async function fetchFeed(name: string): Promise<{ items: ReadItem[] } | { refused: number }> {
   let status: number;
   let body: string | null;
   try {
-    const response = await fetch(`https://letterboxd.com/${encodeURIComponent(name)}/rss/`, {
+    const response = await fetch(`https://letterboxd.com/${encodeURIComponent(name.toLowerCase())}/rss/`, {
+      redirect: 'manual',
       headers: { 'user-agent': 'stralgo' },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -128,7 +140,7 @@ export async function fetchFeed(name: string): Promise<{ items: ReadItem[] } | {
 }
 
 const rows = {
-  Name: z.string().trim().min(1),
+  Name: filmName,
   Year: z.string(),
 };
 const csvStars = z.literal('').transform(() => undefined).or(stars);
@@ -141,6 +153,9 @@ const DIARY = z.object({ ...rows, 'Watched Date': day, Rating: csvStars });
 const RATINGS = z.object({ ...rows, Date: day, Rating: stars });
 const WATCHED = z.object({ ...rows, Date: day });
 
+// As it is, or as a second download or a copy is named
+const WATCHED_NAME = /^watched(?:[ -]?(?:\(\d+\)|\d+|copy))?\.csv$/i;
+
 const NOT_ONE = 'This is none of diary.csv, ratings.csv and watched.csv of a Letterboxd export.';
 
 function kindOf(columns: Set<string>, fileName: string) {
@@ -149,7 +164,7 @@ function kindOf(columns: Set<string>, fileName: string) {
   if (columns.has('Review')) return null;
   if (columns.has('Watched Date')) return columns.has('Rating') ? ('diary' as const) : null;
   if (columns.has('Rating')) return 'ratings' as const;
-  return /^watched\b[^/\\]*\.csv$/i.test(fileName) ? ('watched' as const) : null;
+  return WATCHED_NAME.test(fileName) ? ('watched' as const) : null;
 }
 
 /** One item for each film of `diary.csv`, `ratings.csv` or `watched.csv`, known by its name and year alone. */
@@ -170,7 +185,7 @@ export function parseLetterboxdFile(text: string, fileName: string, now = new Da
     if (!parsed.success) throw new FileRefused(`${where} has no valid “${String(parsed.error.issues[0]!.path[0])}”.`);
     const row: { Name: string; Year: string; Date?: string; 'Watched Date'?: string; Rating?: number } = parsed.data;
     const on = row['Watched Date'] ?? row.Date!;
-    if (Date.parse(on) > now.getTime() + DAY_MS) throw new FileRefused(`${where} has a day that is still to come.`);
+    if (toCome(on, now)) throw new FileRefused(`${where} has a day that is still to come.`);
     return {
       name: row.Name,
       year: yearOf(row.Year),

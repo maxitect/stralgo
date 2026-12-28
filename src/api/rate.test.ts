@@ -342,13 +342,11 @@ describe('a title marked as watched by hand, on Rate', () => {
     for (const list of ['discover', 'library']) {
       for (const slug of ['alex', 'sam']) {
         const found = (await questions(await get(`${slug}/questions?list=${list}`))).questions;
-        const at = list === 'discover' ? [0, 2] : [-2, undefined];
         // The latest mark first where the page opens, and last in the other list, so that they do not open alike
-        const [latest, earlier] = [
+        expect(list === 'discover' ? found.slice(0, 2) : found.slice(-2).toReversed()).toMatchObject([
           { id: listed, marked: true, played: true },
           { id: series, marked: true, played: true },
-        ];
-        expect(found.slice(...(at as [number, number?]))).toMatchObject(list === 'discover' ? [latest, earlier] : [earlier, latest]);
+        ]);
         expect(found.filter((card) => card.marked)).toHaveLength(2);
         expect(new Set(found.map((card) => card.id)).size).toBe(found.length);
       }

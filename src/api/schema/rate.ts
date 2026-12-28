@@ -35,6 +35,8 @@ export const rateCardSchema = z.object({
   seen: z.boolean(),
   /** Played, and not by this viewer: who watched it, empty where nobody has said. */
   watchedBy: z.array(z.string()).optional(),
+  /** Marked as seen by another service's history, with no play of theirs: they can say they did not watch it. */
+  sourceMarked: z.boolean().optional(),
   /** Asked of this viewer, who has not answered: the others who rated it as seen, and not how. */
   ratedBy: z.array(z.string()).optional(),
   /** Marked as watched by hand and not answered: it comes first in Discover and last in the library list. */

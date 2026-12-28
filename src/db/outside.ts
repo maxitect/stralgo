@@ -3,6 +3,7 @@ import { DatabaseError } from 'pg';
 import { params } from '../engine/params.js';
 import { getDb } from './index.js';
 import { loadOpinion, lockTitle, type Tx } from './opinions.js';
+import { correctAnswer, followRating, recordReplaced, undoRatings } from './replaced-opinions.js';
 import {
   externalWatches,
   outsideItems,
@@ -38,8 +39,9 @@ const identity = ({ imdbId, tmdbId, name, year, type }: ReadItem) =>
 
 /**
  * Stores what was read of a source. Reading the same again writes nothing; a rating that changed at the source replaces
- * the one stored, and keeps `applied_at`, so that it is applied again. An error says nothing of what was read:
- * PostgreSQL's own message can repeat a value, and errors are logged.
+ * the one stored, and keeps `applied_at`, so that it is applied again, also where only its value changed. One of an
+ * earlier date is an older log of the title, and is left out. An error says nothing of what was read: PostgreSQL's own
+ * message can repeat a value, and errors are logged.
  */
 export async function addItems(tx: Tx, sourceId: number, read: ReadItem[]): Promise<void> {
   try {
@@ -73,8 +75,14 @@ async function storeItems(tx: Tx, sourceId: number, read: ReadItem[]): Promise<v
       .values(rows)
       .onConflictDoUpdate({
         target: outsideRatings.itemId,
-        set: { rating: sql`excluded.rating`, ratedAt: sql`excluded.rated_at` },
-        setWhere: sql`(${outsideRatings.rating}, ${outsideRatings.ratedAt}) is distinct from (excluded.rating, excluded.rated_at)`,
+        // Every writer of ratings goes through here: a new value is told apart from a new date
+        set: {
+          rating: sql`excluded.rating`,
+          ratedAt: sql`excluded.rated_at`,
+          revalued: sql`${outsideRatings.appliedAt} is not null and (${outsideRatings.revalued} or ${outsideRatings.rating} <> excluded.rating)`,
+        },
+        setWhere: sql`(excluded.rated_at, excluded.rating) is distinct from (${outsideRatings.ratedAt}, ${outsideRatings.rating})
+          and excluded.rated_at >= ${outsideRatings.ratedAt}`,
       });
   }
 }
@@ -228,7 +236,8 @@ export const answerOf = (rating: number) =>
 
 /**
  * Writes each rating that is new or has changed at its source as the viewer's answer of that day. A later answer of
- * theirs stands, and the rating is not tried again until it changes. Returns the answers written.
+ * theirs stands, and the rating is not tried again until it changes. A new value of the same date changes only the answer
+ * this source wrote. Returns the answers written.
  */
 export async function applyRatings(): Promise<number> {
   const pending = await getDb()
@@ -239,6 +248,7 @@ export async function applyRatings(): Promise<number> {
       sourceId: outsideSources.id,
       rating: outsideRatings.rating,
       ratedAt: outsideRatings.ratedAt,
+      appliedAt: outsideRatings.appliedAt,
     })
     .from(outsideRatings)
     .innerJoin(outsideItems, eq(outsideItems.id, outsideRatings.itemId))
@@ -247,18 +257,31 @@ export async function applyRatings(): Promise<number> {
     .where(
       and(
         eq(outsideSources.ratings, true),
-        or(isNull(outsideRatings.appliedAt), gt(outsideRatings.ratedAt, outsideRatings.appliedAt)),
+        or(isNull(outsideRatings.appliedAt), gt(outsideRatings.ratedAt, outsideRatings.appliedAt), and(eq(outsideRatings.revalued, true), eq(outsideRatings.ratedAt, outsideRatings.appliedAt))),
       ),
     )
     .orderBy(asc(outsideRatings.ratedAt), asc(outsideItems.id));
 
   let written = 0;
-  for (const { itemId, titleId, viewerId, sourceId, rating, ratedAt } of pending) {
+  for (const { itemId, titleId, viewerId, sourceId, rating, ratedAt, appliedAt } of pending) {
     written += await getDb().transaction(async (tx) => {
       if (!(await takeTurn(tx, sourceId, titleId))) return 0;
-      const answered = await tx.$count(titleOpinions, and(eq(titleOpinions.titleId, titleId), eq(titleOpinions.viewerId, viewerId)));
+      // Locked, so that the answer recorded as replaced is the one written over
+      const [standing] = await tx
+        .select()
+        .from(titleOpinions)
+        .where(and(eq(titleOpinions.titleId, titleId), eq(titleOpinions.viewerId, viewerId)))
+        .for('update');
+      const applied = () => tx.update(outsideRatings).set({ appliedAt: ratedAt, revalued: false }).where(eq(outsideRatings.itemId, itemId));
+      // Only the value is new, so it wins over nothing but what this source itself wrote (SPEC §4.7)
+      if (appliedAt?.getTime() === ratedAt.getTime()) {
+        const corrected = !!standing && (await correctAnswer(tx, sourceId, standing, answerOf(rating)));
+        await followRating(tx, itemId, answerOf(rating), ratedAt);
+        await applied();
+        return Number(corrected);
+      }
       // Applied by another source of theirs and gone since: the viewer took the answer back
-      const [before] = answered
+      const [before] = standing
         ? []
         : await tx
             .select({ id: outsideItems.id })
@@ -281,7 +304,9 @@ export async function applyRatings(): Promise<number> {
           },
           tx,
         ));
-      await tx.update(outsideRatings).set({ appliedAt: ratedAt }).where(eq(outsideRatings.itemId, itemId));
+      if (stored) await recordReplaced(tx, { itemId, sourceId, titleId, viewerId }, standing);
+      await followRating(tx, itemId, answerOf(rating), ratedAt);
+      await applied();
       return Number(stored);
     });
   }
@@ -375,8 +400,9 @@ export const readUnmatched = (viewerId: number) =>
 
 /**
  * Removes a source of the viewer and what it brought (SPEC §4.7): the marks it still owns, and the answers it wrote that
- * nobody has changed and that no other source of theirs holds. A mark that another source of theirs has the plays for
- * is that one's to write, with the next run of the job. Returns false where the viewer has no such source.
+ * nobody has changed and that no other source of theirs holds, what they replaced coming back. A mark that another
+ * source of theirs has the plays for is that one's to write, with the next run of the job. Returns false where the viewer
+ * has no such source.
  */
 export const removeSource = (viewerId: number, sourceId: number) =>
   getDb().transaction(async (tx) => {
@@ -388,21 +414,7 @@ export const removeSource = (viewerId: number, sourceId: number) =>
       select 1 from ${titles}
       where ${titles.imdbId} in (select title_id from ${outsideItems} where source_id = ${sourceId})
       order by ${titles.imdbId} for no key update`);
-    await tx.delete(titleOpinions).where(
-      and(
-        eq(titleOpinions.viewerId, viewerId),
-        sourceWritten,
-        sql`exists (
-          select 1 from ${outsideRatings} r join ${outsideItems} i on i.id = r.item_id
-          where i.source_id = ${sourceId} and i.title_id = ${titleOpinions.titleId}
-            and r.applied_at = ${titleOpinions.updatedAt})`,
-        sql`not exists (
-          select 1 from ${outsideRatings} r join ${outsideItems} i on i.id = r.item_id
-          join ${outsideSources} s on s.id = i.source_id
-          where s.viewer_id = ${viewerId} and s.id <> ${sourceId} and i.title_id = ${titleOpinions.titleId}
-            and r.applied_at = ${titleOpinions.updatedAt})`,
-      ),
-    );
+    await undoRatings(tx, viewerId, sourceId);
     await tx.execute(sql`
       delete from ${outsideMarks} using ${outsideItems} i, ${outsideSources} s, ${externalWatches} w
       where i.id = ${outsideMarks.itemId} and s.id = i.source_id and s.viewer_id = ${viewerId} and s.id <> ${sourceId}

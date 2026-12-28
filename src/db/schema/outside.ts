@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, integer, pgEnum, pgTable, text, timestamp, unique, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, pgEnum, pgTable, text, timestamp, unique, uniqueIndex } from 'drizzle-orm/pg-core';
 import { users } from './auth.js';
+import { givenBy } from './given.js';
+import { opinion } from './opinions.js';
 import { titles, titleType } from './titles.js';
 import { viewers } from './viewers.js';
 
@@ -110,6 +112,8 @@ export const outsideRatings = pgTable(
     ratedAt: time('rated_at').notNull(),
     /** The `updated_at` it was written with as an answer, whether or not a later answer stood in its way. */
     appliedAt: time('applied_at'),
+    /** The value has changed at its source since it was applied, so that it is applied again whatever its date. */
+    revalued: boolean('revalued').notNull().default(false),
   },
   (table) => [check('outside_ratings_rating_check', sql`${table.rating} between 1 and 10`)],
 );
@@ -121,3 +125,28 @@ export const outsideMarks = pgTable('outside_marks', {
     .references(() => outsideItems.id, { onDelete: 'cascade' }),
   appliedAt: time('applied_at').notNull().defaultNow(),
 });
+
+/**
+ * The answer that an item's rating replaced, for the removal of its source (SPEC §4.7): the last one that was not this
+ * source's own.
+ */
+export const outsideReplacedOpinions = pgTable(
+  'outside_replaced_opinions',
+  {
+    itemId: integer('item_id')
+      .primaryKey()
+      .references(() => outsideItems.id, { onDelete: 'cascade' }),
+    opinion: opinion('opinion').notNull(),
+    createdAt: time('created_at').notNull(),
+    updatedAt: time('updated_at').notNull(),
+    confirmedAt: time('confirmed_at'),
+    givenBy: givenBy(),
+    /** The item of another source whose rating the answer was, and goes with. Null: a person's. */
+    fromItemId: integer('from_item_id').references(() => outsideItems.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    index('outside_replaced_opinions_from_item_id_index').on(table.fromItemId),
+    check('outside_replaced_opinions_from_check', sql`${table.fromItemId} is null or (${table.givenBy} is null and ${table.fromItemId} <> ${table.itemId})`),
+    check('outside_replaced_opinions_confirmed_check', sql`${table.confirmedAt} >= ${table.updatedAt}`),
+  ],
+);

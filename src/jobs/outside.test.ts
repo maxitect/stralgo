@@ -292,6 +292,28 @@ describe('a Letterboxd feed', () => {
     expect(mark!.createdAt).toEqual(new Date('2025-04-01T12:00Z'));
   });
 
+  it('keeps the answer of the later log once only the older one is in the feed, and takes new stars of the same day', async () => {
+    const log = (on: string, stars: string) => `<item><letterboxd:filmTitle>Salt</letterboxd:filmTitle>
+      <letterboxd:watchedDate>${on}</letterboxd:watchedDate><letterboxd:memberRating>${stars}</letterboxd:memberRating><tmdb:movieId>9000002</tmdb:movieId></item>`;
+    const feed = (...logs: string[]) => new Response(FEED.replace(/<item>[^]*<\/item>/, logs.join('')));
+    const salt = async () => (await db.select().from(titleOpinions).where(eq(titleOpinions.titleId, SALT)))[0]!;
+    await connect('quillfeather');
+    answers.quillfeather = () => feed(log('2025-04-01', '5.0'), log('2025-03-01', '1.0'));
+    await outside(client());
+    const before = await salt();
+    expect(before).toMatchObject({ opinion: 'loved', updatedAt: new Date('2025-04-01') });
+
+    answers.quillfeather = () => feed(log('2025-03-01', '1.0'));
+    await nextDay();
+    expect((await outside(client())).rowsWritten).toBe(0);
+    expect(await salt()).toEqual(before);
+
+    answers.quillfeather = () => feed(log('2025-04-01', '3.0'));
+    await nextDay();
+    await outside(client());
+    expect(await salt()).toMatchObject({ opinion: 'fine', updatedAt: new Date('2025-04-01') });
+  });
+
   it.each([403, 404])('notes a %i with its status, reads the other source and succeeds', async (status) => {
     await addFeed({ viewerId: alex, name: 'gone' });
     answers.gone = () => new Response('no', { status });

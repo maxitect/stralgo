@@ -1,4 +1,5 @@
 import { readVectors } from '../db/embeddings.js';
+import { readSpans } from '../db/title-years.js';
 import { activeViewers, readLabels, readLibrary } from '../db/labels.js';
 import { guessAudience } from '../engine/attribution.js';
 import { engagement, hasPlayed, isLook, isMarked } from '../engine/engagement.js';
@@ -48,6 +49,7 @@ export async function labelEntries(today: Date) {
   const ids = library.map(({ item }) => item.titleId);
   const labels = await readLabels(ids);
   const vectors = await readVectors(ids);
+  const spans = await readSpans(ids);
 
   // Nobody is asked who only checked a title (SPEC §5.4)
   const looks = new Set(library.flatMap(({ item }) => (isLook(item) ? [item.titleId] : [])));
@@ -60,7 +62,7 @@ export async function labelEntries(today: Date) {
         titleId: item.titleId,
         name: title.name,
         type: title.type,
-        year: title.releaseDate?.slice(0, 4),
+        year: spans.get(item.titleId) ?? title.releaseDate?.slice(0, 4),
         engagement: text,
         strength: Math.abs(state.value),
         lastWatched: played && !isMarked(item, snapshots) ? item.lastWatched : null,

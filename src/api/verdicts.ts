@@ -33,13 +33,12 @@ type Card = z.infer<typeof verdictCardSchema>;
 // The same whichever run or side it came from
 const shown = (
   id: string,
-  { titleId, name, type, releaseDate }: Awaited<ReturnType<typeof readVersionCards>>[number],
+  { titleId, name, type }: Pick<Awaited<ReturnType<typeof readVersionCards>>[number], 'titleId' | 'name' | 'type'>,
 ) => ({
   id,
   titleId,
   name,
   type,
-  year: releaseDate?.slice(0, 4),
   poster: posterUrl(titleId),
   art: artUrl(titleId),
 });
@@ -49,7 +48,10 @@ async function described(cards: (ReturnType<typeof shown> & { reason?: string })
   const ids = cards.map(({ titleId }) => titleId);
   const titled = await readTitleCards(ids);
   const facts = await readTitleFacts(ids);
-  return cards.map(({ titleId, ...card }) => ({ ...card, genres: titled.get(titleId)!.genres, facts: facts.get(titleId)! }));
+  return cards.map(({ titleId, ...card }) => {
+    const { year, genres } = titled.get(titleId)!;
+    return { ...card, year, genres, facts: facts.get(titleId)! };
+  });
 }
 
 /**

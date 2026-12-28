@@ -6,6 +6,7 @@ import type { configSchema } from '../config.js';
 import { servedType } from '../db/home-rows.js';
 import { isKnownTitle } from '../db/opinions.js';
 import { addPick, readPicked, removePicks } from '../db/picks.js';
+import { readSpans } from '../db/title-years.js';
 import { PICKED_ROW } from '../addon/rows.js';
 import { pickSchema, type pickedSchema } from './schema/picked.js';
 
@@ -13,11 +14,13 @@ import { pickSchema, type pickedSchema } from './schema/picked.js';
 export function pickedApi(config: z.infer<typeof configSchema>) {
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
-      const items = (await readPicked()).map(({ titleId, name, type, releaseDate, addedBy }) => ({
+      const picked = await readPicked();
+      const spans = await readSpans(picked.map(({ titleId }) => titleId));
+      const items = picked.map(({ titleId, name, type, releaseDate, addedBy }) => ({
         titleId,
         name,
         type,
-        year: releaseDate?.slice(0, 4),
+        year: spans.get(titleId) ?? releaseDate?.slice(0, 4),
         poster: posterUrl(titleId),
         addedBy: addedBy ?? undefined,
       }));

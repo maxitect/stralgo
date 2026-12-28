@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { WatchTitle } from '@/components/put-on-tv';
+import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { usePicked } from '@/lib/use-picked';
 import { usePlaced } from '../category/place';
@@ -8,27 +9,63 @@ import { Card, DeckMain, Dock, Foot } from '../deck/layout';
 import { Picture } from '../deck/picture';
 import { facts, given, note, type RateCard, RateAnswers, watched } from '../deck/rate-answers';
 import { useShown } from '../deck/use-shown';
+import { undoNotWatched } from '../who/not-watched';
+import { NotWatched } from '../who/not-watched-button';
 import { TitleCategories } from './categories';
 import { FactLines } from './fact-lines';
 import { ImdbName } from './imdb-name';
 import { Why } from './why';
 
 type Props = {
+  slug: string;
   card: Listed<RateCard>;
   deck: Deck<RateCard>;
   /** Gives the answer, or with nothing takes it back. */
   answer: (value: string | undefined) => void;
+  /** Puts the card as the server now has it. */
+  read: (card: Listed<RateCard>) => void;
 };
 
 /** A title's own card: that of Rate, with the answer the viewer gave before (SPEC §8.3). */
-export function TitleView({ card, deck, answer }: Props) {
+export function TitleView({ slug, card, deck, answer, read }: Props) {
   const { heading, tap } = useShown(card.id);
   // Told to a screen reader, and seen by one who wonders whether the tap was taken
   const [said, setSaid] = useState(false);
+  // The title "I didn't watch this" was last said of here, whose undo then stands where "Take back" does
+  const [removed, setRemoved] = useState<string>();
+  const [failed, setFailed] = useState<string>();
+  const undoable = removed === card.id;
   const choose = (value: string | undefined) => {
     setSaid(!!value);
+    setRemoved(undefined);
+    setFailed(undefined);
     answer(value);
   };
+  const moved = () => {
+    deck.moved(card.id);
+    deck.one(card.id).then(read, () => {});
+  };
+  const undo = async () => {
+    setFailed(undefined);
+    const sent = await undoNotWatched(slug, card.id);
+    if (!sent.ok) return setFailed(sent.error);
+    setRemoved(undefined);
+    moved();
+  };
+  // Theirs to say of a play that counts them in (SPEC §5.4). An answer still on its way would follow it, and stand
+  const notWatched = card.played && !card.watchedBy && (
+    <NotWatched
+      key={card.id}
+      slug={slug}
+      card={card}
+      disabled={deck.outbox.entries.some(({ title }) => title === card.id)}
+      done={() => {
+        setSaid(false);
+        setRemoved(card.id);
+        moved();
+      }}
+    />
+  );
   const picked = usePicked();
   const unwanted = () => {
     if (!picked) return 'Wouldn’t watch it.';
@@ -68,13 +105,27 @@ export function TitleView({ card, deck, answer }: Props) {
       />
       <Dock>
         <WatchTitle id={card.id} type={card.type} />
-        <RateAnswers card={card} chosen={card.current} heading="I’ve seen it" tap={tap} choose={choose} />
+        {failed && <Notice bad>{failed}</Notice>}
+        <RateAnswers
+          card={card}
+          chosen={card.current}
+          heading="I’ve seen it"
+          tap={tap}
+          choose={choose}
+          notWatched={notWatched}
+        />
         <Foot
           start={
             <>
-              <Button variant="quiet" disabled={!card.current} {...tap(() => choose(undefined))}>
-                Take back
-              </Button>
+              {undoable ? (
+                <Button variant="quiet" {...tap(() => void undo())}>
+                  Undo
+                </Button>
+              ) : (
+                <Button variant="quiet" disabled={!card.current} {...tap(() => choose(undefined))}>
+                  Take back
+                </Button>
+              )}
               <Button
                 variant="quiet"
                 data-answer="skip"
@@ -89,7 +140,7 @@ export function TitleView({ card, deck, answer }: Props) {
           end={<TitleCategories id={card.id} />}
         />
         <p role="status" className="sr-only">
-          {said ? 'Answer saved.' : ''}
+          {undoable ? 'Saved: you didn’t watch it.' : said ? 'Answer saved.' : ''}
         </p>
       </Dock>
     </DeckMain>

@@ -13,7 +13,7 @@ export const UNSEEN = { interested: 'I’d watch it', not_interested: 'Wouldn’
 // Every answer, as the list of answers names it
 export const LABELS = { ...SEEN, ...UNSEEN, skip: 'Skipped' };
 
-// A title the viewer has seen is offered the seen answers alone
+// A title the viewer is known to have seen is offered the seen answers alone, whatever they rated it
 export const allows = (card: RateCard, answer: string) => !(card.seen && answer in UNSEEN);
 
 // Who watched a played title that was not this viewer's watch, so that the question is clear
@@ -37,8 +37,13 @@ export const facts = (card: RateCard) =>
 
 // A title one has just said they have seen is not recommended. Of a stored answer the server knows: one loves it, and
 // the others may want to see it (SPEC §6.1)
-export const note = (card: RateCard & { current?: string }) =>
-  card.current && card.current !== card.opinion && card.current in SEEN ? 'Seen, so it is not recommended.' : card.note;
+export const note = (card: RateCard & { current?: string }) => {
+  const { current, opinion, seen } = card;
+  if (current === opinion) return card.note;
+  if (current && current in SEEN) return 'Seen, so it is not recommended.';
+  // A rating that has been taken back or turned into an unseen answer no longer says it was seen
+  return !seen && opinion && opinion in SEEN ? undefined : card.note;
+};
 
 // An answer somebody else gave for the viewer says so
 export const given = ({ givenBy }: RateCard) => givenBy && `Answered by ${givenBy}`;

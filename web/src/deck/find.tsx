@@ -2,7 +2,7 @@ import { Search } from 'lucide-react';
 import { type FormEvent, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { CardList, DeckSheet, groupOf } from './answers-sheet';
+import { CardList, type CardView, DeckSheet, groupOf } from './answers-sheet';
 import type { Deck, DeckCard, Listed } from './deck';
 import { Described } from './described';
 import { Lookup, type Subject } from './lookup';
@@ -23,7 +23,7 @@ type Props<Card extends DeckCard> = {
   extra?: (card: Card) => React.ReactNode;
   onAnswer?: (card: Card, answer: string) => void;
   /** A title's own card, where titles are searched for. */
-  view?: (card: Listed<Card>, set: (answer: string | undefined) => void) => React.ReactNode;
+  view?: CardView<Card>;
   empty: string;
   /** Given where what is not found can be looked up at TMDB, with the answers one can be added with. */
   lookup?: {

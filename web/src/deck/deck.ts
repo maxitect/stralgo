@@ -223,6 +223,15 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       changed();
       void refill(current);
     },
+    /** Who has seen it was changed away from the lists, so what they held of it no longer stands. */
+    moved(id: string) {
+      takeOff(id);
+      answered.delete(id);
+      undoable = undoable.filter((one) => one.card.id !== id);
+      for (const list of queues.values()) list.end = false;
+      changed();
+      void refill(current);
+    },
     /** What the undo of a card's answer takes back with it. */
     alsoUndo(id: string, revert: () => Promise<Sent<unknown>>) {
       const last = undoable.findLast((one) => one.card.id === id);

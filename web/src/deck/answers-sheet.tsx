@@ -11,6 +11,13 @@ import { CloseOnly, GroupHeading } from '../search/groups';
 import type { Deck, DeckCard, Listed } from './deck';
 import { Status } from './status';
 
+/** `set` answers the card, or with nothing takes the answer back. `read` puts it as the server now has it. */
+export type CardView<Card> = (
+  card: Listed<Card>,
+  set: (answer: string | undefined) => void,
+  read: (card: Listed<Card>) => void,
+) => React.ReactNode;
+
 type Props<Card extends DeckCard> = {
   deck: Deck<Card>;
   labels: Record<string, string>;
@@ -21,8 +28,8 @@ type Props<Card extends DeckCard> = {
   extra?: (card: Card) => React.ReactNode;
   /** Told of each answer given in the list. */
   onAnswer?: (card: Card, answer: string) => void;
-  /** A title's own card, where the list is of titles. `set` answers it, or with nothing takes the answer back. */
-  view?: (card: Listed<Card>, set: (answer: string | undefined) => void) => React.ReactNode;
+  /** A title's own card, where the list is of titles. */
+  view?: CardView<Card>;
 };
 
 const TAKE_BACK = 'take-back';
@@ -66,6 +73,10 @@ export function CardList<Card extends DeckCard>({
       onAnswer?.(card, current);
     } else deck.takeBack(card);
     onChange(cards.map((one) => (one.id === card.id ? { ...one, current } : one)));
+  };
+  const read = (fresh: Listed<Card>) => {
+    before.current.delete(fresh.id);
+    onChange(cards.map((one) => (one.id === fresh.id ? { ...one, ...fresh } : one)));
   };
   // Names alone are a plain list. A title found in two ways stands in two groups
   const headed = cards.some((card) => groupOf(card) && groupOf(card)!.kind !== 'titles');
@@ -134,7 +145,7 @@ export function CardList<Card extends DeckCard>({
           <TitleSheet overlay={overlay}>
             {(id) => {
               const card = cards.find((one) => one.id === id);
-              return card && view({ ...card, current: standing(card) }, (value) => answer(card, value));
+              return card && view({ ...card, current: standing(card) }, (value) => answer(card, value), read);
             }}
           </TitleSheet>
         )}

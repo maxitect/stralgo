@@ -3,7 +3,7 @@ import { type ComponentProps, useState } from 'react';
 import type { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { useLoad } from '@/lib/use-load';
-import { CardList } from './answers-sheet';
+import { CardList, type Shown } from './answers-sheet';
 import type { DeckCard, Listed } from './deck';
 import { RequestError } from './request';
 
@@ -54,7 +54,7 @@ export function DescribeButton<Card extends DeckCard>({ deck, slug, query, answe
 
 /** That search in a list of cards, and what it found. */
 export function Described<Card extends DeckCard>({ query, answerField, ...list }: Props<Card> & { empty?: string }) {
-  const [cards, setCards] = useState<Listed<Card>[]>();
+  const [cards, setCards] = useState<Shown<Card>>();
   if (!cards) return <DescribeButton deck={list.deck} slug={list.slug} query={query} answerField={answerField} found={setCards} />;
   return (
     <section aria-label="Found by description">

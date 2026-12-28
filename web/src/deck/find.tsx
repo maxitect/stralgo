@@ -2,7 +2,7 @@ import { Search } from 'lucide-react';
 import { type FormEvent, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { CardList, type CardView, DeckSheet, groupOf } from './answers-sheet';
+import { CardList, type CardView, DeckSheet, groupOf, type Shown } from './answers-sheet';
 import type { Deck, DeckCard, Listed } from './deck';
 import { Described } from './described';
 import { Lookup, type Subject } from './lookup';
@@ -40,7 +40,7 @@ export function Find<Card extends DeckCard>({ deck, slug, title, answerField, fi
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const latest = useRef('');
-  const [cards, setCards] = useState<Listed<Card>[] | 'loading' | 'failed'>();
+  const [cards, setCards] = useState<Shown<Card>>();
   const search = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const words = String(new FormData(event.currentTarget).get('q') ?? '').trim();

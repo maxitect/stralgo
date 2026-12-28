@@ -79,10 +79,9 @@ export function TitleCategories({ id }: { id: string }) {
   return (
     <DeckSheet
       trigger={
-        // As high as a finger needs, and no higher to the line
-        <button type="button" className="-my-3 shrink-0 py-3 font-semibold underline underline-offset-3">
+        <Button variant="quiet" className="shrink-0!">
           Categories
-        </button>
+        </Button>
       }
       open={open}
       onOpenChange={setOpen}

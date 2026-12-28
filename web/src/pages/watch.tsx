@@ -19,8 +19,9 @@ export function WatchPage() {
       {run?.rows.map((row) => (
         <section key={row.id} className="min-w-0">
           <h2 className="mb-2.5">{row.title}</h2>
-          {/* Out to the edges of the screen, so that a poster cut off there says that there is more */}
-          <ul className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 min-[900px]:-mx-8 min-[900px]:scroll-px-8 min-[900px]:px-8">
+          {/* Out to the edges of the screen, so that a poster cut off there says that there is more. The room above and
+              below holds the focus ring, and a swipe past the end leaves the page where it is */}
+          <ul className="-mx-4 -my-1.5 flex snap-x scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 py-1.5 min-[900px]:-mx-8 min-[900px]:scroll-px-8 min-[900px]:px-8">
             {row.items.map(({ titleId, name, poster }) => (
               <li key={titleId} className="w-28 shrink-0 snap-start min-[900px]:w-36">
                 <button type="button" className="flex w-full flex-col gap-1 rounded-md text-left" onClick={() => title.open(titleId)}>

@@ -17,7 +17,7 @@ export function WatchPage({ session, slug }: { session: Session; slug?: string }
       <div className="flex items-baseline justify-between gap-4">
         <h1>Watch</h1>
         {session.labelled && (
-          <a href="/in-common" className="-my-3 py-3 font-semibold">
+          <a href="/in-common" className="-my-3 py-3 font-semibold underline underline-offset-3">
             In common
           </a>
         )}

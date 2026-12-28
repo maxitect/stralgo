@@ -137,20 +137,32 @@ const folding = (name: NameColumn, pattern: string) =>
 // Written out, since drizzle leaves the tables' names out of a query of one table
 const votes = sql<number>`coalesce((select r.vote_count from imdb_ratings r where r.imdb_id = titles.imdb_id), 0)`.mapWith(Number);
 
+type Reader = Pick<ReturnType<typeof getDb>, 'select'>;
+
+/**
+ * Reads names by their indexes. PostgreSQL takes a word with many forms ("john", "johnny", ...) to be in nearly every
+ * name, and would then fold and split them all, which takes seconds
+ */
+const byIndex = <Row>(read: (db: Reader) => PromiseLike<Row[]>): Promise<Row[]> =>
+  getDb().transaction(async (tx) => {
+    await tx.execute(sql`set local enable_seqscan = off`);
+    return read(tx);
+  });
+
 /** Titles whose name answers, those of most votes first among equals. */
 async function matchTitles(asked: Asked) {
-  const read = (where: SQL) =>
-    getDb()
+  const read = (db: Reader, where: SQL) =>
+    db
       .select({ id: titles.imdbId, ...spelled(titles), size: votes })
       .from(titles)
       .where(where);
-  let rows = await read(mayAnswer(titles.name, asked));
+  let rows = await byIndex((db) => read(db, mayAnswer(titles.name, asked)));
   const { fold } = asked.query;
   // One or two letters are a word of few names: then their start, and then their middle, by reading every name through
   for (const pattern of [`${fold}%`, `%${fold}%`]) {
     if (fold.length >= 3 || rows.length >= params.search_titles_shown) break;
     const have = new Set(rows.map(({ id }) => id));
-    rows = [...rows, ...(await read(folding(titles.name, pattern))).filter(({ id }) => !have.has(id))];
+    rows = [...rows, ...(await read(getDb(), folding(titles.name, pattern))).filter(({ id }) => !have.has(id))];
   }
   return scored(rows, asked);
 }
@@ -162,8 +174,8 @@ const made = {
 } as const;
 
 /**
- * Those of the names that are linked to a title, each with how many. Read apart from the names: PostgreSQL expects far
- * too many names to hold a word, and in one query it reads the words of every name there is, which takes seconds
+ * Those of the names that are linked to a title, each with how many. Read apart from the names, which are read by their
+ * indexes
  */
 async function withSizes<Name extends { id: number }>({ links, id, titleId }: typeof credited | (typeof made)[keyof typeof made], names: Name[]) {
   if (!names.length) return [];
@@ -178,14 +190,14 @@ async function withSizes<Name extends { id: number }>({ links, id, titleId }: ty
 
 /** People of the catalogue whose name answers, those in most titles first among equals. */
 async function matchPeople(asked: Asked) {
-  const names = await getDb().select({ id: people.id, ...spelled(people) }).from(people).where(mayAnswer(people.name, asked));
+  const names = await byIndex((db) => db.select({ id: people.id, ...spelled(people) }).from(people).where(mayAnswer(people.name, asked)));
   return scored(await withSizes(credited, names), asked);
 }
 
 /** Studios or channels of titles in the catalogue, those of most titles first among equals. */
 async function matchEntities(kind: 'studio' | 'channel', asked: Asked) {
   const { names: table } = made[kind];
-  const names = await getDb().select({ id: table.id, ...spelled(table) }).from(table).where(mayAnswer(table.name, asked));
+  const names = await byIndex((db) => db.select({ id: table.id, ...spelled(table) }).from(table).where(mayAnswer(table.name, asked)));
   return scored(await withSizes(made[kind], names), asked);
 }
 
@@ -462,10 +474,12 @@ async function mixedGroups({ query, variants }: Asked): Promise<Found[]> {
   const rows = telling.length
     ? await withSizes(
         credited,
-        await getDb()
-          .select({ id: people.id, words: spelled(people).words })
-          .from(people)
-          .where(holdsOneOf(people.name, new Map(telling.flatMap((place) => [...variants[place]!])))),
+        await byIndex((db) =>
+          db
+            .select({ id: people.id, words: spelled(people).words })
+            .from(people)
+            .where(holdsOneOf(people.name, new Map(telling.flatMap((place) => [...variants[place]!])))),
+        ),
       )
     : [];
   const candidates = rows.sort((a, b) => b.size - a.size || a.id - b.id).map(({ id, words: name }) => ({ id, held: terms(name) }));

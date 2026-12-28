@@ -156,8 +156,8 @@ describe('the other’s titles on Rate', () => {
     expect(shared).toEqual([]);
   });
 
-  it('never opens the two lists alike while the library list has another to ask', async () => {
-    const server = await app();
+  it.each([[[alex]], [[alex, sam]]])('never opens the two lists alike while the library list has another to ask: %j', async (household) => {
+    const server = await app(household);
     await settled('alex');
     await rate('sam', ofSam);
     await own(favourite, pool[0]!);

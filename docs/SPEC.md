@@ -518,15 +518,20 @@ A change stays only if it helps at least one viewer and hurts neither, over the 
 - **People.** Each person in the candidate is worth the viewer's affinity for them (5.3) times their role weight there, so below 0 for a _less_. The liked side is the strongest of those above 0, plus `people_further_share = 0.1` of each further one, up to 1, or up to the affinity of an all-time favourite where one is among them, so that the cap does not hide what they add on a lead or a director; the _less_ side is the same over those below 0. The second is taken from the first, and what is left is multiplied by `people_liked_share = 0.5` where it is above 0, so `people` runs from −1 to 0.5, or to 0.625 with an all-time favourite. A title of loved people alone counts half, one of _less_ people alone counts in full, and a loved and a _less_ person of the same role weight cancel, so that such a title is not _held back_ (6.6). An all-time favourite outweighs a _less_ person of the same role weight.
 - **Concept.** `loved_concept_value = 1.0` if the candidate matches a concept the viewer answered _love_ for (8.3), or `favourite_concept_value = 2.0` if it matches an all-time favourite, less `1.0` if it matches one they answered _less_ for, so from −1 to 2. A universe, studio or channel counts as a concept does, in the same component. Each matches as for _never_ (6.1). Further matches add nothing, so that a title of several loved concepts does not outweigh taste; on a title of a loved and a _less_ concept the two cancel, and a favourite wins. A narrower answer goes before a wider one: a title that is in both counts by the narrower alone, so with _love_ for British comedies and _less_ for comedies a British one is lifted in full (8.3).
 
+- **Learned** (D70). A model fitted again each time the rows are built, per viewer, to the profile's exemplars as liked and its anti-exemplars as not, with their weights (5.3). It weighs nothing yet (6.4), and is then not fitted at all. With fewer than `learned_min_answers = 10` rows on either side, the part is 0 for every title of that viewer.
+  - _Features._ The title's unit vector less the plain mean `m` of the rows' unit vectors, and a constant 1. Titles with no vector are left out.
+  - _Fit._ Row weights are `0.5 × weight / (sum of the weights of its side)`, so that the sides weigh the same. The loss is the weighted logistic loss plus `(λ / 2)·‖θ‖²`, the constant penalised too, with `λ = learned_l2`. It is minimised by gradient descent with Nesterov's momentum at the step `1 / L`, `L = 0.25 × R² + λ`, `R²` the largest squared length of a row, from `θ = 0` until the gradient is shorter than `learned_tolerance = 1e-7` or for `learned_max_steps = 1000`. Rows are taken in title order, and no random number is drawn.
+  - _Part._ `θ·x` of each candidate, as a percentile rank among the candidates. **A title never teaches its own score:** a candidate that is also a row, as a watchlist title is, takes its value from a second fit without any such row, and has none where that leaves too few.
+
 ### 6.4 Viewer score
 
 ```
 score(v, c) = w_taste × taste + w_quality × quality + w_fresh × freshness
             + w_intent × intent + w_curator × curator + w_people × people
-            + w_concept × concept − decay(c)
+            + w_concept × concept + w_learned × learned − decay(c)
 ```
 
-Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_intent = 0.10`, `w_curator = 0.05`, `w_people = 0.20`, `w_concept = 0.01`. `decay` is defined in 6.6.
+Starting weights: `w_taste = 0.55`, `w_quality = 0.20`, `w_fresh = 0.10`, `w_intent = 0.10`, `w_curator = 0.05`, `w_people = 0.20`, `w_concept = 0.01`, `w_learned = 0` (6.3). `decay` is defined in 6.6.
 
 `w_people` serves named favourites alone, which are a stated wish and are not backtested. Learned people were tried on the labelled library (24 Dec 2026), recall@100 of 15 hidden titles (with the diversity re-rank, `like_neighbours = 5`) and median rank, against none:
 
@@ -1111,6 +1116,8 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 
 - `standard` takes the places of loved people from 13.5 and 11.3 to 5.5 and 5.4 of 20 in the viewers' own rows, and `viewer-2` finds more liked titles there. So the household may like its rows better while its next watches are found less often. Only verdicts on both (9.5) can say, and both scales can be run again with `scripts/test-taste-scale.ts`.
 
+**The learned model's regularisation** (T126, the rule written before any figure). `learned_l2` is one of 0.001, 0.003, 0.01, 0.03 and 0.1, and no other value is tried. For each, every open answer is held out a quarter at a time, and no profile reads a sealed answer (those given after 25 December 2026). The figure is liked over disliked, over all pairs, of the learned part alone (`w_learned = 1` and every other weight of 6.4 at 0), summed over the viewers that have a model. The largest wins; a value within 0.005 of the largest counts as equal to it, and of equals the largest `λ` stands, the more cautious model. This chooses on answers that a later test scores on too, which flatters the model a little; the sealed answers, unread, are the guard. Run with `scripts/test-learned.ts`.
+
 ### 9.3 Live measure
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.
@@ -1492,3 +1499,4 @@ It gives a new instance its values. What the admin saves in the app (8.3, _Setti
 | D67 | Each list of _Rate_ asks its own titles (28 Dec 2026), the maintainer's report that a tap on _From the library_ left the same title on the card. What another rated is split by whether the title is in the library. A marked title stays in both lists, first in _Discover_ and last in _From the library_: placed anywhere earlier in the second, it would come to open both once the cards before it were answered | Decided 28 Dec 2026 |
 | D68 | What is watched and rated elsewhere is read in as _sources_ (29 Dec 2026), from `docs/research/outside-services.md`. An outside watch is the mark of _Seen elsewhere_ and an outside rating the viewer's answer of its day, so nothing that reads either changes. Each is applied once, so what a person takes back stays back, and none of it is sent to Stremio. IMDb's ratings file is read first, as it carries ids (4.7). | Decided 29 Dec 2026 |
 | D69 | Letterboxd is read by a member's public feed, once a day, and by the three files of their export (29 Dec 2026). Its API is refused to projects like this one. The terms bar automated tools except as they authorise, and Letterboxd offers each member's feed as a machine-readable way to their own data: whether that covers this use is not plain, and is the maintainer's to decide. A refusal is taken as said and never worked round (4.7). | Decided 29 Dec 2026 by the build. The feed's fields are from a published parser and its sample: the one request made by hand answered 404 |
+| D70 | A model learns each viewer's taste from the answers (T126, 29 Dec 2026): a regularised logistic model over the title vectors, fitted inside `rebuild`, as a part of the score of its own, `learned` (6.3). `w_learned = 0`, so no row changes and nothing is fitted | Built and measured, not adopted. T128 compares and decides |

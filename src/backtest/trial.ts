@@ -40,7 +40,11 @@ export function orderLines(
   date: Date,
   parts?: Parameters<typeof orderRanks>[5],
 ) {
-  const order = orderRanks(data, viewer, [engine, ...variants], 'all', date, parts);
+  return orderText(data, i, variants, orderRanks(data, viewer, [engine, ...variants], 'all', date, parts));
+}
+
+/** The lines of `orderLines`, for a caller that reads the figures too. */
+export function orderText(data: FullData, i: number, variants: Variant[], order: ReturnType<typeof orderRanks>) {
   const count = (kind: string) => order.pairs.filter((pair) => pair.kind === kind).length;
   return [
     `${label(i)}: ${order.titles.length} answers held out, ${count('liked')} pairs of liked over disliked`,

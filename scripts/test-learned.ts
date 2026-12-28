@@ -1,0 +1,135 @@
+// The measurement of the model that learns (T126, SPEC §9.2). Reads DATABASE_URL, writes only the configured viewers,
+// prints no title.
+//   --sealed-ids <csv>    imdb_id,viewer of the answers no figure may read. Required
+//   --section part        order of the held out answers: taste alone, learned alone, the engine with learned at 0.2
+//   --section time        the time of one fit and of scoring the pool
+//   --set name=value      an engine parameter in place of the one in params.ts, repeatable
+//   --date <day>          the day taken as today
+import { parseArgs } from 'node:util';
+import { parseSettings, withSettings } from '../src/backtest/compare.js';
+import { type FullData, orderFigures, orderRanks, type Variant } from '../src/backtest/full.js';
+import { loadSealedData } from '../src/backtest/load.js';
+import { rankerInput } from '../src/backtest/run.js';
+import { engine, label, orderText } from '../src/backtest/trial.js';
+import { closeDb } from '../src/db/index.js';
+import { fitLinear, learnedRows, linearValues, viewerLearned } from '../src/engine/learned.js';
+import { params } from '../src/engine/params.js';
+import { buildProfile } from '../src/engine/profile.js';
+import { rescaleTaste } from '../src/engine/score.js';
+
+const { values: args } = parseArgs({
+  options: {
+    'sealed-ids': { type: 'string' },
+    section: { type: 'string' },
+    set: { type: 'string', multiple: true },
+    date: { type: 'string', default: '2026-12-26T21:30:00Z' },
+  },
+});
+
+const date = new Date(args.date);
+const LEARNED_WEIGHT = 0.2;
+const TIMINGS = 3;
+
+// Every weight of SPEC §6.4 but the part's own at 0
+const alone = (name: string, part: 'w_taste' | 'w_learned'): Variant => ({
+  name,
+  settings: {
+    w_taste: 0,
+    w_quality: 0,
+    w_fresh: 0,
+    w_intent: 0,
+    w_curator: 0,
+    w_people: 0,
+    w_concept: 0,
+    w_learned: 0,
+    [part]: 1,
+  },
+});
+
+const variants: Variant[] = [
+  alone('taste alone', 'w_taste'),
+  alone('learned alone', 'w_learned'),
+  { name: `engine with learned at ${LEARNED_WEIGHT}`, settings: { w_learned: LEARNED_WEIGHT } },
+];
+
+/** The rows of each viewer's model over the history that is read, and whether there are enough for one. */
+function modelRows(data: FullData, viewer: FullData['inputs']['viewers'][number]) {
+  const rows = learnedRows(buildProfile(viewer, data.inputs, date), data.vectors);
+  const liked = rows.filter((row) => row.liked).length;
+  return { rows, liked, disliked: rows.length - liked, has: Math.min(liked, rows.length - liked) >= params.learned_min_answers };
+}
+
+function partSection(data: FullData): string[] {
+  let sum = 0;
+  const lines = data.inputs.viewers.flatMap((viewer, i) => {
+    const order = orderRanks(data, viewer, [engine, ...variants], 'all', date);
+    const { liked, disliked, has } = modelRows(data, viewer);
+    // The second variant after the engine
+    const share = orderFigures(data, order, 2)[0]!.other?.value;
+    if (has && share !== undefined) sum += share;
+    return [
+      `${label(i)}: ${liked} rows liked and ${disliked} not, ${has ? 'a model' : 'no model'}`,
+      ...orderText(data, i, variants, order),
+    ];
+  });
+  return [
+    `learned_l2 ${params.learned_l2}`,
+    ...lines,
+    `learned alone, liked/disliked summed over the viewers with a model: ${sum.toFixed(4)}`,
+  ];
+}
+
+/** The median of a few runs, in milliseconds, and the last result. */
+function timed<T>(run: () => T): [number, T] {
+  const times: number[] = [];
+  let result!: T;
+  for (let i = 0; i < TIMINGS; i++) {
+    const start = performance.now();
+    result = run();
+    times.push(performance.now() - start);
+  }
+  return [times.sort((a, b) => a - b)[Math.floor(TIMINGS / 2)]!, result];
+}
+
+function timeSection(data: FullData): string[] {
+  return [
+    `learned_l2 ${params.learned_l2}; median of ${TIMINGS} runs`,
+    ...data.inputs.viewers.flatMap((viewer, i) => {
+      const { rows, liked, disliked, has } = modelRows(data, viewer);
+      if (!has) return [`${label(i)}: ${liked} rows liked and ${disliked} not, no model`];
+      const { pool } = rankerInput(data, viewer, data.inputs, date);
+      const candidates = [...pool].filter((titleId) => data.vectors.has(titleId));
+      const [fitTime, fit] = timed(() => fitLinear(rows));
+      const [scoreTime] = timed(() => rescaleTaste(linearValues(fit, candidates, data.vectors)));
+      // As `rebuild` asks for it: the titles the viewer has rated are candidates too, so there are two fits
+      const profile = buildProfile(viewer, data.inputs, date);
+      const all = [...data.vectors.keys()].filter((titleId) => data.ratings.has(titleId));
+      const [partTime] = timed(() => viewerLearned(profile, data.vectors, all));
+      return [
+        `${label(i)}: ${liked} rows liked and ${disliked} not`,
+        `    one fit ${fitTime.toFixed(0)} ms, ${fit.steps} steps, gradient ${fit.gradient.toExponential(2)}`,
+        `    scoring ${candidates.length} titles of the pool ${scoreTime.toFixed(0)} ms`,
+        `    the whole part over ${all.length} titles, rows among them ${partTime.toFixed(0)} ms`,
+      ];
+    }),
+  ];
+}
+
+async function main() {
+  if (!args['sealed-ids']) throw new Error('--sealed-ids needs the list of the sealed answers');
+  if (Number.isNaN(date.getTime())) throw new Error('--date needs a date');
+  const settings = parseSettings(args.set ?? []);
+  const sections: Record<string, (data: FullData) => string[]> = { part: partSection, time: timeSection };
+  const section = sections[args.section ?? ''];
+  if (!section) throw new Error(`--section is one of ${Object.keys(sections).join(', ')}`);
+  const { data, count } = await loadSealedData(args['sealed-ids']);
+  const lines = withSettings(settings, () => section(data));
+  console.log([`95% intervals from 2000 resamples; base, other, difference; ${count} answers sealed`, ...lines].join('\n'));
+}
+
+main()
+  .catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  })
+  .finally(closeDb);

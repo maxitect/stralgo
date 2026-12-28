@@ -1,5 +1,5 @@
 import type { titleOpinions, viewers } from '../db/schema/index.js';
-import { hasPlayed, lastPlayed } from './engagement.js';
+import { lastPlayed, wasWatched } from './engagement.js';
 import type { ProfileInputs } from './profile.js';
 
 type ViewerId = (typeof viewers.$inferSelect)['id'];
@@ -11,8 +11,8 @@ export const SEEN_ANSWERS = ['favourite', 'loved', 'liked', 'fine', 'disliked'] 
 export const isSeenAnswer = (opinion: Opinion): opinion is (typeof SEEN_ANSWERS)[number] =>
   (SEEN_ANSWERS as readonly Opinion[]).includes(opinion);
 
-/** Whether somebody of the household watched it. What counts as a play is said here alone. */
-export const isPlayed = ({ item }: Pick<Title, 'item'>) => !!item && hasPlayed(item);
+/** Whether somebody of the household watched it: a look is no watch. */
+export const isPlayed = ({ item }: Pick<Title, 'item'>) => !!item && wasWatched(item);
 
 /** Who the household says watched it. A guess says nothing. */
 const confirmed = ({ audience }: Title) =>

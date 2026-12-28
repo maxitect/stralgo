@@ -79,7 +79,7 @@ function watchKind({ item, snapshots, episodes }: Title, today: Date) {
   if (!item) return undefined;
   const { kind } = engagement(item, snapshots, episodes, today);
   // A removed item never played reads as in progress, and is neither a watch nor a drop
-  return kind === 'watchlist' || (item.removed && !hasPlayed(item) && !item.watched) ? undefined : kind;
+  return kind === 'watchlist' || kind === 'looked' || (item.removed && !hasPlayed(item) && !item.watched) ? undefined : kind;
 }
 
 const kindSide = (kind: string | undefined, seenElsewhere: boolean): Side =>

@@ -1,6 +1,6 @@
 import type { libraryItems, librarySnapshots, seriesEpisodes } from '../db/schema/index.js';
 import { params } from './params.js';
-import { decodeWatched, isAnchorMissing } from './watched.js';
+import { decodeWatched, hasWatchedBit, isAnchorMissing } from './watched.js';
 
 type Item = Pick<
   typeof libraryItems.$inferSelect,
@@ -32,6 +32,23 @@ export const hasPlayed = (item: Item) =>
     (count) => count > 0,
   );
 
+/**
+ * Whether the item was only looked at (SPEC §5.1): played, never finished, and for less than a tenth of it. The time
+ * played tells, not the position, which a jump moves. A duration of 0 is not known yet.
+ */
+export const isLook = (item: Item) =>
+  item.duration > 0 &&
+  item.timesWatched === 0 &&
+  item.flaggedWatched === 0 &&
+  Math.max(item.timeWatched, item.overallTimeWatched) < item.duration * params.film_sampled_ratio &&
+  (item.stremioType === 'series'
+    ? !hasWatchedBit(item.watched ?? '')
+    : item.timeOffset < item.duration * params.film_watched_ratio) &&
+  hasPlayed(item);
+
+/** Whether somebody watched it: a play that was more than a look. */
+export const wasWatched = (item: Item) => hasPlayed(item) && !isLook(item);
+
 type Marks = Pick<Item, 'timesWatched' | 'timeWatched' | 'overallTimeWatched'>;
 
 /**
@@ -60,6 +77,10 @@ const unplayed = (item: Item) =>
     ? { value: params.film_in_progress_engagement, kind: 'in_progress' as const }
     : { value: params.watchlist_engagement, kind: 'watchlist' as const };
 
+// SPEC §5.1: a look counts as no play. Stremio stores a title only played as removed, so that says nothing here
+const looked = (item: Item) =>
+  item.removed ? { value: params.looked_engagement, kind: 'looked' as const } : unplayed(item);
+
 function film(item: Item, today: Date) {
   const ratio = item.duration > 0 ? item.timeOffset / item.duration : 0;
   const completion = Math.max(ratio, item.flaggedWatched);
@@ -70,6 +91,7 @@ function film(item: Item, today: Date) {
       : { value: params.film_watched_engagement, kind: 'watched' as const };
   }
   if (!hasPlayed(item)) return unplayed(item);
+  if (isLook(item)) return looked(item);
   if (daysBetween(lastPlayed(item), today) <= params.film_stale_days) {
     return { value: params.film_in_progress_engagement, kind: 'in_progress' as const };
   }
@@ -142,11 +164,12 @@ function progress(item: Item, episodes: readonly Episode[], date: Date) {
     watched,
     finished: caughtUp || (finale > 0 && last?.episode === finale),
     seasons: Math.max(last?.season ?? 0, ...marked.map((video) => video.season)),
-    played: hasPlayed(item) || marked.length > 0,
+    // A list that lacks the bitfield's anchor marks episodes with no bit set, which says nothing of a look
+    played: wasWatched(item) || (marked.length > 0 && !isLook(item)),
   };
 }
 
-/** Whether anything in the item was played by the date, an episode only marked as watched included. */
+/** Whether anything in the item was watched by the date, an episode only marked as watched included. */
 export const wasPlayed = (item: Item, episodes: readonly Episode[], date: Date) => progress(item, episodes, date).played;
 
 function driftedValue(depth: number) {
@@ -189,7 +212,7 @@ function seasonsAired(episodes: readonly Episode[], date: Date) {
 
 function series(item: Item, snapshots: readonly Snapshot[], episodes: readonly Episode[], today: Date) {
   const { last, aired, watched, finished, seasons, played } = progress(item, episodes, today);
-  if (!played) return unplayed(item);
+  if (!played) return hasPlayed(item) ? looked(item) : unplayed(item);
   if (replayed(item, snapshots, episodes)) {
     return { value: params.series_rewatched_engagement, kind: 'rewatched' as const };
   }
@@ -226,6 +249,7 @@ export function doneWatching(item: Item, episodes: readonly Episode[], date: Dat
   const played = lastPlayed(item);
   switch (kind) {
     case 'watchlist':
+    case 'looked':
     case 'in_progress':
       return undefined;
     case 'unfinished':

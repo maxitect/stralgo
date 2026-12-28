@@ -40,7 +40,8 @@ type Rule = (candidate: Candidate, context: Context, date: Date) => boolean;
 /** Each holds when it removes the candidate, in the order of SPEC §6.1. Curator picks skip `quality_floor` and `min_votes`. */
 const rules = {
   library: ({ imdbId }, { library, viewerIds, wanted }) => {
-    if (!library.has(imdbId) || library.get(imdbId) === 'watchlist') return false;
+    const kind = library.get(imdbId);
+    if (!kind || kind === 'watchlist' || kind === 'looked') return false;
     // Lifted in the row of who asked for it, never in a shared one. No viewer: whether any row could hold it
     const asked = wanted?.get(imdbId);
     return !asked || viewerIds.length > 1 || !viewerIds.every((id) => asked.has(id));

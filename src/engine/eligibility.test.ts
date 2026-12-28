@@ -62,10 +62,12 @@ describe('eligible', () => {
     );
   });
 
-  it('keeps a watchlist title and removes one of every other kind', () => {
-    const kind = (value: 'watchlist' | 'abandoned' | 'in_progress') =>
+  it('keeps a watchlist title or one only looked at, and removes one of every other kind', () => {
+    const kind = (value: 'watchlist' | 'looked' | 'abandoned' | 'in_progress') =>
       verdict(film(), { library: new Map([[titleId, value]]) });
     expect(kind('watchlist')).toEqual(passes);
+    // One only looked at is as one nobody has seen
+    expect(kind('looked')).toEqual(passes);
     expect(kind('abandoned')).toEqual(removedBy('library'));
     expect(kind('in_progress')).toEqual(removedBy('library'));
   });

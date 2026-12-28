@@ -1,7 +1,7 @@
 import { readVectors } from '../db/embeddings.js';
 import { activeViewers, readLabels, readLibrary } from '../db/labels.js';
 import { guessAudience } from '../engine/attribution.js';
-import { engagement, hasPlayed, isMarked } from '../engine/engagement.js';
+import { engagement, hasPlayed, isLook, isMarked } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { isImdbId } from '../jobs/library-row.js';
 
@@ -12,7 +12,9 @@ function describe(item: Library['item'], { kind, value }: ReturnType<typeof enga
   const played = hasPlayed(item);
   switch (kind) {
     case 'watchlist':
-      return { text: 'Added, never played', played: false };
+      return { text: played ? 'Added, only checked' : 'Added, never played', played: false };
+    case 'looked':
+      return { text: 'Only checked', played: false };
     case 'in_progress':
       return !played && value === params.film_in_progress_engagement
         ? { text: 'Added then removed, never played', played: false }
@@ -47,6 +49,9 @@ export async function labelEntries(today: Date) {
   const labels = await readLabels(ids);
   const vectors = await readVectors(ids);
 
+  // Nobody is asked who only checked a title (SPEC §5.4)
+  const looks = new Set(library.flatMap(({ item }) => (isLook(item) ? [item.titleId] : [])));
+
   const entries = library
     .map(({ item, title, snapshots, episodes }) => {
       const state = engagement(item, snapshots, episodes, today);
@@ -76,7 +81,7 @@ export async function labelEntries(today: Date) {
   return {
     viewers,
     unlabelled: entries
-      .filter(({ titleId }) => !labels.has(titleId))
+      .filter(({ titleId }) => !labels.has(titleId) && !looks.has(titleId))
       .map((entry) => ({
         ...entry,
         audience: guessAudience(vectors.get(entry.titleId), neighbours, viewerIds),

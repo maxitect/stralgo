@@ -70,6 +70,9 @@ const seriesAt = (episodes: Episode[], count: number, changes: Partial<Item> = {
 const film = (ratio: number, days: number) =>
   item({ timeOffset: ratio * 1000, timeWatched: ratio * 1000, lastWatched: daysAgo(days) });
 
+// Stopped near the start after more than a look: a fifth of it played
+const sampledFilm = (days: number) => item({ timeOffset: 50, timeWatched: 200, lastWatched: daysAgo(days) });
+
 describe('film kinds', () => {
   it.each([
     ['rewatched', 1],
@@ -112,9 +115,13 @@ describe('film boundaries', () => {
     [0.5, 'unfinished'],
     [0.49, 'abandoned'],
     [0.1, 'abandoned'],
-    [0.099, 'sampled'],
+    [0.099, 'watchlist'],
   ])('a stale film at c = %s is %s', (ratio, expected) => {
     expect(kind(film(ratio, 30))).toBe(expected);
+  });
+
+  it('is sampled at a position under a tenth once more than a look was played', () => {
+    expect(kind(sampledFilm(30))).toBe('sampled');
   });
 
   it('is in progress at exactly film_stale_days and stale after it', () => {
@@ -334,7 +341,7 @@ describe('marked as watched by hand', () => {
   });
 
   it.each([
-    ['a sampled film', film(0.05, 30)],
+    ['a sampled film', sampledFilm(30)],
     ['an abandoned film', film(0.3, 30)],
     ['a film played to the end', item({ timesWatched: 1, flaggedWatched: 1, timeWatched: 900 })],
     ['a series dropped early', seriesAt(ten, 2)],
@@ -347,7 +354,7 @@ describe('marked as watched by hand', () => {
   });
 
   it('keeps the kinds of dropped, sampled and abandoned titles', () => {
-    expect(engagement(film(0.05, 30), [], [], today).kind).toBe('sampled');
+    expect(engagement(sampledFilm(30), [], [], today).kind).toBe('sampled');
     expect(engagement(film(0.3, 30), [], [], today).kind).toBe('abandoned');
     expect(engagement(seriesAt(ten, 2), [], ten, today).kind).toBe('dropped_early');
     expect(engagement(seriesAt(ten, 1, { timesWatched: 1 }), [], ten, today).kind).toBe('dropped_early');
@@ -363,6 +370,7 @@ describe('every input', () => {
     'abandoned',
     'sampled',
     'watchlist',
+    'looked',
     'unfinished',
     'committed',
     'completed',

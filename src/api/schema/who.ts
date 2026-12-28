@@ -22,6 +22,8 @@ export const whoQuestionSchema = z.object({
   rated: z.boolean(),
   /** How it was may be asked: a series is over for them, finished or left. */
   over: z.boolean(),
+  /** A film that was stopped part way and left. */
+  left: z.boolean(),
   /** Marked as watched in Stremio by hand, which says nothing of when. */
   marked: z.boolean(),
   /** The audience to highlight. `when` is null when there is nothing to go by, and then it is everyone. */

@@ -1,6 +1,6 @@
 import type { libraryItems, librarySnapshots } from '../db/schema/index.js';
 import { commonestAudience } from './attribution.js';
-import { doneWatching, hasPlayed, isMarked } from './engagement.js';
+import { doneWatching, hasPlayed, isLook, isMarked } from './engagement.js';
 import { params } from './params.js';
 
 type Item = Parameters<typeof isMarked>[0] & Pick<typeof libraryItems.$inferSelect, 'lastWatched' | 'mtime'>;
@@ -66,6 +66,17 @@ export function markedSince(item: Parameters<typeof isMarked>[0], snapshots: rea
 }
 
 /**
+ * Whether the title had only been looked at by then (SPEC §5.4): a skip or a clearing from that time does not end the
+ * question.
+ */
+export function wasLookAt(snapshots: readonly Snapshot[], at: Date): boolean {
+  const [state] = snapshots
+    .filter((snapshot) => snapshot.capturedAt <= at)
+    .sort((a, b) => b.capturedAt.getTime() - a.capturedAt.getTime() || b.id - a.id);
+  return !!state && isLook(state);
+}
+
+/**
  * When a title played since `since` was first seen to be started, and to be done with (SPEC §5.4): both are moments the
  * household could be told, not moments of a play. `doneAt` is undefined while it is still being watched. Undefined when
  * nothing was played since then.
@@ -77,7 +88,9 @@ export function watchedSince(
   today: Date,
 ): { startedAt: Date; doneAt: Date | undefined } | undefined {
   const states = snapshots.toSorted((a, b) => a.capturedAt.getTime() - b.capturedAt.getTime() || a.id - b.id);
-  const first = states.findIndex((state, i) => state.lastWatched && state.lastWatched >= since && wasPlayedSince(states[i - 1], state));
+  const first = states.findIndex(
+    (state, i) => state.lastWatched && state.lastWatched >= since && !isLook(state) && wasPlayedSince(states[i - 1], state),
+  );
   if (first === -1) return undefined;
   const startedAt = states[first]!.capturedAt;
   if (!doneWatching(states.at(-1)!, episodes, today)) return { startedAt, doneAt: undefined };

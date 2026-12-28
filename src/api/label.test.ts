@@ -107,7 +107,7 @@ beforeEach(async () => {
     snapshot(watched, { flaggedWatched: 1, timesWatched: 1, lastWatched: new Date(Date.UTC(2026, 1, 2)) }),
     // Stremio sets `lastWatched` on items never played
     snapshot(added, { stremioType: 'series', lastWatched: new Date(Date.UTC(2026, 1, 3)) }),
-    snapshot(sampled, { removed: true, timeOffset: 20, duration: 100, lastWatched: new Date(Date.UTC(2026, 1, 4)) }),
+    snapshot(sampled, { removed: true, timeOffset: 20, timeWatched: 20, duration: 100, lastWatched: new Date(Date.UTC(2026, 1, 4)) }),
     snapshot(notImdb, { stremioType: 'series' }),
   ]);
 });

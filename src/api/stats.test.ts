@@ -192,7 +192,8 @@ describe('the live measure', () => {
     const counters = ['timeWatched', 'timeOffset', 'overallTimeWatched', 'timesWatched', 'flaggedWatched'] as const;
     const combinations = Array.from({ length: 2 ** counters.length }, (_, mask) => ({
       ...unplayed,
-      duration: 5000,
+      // Of unknown length, so that no play is a mere look
+      duration: 0,
       ...Object.fromEntries(counters.map((counter, bit) => [counter, (mask >> bit) & 1])),
     }));
     const items = [

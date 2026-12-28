@@ -154,4 +154,12 @@ describe('an answer about a narrower category', () => {
     const sitcoms = [never(alex, 'sitcom')];
     expect(neverTitles([], sitcoms, [], byConcept, [...sitcoms, { viewerId: alex, concept: 'british-comedy' }])).toEqual(new Map([[alex, new Set(['both', 'foreign'])]]));
   });
+
+  it('leaves out a title of a loved British category that is of another one answered `never`', () => {
+    const refused = [{ viewerId: alex, concept: 'comedy' }, { viewerId: alex, concept: 'horror' }];
+    const said = [...refused, { viewerId: alex, concept: 'british-comedy' }];
+    expect(neverTitles([], refused, [], byConcept, said)).toEqual(new Map([[alex, new Set(['british', 'other'])]]));
+    const narrowest = [{ viewerId: alex, concept: 'british-sitcom' }];
+    expect(neverTitles([], narrowest, [], byConcept, [...said, ...narrowest])).toEqual(new Map([[alex, new Set(['both'])]]));
+  });
 });

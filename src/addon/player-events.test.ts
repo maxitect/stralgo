@@ -115,6 +115,8 @@ describe('finishing', () => {
 
   it('asks for no more titles at once than the limit, however many are told of', async () => {
     const stops = Array.from({ length: 200 }, (_, i) => event(`movie/tt${1000 + i}`, 'stop', HOUR));
+    // A write gives up after 5 s without the one connection that writes: it is opened before two hundred queue for it
+    await getWriteDb().$client.query('select 1');
     await send(stops);
     const waiting = await requests();
     expect(waiting).toHaveLength(params.finished_titles_waiting);

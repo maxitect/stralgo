@@ -125,6 +125,32 @@ describe('the rows of the latest run', () => {
     for (const id of ['tt9900003', 'tt9900004']) expect(await read(`/api/rows/title/${id}`)).toBe('{"place":null}');
   });
 
+  it('gives each of three viewers their own rows, and somebody with no viewer the shared ones alone', async () => {
+    const three = configSchema.parse({
+      viewers: ['Alex', 'Sam', 'Kit'].map((name) => ({ slug: name.toLowerCase(), name })),
+      region: 'GB',
+    });
+    await ensureViewers(three);
+    const [run] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' }).returning();
+    await db.insert(titles).values({ imdbId: 'tt9900004', name: 'Film 4', type: 'movie' });
+    await db.insert(recommendationItems).values(
+      ['for-us-movie', 'for-alex-movie', 'for-sam-movie', 'for-kit-movie'].map((rowId, index) => ({
+        ...item(rowId, 1, `tt990000${index + 1}`),
+        runId: run!.id,
+      })),
+    );
+    const theirs = createApp({ token, config: three, authSecret });
+    const rowIds = async (username: string, viewerId?: number) => {
+      await createAccount(username, 'user', viewerId);
+      const response = await theirs.request('/api/rows', { headers: { cookie: await sessionCookie(username) } });
+      return rowsPageSchema.parse(await response.json()).run!.rows.map(({ id }) => id);
+    };
+    for (const { slug, id } of await activeViewers()) {
+      expect(await rowIds(slug, id)).toEqual(['for-us-movie', `for-${slug}-movie`]);
+    }
+    expect(await rowIds('guest')).toEqual(['for-us-movie']);
+  });
+
   it('gives one viewer their one pair of rows', async () => {
     const alone = configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB' });
     await ensureViewers(alone);

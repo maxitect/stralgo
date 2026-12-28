@@ -7,6 +7,7 @@ import {
   picksNotices,
   recommendationItems,
   recommendationRuns,
+  stremioNotices,
   tasteNotices,
   titleAudiences,
   titleNotices,
@@ -17,7 +18,9 @@ import {
 export type Notice =
   | ({ kind: 'title' } & Pick<typeof titleNotices.$inferSelect, 'titleId' | 'question'>)
   | ({ kind: 'picks' } & Pick<typeof picksNotices.$inferSelect, 'runId'>)
-  | ({ kind: 'tastes' } & Pick<typeof tasteNotices.$inferSelect, 'changedOn'>);
+  | ({ kind: 'tastes' } & Pick<typeof tasteNotices.$inferSelect, 'changedOn'>)
+  /** That ratings now go to Stremio. There is one, and it is the admin's. */
+  | { kind: 'stremio' };
 
 /** The moment an account's notification centre starts from: what was watched before it is not there. */
 export async function notificationsFrom(userId: string): Promise<Date> {
@@ -32,6 +35,7 @@ export async function readNotices(userId: string): Promise<(Notice & { clearedAt
     ...(await db.select().from(titleNotices).where(eq(titleNotices.userId, userId))).map((row) => ({ kind: 'title' as const, ...row })),
     ...(await db.select().from(picksNotices).where(eq(picksNotices.userId, userId))).map((row) => ({ kind: 'picks' as const, ...row })),
     ...(await db.select().from(tasteNotices).where(eq(tasteNotices.userId, userId))).map((row) => ({ kind: 'tastes' as const, ...row })),
+    ...(await db.select().from(stremioNotices).where(eq(stremioNotices.userId, userId))).map((row) => ({ kind: 'stremio' as const, ...row })),
   ];
 }
 
@@ -46,7 +50,9 @@ export async function writeNotices(userId: string, notices: Notice[], cleared: b
           ? tx.insert(titleNotices).values({ ...set, titleId: notice.titleId, question: notice.question })
           : notice.kind === 'picks'
             ? tx.insert(picksNotices).values({ ...set, runId: notice.runId })
-            : tx.insert(tasteNotices).values({ ...set, changedOn: notice.changedOn });
+            : notice.kind === 'stremio'
+              ? tx.insert(stremioNotices).values(set)
+              : tx.insert(tasteNotices).values({ ...set, changedOn: notice.changedOn });
       if (!cleared) {
         await insert.onConflictDoNothing();
         continue;
@@ -56,7 +62,9 @@ export async function writeNotices(userId: string, notices: Notice[], cleared: b
           ? [titleNotices.userId, titleNotices.titleId, titleNotices.question]
           : notice.kind === 'picks'
             ? [picksNotices.userId, picksNotices.runId]
-            : [tasteNotices.userId, tasteNotices.changedOn];
+            : notice.kind === 'stremio'
+              ? [stremioNotices.userId]
+              : [tasteNotices.userId, tasteNotices.changedOn];
       await insert.onConflictDoUpdate({ target, set: { clearedAt: sql`excluded.cleared_at` } });
     }
   });

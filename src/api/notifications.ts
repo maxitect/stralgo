@@ -16,9 +16,11 @@ import {
   type unreadSchema,
 } from './schema/notifications.js';
 import { forgetSettled } from './taste-changes.js';
+import { dateFormat } from './status-jobs.js';
+import { stremioState } from './stremio-sending.js';
 import { questionCards } from './who-questions.js';
 
-type Config = Pick<z.infer<typeof configSchema>, 'timezone' | 'language' | 'rows'>;
+type Config = Pick<z.infer<typeof configSchema>, 'timezone' | 'language' | 'rows' | 'stremioMarks' | 'stremioLikes'>;
 
 /** The notification centre of whoever is signed in (SPEC §8.3), under `/api/notifications`. */
 export function notificationsApi(config: Config, pushKey?: string) {
@@ -40,6 +42,7 @@ export function notificationsApi(config: Config, pushKey?: string) {
       const { open, items } = await notificationItems(c.var.principal, today);
       const asked = items.flatMap((item) => ('question' in item ? [item.question] : []));
       const cards = await questionCards(config, open, asked);
+      const sending = items.some((item) => 'announced' in item) ? await stremioState(config, today) : undefined;
       const ratings = await readRatings(items.flatMap((item) => ('titles' in item ? item.titles.map(({ titleId }) => titleId) : [])));
       const shown = items.map((item): z.infer<typeof notificationSchema> => {
         const { id, read } = item;
@@ -47,6 +50,18 @@ export function notificationsApi(config: Config, pushKey?: string) {
         if ('titles' in item) {
           const titles = item.titles.map(({ titleId, name }) => ({ id: titleId, name, rating: ratings.get(titleId) }));
           return { id, read, kind: 'picks', row: config.rows.picks, titles };
+        }
+        if ('announced' in item) {
+          const { marks, likes, startsAt } = sending!;
+          return {
+            id,
+            read,
+            kind: 'stremio',
+            films: marks.on ? marks.waiting + marks.sent : 0,
+            likes: likes.waiting + likes.sent,
+            likesOn: likes.on,
+            startsAt: startsAt && dateFormat(config).format(startsAt),
+          };
         }
         return { id, read, kind: 'tastes', changes: item.changes };
       });

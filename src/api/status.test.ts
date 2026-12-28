@@ -102,9 +102,10 @@ describe('a failed job', () => {
 
   it('is named when it marks films in Stremio, unless that is switched off', async () => {
     await failRun('mark-watched');
-    expect((await alert(app())).failed).toEqual([]);
-    const on = signedInApp({ token, config: { ...config, stremioMarks: { enabled: true } } });
-    expect((await alert(on)).failed).toEqual(['Mark seen films in Stremio']);
+    const off = signedInApp({ token, config: { ...config, stremioMarks: { enabled: false } } });
+    expect((await alert(off)).failed).toEqual([]);
+    const on = app();
+    expect((await alert(on)).failed).toEqual(['Tell Stremio what you watched and liked']);
     expect((await run(on, 'mark-watched')).status).toBeLessThan(300);
     expect(await requests()).toEqual(['mark-watched']);
   });
@@ -117,7 +118,7 @@ describe('a failed job', () => {
     expect(await asked()).toBe(false);
     expect((await run(admin, 'rebuild')).status).toBe(204);
     expect(await asked()).toBe(true);
-    expect(await requests()).toEqual(['rebuild']);
+    expect((await requests()).sort()).toEqual(['mark-watched', 'rebuild']);
   });
 
   it('asks for the weekly expansion with all its sources', async () => {

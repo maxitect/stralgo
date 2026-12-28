@@ -217,7 +217,7 @@ describe('the answers from before the present levels', () => {
   };
   const old = (titleId: string, opinion: 'liked' | 'disliked' | 'favourite', ms = 1000, viewerId = 1) =>
     db.insert(titleOpinions).values({ titleId, viewerId, opinion, createdAt: new Date(ms), updatedAt: new Date(ms) });
-  const rebuilds = () => db.$count(jobRequests);
+  const rebuilds = () => db.$count(jobRequests, eq(jobRequests.jobName, 'rebuild'));
 
   it('are asked again where they were liked, each viewer’s own, and none given since', async () => {
     const { get, post } = await app();

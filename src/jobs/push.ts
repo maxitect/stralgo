@@ -8,7 +8,9 @@ import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import { type PushKeys, sendPush } from '../sources/push.js';
 
-type Item = Awaited<ReturnType<typeof notificationItems>>['items'][number];
+type Listed = Awaited<ReturnType<typeof notificationItems>>['items'][number];
+// The announcement about Stremio is not notified: it waits in the centre (SPEC §4.4)
+type Item = Exclude<Listed, { announced: unknown }>;
 type Device = Awaited<ReturnType<typeof pushDevices>>[number];
 
 const HOUR = 3_600_000;
@@ -54,9 +56,11 @@ function toldRightAfter(item: Item, told: Told[]) {
 async function notify(devices: Device[], keys: PushKeys, timeZone: string, now: Date, found?: string[]): Promise<string[]> {
   const { userId, viewerId } = devices[0]!;
   const { items } = await notificationItems({ userId, viewerId }, now);
-  const unread = items.filter(
-    ({ read, notice }) => !read && (!found || (notice.kind === 'title' && found.includes(notice.titleId))),
-  );
+  const unread = items.filter((item): item is Item => {
+    if ('announced' in item || item.read) return false;
+    const { notice } = item;
+    return !found || (notice.kind === 'title' && found.includes(notice.titleId));
+  });
   if (!unread.length) return [];
   const taken = await dayTaken(timeZone);
   const fresh = await claimPushes(userId, { sentAt: now, afterViewing: !!found }, (told) => {

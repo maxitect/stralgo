@@ -87,7 +87,7 @@ describe('correcting a category', () => {
     expect((await response.json()) as z.infer<typeof tasteCardSchema>).toMatchObject({ id: 'c:drama', meta: '0 films · 0 series', posters: [] });
     expect(await members()).toEqual([]);
     expect((await readSubjectTitles(new Set(['drama']))).get('drama')).toEqual(new Set());
-    expect(await db.select().from(jobRequests)).toMatchObject([{ jobName: 'rebuild' }]);
+    expect(await db.select().from(jobRequests)).toMatchObject([{ jobName: 'rebuild' }, { jobName: 'mark-watched' }]);
     // It says nothing of anyone's taste
     expect(await db.$count(conceptTastes)).toBe(0);
     expect(await listOf('sam')).toMatchObject([{ id: drama, belongs: false, corrected: true, fixed: true }]);

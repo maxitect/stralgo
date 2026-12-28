@@ -126,7 +126,7 @@ describe('Apply now', () => {
     expect((await read()).apply.waiting).toBe(false);
     await send('/apply', {});
     expect((await read()).apply.waiting).toBe(true);
-    expect(await requested()).toEqual(['rebuild']);
+    expect(await requested()).toEqual(['rebuild', 'mark-watched']);
   });
 
   it('can be asked for beside a run, such as one that a killed scheduler left as running', async () => {

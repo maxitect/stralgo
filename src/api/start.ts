@@ -73,7 +73,8 @@ async function householdSteps(config: Config, principal: Principal): Promise<Ste
   const stremio = step(
     'stremio',
     'Connect Stremio',
-    'So that it sees what is watched.',
+    // SPEC §4.4: said before anything is written, to a household that is new
+    'So that it sees what is watched. It also writes there: films you answer as seen are marked as watched, from a day after your notifications say so. Likes are off. Both switches are under More, Settings.',
     connected ? 'done' : 'todo',
     '/status',
   );

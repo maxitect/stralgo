@@ -6,6 +6,7 @@ import type { configSchema } from '../config.js';
 import { requestJob } from '../db/job-requests.js';
 import { latestSucceededRun } from '../db/latest-run.js';
 import { forgetConnection, readConnection, saveConnection } from '../db/stremio-connection.js';
+import { releaseLikes } from '../db/stremio-likes.js';
 import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
@@ -66,7 +67,8 @@ export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFo
     delete one.another;
     // With no rows yet, the jobs that follow `sync` must run again too. The connection is made whether or not
     await latestSucceededRun()
-      .then((run) => (run ? requestJob('sync') : requestFirstJobs()))
+      // `--later`: after the `sync`, and no answer moves it
+      .then(async (run) => (run ? [await requestJob('sync'), await requestJob('mark-watched', '--later')] : requestFirstJobs()))
       .catch((error: unknown) => console.error(`Cannot ask for the library to be read: ${errorMessage(error)}`));
   }
 
@@ -161,6 +163,8 @@ export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFo
       // Tapped twice
       if (one?.done) return c.body(null, 204);
       if (!one?.another) return refuse(c, RUN_OUT);
+      // Before the key is stored: what was sent to the other account is no longer ours to take back
+      await releaseLikes();
       await store(one);
       return c.body(null, 204);
     })

@@ -340,9 +340,9 @@ describe('the answers from before the present levels', () => {
   it('ask for no rebuild when kept', async () => {
     const { post } = await app();
     await post('alex', again(person, 'love', 8000));
-    expect(await db.$count(jobRequests)).toBe(0);
+    expect(await db.$count(jobRequests, eq(jobRequests.jobName, 'rebuild'))).toBe(0);
     await post('alex', again('c:horror', 'love', 8000));
-    expect(await db.$count(jobRequests)).toBe(1);
+    expect(await db.$count(jobRequests, eq(jobRequests.jobName, 'rebuild'))).toBe(1);
   });
 });
 

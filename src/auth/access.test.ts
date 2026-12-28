@@ -220,6 +220,7 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'GET /api/settings', path: '/api/settings', expected: ['401', '403', '403', '200'] },
   { route: 'POST /api/settings', path: '/api/settings', body: { json: {} }, expected: ['401', '403', '403', '400'] },
   { route: 'POST /api/settings/recheck', path: '/api/settings/recheck', body: { json: {} }, expected: ['401', '403', '403', '204'] },
+  { route: 'POST /api/settings/stremio/start', path: '/api/settings/stremio/start', body: { json: {} }, expected: ['401', '403', '403', '204'] },
   { route: 'GET /api/status', path: '/api/status', expected: ['401', '403', '403', '200'] },
   { route: 'GET /api/stremio', path: '/api/stremio', expected: ['401', '403', '403', '200'] },
   // No password, and nothing begun: the routes' own answers

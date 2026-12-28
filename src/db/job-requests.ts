@@ -60,6 +60,11 @@ export async function rebuildAfterAnswers(now = new Date()): Promise<void> {
   await requestJob('rebuild', '', notBefore).catch((error: unknown) =>
     console.error(`Cannot ask for a rebuild: ${errorMessage(error)}`),
   );
+  // Stremio is told sooner: after long enough for _Undo_, and once for many answers in a row (SPEC §4.4)
+  const soon = new Date(now.getTime() + params.stremio_answer_wait_seconds * 1000);
+  await requestJob('mark-watched', '', soon).catch((error: unknown) =>
+    console.error(`Cannot ask for Stremio to be told: ${errorMessage(error)}`),
+  );
 }
 
 /**

@@ -5,10 +5,14 @@ import type { configSchema } from '../config.js';
 import { requestJob, waitingRequests } from '../db/job-requests.js';
 import type { chainHead } from '../db/schema/index.js';
 import { savedSettings, saveSettings } from '../db/settings.js';
+import { startSending } from '../db/stremio-likes.js';
 import { isListedTimeZone, timeZones } from '../db/time-zone.js';
+import { params } from '../engine/params.js';
 import { recheckEstimate } from '../jobs/enrich.js';
 import { chainHeads, chainOf } from '../schedule.js';
 import { type settingsPageSchema, type settingsRefusedSchema, settingsSaveSchema } from './schema/settings.js';
+import { dateFormat } from './status-jobs.js';
+import { stremioState } from './stremio-sending.js';
 
 type Config = z.infer<typeof configSchema>;
 type Head = (typeof chainHead.enumValues)[number];
@@ -44,6 +48,7 @@ export function settingsApi(config: Config) {
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
       const { viewers, rows, region, releaseRegions, language, timezone, categories } = config;
+      const sending = await stremioState(config, new Date());
       return c.json({
         viewers: viewers.map(({ slug, name }) => ({ slug, name })),
         rows,
@@ -54,6 +59,7 @@ export function settingsApi(config: Config) {
         zones: await timeZones(),
         times: timesOf(config),
         limits: { maxPerRunUsd: categories.maxPerRunUsd, maxPerMonthUsd: categories.maxPerMonthUsd },
+        stremio: { ...sending, startsAt: sending.startsAt && dateFormat(config).format(sending.startsAt) },
         saved: await savedSettings(),
         recheck: { ...(await recheckEstimate()), waiting: await recheckWaiting() },
       } satisfies z.infer<typeof settingsPageSchema>);
@@ -75,6 +81,16 @@ export function settingsApi(config: Config) {
       if (unknown >= 0) return refuse({ [`viewers.${unknown}.slug`]: 'is no viewer of this household' });
       const times = Object.fromEntries(timesOf(config).map(({ job, at }) => [job, at]));
       await saveSettings(change, config, times);
+      // A switch acts without waiting for a run: after long enough to tap it back
+      if (change.group === 'stremio') {
+        await requestJob('mark-watched', '--later', new Date(Date.now() + params.stremio_answer_wait_seconds * 1000));
+      }
+      return c.body(null, 204);
+    })
+    // _Start now_, on the announcement and on the page: the day is not waited for (SPEC §4.4)
+    .post('/stremio/start', async (c) => {
+      await startSending();
+      await requestJob('mark-watched', '--later');
       return c.body(null, 204);
     })
     .post('/recheck', async (c) => {

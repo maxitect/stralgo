@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from './auth/test-session.js';
 import { configSchema } from './config.js';
@@ -25,7 +26,12 @@ beforeEach(async () => {
   await db.insert(titles).values({ imdbId: film, name: 'First Film', type: 'movie' });
 });
 
-const requests = () => db.select().from(jobRequests);
+// Every answer also asks for `mark-watched`, much sooner: `jobs/send-likes.test.ts` tries that
+const requests = async () => (await db.select().from(jobRequests)).filter(({ jobName }) => jobName !== 'mark-watched');
+async function answered(now?: Date) {
+  await rebuildAfterAnswers(now);
+  await db.delete(jobRequests).where(eq(jobRequests.jobName, 'mark-watched'));
+}
 
 describe('the hours a requested rebuild is held', () => {
   // 2026-12-23 is a Wednesday, 2026-12-27 a Sunday; London is UTC then
@@ -57,7 +63,7 @@ describe('the hours a requested rebuild is held', () => {
 
   it('keeps a held rebuild waiting, without holding up another job', async () => {
     const now = new Date();
-    await rebuildAfterAnswers(new Date(now.getTime() - 2 * wait));
+    await answered(new Date(now.getTime() - 2 * wait));
     await requestJob('dossier-draft', 'alex');
 
     expect((await claimRequest(now, 'answers'))?.jobName).toBe('dossier-draft');
@@ -70,7 +76,7 @@ describe('the hours a requested rebuild is held', () => {
 describe('a run of answers', () => {
   it('gives one rebuild, only once the wait after the last answer is over', async () => {
     const start = Date.now();
-    for (const minutes of [0, 1, 20]) await rebuildAfterAnswers(new Date(start + minutes * 60_000));
+    for (const minutes of [0, 1, 20]) await answered(new Date(start + minutes * 60_000));
     expect(await requests()).toHaveLength(1);
 
     expect(await claimRequest(new Date(start + wait))).toBeUndefined();
@@ -80,11 +86,11 @@ describe('a run of answers', () => {
 
   it('does not put off a rebuild that was asked for with Apply now, which in turn takes the answers with it', async () => {
     await requestJob('rebuild');
-    await rebuildAfterAnswers();
+    await answered();
     expect(await claimRequest()).toBeDefined();
     expect(await claimRequest(new Date(Date.now() + 2 * wait))).toBeUndefined();
 
-    await rebuildAfterAnswers();
+    await answered();
     await requestJob('rebuild');
     expect(await claimRequest()).toBeDefined();
     expect(await claimRequest(new Date(Date.now() + 2 * wait))).toBeUndefined();

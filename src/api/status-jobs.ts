@@ -5,7 +5,7 @@ import { latestAttempt } from '../db/dossier-refresh.js';
 import { dossierSubjects } from '../db/dossiers.js';
 import { askedRequests } from '../db/job-requests.js';
 import { jobHistory } from '../db/job-run.js';
-import { dayTaken } from '../db/settings.js';
+import { dayTaken, stremioSwitches } from '../db/settings.js';
 import { activeViewers } from '../db/labels.js';
 import { categoriesState } from '../jobs/categories.js';
 import { refreshState } from '../jobs/dossier-state.js';
@@ -53,8 +53,8 @@ const KNOWN: Known[] = [
   { id: 'rebuild', name: 'Make the rows', about: 'Ranks the titles for the rows on the TV.', request: ['rebuild'] },
   {
     id: 'mark-watched',
-    name: 'Mark seen films in Stremio',
-    about: 'Marks as watched the films answered as seen, after the rows are made.',
+    name: 'Tell Stremio what you watched and liked',
+    about: 'Marks as watched the films answered as seen, and sends likes and loves, as far as each is switched on.',
     request: ['mark-watched'],
   },
   {
@@ -223,7 +223,7 @@ export async function statusJobs(config: Config, now = new Date()): Promise<Job[
     // A household with no device notified records no run
     push: !latestOf(runs, 'push'),
     'dossier-refresh': !config.dossierRefresh.enabled,
-    'mark-watched': !config.stremioMarks.enabled,
+    'mark-watched': !Object.values(await stremioSwitches(config)).some(({ on }) => on),
   };
 
   // The daily run takes in what the one for a few titles could not

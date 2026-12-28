@@ -1,5 +1,6 @@
 import type { Principal } from '../auth/access.js';
 import { notificationsFrom, readDecisions, readNotices, shownPicks, type Notice } from '../db/notifications.js';
+import { readAnnouncement } from '../db/stremio-likes.js';
 import { wasLookAt, watchedSince } from '../engine/who.js';
 import { tasteChanges } from './taste-changes.js';
 import { isMarkedSince, openQuestions } from './who-questions.js';
@@ -12,6 +13,8 @@ export const noticeId = (notice: Notice) => {
       return `picks:${notice.runId}`;
     case 'tastes':
       return `tastes:${notice.changedOn}`;
+    case 'stremio':
+      return 'stremio';
   }
 };
 
@@ -21,7 +24,10 @@ const latest = (...dates: Date[]) => new Date(Math.max(...dates.map((date) => da
  * What is in one account's notification centre, the newest first (SPEC §8.3). `at` is when an item came to be, and `id`
  * stays the same for as long as it is there. Nothing here is stored but what the account read or cleared.
  */
-export async function notificationItems({ userId, viewerId }: Pick<Principal, 'userId' | 'viewerId'>, today: Date) {
+export async function notificationItems(
+  { userId, viewerId, isAdmin }: Pick<Principal, 'userId' | 'viewerId'> & Partial<Pick<Principal, 'isAdmin'>>,
+  today: Date,
+) {
   const from = await notificationsFrom(userId);
   const open = await openQuestions(viewerId ?? undefined, today);
   // A viewer who left the configuration has no list of answers to look after
@@ -54,7 +60,10 @@ export async function notificationItems({ userId, viewerId }: Pick<Principal, 'u
   }));
 
   const notices = new Map((await readNotices(userId)).map((one) => [noticeId(one), one]));
-  const items = [...questions, ...shown, ...tastes]
+  const announced = isAdmin ? await readAnnouncement() : undefined;
+  const stremio = announced ? [{ notice: { kind: 'stremio' as const }, at: announced.announcedAt, announced }] : [];
+
+  const items = [...questions, ...shown, ...tastes, ...stremio]
     .map((item) => ({ ...item, id: noticeId(item.notice) }))
     // Cleared while the title had only been looked at, a question comes back once it is watched
     .filter((item) => {

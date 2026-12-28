@@ -101,6 +101,7 @@ export const rules: Record<string, Rule> = {
   'GET /api/settings': adminData,
   'POST /api/settings': adminData,
   'POST /api/settings/recheck': adminData,
+  'POST /api/settings/stremio/start': adminData,
   'GET /api/label': adminData,
   'GET /api/start': signedInData,
   'POST /api/start/put-away': signedInData,

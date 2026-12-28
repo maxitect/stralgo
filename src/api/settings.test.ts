@@ -6,6 +6,7 @@ import { configSchema } from '../config.js';
 import { waitingRequests } from '../db/job-requests.js';
 import { householdSettings, jobTimes, releaseRegions } from '../db/schema/index.js';
 import { chainHead } from '../db/schema/settings.js';
+import { announce, readAnnouncement } from '../db/stremio-likes.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { chainHeads } from '../schedule.js';
@@ -161,5 +162,37 @@ describe('a bad value', () => {
     for (const body of [{ group: 'addon', id: 'x' }, { group: 'rows', rows: { ...rows, id: 'x' } }]) {
       expect((await post('/api/settings', body)).status).toBe(400);
     }
+  });
+});
+
+describe('what is written to Stremio (SPEC §4.4)', () => {
+  const later = () => waitingRequests('mark-watched');
+
+  it('is switched on and off apart, and the next run is asked for', async () => {
+    expect((await read()).stremio).toMatchObject({ marks: { on: true }, likes: { on: false }, startsAt: null });
+    expect((await save({ group: 'stremio', stremio: { likes: true } })).status).toBe(204);
+    expect((await save({ group: 'stremio', stremio: { marks: false } })).status).toBe(204);
+    const page = await read();
+    expect(page.stremio).toMatchObject({ marks: { on: false }, likes: { on: true } });
+    expect(page.saved).toEqual(['stremio.marks', 'stremio.likes']);
+    // Not at once, so that a tap can be taken back
+    expect(await later()).toMatchObject([{ argument: '--later', notBefore: expect.any(Date) }]);
+
+    expect((await save({ group: 'stremio', stremio: { marks: true, likes: false } })).status).toBe(204);
+    expect((await read()).stremio).toMatchObject({ marks: { on: true }, likes: { on: false } });
+  });
+
+  it('keeps nothing for a switch that already is so', async () => {
+    await save({ group: 'stremio', stremio: { marks: true, likes: false } });
+    expect((await read()).saved).toEqual([]);
+  });
+
+  it('starts on Start now, and tells when the films would start by themselves', async () => {
+    await announce(new Date());
+    expect((await read()).stremio.startsAt).not.toBeNull();
+    expect((await post('/api/settings/stremio/start', {})).status).toBe(204);
+    expect((await read()).stremio.startsAt).toBeNull();
+    expect((await readAnnouncement())!.startedAt).not.toBeNull();
+    expect(await later()).toMatchObject([{ argument: '--later', notBefore: null }]);
   });
 });

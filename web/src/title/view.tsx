@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { Deck, Listed } from '../deck/deck';
 import { Card, DeckMain, Dock, Foot } from '../deck/layout';
@@ -7,7 +7,6 @@ import { facts, given, note, type RateCard, RateAnswers, watched } from '../deck
 import { useShown } from '../deck/use-shown';
 import { FactLines } from './fact-lines';
 import { ImdbName } from './imdb-name';
-import { TitleViewer } from './viewer';
 import { Why } from './why';
 
 type Props = {
@@ -20,13 +19,14 @@ type Props = {
 /** A title's own card: that of Rate, with the answer the viewer gave before (SPEC §8.3). */
 export function TitleView({ card, deck, answer }: Props) {
   const { heading, tap } = useShown(card.id);
-  const { account } = useContext(TitleViewer);
   // Told to a screen reader, and seen by one who wonders whether the tap was taken
   const [said, setSaid] = useState(false);
   const choose = (value: string | undefined) => {
     setSaid(!!value);
     answer(value);
   };
+  // An answer that takes it out of the rows stands in place of the reason to watch it
+  const why = card.current === 'not_interested' ? 'Wouldn’t watch it, so it leaves the rows.' : note(card);
   return (
     <DeckMain className="[--picture:2.25rem] min-[900px]:[--about:12.5rem]">
       <Card
@@ -39,7 +39,7 @@ export function TitleView({ card, deck, answer }: Props) {
             {[`${watched(card)}${facts(card)}`, card.current === card.opinion && given(card)].filter(Boolean).join(' · ')}
             <FactLines facts={card.facts} />
             {/* The picture makes room for a second line */}
-            <Why key={card.id} id={card.id} note={note(card)} />
+            <Why key={card.id} id={card.id} note={why} />
           </>
         }
         posters={<Picture key={card.id} card={card} />}
@@ -56,18 +56,12 @@ export function TitleView({ card, deck, answer }: Props) {
                 variant="quiet"
                 data-answer="skip"
                 aria-pressed={card.current ? card.current === 'skip' : undefined}
+                className="aria-pressed:bg-primary aria-pressed:!px-3 aria-pressed:text-primary-foreground aria-pressed:no-underline"
                 {...tap(() => choose('skip'))}
               >
                 Skip
               </Button>
             </>
-          }
-          end={
-            !account && (
-              <Button variant="quiet" asChild>
-                <a href={`/dismiss?${new URLSearchParams({ q: card.name })}`}>Not for me</a>
-              </Button>
-            )
           }
         />
         <p role="status" className="sr-only">

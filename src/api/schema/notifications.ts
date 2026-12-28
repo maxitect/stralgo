@@ -22,6 +22,8 @@ export const notificationSchema = z.discriminatedUnion('kind', [
     likesOn: z.boolean(),
     /** When sending starts, in the household's words. Null: it has started. */
     startsAt: z.string().nullable(),
+    /** The marks are on because `config.json` says so, so what is answered from now on waits for no day. */
+    newAtOnce: z.boolean(),
   }),
 ]);
 

@@ -15,6 +15,7 @@ import { ratingText } from '../title/facts';
 import { TitleName } from '../title/links';
 import { useOpenTitle } from '../title/openable';
 import { Visit } from '../who/questions';
+import { stremioWords } from './stremio-words';
 
 type Reply = z.infer<typeof notificationsSchema>;
 type Item = Reply['items'][number];
@@ -24,8 +25,7 @@ const nameOf = (item: Item) => {
   if (item.kind === 'question') return item.question.name;
   if (item.kind === 'picks') return `New in ${item.row}`;
   if (item.kind === 'tastes') return 'Some categories have changed';
-  if (!item.marksOn && !item.likesOn) return 'Nothing is written to Stremio';
-  return item.startsAt ? 'Your ratings will go to Stremio' : 'Your ratings now go to Stremio';
+  return stremioWords(item).heading;
 };
 
 const count = (number: number, one: string) => `${number} ${number === 1 ? one : `${one}s`}`;
@@ -33,13 +33,14 @@ const count = (number: number, one: string) => `${number} ${number === 1 ? one :
 /** Told once, before anything is written to the account (SPEC §4.4). */
 function Stremio({ item, aside, reload }: { item: Extract<Item, { kind: 'stremio' }>; aside: ReactNode; reload: () => Promise<unknown> }) {
   const { films, marksOn, likes, likesOn, startsAt } = item;
+  const { wait } = stremioWords(item);
   return (
     <section className="flex flex-col gap-2">
       <div className="flex gap-4">
         <h2 className="min-w-0 flex-1 break-words">{nameOf(item)}</h2>
         {aside}
       </div>
-      {startsAt && <p>Nothing has been sent yet. It starts on {startsAt}.</p>}
+      {wait && <p>{wait}</p>}
       <p>
         {marksOn
           ? `Films answered as seen are marked as watched there, also those answered before: ${count(films, 'film')} so far.`

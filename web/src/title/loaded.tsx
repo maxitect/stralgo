@@ -39,6 +39,7 @@ export function LoadedTitle({ id, slug, deck, onAnswered }: Props) {
   if (!card || card === 'failed') {
     return (
       <Page>
+        {card === 'failed' && <h1>No title to show</h1>}
         <Loading failed={card === 'failed'} retry={() => setTries(tries + 1)} />
       </Page>
     );
@@ -51,10 +52,18 @@ export function LoadedTitle({ id, slug, deck, onAnswered }: Props) {
     // "Not seen" is also an answer to "did you watch this?", and where nobody has said who did, it asks
     if (value && value in UNSEEN && card.watchedBy?.length === 0) setAsking(card);
   };
+  const asked = () => {
+    setAsking(undefined);
+    // Somebody may be named now, which the card has to say. The answer just given may still be on its way
+    deck.one(id).then(
+      (found) => setCard((last) => (last && last !== 'failed' && last.id === found.id ? { ...found, current: last.current } : last)),
+      () => {},
+    );
+  };
   return (
     <>
       <TitleView card={card} deck={deck} answer={answer} />
-      {asking && <AskWho key={asking.id} slug={slug} card={asking} deck={deck} close={() => setAsking(undefined)} />}
+      {asking && <AskWho key={asking.id} slug={slug} card={asking} deck={deck} close={asked} />}
     </>
   );
 }

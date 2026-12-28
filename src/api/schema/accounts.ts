@@ -37,6 +37,8 @@ export const accountsSchema = z.object({
       viewer: z.string().nullable(),
       /** The caller's own, which no other request here changes. */
       you: z.boolean(),
+      /** Another person, who lets the admin answer for their viewer. */
+      letsAnswer: z.literal(true).optional(),
     }),
   ),
   viewers: z.array(

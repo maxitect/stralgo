@@ -61,7 +61,7 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const found = await rateQuestions(c.var.viewer, list, held, new Date(), !!c.var.givenBy);
       return c.json({ now: Date.now(), ...found } satisfies z.infer<typeof rateQuestionsSchema>);
     })
-    .get('/:viewer/answers', async (c) => c.json((await rateAnswers(c.var.viewer.id)) satisfies z.infer<typeof rateCardSchema>[]))
+    .get('/:viewer/answers', async (c) => c.json((await rateAnswers(c.var.viewer.id, localDate(config.timezone, new Date()))) satisfies z.infer<typeof rateCardSchema>[]))
     .get('/:viewer/search', async (c) => {
       const query = rateSearchQuerySchema.safeParse(c.req.query('q'));
       if (!query.success) return c.body(null, 400);

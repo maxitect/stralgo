@@ -1,5 +1,6 @@
-import type { ReactNode, Ref } from 'react';
+import { type ReactNode, type Ref, useContext } from 'react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { MainTag } from '@/lib/main-tag';
 import { cn } from '@/lib/utils';
 import { Status } from './status';
 import type { Outbox } from './outbox';
@@ -20,23 +21,26 @@ type DeckProps = {
  * window the posters stand beside one column holding the lists, the name and the answers, as tall as the window up to a
  * limit and in the middle of it. With no card, the column stands alone.
  */
-export const DeckMain = ({ children, several, className }: DeckProps) => (
-  <main
-    data-deck
-    data-several={several || undefined}
-    className={cn(
-      'group/deck mx-auto flex min-h-0 w-full max-w-[30rem] flex-1 flex-col gap-2.5 px-4 pb-1 select-none',
-      '[--panel:23rem] [--stage:min(52rem,max(100dvh,40rem)-11rem)] min-[1200px]:[--panel:26rem] min-[900px]:my-auto min-[900px]:grid min-[900px]:max-h-[52rem] min-[900px]:max-w-6xl min-[900px]:grid-rows-[auto_minmax(auto,1fr)_auto_minmax(var(--about,5.75rem),auto)_auto_minmax(0,1fr)] min-[900px]:justify-center min-[900px]:gap-x-8 min-[900px]:gap-y-3 min-[900px]:px-8 min-[900px]:pb-2 min-[1200px]:gap-x-12',
-      several
-        ? 'min-[900px]:grid-cols-[minmax(0,1fr)_var(--panel)]'
-        : 'min-[900px]:grid-cols-[minmax(0,calc(var(--stage)*2/3))_var(--panel)]',
-      'min-[900px]:has-data-empty:grid-cols-[minmax(0,26rem)] min-[900px]:has-data-empty:[--about:auto]',
-      className,
-    )}
-  >
-    {children}
-  </main>
-);
+export function DeckMain({ children, several, className }: DeckProps) {
+  const Main = useContext(MainTag);
+  return (
+    <Main
+      data-deck
+      data-several={several || undefined}
+      className={cn(
+        'group/deck mx-auto flex min-h-0 w-full max-w-[30rem] flex-1 flex-col gap-2.5 px-4 pb-1 select-none',
+        '[--panel:23rem] [--stage:min(52rem,max(100dvh,40rem)-11rem)] min-[1200px]:[--panel:26rem] min-[900px]:my-auto min-[900px]:grid min-[900px]:max-h-[52rem] min-[900px]:max-w-6xl min-[900px]:grid-rows-[auto_minmax(auto,1fr)_auto_minmax(var(--about,5.75rem),auto)_auto_minmax(0,1fr)] min-[900px]:justify-center min-[900px]:gap-x-8 min-[900px]:gap-y-3 min-[900px]:px-8 min-[900px]:pb-2 min-[1200px]:gap-x-12',
+        several
+          ? 'min-[900px]:grid-cols-[minmax(0,1fr)_var(--panel)]'
+          : 'min-[900px]:grid-cols-[minmax(0,calc(var(--stage)*2/3))_var(--panel)]',
+        'min-[900px]:has-data-empty:grid-cols-[minmax(0,26rem)] min-[900px]:has-data-empty:[--about:auto]',
+        className,
+      )}
+    >
+      {children}
+    </Main>
+  );
+}
 
 type ListsProps = {
   label: string;

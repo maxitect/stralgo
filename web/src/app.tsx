@@ -1,5 +1,5 @@
 import { Loading } from '@/components/load';
-import { currentViewer, type Session } from '@/components/session';
+import { currentViewer, openedForAnother, type Session } from '@/components/session';
 import { Page, Shell } from '@/components/shell';
 import { signedInAs } from './deck/me';
 import { useLoad } from '@/lib/use-load';
@@ -48,12 +48,13 @@ function SignedIn({ path }: { path: string }) {
   signedInAs(session);
   const viewer = currentViewer(session, path);
   const [, base, slug] = path.split('/');
+  const why = refused ?? (openedForAnother(session, path) ? 'These are another viewer’s pages.' : undefined);
   const page = () => {
-    if (refused) {
+    if (why) {
       return (
         <Page>
           <h1>Not your page</h1>
-          <p>{refused}</p>
+          <p>{why}</p>
         </Page>
       );
     }
@@ -84,7 +85,7 @@ function SignedIn({ path }: { path: string }) {
   const answeringFor = viewer?.slug === session.viewer ? undefined : viewer?.name;
   return (
     <Shell session={session} viewer={viewer} path={path}>
-      <TitleViewer.Provider value={{ slug: viewer?.slug, answeringFor, account: viewer?.account }}>{page()}</TitleViewer.Provider>
+      <TitleViewer.Provider value={{ slug: viewer?.slug, answeringFor }}>{page()}</TitleViewer.Provider>
     </Shell>
   );
 }

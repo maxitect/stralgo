@@ -16,7 +16,27 @@ function kept<T>(use: (storage: Storage) => T): T | undefined {
   }
 }
 
-/** Whose pages these are: the address's viewer, else the one being answered for, else the caller's own. */
+// A title's address is the same for everybody, so its entry of the history says whom its card is for
+const carried = () => (history.state as { viewer?: unknown } | null)?.viewer;
+
+function carry(viewer: string) {
+  try {
+    history.replaceState({ ...history.state, viewer }, '');
+  } catch {
+    // With no history to write in, a reload reads the kept viewer
+  }
+}
+
+/** Whether a title's page was opened for somebody whom the caller does not answer for (any more). */
+export function openedForAnother(session: Session, path: string): boolean {
+  const slug = path.startsWith('/title/') ? carried() : undefined;
+  return typeof slug === 'string' && !session.viewers.some((one) => one.slug === slug);
+}
+
+/**
+ * Whose pages these are: the address's viewer, else the one being answered for, else the caller's own. A title's page
+ * stays with the one it was first shown for.
+ */
 export function currentViewer(session: Session, path: string): Viewer | undefined {
   const find = (slug: string | null | undefined) => session.viewers.find((one) => one.slug === slug);
   // The notification centre is the caller's alone
@@ -26,7 +46,12 @@ export function currentViewer(session: Session, path: string): Viewer | undefine
     if (named.slug === session.viewer) backToYours();
     else kept((storage) => storage.setItem(KEY, named.slug));
   }
-  return named ?? find(kept((storage) => storage.getItem(KEY))) ?? find(session.viewer);
+  const title = path.startsWith('/title/');
+  const held = title ? carried() : undefined;
+  if (typeof held === 'string') return find(held) ?? find(session.viewer);
+  const viewer = named ?? find(kept((storage) => storage.getItem(KEY))) ?? find(session.viewer);
+  if (title && viewer) carry(viewer.slug);
+  return viewer;
 }
 
 export const backToYours = () => kept((storage) => storage.removeItem(KEY));
@@ -37,5 +62,7 @@ export function switchTo(session: Session, slug: string, path: string): string {
   else kept((storage) => storage.setItem(KEY, slug));
   const own = /^\/(rate|tastes|verdicts)(?:\/|$)/.exec(path)?.[1];
   if (own) return `/${own}/${slug}`;
+  // The same address again, so what its entry says has to change with the viewer
+  if (path.startsWith('/title/')) carry(slug);
   return path === '/' || path === '/watch' || path.startsWith('/title/') ? path : `/rate/${slug}`;
 }

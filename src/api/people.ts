@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
-import { type AccessEnv, viewersFor } from '../auth/access.js';
+import { type AccessEnv, answerableBy } from '../auth/access.js';
 import { readNames, readTitleNames } from '../db/people.js';
 import { loadLearnedPeople } from '../jobs/learned-people.js';
 import type { peopleSchema } from './schema/people.js';
@@ -32,7 +32,7 @@ async function learnedPeople(today: Date) {
 export const peopleApi = () =>
   new Hono<AccessEnv>().get('/', async (c) =>
     c.json({
-      viewers: (await viewersFor(c.var.principal)).map(({ slug, name }) => ({ slug, name })),
+      viewers: (await answerableBy(c.var.principal)).map(({ slug, name }) => ({ slug, name })),
       learned: await learnedPeople(new Date()),
     } satisfies z.infer<typeof peopleSchema>),
   );

@@ -55,6 +55,14 @@ function Person({ account, name, changed }: { account: Account; name: string | u
       <b className="font-semibold">{account.username}</b>
       <span className="text-sm text-muted-foreground">{about}</span>
       {error && <Notice bad>{error}</Notice>}
+      {account.letsAnswer && (
+        <>
+          <span className="text-sm">{account.username} lets you answer for {name}.</span>
+          <a href={`/rate/${account.viewer}`} className="inline-flex min-h-11 items-center self-start underline underline-offset-3">
+            Answer for {name}
+          </a>
+        </>
+      )}
       {!account.you && (
         <>
           <details>
@@ -182,7 +190,7 @@ export function AccountsPage() {
             <h2>Your own pages</h2>
             <p className="text-muted-foreground">
               You answer for {nameOf(me?.viewer ?? null) ?? 'no viewer'}. You can also answer for a viewer who has no
-              account.
+              account, or whose account lets you.
             </p>
             <Form
               key={me?.viewer ?? ''}

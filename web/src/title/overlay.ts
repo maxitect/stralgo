@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { tabToCarry } from '@/lib/tabs';
+import { TitleViewer } from './viewer';
 
 // Those whose list is on the page, so that they can show a title
 const shown = new Set<unknown>();
@@ -29,23 +30,29 @@ export function useListed(owner: string) {
  */
 export function useTitleOverlay() {
   const owner = useId();
+  const { slug } = useContext(TitleViewer);
   const [id, setId] = useState<string>();
   const opener = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const moved = ({ state }: PopStateEvent) => setId(state?.owner === owner ? (state.title as string) : undefined);
+    const moved = ({ state }: PopStateEvent) => {
+      if (state?.owner !== owner) return setId(undefined);
+      // Opened for somebody else than these pages are now of: it is loaded as their title's page
+      if (state.viewer !== slug) return location.reload();
+      setId(state.title as string);
+    };
     addEventListener('popstate', moved);
     return () => removeEventListener('popstate', moved);
-  }, [owner]);
+  }, [owner, slug]);
 
   const open = useCallback(
     (title: string) => {
       opener.current = document.activeElement as HTMLElement | null;
-      // The tab is for the title's page, should this entry be loaded as one
-      history.pushState({ owner, title, tab: tabToCarry(location.pathname, history.state) }, '', `/title/${title}`);
+      // The tab and the viewer are for the title's page, should this entry be loaded as one
+      history.pushState({ owner, title, viewer: slug, tab: tabToCarry(location.pathname, history.state) }, '', `/title/${title}`);
       setId(title);
     },
-    [owner],
+    [owner, slug],
   );
   // Closed at once, so that a second tap finds no button and leaves no second entry
   const close = useCallback(() => {

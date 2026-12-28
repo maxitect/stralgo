@@ -62,8 +62,8 @@ const played = (id: string, days: number, state: Partial<Item['state']> = {}, ty
 });
 
 /** Accounts made `since` days ago, so that what was watched after counts. */
-async function household(configured = [alex, sam], accounts: [string, 'admin' | 'user', string?][] = [['boss', 'admin', 'alex'], ['sam', 'user', 'sam']], since = 60) {
-  const config = configSchema.parse({ viewers: configured, region: 'GB' });
+async function household(configured = [alex, sam], accounts: [string, 'admin' | 'user', string?][] = [['boss', 'admin', 'alex'], ['sam', 'user', 'sam']], since = 60, settings: object = {}) {
+  const config = configSchema.parse({ viewers: configured, region: 'GB', ...settings });
   await ensureViewers(config);
   const ids = new Map((await db.select().from(viewers)).map((one) => [one.slug, one.id]));
   for (const [name, role, viewer] of accounts) await createAccount(name, role, viewer === undefined ? undefined : ids.get(viewer));
@@ -451,7 +451,7 @@ describe('that ratings go to Stremio (SPEC §4.4)', () => {
     await announce(new Date());
 
     expect((await home.items('boss')).filter(({ kind }) => kind === 'stremio')).toEqual([
-      { id: 'stremio', read: false, kind: 'stremio', films: 1, marksOn: true, likes: 2, likesOn: false, startsAt: expect.any(String) },
+      { id: 'stremio', read: false, kind: 'stremio', films: 1, marksOn: true, likes: 2, likesOn: false, startsAt: expect.any(String), newAtOnce: false },
     ]);
     expect(await home.list('sam')).not.toContain('stremio');
     // Nothing is taken from a member's list, and nothing written for them
@@ -462,5 +462,18 @@ describe('that ratings go to Stremio (SPEC §4.4)', () => {
     expect((await home.items('boss')).find(({ id }) => id === 'stremio')).toMatchObject({ read: true });
     expect((await home.clear('boss', ['stremio'])).status).toBe(204);
     expect(await home.list('boss')).not.toContain('stremio');
+  });
+
+  it.each([
+    ['nothing', undefined, { marksOn: true, newAtOnce: false, startsAt: expect.any(String) }],
+    ['true', true, { marksOn: true, newAtOnce: true, startsAt: expect.any(String) }],
+    ['false', false, { marksOn: false, newAtOnce: false, startsAt: null }],
+  ])('says what waits where the configuration says %s of the marks, with likes off and on', async (_said, marks, expected) => {
+    for (const likes of [false, true]) {
+      const home = await household(undefined, undefined, undefined, { stremioMarks: { enabled: marks }, stremioLikes: { enabled: likes } });
+      await announce(new Date());
+      expect((await home.items('boss')).find(({ id }) => id === 'stremio')).toMatchObject({ ...expected, likesOn: likes });
+      await db.delete(users);
+    }
   });
 });

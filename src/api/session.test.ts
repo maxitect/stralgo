@@ -77,6 +77,8 @@ describe('the home page’s data', () => {
 
     const [viewer] = await activeViewers();
     await writeOpinion({ titleId: ids[0]!, viewerId: viewer!.id, opinion: 'liked', updatedAt: new Date() });
+    // A skip is no rating, here as on the setup page
+    await writeOpinion({ titleId: ids[1]!, viewerId: viewer!.id, opinion: 'skip', updatedAt: new Date() });
     await addDossierVersion({ viewerId: viewer!.id, body: 'Likes films.', note: '', source: 'manual' });
     const found = summarySchema.parse(await get('/api/summary/alex'));
     expect(found).toMatchObject({ rated: 1, tastes: 0 });

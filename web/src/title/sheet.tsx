@@ -2,6 +2,7 @@ import { ChevronLeft } from 'lucide-react';
 import { useContext } from 'react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
+import { MainTag } from '@/lib/main-tag';
 import { type TitleOverlay, useListed } from './overlay';
 import { TitleViewer } from './viewer';
 
@@ -35,7 +36,11 @@ export function TitleSheet({ overlay, children }: { overlay: TitleOverlay; child
           {answeringFor && <span className="min-w-0 truncate text-sm">Answering for {answeringFor}</span>}
         </div>
         {/* Low windows scroll it, rather than lay one part over another */}
-        {overlay.id && <div className="flex min-h-[34rem] flex-1 flex-col">{children(overlay.id)}</div>}
+        {overlay.id && (
+          <div className="flex min-h-[34rem] flex-1 flex-col">
+            <MainTag.Provider value="div">{children(overlay.id)}</MainTag.Provider>
+          </div>
+        )}
       </SheetContent>
     </Sheet>
   );

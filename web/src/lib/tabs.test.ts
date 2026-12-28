@@ -3,8 +3,8 @@ import { tabOf, tabToCarry } from './tabs';
 
 describe('the marked tab', () => {
   it('is the page’s own', () => {
-    expect(['/', '/start', '/rate/alex', '/watch', '/tastes/alex', '/more', '/stats', '/verdicts/alex'].map((path) => tabOf(path))).toEqual(
-      ['home', 'home', 'rate', 'watch', 'tastes', 'more', 'more', 'more'],
+    expect(['/', '/rate/alex', '/start', '/watch', '/tastes/alex', '/more', '/stats', '/verdicts/alex'].map((path) => tabOf(path))).toEqual(
+      ['home', 'rate', 'more', 'watch', 'tastes', 'more', 'more', 'more'],
     );
   });
 

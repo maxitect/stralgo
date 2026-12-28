@@ -1,5 +1,5 @@
 import type { whoSavedSchema, whoSchema } from '@schema/who';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
@@ -68,6 +68,12 @@ export function Visit({ reply, slug, aside }: Props) {
   const item = items[step.at];
   const { heading, tap } = useShown(item && `${item.id}:${step.ask}`);
   const title = useOpenTitle();
+
+  // The next question starts at its top, with the line that says what became of the last
+  const atStart = useRef(step);
+  useLayoutEffect(() => {
+    if (!inList && step !== atStart.current) window.scrollTo(0, 0);
+  }, [inList, step]);
 
   const move = (to: Step, saved: Omit<Said, 'back'>) => {
     setSaid({ ...saved, back: step });
@@ -156,7 +162,9 @@ export function Visit({ reply, slug, aside }: Props) {
         name={item!.name}
         className={cn(
           'shrink-0',
-          inList ? 'h-24 w-16' : 'h-54 w-36 min-[900px]:aspect-2/3 min-[900px]:h-auto min-[900px]:w-[min(18rem,50%)]',
+          inList ? 'h-24 w-16' : 'aspect-2/3 min-[900px]:h-auto min-[900px]:w-[min(18rem,50%)]',
+          // With the line about the last question above, the picture gives way on a low window
+          !inList && (said ? 'h-[clamp(8rem,calc(100dvh-33rem),13.5rem)]' : 'h-54'),
         )}
       />
     );
@@ -172,7 +180,16 @@ export function Visit({ reply, slug, aside }: Props) {
       <div className={cn('flex gap-4', !inList && 'items-end')}>
         {inList ? <TitlePicture open={() => title.open(item!.id)}>{poster}</TitlePicture> : poster}
         <div className="min-w-0 flex-1">
-          <Title ref={heading} tabIndex={-1} className={cn('break-words', !inList && 'min-[1200px]:text-[2.5rem]')}>
+          <Title
+            ref={heading}
+            tabIndex={-1}
+            className={cn(
+              'break-words',
+              !inList && 'min-[1200px]:text-[2.5rem]',
+              // A long name leaves room for the answers on a low window
+              !inList && words.length > 50 && '[@media(max-height:700px)]:text-xl',
+            )}
+          >
             {inList ? <TitleName name={words} open={() => title.open(item!.id)} /> : named(words, step.ask === 'how' ? -1 : words.lastIndexOf(item!.name))}
           </Title>
           <p className="text-muted-foreground">{named(about, step.ask === 'how' ? 0 : -1)}</p>

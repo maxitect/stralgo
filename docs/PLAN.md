@@ -130,7 +130,7 @@ Each phase lists its goal, deliverables and exit criteria.
 - The backtest criterion in `SPEC §9.2` is met for every viewer, and the numbers are in `SPEC §11` (D11).
 - With one viewer configured, `rebuild` on the fixture database produces _For You_ and _Because You Watched_ and no shared row.
 - `SPEC §9.4` checks 1, 2 and 3 pass. Check 3 is verified by simulating dates, then confirmed live in M5.
-- The user reads the Rows page for three consecutive days and reports no row that looks stuck.
+- The user reads the rows in the app for three consecutive days and reports no row that looks stuck.
 
 ### M4: AI curator
 
@@ -212,7 +212,7 @@ graph LR
 ### 5.1 Branching and environments
 
 - Trunk-based: short-lived branches off `main`, one ticket per PR, squash merge, Conventional Commit titles.
-- Two environments: local (Docker Postgres) and the maintainer's production instance. There is no staging; the admin Rows page and the backtest are how a change is judged before it reaches the home board.
+- Two environments: local (Docker Postgres) and the maintainer's production instance. There is no staging; the rows in the app and the backtest are how a change is judged before it reaches the home board.
 - Migrations are generated in the PR that needs them and never edited after merge. Each must apply cleanly over the production schema, because production is the only long-lived database.
 - A deploy is `deploy/update.sh`: pull, build, migrate, restart, health check. Only the orchestrator deploys to the production host, and only after the user approves (`tickets/INSTRUCTIONS.md §1`).
 

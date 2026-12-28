@@ -9,6 +9,7 @@ import { FactLines } from './fact-lines';
 import { ImdbName } from './imdb-name';
 import { OwnTitle } from './loaded';
 import { TitleViewer } from './viewer';
+import { Why } from './why';
 
 /** A title for somebody who answers for no viewer: what is known of it, and no answers. */
 function Facts({ id }: { id: string }) {
@@ -28,6 +29,10 @@ function Facts({ id }: { id: string }) {
               {[data.type === 'series' ? 'Series' : 'Film', data.year, data.genres.slice(0, 3).join(', ')].filter(Boolean).join(' · ')}
               <FactLines facts={data.facts} />
             </p>
+            {/* Its text stays in the middle in a wide window too: this page has one column */}
+            <div className="text-sm text-muted-foreground min-[900px]:[&>span]:justify-center">
+              <Why id={data.id} />
+            </div>
           </div>
           <p className="text-muted-foreground">You answer for no viewer yet.</p>
         </>

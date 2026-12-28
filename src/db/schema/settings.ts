@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, doublePrecision, integer, pgEnum, pgTable, smallint, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, check, doublePrecision, integer, pgEnum, pgTable, smallint, text, timestamp } from 'drizzle-orm/pg-core';
 
 // SPEC §10.8: what the admin saved in the app. Whatever is not here is as `config.json` has it
 
@@ -22,6 +22,9 @@ export const householdSettings = pgTable(
     rowBecause: text('row_because'),
     categoryRunUsd: doublePrecision('category_run_usd'),
     categoryMonthUsd: doublePrecision('category_month_usd'),
+    // Whether stralgo marks films as watched, and sends likes and loves (SPEC §4.4)
+    stremioMarks: boolean('stremio_marks'),
+    stremioLikes: boolean('stremio_likes'),
   },
   (table) => [
     check('household_settings_one_row', sql`${table.id} = 1`),

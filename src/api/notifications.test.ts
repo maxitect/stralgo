@@ -15,11 +15,12 @@ import {
   recommendationRuns,
   seriesEpisodes,
   tasteNotices,
-  titleNotices,
+  stremioNotices, titleNotices, titleOpinions,
   titles,
   users,
   viewers,
 } from '../db/schema/index.js';
+import { announce } from '../db/stremio-likes.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { sync } from '../jobs/sync.js';
@@ -431,5 +432,30 @@ describe('a title marked as watched by hand', () => {
     await sync(async () => [film1(unmarked)]);
     expect(await home.list('sam')).toEqual([]);
     expect(await home.asked('sam', 'sam')).toEqual([]);
+  });
+});
+
+describe('that ratings go to Stremio (SPEC §4.4)', () => {
+  it('is told to the admin alone, once, with how many titles', async () => {
+    const home = await household();
+    await db.insert(titleOpinions).values([
+      { titleId: film, viewerId: home.ids.get('alex')!, opinion: 'loved' },
+      { titleId: series, viewerId: home.ids.get('alex')!, opinion: 'liked' },
+    ]);
+    await announce(new Date());
+    await announce(new Date());
+
+    expect((await home.items('boss')).filter(({ kind }) => kind === 'stremio')).toEqual([
+      { id: 'stremio', read: false, kind: 'stremio', films: 1, marksOn: true, likes: 2, likesOn: false, startsAt: expect.any(String) },
+    ]);
+    expect(await home.list('sam')).not.toContain('stremio');
+    // Nothing is taken from a member's list, and nothing written for them
+    await home.clear('sam', ['stremio']);
+    expect(await db.$count(stremioNotices)).toBe(0);
+
+    await home.read('boss', ['stremio']);
+    expect((await home.items('boss')).find(({ id }) => id === 'stremio')).toMatchObject({ read: true });
+    expect((await home.clear('boss', ['stremio'])).status).toBe(204);
+    expect(await home.list('boss')).not.toContain('stremio');
   });
 });

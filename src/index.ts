@@ -4,7 +4,9 @@ import { newSetupCode } from './api/accounts.js';
 import { loadConfig } from './config.js';
 import { hasAccounts } from './db/accounts.js';
 import { closeDb } from './db/index.js';
+import { requestJob } from './db/job-requests.js';
 import { migrateDb } from './db/migrate.js';
+import { stremioSwitches } from './db/settings.js';
 import { noteMarkSwitch } from './db/stremio-marks.js';
 import { assertTimeZone } from './db/time-zone.js';
 import { ensureViewers } from './db/viewers.js';
@@ -52,7 +54,9 @@ async function main([mode, jobName, ...jobArgs]: string[]): Promise<void> {
     }
     case 'schedule': {
       // Answers given from the start that has it on are marked without a command (SPEC §4.4)
-      await noteMarkSwitch(config.stremioMarks.enabled);
+      await noteMarkSwitch((await stremioSwitches(config)).marks.on);
+      // Announces what an update switched on, and takes up what a restart cut off
+      await requestJob('mark-watched', '--later');
       const { stop } = await startScheduler(config, jobs);
       // A job cut off here leaves its `job_runs` row `running`, and the next start runs its chain again
       onStop(() => {

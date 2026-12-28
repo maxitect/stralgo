@@ -26,7 +26,11 @@ export const settingsSaveSchema = z.discriminatedUnion('group', [
   z.strictObject({ group: z.literal('timezone'), timezone: field.timezone }),
   z.strictObject({ group: z.literal('times'), times: z.partialRecord(z.enum(chainHead.enumValues), field.time) }),
   z.strictObject({ group: z.literal('limits'), limits: limits.partial() }),
+  z.strictObject({ group: z.literal('stremio'), stremio: z.strictObject({ marks: z.boolean(), likes: z.boolean() }).partial() }),
 ]);
+
+/** What of one kind of rating is in Stremio, and what still waits (SPEC §4.4). */
+const sendingSchema = z.object({ on: z.boolean(), sent: z.number(), waiting: z.number() });
 
 /** Why each field was refused, by its place in what was sent, such as `releaseRegions.1`. Nothing was saved. */
 export const settingsRefusedSchema = z.object({ error: z.string(), errors: z.record(z.string(), z.string()) });
@@ -45,6 +49,14 @@ export const settingsPageSchema = z.object({
     z.object({ job: z.enum(chainHead.enumValues), name: z.string(), weekly: z.boolean(), at: z.string() }),
   ),
   limits,
+  stremio: z.object({
+    marks: sendingSchema,
+    likes: sendingSchema,
+    /** When what waits starts to be sent, in the household's words. Null: nothing holds it. */
+    startsAt: z.string().nullable(),
+    /** Null where nothing is in the way. */
+    problem: z.enum(['no key', 'key', 'unreadable']).nullable(),
+  }),
   /** The fields saved here, for which `config.json` no longer counts: `rows.picks`, `times.curator`. */
   saved: z.array(z.string()),
   /** What asking for the home release dates again would take, and whether it waits to start. */

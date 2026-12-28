@@ -218,7 +218,7 @@ describe('connecting with a code', () => {
   it('asks for the library alone where there are rows already', async () => {
     await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' });
     await connected();
-    expect(await asked()).toEqual(['sync']);
+    expect(await asked()).toEqual(['sync', 'mark-watched']);
   });
 
   it('is cancelled, and stores nothing that comes after', async () => {

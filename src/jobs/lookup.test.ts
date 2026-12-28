@@ -214,7 +214,7 @@ describe('adding a title', () => {
     expect(await db.select().from(titleOpinions)).toMatchObject([
       { titleId: IMDB, viewerId: alex, opinion: 'favourite', updatedAt: new Date(Date.UTC(2026, 0, 2)) },
     ]);
-    expect(await requests()).toEqual([`embed-added ${IMDB}`, 'rebuild']);
+    expect(await requests()).toEqual([`embed-added ${IMDB}`, 'rebuild', 'mark-watched']);
   });
 
   it('asks for its categories too where they are switched on, before the rows', async () => {
@@ -223,7 +223,7 @@ describe('adding a title', () => {
     vi.stubEnv('CONFIG_PATH', config);
     const { id } = await searched('title', 'Paddington');
     await add(await picked(id, await position(id), 'favourite'), client());
-    expect(await requests()).toEqual([`embed-added ${IMDB}`, 'categories-next', 'rebuild']);
+    expect(await requests()).toEqual([`embed-added ${IMDB}`, 'categories-next', 'rebuild', 'mark-watched']);
   });
 
   it('is stored once when two viewers add it at the same moment', async () => {
@@ -293,7 +293,7 @@ describe('adding a person', () => {
       { id: tmdbId, name: 'Harrison Ford', profilePath: imagePath, profileFetchedAt: expect.any(Date) },
     ]);
     expect(await db.select().from(personTastes)).toMatchObject([{ personId: tmdbId, viewerId: alex, answer: 'love' }]);
-    expect(await requests()).toEqual([`bring ${tmdbId}`, 'rebuild']);
+    expect(await requests()).toEqual([`bring ${tmdbId}`, 'rebuild', 'mark-watched']);
     const [row] = await db.select().from(additions);
     expect((await readAddition(row!.id, alex))!.addition.outcome).toBe('added');
   });
@@ -311,7 +311,7 @@ describe('bringing a person’s titles in', () => {
     await bring(PERSON, stand as unknown as Parameters<typeof bring>[1]);
     expect(await db.select().from(titleSources)).toMatchObject([{ titleId: IMDB, source: 'people' }]);
     expect(stand.fetchPersonCredits).toHaveBeenCalledOnce();
-    expect(await requests()).toEqual([`embed-added ${IMDB}`, 'rebuild']);
+    expect(await requests()).toEqual([`embed-added ${IMDB}`, 'rebuild', 'mark-watched']);
   });
 });
 

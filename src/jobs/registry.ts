@@ -1,4 +1,5 @@
-import { loadSettings } from '../db/settings.js';
+import { loadConfig } from '../config.js';
+import { loadSettings, stremioSwitches } from '../db/settings.js';
 import { loadEnv, pushKeys } from '../env.js';
 import { withJobRun } from '../db/job-run.js';
 import { errorMessage } from '../error-message.js';
@@ -176,7 +177,7 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
     }
     await withJobRun('dossier-refresh', () => dossierRefresh(subject));
   },
-  // The marks follow the rows: every answer asks for a rebuild, and the daily one is the next try (SPEC §10.4)
+  // Every answer asks for `mark-watched` by itself, and the daily rebuild is the next try (SPEC §10.4)
   rebuild: async () => {
     await withJobRun('rebuild', rebuild);
     await jobs[MARK_JOB]!([]).catch((error: unknown) => console.error(`${MARK_JOB}: ${errorMessage(error)}`));
@@ -184,7 +185,7 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   // `--dry-run` prints what would be written, `--earlier` takes the answers from before the switch was turned on
   [MARK_JOB]: async (args) => {
     const options = parseMarkArgs(args);
-    await markWatched((await loadSettings()).stremioMarks.enabled, options);
+    await markWatched(() => stremioSwitches(loadConfig()), options);
   },
   // What a page waits for. Each keeps its own outcome, so none is recorded in `job_runs`
   lookup: (args) => lookup(parseId(args)),

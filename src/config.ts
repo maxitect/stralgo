@@ -64,8 +64,10 @@ export const configSchema = z
         maxPerMonthUsd: dollars.default(10),
       })
       .prefault({}),
-    // Titles answered as seen are marked as watched in Stremio: the one thing that writes to the account (SPEC §4.4)
-    stremioMarks: z.strictObject({ enabled: z.boolean().default(false) }).prefault({}),
+    // What stralgo writes to the account (SPEC §4.4). Left out, `enabled` is not said: `stremioSwitches` in
+    // `src/db/settings.ts` gives it its default, and only then is it announced before it starts
+    stremioMarks: z.strictObject({ enabled: z.boolean().optional() }).prefault({}),
+    stremioLikes: z.strictObject({ enabled: z.boolean().optional() }).prefault({}),
     schedule: z.record(name, time).default({}),
   })
   .transform((config) => ({ ...config, releaseRegions: config.releaseRegions ?? [config.region] }));

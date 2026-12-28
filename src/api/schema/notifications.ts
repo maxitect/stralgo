@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { whoQuestionSchema, whoSchema } from './who.js';
 
-/** Which item: a question about a title, the picks of a curator run, or the category changes of a day. */
-export const noticeIdSchema = z.string().regex(/^(?:(?:who|how):tt\d+|picks:\d+|tastes:\d{4}-\d{2}-\d{2})$/);
+/** Which item: a question about a title, the picks of a curator run, the category changes of a day, or `stremio`. */
+export const noticeIdSchema = z.string().regex(/^(?:(?:who|how):tt\d+|picks:\d+|tastes:\d{4}-\d{2}-\d{2}|stremio)$/);
 
 const item = { id: noticeIdSchema, read: z.boolean() };
 
@@ -12,6 +12,17 @@ export const notificationSchema = z.discriminatedUnion('kind', [
   z.object({ ...item, kind: z.literal('picks'), row: z.string(), titles: z.array(z.object({ id: z.string(), name: z.string(), rating: z.number().optional() })) }),
   /** One text for each change. */
   z.object({ ...item, kind: z.literal('tastes'), changes: z.array(z.string()) }),
+  /** For the admin alone: what goes to Stremio, and how many titles. */
+  z.object({
+    ...item,
+    kind: z.literal('stremio'),
+    films: z.number(),
+    marksOn: z.boolean(),
+    likes: z.number(),
+    likesOn: z.boolean(),
+    /** When sending starts, in the household's words. Null: it has started. */
+    startsAt: z.string().nullable(),
+  }),
 ]);
 
 export const notificationsSchema = whoSchema.pick({ now: true, viewers: true }).extend({

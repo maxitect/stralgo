@@ -7,6 +7,7 @@ import { Notice } from '@/components/notice';
 import { PushSettings } from '@/components/push';
 import type { Session } from '@/components/session';
 import { Page } from '@/components/shell';
+import { StartNow } from '@/components/start-now';
 import { Button } from '@/components/ui/button';
 import { postJson } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
@@ -17,14 +18,54 @@ import { Visit } from '../who/questions';
 
 type Reply = z.infer<typeof notificationsSchema>;
 type Item = Reply['items'][number];
-type Props = { item: Item; reply: Reply; slug: string | undefined; aside: ReactNode };
+type Props = { item: Item; reply: Reply; slug: string | undefined; aside: ReactNode; reload: () => Promise<unknown> };
 
-const nameOf = (item: Item) =>
-  item.kind === 'question' ? item.question.name : item.kind === 'picks' ? `New in ${item.row}` : 'Some categories have changed';
+const nameOf = (item: Item) => {
+  if (item.kind === 'question') return item.question.name;
+  if (item.kind === 'picks') return `New in ${item.row}`;
+  if (item.kind === 'tastes') return 'Some categories have changed';
+  if (!item.marksOn && !item.likesOn) return 'Nothing is written to Stremio';
+  return item.startsAt ? 'Your ratings will go to Stremio' : 'Your ratings now go to Stremio';
+};
 
-function Content({ item, reply, slug, aside }: Props) {
+const count = (number: number, one: string) => `${number} ${number === 1 ? one : `${one}s`}`;
+
+/** Told once, before anything is written to the account (SPEC §4.4). */
+function Stremio({ item, aside, reload }: { item: Extract<Item, { kind: 'stremio' }>; aside: ReactNode; reload: () => Promise<unknown> }) {
+  const { films, marksOn, likes, likesOn, startsAt } = item;
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex gap-4">
+        <h2 className="min-w-0 flex-1 break-words">{nameOf(item)}</h2>
+        {aside}
+      </div>
+      {startsAt && <p>Nothing has been sent yet. It starts on {startsAt}.</p>}
+      <p>
+        {marksOn
+          ? `Films answered as seen are marked as watched there, also those answered before: ${count(films, 'film')} so far.`
+          : 'Marking films as watched there is switched off.'}
+      </p>
+      <p>
+        {likesOn
+          ? `Titles you liked or loved get that there too: ${count(likes, 'title')} so far.`
+          : `Likes and loves are not sent, as Stremio does not say who else can see them. ${count(likes, 'title')} would be, if you switch them on.`}
+      </p>
+      <p className="text-muted-foreground">
+        Stremio has one library for the household, so everybody sees these. Afterwards a mark or a like made here looks
+        there like one you made yourself, and switching this off leaves what was sent.
+      </p>
+      {startsAt && <StartNow reload={reload} />}
+      <Button variant="answer" asChild>
+        <a href="/settings">Switch it on or off in Settings</a>
+      </Button>
+    </section>
+  );
+}
+
+function Content({ item, reply, slug, aside, reload }: Props) {
   const title = useOpenTitle();
   if (item.kind === 'question') return <Visit reply={{ ...reply, questions: [item.question] }} slug={slug} aside={aside} />;
+  if (item.kind === 'stremio') return <Stremio item={item} aside={aside} reload={reload} />;
   return (
     <section className="flex flex-col gap-2">
       <div className="flex gap-4">
@@ -61,7 +102,7 @@ function Content({ item, reply, slug, aside }: Props) {
   );
 }
 
-function List({ reply, slug }: { reply: Reply; slug: string | undefined }) {
+function List({ reply, slug, reload }: { reply: Reply; slug: string | undefined; reload: () => Promise<unknown> }) {
   const [cleared, setCleared] = useState<string[]>([]);
   const [said, setSaid] = useState<{ text: string; bad?: boolean }>();
   const top = useRef<HTMLParagraphElement>(null);
@@ -100,6 +141,7 @@ function List({ reply, slug }: { reply: Reply; slug: string | undefined }) {
               item={item}
               reply={reply}
               slug={slug}
+              reload={reload}
               aside={
                 <Button
                   variant="ghost"
@@ -136,7 +178,7 @@ export function NotificationsPage({ session }: { session: Session }) {
   return (
     <Page>
       <h1>Notifications</h1>
-      {data ? <List reply={data} slug={session.viewer ?? undefined} /> : <Loading failed={failed} retry={reload} />}
+      {data ? <List reply={data} slug={session.viewer ?? undefined} reload={reload} /> : <Loading failed={failed} retry={reload} />}
       {data && <PushSettings />}
     </Page>
   );

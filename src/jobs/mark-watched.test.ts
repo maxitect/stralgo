@@ -3,13 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema } from '../config.js';
 import { deleteOpinion, writeOpinion } from '../db/opinions.js';
 import { jobRuns, libraryItems, librarySnapshots, stremioMarking, stremioMarks, titleOpinions, titles, viewers } from '../db/schema/index.js';
+import { stremioSwitches } from '../db/settings.js';
 import { saveConnection } from '../db/stremio-connection.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
+import { isLook } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { fetchLibrary } from '../sources/stremio.js';
 import { compareWithStored } from './compare-library.js';
-import { markWatched, parseMarkArgs } from './mark-watched.js';
+import { markWatched, parseMarkArgs, type Switches } from './mark-watched.js';
+import { planLikes } from './send-likes.js';
 import { sync } from './sync.js';
 
 const db = useTestDb();
@@ -86,8 +89,13 @@ async function answer(id: string, opinion: typeof titleOpinions.$inferInsert.opi
   await writeOpinion({ titleId: id, viewerId, opinion, updatedAt: at });
 }
 
+// As `config.json` says `stremioMarks.enabled`, with likes off
+const marksSaid = (enabled: boolean): Switches => async () => ({
+  marks: { on: enabled, by: 'file' },
+  likes: { on: false, by: 'default' },
+});
 const run = (options: Parameters<typeof markWatched>[1] = { earlier: true }, at = AT, enabled = true) =>
-  markWatched(enabled, options, undefined, () => at);
+  markWatched(marksSaid(enabled), options, undefined, () => at);
 
 const marks = () => db.select().from(stremioMarks).orderBy(asc(stremioMarks.id));
 const stored = () => db.select().from(libraryItems).orderBy(asc(libraryItems.titleId));
@@ -175,6 +183,19 @@ describe('sending', () => {
     });
   });
 
+  it('leaves a film alone that was only looked at, though it is no watch, and still sends its like', async () => {
+    const look = { duration: 6_000_000, timeWatched: 60_000, overallTimeWatched: 60_000, timeOffset: 60_000 };
+    const account = stremio(libraryFilm('tt9900001', { removed: true }, look));
+    await film('tt9900001');
+    await sync();
+    expect(isLook((await stored())[0]!)).toBe(true);
+    await answer('tt9900001', 'loved');
+    await run();
+    // The mark would take the position of the play (SPEC §4.4)
+    expect([account.puts, await marks()]).toEqual([[], []]);
+    expect(await planLikes()).toMatchObject([{ titleId: 'tt9900001', wanted: 'loved' }]);
+  });
+
   it.each([
     ['a position', { timeOffset: 1000 }],
     ['play time', { timeWatched: 1000 }],
@@ -246,7 +267,7 @@ describe('sending', () => {
     for (let i = 0; i < limit + 2; i += 1) await answer(`tt${String(1_000_000 + i)}`);
 
     account.faults.put = 'refused';
-    await expect(run()).rejects.toThrow(`${params.stremio_marks_max_failures} of the marks`);
+    await expect(run()).rejects.toThrow(`${params.stremio_marks_max_failures} of the titles`);
     expect(account.calls.filter((call) => call === 'datastorePut')).toHaveLength(params.stremio_marks_max_failures);
 
     delete account.faults.put;
@@ -324,9 +345,13 @@ describe('what the database refuses', () => {
 });
 
 describe('off', () => {
-  it('is off unless the configuration turns it on', () => {
-    const config = configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB' });
-    expect(config.stremioMarks.enabled).toBe(false);
+  it('marks unless somebody says no, and likes only where somebody says yes', async () => {
+    const config = (said: object = {}) => configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB', ...said });
+    expect(await stremioSwitches(config())).toEqual({ marks: { on: true, by: 'default' }, likes: { on: false, by: 'default' } });
+    expect(await stremioSwitches(config({ stremioMarks: { enabled: false }, stremioLikes: { enabled: true } }))).toEqual({
+      marks: { on: false, by: 'file' },
+      likes: { on: true, by: 'file' },
+    });
   });
 
   it('asks nothing of Stremio and records no run while off', async () => {
@@ -377,7 +402,7 @@ describe('off', () => {
   });
 
   it('reads its two options', () => {
-    expect(parseMarkArgs(['--dry-run', '--earlier'])).toEqual({ dryRun: true, earlier: true });
+    expect(parseMarkArgs(['--dry-run', '--earlier'])).toEqual({ dryRun: true, earlier: true, later: false });
     expect(() => parseMarkArgs(['--all'])).toThrow('Usage');
   });
 });

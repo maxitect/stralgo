@@ -1,5 +1,9 @@
+import { lastSyncProblem } from '../api/status-jobs.js';
 import { latestJobRuns, withJobRun } from '../db/job-run.js';
+import { requestJob } from '../db/job-requests.js';
+import type { stremioSwitches } from '../db/settings.js';
 import { stremioKey, UNREADABLE_KEY } from '../db/stremio-connection.js';
+import { announce, readAnnouncement, readJustAnswered, startSending, startsAt } from '../db/stremio-likes.js';
 import {
   insertMark,
   noteMarkSwitch,
@@ -12,21 +16,31 @@ import {
 import { hasPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
-import { fetchLibrary, newFilmItem, type RawLibraryItem, readLibraryItem, writeLibraryItem } from '../sources/stremio.js';
+import {
+  fetchLibrary,
+  KEY_REFUSED,
+  newFilmItem,
+  type RawLibraryItem,
+  readLibraryItem,
+  writeLibraryItem,
+} from '../sources/stremio.js';
 import { compareWithStored } from './compare-library.js';
 import { isImdbId, type LibraryRow, toLibraryRow } from './library-row.js';
 import { hasProgress, isMarkedItem, isMarkTime } from './own-marks.js';
+import { type Like, planLikes, sendLike, stremioLikeCalls } from './send-likes.js';
 
 const JOB = 'mark-watched';
 
 export function parseMarkArgs(args: string[]) {
-  const unknown = args.find((arg) => arg !== '--dry-run' && arg !== '--earlier');
+  // `--later` marks the run that follows one which left something, so that answers do not move it
+  const unknown = args.find((arg) => !['--dry-run', '--earlier', '--later'].includes(arg));
   if (unknown) throw new Error('Usage: mark-watched [--dry-run] [--earlier]');
-  return { dryRun: args.includes('--dry-run'), earlier: args.includes('--earlier') };
+  return { dryRun: args.includes('--dry-run'), earlier: args.includes('--earlier'), later: args.includes('--later') };
 }
 
-const stremioCalls = { fetch: fetchLibrary, read: readLibraryItem, write: writeLibraryItem };
+const stremioCalls = { fetch: fetchLibrary, read: readLibraryItem, write: writeLibraryItem, likes: stremioLikeCalls };
 type Stremio = typeof stremioCalls;
+export type Switches = () => ReturnType<typeof stremioSwitches>;
 
 type Mark = Awaited<ReturnType<typeof readStandingMarks>>[number];
 type Film = Awaited<ReturnType<typeof readSeenFilms>>[number];
@@ -39,7 +53,7 @@ const stillMarked = (row: LibraryRow, mark: Mark) =>
   row.timesWatched === 1 && !hasProgress(row) && isMarkTime(row.lastWatched, mark);
 
 /** What there is to do, as far as the database can say: nothing is asked of Stremio when it is nothing. */
-async function plan(since: Date | undefined, earlier: boolean) {
+export async function planMarks(since: Date | undefined, earlier: boolean) {
   const seen = await readSeenFilms();
   const standing = new Map((await readStandingMarks()).map((mark) => [mark.titleId, mark]));
   const seenIds = new Set(seen.map(({ titleId }) => titleId));
@@ -56,39 +70,93 @@ async function plan(since: Date | undefined, earlier: boolean) {
     // A mark that was set out to be made is seen through, whenever its answer was given
     return !!mark || earlier || (!!since && answeredAt >= since);
   });
+  // One that was tried before comes last, so that a few that are always refused do not hold up the rest
+  send.sort((a, b) => Number(standing.has(a.titleId)) - Number(standing.has(b.titleId)));
   const takeBack = [...standing.values()].filter(({ titleId }) => !seenIds.has(titleId) && !played(titleId));
   return { send, takeBack, standing, stored };
 }
 
+const NOTHING = { send: [], takeBack: [], standing: new Map<string, Mark>(), stored: new Map() } satisfies Awaited<
+  ReturnType<typeof planMarks>
+>;
+
+const after = (at: Date, seconds: number) => new Date(at.getTime() + seconds * 1000);
+
 /**
- * Marks in Stremio what was answered as seen, and takes back a mark whose answer is gone (SPEC §4.4). The one job that
- * writes to the account. `--dry-run` reads and prints, and writes nothing.
+ * Tells Stremio what was answered (SPEC §4.4): films answered as seen are marked as watched, liked and loved titles get
+ * that status, and both are taken back with their answers. The one job that writes to the account. `--dry-run` reads
+ * and prints, and writes nothing. `--earlier` is _Start now_.
  */
 export async function markWatched(
-  enabled: boolean,
-  { dryRun = false, earlier = false }: Partial<ReturnType<typeof parseMarkArgs>> = {},
+  switches: Switches,
+  { dryRun = false, earlier = false, later = false }: Partial<ReturnType<typeof parseMarkArgs>> = {},
   stremio: Stremio = stremioCalls,
   now: () => Date = () => new Date(),
 ): Promise<void> {
-  const since = dryRun ? await readMarkSwitch() : await noteMarkSwitch(enabled, now());
-  if (!enabled && !dryRun) {
-    if (earlier) console.log('mark-watched: switched off (stremioMarks.enabled), nothing is written');
+  const { marks, likes } = await switches();
+  const at = now();
+  const since = dryRun ? await readMarkSwitch() : await noteMarkSwitch(marks.on, at);
+  if (!dryRun && !marks.on && !likes.on) {
+    if (earlier) console.log('mark-watched: switched off, nothing is written');
     return;
   }
-  const work = await plan(since, earlier);
-  if (!work.send.length && !work.takeBack.length) {
+
+  // No key, or one that Stremio refused: nothing is announced, and nothing is asked for again (SPEC §8.3)
+  const connected = (await stremioKey()).key !== null && (await lastSyncProblem()) !== 'key';
+  // Nor is the day given up for an instance with nothing to send, or nowhere to send it
+  if (!dryRun && earlier) {
+    if (marks.on && connected) await startSending(at);
+  }
+  // What a person switched on in the app is not announced: the page said what it does
+  else if (!dryRun && connected && marks.on && marks.by !== 'app') await announce(at);
+  const announced = await readAnnouncement();
+  const started = !!announced && startsAt(announced) <= at;
+  // Before the day is over only the answers given since, and only where `config.json` says so. What was switched on in
+  // the app waits for a day that runs already: switched off and on again, it is no _Start now_
+  const all = earlier || started || (marks.by === 'app' && !announced) || (dryRun && marks.by !== 'file');
+
+  const work = {
+    marks: dryRun || (marks.on && (all || marks.by === 'file')) ? await planMarks(since, all) : NOTHING,
+    // Also a dry run asks Stremio about a title only while likes are on
+    likes: likes.on ? await planLikes() : [],
+  };
+  // The run asked for by these answers waits for _Undo_, and this one leaves them to it
+  if (later) {
+    const fresh = await readJustAnswered(at);
+    const settled = ({ titleId }: { titleId: string }) => !fresh.has(titleId);
+    const { send, takeBack } = work.marks;
+    work.marks = { ...work.marks, send: send.filter(settled), takeBack: takeBack.filter(settled) };
+    work.likes = work.likes.filter(settled);
+  }
+  // The answers that move a waiting run would leave the day unwatched
+  if (!dryRun && marks.on && announced && !started) await requestJob(JOB, '--later', startsAt(announced));
+
+  if (!work.marks.send.length && !work.marks.takeBack.length && !work.likes.length) {
     if (dryRun || earlier) console.log('mark-watched: nothing to do');
     // Nothing waits any more for the run that failed
     if (!dryRun && (await latestJobRuns([JOB]))[0]?.outcome === 'failed') await withJobRun(JOB, async () => ({ rowsRead: 0 }));
     return;
   }
-  if (!dryRun) return withJobRun(JOB, () => run(work, stremio, now, false));
-  await run(work, stremio, now, true);
-  if (!enabled) console.log('mark-watched: switched off (stremioMarks.enabled), so a run would write none of it');
+  if (!dryRun) {
+    return withJobRun(JOB, async () => {
+      try {
+        return await run(work, switches, stremio, now, false);
+      } catch (error) {
+        // An outage is tried again, a refused key waits to be connected
+        if (connected && !errorMessage(error).startsWith(KEY_REFUSED)) {
+          await requestJob(JOB, '--later', after(now(), params.stremio_retry_minutes * 60));
+        }
+        throw error;
+      }
+    });
+  }
+  await run(work, switches, stremio, now, true);
+  if (!marks.on) console.log('mark-watched: marks are switched off, so a run would write none of them');
 }
 
 async function run(
-  { send, takeBack, standing, stored }: Awaited<ReturnType<typeof plan>>,
+  { marks: { send, takeBack, standing, stored }, likes }: { marks: Awaited<ReturnType<typeof planMarks>>; likes: Like[] },
+  switches: Switches,
   stremio: Stremio,
   now: () => Date,
   dryRun: boolean,
@@ -111,15 +179,20 @@ async function run(
   let left = 0;
   let wouldWrite = 0;
 
-  /** One write, within the limit of the run. A failure leaves the item for the next run. */
-  async function attempt(titleId: string, write: () => Promise<boolean>) {
-    if (written + failed >= params.stremio_marks_per_run || failed >= params.stremio_marks_max_failures) {
+  let tried = 0;
+
+  /** One title, within the limit of the run. A failure leaves it for the next run, and so does its switch turned off. */
+  async function attempt(kind: 'marks' | 'likes', titleId: string, write: () => Promise<boolean>) {
+    if (tried >= params.stremio_marks_per_run || failed >= params.stremio_marks_max_failures) {
       left += 1;
       return;
     }
+    if (!dryRun && !(await switches())[kind].on) return;
+    tried += 1;
     try {
-      if (await write()) written += 1;
-      else skipped += 1;
+      if (!(await write())) skipped += 1;
+      else if (dryRun) wouldWrite += 1;
+      else written += 1;
     } catch (error) {
       failed += 1;
       console.error(`mark-watched: ${titleId} was not written: ${errorMessage(error)}`);
@@ -127,9 +200,13 @@ async function run(
   }
 
   /** Never to another account than the one that was read. */
-  async function put(item: RawLibraryItem, at: Date) {
+  async function sameKey() {
     if ((await stremioKey()).key !== key) throw new Error('The Stremio key was changed during the run');
-    await stremio.write(key, { ...item, _mtime: at.toISOString() });
+    return key;
+  }
+
+  async function put(item: RawLibraryItem, at: Date) {
+    await stremio.write(await sameKey(), { ...item, _mtime: at.toISOString() });
   }
 
   async function mark(film: Film, standingMark: Mark | undefined): Promise<boolean> {
@@ -190,7 +267,7 @@ async function run(
       wouldWrite += 1;
       console.log(`mark-watched: would mark ${film.titleId} ${film.name}${row ? '' : ' (not in the library)'}`);
     } else {
-      await attempt(film.titleId, () => mark(film, standingMark));
+      await attempt('marks', film.titleId, () => mark(film, standingMark));
     }
   }
 
@@ -201,7 +278,7 @@ async function run(
       wouldWrite += 1;
       console.log(`mark-watched: would take back the mark of ${standingMark.titleId}`);
     } else if (ours) {
-      await attempt(standingMark.titleId, () => unmark(standingMark));
+      await attempt('marks', standingMark.titleId, () => unmark(standingMark));
     } else if (!dryRun && (row ? isMarkedItem(row, standingMark) && row.timesWatched === 0 : !standingMark.sentAt)) {
       // It never arrived, or was removed in Stremio: there is nothing of ours to take back
       await updateMark(standingMark.id, { takenBackAt: now() });
@@ -210,11 +287,20 @@ async function run(
     }
   }
 
+  for (const like of likes) {
+    await attempt('likes', like.titleId, () => sendLike(like, { likes: stremio.likes, key: sameKey, now }, dryRun));
+  }
+
   console.log(
     dryRun
       ? `mark-watched: a dry run, nothing written: ${wouldWrite} to write, at most ${params.stremio_marks_per_run} a run, ${skipped} left alone`
       : `mark-watched: ${written} written, ${failed} failed, ${skipped} left alone, ${left} left for another run`,
   );
-  if (failed) throw new Error(`${failed} of the marks could not be written and wait for the next run`);
-  return { rowsRead: send.length + takeBack.length, rowsWritten: written, rowsSkipped: skipped };
+  // One run follows another until none is left
+  if (!dryRun && (failed || left)) {
+    const wait = failed ? params.stremio_retry_minutes * 60 : params.stremio_next_run_seconds;
+    await requestJob(JOB, '--later', after(now(), wait));
+  }
+  if (failed) throw new Error(`${failed} of the titles could not be written and wait for the next run`);
+  return { rowsRead: send.length + takeBack.length + likes.length, rowsWritten: written, rowsSkipped: skipped };
 }

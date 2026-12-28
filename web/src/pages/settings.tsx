@@ -4,6 +4,7 @@ import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
 import { Page } from '@/components/shell';
+import { StartNow } from '@/components/start-now';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { postJson } from '@/lib/api';
@@ -141,6 +142,65 @@ function Recheck({ recheck, reload }: { recheck: Settings['recheck']; reload: ()
   );
 }
 
+const SENDING = [
+  { key: 'marks', label: 'Mark films as watched', hint: 'A film answered as seen. Series are left out.', sent: 'marked' },
+  {
+    key: 'likes',
+    label: 'Send likes and loves',
+    hint: 'Liked it as liked; loved it and all-time favourite as loved. Stremio does not say who else can see them.',
+    sent: 'sent',
+  },
+] as const;
+
+/** The two things written to the account, each with its own switch (SPEC §4.4). A tap saves. */
+function Stremio({ stremio, saved, reload }: { stremio: Settings['stremio']; saved: (name: string) => boolean; reload: () => Promise<unknown> }) {
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const { startsAt, problem } = stremio;
+  const set = async (key: 'marks' | 'likes', on: boolean) => {
+    setBusy(true);
+    const sent = await postJson('/api/settings', { group: 'stremio', stremio: { [key]: on } } satisfies Save);
+    setError(sent.ok ? undefined : sent.error);
+    await reload();
+    setBusy(false);
+  };
+  return (
+    <section aria-labelledby="stremio" className={panel}>
+      <h2 id="stremio">Written to Stremio</h2>
+      <p className="text-sm text-muted-foreground">
+        Sent about a minute after you answer. Everybody who shares the account sees it. Switched off, what was sent stays.
+      </p>
+      {problem && (
+        <Notice bad>
+          Nothing is sent until Stremio is connected. <a href="/status">Is it working?</a>
+        </Notice>
+      )}
+      {SENDING.map(({ key, label, hint, sent }) => (
+        <label key={key} className="flex min-h-11 gap-3">
+          <input
+            type="checkbox"
+            className="mt-1 size-6 shrink-0 accent-primary"
+            checked={stremio[key].on}
+            disabled={busy}
+            onChange={(event) => void set(key, event.target.checked)}
+            aria-describedby={`stremio-${key}`}
+          />
+          <span className="flex min-w-0 flex-col">
+            <span className="font-semibold">{label}</span>
+            <span id={`stremio-${key}`} className="text-sm text-muted-foreground">
+              {hint} {stremio[key].sent} {sent}, {stremio[key].waiting} {stremio[key].on ? 'waiting' : 'not sent'}.
+              {saved(`stremio.${key}`) && ' Saved here.'}
+            </span>
+          </span>
+        </label>
+      ))}
+      {startsAt && <p className="text-sm">The films start on {startsAt}.</p>}
+      {startsAt && <StartNow reload={reload} />}
+      {error && <Notice bad>{error}</Notice>}
+    </section>
+  );
+}
+
 /** The changed fields of a group, by their names in it: `rows.picks` is `picks`. */
 const within = <Value,>(group: string, changed: Record<string, string>, read: (text: string) => Value) =>
   Object.fromEntries(Object.entries(changed).map(([field, text]) => [field.slice(group.length + 1), read(text)]));
@@ -159,12 +219,13 @@ const LIMITS = [
 ] as const;
 
 function Sections({ settings, reload }: { settings: Settings; reload: () => Promise<unknown> }) {
-  const { viewers, rows, region, releaseRegions, language, timezone, zones, times, limits, saved, recheck } = settings;
+  const { viewers, rows, region, releaseRegions, language, timezone, zones, times, limits, saved, recheck, stremio } = settings;
   const here = (name: string) => saved.includes(name);
   // A row only a household of one or of several has
   const shownRows = ROWS.filter(({ people }) => !people || (people === 1) === (viewers.length === 1));
   return (
     <div className="flex flex-col gap-5 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start">
+      <Stremio stremio={stremio} saved={here} reload={reload} />
       <Section
         title="Viewers’ names"
         about="Shows in the app at once. In the names of the rows in Stremio, after the addon is installed again there."

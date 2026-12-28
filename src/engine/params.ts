@@ -287,6 +287,12 @@ export const params = {
   // SPEC §4.4, "Marks of our own": the items one run may write, and the failed writes after which it gives up
   stremio_marks_per_run: 100,
   stremio_marks_max_failures: 3,
+  // SPEC §4.4, "Telling Stremio": how long after the last answer (the scheduler looks every 15 s more), the day between
+  // the announcement and the first write, and the wait for the run that follows one with items left or with failures
+  stremio_answer_wait_seconds: 45,
+  stremio_start_wait_hours: 24,
+  stremio_next_run_seconds: 60,
+  stremio_retry_minutes: 30,
   // SPEC §9.2: the likes and dislikes the curve of the chance of a like needs on each side
   chance_min_answers: 10,
   // SPEC §9.7: the places of a row two versions of the engine are compared by, and the answers each needs before one

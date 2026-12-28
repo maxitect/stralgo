@@ -65,7 +65,9 @@ export const pushDevices = (now: Date) =>
     .where(gt(sessions.expiresAt, now));
 
 type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
-export type Told = Notice & { sentAt: Date; afterViewing?: boolean };
+/** What a device is notified of: the announcement about Stremio waits in the centre alone. */
+export type Pushed = Exclude<Notice, { kind: 'stremio' }>;
+export type Told = Pushed & { sentAt: Date; afterViewing?: boolean };
 
 /** What the account was notified of, and when. */
 async function readPushes(db: Tx, userId: string): Promise<Told[]> {
@@ -80,7 +82,7 @@ async function readPushes(db: Tx, userId: string): Promise<Told[]> {
  * Stores what the account is about to be notified of, and returns it: what `choose` takes, given all it was told of
  * before. It is stored before it is sent, and by one run at a time, so that no failure and no second run tells twice.
  */
-export function claimPushes<T extends { notice: Notice }>(
+export function claimPushes<T extends { notice: Pushed }>(
   userId: string,
   { sentAt, afterViewing }: Pick<typeof titlePushes.$inferInsert, 'sentAt' | 'afterViewing'>,
   choose: (told: Told[]) => T[],
@@ -106,7 +108,7 @@ export function claimPushes<T extends { notice: Notice }>(
  * Takes back what was stored for a notification that reached no device, so that the next run tells of it. Item by item:
  * two notifications of one account may be sent in the same moment.
  */
-export async function releasePushes(userId: string, notices: Notice[]) {
+export async function releasePushes(userId: string, notices: Pushed[]) {
   await getDb().transaction(async (tx) => {
     for (const notice of notices) {
       const taken =

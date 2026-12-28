@@ -39,6 +39,8 @@ const storedSchema = z.object({
       row_because: kept(field.name),
       category_run_usd: kept(field.dollars),
       category_month_usd: kept(field.dollars),
+      stremio_marks: z.boolean().nullable(),
+      stremio_likes: z.boolean().nullable(),
     })
     .nullable(),
   regions: keptRows(field.region),
@@ -131,6 +133,22 @@ export async function currentSettings<Given extends Partial<Config>>(config: Giv
 /** The settings that hold now, for a job. Read them when the job starts: a later change is for the next run. */
 export const loadSettings = () => currentSettings(loadConfig());
 
+type Switch = { on: boolean; by: 'app' | 'file' | 'default' };
+const switchOf = (app: boolean | null | undefined, file: boolean | undefined, byDefault: boolean): Switch =>
+  app != null ? { on: app, by: 'app' } : file !== undefined ? { on: file, by: 'file' } : { on: byDefault, by: 'default' };
+
+/**
+ * What stralgo may write to the account, and who said so (SPEC §4.4). Marks are on unless somebody says no. Likes are
+ * off unless somebody says yes, as it is not known who else sees them.
+ */
+export async function stremioSwitches({ stremioMarks, stremioLikes }: Pick<Config, 'stremioMarks' | 'stremioLikes'>) {
+  const { household } = await readStored();
+  return {
+    marks: switchOf(household?.stremio_marks, stremioMarks.enabled, true),
+    likes: switchOf(household?.stremio_likes, stremioLikes.enabled, false),
+  };
+}
+
 /** When the time zone and the times of the chains were last changed in the app. */
 export async function clockChanges() {
   const { household, times } = await readStored();
@@ -150,6 +168,8 @@ export async function dayTaken(timeZone: string) {
 export async function savedSettings(): Promise<string[]> {
   const { household, regions, times, names } = await readStored();
   const columns = {
+    'stremio.marks': household?.stremio_marks,
+    'stremio.likes': household?.stremio_likes,
     region: household?.region,
     language: household?.language,
     timezone: household?.timezone,
@@ -178,6 +198,7 @@ export type Change = {
   timezone?: string;
   times?: Partial<Record<(typeof chainHead.enumValues)[number], string>>;
   limits?: Partial<Pick<Config['categories'], 'maxPerRunUsd' | 'maxPerMonthUsd'>>;
+  stremio?: Partial<Record<'marks' | 'likes', boolean>>;
 };
 
 /**
@@ -202,7 +223,13 @@ export const saveSettings = (change: Change, config: Config, times: Record<strin
       categoryRunUsd: differs(change.limits?.maxPerRunUsd, held.categories.maxPerRunUsd),
       categoryMonthUsd: differs(change.limits?.maxPerMonthUsd, held.categories.maxPerMonthUsd),
     };
-    const columns = { ...values, ...(values.timezone && { timezoneChosenAt: now }) };
+    const switches = change.stremio && (await stremioSwitches(config));
+    const columns = {
+      ...values,
+      ...(values.timezone && { timezoneChosenAt: now }),
+      stremioMarks: differs(change.stremio?.marks, switches?.marks.on),
+      stremioLikes: differs(change.stremio?.likes, switches?.likes.on),
+    };
     if (Object.values(columns).some((value) => value !== undefined)) {
       await tx.insert(householdSettings).values(columns).onConflictDoUpdate({ target: householdSettings.id, set: columns });
     }

@@ -17,7 +17,7 @@ import { peopleAffinity, viewerPeople } from '../engine/people.js';
 import { answer, buildProfile } from '../engine/profile.js';
 import { assembleRows, curatorSets, reason } from '../engine/rows.js';
 import { viewerTaste } from '../engine/score.js';
-import { wantedUnseen } from '../engine/seen.js';
+import { lovedByOne, wantedUnseen } from '../engine/seen.js';
 import type { TasteOf } from '../engine/scales.js';
 import { neverTitles, viewerConcepts } from '../engine/tastes.js';
 
@@ -124,6 +124,7 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
     never: neverTitles(tastes.never.people, tastes.never.concepts, tastes.never.credits, tastes.byConcept, tastes.concepts),
     seenElsewhere: inputs.titles.filter((title) => title.seen.length),
     wanted: wantedUnseen(inputs),
+    lovedByOne: lovedByOne(inputs),
     opinions: inputs.titles.flatMap(({ titleId, opinions }) => (opinions ?? []).map((one) => ({ ...one, titleId }))),
     ...(await readPicks(curator.enabled, timezone, today)),
     poolMeans,
@@ -158,18 +159,19 @@ export async function rebuild({ now = new Date(), timezone: zone, curator: given
   const settings = zone && given ? undefined : await loadSettings();
   const timezone = zone ?? settings!.timezone;
   const curator = given ?? settings!.curator;
-  const { catalogue, candidates, tastes, sentences, assemble } = await loadDay(localDate(timezone, now), timezone, curator);
+  const { viewers, catalogue, candidates, tastes, sentences, assemble } = await loadDay(localDate(timezone, now), timezone, curator);
   const rows = assemble();
 
   const names = new Map(catalogue.map((title) => [title.imdbId, title.name]));
   const subjectNames = new Map(tastes.concepts.map((taste) => [taste.concept, taste.name]));
   const personNames = await readNames(rows.flatMap(({ items }) => items.flatMap(({ person }) => person?.personId ?? [])));
+  const viewerNames = new Map(viewers.map((viewer) => [viewer.id, viewer.name]));
   const placed = rows.flatMap(({ rowId, items }) =>
     items.map((item, index) => ({
       rowId,
       rank: index + 1,
       titleId: item.titleId,
-      reason: reason(rowId, item, names, personNames, sentences, subjectNames),
+      reason: reason(rowId, item, names, personNames, sentences, subjectNames, viewerNames),
       score: item.total,
       ...item.breakdown,
     })),

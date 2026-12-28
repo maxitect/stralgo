@@ -6,6 +6,7 @@ import { authSecret, createAccount, sessionCookie } from '../auth/test-session.j
 import { configSchema } from '../config.js';
 import { setAccountViewer } from '../db/accounts.js';
 import { addDossierVersion } from '../db/dossiers.js';
+import { takeRequests, waitingRequests } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
 import {
   conceptTastes,
@@ -18,6 +19,7 @@ import {
   verdicts,
   versionVerdicts,
 } from '../db/schema/index.js';
+import { readWantedLikes } from '../db/stremio-likes.js';
 import { useTestDb } from '../db/test-db.js';
 import { readStandingVerdicts } from '../db/verdicts.js';
 import { addVersionRun, readVersionAnswers } from '../db/versions.js';
@@ -165,6 +167,26 @@ describe('an answer given for somebody', { timeout: 30_000 }, () => {
     const response = await call('boss', '/api/rate/sam/not-watched', { title: film, viewers: ['alex'] });
     expect(response.status).toBe(409);
     expect(await stored()).toEqual([['loved', null]]);
+  });
+
+  it('is sent to Stremio as any other, and so is its undoing', async () => {
+    const { rate, allow } = await household();
+    const queued = async () => (await waitingRequests('mark-watched')).length;
+    const wanted = async () => (await readWantedLikes()).map(({ titleId, status }) => [titleId, status]);
+    await rate('boss', 'loved');
+    expect([await queued(), await wanted()]).toEqual([1, [[film, 'loved']]]);
+    await takeRequests('mark-watched');
+    await rate('boss', null);
+    expect([await queued(), await wanted()]).toEqual([1, []]);
+    await takeRequests('mark-watched');
+
+    // One that is refused asks for nothing
+    await rate('sam', 'liked');
+    await takeRequests('mark-watched');
+    await rate('boss', 'loved');
+    await allow(false);
+    await rate('boss', null);
+    expect([await queued(), await wanted()]).toEqual([0, [[film, 'liked']]]);
   });
 
   it('is taken back by the one who gave it', async () => {

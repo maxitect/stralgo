@@ -106,6 +106,7 @@ const viewerCases = (admin: string, over = admin): Case[] => {
     data('GET /api/tastes/:viewer/titles', '/api/tastes/alex/titles?category=drama'),
     { ...data('POST /api/tastes/:viewer/titles', '/api/tastes/alex/titles'), body: { json: { category: 'drama', title, belongs: true } } },
     data('GET /api/who/:viewer', '/api/who/alex'),
+    data('GET /api/rows/:viewer', '/api/rows/alex'),
     // An empty form and nothing to undo: these are the routes' own answers, so the caller got that far
     ...(['', '/undo'] as const).map((path): Case => ({
       route: `POST /api/rate/:viewer/not-watched${path}`,
@@ -451,6 +452,10 @@ describe('what a page shows', () => {
       // The admin has it all
       expect(await page('boss', path)).toMatch(/For Sam/);
     }
+    // Answering for Alex, who lets them, the admin sees what Alex does
+    await db.update(users).set({ adminMayAnswer: true }).where(eq(users.username, 'alex'));
+    expect(JSON.parse(await page('boss', '/api/rows/alex')).run.rows).toEqual([]);
+    expect(JSON.parse(await page('boss', '/api/rows/sam')).run.rows).toHaveLength(1);
   });
 
   it('is a viewer’s own alone', async () => {

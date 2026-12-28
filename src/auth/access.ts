@@ -91,6 +91,7 @@ export const rules: Record<string, Rule> = {
   // What a member gets of the rows is theirs and the shared ones: the route sees to it
   'GET /api/rows': signedInData,
   'GET /api/rows/title/:id': signedInData,
+  'GET /api/rows/:viewer': viewerData,
   'GET /api/stats': adminData,
   'GET /api/curator-traces': adminData,
   'GET /api/curator-traces/:id': adminData,

@@ -55,34 +55,40 @@ function rowTitle(id: string, rows: ReturnType<typeof householdRows>) {
   return rows.filter((one) => one.name === row.name).length > 1 ? `${row.name}: ${TYPE_NAMES[row.type]}` : row.name;
 }
 
-/** Whether the caller may see a row: every one for the admin, and for a member the shared ones and their own. */
+/** Whether a row serves the viewer: the shared ones and theirs. */
+const serves = (slug: string) => {
+  const serving = new Set(servingRows(slug));
+  return (rowId: string) => serving.has(rowId);
+};
+
+/** Whether the caller may see a row: every one for the admin, and for a member those that serve them. */
 async function seenBy({ isAdmin, viewerId }: Principal) {
   if (isAdmin) return () => true;
-  const own = (await activeViewers()).find(({ id }) => id === viewerId);
-  const serving = new Set(servingRows(own?.slug ?? ''));
-  return (rowId: string) => serving.has(rowId);
+  return serves((await activeViewers()).find(({ id }) => id === viewerId)?.slug ?? '');
 }
 
 /** The latest run for the Watch page and a title's own (SPEC §8.3), under `/api/rows`. */
 export function rowsApi(config: z.infer<typeof configSchema>) {
+  const page = async (seen: (rowId: string) => boolean, offTaste: boolean) => {
+    const rows = householdRows(config);
+    const run = await latestRunItems();
+    return {
+      run: run
+        ? {
+            when: dateFormat(config).format(run.run.createdAt),
+            rows: sections(
+              run.items.filter(({ rowId }) => seen(rowId)),
+              rows,
+            ),
+            offTaste: offTaste ? run.offTaste.map(({ name }) => name) : [],
+          }
+        : null,
+    } satisfies z.infer<typeof rowsPageSchema>;
+  };
   return new Hono<AccessEnv>()
-    .get('/', async (c) => {
-      const rows = householdRows(config);
-      const run = await latestRunItems();
-      const seen = await seenBy(c.var.principal);
-      return c.json({
-        run: run
-          ? {
-              when: dateFormat(config).format(run.run.createdAt),
-              rows: sections(
-                run.items.filter(({ rowId }) => seen(rowId)),
-                rows,
-              ),
-              offTaste: c.var.principal.isAdmin ? run.offTaste.map(({ name }) => name) : [],
-            }
-          : null,
-      } satisfies z.infer<typeof rowsPageSchema>);
-    })
+    .get('/', async (c) => c.json(await page(await seenBy(c.var.principal), c.var.principal.isAdmin)))
+    // As the viewer has it, for who answers for them
+    .get('/:viewer', async (c) => c.json(await page(serves(c.var.viewer.slug), false)))
     .get('/title/:id', async (c) => {
       const rows = householdRows(config);
       const seen = await seenBy(c.var.principal);

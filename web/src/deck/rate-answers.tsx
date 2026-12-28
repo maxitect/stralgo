@@ -44,10 +44,15 @@ export const note = (card: RateCard & { current?: string }) =>
 export const given = ({ givenBy }: RateCard) => givenBy && `Answered by ${givenBy}`;
 
 /** A row of the search. */
-export const describeResult = (card: RateCard) => ({
-  poster: card.poster,
-  about: [ratingText(card.facts.rating), watched(card).trim(), facts(card), note(card), given(card)].filter(Boolean).join(' · '),
-});
+export const describeResult = (card: RateCard) => {
+  const why = note(card);
+  // A note that begins with the play says already that nobody has said who watched
+  const who = card.watchedBy?.length === 0 && why?.startsWith('Played') ? '' : watched(card).trim();
+  return {
+    poster: card.poster,
+    about: [ratingText(card.facts.rating), who, facts(card), why, given(card)].filter(Boolean).join(' · '),
+  };
+};
 
 /** A row of the viewer's answers. */
 export const describeAnswer = (card: RateCard) => ({

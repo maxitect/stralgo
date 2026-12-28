@@ -6,7 +6,7 @@ import { adminMayAnswer, claimedViewerIds, setAdminMayAnswer } from '../db/accou
 import { dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { activeViewers } from '../db/labels.js';
 import { libraryCounts } from '../db/library-counts.js';
-import { countOpinions } from '../db/opinions.js';
+import { countRatings } from '../db/setup.js';
 import { countTastes } from '../db/tastes.js';
 import { type householdSchema, letAdminSchema, type sessionSchema, type summarySchema } from './schema/session.js';
 import { conceptsToAnswer } from './taste-changes.js';
@@ -52,7 +52,7 @@ export function sessionApi(config: z.infer<typeof configSchema>) {
           ? undefined
           : (await readDossiers()).find((version) => version.viewerId === subject?.viewerId);
       return c.json({
-        rated: await countOpinions(viewer.id),
+        rated: await countRatings(viewer.id),
         tastes: await countTastes(viewer.id),
         tastesToAnswer: (await conceptsToAnswer(viewer.id)).length,
         dossier: current ? day().format(current.createdAt) : null,

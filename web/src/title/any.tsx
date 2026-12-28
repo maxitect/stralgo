@@ -17,7 +17,10 @@ function Facts({ id }: { id: string }) {
   return (
     <Page>
       {!data ? (
-        <Loading failed={failed} retry={reload} />
+        <>
+          {failed && <h1>No title to show</h1>}
+          <Loading failed={failed} retry={reload} />
+        </>
       ) : (
         <>
           <Poster src={data.poster} name="" className="mx-auto aspect-2/3 w-48 object-cover" />

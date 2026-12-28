@@ -205,11 +205,18 @@ async function othersRated(viewerId: number, list: (typeof rateLists)[number], a
 }
 
 /** Every answer of one viewer, the latest first. */
-export async function rateAnswers(viewerId: number) {
+export async function rateAnswers(viewerId: number, today: Date) {
   const answers = await readViewerOpinions(viewerId);
   const found = await cards(viewerId, answers);
   const names = await usernames();
-  return found.map((card, i) => ({ ...card, opinion: answers[i]!.opinion, givenBy: names.get(answers[i]!.givenBy ?? '') }));
+  // A card opened from the list says what the title's own page does
+  const notes = await whyNot(answers.map(({ titleId }) => titleId), viewerId, today);
+  return found.map((card, i) => ({
+    ...card,
+    opinion: answers[i]!.opinion,
+    givenBy: names.get(answers[i]!.givenBy ?? ''),
+    note: notes.get(card.id),
+  }));
 }
 
 const RESULTS = 20;

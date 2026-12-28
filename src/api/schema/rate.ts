@@ -51,7 +51,7 @@ export const rateCardSchema = z.object({
   givenBy: z.string().optional(),
   /** In the list of those asked about again alone: the answer that stands until it is looked at. */
   earlier: z.enum(SEEN_ANSWERS).optional(),
-  /** In a search alone: why it cannot be recommended. */
+  /** In a search, the list of answers and a title's own card: why it cannot be recommended. */
   note: z.string().optional(),
 });
 

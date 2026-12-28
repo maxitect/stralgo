@@ -406,6 +406,10 @@ describe('a title somebody else watched, on Rate', () => {
     }
     await hono.post('alex', answer(finished, 'interested'));
     expect((await shown(hono, 'alex')).answers).toMatchObject({ seen: false, watchedBy: ['Sam'], opinion: 'interested' });
+    // A card opened from the list of answers says what the title's own page does
+    const wished = await shown(hono, 'alex');
+    expect(wished.answers!.note).toBe(wished.search.note);
+    expect(wished.answers!.note).toEqual(expect.any(String));
     // The library list leaves it to whoever watched it
     expect(await card(hono.get, 'alex/questions?list=library', finished)).toBeUndefined();
     expect(await card(hono.get, 'sam/questions?list=library', finished)).toMatchObject({ seen: true });

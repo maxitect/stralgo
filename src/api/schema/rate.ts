@@ -31,7 +31,7 @@ export const rateCardSchema = z.object({
   facts: titleFactsSchema,
   /** Somebody of the household played it. */
   played: z.boolean(),
-  /** This viewer has seen it, so only the seen answers apply. */
+  /** Known besides their own answer to have seen it, so only the seen answers apply. */
   seen: z.boolean(),
   /** Played, and not by this viewer: who watched it, empty where nobody has said. */
   watchedBy: z.array(z.string()).optional(),

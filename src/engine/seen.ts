@@ -28,16 +28,17 @@ export const playedByOthers = (title: Title, viewerId: ViewerId) => {
 };
 
 /**
- * "This viewer has seen it" (SPEC §5.4): it was played and they are in its audience, or they marked it as seen before,
- * or they rated it as seen. With one viewer every audience is theirs.
+ * Whether something besides their own answer says the viewer has seen it: it was played and they are in its audience, or
+ * they marked it as seen before. Only then are the unseen answers not on offer (SPEC §8.3). With one viewer every audience
+ * is theirs.
  */
+export const knownToHaveSeen = (title: Omit<Title, 'opinions'>, viewerId: ViewerId) =>
+  (isPlayed(title) && !!confirmed(title)?.includes(viewerId)) || marked(title, viewerId);
+
+/** "This viewer has seen it" (SPEC §5.4): it is known, or they rated it as seen. */
 export function hasSeen(title: Title, viewerId: ViewerId): boolean {
   const own = answerOf(title, viewerId);
-  return (
-    (isPlayed(title) && !!confirmed(title)?.includes(viewerId)) ||
-    marked(title, viewerId) ||
-    (!!own && isSeenAnswer(own.opinion))
-  );
+  return knownToHaveSeen(title, viewerId) || (!!own && isSeenAnswer(own.opinion));
 }
 
 /** Whose play it was: empty where nobody has said, and undefined where it was not played or was theirs (SPEC §8.3). */

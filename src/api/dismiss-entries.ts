@@ -1,8 +1,9 @@
 import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
-import { householdRows } from '../addon/rows.js';
+import type { BoardRow } from '../addon/rows.js';
 import type { configSchema } from '../config.js';
 import { readDismissState, recentActions, replaceable } from '../db/dismissals.js';
+import { readBoard } from '../db/home-rows.js';
 import { activeViewers } from '../db/labels.js';
 import { latestRun } from '../db/latest-run.js';
 import { readTitleCards } from '../db/opinions.js';
@@ -29,7 +30,7 @@ const describe = ({ type, releaseDate, year }: { type: string; releaseDate?: str
   [type === 'series' ? 'Series' : 'Film', year ?? releaseDate?.slice(0, 4)].filter(Boolean).join(' · ');
 
 /** A row of one type has it in its id. A mixed row is headed by its name alone. */
-export const rowHeading = ({ id, type, name }: ReturnType<typeof householdRows>[number]) =>
+export const rowHeading = ({ id, type, name }: Pick<BoardRow, 'id' | 'type' | 'name'>) =>
   id.endsWith(`-${type}`) ? `${name}: ${type === 'series' ? 'series' : 'films'}` : name;
 
 type Viewers = Awaited<ReturnType<typeof activeViewers>>;
@@ -57,8 +58,8 @@ export async function dismissEntries(
   const rows = query
     ? []
     : await Promise.all(
-        householdRows(config)
-          .filter((row) => !others.has(row.id))
+        (await readBoard(config))
+          .filter((row) => row.on && !row.favourite && !others.has(row.id))
           .map(async (row) => ({
             heading: rowHeading(row),
             titleIds: (await latestRun(row.id)).map(({ titleId }) => titleId),

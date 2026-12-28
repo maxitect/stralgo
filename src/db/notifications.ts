@@ -4,6 +4,7 @@ import { latestSucceededRun } from './latest-run.js';
 import {
   curatorPicks,
   curatorRuns,
+  homeRows,
   picksNotices,
   recommendationItems,
   recommendationRuns,
@@ -86,7 +87,8 @@ export async function readDecisions(titleIds: string[]) {
 export async function shownPicks() {
   const db = getDb();
   const run = await latestSucceededRun();
-  if (!run) return undefined;
+  // A row that is off is not on the home board (SPEC §8.3)
+  if (!run || (await db.$count(homeRows, and(eq(homeRows.rowId, 'picks'), eq(homeRows.shown, false))))) return undefined;
   const [curated] = await db
     .select({ id: curatorRuns.id, finishedAt: curatorRuns.finishedAt })
     .from(curatorRuns)

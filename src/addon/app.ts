@@ -57,6 +57,8 @@ function addonRoutes(config: z.infer<typeof configSchema>, refresh: Refresh) {
     .get('/manifest.json', stremioHeaders, async (c) => {
       await refresh();
       const on = (await readBoard(config)).filter((row) => row.on);
+      // Whoever installs the addon again after a change must get the rows as they are now
+      c.header('Cache-Control', 'no-store');
       return c.json(buildManifest(config, on));
     })
     .get('/catalog/:type/:file{[^/]+\\.json}', stremioHeaders, async (c) => {

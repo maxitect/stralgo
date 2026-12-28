@@ -93,6 +93,7 @@ async function questions({ timezone }: Config, viewer: { id: number; slug: strin
 async function store(
   viewer: { id: number; slug: string },
   { card, verdict, at }: z.infer<typeof verdictAnswerSchema>,
+  givenBy: string | null,
 ) {
   const [run = '', titleId = ''] = card.split(':');
   // A phone's clock running ahead must not outrank later answers
@@ -100,12 +101,12 @@ async function store(
   if (run.startsWith('v')) {
     const versionRunId = Number(run.slice(1));
     if (!(await isVersionTitle(versionRunId, viewer.id, titleId))) return false;
-    await addVersionVerdict({ versionRunId, viewerId: viewer.id, titleId, verdict, answeredAt });
+    await addVersionVerdict({ versionRunId, viewerId: viewer.id, titleId, verdict, answeredAt, givenBy });
     return true;
   }
   const runId = Number(run);
   if (!(await isRunItem(runId, titleId, servingRows(viewer.slug)))) return false;
-  await addVerdict({ viewerId: viewer.id, titleId, runId, verdict, answeredAt });
+  await addVerdict({ viewerId: viewer.id, titleId, runId, verdict, answeredAt, givenBy });
   return true;
 }
 
@@ -122,7 +123,7 @@ export const verdictsApi = (config: Config) =>
       const { viewer } = c.var;
       const parsed = verdictAnswerSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      if (!(await store(viewer, parsed.data))) return c.body(null, 400);
+      if (!(await store(viewer, parsed.data, c.var.givenBy))) return c.body(null, 400);
       const { answered } = await questions(config, viewer, [], new Date());
       return c.json({ answered });
     });

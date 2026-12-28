@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { getDb } from './index.js';
 import { titles, versionRuns, versionTitles, versionVerdicts } from './schema/index.js';
 
@@ -77,6 +77,11 @@ export async function readVersionAnswers(viewerIds: number[]) {
       ),
     )
     .where(inArray(versionVerdicts.viewerId, viewerIds))
-    .orderBy(...key.map((column) => asc(column)), desc(versionVerdicts.answeredAt), desc(versionVerdicts.id));
+    .orderBy(
+      ...key.map((column) => asc(column)),
+      desc(isNull(versionVerdicts.givenBy)),
+      desc(versionVerdicts.answeredAt),
+      desc(versionVerdicts.id),
+    );
   return rows.flatMap((row) => (row.verdict ? [{ ...row, verdict: row.verdict }] : []));
 }

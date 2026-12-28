@@ -2,7 +2,17 @@ import { artUrl, posterUrl } from '../addon/catalog.js';
 import { readAudiences } from '../db/audiences.js';
 import { readVectors } from '../db/embeddings.js';
 import { activeViewers, readLibrary } from '../db/labels.js';
-import { countOpinions, isKnownTitle, readOpinions, readQuestionPool, readTitleCards, readViewerOpinions } from '../db/opinions.js';
+import { usernames } from '../db/accounts.js';
+import {
+  countOpinions,
+  isKnownTitle,
+  readOpinions,
+  readOwnTitles,
+  readQuestionPool,
+  readTitleCards,
+  readViewerOpinions,
+  skippedForThem,
+} from '../db/opinions.js';
 import { searchTitles } from '../db/title-search.js';
 import { readTitleFacts } from '../db/title-facts.js';
 import { readWatches } from '../db/watches.js';
@@ -70,10 +80,12 @@ async function cards(viewerId: number, entries: { titleId: string; marked?: bool
   });
 }
 
-async function discover(viewerId: number, held: string[]) {
+async function discover(viewerId: number, held: string[], forThem: boolean) {
   const { pool, regions } = await questionPool();
   const inPool = new Set(pool.map(({ titleId }) => titleId));
-  const answers = await readOpinions();
+  const answers = (await readOpinions()).filter(
+    (answer) => forThem || answer.viewerId !== viewerId || !skippedForThem(answer),
+  );
   // An answered title that has since entered the library still counts where it belongs
   const gone = await readVectors(answers.flatMap(({ titleId }) => (inPool.has(titleId) ? [] : [titleId])));
   const picked = pickQuestions(
@@ -103,8 +115,9 @@ async function libraryEntries(today: Date) {
  * The library titles that may be the viewer's, without those held: those marked by hand that the viewer has not rated,
  * the latest mark first, and those not answered at all.
  */
-async function fromLibrary(viewerId: number, held: string[], today: Date) {
-  const given = new Map((await readViewerOpinions(viewerId)).map((one) => [one.titleId, one]));
+async function fromLibrary(viewerId: number, held: string[], today: Date, forThem: boolean) {
+  const answers = (await readViewerOpinions(viewerId)).filter((one) => forThem || !skippedForThem(one));
+  const given = new Map(answers.map((one) => [one.titleId, one]));
   // A title nobody has labelled joins every profile (SPEC §5.3), so every viewer is asked
   const open = (await libraryEntries(today)).filter(
     ({ titleId, audience }) => !held.includes(titleId) && (audience?.includes(viewerId) ?? true),
@@ -127,8 +140,10 @@ async function fromLibrary(viewerId: number, held: string[], today: Date) {
 }
 
 /** The titles the viewer is asked about again, each with the answer that stands, and how many more wait. */
-async function askedAgain(viewer: { id: number; slug: string }, held: string[], today: Date) {
-  const waiting = (await titlesToLookAt(viewer, today)).filter(({ titleId }) => !held.includes(titleId));
+async function askedAgain(viewer: { id: number; slug: string }, held: string[], today: Date, forThem: boolean) {
+  // What they said themselves is theirs to look at again
+  const theirs = forThem ? await readOwnTitles(viewer.id) : new Set<string>();
+  const waiting = (await titlesToLookAt(viewer, today)).filter(({ titleId }) => !held.includes(titleId) && !theirs.has(titleId));
   const next = waiting.slice(0, batch);
   const found = await cards(viewer.id, next);
   return {
@@ -141,11 +156,17 @@ async function askedAgain(viewer: { id: number; slug: string }, held: string[], 
 }
 
 /** The next titles for one list of one viewer, and how many answers they have given. */
-export async function rateQuestions(viewer: { id: number; slug: string }, list: (typeof rateLists)[number], held: string[], today: Date) {
+export async function rateQuestions(
+  viewer: { id: number; slug: string },
+  list: (typeof rateLists)[number],
+  held: string[],
+  today: Date,
+  forThem = false,
+) {
   const answered = await countOpinions(viewer.id);
-  if (list === 'again') return { answered, ...(await askedAgain(viewer, held, today)) };
-  const { marked, rest } = await fromLibrary(viewer.id, held, today);
-  const others = list === 'discover' ? await discover(viewer.id, held) : rest;
+  if (list === 'again') return { answered, ...(await askedAgain(viewer, held, today, forThem)) };
+  const { marked, rest } = await fromLibrary(viewer.id, held, today, forThem);
+  const others = list === 'discover' ? await discover(viewer.id, held, forThem) : rest;
   return { answered, questions: await cards(viewer.id, [...marked, ...others].slice(0, batch)) };
 }
 
@@ -153,7 +174,8 @@ export async function rateQuestions(viewer: { id: number; slug: string }, list: 
 export async function rateAnswers(viewerId: number) {
   const answers = await readViewerOpinions(viewerId);
   const found = await cards(viewerId, answers);
-  return found.map((card, i) => ({ ...card, opinion: answers[i]!.opinion }));
+  const names = await usernames();
+  return found.map((card, i) => ({ ...card, opinion: answers[i]!.opinion, givenBy: names.get(answers[i]!.givenBy ?? '') }));
 }
 
 const RESULTS = 20;
@@ -167,10 +189,14 @@ export async function rateTitle(viewerId: number, titleId: string, today: Date) 
 
 /** Each title with the viewer's own answer and why it cannot be recommended. */
 async function answeredCards(viewerId: number, ids: string[], today: Date) {
-  const answers = new Map((await readViewerOpinions(viewerId)).map((one) => [one.titleId, one.opinion]));
+  const answers = new Map((await readViewerOpinions(viewerId)).map((one) => [one.titleId, one]));
+  const names = await usernames();
   const notes = await whyNot(ids, viewerId, today);
   const found = await cards(viewerId, ids.map((titleId) => ({ titleId })));
-  return found.map((card) => ({ ...card, opinion: answers.get(card.id), note: notes.get(card.id) }));
+  return found.map((card) => {
+    const answer = answers.get(card.id);
+    return { ...card, opinion: answer?.opinion, givenBy: names.get(answer?.givenBy ?? ''), note: notes.get(card.id) };
+  });
 }
 
 /** The titles whose name holds `query`, each with the viewer's own answer and why it cannot be recommended. */

@@ -41,7 +41,7 @@ export function settleAudience(titleId: string, viewerIds: number[]) {
  * nothing changes and `others` says who can have. With one viewer the title stays theirs, and a skip keeps it from
  * being asked again.
  */
-export function removeViewer(titleId: string, viewerId: number, instead: number[] | undefined, at: Date) {
+export function removeViewer(titleId: string, viewerId: number, instead: number[] | undefined, at: Date, givenBy: string | null = null) {
   return getDb().transaction(async (tx) => {
     await lockTitle(tx, titleId);
     const active = (await tx.select({ id: viewers.id }).from(viewers).where(eq(viewers.active, true)).orderBy(asc(viewers.position)))
@@ -66,7 +66,7 @@ export function removeViewer(titleId: string, viewerId: number, instead: number[
       .delete(titleOpinions)
       .where(alone ? answer : and(answer, notInArray(titleOpinions.opinion, ['interested', 'not_interested'])))
       .returning();
-    if (alone) await tx.insert(titleOpinions).values({ titleId, viewerId, opinion: 'skip', createdAt: at, updatedAt: at, confirmedAt: at });
+    if (alone) await tx.insert(titleOpinions).values({ titleId, viewerId, opinion: 'skip', createdAt: at, updatedAt: at, confirmedAt: at, givenBy });
     const [mark] = await tx
       .delete(externalWatches)
       .where(and(eq(externalWatches.titleId, titleId), eq(externalWatches.viewerId, viewerId), eq(externalWatches.fromDismiss, false)))

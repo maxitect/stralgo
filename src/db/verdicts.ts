@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
 import { recommendationItems, titles, verdicts } from './schema/index.js';
 
@@ -8,9 +8,10 @@ export async function addVerdict(row: typeof verdicts.$inferInsert): Promise<boo
   return written.length > 0;
 }
 
-// Of a viewer's rows on one title in one run, the one tapped last counts
+// Of a viewer's rows on one title in one run, their own goes before one given for them (SPEC §8.3), and then the one
+// tapped last counts
 const latestKey = [verdicts.viewerId, verdicts.titleId, verdicts.runAt] as const;
-const latestFirst = [...latestKey.map((column) => asc(column)), desc(verdicts.answeredAt), desc(verdicts.id)];
+const latestFirst = [...latestKey.map((column) => asc(column)), desc(isNull(verdicts.givenBy)), desc(verdicts.answeredAt), desc(verdicts.id)];
 
 /** The viewer's standing verdicts, or undoings, of the run or tapped since the time. */
 export const readRecentVerdicts = (viewerId: number, runId: number, since: Date) =>
@@ -73,7 +74,7 @@ export async function weeklyVerdicts(timeZone: string, since: string) {
     from (
       select distinct on (viewer_id, title_id, run_at) run_at, row_id, verdict
       from ${verdicts}
-      order by viewer_id, title_id, run_at, answered_at desc, id desc
+      order by viewer_id, title_id, run_at, (given_by is null) desc, answered_at desc, id desc
     ) latest
     where verdict is not null and run_at at time zone ${timeZone} >= ${since}::timestamp
     group by 1, 2

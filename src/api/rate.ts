@@ -5,7 +5,7 @@ import type { configSchema } from '../config.js';
 import { localDate } from '../day.js';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
-import { countOpinions, deleteOpinion, isKnownTitle, restoreOpinion, writeOpinion } from '../db/opinions.js';
+import { countOpinions, deleteOpinion, hasOwnOpinion, isKnownTitle, restoreOpinion, writeOpinion } from '../db/opinions.js';
 import { readWatches } from '../db/watches.js';
 import { removeViewer } from '../db/who.js';
 import { isDoubtful, isSeenAnswer, playedByOthers } from '../engine/seen.js';
@@ -22,6 +22,14 @@ import { notWatchedSchema, type notWatchedReplySchema, whoUndoSchema } from './s
 import type { Save } from './undo.js';
 import { playedTitles } from './who-questions.js';
 import type { UndoStore } from './who-undo.js';
+import { theirOwn } from './their-own.js';
+
+const hasOwnRating = async (titleId: string, viewerId: number) => {
+  const answer = (await readWatches([titleId])).get(titleId)?.opinions.find((one) => one.viewerId === viewerId);
+  // Whether they would watch it is no rating, and stays
+  const rated = !!answer && answer.opinion !== 'interested' && answer.opinion !== 'not_interested';
+  return rated && (await hasOwnOpinion({ titleId, viewerId }));
+};
 
 /** The Rate page's data (SPEC §8.3), under `/api/rate`. */
 export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof configSchema>) =>
@@ -30,7 +38,7 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const list = rateLists.find((one) => one === c.req.query('list'));
       if (!list) return c.body(null, 400);
       const held = (c.req.query('held') ?? '').split(',').filter(Boolean);
-      const found = await rateQuestions(c.var.viewer, list, held, new Date());
+      const found = await rateQuestions(c.var.viewer, list, held, new Date(), !!c.var.givenBy);
       return c.json({ now: Date.now(), ...found } satisfies z.infer<typeof rateQuestionsSchema>);
     })
     .get('/:viewer/answers', async (c) => c.json((await rateAnswers(c.var.viewer.id)) satisfies z.infer<typeof rateCardSchema>[]))
@@ -47,11 +55,12 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       return card ? c.json({ now: Date.now(), card } satisfies z.infer<typeof rateTitleSchema>) : c.body(null, 404);
     })
     .post('/:viewer', async (c) => {
-      const { viewer } = c.var;
+      const { viewer, givenBy } = c.var;
       const parsed = rateAnswerSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success || !(await isKnownTitle(parsed.data.title))) return c.body(null, 400);
       const { title: titleId, opinion, at, everyLevel, earlier } = parsed.data;
       const key = { titleId, viewerId: viewer.id };
+      if (givenBy && opinion && (await hasOwnOpinion(key))) return theirOwn(c);
       const watch = (await readWatches([titleId])).get(titleId)!;
       // An answer to one that may be false is a look at it, which keeps its age (SPEC §8.3)
       const mending = isDoubtful(watch, viewer.id);
@@ -64,24 +73,26 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
         opinion &&
           (async (updatedAt) => {
             const confirmedAt = everyLevel ? new Date(updatedAt.getTime() + (meant ? 1 : 0)) : null;
-            const previous = await writeOpinion({ ...key, opinion, updatedAt, confirmedAt }, undefined, mending);
+            const previous = await writeOpinion({ ...key, opinion, updatedAt, confirmedAt, givenBy }, undefined, mending);
             same = !!previous?.same;
           }),
-        (undoneAt) => (earlier ? restoreOpinion({ ...key, opinion: earlier }, undoneAt) : deleteOpinion(key, undoneAt)),
+        (undoneAt) => (earlier ? restoreOpinion({ ...key, opinion: earlier }, undoneAt, givenBy) : deleteOpinion(key, undoneAt, givenBy)),
       );
       // A skip changes no row, nor does an answer kept as it was
       if (opinion !== 'skip' && !same) await rebuildAfterAnswers();
       return c.json({ answered: await countOpinions(viewer.id) });
     })
     .post('/:viewer/not-watched', async (c) => {
-      const { viewer } = c.var;
+      const { viewer, givenBy } = c.var;
       const parsed = notWatchedSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
       const titleId = parsed.data.title;
       if (!(await playedTitles()).some((item) => item.titleId === titleId)) return c.body(null, 400);
       const active = await activeViewers();
       const instead = parsed.data.viewers && active.filter(({ slug }) => parsed.data.viewers!.includes(slug)).map(({ id }) => id);
-      const result = await removeViewer(titleId, viewer.id, instead, new Date());
+      // It takes a rating with it, which of their own only they may take back
+      if (givenBy && (await hasOwnRating(titleId, viewer.id))) return theirOwn(c);
+      const result = await removeViewer(titleId, viewer.id, instead, new Date(), givenBy);
       if (result.undo) {
         undos.keep(`not:${viewer.id}:${titleId}`, result.undo);
         await rebuildAfterAnswers();

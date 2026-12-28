@@ -2,7 +2,7 @@ import { isIP } from 'node:net';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context, MiddlewareHandler } from 'hono';
 import { matchedRoutes } from 'hono/route';
-import { claimedViewerIds, hasAccounts } from '../db/accounts.js';
+import { claimedViewerIds, closedViewerIds, hasAccounts } from '../db/accounts.js';
 import { activeViewers } from '../db/labels.js';
 import type { viewers } from '../db/schema/index.js';
 import { type AuthFor, CLIENT_IP_HEADER } from './auth.js';
@@ -18,6 +18,8 @@ export type AccessEnv = {
     principal: Principal;
     /** Set on the pages of one viewer. */
     viewer: Viewer;
+    /** With `viewer`: who answers for somebody else there, which is stored with each answer. Null on one's own. */
+    givenBy: string | null;
   };
 };
 
@@ -79,6 +81,8 @@ export const rules: Record<string, Rule> = {
   'POST /api/invite': open,
   'POST /api/sign-out': signedInData,
   'POST /api/sign-out-everywhere': signedInData,
+  // The caller's own switch: no body names another account
+  'POST /api/let-admin': signedInData,
   'GET /api/session': signedInData,
   'GET /api/summary/:viewer': viewerData,
   'GET /api/household': adminData,
@@ -160,15 +164,21 @@ export const rules: Record<string, Rule> = {
   'POST /api/accounts/viewer': adminData,
 };
 
-/** Their own viewer's pages, and for the admin those of a viewer who has no account. */
-export const canActFor = (principal: Principal, viewerId: number, claimed: Set<number>) =>
-  principal.viewerId === viewerId || (principal.isAdmin && !claimed.has(viewerId));
+/** Their own viewer, and for the admin one that is not among `closed`. */
+const canActFor = (principal: Principal, viewerId: number, closed: Set<number>) =>
+  principal.viewerId === viewerId || (principal.isAdmin && !closed.has(viewerId));
 
-/** The active viewers whose pages the caller may open, in configuration order. */
-export async function viewersFor(principal: Principal): Promise<Viewer[]> {
-  const claimed = await claimedViewerIds();
-  return (await activeViewers()).filter(({ id }) => canActFor(principal, id, claimed));
-}
+const among = async (principal: Principal, closed: Set<number>) =>
+  (await activeViewers()).filter(({ id }) => canActFor(principal, id, closed));
+
+/** The active viewers who are the caller's to look after, in configuration order: their own, and those with no account. */
+export const viewersFor = async (principal: Principal): Promise<Viewer[]> => among(principal, await claimedViewerIds());
+
+/**
+ * The active viewers the caller may answer for, on _Rate_, _Tastes_ and the other pages of one viewer: those of
+ * `viewersFor`, and for the admin those whose account allows it (SPEC §8.3).
+ */
+export const answerableBy = async (principal: Principal): Promise<Viewer[]> => among(principal, await closedViewerIds());
 
 /** A path on this server to go to after signing in: anything else is `/`. */
 export const safeNext = (value: unknown): string =>
@@ -257,10 +267,12 @@ export const access =
       const slug = c.req.path.split('/')[route.path.split('/').indexOf(':viewer')];
       const found = (await activeViewers()).find((one) => one.slug === slug);
       if (!found) return rule.data ? c.body(null, 404) : refuse(c, 'Nobody here has that page.', 404);
-      if (!canActFor(principal, found.id, await claimedViewerIds())) {
+      // Read with each request, so that a leave taken back ends with the next one
+      if (!canActFor(principal, found.id, await closedViewerIds())) {
         return rule.data ? c.body(null, 403) : refuse(c, 'These are another viewer’s pages.', 403);
       }
       c.set('viewer', found);
+      c.set('givenBy', principal.viewerId === found.id ? null : principal.userId);
     }
     await next();
   };

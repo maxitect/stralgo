@@ -1,6 +1,7 @@
 import { and, asc, eq, gt, isNotNull } from 'drizzle-orm';
 import { getAuthDb } from './index.js';
-import { invites, users } from './schema/index.js';
+import { getDb } from './index.js';
+import { companyTastes, conceptTastes, invites, networkTastes, personTastes, titleOpinions, users } from './schema/index.js';
 
 export const hasAccounts = async () =>
   (await getAuthDb().select({ id: users.id }).from(users).limit(1)).length > 0;
@@ -19,10 +20,46 @@ export const claimedViewerIds = async () =>
     ),
   );
 
+/** The viewers whose account does not let the admin answer for them (SPEC §8.3). */
+export const closedViewerIds = async () =>
+  new Set(
+    (
+      await getAuthDb()
+        .select({ viewerId: users.viewerId })
+        .from(users)
+        .where(and(isNotNull(users.viewerId), eq(users.adminMayAnswer, false)))
+    ).map(({ viewerId }) => viewerId!),
+  );
+
+/** Whether the account lets the admin answer for its viewer. Only its own session changes it. */
+export async function adminMayAnswer(userId: string): Promise<boolean> {
+  const [user] = await getAuthDb().select({ allowed: users.adminMayAnswer }).from(users).where(eq(users.id, userId));
+  return !!user?.allowed;
+}
+
+export const setAdminMayAnswer = (userId: string, allowed: boolean) =>
+  getAuthDb().update(users).set({ adminMayAnswer: allowed, updatedAt: new Date() }).where(eq(users.id, userId));
+
+/** Who an answer of this account on the viewer is stored as given by (SPEC §8.3): nobody where the viewer is theirs. */
+export async function giverOf(userId: string, viewerId: number): Promise<string | null> {
+  const [user] = await getAuthDb().select({ viewerId: users.viewerId }).from(users).where(eq(users.id, userId));
+  return user?.viewerId === viewerId ? null : userId;
+}
+
+export const usernames = async () =>
+  new Map((await listAccounts()).map(({ id, username }) => [id, username ?? '']));
+
 /** False when another account has the viewer. */
 export async function setAccountViewer(userId: string, viewerId: number | null): Promise<boolean> {
   if (viewerId !== null && (await claimedViewerIds()).has(viewerId)) return false;
-  await getAuthDb().update(users).set({ viewerId, updatedAt: new Date() }).where(eq(users.id, userId));
+  // What the account allowed, it allowed for the viewer it had
+  await getAuthDb().update(users).set({ viewerId, adminMayAnswer: false, updatedAt: new Date() }).where(eq(users.id, userId));
+  // What it gave for a viewer it now is, is their own
+  if (viewerId !== null) {
+    for (const table of [titleOpinions, personTastes, conceptTastes, companyTastes, networkTastes]) {
+      await getDb().update(table).set({ givenBy: null }).where(and(eq(table.viewerId, viewerId), eq(table.givenBy, userId)));
+    }
+  }
   return true;
 }
 

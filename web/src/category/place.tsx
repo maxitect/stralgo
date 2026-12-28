@@ -9,6 +9,10 @@ export const categoryPage = (subject: string) => `/category/${subject.replace(/^
 
 export type Place = z.infer<typeof categoryPlaceSchema>;
 
+/** Takes a title out of a category or puts it in, or with `null` takes back what was said of it. */
+export const savePlace = (category: string, title: string, belongs: boolean | null) =>
+  postJson<Place>(`/api/category/${category}`, { title, belongs } satisfies z.infer<typeof correctionSchema>);
+
 type Props = {
   /** The category's key, and the title's id. */
   category: string;
@@ -32,8 +36,7 @@ export function PlaceRow({ category, title, name, place, onChange, children }: P
     if (saving) return;
     setSaving(true);
     setProblem(undefined);
-    const body = { title, belongs: undo ? null : !place.belongs } satisfies z.infer<typeof correctionSchema>;
-    const sent = await postJson<Place>(`/api/category/${category}`, body);
+    const sent = await savePlace(category, title, undo ? null : !place.belongs);
     setSaving(false);
     if (sent.ok) onChange(sent.data);
     else setProblem(sent.error);

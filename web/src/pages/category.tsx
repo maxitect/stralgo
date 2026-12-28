@@ -118,8 +118,8 @@ export function CategoryPage({ category }: { category: string }) {
         </form>
         {data.correctable && (
           <p className="text-sm text-muted-foreground">
-            What you take out or put in goes for everyone in your household and is no answer about your taste. Rows follow a while after: a
-            title put in something you answered “Never” leaves yours.
+            A title taken out or put in is so for everyone in your household, and is no answer about your taste. Rows follow a while after: what
+            is put in something you answered “Never” leaves yours.
           </p>
         )}
         {data.madeOf && (
@@ -133,8 +133,8 @@ export function CategoryPage({ category }: { category: string }) {
                 </a>
               </span>
             ))}{' '}
-            and what is {data.madeOf.country}. Each title says how it stands in both. One that is wrong in the first is best taken out there, and
-            then leaves here too. One that is not {data.madeOf.country}, take out here.
+            and what is {data.madeOf.country}: each title says how it stands in both. What is wrong in the first is best taken out there, and then
+            leaves here too. What is not {data.madeOf.country} is taken out here.
           </p>
         )}
       </div>

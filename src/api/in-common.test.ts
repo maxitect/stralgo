@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { signedInApp } from '../auth/test-session.js';
+import { eq, inArray } from 'drizzle-orm';
+import { createAccount, signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import {
   currentModel,
@@ -20,6 +21,7 @@ import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
 import type { z } from 'zod';
+import { rateQuestions } from './rate-questions.js';
 import type { inCommonSchema } from './schema/in-common.js';
 
 const db = useTestDb();
@@ -137,6 +139,18 @@ describe('the other’s titles on Rate', () => {
     expect(cards.map((card) => !!card.ratedBy)).toEqual(cards.map((_, at) => at % 2 === 0));
   });
 
+  it('asks still where the skip was given for the viewer, and not the one who gave it', async () => {
+    const giver = await createAccount('alex', 'admin', (await viewerIds()).get('alex'));
+    await rate('alex', [[loved, 'loved']]);
+    await rate('sam', [[loved, 'skip']]);
+    await db.update(titleOpinions).set({ givenBy: giver }).where(eq(titleOpinions.opinion, 'skip'));
+    const viewer = { id: (await viewerIds()).get('sam')!, slug: 'sam' };
+    const listed = async (forThem: boolean) =>
+      (await rateQuestions(viewer, 'library', [], new Date(), forThem)).questions.map((card) => [card.id, card.ratedBy]);
+    expect(await listed(false)).toEqual([[loved, ['Alex']]]);
+    expect(await listed(true)).toEqual([]);
+  });
+
   it('gives a new viewer the opening block as before', async () => {
     const server = await app();
     const before = await asked(server, 'alex');
@@ -231,6 +245,23 @@ describe('the page In common', () => {
     expect(groupsOf(chosen).secondLikedFirstNot).toEqual([loved]);
     expect((await server.get('/api/in-common?first=sam&second=sam')).status).toBe(400);
     expect((await server.get('/api/in-common?first=nobody')).status).toBe(400);
+  });
+
+  it('says how many of the answers compared the other gave', async () => {
+    const server = await app();
+    const ids = await viewerIds();
+    // The first request makes the account it is sent by
+    await page(server);
+    const alexs = await createAccount('alex', 'user', ids.get('alex'));
+    await createAccount('sam', 'user', ids.get('sam'));
+    await rate('alex', [[loved, 'loved'], [liked, 'fine']]);
+    await rate('sam', [[loved, 'loved'], [liked, 'liked'], [fine, 'fine']]);
+    expect((await page(server)).given).toEqual([0, 0]);
+    // Two for Sam, one of them on a title that Alex has not answered
+    await db.update(titleOpinions).set({ givenBy: alexs }).where(inArray(titleOpinions.titleId, [loved, fine]));
+    await db.update(titleOpinions).set({ givenBy: null }).where(eq(titleOpinions.viewerId, ids.get('alex')!));
+    expect((await page(server)).given).toEqual([0, 1]);
+    expect((await page(server, '?first=sam&second=alex')).given).toEqual([1, 0]);
   });
 
   it('does not exist for one viewer', async () => {

@@ -110,6 +110,7 @@ export function InCommonPage() {
           <p className="text-muted-foreground">
             {counted(data.answered)} answered by both.
             {elsewhere > 0 && ` ${elsewhere} in none of these, such as one that both found fine.`}
+            {data.given.map((count, at) => count > 0 && ` ${names[1 - at]} gave ${count} of ${names[at]}’s answers.`)}
           </p>
           <div className="contents min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-5">
             {data.groups.map((group) => (

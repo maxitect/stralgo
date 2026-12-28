@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
 import type { AccessEnv } from '../auth/access.js';
+import { listAccounts } from '../db/accounts.js';
 import { activeViewers } from '../db/labels.js';
 import { readOpinions, readTitleCards } from '../db/opinions.js';
 import { readCredits, readNames } from '../db/people.js';
@@ -46,9 +47,17 @@ async function compare([first, second]: [Viewer, Viewer]) {
     const ids = groups[key].map(({ titleId }) => titleId);
     return { key, ids, genres: standOut(ids, rated, categories, { akin }), people: standOut(ids, rated, people, { countedAs: franchiseOf }) };
   });
+  const accountOf = new Map((await listAccounts()).map(({ id, viewerId }) => [viewerId, id]));
+  const both = new Set(PAIR_GROUPS.flatMap((key) => groups[key].map(({ titleId }) => titleId)));
+  /** How many of the answers compared the other gave for the viewer. */
+  const givenFor = (viewer: Viewer, other: Viewer) => {
+    const giver = accountOf.get(other.id);
+    return answers.filter((one) => giver && one.viewerId === viewer.id && one.givenBy === giver && both.has(one.titleId)).length;
+  };
   const personNames = await readNames(found.flatMap((group) => group.people));
   return {
-    answered: PAIR_GROUPS.reduce((sum, key) => sum + groups[key].length, 0),
+    answered: both.size,
+    given: [givenFor(first, second), givenFor(second, first)] as [number, number],
     groups: found.map(({ key, ids, genres, people }) => ({
       key,
       titles: ids.map((id) => ({ id, name: names.get(id)!.name, poster: posterUrl(id) })),

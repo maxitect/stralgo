@@ -150,9 +150,11 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       changed();
       // The list on screen first, so that the pictures of the others do not hold back its own
       const [shown, ...others] = lists;
-      if (shown) void refill(shown).then(() => {
-        for (const name of others) void refill(name);
-      });
+      if (shown) {
+        void refill(shown).then(() => {
+          for (const name of others) void refill(name);
+        });
+      }
       void outbox.pump();
     },
     stop() {
@@ -274,9 +276,9 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       const before = [...outbox.entries];
       const reply = await request<{ now: number; card: Card & { opinion?: string } }>(fetcher, `/api/${kind}/${slug}/title/${id}`);
       offset ??= reply.now - Date.now();
-      const unsaved = new Map([...before, ...outbox.entries].map(({ title, opinion }) => [title, opinion]));
+      const unsaved = new Map([...before, ...outbox.entries].map(({ title, opinion, earlier }) => [title, opinion ?? earlier]));
       changed();
-      return { ...reply.card, current: unsaved.has(id) ? (unsaved.get(id) ?? undefined) : reply.card.opinion };
+      return { ...reply.card, current: unsaved.has(id) ? unsaved.get(id) : reply.card.opinion };
     },
     /** Puts a card in the place of the one with its id, wherever it waits. */
     replace(card: Card) {

@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Loading } from '@/components/load';
 import { Page } from '@/components/shell';
 import type { Deck, Listed } from '../deck/deck';
 import { preloadPicture } from '../deck/picture';
 import { type RateCard, UNSEEN } from '../deck/rate-answers';
-import { useDeck } from '../deck/use-deck';
+import { makeDeck, runDeck } from '../deck/use-deck';
 import { AskWho } from '../who/ask-who';
 import { TitleView } from './view';
 
@@ -57,11 +57,22 @@ export function LoadedTitle({ id, slug, deck, onAnswered }: Props) {
   );
 }
 
-// No list of questions: this deck sends answers about titles opened one at a time
-const NO_LISTS: readonly string[] = [];
+// Kept for as long as the page is open, so that an answer goes on being sent once its card is closed
+const decks = new Map<string, Deck<RateCard>>();
+
+function ownDeck(slug: string) {
+  const kept = decks.get(slug);
+  if (kept) return kept;
+  // No list of questions: it sends answers about titles opened one at a time
+  const deck = makeDeck<RateCard>({ kind: 'rate', slug, lists: [], prepare: preloadPicture });
+  decks.set(slug, deck);
+  runDeck(deck);
+  return deck;
+}
 
 /** For a page that has no deck of its own. */
 export function OwnTitle({ id, slug }: { id: string; slug: string }) {
-  const deck = useDeck<RateCard>({ kind: 'rate', slug, lists: NO_LISTS, prepare: preloadPicture });
+  const deck = ownDeck(slug);
+  useSyncExternalStore(deck.subscribe, deck.version);
   return <LoadedTitle id={id} slug={slug} deck={deck} />;
 }

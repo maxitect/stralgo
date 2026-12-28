@@ -270,7 +270,6 @@ describe('the run over the catalogue', () => {
     expect(jev.requests).toEqual([]);
     expect(printed.join()).toContain('no run over the catalogue yet');
     expect(await run('all', jev)).toEqual({ rowsWritten: 12 });
-    expect(jev.names().slice(0, 2)).toEqual(['Film 1', 'Film 2']);
     // The scheduler comes back, finds none left and ends it
     expect(await db.select().from(jobRequests)).toMatchObject([{ jobName: NEXT_JOB }]);
     await run('next', jev, later(10));
@@ -288,7 +287,10 @@ describe('the run over the catalogue', () => {
     expect(jev.requests).toHaveLength(0);
     expect(await db.$count(categoryRuns, isNull(categoryRuns.finishedAt))).toBe(1);
     settings.category_new_minutes = 8;
+    settings.category_new_at_once = 1;
     await run('next', jev, later(10));
+    // Most voted first
+    expect(jev.names()).toEqual(['Film 1', 'Film 2', 'Film 3']);
     expect(await judged()).toHaveLength(3);
   });
 

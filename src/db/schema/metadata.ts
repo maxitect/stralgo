@@ -56,7 +56,7 @@ export const titleWikiReads = pgTable(
   (table) => [check('title_wiki_reads_item', sql`${table.itemId} ~ ${itemId}`)],
 );
 
-// Keyed by Wikidata's own id. Anybody may change the name, so no rule goes by it
+// Keyed by Wikidata's own id. Anybody may change the name, and the next reading of a title with the genre follows it
 export const wikidataGenres = pgTable(
   'wikidata_genres',
   { id: text('id').primaryKey(), name: text('name').notNull() },

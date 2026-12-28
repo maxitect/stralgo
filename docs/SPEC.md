@@ -254,6 +254,7 @@ The sync is idempotent. Running it twice with no change upstream writes nothing.
 - **Once for each answer.** What was settled is stored in `stremio_decisions` with the time of the latest answer. A mark or a like that somebody changes in Stremio afterwards stays until the answer changes. A second _yes_ starts afresh.
 - **Asked first.** A tap on the switch asks `mark-watched --count`, which reads Stremio and writes nothing there, for the number of films to be marked and unmarked and of likes to be set and taken away, over what would be sent without the switch. The _yes_ is taken for numbers counted in the last `stremio_count_valid_minutes = 30`. Another account connected switches it off.
 - **Never read back.** Every change of a count or a position is stored in `stremio_rewrites` before it is sent, and `sync` takes it out as it does a mark, putting back a count or a position that was taken away. What is stored of the library is what the household did, so profiles and rows are not moved by what stralgo writes.
+- **The day after an announcement** (below) holds the replaced marks too, and the page says until when. Likes do not wait.
 - **Switched off**, nothing is put back.
 
 **Telling Stremio.** Both kinds go by `mark-watched`, the one job that writes to the account.

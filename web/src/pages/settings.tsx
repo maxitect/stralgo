@@ -214,7 +214,10 @@ function Replace({ stremio, reload }: { stremio: Settings['stremio']; reload: ()
         ))}
       {state === 'counted' && (
         <>
-          <p className="text-sm">Switching this on now changes this in Stremio, and it cannot be undone:</p>
+          <p className="text-sm">
+            Switching this on changes this in Stremio, and it cannot be undone.
+            {stremio.startsAt && ` The films wait until ${stremio.startsAt}, with the others.`}
+          </p>
           <ul className="list-disc pl-5 text-sm">
             {changes(replace).map((line) => (
               <li key={line}>{line}</li>

@@ -82,7 +82,7 @@ export function wikiClient(deadline = Infinity, { now, sleep }: { now: () => num
   async function ask<T extends z.ZodType>(name: string, schema: T, url: string, init: RequestInit = {}): Promise<z.output<T>> {
     let failures = 0;
     for (let refusals = 0; ; ) {
-      await pause(next - now());
+      await pause(Math.max(next - now(), 0));
       const started = now();
       let response: Response;
       let text: string;

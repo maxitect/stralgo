@@ -117,6 +117,15 @@ describe('a service that is busy', () => {
     expect(waits).toEqual([]);
   });
 
+  it('is asked no more once the time is over, however long ago the last reply came', async () => {
+    answers = [() => pages(page('One')), () => pages(page('One'))];
+    const one = client(10_000);
+    await one.fetchCategories(['One']);
+    time = 10_100;
+    await expect(one.fetchCategories(['One'])).rejects.toThrow(BusyError);
+    expect(sent).toHaveLength(1);
+  });
+
   it('is given up when it refuses again and again', async () => {
     answers = Array.from({ length: 20 }, () => lagging);
     await expect(client().fetchCategories(['One'])).rejects.toThrow(BusyError);

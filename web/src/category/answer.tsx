@@ -43,11 +43,12 @@ export function SubjectAnswer({ slug, subject }: { slug: string; subject: string
   }, [slug, subject, own]);
   if (card === 'loading') return <p className="text-muted-foreground">Loading…</p>;
   if (card === 'failed') return <p role="alert">Can’t load your answer. Reload the page to try again.</p>;
-  // Once the leave is taken back none is saved, so the last ones given are those refused: what stood before them stands
-  const refused = withdrawn - given.refused;
+  // Once the leave is taken back none is saved, so the last ones given are those refused: what stood before them stands.
+  // Those refused may be of other categories too
+  const refused = Math.min(withdrawn - given.refused, given.before.length);
   const current = refused ? given.before.at(-refused) : card.current;
   const answer = (value: string | undefined) => {
-    setGiven(refused ? { before: [current], refused: withdrawn } : { ...given, before: [...given.before, current] });
+    setGiven(withdrawn > given.refused ? { before: [current], refused: withdrawn } : { ...given, before: [...given.before, current] });
     if (value) deck.set({ ...card, current }, value);
     else deck.takeBack(card);
     setCard({ ...card, current: value });

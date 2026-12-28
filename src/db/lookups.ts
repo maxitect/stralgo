@@ -1,5 +1,6 @@
 import { and, asc, count, eq, gt, inArray, isNull, lt, notExists, or, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
+import { pruneDescriptionSearches } from './description-searches.js';
 import { getDb } from './index.js';
 import {
   additions,
@@ -40,7 +41,8 @@ export async function pruneLookups() {
       ),
     ),
   );
-  return { rowsWritten: rowCount ?? 0 };
+  const { rowCount: described } = await pruneDescriptionSearches();
+  return { rowsWritten: (rowCount ?? 0) + (described ?? 0) };
 }
 
 /** How many searches and additions the account has asked for in the last minute or day. */

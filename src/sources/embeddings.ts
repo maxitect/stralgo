@@ -58,14 +58,37 @@ function parseResponse(payload: unknown, expected: number) {
   return { vectors: embeddings.map(({ values }) => values), tokens: usageMetadata?.promptTokenCount ?? 0 };
 }
 
+// The model's format for a query against such documents (SPEC §4.6)
+const QUERY_PREFIX = 'task: search result | query: ';
+
+/**
+ * The vector of what somebody is searching for. Asked once, with no retry: somebody is waiting. An error names the
+ * status alone, never the words or the key.
+ */
+export async function embedQuery(query: string, { apiKey, timeoutMs }: { apiKey: string; timeoutMs: number }) {
+  const response = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+    body: requestBody([QUERY_PREFIX + query]),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) throw await refusal(response);
+  const { vectors, tokens } = parseResponse(await response.json(), 1);
+  return { vector: vectors[0]!, tokens };
+}
+
+const requestBody = (texts: string[]) =>
+  JSON.stringify({
+    requests: texts.map((text) => ({
+      model: `models/${currentModel.id}`,
+      content: { parts: [{ text }] },
+      embedContentConfig: { outputDimensionality: currentModel.dimension },
+    })),
+  });
+
 /** One vector per document, in order, and the tokens billed for them. */
 export async function embedDocuments(documents: string[], { apiKey }: { apiKey: string }) {
-  const requests = documents.map((document) => ({
-    model: `models/${currentModel.id}`,
-    content: { parts: [{ text: PREFIX + document }] },
-    embedContentConfig: { outputDimensionality: currentModel.dimension },
-  }));
-  const body = JSON.stringify({ requests });
+  const body = requestBody(documents.map((document) => PREFIX + document));
   for (let attempt = 1; ; attempt++) {
     let response: Response | undefined;
     let failure: Error & { retry: boolean };

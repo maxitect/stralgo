@@ -280,7 +280,7 @@ const readMembers = (slug: string, stamp: string) => {
   return entry;
 };
 
-async function categoryMembers(slugs: string[]) {
+export async function categoryMembers(slugs: string[]) {
   const found = new Map<string, ReadonlySet<string>>();
   if (!slugs.length) return found;
   const { rows } = await getDb().execute<{ stamp: string }>(sql`

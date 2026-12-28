@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
 import { artUrl, posterUrl } from '../addon/catalog.js';
-import { householdRows } from '../addon/rows.js';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { dayIn } from '../day.js';
+import { readBoard } from '../db/home-rows.js';
 import { latestSucceededRun } from '../db/latest-run.js';
 import { readTitleCards } from '../db/opinions.js';
 import { readTitleFacts } from '../db/title-facts.js';
@@ -55,7 +55,8 @@ async function described(cards: (ReturnType<typeof shown> & { reason?: string })
  * The viewer's cards: first the titles of the latest comparison of versions (SPEC §9.7), then those of the served run
  * (SPEC §8.3), less what was judged.
  */
-async function questions({ timezone }: Config, viewer: { id: number; slug: string }, held: string[], now: Date) {
+async function questions(config: Config, viewer: { id: number; slug: string }, held: string[], now: Date) {
+  const { timezone } = config;
   const run = await latestSucceededRun();
   const compared = await latestVersionRun();
   const today = dayIn(timezone, now);
@@ -80,7 +81,10 @@ async function questions({ timezone }: Config, viewer: { id: number; slug: strin
     .map((one) => shown(`v${compared!.id}:${one.titleId}`, one));
 
   const asked = new Set(titles.map(({ titleId }) => titleId));
-  const items = run ? verdictOrder(await readRunCards(run.id, servingRows(viewer.slug)), today, viewer.id) : [];
+  // One card for a title, under its first row
+  const cardsOfRun = run ? await readRunCards(run.id, await askedRows(config, viewer.slug)) : [];
+  const once = [...new Map(cardsOfRun.toReversed().map((item) => [item.titleId, item])).values()].toReversed();
+  const items = verdictOrder(once, today, viewer.id);
   const rest = items
     .filter(({ titleId }) => !judged.has(titleId) && !asked.has(titleId))
     .map((one) => ({ ...shown(`${run!.id}:${one.titleId}`, one), reason: one.reason }));
@@ -89,8 +93,15 @@ async function questions({ timezone }: Config, viewer: { id: number; slug: strin
   return { answered: judged.size, questions: await described(cards) };
 }
 
+/** The rows a viewer is asked about: the main ones, and the favourites' rows that are on and theirs. */
+async function askedRows(config: Config, slug: string) {
+  const shelves = (await readBoard(config)).filter((row) => row.on && row.favourite?.includes(slug));
+  return [...servingRows(slug), ...shelves.map((row) => row.id)];
+}
+
 /** Stores a verdict against the run its card names, or says that the run did not ask the viewer about the title. */
 async function store(
+  config: Config,
   viewer: { id: number; slug: string },
   { card, verdict, at }: z.infer<typeof verdictAnswerSchema>,
   givenBy: string | null,
@@ -105,7 +116,7 @@ async function store(
     return true;
   }
   const runId = Number(run);
-  if (!(await isRunItem(runId, titleId, servingRows(viewer.slug)))) return false;
+  if (!(await isRunItem(runId, titleId, await askedRows(config, viewer.slug)))) return false;
   await addVerdict({ viewerId: viewer.id, titleId, runId, verdict, answeredAt, givenBy });
   return true;
 }
@@ -123,15 +134,15 @@ export const verdictsApi = (config: Config) =>
       const { viewer } = c.var;
       const parsed = verdictAnswerSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      if (!(await store(viewer, parsed.data, c.var.givenBy))) return c.body(null, 400);
+      if (!(await store(config, viewer, parsed.data, c.var.givenBy))) return c.body(null, 400);
       const { answered } = await questions(config, viewer, [], new Date());
       return c.json({ answered });
     });
 
 /** How the figures name and order the rows, as they are named now. */
-function figureRows(config: Config) {
+async function figureRows(config: Config) {
   // The picks keep their name in the figures after the curator is switched off
-  const rows = householdRows({ ...config, curator: { ...config.curator, enabled: true } });
+  const rows = await readBoard({ ...config, curator: { ...config.curator, enabled: true } });
   // The two rows of a pair share a name, so the type tells them apart
   const name = (rowId: string) => {
     const row = rows.find((one) => one.id === rowId);
@@ -150,7 +161,7 @@ function figureRows(config: Config) {
 /** The verdicts of the last weeks by week and row, for the Stats page, under `/api/verdict-stats` (SPEC §9.5). */
 export function verdictStatsApi(config: Config) {
   return new Hono<AccessEnv>().get('/', async (c) => {
-    const { name, order } = figureRows(config);
+    const { name, order } = await figureRows(config);
     // A week is a calendar day, so it is formatted as the UTC day it was parsed as
     const date = new Intl.DateTimeFormat(config.language, { day: 'numeric', month: 'short', timeZone: 'UTC' });
     const monday = new Date(`${dayIn(config.timezone, new Date())}T00:00:00Z`);

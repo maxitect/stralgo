@@ -1,16 +1,19 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
-import { householdRows } from '../addon/rows.js';
+import type { BoardRow } from '../addon/rows.js';
 import type { AccessEnv, Principal } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { activeViewers } from '../db/labels.js';
+import { readBoard } from '../db/home-rows.js';
 import { latestRunItems } from '../db/latest-run.js';
 import { titleType } from '../db/schema/index.js';
 import { splitRowId } from '../engine/rows.js';
 import type { rowsPageSchema, titlePlaceSchema } from './schema/rows.js';
 import { servingRows } from './serving-rows.js';
 import { dateFormat } from './status-jobs.js';
+import { params } from '../engine/params.js';
+import { isShelfRow } from '../engine/shelves.js';
 
 type Item = NonNullable<Awaited<ReturnType<typeof latestRunItems>>>['items'][number];
 
@@ -37,8 +40,8 @@ function conceptPart(item: Item) {
   return { name: 'concept', value: Math.abs(left) < 1e-9 ? 0 : left };
 }
 
-/** The rows the run holds, in home-board order, each under its configured name. */
-function sections(items: Item[], rows: ReturnType<typeof householdRows>) {
+/** The rows the run holds, in home-board order, each under its name. */
+function sections(items: Item[], rows: BoardRow[]) {
   const found = Map.groupBy(items, (item) => item.rowId);
   const order = [...rows.map((row) => row.id).filter((id) => found.has(id)), ...found.keys()];
   return [...new Set(order)].map((id) => ({
@@ -48,60 +51,74 @@ function sections(items: Item[], rows: ReturnType<typeof householdRows>) {
   }));
 }
 
-function rowTitle(id: string, rows: ReturnType<typeof householdRows>) {
+function rowTitle(id: string, rows: BoardRow[]) {
   const row = rows.find((one) => one.id === id);
   if (!row) return id;
   // A film row and a series row share a name
   return rows.filter((one) => one.name === row.name).length > 1 ? `${row.name}: ${TYPE_NAMES[row.type]}` : row.name;
 }
 
-/** Whether a row serves the viewer: the shared ones and theirs. */
-const serves = (slug: string) => {
-  const serving = new Set(servingRows(slug));
-  return (rowId: string) => serving.has(rowId);
-};
+/** Whose rows the caller sees: the admin all of them, a member those that serve them. */
+async function shownTo({ isAdmin, viewerId }: Principal) {
+  if (isAdmin) return undefined;
+  return (await activeViewers()).find(({ id }) => id === viewerId)?.slug ?? '';
+}
 
-/** Whether the caller may see a row: every one for the admin, and for a member those that serve them. */
-async function seenBy({ isAdmin, viewerId }: Principal) {
-  if (isAdmin) return () => true;
-  return serves((await activeViewers()).find(({ id }) => id === viewerId)?.slug ?? '');
+/**
+ * The items of the rows that are on the board for one viewer, or for the admin where none is named: the shared rows,
+ * their own and the rows of their favourites. A row that is off is nobody's, and nor is a favourite's with too little.
+ */
+function seenItems(slug: string | undefined, rows: BoardRow[], items: Item[]) {
+  const serving = new Set(servingRows(slug ?? ''));
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const held = Map.groupBy(items, (item) => item.rowId);
+  return items.filter(({ rowId }) => {
+    const row = byId.get(rowId);
+    if (row && !row.on) return false;
+    if (!isShelfRow(rowId)) return slug === undefined || serving.has(rowId);
+    if (!row || held.get(rowId)!.length < params.favourite_row_min_titles) return false;
+    return slug === undefined || row.favourite!.includes(slug);
+  });
+}
+
+/** Whose own row it is: a viewer's, or that of a favourite one viewer alone has. */
+function viewerOf(rowId: string, rows: BoardRow[], config: z.infer<typeof configSchema>) {
+  const fans = rows.find((row) => row.id === rowId)?.favourite;
+  if (fans) return fans.length === 1 && config.viewers.length > 1 ? fans[0] : undefined;
+  return config.viewers.find(({ slug }) => servingOwn(slug).includes(rowId))?.slug;
 }
 
 /** The latest run for the Watch page and a title's own (SPEC §8.3), under `/api/rows`. */
 export function rowsApi(config: z.infer<typeof configSchema>) {
-  const page = async (seen: (rowId: string) => boolean, offTaste: boolean) => {
-    const rows = householdRows(config);
+  const page = async (slug: string | undefined, offTaste: boolean) => {
+    const rows = await readBoard(config);
     const run = await latestRunItems();
     return {
       run: run
         ? {
             when: dateFormat(config).format(run.run.createdAt),
-            rows: sections(
-              run.items.filter(({ rowId }) => seen(rowId)),
-              rows,
-            ),
+            rows: sections(seenItems(slug, rows, run.items), rows),
             offTaste: offTaste ? run.offTaste.map(({ name }) => name) : [],
           }
         : null,
     } satisfies z.infer<typeof rowsPageSchema>;
   };
   return new Hono<AccessEnv>()
-    .get('/', async (c) => c.json(await page(await seenBy(c.var.principal), c.var.principal.isAdmin)))
+    .get('/', async (c) => c.json(await page(await shownTo(c.var.principal), c.var.principal.isAdmin)))
     // As the viewer has it, for who answers for them
-    .get('/:viewer', async (c) => c.json(await page(serves(c.var.viewer.slug), false)))
+    .get('/:viewer', async (c) => c.json(await page(c.var.viewer.slug, false)))
     .get('/title/:id', async (c) => {
-      const rows = householdRows(config);
-      const seen = await seenBy(c.var.principal);
-      const item = (await latestRunItems())?.items.find(
-        ({ titleId, rowId }) => titleId === c.req.param('id') && seen(rowId),
-      );
+      const rows = await readBoard(config);
+      const run = await latestRunItems();
+      const items = run ? seenItems(await shownTo(c.var.principal), rows, run.items) : [];
+      const item = items.find(({ titleId }) => titleId === c.req.param('id'));
       if (!item) return c.json({ place: null } satisfies z.infer<typeof titlePlaceSchema>);
       // Its score is the cosine to the anchor, which no other row's score compares with (SPEC §6.8)
       const anchored = item.rowId === 'because';
       return c.json({
         place: {
           row: rowTitle(item.rowId, rows),
-          viewer: config.viewers.find(({ slug }) => servingOwn(slug).includes(item.rowId))?.slug,
+          viewer: viewerOf(item.rowId, rows, config),
           rank: item.rank,
           reason: item.reason,
           ...(c.var.principal.isAdmin && {

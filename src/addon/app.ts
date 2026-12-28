@@ -9,6 +9,7 @@ import { access, type AccessEnv, safeNext } from '../auth/access.js';
 import { createAuth } from '../auth/auth.js';
 import { MAX_BODY } from '../auth/limits.js';
 import type { configSchema } from '../config.js';
+import { readBoard, servedType } from '../db/home-rows.js';
 import { getDb, getWriteDb } from '../db/index.js';
 import { currentSettings } from '../db/settings.js';
 import { errorMessage } from '../error-message.js';
@@ -18,7 +19,6 @@ import { recordImpressions } from './impressions.js';
 import { buildManifest } from './manifest.js';
 import { parsePlayerEvent, recordPlayerEvent } from './player-events.js';
 import { requestLog } from './request-log.js';
-import { householdRows } from './rows.js';
 import { matchesToken, rawSegments } from './token.js';
 
 // SPEC §8.1. Set per route, so that the pages can set their own
@@ -41,9 +41,10 @@ type Refresh = (db?: ReturnType<typeof getDb>) => Promise<unknown>;
 /** Routes under the secret segment. `refresh` brings `config` up to what was saved in the app. */
 function addonRoutes(config: z.infer<typeof configSchema>, refresh: Refresh) {
   // Read anew each time: the admin renames rows, and switches the curator's, in the app (SPEC §8.3)
+  // A row that is off is empty, so that a client that still asks for it shows nothing
   const rowType = async (id: string) => {
     await refresh();
-    return householdRows(config).find((row) => row.id === id)?.type;
+    return servedType(config, id);
   };
   const metas = async (c: Context, type: string, id: string, skip: number) => {
     const found = (await rowType(id)) === type ? await catalogMetas(id, skip) : [];
@@ -55,7 +56,8 @@ function addonRoutes(config: z.infer<typeof configSchema>, refresh: Refresh) {
   return new Hono()
     .get('/manifest.json', stremioHeaders, async (c) => {
       await refresh();
-      return c.json(buildManifest(config));
+      const on = (await readBoard(config)).filter((row) => row.on);
+      return c.json(buildManifest(config, on));
     })
     .get('/catalog/:type/:file{[^/]+\\.json}', stremioHeaders, async (c) => {
       const { type, file } = c.req.param();

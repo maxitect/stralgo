@@ -8,6 +8,7 @@ import { aiApi } from './ai.js';
 import { curatorTracesApi } from './curator-traces.js';
 import { dismissApi } from './dismiss.js';
 import { dossierApi } from './dossier.js';
+import { homeRowsApi } from './home-rows.js';
 import { inCommonApi } from './in-common.js';
 import { labelApi } from './label.js';
 import { lookupApi } from './lookup.js';
@@ -46,6 +47,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/dossier', dossierApi(config))
     .route('/people', peopleApi())
     .route('/rows', rowsApi(config))
+    .route('/home-rows', homeRowsApi(config))
     .route('/stats', statsApi(config))
     .route('/curator-traces', curatorTracesApi(config))
     .route('/status', statusApi(config, authFor))

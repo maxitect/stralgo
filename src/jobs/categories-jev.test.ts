@@ -291,6 +291,19 @@ describe('the run over the catalogue', () => {
     expect(await membersOf('sport')).toEqual([]);
   });
 
+  it('asks nothing by itself when a question has changed, and only of Jev’s own by a run by hand', async () => {
+    const jev = standInJev(sport);
+    await films(1, 5);
+    await run('all', jev);
+    await run('next', jev, later(10));
+    // As if today's questions were others
+    await db.update(categoryVersions).set({ hash: 'earlier' }).where(eq(categoryVersions.hash, jevHash));
+    for (const command of ['daily', 'next'] as const) await run(command, jev, later(20));
+    expect(jev.requests).toHaveLength(5);
+    await run('all', jev, later(30));
+    expect(jev.requests).toHaveLength(10);
+  });
+
   it('stops when its time is up and goes on at the next look', async () => {
     const jev = standInJev(sport);
     settings.category_new_minutes = -1;

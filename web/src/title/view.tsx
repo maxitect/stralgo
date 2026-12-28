@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { WatchTitle } from '@/components/put-on-tv';
 import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
@@ -35,7 +35,14 @@ export function TitleView({ slug, card, deck, answer, read }: Props) {
   const [removed, setRemoved] = useState<string>();
   const [failed, setFailed] = useState<string>();
   const undoable = removed === card.id;
+  // The button that said so is gone, and the keyboard's place with it
+  useLayoutEffect(() => {
+    if (removed) heading.current?.focus();
+  }, [removed, heading]);
+  // What was chosen since the card was last asked for, which its reply may not know of
+  const since = useRef<{ current: string | undefined }>(undefined);
   const choose = (value: string | undefined) => {
+    since.current = { current: value };
     setSaid(!!value);
     setRemoved(undefined);
     setFailed(undefined);
@@ -43,17 +50,21 @@ export function TitleView({ slug, card, deck, answer, read }: Props) {
   };
   const moved = () => {
     deck.moved(card.id);
-    deck.one(card.id).then(read, () => {});
+    since.current = undefined;
+    deck.one(card.id).then((found) => read({ ...found, ...since.current }), () => {});
   };
   const undo = async () => {
     setFailed(undefined);
     const sent = await undoNotWatched(slug, card.id);
     if (!sent.ok) return setFailed(sent.error);
     setRemoved(undefined);
+    // "Take back" may have nothing to take back, and then holds no focus
+    heading.current?.focus();
     moved();
   };
-  // Theirs to say of a play that counts them in (SPEC §5.4). An answer still on its way would follow it, and stand
-  const notWatched = card.played && !card.watchedBy && (
+  // Theirs to say of a play that counts them in (SPEC §5.4), and once: a second would take the undo of the first with it.
+  // An answer still on its way would follow it, and stand
+  const notWatched = card.played && !card.watchedBy && !undoable && (
     <NotWatched
       key={card.id}
       slug={slug}

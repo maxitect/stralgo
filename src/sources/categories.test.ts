@@ -36,9 +36,9 @@ describe('the reply', () => {
 });
 
 it('numbers the titles of a request from 1', () => {
-  const facts = { name: 'Alex', year: 2001, type: 'film', genres: [], imdbGenres: ['Sport'], keywords: [], overview: null } as const;
+  const facts = { name: 'Alex', year: 2001, type: 'film', genres: [], imdbGenres: ['Sport'], wikidataGenres: ['boxing film'], wikipediaCategories: [], keywords: [], overview: null } as const;
   expect(JSON.parse(categoriesInput([facts, { ...facts, name: 'Sam' }]))).toMatchObject([
-    { number: 1, name: 'Alex', genres: [], imdbGenres: ['Sport'] },
+    { number: 1, name: 'Alex', genres: [], imdbGenres: ['Sport'], wikidataGenres: ['boxing film'], wikipediaCategories: [] },
     { number: 2, name: 'Sam' },
   ]);
 });
@@ -88,10 +88,10 @@ describe('the wording', () => {
     expect(categoriesHash).toBe(paidFor);
   });
 
-  it('tells of IMDb’s genres, and is the one the titles were judged by but for that', () => {
-    const guide = /\n\n"imdbGenres" is apart from those hints.*/;
-    expect(categoriesPrompt).toMatch(guide);
-    const before = categoriesPrompt.replace(guide, '') + JSON.stringify(categoriesReplyFormat);
+  it('tells of the genres of IMDb, Wikidata and Wikipedia, and is the one the titles were judged by but for that', () => {
+    const guides = [/\n\n"imdbGenres" is apart from those hints.*/, /\n\n"wikidataGenres" is what Wikidata calls the title, and "wikipediaCategories".*/];
+    for (const guide of guides) expect(categoriesPrompt).toMatch(guide);
+    const before = guides.reduce((text, guide) => text.replace(guide, ''), categoriesPrompt) + JSON.stringify(categoriesReplyFormat);
     expect(createHash('sha256').update(before).digest('hex')).toBe(paidFor);
   });
 });

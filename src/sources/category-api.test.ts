@@ -5,7 +5,7 @@ import { categoryClient, costUsd, mostUsd, RefusedError } from './category-api.j
 import { standIn } from './test-category-api.js';
 
 const known = ['sport', 'drama'];
-const film: TitleFacts = { name: 'Film 1', year: 2001, type: 'film', genres: ['Drama'], imdbGenres: ['Sport'], keywords: [], overview: 'About 1.' };
+const film: TitleFacts = { name: 'Film 1', year: 2001, type: 'film', genres: ['Drama'], imdbGenres: ['Sport'], wikidataGenres: [], wikipediaCategories: [], keywords: [], overview: 'About 1.' };
 
 const named = (category: string, number = 1) =>
   JSON.stringify({ titles: [{ number, categories: [{ category, verdict: 'about', reason: 'x' }] }] });

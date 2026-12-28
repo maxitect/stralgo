@@ -6,6 +6,7 @@ import { useLoad } from '@/lib/use-load';
 import { AboutPage } from './pages/about';
 import { AccountsPage } from './pages/accounts';
 import { AiPage } from './pages/ai';
+import { ArrangePage } from './pages/arrange';
 import { DismissPage } from './pages/dismiss';
 import { DossierPage } from './pages/dossier';
 import { HomePage } from './pages/home';
@@ -62,6 +63,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/dismiss') return <DismissPage session={session} viewer={viewer} />;
     if (path === '/dossier') return <DossierPage session={session} viewer={viewer} />;
     if (path === '/watch') return <WatchPage session={session} slug={viewer?.slug === session.viewer ? undefined : viewer?.slug} />;
+    if (path === '/arrange') return <ArrangePage />;
     if (path === '/start') return <StartPage session={session} />;
     if (path === '/stats') return <StatsPage />;
     if (path === '/status') return <StatusPage />;

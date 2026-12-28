@@ -86,7 +86,7 @@ function Jobs({ data, send }: { data: Start; send: (path: string) => void }) {
   );
 }
 
-function Rows({ data, session, send }: { data: Start; session: Session; send: (path: string) => void }) {
+function Rows({ data, send }: { data: Start; send: (path: string) => void }) {
   const { waiting, running, held } = data.apply;
   const mine = data.viewers.filter((viewer) => viewer.mine);
   return (
@@ -109,11 +109,9 @@ function Rows({ data, session, send }: { data: Start; session: Session; send: (p
       )}
       {data.titles > 0 && (
         <div className="flex flex-wrap gap-2">
-          {session.isAdmin && (
-            <Button asChild variant="answer">
-              <a href="/watch">See the rows</a>
-            </Button>
-          )}
+          <Button asChild variant="answer">
+            <a href="/watch">See the rows</a>
+          </Button>
           {mine.map(({ slug, name }) => (
             <Button key={slug} asChild variant="answer">
               <a href={`/verdicts/${slug}`}>{mine.length > 1 ? `Look through ${name}’s` : 'Look through yours'}</a>
@@ -209,7 +207,7 @@ export function StartPage({ session }: { session: Session }) {
             <Steps steps={steps} skipped={skipped} skip={skip} />
           </section>
         ))}
-        <Rows data={data} session={session} send={(path) => void send(path)} />
+        <Rows data={data} send={(path) => void send(path)} />
         {session.isAdmin && <Addon />}
         {data.putAway ? (
           <Button variant="quiet" onClick={() => void send('put-away', { away: false })}>

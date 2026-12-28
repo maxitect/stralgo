@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { z } from 'zod';
 import { Notice } from '@/components/notice';
 import { Poster } from '@/components/poster';
+import { PutOnTv } from '@/components/put-on-tv';
 import { Button } from '@/components/ui/button';
 import { getJson, postJson } from '@/lib/api';
 import { TitleName, TitlePicture } from '../title/links';
@@ -120,6 +121,7 @@ function Found({ deck, base, lookup, result, labels, title }: ResultProps) {
           </option>
         ))}
       </select>
+      {result.id && <PutOnTv id={result.id} />}
       {said && (
         <p role="status" className={said.state === 'failed' ? 'text-sm text-destructive' : 'text-sm'}>
           {said.message}

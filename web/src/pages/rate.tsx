@@ -1,6 +1,7 @@
 import type { rateLists } from '@schema/rate';
 import { useState } from 'react';
 import { Notice } from '@/components/notice';
+import { PutOnTv } from '@/components/put-on-tv';
 import { Button } from '@/components/ui/button';
 import { Answers } from '../deck/answers-sheet';
 import { AGAIN } from '../deck/deck';
@@ -41,6 +42,8 @@ export default function RatePage({ slug }: { slug: string }) {
   const [title, about] = card ? [card.name, `${reason}${raters(card)}${facts(card)}`] : WAITING[deck.waiting()];
   const said = deck.said();
   const [asking, setAsking] = useState<RateCard>();
+  // Offered after “I’d watch it” until the next answer, and passed over by giving one
+  const [offer, setOffer] = useState<RateCard>();
   // "Not seen" is also an answer to "did you watch this?", and where nobody has said who did, it asks
   const answered = (one: RateCard, answer: string) => {
     if (answer in UNSEEN && one.watchedBy?.length === 0) setAsking(one);
@@ -67,6 +70,7 @@ export default function RatePage({ slug }: { slug: string }) {
           describe={describeResult}
           view={(one, set) => <TitleView card={one} deck={deck} answer={set} />}
           onAnswer={answered}
+          extra={(one) => <PutOnTv id={one.id} className="mt-1 flex" />}
           empty={NOTHING}
           lookup={{
             subject: 'title',
@@ -91,6 +95,12 @@ export default function RatePage({ slug }: { slug: string }) {
       <Dock>
         {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}
         {said && <Notice>{`${said.name}: ${togetherWords(said.opinion, said.others)}`}</Notice>}
+        {offer && (
+          <div className="col-span-full flex items-center justify-between gap-3">
+            <p className="min-w-0 text-sm break-words">You’d watch {offer.name}.</p>
+            <PutOnTv key={offer.id} id={offer.id} className="shrink-0" />
+          </div>
+        )}
         <RateAnswers
           card={card}
           chosen={earlier}
@@ -99,13 +109,17 @@ export default function RatePage({ slug }: { slug: string }) {
           choose={(value) => {
             deck.answer(value);
             answered(card!, value);
+            setOffer(value === 'interested' ? card : undefined);
           }}
           notWatched={notWatched}
         />
         <Foot
           start={
             <>
-              <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => deck.undo())}>
+              <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => {
+                setOffer(undefined);
+                deck.undo();
+              })}>
                 Undo
               </Button>
               <Answers
@@ -122,7 +136,10 @@ export default function RatePage({ slug }: { slug: string }) {
           // An earlier answer counts until it is looked at, so there is nothing to skip
           end={
             !earlier && (
-              <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
+              <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => {
+                setOffer(undefined);
+                deck.answer('skip');
+              })}>
                 Don’t know it, skip
               </Button>
             )

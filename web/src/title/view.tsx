@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { WatchTitle } from '@/components/put-on-tv';
 import { Button } from '@/components/ui/button';
 import type { Deck, Listed } from '../deck/deck';
 import { Card, DeckMain, Dock, Foot } from '../deck/layout';
@@ -45,6 +46,7 @@ export function TitleView({ card, deck, answer }: Props) {
         posters={<Picture key={card.id} card={card} />}
       />
       <Dock>
+        <WatchTitle id={card.id} type={card.type} />
         <RateAnswers card={card} chosen={card.current} heading="I’ve seen it" tap={tap} choose={choose} />
         <Foot
           start={

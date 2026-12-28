@@ -1,16 +1,49 @@
 import type { rowsPageSchema } from '@schema/rows';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
+import { PickedList } from '@/components/picked-row';
 import { Poster } from '@/components/poster';
 import type { Session } from '@/components/session';
 import { Page } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
+import { usePicked } from '@/lib/use-picked';
+import { useEffect } from 'react';
 import { useOpenTitle } from '../title/openable';
+
+/** One row, as a line of posters to swipe. */
+function Row({ row, open, action }: { row: Data['rows'][number]; open: (id: string) => void; action?: React.ReactNode }) {
+  return (
+    <section className="min-w-0">
+      <div className="mb-2.5 flex items-baseline justify-between gap-3">
+        <h2>{row.title}</h2>
+        {action}
+      </div>
+      {/* Out to the edges of the screen, so that a poster cut off there says that there is more. The room above and
+          below holds the focus ring, and a swipe past the end leaves the page where it is */}
+      <ul className="-mx-4 -my-1.5 flex snap-x scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 py-1.5 min-[900px]:-mx-8 min-[900px]:scroll-px-8 min-[900px]:px-8">
+        {row.items.map(({ titleId, name, poster }) => (
+          <li key={titleId} className="w-28 shrink-0 snap-start min-[900px]:w-36">
+            <button type="button" className="flex w-full flex-col gap-1 rounded-md text-left" onClick={() => open(titleId)}>
+              <Poster src={poster} name="" className="aspect-2/3 w-full object-cover" />
+              <span className="line-clamp-2 text-sm leading-tight break-words">{name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+type Data = NonNullable<z.infer<typeof rowsPageSchema>['run']>;
 
 /** The rows that serve whoever is signed in, or the viewer they answer for (`slug`), each a line of posters to swipe (SPEC §8.3). */
 export function WatchPage({ session, slug }: { session: Session; slug?: string }) {
   const { data, failed, reload } = useLoad<z.infer<typeof rowsPageSchema>>(slug ? `/api/rows/${slug}` : '/api/rows');
   const title = useOpenTitle();
+  const picked = usePicked();
+  // A title put on or taken off, on its card or in the list, changes the rows
+  const held = picked?.items.map(({ titleId }) => titleId).join();
+  useEffect(() => void reload(), [held, reload]);
   const run = data?.run;
   return (
     <Page wide className="min-[900px]:max-w-6xl">
@@ -23,23 +56,12 @@ export function WatchPage({ session, slug }: { session: Session; slug?: string }
         )}
       </div>
       {!data && <Loading failed={failed} retry={reload} />}
-      {data && !run?.rows.length && <p className="text-muted-foreground">No rows yet. They appear after the first rebuild.</p>}
+      {data && !data.picked && !run?.rows.length && <p className="text-muted-foreground">No rows yet. They appear after the first rebuild.</p>}
+      {data?.picked && (
+        <Row row={data.picked} open={title.open} action={<PickedList name={data.picked.title} />} />
+      )}
       {run?.rows.map((row) => (
-        <section key={row.id} className="min-w-0">
-          <h2 className="mb-2.5">{row.title}</h2>
-          {/* Out to the edges of the screen, so that a poster cut off there says that there is more. The room above and
-              below holds the focus ring, and a swipe past the end leaves the page where it is */}
-          <ul className="-mx-4 -my-1.5 flex snap-x scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain px-4 py-1.5 min-[900px]:-mx-8 min-[900px]:scroll-px-8 min-[900px]:px-8">
-            {row.items.map(({ titleId, name, poster }) => (
-              <li key={titleId} className="w-28 shrink-0 snap-start min-[900px]:w-36">
-                <button type="button" className="flex w-full flex-col gap-1 rounded-md text-left" onClick={() => title.open(titleId)}>
-                  <Poster src={poster} name="" className="aspect-2/3 w-full object-cover" />
-                  <span className="line-clamp-2 text-sm leading-tight break-words">{name}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <Row key={row.id} row={row} open={title.open} />
       ))}
       {run && run.offTaste.length > 0 && (
         <section>

@@ -3,6 +3,7 @@ import { useContext } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Poster } from '@/components/poster';
+import { WatchTitle } from '@/components/put-on-tv';
 import { Page } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
 import { FactLines } from './fact-lines';
@@ -37,6 +38,7 @@ function Facts({ id }: { id: string }) {
               <Why id={data.id} />
             </div>
           </div>
+          <WatchTitle id={data.id} type={data.type} />
           <p className="text-muted-foreground">You answer for no viewer yet.</p>
         </>
       )}

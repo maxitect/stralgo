@@ -1,5 +1,5 @@
 import { getDb } from '../db/index.js';
-import { libraryItems, stremioMarks } from '../db/schema/index.js';
+import { libraryItems, stremioMarks, stremioRewrites } from '../db/schema/index.js';
 import type { fetchLibrary } from '../sources/stremio.js';
 import { isImdbId, toLibraryRow } from './library-row.js';
 import { withoutOwnMarks } from './own-marks.js';
@@ -13,10 +13,11 @@ export async function compareWithStored(fetched: Awaited<ReturnType<typeof fetch
   const stored = await getDb().select({ titleId: libraryItems.titleId, ctime: libraryItems.ctime }).from(libraryItems);
   const known = new Set(stored.map(({ titleId }) => titleId));
   const marks = Map.groupBy(await getDb().select().from(stremioMarks), (mark) => mark.titleId);
+  const rewrites = Map.groupBy(await getDb().select().from(stremioRewrites), (rewrite) => rewrite.titleId);
   const items = fetched
     .filter((item) => isImdbId(item._id) && (item.type === 'movie' || item.type === 'series'))
     .map(toLibraryRow)
-    .filter((row) => known.has(row.titleId) || !withoutOwnMarks(row, marks.get(row.titleId) ?? []).onlyOurs);
+    .filter((row) => known.has(row.titleId) || !withoutOwnMarks(row, marks.get(row.titleId) ?? [], rewrites.get(row.titleId) ?? []).onlyOurs);
   const added = new Map(items.map(({ titleId, ctime }) => [titleId, ctime?.getTime()]));
   const shared = stored.filter(({ titleId, ctime }) => added.has(titleId) && added.get(titleId) === ctime?.getTime());
   return { items: items.length, stored: stored.length, shared: shared.length };

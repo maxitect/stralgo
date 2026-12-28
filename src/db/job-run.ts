@@ -68,7 +68,7 @@ export async function chainRanSince(
 /** The latest run of each of the jobs that has run at all. */
 export const latestJobRuns = (jobNames: string[]) =>
   getDb()
-    .selectDistinctOn([jobRuns.jobName], { jobName: jobRuns.jobName, outcome: jobRuns.outcome })
+    .selectDistinctOn([jobRuns.jobName], { jobName: jobRuns.jobName, outcome: jobRuns.outcome, startedAt: jobRuns.startedAt })
     .from(jobRuns)
     .where(inArray(jobRuns.jobName, jobNames))
     .orderBy(jobRuns.jobName, desc(jobRuns.startedAt), desc(jobRuns.id));

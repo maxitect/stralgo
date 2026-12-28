@@ -306,6 +306,8 @@ export const params = {
   // the announcement and the first write, and the wait for the run that follows one with items left or with failures
   stremio_answer_wait_seconds: 45,
   stremio_start_wait_hours: 24,
+  // How long the counted changes of _stralgo's answers replace what is in Stremio_ may be agreed to
+  stremio_count_valid_minutes: 30,
   stremio_next_run_seconds: 60,
   stremio_retry_minutes: 30,
   // SPEC §9.2: the likes and dislikes the curve of the chance of a like needs on each side

@@ -1,7 +1,8 @@
-import type { stremioMarks } from '../db/schema/index.js';
+import type { stremioMarks, stremioRewrites } from '../db/schema/index.js';
 import type { LibraryRow } from './library-row.js';
 
 type Mark = typeof stremioMarks.$inferSelect;
+type Rewrite = typeof stremioRewrites.$inferSelect;
 
 /** To the second, in case a time is kept or written back less finely than it was sent. */
 const sameTime = (at: Date | null | undefined, written: Date) => !!at && Math.abs(at.getTime() - written.getTime()) < 1000;
@@ -17,10 +18,44 @@ export const hasProgress = (row: LibraryRow) =>
   [row.timeWatched, row.timeOffset, row.overallTimeWatched, row.flaggedWatched].some((count) => (count ?? 0) > 0);
 
 /**
- * The item as the household left it (SPEC §4.4, "Marks of our own"): what a mark of stralgo's added is taken out.
- * `onlyOurs` says that nothing else is in it, so that there would be no item without the mark. `marks` are the title's.
+ * The item with every rewrite of stralgo's taken out, the newest first (SPEC §4.4). What a play or a mark in Stremio has
+ * written over since stays theirs, and a count that was taken away is put back.
  */
-export function withoutOwnMarks(row: LibraryRow, marks: readonly Mark[]): { row: LibraryRow; onlyOurs: boolean } {
+export function withoutRewrites(row: LibraryRow, rewrites: readonly Rewrite[]): LibraryRow {
+  let added = false;
+  return rewrites
+    .filter((rewrite) => isMarkedItem(row, rewrite))
+    .toSorted((a, b) => b.id - a.id)
+    .reduce((item, rewrite) => {
+      const untouched = rewrite.lastWatched ? sameTime(item.lastWatched, rewrite.lastWatched) : !item.lastWatched;
+      let { timesWatched, timeOffset } = item;
+      if (rewrite.timesWatched > rewrite.ownTimesWatched) {
+        const ours =
+          timesWatched >= 2 ||
+          (timesWatched === 1 && (item.flaggedWatched === 0 || (untouched && rewrite.timesWatched === 1)));
+        if (!added && ours) {
+          timesWatched -= 1;
+          added = true;
+        }
+      } else if (rewrite.timesWatched < rewrite.ownTimesWatched) {
+        timesWatched = Math.max(timesWatched, rewrite.ownTimesWatched);
+      }
+      if (untouched && timeOffset === rewrite.timeOffset) timeOffset = rewrite.ownTimeOffset;
+      return { ...item, timesWatched, timeOffset };
+    }, row);
+}
+
+/**
+ * The item as the household left it (SPEC §4.4, "Marks of our own"): what a mark of stralgo's added is taken out.
+ * `onlyOurs` says that nothing else is in it, so that there would be no item without the mark. `marks` and `rewrites` are
+ * the title's.
+ */
+export function withoutOwnMarks(
+  written: LibraryRow,
+  marks: readonly Mark[],
+  rewrites: readonly Rewrite[] = [],
+): { row: LibraryRow; onlyOurs: boolean } {
+  const row = withoutRewrites(written, rewrites);
   const ofItem = marks.filter((mark) => isMarkedItem(row, mark));
   if (!ofItem.length) return { row, onlyOurs: false };
 

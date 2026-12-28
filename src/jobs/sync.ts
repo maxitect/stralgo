@@ -1,7 +1,7 @@
 import { and, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
-import { libraryItems, librarySnapshots, stremioMarks, titles, titleSources, titleType } from '../db/schema/index.js';
+import { libraryItems, librarySnapshots, stremioMarks, stremioRewrites, titles, titleSources, titleType } from '../db/schema/index.js';
 import { stremioKey, UNREADABLE_KEY } from '../db/stremio-connection.js';
 import { fetchLibrary } from '../sources/stremio.js';
 import { diffLibraryItem } from './diff-library-item.js';
@@ -39,8 +39,9 @@ export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
     const stored = new Map((await tx.select().from(libraryItems)).map((row) => [row.titleId, row]));
     // Read after the fetch: a mark is stored before it is sent, so every one the library can hold is here
     const marks = Map.groupBy(await tx.select().from(stremioMarks), (mark) => mark.titleId);
+    const rewrites = Map.groupBy(await tx.select().from(stremioRewrites), (rewrite) => rewrite.titleId);
     const rows = items.flatMap((item) => {
-      const { row, onlyOurs } = withoutOwnMarks(toLibraryRow(item), marks.get(item._id) ?? []);
+      const { row, onlyOurs } = withoutOwnMarks(toLibraryRow(item), marks.get(item._id) ?? [], rewrites.get(item._id) ?? []);
       // An item that exists for our mark alone is not in the household's library
       return onlyOurs && !stored.has(row.titleId) ? [] : [row];
     });

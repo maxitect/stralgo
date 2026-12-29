@@ -122,4 +122,6 @@ What would help the picks instead: an adopted learner already reaches them, sinc
 
 ## 10. Result
 
-29 December 2026 (SPEC §9.2, D75). Neither is adopted, and `w_learned` stays 0. The linear model beside taste ordered the answers a little better for one viewer, and lost next watches for both: of 55 hidden titles it found none that the engine missed and lost 10. In place of taste it did worse still. The pretrained model was too slow on a CPU to be measured (D74). The sealed answers are still unread.
+29 December 2026 (SPEC §9.2, D75). Neither is adopted, and `w_learned` stays 0. The linear model beside taste ordered the answers a little better for one viewer, and lost next watches for both: of 55 hidden titles it found none that the engine missed and lost 10. In place of taste it did worse still. The pretrained model was too slow on a CPU to be measured (D74). The sealed answers were still unread then.
+
+The search of the settings (SPEC §9.2, D76) did not change that. A script tried 200 settings of the linear model on half the answers: more or less regularisation, its weight beside taste's, rows that weigh the same, and titles drawn from the catalogue as not liked (5.10). Most lost next watches even on the half they were chosen on. The best ones drew titles as many as the liked rows and weighed every row the same. On the other half the best one did not pass: it found as many next watches as the engine, ranked them lower for one viewer, and ordered answers no better beyond the interval. The sealed answers were part of that half, so they have been read.

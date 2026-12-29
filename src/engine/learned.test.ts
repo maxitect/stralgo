@@ -1,6 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { answer, day, entry, film, inputs } from '../backtest/test-history.js';
-import { fitLinear, learnedRows, learnedWith, linear, linearValues, type RawLearner, viewerLearned } from './learned.js';
+import {
+  eighthOf,
+  fitLinear,
+  learnedRows,
+  learnedWith,
+  linear,
+  linearValues,
+  type RawLearner,
+  viewerLearned,
+  withDrawn,
+} from './learned.js';
+import { withSettings } from '../backtest/compare.js';
 import { params } from './params.js';
 import { buildProfile } from './profile.js';
 import { type Profile, rescaleTaste } from './score.js';
@@ -166,6 +177,77 @@ describe('learnedWith', () => {
     const raw = spied();
     expect(learnedWith(raw)(few.profile, few.vectors, ['up', 'down']).size).toBe(0);
     expect(raw).not.toHaveBeenCalled();
+  });
+});
+
+describe('rows that weigh the same', () => {
+  it('weighs every row 1 within its side, and no less than equal weights would', () => {
+    const { profile, vectors } = history();
+    const equal = {
+      exemplars: profile.exemplars.map((one) => ({ ...one, weight: 1 })),
+      antiExemplars: profile.antiExemplars.map((one) => ({ ...one, weight: 1 })),
+    };
+    const rows = withSettings({ learned_plain_weights: 1 }, () => learnedRows(profile, vectors));
+    expect(rows).toEqual(learnedRows(equal, vectors));
+    expect(rows).not.toEqual(learnedRows(profile, vectors));
+  });
+});
+
+describe('titles drawn as not liked', () => {
+  const { profile, vectors } = history();
+  const candidates = Array.from({ length: 80 }, (_, i) => `c${i}`);
+  const next = stream(11);
+  for (const titleId of candidates) vectors.set(titleId, near(next() - 0.5, next));
+  const half = (titleId: string) => eighthOf(titleId) % 2;
+  const run = (ids: string[]) => {
+    const raw = vi.fn<RawLearner>(linear);
+    const values = withSettings({ learned_negatives: 1 }, () => learnedWith(raw)(profile, vectors, ids));
+    const own = new Set(learnedRows(profile, vectors).map((row) => row.titleId));
+    const calls = raw.mock.calls.map(([rows, targets]) => ({
+      drawn: rows.filter((row) => !own.has(row.titleId)),
+      rows,
+      targets,
+    }));
+    return { values, calls };
+  };
+
+  it('never teaches a drawn title its own score', () => {
+    for (const ids of [candidates, [...candidates, 'l01', 'd01', 'l02', 'd02']]) {
+      const { values, calls } = run(ids);
+      expect([...values.keys()].sort()).toEqual([...ids].sort());
+      expect(calls.flatMap((call) => call.targets).sort()).toEqual([...ids].sort());
+      for (const { drawn, rows, targets } of calls) {
+        expect(drawn.length).toBeGreaterThan(0);
+        expect(new Set(drawn.map((row) => half(row.titleId))).size).toBe(1);
+        expect(targets.map(half)).not.toContain(half(drawn[0]!.titleId));
+        expect(drawn.every((row) => !row.liked && candidates.includes(row.titleId))).toBe(true);
+        const weightOf = (chosen: typeof rows) => chosen.reduce((sum, row) => sum + row.weight, 0);
+        const theirs = rows.filter((row) => !row.liked && !drawn.includes(row));
+        expect(weightOf(drawn)).toBeCloseTo(weightOf(theirs), 10);
+      }
+    }
+  });
+
+  it('draws the same titles again, in any order the candidates are given', () => {
+    const drawn = (ids: string[]) => run(ids).calls.map((call) => call.drawn.map((row) => row.titleId));
+    expect(drawn(candidates)).toEqual(drawn(candidates));
+    expect(drawn(candidates.toReversed())).toEqual(drawn(candidates));
+    expect(run(candidates.toReversed()).values).toEqual(run(candidates).values);
+  });
+
+  it('draws as a multiple of the liked rows, and no more than there are', () => {
+    const rows = learnedRows(profile, vectors);
+    const liked = rows.filter((row) => row.liked).length;
+    const added = (negatives: number) =>
+      withSettings({ learned_negatives: negatives }, () => withDrawn(rows, candidates, vectors)).length - rows.length;
+    expect([added(0.5), added(2), added(100)]).toEqual([Math.round(liked / 2), 2 * liked, candidates.length]);
+  });
+
+  it('draws nothing while it is off', () => {
+    const raw = vi.fn<RawLearner>(linear);
+    const values = learnedWith(raw)(profile, vectors, candidates);
+    expect(raw.mock.calls.map(([rows, ids]) => [rows, ids])).toEqual([[learnedRows(profile, vectors), candidates]]);
+    expect(values).toEqual(rescaleTaste(linear(learnedRows(profile, vectors), candidates, vectors)));
   });
 });
 

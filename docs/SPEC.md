@@ -536,6 +536,7 @@ A change stays only if it helps at least one viewer and hurts neither, over the 
   - _Features._ The title's unit vector less the plain mean `m` of the rows' unit vectors, and a constant 1. Titles with no vector are left out.
   - _Fit._ Row weights are `0.5 × weight / (sum of the weights of its side)`, so that the sides weigh the same. The loss is the weighted logistic loss plus `(λ / 2)·‖θ‖²`, the constant penalised too, with `λ = learned_l2 = 0.003` (9.2). It is minimised by gradient descent with Nesterov's momentum at the step `1 / L`, `L = 0.25 × R² + λ`, `R²` the largest squared length of a row, from `θ = 0` until the gradient is shorter than `learned_tolerance = 1e-7` or for `learned_max_steps = 1000`. Rows are taken in title order, and no random number is drawn.
   - _Part._ `θ·x` of each candidate, as a percentile rank among the candidates. **A title never teaches its own score:** a candidate that is also a row, as a watchlist title is, takes its value from a second fit without any such row, and has none where that leaves too few.
+  - _Two settings, both off_ (T129, D76). With `learned_plain_weights = 1` every row weighs 1 before the sides are evened (0 now). With `learned_negatives` above 0 (0 now), that many titles for each liked row are drawn from the candidates as not liked, with the seed `learned_seed = 1`. They together weigh as much as the anti-exemplars together. The candidates are split in two halves by a hash of the title, and each half is scored by a model that drew from the other, so that no drawn title teaches its own score.
 
 ### 6.4 Viewer score
 
@@ -1235,6 +1236,88 @@ That is four to six candidates. Every other weight and parameter stays as `param
 | `linear added` | 13, 12, 7, 11, 14, 10 | 5, 2, 3, 4, 3, 5 |
 | `linear in place` | 18, 18, 11, 18, 18, 14 | 7, 4, 2, 6, 8, 5 |
 
+**The search of the learner's settings** (T129, the protocol written before any trial).
+
+**Who is searched.** `linear` always. `tabpfn-open` if T127 reported a call of 3 minutes or less. `tabpfn-latest` never. T127 reported a longer call, so `tabpfn-open` is not searched.
+
+**Three parts of the answers.**
+
+| Part | Which answers | Read by |
+|---|---|---|
+| Inner | Open answers whose title is in quarter 0 or 2 (`foldOf`, `src/backtest/opinion-order.ts`) | The search, as often as its budget allows |
+| Outer | Open answers of quarters 1 and 3, and every answer of T126's sealed list | Once, for the best setting of each learner |
+| Fresh | Every answer changed after T128 was merged (`gh pr view <T128's pull request> --json mergedAt`) | Once, for a setting that passed on the outer part |
+
+- While the search runs, the outer and fresh answers leave before anything is worked out, as sealed answers do (`sealAnswers`, `src/backtest/splits.ts`). The models of the search are therefore fitted on about half the answers. A setting that suits half may regularise a little too much for all: that is the price, and it errs on the cautious side.
+- **Next watches.** Windows of 5 (`FIVES`, `src/backtest/trial.ts`). The latest 4 of each viewer are outer, the earlier ones inner. All have been read by earlier tests, so they can refuse a setting and cannot adopt one.
+
+**What is searched.**
+
+| Setting | Range | Learner |
+|---|---|---|
+| `learned_l2` | 0.0001 to 1, evenly in its logarithm | linear |
+| `w_learned` | 0.05 to 0.55 | both |
+| `w_taste` | 0 to 0.55 | both |
+| `learned_plain_weights` | 0 or 1: every row weighs the same within its side | both |
+| `learned_negatives` | 0, 0.5, 1 or 2: titles drawn from the candidates as not liked, as a multiple of the liked rows | both |
+| `dimensions` | 32, 64, 128 or 256 | tabpfn-open |
+
+**Drawn negatives** (research §5.10) are built so that no title teaches its own score. The candidates are split in two halves by the parity of `eighthOf(titleId)` (`src/backtest/splits.ts`). One model draws its negatives from the first half, by `seeded` (`src/engine/clusters.ts`) from `learned_seed = 1`, and scores the second; another does the reverse. The drawn titles together weigh as much as the anti-exemplars together. The raw values of both halves are ranked as one. With `learned_negatives = 0` nothing of this runs and the values are those of T126 to the last bit.
+
+**The search.** Seeded and written in the script: nothing about it is decided while it runs.
+
+1. 150 trials for `linear`, each setting drawn independently from its range. Then 50 more, drawn within a fifth of each range around the best so far.
+2. For `tabpfn-open`, 12 settings of what the service is asked (`dimensions`, `learned_negatives`, `learned_plain_weights`), drawn once, each with 10 draws of the two weights: 120 trials, 12 sets of requests. The cache of T127 is used, so nothing is fetched twice.
+3. A trial is **refused** if, on the inner windows, the viewers together have fewer titles in the first 100 than the engine has. Among the others the **figure** is liked over disliked on the inner answers, all pairs, a quarter held out in turn, summed over the viewers with a model.
+4. Every trial is a line of `<main checkout>/.private/learned-search/trials.csv`: learner, settings, refused or not, figure. The file is not committed. The script will not start if the file exists: a search is run once.
+5. The best trial of each learner goes on. Of trials within 0.005 of the best, the one with the largest `learned_l2`, then the smallest `learned_negatives`, then the smallest `w_learned`.
+
+**The outer part.** For the best of each learner, once: points 1 to 5 of T128's rule, against the engine as `params.ts` has it after T128, with the models fitted on the inner and outer answers together, a quarter of the outer held out in turn, and the next watches of the outer windows. Point 2 can be met by order alone.
+
+**The fresh part.** For a setting that passed, once: point 6 of T128's rule on the fresh answers. With fewer than 10 pairs for every viewer it cannot be read: the setting is recorded and not adopted, and the step under _After the deploy_ reads it later.
+
+**Adoption.** As T128: ties go to `linear`; `tabpfn-open` is recorded for its own ticket and changes no parameter here. If nothing passes, nothing changes.
+
+**What it can show.** The inner part is about half the answers of 25 December 2026, so the search is noisy and its best figure is too high by what luck gave it: only the outer and fresh figures are reported as results. Two hundred trials are scored on the same inner answers, which is why none of them counts as evidence.
+
+- **Result: the best setting does not pass** (T129, 29 Dec 2026). Nothing is adopted, and `w_learned` stays 0. `linear` alone was searched. 200 trials ran in under 3 minutes on 8 processes, after the data was loaded. 175 were refused, finding fewer of the 50 hidden titles of the inner windows than the engine's 10. Of the other 25, 14 are within 0.005 of the best figure, and all 14 have drawn titles as many as the liked rows and rows that weigh the same. The best trial went on, and its one reading of the outer part, on 29 December 2026 at 04:13 UTC, is the only figure here that is a result.
+
+| `linear`, best trial | |
+|---|---|
+| `learned_l2` | 0.962 |
+| `w_learned` | 0.267 |
+| `w_taste` | 0.167 |
+| `learned_plain_weights` | 1 |
+| `learned_negatives` | 1 |
+| inner figure (**not a result**: the best of 200 on the same answers) | 1.4349, the engine 1.4015 |
+| point 1, nothing gets worse | FAIL: `viewer-1`'s mean log2 rank on the windows of 5 |
+| point 2, something gets better | FAIL: no interval of liked over disliked is wholly above zero |
+| point 3, not popularity | pass |
+| point 4, the rows | pass |
+| point 5, the viewers comparable | pass |
+| fresh part | not read |
+
+| outer part, the trial less the engine (95% interval) | `viewer-1` | `viewer-2` |
+|---|---|---|
+| answers in the pool, pairs of liked over disliked | 399, 12,522 | 262, 5,375 |
+| next watches found, engine and trial, of 20 | 5 and 4 | 3 and 4 |
+| recall@100, windows of 5 | -0.050 (-0.150..0.000) | +0.050 (-0.100..+0.200) |
+| mean log2 rank, windows of 5 (above 0 is worse) | +1.33 (+0.49..+2.19) | +0.76 (-0.20..+1.77) |
+| recall@100, windows of 15 | -0.022 (-0.089..+0.044) | 0.000 (-0.133..+0.133) |
+| liked over disliked | +0.025 (-0.015..+0.068) | +0.018 (-0.009..+0.049) |
+| liked over disliked, like votes | -0.001 (-0.045..+0.048) | +0.033 (-0.007..+0.080) |
+
+  Over both viewers, 2 hidden titles gained and 2 lost. The 180 sealed answers have now been read, as part of the outer part. The fresh answers were not: none was newer than the merge of T128.
+
+- **Readings of the protocol** (T129). The script held them before the first trial. They were written here after the result.
+  - "Within a fifth of each range" is a window a fifth of the range wide, centred on the best of the first 150 trials and cut at the ends of the range. It does not move during the last 50. For the two settings with a few values it holds the best's value alone.
+  - The outer next watches are the latest 4 windows of 5. The windows of 15 of point 1 are T128's, up to 4 for each viewer, so they reach into the inner windows. They can only refuse.
+  - Point 2 is met by order alone. Points 4 and 5 are read as in T128, point 4 on the outer answers.
+- **Limits found in review** (T129). None of them changes the result.
+  - The windows leave out finished titles that the viewer turned down, and the search did not see the outer answers, so its windows fell a little differently. 2 of the 20 outer hidden titles of each viewer were also in a window the search read. That could only favour the best trial on next watches. Point 2 fails on the order of answers, which no window touches.
+  - The halves that titles are drawn by follow the same hash as the quarters, so every inner answer is in one half. The inner figure never compared titles scored by two different models. The outer reading did.
+  - A first start was stopped after 3 minutes, before any trial, and started again with the same seed and code.
+
 ### 9.3 Live measure
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.
@@ -1628,3 +1711,4 @@ It gives a new instance its values. What the admin saves in the app (8.3, _Setti
 | D73 | Trakt is connected by its device flow and read daily (29 Dec 2026), on Trakt's documentation of that day, which moved every sign-in route to `auth.trakt.tv`, gives an application no client secret unless it asks, and makes a refresh token good once. The history is read whole every `outside_trakt_whole_read_days = 7`, since plays that Trakt takes in late are dated earlier than what was already read (4.7). | Decided 29 Dec 2026. Built against a stand-in: not yet tried against Trakt |
 | D74 | A pretrained table model is built and not measured (T127, 29 Dec 2026). `learner/` answers for TabPFN version 2, and the backtest asks it through a cache (10.1, 9.2). One call over the whole pool took more than 10 minutes with 128 `dimensions` on a CPU, the limit set before it was built, so no figure of order was computed and nothing is adopted. No later version of TabPFN is used: their licences leave out production (10.9) | Decided 29 Dec 2026. Measured: the times and memory of 9.2 |
 | D75 | Neither form of the linear learner stands (T128, 29 Dec 2026), by the rule of 9.2 written before any figure. `linear added` found fewer next watches for both viewers (point 1: recall@100 on windows of 5 down 0.12 and 0.11), though it ordered `viewer-1`'s answers better. `linear in place` failed points 1 to 4. The pretrained learner did not reach the test (D74). `w_learned = 0` stays, and no row changes | Decided 29 Dec 2026. Measured: 9.2. The sealed answers were not read |
+| D76 | The search of the learner's settings adopts nothing (T129, 29 Dec 2026). A script tried 200 settings of the linear learner on half the answers, by the protocol of 9.2 written before any trial, and its best was read once on the other half. It did not pass: hidden next watches ranked lower for one viewer, and no order of answers got better beyond its interval. `tabpfn-open` was not searched (D74). `w_learned = 0` stays. `learned_plain_weights` and `learned_negatives` stay in the engine, both off | Decided 29 Dec 2026. Measured: 9.2 |

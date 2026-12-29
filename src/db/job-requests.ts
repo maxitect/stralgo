@@ -23,7 +23,8 @@ export const SYNC_AGAIN = 'sync-finished-again';
 /** A refresh of one dossier that waits for the server's script: the scheduler leaves it alone (SPEC §8.3). */
 export const HOST_REFRESH = 'dossier-refresh:ask';
 // What no chain may wait for. All but the rebuild call services that can be slow to answer
-const HELD_BEFORE_CHAINS = ['rebuild', 'embed-added', 'categories-next', SYNC_FINISHED, SYNC_AGAIN];
+export const LEARNER_TEST = 'learner-test';
+const HELD_BEFORE_CHAINS = ['rebuild', 'embed-added', 'categories-next', 'experiments', LEARNER_TEST, SYNC_FINISHED, SYNC_AGAIN];
 
 /** `queue`: what runs in turn with the chains. `page`: the rest. */
 export type Lane = 'queue' | 'page';

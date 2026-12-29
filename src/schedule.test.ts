@@ -6,7 +6,7 @@ import { claimRequest, hasWaitingRequest, requestJob } from './db/job-requests.j
 import { curatorTraceCalls, curatorTraces, jobRequests, jobRuns } from './db/schema/index.js';
 import { useTestDb } from './db/test-db.js';
 import { jobs as registry } from './jobs/registry.js';
-import { chainQueue, lastDue, nextRun, schedule, scheduleWith, startScheduler } from './schedule.js';
+import { chainPassed, chainQueue, lastDue, nextRun, schedule, scheduleWith, startScheduler } from './schedule.js';
 
 const db = useTestDb();
 
@@ -61,7 +61,7 @@ beforeEach(() => {
 });
 
 describe('the table', () => {
-  it('holds the 05:30 chain, ratings at 05:45, IMDb genres at 05:50, those of Wikidata and Wikipedia at 05:52, categories at 05:55, rebuild at 06:15, and on Sundays expand at 06:00 curator at 06:30 and backup at 07:00', () => {
+  it('holds the 05:30 chain, ratings at 05:45, IMDb genres at 05:50, those of Wikidata and Wikipedia at 05:52, categories at 05:55, rebuild at 06:15, and on Sundays expand at 06:00 curator at 06:30, backup at 07:00 and the experiments at 07:15', () => {
     expect(schedule).toEqual([
       { at: '05:30', jobs: DAILY },
       { at: '05:45', jobs: ['ratings'] },
@@ -72,6 +72,7 @@ describe('the table', () => {
       { at: '06:00', weekday: 'SUN', jobs: SUNDAY },
       { at: '06:30', weekday: 'SUN', once: true, jobs: ['curator'] },
       { at: '07:00', weekday: 'SUN', jobs: ['backup'] },
+      { at: '07:15', weekday: 'SUN', noCatchUp: true, background: true, jobs: ['experiments'] },
       { at: '05:00', weekday: 'SUN', noCatchUp: true, jobs: ['dossier-refresh'] },
       { at: '08:30', noCatchUp: true, background: true, jobs: ['push'] },
       { at: '08:55', noCatchUp: true, background: true, jobs: ['prune-lookups'] },
@@ -81,9 +82,9 @@ describe('the table', () => {
   });
 
   it('takes a chain time from the configuration', () => {
-    expect(scheduleWith({ rebuild: '07:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '05:52', '07:00', '06:00', '07:00', '08:30', '08:55', '09:00']);
-    expect(scheduleWith({ expand: '03:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '05:52', '06:15', '03:00', '07:00', '08:30', '08:55', '09:00']);
-    expect(scheduleWith({ backup: '08:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '05:52', '06:15', '06:00', '08:00', '08:30', '08:55', '09:00']);
+    expect(scheduleWith({ rebuild: '07:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '05:52', '07:00', '06:00', '07:00', '07:15', '08:30', '08:55', '09:00']);
+    expect(scheduleWith({ expand: '03:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '05:52', '06:15', '03:00', '07:00', '07:15', '08:30', '08:55', '09:00']);
+    expect(scheduleWith({ backup: '08:00' }, off).map((chain) => chain.at)).toEqual(['05:30', '05:45', '05:50', '05:52', '06:15', '06:00', '08:00', '07:15', '08:30', '08:55', '09:00']);
   });
 
   it('rejects a time for a job that starts no chain', () => {
@@ -115,6 +116,15 @@ describe('times', () => {
 
   it('give the last due time before now', () => {
     expect(lastDue(at('06:15'), 'Europe/London', NOW).toISOString()).toBe('2026-12-23T06:15:00.000Z');
+  });
+
+  it('tell of a chain that came due since a time, also one that can wait', () => {
+    const push = [{ ...at('08:30'), background: true as const, jobs: ['push'] }];
+    const passed = (from: string, to: string) =>
+      chainPassed(push, 'UTC', new Date(`2026-12-23T${from}:00Z`), new Date(`2026-12-23T${to}:00Z`));
+    expect(passed('08:00', '08:29')).toBe(false);
+    expect(passed('08:00', '08:30')).toBe(true);
+    expect(passed('08:30', '09:00')).toBe(false);
   });
 });
 

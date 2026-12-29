@@ -6,7 +6,17 @@ import { params } from '../engine/params.js';
 import * as field from '../settings-fields.js';
 import { getDb } from './index.js';
 import { isListedTimeZone } from './time-zone.js';
-import { aiChoices, aiFeature, aiProvider, chainHead, householdSettings, jobTimes, releaseRegions, viewers } from './schema/index.js';
+import {
+  aiChoices,
+  aiFeature,
+  aiProvider,
+  chainHead,
+  householdSettings,
+  jobTimes,
+  learnerChoices,
+  releaseRegions,
+  viewers,
+} from './schema/index.js';
 
 type Config = z.infer<typeof configSchema>;
 
@@ -262,3 +272,16 @@ export const saveSettings = (change: Change, config: Config, times: Record<strin
       await tx.update(viewers).set({ name, nameChosen: true }).where(eq(viewers.slug, slug));
     }
   });
+
+type LearnerChoice = typeof learnerChoices.$inferSelect;
+
+/** The learners the admin has a choice stored for. One without is not asked about (SPEC §9.7). */
+export const readLearnerChoices = async (): Promise<Map<LearnerChoice['learner'], LearnerChoice>> =>
+  new Map((await getDb().select().from(learnerChoices)).map((choice) => [choice.learner, choice]));
+
+export async function saveLearnerChoice(learner: LearnerChoice['learner'], asking: boolean, chosenAt = new Date()): Promise<void> {
+  await getDb()
+    .insert(learnerChoices)
+    .values({ learner, asking, chosenAt })
+    .onConflictDoUpdate({ target: learnerChoices.learner, set: { asking, chosenAt } });
+}

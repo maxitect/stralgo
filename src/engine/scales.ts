@@ -1,6 +1,7 @@
+import { type LearnedOf, viewerLearned } from './learned.js';
 import { params } from './params.js';
 import type { buildProfile } from './profile.js';
-import { rescaleTaste, tasteMatcher, viewerTaste, type ViewerTaste } from './score.js';
+import { rescaleTaste, tasteMatcher, type ViewerTaste } from './score.js';
 
 // The scales of taste that can be tried beside the percentile rank (SPEC §9.2). The rows that are served use none
 const MAX_STEPS = 100;
@@ -101,10 +102,25 @@ const withScale =
     );
   };
 
+/** What sets a version of the engine apart from the one that is served: settings, another taste, another learner. */
+export type Version = {
+  settings?: Partial<Record<'w_taste' | 'w_learned', number>>;
+  taste?: TasteOf;
+  learned?: LearnedOf;
+};
+
+/** A learner as a version: the part `learned` with the weight of the trial, and everything else the engine's (SPEC §9.7). */
+export const learnerVersion = (learned: LearnedOf): Version => ({
+  settings: { w_learned: params.learned_trial_weight },
+  learned,
+});
+
 /** The versions of the engine that its rows can be compared with (SPEC §9.7). `engine` is the one that is served. */
-export const versions = { standard: withScale(standard), chance: withScale(chance), engine: viewerTaste } satisfies Record<
-  string,
-  TasteOf
->;
+export const versions = {
+  standard: { taste: withScale(standard) },
+  chance: { taste: withScale(chance) },
+  engine: {},
+  linear: learnerVersion(viewerLearned),
+} satisfies Record<string, Version>;
 
 export type VersionName = keyof typeof versions;

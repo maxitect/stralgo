@@ -3,7 +3,8 @@ import { loadSettings } from '../db/settings.js';
 import { addVersionRun, readVersionAnswers } from '../db/versions.js';
 import { activeViewers } from '../db/labels.js';
 import { localDate } from '../day.js';
-import { type TasteOf, type VersionName, versions } from '../engine/scales.js';
+import { withSettings } from '../backtest/compare.js';
+import { type TasteOf, type Version, type VersionName, versions } from '../engine/scales.js';
 import { onlyOneSide } from '../engine/versions.js';
 import { servingRows } from '../api/serving-rows.js';
 import { loadDay } from './rebuild.js';
@@ -28,7 +29,9 @@ export async function compareVersions(version: VersionName, { now = new Date(), 
   const zone = timezone ?? settings!.timezone;
   const day = await loadDay(localDate(zone, now), zone, curator ?? settings!.curator);
   const present = day.assemble();
-  const other = day.assemble(tasteOf ?? versions[version]);
+  const made: Version = tasteOf ? { taste: tasteOf } : versions[version];
+  // Put back when it returns or throws: a rebuild runs in the same process
+  const other = withSettings(made.settings ?? {}, () => day.assemble(made));
   const found = day.viewers.flatMap(({ id, slug }) =>
     onlyOneSide(present, other, servingRows(slug)).map((one) => ({ viewerId: id, ...one })),
   );

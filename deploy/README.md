@@ -247,6 +247,18 @@ docker compose -f deploy/compose.yaml run --rm --no-deps scheduler job versions:
 
 `job versions chance` compares another version, and `job versions engine` stops the asking and brings the usual cards back at once; the answers given so far stay in the report. Run it again to ask about today's rows. No row on the TV changes (SPEC §9.7).
 
+### Experiments with a learner
+
+_Settings_, _Experimental_, for the admin: a switch that has people asked about a learner's picks, and a button that tests it against the engine on your own answers. Neither changes a row (SPEC §8.3, §9.2). A test takes minutes and runs in the scheduler, which gives way to the daily jobs.
+
+A test keeps new answers sealed until a confirmation reads them once. To have the answers given so far count as read, run this once, before the first test and before an import from another service, with the date up to which they count:
+
+```bash
+docker compose -f deploy/compose.yaml run --rm --no-deps scheduler job learner-test --read-until 2026-01-31T00:00:00Z
+```
+
+Without it the first test takes half of the answers as read and seals the rest.
+
 ## Opening titles on a TV
 
 A title's page can open the title in Stremio on an LG TV with webOS. It works only where the server is in the same home as the TV: an instance hosted elsewhere cannot reach it, and no port should be opened in a router for it.

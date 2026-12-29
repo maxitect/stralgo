@@ -93,3 +93,7 @@ export async function readVersionAnswers(viewerIds: number[]) {
     );
   return rows.flatMap((row) => (row.verdict ? [{ ...row, verdict: row.verdict }] : []));
 }
+
+/** The comparisons of a version, the latest first. */
+export const versionRunsOf = (version: (typeof versionRuns.$inferSelect)['version']) =>
+  getDb().select().from(versionRuns).where(eq(versionRuns.version, version)).orderBy(desc(versionRuns.id)).limit(1);

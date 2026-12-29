@@ -99,6 +99,10 @@ export async function jobHistory() {
 export const runsInLastDay = (jobName: string) =>
   getDb().$count(jobRuns, and(eq(jobRuns.jobName, jobName), gte(jobRuns.startedAt, sql`now() - interval '1 day'`)));
 
+/** The runs of the job since the time that never ended: one under way, and those that a killed process left. */
+export const unendedRuns = (jobName: string, since: Date) =>
+  getDb().$count(jobRuns, and(eq(jobRuns.jobName, jobName), eq(jobRuns.outcome, 'running'), gte(jobRuns.startedAt, since)));
+
 /** When the job last succeeded. */
 export async function lastSuccess(jobName: string): Promise<Date | undefined> {
   const [found] = await getDb()

@@ -37,10 +37,12 @@ import { refreshState } from './dossier-state.js';
 import { embed } from './embed.js';
 import { enrich, parseEnrichArgs } from './enrich.js';
 import { expand, parseSources } from './expand.js';
+import { askAbout, askedLearners, turnOf } from './experiments.js';
 import { imdbGenres } from './imdb-genres.js';
 import { add, bring, embedAdded, lookup, parseId, parseTitleIds } from './lookup.js';
 import { assertBriefWanted, assertPicksWanted, giveToHost } from './host-work.js';
 import { exportLabels, importLabels } from './labels.js';
+import { learnerTest, parseLearnerTestArgs } from './learner-test.js';
 import { exportOpinions, importOpinions } from './opinions.js';
 import { outside } from './outside.js';
 import { markWatched, parseMarkArgs } from './mark-watched.js';
@@ -111,6 +113,17 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
     await withJobRun('versions', () => compareVersions(version));
   },
   'versions:report': async () => console.log(await reportVersions()),
+  // Weekly and when a learner is switched on. With none on it reads nothing more and records nothing
+  experiments: async () => {
+    const learners = await askedLearners();
+    if (!learners.length) return;
+    await withJobRun('experiments', () => askAbout(turnOf(learners, new Date())));
+  },
+  // Asked for on Settings, or by hand. The scheduler passes what it was asked for as one argument (SPEC §9.2)
+  'learner-test': async (args) => {
+    const order = parseLearnerTestArgs(args.flatMap((arg) => arg.split(' ')));
+    await withJobRun('learner-test', () => learnerTest(order));
+  },
   // Not scheduled: run by hand, or asked for on the Dossier page with a viewer's slug or `us`
   'dossier-draft': async ([subject]) => {
     await withJobRun('dossier-draft', () => dossierDraft(new Date(), subject));

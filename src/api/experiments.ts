@@ -1,0 +1,234 @@
+import { Hono } from 'hono';
+import type { z } from 'zod';
+import type { AccessEnv } from '../auth/access.js';
+import type { configSchema } from '../config.js';
+import { LEARNER_TEST, requestJob } from '../db/job-requests.js';
+import { activeViewers } from '../db/labels.js';
+import {
+  addTest,
+  changedSince,
+  type Learner,
+  type LearnerTest,
+  readFigures,
+  readParts,
+  readPoints,
+  readTests,
+  stopTest,
+  unfinishedTest,
+} from '../db/learners.js';
+import { readLearnerChoices, saveLearnerChoice } from '../db/settings.js';
+import { learnerName } from '../db/schema/index.js';
+import { addVersionRun, latestVersionRun, readVersionAnswers, versionRunsOf } from '../db/versions.js';
+import { params } from '../engine/params.js';
+import { confirmable } from '../jobs/learner-test.js';
+import type { errorSchema } from './schema/accounts.js';
+import {
+  askingSchema,
+  type experimentSchema,
+  type experimentsPageSchema,
+  testAskSchema,
+  type testResultSchema,
+  testStopSchema,
+} from './schema/experiments.js';
+
+type Config = z.infer<typeof configSchema>;
+type Experiment = z.infer<typeof experimentSchema>;
+type Result = z.infer<typeof testResultSchema>;
+type Viewers = Awaited<ReturnType<typeof activeViewers>>;
+type Figure = Awaited<ReturnType<typeof readFigures>>[number];
+
+const ABOUT: Record<Learner, Pick<Experiment, 'name' | 'about'>> = {
+  linear: {
+    name: 'The linear model',
+    about: 'A small model that learns from your answers which titles you like and which you do not.',
+  },
+};
+
+const TABPFN: Experiment = {
+  id: 'tabpfn',
+  name: 'TabPFN',
+  about: 'A pretrained model that learns from your answers. It needs far more of the server than the linear one.',
+  unavailable: 'Not available on this server.',
+  asking: false,
+  askedOn: null,
+  verdicts: 0,
+  current: null,
+  minutes: 0,
+  same: false,
+  ended: null,
+  results: [],
+  newAnswers: [],
+  pairsNeeded: params.confirm_min_pairs,
+  confirmation: null,
+};
+
+// SPEC §9.2: what each point of the protocol says when it fails
+const FAILED: Record<number, string> = {
+  1: 'something got worse',
+  2: 'nothing got clearly better',
+  3: 'it got worse among titles about as popular as each other',
+  4: 'the rows held fewer titles you liked, or more you refused',
+  5: 'one viewer would lose out in For Us',
+  6: 'the new answers did not agree',
+};
+
+const dayFormat = ({ language, timezone }: Config) => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: timezone });
+
+const verdictOf = ({ low, high }: Figure) =>
+  low != null && low > 0 ? ('better' as const) : high != null && high < 0 ? ('worse' as const) : ('no clear difference' as const);
+
+function viewerResults(figures: Figure[], viewers: Viewers, names: (slug: string) => string): Result['viewers'] {
+  return viewers.flatMap(({ id, slug }) => {
+    const own = figures.filter((one) => one.viewerId === id);
+    if (!own.length) return [];
+    const of = (measure: Figure['measure']) => own.find((one) => one.measure === measure);
+    const side = (figure: Figure | undefined) =>
+      figure ? { engine: figure.engine, learner: figure.learner, verdict: verdictOf(figure) } : null;
+    const [hits, recall] = [of('hits_5'), of('recall_5')];
+    return [
+      {
+        name: names(slug),
+        next: hits && recall ? { engine: hits.engine, learner: hits.learner, of: hits.of!, verdict: verdictOf(recall) } : null,
+        order: side(of('order')),
+        alone: side(of('order_alone')),
+      },
+    ];
+  });
+}
+
+async function results(config: Config, done: LearnerTest[], viewers: Viewers): Promise<Result[]> {
+  const ids = done.map(({ id }) => id);
+  const figures = await readFigures(ids);
+  const points = await readPoints(ids);
+  const date = dayFormat(config);
+  const names = (slug: string) => config.viewers.find((one) => one.slug === slug)?.name ?? slug;
+  return done.map((test) => {
+    const failed = points.filter((one) => one.testId === test.id && !one.passed);
+    const passed = failed.length === 0;
+    const own = figures.filter((one) => one.testId === test.id);
+    const scored = viewerResults(own, viewers, names);
+    // The list is the latest first
+    const number = done.filter((one) => one.kind === test.kind && one.id <= test.id).length;
+    const listed = (some: string[]) => new Intl.ListFormat('en').format(some);
+    const untested = viewers.map(({ slug }) => names(slug)).filter((name) => !scored.some((one) => one.name === name));
+    const only = scored.length === 1 && untested.length ? 'only ' : '';
+    const verdict = !passed
+      ? `It did not pass: ${failed.map(({ point }) => FAILED[point]).join('; ')}.`
+      : test.kind === 'test'
+        ? 'It passed what a test can settle. Only a confirmation on new answers can pass it.'
+        : `It passed confirmation ${number}, for ${only}${listed(scored.map(({ name }) => name))}. Nothing changes: serving it would be a change of its own.`;
+    const said =
+      test.kind === 'confirmation' && untested.length
+        ? `${verdict} Not tested, without enough new answers: ${listed(untested)}.`
+        : verdict;
+    return {
+      id: test.id,
+      kind: test.kind,
+      day: date.format(test.finishedAt!),
+      number,
+      passed,
+      said,
+      viewers: scored,
+    };
+  });
+}
+
+async function experiment(config: Config, learner: Learner, tests: LearnerTest[], viewers: Viewers): Promise<Experiment> {
+  const choice = (await readLearnerChoices()).get(learner);
+  const viewerIds = viewers.map(({ id }) => id);
+  const own = tests.filter((one) => one.learner === learner);
+  const done = own.filter((one) => one.state === 'done');
+  const [latest] = own;
+  const current = own.find((one) => !one.finishedAt);
+  const lastTest = done.find((one) => one.kind === 'test');
+  const offer = await confirmable(learner, viewerIds);
+  const [asked] = await versionRunsOf(learner);
+  const verdicts = (await readVersionAnswers(viewerIds)).filter((one) => one.version === learner).length;
+  const names = new Map(config.viewers.map(({ slug, name }) => [slug, name]));
+  const parts = current?.kind === 'test' ? (await readParts(current.id)).length : null;
+  return {
+    id: learner,
+    ...ABOUT[learner],
+    unavailable: null,
+    asking: !!choice?.asking,
+    askedOn: asked ? dayFormat(config).format(asked.createdAt) : null,
+    verdicts,
+    current: current
+      ? {
+          kind: current.kind,
+          state: current.state as NonNullable<Experiment['current']>['state'],
+          stopping: current.stopRequested,
+          done: parts,
+          // Three parts for each viewer, and four of them all together
+          of: parts === null ? null : 3 * viewers.length + 4,
+        }
+      : null,
+    minutes: lastTest ? Math.max(1, Math.round(lastTest.seconds / 60)) : params.learner_test_usual_minutes,
+    same: !!lastTest && !(await changedSince(lastTest)),
+    ended:
+      latest?.state === 'stopped'
+        ? 'The last one was stopped. It kept no figure.'
+        : latest?.state === 'failed'
+          ? `The last one failed: ${latest.error}`
+          : null,
+    results: await results(config, done, viewers),
+    newAnswers: viewers.map(({ id, slug }) => ({ name: names.get(slug) ?? slug, ...offer.pairs.get(id)! })),
+    pairsNeeded: params.confirm_min_pairs,
+    confirmation: offer.offered ? done.filter((one) => one.kind === 'confirmation').length + 1 : null,
+  };
+}
+
+async function page(config: Config): Promise<z.infer<typeof experimentsPageSchema>> {
+  const tests = await readTests();
+  const viewers = await activeViewers();
+  const learners = [];
+  for (const learner of learnerName.enumValues) learners.push(await experiment(config, learner, tests, viewers));
+  return { learners: [...learners, TABPFN] };
+}
+
+/**
+ * The learners that are experiments (SPEC §8.3), under `/api/experiments`. Nothing is computed here: a test is asked
+ * of the scheduler.
+ */
+export function experimentsApi(config: Config) {
+  return new Hono<AccessEnv>()
+    .get('/', async (c) => c.json(await page(config)))
+    .post('/asking', async (c) => {
+      const parsed = askingSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      const { learner, asking } = parsed.data;
+      await saveLearnerChoice(learner, asking);
+      if (asking) await requestJob('experiments');
+      // Off ends the asking at once: a comparison with no title to ask about takes the learner's place
+      else if ((await latestVersionRun())?.version === learner) await addVersionRun('engine', []);
+      return c.body(null, 204);
+    })
+    .post('/test', async (c) => {
+      const parsed = testAskSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      const { learner, kind } = parsed.data;
+      const refuse = (error: string) => c.json({ error } satisfies z.infer<typeof errorSchema>, 409);
+      // A second press while one waits or runs starts nothing
+      if (await unfinishedTest()) return c.body(null, 204);
+      if (kind === 'confirmation') {
+        const viewerIds = (await activeViewers()).map(({ id }) => id);
+        if (!(await confirmable(learner, viewerIds)).offered) return refuse('There is nothing to confirm yet.');
+      } else {
+        const last = (await readTests()).find((one) => one.learner === learner && one.kind === 'test' && one.state === 'done');
+        if (last && !(await changedSince(last))) {
+          return refuse('The result would be the same: there is no new answer or watch since the last test.');
+        }
+      }
+      const made = await addTest(learner, kind);
+      if (made) await requestJob(LEARNER_TEST, String(made.id));
+      return c.body(null, 204);
+    })
+    .post('/stop', async (c) => {
+      const parsed = testStopSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      const stopping = await stopTest(parsed.data.learner);
+      // The run that had it may be gone. Where it is not, this one finds the test ended
+      if (stopping) await requestJob(LEARNER_TEST, String(stopping.id));
+      return c.body(null, 204);
+    });
+}

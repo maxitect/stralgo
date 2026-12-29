@@ -63,10 +63,10 @@ const RENEW_WITHIN_MS = 86_400_000;
 async function readTrakt(source: Source) {
   const keys = traktKeys();
   if (!keys) return;
+  const connection = await withTokens(source.id, RENEW_WITHIN_MS, (refreshToken) => renewTokens(keys, refreshToken));
+  if (!connection) return;
+  const { accessToken, expiresAt, historyReadTo, wholeReadAt } = connection;
   try {
-    const connection = await withTokens(source.id, RENEW_WITHIN_MS, (refreshToken) => renewTokens(keys, refreshToken));
-    if (!connection) return;
-    const { accessToken, historyReadTo, wholeReadAt } = connection;
     const at = new Date();
     const whole = !wholeReadAt || at.getTime() - wholeReadAt.getTime() >= params.outside_trakt_whole_read_days * 86_400_000;
     if (!whole && source.readAt) {
@@ -79,7 +79,7 @@ async function readTrakt(source: Source) {
   } catch (error) {
     // Ended at Trakt by the person, say: the token is good no more
     if (!(error instanceof TraktError) || error.status !== 401) throw error;
-    await markSignInAgain(source.id);
+    await markSignInAgain(source.id, expiresAt);
   }
 }
 

@@ -8,8 +8,9 @@ const API_URL = 'https://api.trakt.tv';
 const REDIRECT_URI = 'urn:ietf:wg:oauth:2.0:oob';
 const TIMEOUT_MS = 30_000;
 const ATTEMPTS = 4;
-// A longer wait than this ends the read for today
-const MAX_WAIT_S = 300;
+// How long "too many calls" is waited out, in all. A longer wait ends the read for today. A renewal holds its
+// connection's row, and at a sign-in a person waits, whose page asks again by itself
+const PATIENCE_S = { read: 300, renewal: 10, signIn: 0 };
 // The most a page holds
 const PAGE = 250;
 
@@ -103,9 +104,13 @@ const headers = ({ clientId }: TraktKeys, accessToken?: string) => ({
   ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
 });
 
-/** One request, "too many calls" waited out as the reply says. No error here quotes what was sent or answered. */
-async function send(url: string, init: RequestInit): Promise<Response> {
+/**
+ * One request, "too many calls" waited out as the reply says, for `patience` seconds at most. No error here quotes what
+ * was sent or answered.
+ */
+async function send(url: string, init: RequestInit, patience: number): Promise<Response> {
   const path = new URL(url).pathname;
+  let waited = 0;
   for (let attempt = 1; ; attempt++) {
     let response: Response;
     try {
@@ -116,7 +121,8 @@ async function send(url: string, init: RequestInit): Promise<Response> {
     if (response.status !== 429 || attempt === ATTEMPTS) return response;
     const header = response.headers.get('retry-after');
     const wait = header === null ? 2 ** attempt : Number(header);
-    if (!(wait <= MAX_WAIT_S)) return response;
+    if (!(waited + wait <= patience)) return response;
+    waited += wait;
     await sleep(wait * 1000);
   }
 }
@@ -129,19 +135,13 @@ async function parsed<T extends z.ZodType>(schema: T, path: string, response: Re
   return result.data;
 }
 
-const post = (keys: TraktKeys, path: string, body: Record<string, string>) =>
-  send(`${AUTH_URL}${path}`, {
-    method: 'POST',
-    headers: headers(keys),
-    body: JSON.stringify({
-      ...body,
-      client_id: keys.clientId,
-      ...(keys.clientSecret && { client_secret: keys.clientSecret }),
-    }),
-  });
+const post = (keys: TraktKeys, path: string, body: Record<string, string>, patience = PATIENCE_S.signIn) => {
+  const sent = { ...body, client_id: keys.clientId, ...(keys.clientSecret && { client_secret: keys.clientSecret }) };
+  return send(`${AUTH_URL}${path}`, { method: 'POST', headers: headers(keys), body: JSON.stringify(sent) }, patience);
+};
 
-const get = (keys: TraktKeys, accessToken: string, path: string, query: Record<string, string> = {}) =>
-  send(`${API_URL}${path}?${new URLSearchParams(query)}`, { headers: headers(keys, accessToken) });
+const get = (keys: TraktKeys, accessToken: string, path: string, query: Record<string, string> = {}, patience = PATIENCE_S.read) =>
+  send(`${API_URL}${path}?${new URLSearchParams(query)}`, { headers: headers(keys, accessToken) }, patience);
 
 /** A new sign-in: the code for the person and where to enter it, and the code this device asks with. */
 export async function startDevice(keys: TraktKeys) {
@@ -180,11 +180,8 @@ export async function pollDevice(
  */
 export async function renewTokens(keys: TraktKeys, refreshToken: string): Promise<Tokens | null> {
   const path = '/oauth/token';
-  const response = await post(keys, path, {
-    grant_type: 'refresh_token',
-    refresh_token: refreshToken,
-    redirect_uri: REDIRECT_URI,
-  });
+  const body = { grant_type: 'refresh_token', refresh_token: refreshToken, redirect_uri: REDIRECT_URI };
+  const response = await post(keys, path, body, PATIENCE_S.renewal);
   if (response.status === 400 || response.status === 401) {
     if (refusalSchema.safeParse(await response.json().catch(() => undefined)).success) return null;
   }
@@ -194,7 +191,7 @@ export async function renewTokens(keys: TraktKeys, refreshToken: string): Promis
 /** The name of the account signed in. */
 export async function accountName(keys: TraktKeys, accessToken: string): Promise<string> {
   const path = '/users/settings';
-  return (await parsed(settingsSchema, path, await get(keys, accessToken, path))).user.username;
+  return (await parsed(settingsSchema, path, await get(keys, accessToken, path, {}, PATIENCE_S.signIn))).user.username;
 }
 
 /** When a film or an episode was last watched, or a film or a show rated. */

@@ -1,6 +1,9 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { standInTrakt, SECRETS } from './test-trakt.js';
-import { history, lastActivity, pollDevice, renewTokens, startDevice } from './trakt.js';
+import { accountName, history, lastActivity, pollDevice, renewTokens, startDevice } from './trakt.js';
+
+vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn(async () => {}) }));
 
 const keys = { clientId: 'client-id', clientSecret: SECRETS.clientSecret };
 let trakt: ReturnType<typeof standInTrakt>;
@@ -14,6 +17,7 @@ const signIn = async () => {
 const film = (n: number) => ({ watched_at: `2025-01-0${n}T20:00:00.000Z`, movie: { title: `Film ${n}`, year: 2000, ids: { imdb: `tt990000${n}`, tmdb: n } } });
 
 beforeEach(() => {
+  vi.mocked(sleep).mockClear();
   trakt = standInTrakt();
   vi.stubGlobal('fetch', trakt.fetch);
 });
@@ -80,6 +84,20 @@ describe('the reads', () => {
     vi.stubGlobal('fetch', fetch);
     await expect(lastActivity(keys, 'access')).rejects.toThrow('returned HTTP 429');
     expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('waits five minutes in all for a read, ten seconds for a renewal, and not at all where a person waits', async () => {
+    const waits = async (seconds: number, ask: () => Promise<unknown>) => {
+      vi.stubGlobal('fetch', async () => new Response(null, { status: 429, headers: { 'retry-after': String(seconds) } }));
+      vi.mocked(sleep).mockClear();
+      await ask().catch(() => undefined);
+      return vi.mocked(sleep).mock.calls.map(([ms]) => Number(ms) / 1000);
+    };
+    expect(await waits(200, () => lastActivity(keys, 'access'))).toEqual([200]);
+    expect(await waits(4, () => renewTokens(keys, 'refresh'))).toEqual([4, 4]);
+    expect(await waits(1, () => startDevice(keys))).toEqual([]);
+    expect(await waits(1, () => pollDevice(keys, SECRETS.device))).toEqual([]);
+    expect(await waits(1, () => accountName(keys, 'access'))).toEqual([]);
   });
 
   it('quotes nothing of a reply, or of what was sent, in an error', async () => {

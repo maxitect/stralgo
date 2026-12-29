@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import { authSecret, signedInApp } from '../auth/test-session.js';
@@ -95,6 +96,66 @@ describe('connecting Trakt', () => {
     expect(await send('check')).toEqual([409, { error }]);
     expect(await stored()).toEqual([0, 0]);
     expect((await page()).trakt.attempt).toBeNull();
+    noSecrets();
+  });
+
+  it('asks Trakt no more often than it says, however often the page asks', async () => {
+    trakt.interval = 5;
+    const { send } = app();
+    expect(await send('connect')).toEqual([200, { ...code, every: 5 }]);
+    trakt.device = 'done';
+    expect(await send('check')).toEqual([200, { state: 'waiting' }]);
+    expect(trakt.paths()).toEqual(['/oauth/device/code']);
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 5000);
+    expect(await Promise.all([send('check'), send('check')])).toEqual([
+      [200, { state: 'connected' }],
+      [200, { state: 'connected' }],
+    ]);
+    expect(trakt.paths().filter((path) => path === '/oauth/device/token')).toHaveLength(1);
+  });
+
+  it('gives a second connect the same code, and says after a restart that it has run out', async () => {
+    const { send } = app();
+    expect(await Promise.all([send('connect'), send('connect')])).toEqual([[200, code], [200, code]]);
+    expect(trakt.calls).toHaveLength(1);
+    const restarted = app();
+    expect(await restarted.send('check')).toEqual([409, { error: 'The code has run out. Start again.' }]);
+    expect((await restarted.page()).trakt.attempt).toBeNull();
+  });
+
+  it('connects two viewers at once, each to their own account', async () => {
+    const { send } = app();
+    trakt.add('sam-at-trakt');
+    await Promise.all([send('connect', 'alex'), send('connect', 'sam')]);
+    trakt.device = 'done';
+    expect(await send('check', 'alex')).toEqual([200, { state: 'connected' }]);
+    trakt.signsIn = 'sam-at-trakt';
+    expect(await send('check', 'sam')).toEqual([200, { state: 'connected' }]);
+    expect((await db.select().from(outsideSources)).map(({ name }) => name).sort()).toEqual(['alex-at-trakt', 'sam-at-trakt']);
+  });
+
+  it('shows no secret of a reply it cannot read, or of a write that is refused', async () => {
+    const { send } = app();
+    await send('connect');
+    vi.stubGlobal('fetch', async () => Response.json({ access_token: 'access-unread', refresh_token: ['refresh-unread'], expires_in: 'soon' }));
+    expect((await send('check'))[0]).toBe(500);
+    expect(said.join('\n')).toMatch('answered in another shape');
+    expect(said.join('\n')).not.toMatch('unread');
+
+    vi.stubGlobal('fetch', trakt.fetch);
+    trakt.device = 'done';
+    await db.execute(sql`alter table trakt_connections add constraint refuses_all check (false)`);
+    try {
+      expect((await send('check'))[0]).toBe(500);
+    } finally {
+      await db.execute(sql`alter table trakt_connections drop constraint refuses_all`);
+    }
+    expect(said.join('\n')).toMatch('refuses_all');
+    expect(await stored()).toEqual([0, 0]);
+    // The tokens are given once, and were kept: the next check stores them
+    expect(await send('check')).toEqual([200, { state: 'connected' }]);
+    expect(trakt.paths().filter((path) => path === '/oauth/device/token')).toHaveLength(1);
     noSecrets();
   });
 

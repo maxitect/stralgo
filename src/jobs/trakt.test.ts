@@ -152,6 +152,11 @@ describe('the job outside and a Trakt account', () => {
     await outside(tmdb());
     expect(await db.$count(outsidePlays)).toBe(5);
     expect((await connection()).historyReadTo).toEqual(new Date(at(5)));
+
+    const before = await counts();
+    await db.update(traktConnections).set({ wholeReadAt: new Date(0) });
+    await outside(tmdb());
+    expect(await counts()).toEqual(before);
   });
 
   it('takes a long history in parts of `outside_titles_a_run` titles', async () => {
@@ -199,6 +204,43 @@ describe('the job outside and a Trakt account', () => {
     expect(after.expiresAt.getTime()).toBeGreaterThan(Date.now() + 6 * 86_400_000);
     // The one stored is the one Trakt takes: the old one was used up
     await db.update(traktConnections).set({ expiresAt: new Date() });
+    await outside(tmdb());
+    expect((await traktSource(alex))!.signInAgain).toBe(false);
+  });
+
+  it('renews once where two runs meet, and loses no account', async () => {
+    await connect('alex-at-trakt', alex);
+    await db.update(traktConnections).set({ expiresAt: new Date() });
+    await Promise.all([outside(tmdb()), outside(tmdb())]);
+    expect(trakt.paths().filter((path) => path === '/oauth/token')).toHaveLength(1);
+    expect((await traktSource(alex))!.signInAgain).toBe(false);
+    expect(await counts()).toEqual([1, 2, 4, 2, 2, 2]);
+  });
+
+  it('asks for a new sign-in where the renewed tokens never reached the database', async () => {
+    await connect('alex-at-trakt', alex);
+    const before = await connection();
+    await db.update(traktConnections).set({ expiresAt: new Date() });
+    await outside(tmdb());
+    // As after a crash between the reply and the write: Trakt has used up the token that is stored
+    await db.update(traktConnections).set({ ...before, expiresAt: new Date() });
+    await outside(tmdb());
+    expect((await traktSource(alex))!.signInAgain).toBe(true);
+  });
+
+  it('marks no account for a refusal that is not of its tokens', async () => {
+    await connect('alex-at-trakt', alex);
+    // Another run renews while this one reads: the token refused is the old one
+    vi.stubGlobal('fetch', async () => {
+      await db.update(traktConnections).set({ expiresAt: new Date(Date.now() + 6 * 86_400_000) });
+      return new Response(null, { status: 401 });
+    });
+    await outside(tmdb());
+    expect((await traktSource(alex))!.signInAgain).toBe(false);
+
+    // The application is refused, not the account
+    await db.update(traktConnections).set({ expiresAt: new Date() });
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'invalid_client' }, { status: 401 }));
     await outside(tmdb());
     expect((await traktSource(alex))!.signInAgain).toBe(false);
   });

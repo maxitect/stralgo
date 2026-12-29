@@ -42,7 +42,7 @@ const linesOf = (text: string) => text.replace(/\n$/, '').split('\n').length;
 const askForJob = () =>
   requestJob('outside').catch((error: unknown) => console.error(`Cannot ask for the job: ${errorMessage(error)}`));
 
-/** The data of _Other services_ (SPEC §8.3), under `/api/outside`. The handlers call no other service. */
+/** The data of _Other services_ (SPEC §8.3), under `/api/outside`. Only Trakt's routes call another service. */
 export function outsideApi(config: z.infer<typeof configSchema>) {
   const trakt = traktConnect(askForJob);
   return new Hono<AccessEnv>()

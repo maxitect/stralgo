@@ -61,7 +61,12 @@ export const connectTrakt = (
 const update = (db: Pick<Tx, 'update'>, sourceId: number, values: Partial<typeof traktConnections.$inferInsert>) =>
   db.update(traktConnections).set(values).where(eq(traktConnections.sourceId, sourceId));
 
-export const markSignInAgain = (sourceId: number, at = new Date()) => update(getDb(), sourceId, { signInAgainSince: at });
+/** Notes that Trakt refused the access token that ends at `expiresAt`, unless another run has renewed it meanwhile. */
+export const markSignInAgain = (sourceId: number, expiresAt: Date) =>
+  getDb()
+    .update(traktConnections)
+    .set({ signInAgainSince: new Date() })
+    .where(and(eq(traktConnections.sourceId, sourceId), eq(traktConnections.expiresAt, expiresAt)));
 
 /**
  * The connection with an access token that holds for `margin` milliseconds more, renewed by `renew` where it does not.
@@ -75,6 +80,7 @@ export const withTokens = (sourceId: number, margin: number, renew: (refreshToke
     const [row] = await tx.select().from(traktConnections).where(eq(traktConnections.sourceId, sourceId)).for('update');
     if (!row || row.signInAgainSince) return undefined;
     const read = (nonce: Buffer, ciphertext: Buffer, authTag: Buffer) => decrypt(USE, { nonce, ciphertext, authTag }, String(sourceId));
+    let expiresAt = row.expiresAt;
     let accessToken = read(row.accessNonce, row.accessCiphertext, row.accessAuthTag);
     const refreshToken = read(row.refreshNonce, row.refreshCiphertext, row.refreshAuthTag);
     const due = row.expiresAt.getTime() - Date.now() < margin;
@@ -82,12 +88,13 @@ export const withTokens = (sourceId: number, margin: number, renew: (refreshToke
       const tokens = await renew(refreshToken);
       if (tokens) await update(tx, sourceId, encrypted(sourceId, tokens));
       accessToken = tokens?.accessToken ?? null;
+      expiresAt = tokens?.expiresAt ?? expiresAt;
     }
     if (!accessToken || !refreshToken) {
       await update(tx, sourceId, { signInAgainSince: new Date() });
       return undefined;
     }
-    return { accessToken, historyReadTo: row.historyReadTo, wholeReadAt: row.wholeReadAt };
+    return { accessToken, expiresAt, historyReadTo: row.historyReadTo, wholeReadAt: row.wholeReadAt };
   });
 
 /**

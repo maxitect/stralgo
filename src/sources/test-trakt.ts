@@ -35,6 +35,7 @@ export function standInTrakt() {
     signsIn: 'alex-at-trakt',
     device: 'waiting' as 'waiting' | 'done' | 'refused' | 'expired',
     perPage: 250,
+    interval: 0,
     tooMany: 0,
     calls: [] as URL[],
     /** Every token given, none of which may be seen again outside the database. */
@@ -72,7 +73,7 @@ export function standInTrakt() {
         user_code: 'ABCD1234',
         verification_url: 'https://auth.trakt.tv/activate',
         expires_in: 600,
-        interval: 0,
+        interval: state.interval,
       });
     }
     if (url.pathname === '/oauth/device/token') {

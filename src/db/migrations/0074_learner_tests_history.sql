@@ -20,12 +20,14 @@ CREATE FUNCTION public.trg_learner_test_rows_finished_stay() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path TO ''
 AS $$
+DECLARE
+  test_state public.learner_test_state;
 BEGIN
-  PERFORM 1 FROM public.learner_tests
+  -- Locked whatever its state, so that a test that is being finished is waited for
+  SELECT state INTO test_state FROM public.learner_tests
     WHERE id = (CASE WHEN TG_OP = 'DELETE' THEN OLD.test_id ELSE NEW.test_id END)
-      AND state IN ('done', 'stopped', 'failed')
     FOR SHARE;
-  IF FOUND OR (TG_OP = 'UPDATE') THEN
+  IF test_state IN ('done', 'stopped', 'failed') OR TG_OP = 'UPDATE' THEN
     RAISE EXCEPTION '% is append-only: % is not allowed', TG_TABLE_NAME, TG_OP USING ERRCODE = 'restrict_violation';
   END IF;
   RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;

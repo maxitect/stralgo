@@ -31,7 +31,7 @@ import { loadSettings } from '../db/settings.js';
 import { params } from '../engine/params.js';
 import { type Version, versions } from '../engine/scales.js';
 import { errorMessage } from '../error-message.js';
-import { rebuildHold, scheduleWith } from '../schedule.js';
+import { chainPassed, rebuildHold, scheduleWith } from '../schedule.js';
 
 const usage = `Usage: learner-test ${learnerName.enumValues.join('|')} [confirm] [--date <day>] | --read-until <date>`;
 
@@ -79,10 +79,12 @@ export async function confirmable(learner: Learner, viewerIds: number[]) {
   return { passed, pairs, scored, offered: passed && scored.length > 0 };
 }
 
-/** Whether a chain is so close that a test gives way to it (SPEC §10.4). */
-async function chainDue(): Promise<boolean> {
+/** Whether a chain is close, or one came due since the run began and waits for it: a test gives way to both (SPEC §10.4). */
+async function chainDue(began: Date): Promise<boolean> {
   const settings = await loadSettings();
-  return rebuildHold(scheduleWith(settings.schedule, settings), settings.timezone, new Date()) === 'all';
+  const chains = scheduleWith(settings.schedule, settings);
+  const now = new Date();
+  return rebuildHold(chains, settings.timezone, now) === 'all' || chainPassed(chains, settings.timezone, began, now);
 }
 
 class Halt extends Error {
@@ -98,8 +100,9 @@ export type TestOptions = {
   version?: Version;
 };
 
-async function work(test: LearnerTest, { due = chainDue, version = versions[test.learner] }: TestOptions) {
-  let last = Date.now();
+async function work(test: LearnerTest, { due, version = versions[test.learner] }: TestOptions) {
+  const began = new Date();
+  let last = began.getTime();
   // A clean point: nothing of a part is stored before it
   const between = async () => {
     // Lets the timers of the process run, among them the looks for a page's jobs
@@ -107,8 +110,9 @@ async function work(test: LearnerTest, { due = chainDue, version = versions[test
     const now = Date.now();
     await addSeconds(test.id, (now - last) / 1000);
     last = now;
-    if ((await findTest(test.id))!.stopRequested) throw new Halt('stop');
-    if (await due()) throw new Halt('give way');
+    const { stopRequested, finishedAt } = (await findTest(test.id))!;
+    if (stopRequested || finishedAt) throw new Halt('stop');
+    if (await (due ? due() : chainDue(began))) throw new Halt('give way');
   };
   const run = async (part: Part) => {
     for (const step of part.steps) {
@@ -155,7 +159,7 @@ async function work(test: LearnerTest, { due = chainDue, version = versions[test
     const figures = [];
     // All in one go, since the parts of one would not read the same answers as those of another
     for (const part of confirmationParts(all, scored, sealed, version, asOf)) figures.push(...(await run(part)));
-    await finishTest(test.id, confirmationPoints(figures), unread, figures);
+    if (!(await finishTest(test.id, confirmationPoints(figures), unread, figures))) throw new Halt('stop');
     return figures.length;
   }
 
@@ -165,7 +169,7 @@ async function work(test: LearnerTest, { due = chainDue, version = versions[test
     if (!done.has(`${part.section},${part.viewerId}`)) await savePart(test.id, part, await run(part));
   }
   const figures = await readFigures([test.id]);
-  await finishTest(test.id, testPoints(figures), started ? [] : read);
+  if (!(await finishTest(test.id, testPoints(figures), started ? [] : read))) throw new Halt('stop');
   return figures.length;
 }
 

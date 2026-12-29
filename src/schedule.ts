@@ -194,6 +194,10 @@ export function rebuildHold(all: readonly Chain[], timezone: string, now: Date):
     : 'none';
 }
 
+/** Whether any chain came due after `since`. One that did waits in the queue behind what runs. */
+export const chainPassed = (all: readonly Chain[], timezone: string, since: Date, now: Date): boolean =>
+  all.some((chain) => nextRun(chain, timezone, since) <= now);
+
 /** Runs the oldest job a page asked for. One at a time, so that a chain due meanwhile goes before the next. */
 async function runRequest(jobs: Jobs, hold: RebuildHold, lane: Lane): Promise<boolean> {
   const request = await claimRequest(new Date(), hold, lane);

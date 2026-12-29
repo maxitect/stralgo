@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
 import {
   externalWatches,
@@ -37,22 +37,25 @@ export async function unfinishedTest(): Promise<LearnerTest | undefined> {
 /** Every test, the latest first. */
 export const readTests = () => getDb().select().from(learnerTests).orderBy(desc(learnerTests.id));
 
+// A test that was ended meanwhile stays as it is
+const unfinished = (id: number) => and(eq(learnerTests.id, id), isNull(learnerTests.finishedAt));
+
 export const updateTest = (id: number, values: Partial<typeof learnerTests.$inferInsert>) =>
-  getDb().update(learnerTests).set(values).where(eq(learnerTests.id, id));
+  getDb().update(learnerTests).set(values).where(unfinished(id));
 
 export const addSeconds = (id: number, seconds: number) =>
   getDb()
     .update(learnerTests)
     .set({ seconds: sql`${learnerTests.seconds} + ${seconds}` })
-    .where(eq(learnerTests.id, id));
+    .where(unfinished(id));
 
 /**
  * Stops the unfinished test of the learner: at once when no run has it, and otherwise at its next clean point. A test
- * that is stopped keeps no figure.
+ * that is stopped keeps no figure. Returns the test that is still to stop.
  */
-export async function stopTest(learner: Learner): Promise<void> {
+export async function stopTest(learner: Learner): Promise<LearnerTest | undefined> {
   const db = getDb();
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const [test] = await tx
       .select()
       .from(learnerTests)
@@ -61,7 +64,7 @@ export async function stopTest(learner: Learner): Promise<void> {
     if (!test) return;
     if (test.state === 'running') {
       await tx.update(learnerTests).set({ stopRequested: true }).where(eq(learnerTests.id, test.id));
-      return;
+      return test;
     }
     await endIn(tx, test.id, 'stopped');
   });
@@ -72,7 +75,7 @@ type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 async function endIn(tx: Tx, id: number, state: 'stopped' | 'failed', error?: string) {
   await tx.delete(learnerTestFigures).where(eq(learnerTestFigures.testId, id));
   await tx.delete(learnerTestParts).where(eq(learnerTestParts.testId, id));
-  await tx.update(learnerTests).set({ state, finishedAt: sql`now()`, error }).where(eq(learnerTests.id, id));
+  await tx.update(learnerTests).set({ state, finishedAt: sql`now()`, error }).where(unfinished(id));
 }
 
 /** Ends a test that was stopped or that failed: its figures go, and nothing is added to the record. */
@@ -81,14 +84,19 @@ export const endTest = (id: number, state: 'stopped' | 'failed', error?: string)
 
 const rowsInOneStatement = 1000;
 
-/** Finishes a test with its points, and with what it read, where it adds that to the record. */
+/**
+ * Finishes a test with its points, and with what it read, where it adds that to the record. Writes nothing and returns
+ * false where it was asked to stop before.
+ */
 export async function finishTest(
   id: number,
   points: Pick<typeof learnerTestPoints.$inferInsert, 'point' | 'passed'>[],
   read: Pick<typeof learnerReadAnswers.$inferInsert, 'viewerId' | 'titleId'>[] = [],
   figures: Omit<Figure, 'testId'>[] = [],
-): Promise<void> {
-  await getDb().transaction(async (tx) => {
+): Promise<boolean> {
+  return getDb().transaction(async (tx) => {
+    const [test] = await tx.select().from(learnerTests).where(eq(learnerTests.id, id)).for('update');
+    if (test!.stopRequested) return false;
     if (figures.length) await tx.insert(learnerTestFigures).values(figures.map((one) => ({ ...one, testId: id })));
     await tx.insert(learnerTestPoints).values(points.map((one) => ({ ...one, testId: id })));
     for (let from = 0; from < read.length; from += rowsInOneStatement) {
@@ -98,6 +106,7 @@ export async function finishTest(
         .onConflictDoNothing();
     }
     await tx.update(learnerTests).set({ state: 'done', finishedAt: sql`now()` }).where(eq(learnerTests.id, id));
+    return true;
   });
 }
 

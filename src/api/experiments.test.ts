@@ -1,9 +1,9 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { waitingRequests } from '../db/job-requests.js';
-import { addTest } from '../db/learners.js';
+import { addTest, updateTest } from '../db/learners.js';
 import {
   jobRuns,
   learnerChoices,
@@ -13,6 +13,8 @@ import {
   versionRuns,
   versionTitles,
   versionVerdicts,
+  titleOpinions,
+  viewers,
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { alex, sam, quicklyFitted, seedHousehold } from '../db/test-learners.js';
@@ -94,6 +96,17 @@ describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeou
     expect(await db.select().from(learnerTestFigures)).toEqual([]);
   });
 
+  it('stops a test whose run is gone', async () => {
+    const { post, linear } = await setUp(household);
+    const { id } = (await addTest('linear', 'test'))!;
+    await updateTest(id, { state: 'running' });
+    await post('stop', { learner: 'linear' });
+    expect((await linear()).current).toMatchObject({ stopping: true });
+    const [asked] = await waitingRequests('learner-test');
+    await learnerTest({ command: 'run', id: Number(asked!.argument) }, { due: never });
+    expect(await linear()).toMatchObject({ current: null, results: [] });
+  });
+
   it('asks about the picks without saying whose they are, and stops asking at once', async () => {
     const { app, post, linear } = await setUp(household, 300);
     await rebuild(options);
@@ -139,6 +152,12 @@ describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeou
     expect((await linear()).confirmation).toBeNull();
     expect((await post('test', { learner: 'linear', kind: 'confirmation' })).status).toBe(409);
     await passEveryPoint();
+    const [, second] = household;
+    if (second) {
+      // Nothing the second viewer said gives a pair
+      const [{ id: viewerId } = { id: 0 }] = await db.select().from(viewers).where(eq(viewers.slug, second.slug));
+      await db.update(titleOpinions).set({ opinion: 'fine' }).where(eq(titleOpinions.viewerId, viewerId));
+    }
     // Not enough new pairs for anybody
     expect((await linear()).confirmation).toBeNull();
 
@@ -154,6 +173,9 @@ describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeou
         ['confirmation', 1],
         ['test', 1],
       ]);
+      const [{ said, viewers: scored } = { said: '', viewers: [] }] = after.results;
+      expect(scored.map((one) => one.name)).toEqual([household[0]!.name]);
+      expect(said.includes(`Not tested, without enough new answers: ${second?.name}.`)).toBe(!!second);
       expect(after.confirmation).toBeNull();
     } finally {
       live.confirm_min_pairs = min;

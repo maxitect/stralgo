@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { claimRequest, requestJob } from './job-requests.js';
 import { addTest, endTest, findTest, finishTest, savePart, startRecord, stopTest, updateTest, withTestLock } from './learners.js';
@@ -53,6 +53,31 @@ describe('the tests of learners', () => {
     ]) {
       await expect(db.execute(statement)).rejects.toMatchObject({ cause: { code: '23001' } });
     }
+  });
+
+  it('do not finish once they were asked to stop, and stay as they ended', async () => {
+    const { id } = (await addTest('linear', 'confirmation'))!;
+    await updateTest(id, { state: 'running' });
+    expect(await stopTest('linear')).toMatchObject({ id });
+    expect(await finishTest(id, [{ point: 6, passed: true }], [{ viewerId, titleId: film }], [figure()])).toBe(false);
+    expect(await db.select().from(learnerReadAnswers)).toEqual([]);
+    expect(await db.select().from(learnerTestFigures)).toEqual([]);
+    await endTest(id, 'stopped');
+    // What a run that had not seen the end would write
+    await updateTest(id, { state: 'running' });
+    await endTest(id, 'failed', 'late');
+    expect(await findTest(id)).toMatchObject({ state: 'stopped', error: null });
+  });
+
+  it('take in no figure while they are being finished', async () => {
+    const { id } = (await addTest('linear', 'test'))!;
+    let late: Promise<unknown> | undefined;
+    await db.transaction(async (tx) => {
+      await tx.update(learnerTests).set({ state: 'done', finishedAt: new Date() }).where(eq(learnerTests.id, id));
+      late = savePart(id, { section: 'order', viewerId }, [figure()]).catch((error: unknown) => error);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    expect(await late).toMatchObject({ cause: { code: '23001' } });
   });
 
   it('take back the figures of a test that did not finish', async () => {

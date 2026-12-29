@@ -13,12 +13,14 @@ import {
   updateTest,
 } from '../db/learners.js';
 import { learnerReadAnswers, learnerTestFigures, titleOpinions } from '../db/schema/index.js';
+import { saveLearnerChoice } from '../db/settings.js';
 import { useTestDb } from '../db/test-db.js';
 import { alex, ANSWERED, sam, quicklyFitted, seedHousehold } from '../db/test-learners.js';
+import { latestVersionRun } from '../db/versions.js';
 import { params } from '../engine/params.js';
 import { learnerVersion, versions } from '../engine/scales.js';
 import { learnerTest, parseLearnerTestArgs, resumeLearnerTest } from './learner-test.js';
-import { turnOf } from './experiments.js';
+import { askAbout, turnOf } from './experiments.js';
 import { compareVersions } from './versions.js';
 
 const db = useTestDb();
@@ -79,6 +81,12 @@ describe('a test of a learner', { timeout: 120_000 }, () => {
     await learnerTest(create(), { due: never });
     expect((await last()).state).toBe('done');
     expect(await figuresOf((await last()).id)).toEqual(first);
+    // Nor that there is one
+    await db.execute(sql`
+      delete from ${titleOpinions} where not exists (select 1 from ${learnerReadAnswers} r
+        where r.viewer_id = ${titleOpinions.viewerId} and r.title_id = ${titleOpinions.titleId})`);
+    await learnerTest(create(), { due: never });
+    expect(await figuresOf((await last()).id)).toEqual(first);
   });
 
   it('keeps no figure of a test that is stopped, or that fails, and adds nothing to the record', async () => {
@@ -136,6 +144,16 @@ describe('a test of a learner', { timeout: 120_000 }, () => {
       versions.linear.learned = before;
     }
     expect(params.w_learned).toBe(0);
+  });
+
+  it('asks nothing about a learner that is switched off while its picks are worked out', async () => {
+    const options = { timezone: 'UTC', now: date, curator: { enabled: false, runtime: 'api' as const } };
+    await saveLearnerChoice('linear', true);
+    await askAbout('linear', options);
+    expect(await latestVersionRun()).toMatchObject({ version: 'linear' });
+    await saveLearnerChoice('linear', false);
+    await askAbout('linear', options);
+    expect(await latestVersionRun()).toMatchObject({ version: 'engine' });
   });
 
   it('asks again for a test that a restart cut off', async () => {

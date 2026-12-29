@@ -37,7 +37,7 @@ import { refreshState } from './dossier-state.js';
 import { embed } from './embed.js';
 import { enrich, parseEnrichArgs } from './enrich.js';
 import { expand, parseSources } from './expand.js';
-import { askedLearners, turnOf } from './experiments.js';
+import { askAbout, askedLearners, turnOf } from './experiments.js';
 import { imdbGenres } from './imdb-genres.js';
 import { add, bring, embedAdded, lookup, parseId, parseTitleIds } from './lookup.js';
 import { assertBriefWanted, assertPicksWanted, giveToHost } from './host-work.js';
@@ -117,8 +117,7 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   experiments: async () => {
     const learners = await askedLearners();
     if (!learners.length) return;
-    // What `job versions` calls: the learner's name is its version's (SPEC §9.7)
-    await withJobRun('experiments', () => compareVersions(turnOf(learners, new Date())));
+    await withJobRun('experiments', () => askAbout(turnOf(learners, new Date())));
   },
   // Asked for on Settings, or by hand. The scheduler passes what it was asked for as one argument (SPEC §9.2)
   'learner-test': async (args) => {

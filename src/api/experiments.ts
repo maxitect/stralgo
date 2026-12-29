@@ -107,17 +107,25 @@ async function results(config: Config, done: LearnerTest[], viewers: Viewers): P
     const passed = failed.length === 0;
     const own = figures.filter((one) => one.testId === test.id);
     const scored = viewerResults(own, viewers, names);
-    const said = !passed
+    // The list is the latest first
+    const number = done.filter((one) => one.kind === test.kind && one.id <= test.id).length;
+    const listed = (some: string[]) => new Intl.ListFormat('en').format(some);
+    const untested = viewers.map(({ slug }) => names(slug)).filter((name) => !scored.some((one) => one.name === name));
+    const only = scored.length === 1 && untested.length ? 'only ' : '';
+    const verdict = !passed
       ? `It did not pass: ${failed.map(({ point }) => FAILED[point]).join('; ')}.`
       : test.kind === 'test'
         ? 'It passed what a test can settle. Only a confirmation on new answers can pass it.'
-        : `It passed the confirmation, for ${scored.map(({ name }) => name).join(' and ')}. Nothing changes: serving it would be a change of its own.`;
+        : `It passed confirmation ${number}, for ${only}${listed(scored.map(({ name }) => name))}. Nothing changes: serving it would be a change of its own.`;
+    const said =
+      test.kind === 'confirmation' && untested.length
+        ? `${verdict} Not tested, without enough new answers: ${listed(untested)}.`
+        : verdict;
     return {
       id: test.id,
       kind: test.kind,
       day: date.format(test.finishedAt!),
-      // The list is the latest first
-      number: done.filter((one) => one.kind === test.kind && one.id <= test.id).length,
+      number,
       passed,
       said,
       viewers: scored,
@@ -218,7 +226,9 @@ export function experimentsApi(config: Config) {
     .post('/stop', async (c) => {
       const parsed = testStopSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      await stopTest(parsed.data.learner);
+      const stopping = await stopTest(parsed.data.learner);
+      // The run that had it may be gone. Where it is not, this one finds the test ended
+      if (stopping) await requestJob(LEARNER_TEST, String(stopping.id));
       return c.body(null, 204);
     });
 }

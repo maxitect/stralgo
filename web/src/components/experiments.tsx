@@ -59,7 +59,7 @@ function progress({ current }: Learner) {
   const what = current.kind === 'test' ? 'The test' : 'The confirmation';
   if (current.stopping) return `${what} is stopping.`;
   if (current.state === 'waiting') return `${what} waits for the scheduler to be free.`;
-  if (current.state === 'paused') return `${what} waits for the morning’s jobs to finish, and then goes on.`;
+  if (current.state === 'paused') return `${what} waits for the scheduled jobs to finish, and then goes on.`;
   return current.done === null ? `${what} is running.` : `${what} is running: ${current.done} of ${current.of} parts done.`;
 }
 

@@ -146,12 +146,16 @@ async function work(test: LearnerTest, { due = chainDue, version = versions[test
 
   if (offer) {
     const scored = all.inputs.viewers.filter(({ id }) => offer.scored.includes(id));
-    // What this run reads, as it stands now: an answer given while it works is left for another
-    const unread = await unreadAnswers(offer.scored);
+    // Exactly what this run reads: an answer given after the data was loaded is left for another
+    const unread = all.inputs.titles.flatMap(({ titleId, opinions }) =>
+      (opinions ?? []).flatMap(({ viewerId }) =>
+        offer.scored.includes(viewerId) && sealed(titleId, viewerId) ? [{ viewerId, titleId }] : [],
+      ),
+    );
     const figures = [];
     // All in one go, since the parts of one would not read the same answers as those of another
     for (const part of confirmationParts(all, scored, sealed, version, asOf)) figures.push(...(await run(part)));
-    await finishTest(test.id, confirmationPoints(figures), unread.map(({ viewerId, titleId }) => ({ viewerId, titleId })), figures);
+    await finishTest(test.id, confirmationPoints(figures), unread, figures);
     return figures.length;
   }
 
@@ -205,6 +209,8 @@ async function runTest(id: number, options: TestOptions) {
 
 export async function learnerTest(order: Order, options: TestOptions = {}) {
   if (order.command === 'read-until') {
+    // A test that has begun has sealed by its own half
+    if (await unfinishedTest()) throw new Error('learner-test: stop the waiting or running test first');
     const added = await startRecord(order.until);
     console.log(`learner-test: ${added} answers count as read`);
     return { rowsWritten: added };

@@ -1,0 +1,83 @@
+---
+id: T136
+title: "TabPFN beside the linear model in Settings, where a server has the room"
+type: feat
+milestone: M5
+epic: E6
+depends_on: [T127, T135]
+serial: []
+migrations: true
+own_db: true
+requires_human: false
+spec: ["SPEC §8.3", "SPEC §9.2", "SPEC §9.7", "SPEC §10.1", "SPEC §10.5", "SPEC §10.6", "SPEC §10.9", "SPEC §11"]
+skills: [zod4]
+---
+
+# T136: TabPFN beside the linear model in Settings, where a server has the room
+
+## Context
+
+T135 lets the admin test the linear model in the app and ask about its picks. TabPFN (T127) stands there as "not available on this server", because it needs its Python service. This ticket makes the service an optional part of an instance, so that TabPFN can be tested and asked about in the same way.
+
+**What it costs.** At 64 `dimensions`, on a laptop's CPU with 5 threads, one call over the pool takes 444 s for a viewer with 815 answers and 265 s for one with 302, with 5.3 GB of memory at the peak. The open answers took 41 minutes in eight calls. The windows of next watches have never been run: at least one call for each viewer and window, about 17, so perhaps an hour and a half more (an estimate). A small server may be much slower, or lack the memory.
+
+**What is known of it.** Alone it orders answers no better than the linear model (1.3780 against 1.3812). Its next watches were never measured, and that is what decided against the linear model. It ordered series better than the engine by 0.10 for each viewer: a lead that nobody set out to test.
+
+**Read the reports of T127 and T135, and SPEC §9.2, §10.1 and §10.9 first.**
+
+## Scope
+
+**In**
+
+- The service as an optional part of `deploy/compose.yaml`, off by default, and how to switch it on in `deploy/README.md`.
+- TabPFN's switch and its button in _Experimental_, and a version `tabpfn` for the blind verdicts.
+- The job `learner-test` (T135) for TabPFN, in parts that survive a stop.
+- `docs/SPEC.md`: §8.3, §9.2, §9.7, §10.1, §10.5, §10.6, §10.9, §11.
+
+**Out**
+
+- Serving TabPFN: as T135.
+- Any setting but `tabpfn-open` with 64 `dimensions`. A GPU, fewer estimators, a later version, whose licences leave out this use (§10.9).
+- Switching the service on at the production host: the maintainer decides that, after a look at its free memory.
+
+## How it is built
+
+1. **The service** gets a compose profile, `learner`. Without the profile nothing of it is built, pulled or started, and `deploy/update.sh` works as before. It has a limit on memory and on processors, so that it cannot starve the app and the database; no port on the host; a user of the database that can only read the vectors; and no other secret. The weights are fetched once into a volume.
+2. **`LEARNER_URL`** names it to the scheduler. The page says that TabPFN is available when the service has answered: the scheduler asks its `/health` and notes the time, since a request handler calls no other service. When it does not answer, the page says that this server does not run it, and names the section of `deploy/README.md`.
+3. **The test** uses the protocol and the tables of T135, with `tabpfn` as the learner. Each reply of the service is kept until the test ends (`src/backtest/learner-cache.ts` has the key), so that a test that gave way to the daily chain, was stopped by a restart, or lost the service goes on where it was. The replies hold what a viewer is likely to want: they are kept inside the instance's own volume and deleted when the test ends.
+4. **The time** is worked out from the first call and shown: "about 2 hours left". Above `learner_test_max_hours = 12` the test stops after the first call and says that this server is too slow for it.
+5. **Asking about its picks** needs one call for each viewer, once a week, in the job `experiments`. A failure is recorded and does not fail the chain of Sunday.
+6. **"Built with PriorLabs-TabPFN"** stands on _About_ where the service is available: the licence asks for it (§10.9).
+
+## Notes
+
+- Tests use the stand-in of the service. No test fetches weights.
+- The figures to meet on a copy made as the report of T126 says: TabPFN alone gives 0.721 and 0.657. The replies for them are in `.private/learned-cache/` on the maintainer's machine, so that they need not be worked out again.
+- The weights, the image and the cache of T127 are on the maintainer's machine. Do not remove them.
+- Do not run its next watches on real answers while building: the first test in the app does that, by the protocol.
+
+## After the deploy
+
+1. Look at the free memory of the production host (see the server docs). With less than 7 GB free, leave the profile off: the same test can be run on another machine that holds a copy of the database.
+2. If it fits: switch the profile on, wait until the page says that it is available, and press _Test it_ in the evening.
+
+## Acceptance criteria
+
+- [ ] **AC1**: An instance without the profile is as before.
+  - _Verify (cli):_ `docker compose config` without the profile names no learner; the app starts, and the page says that TabPFN is not available and why.
+- [ ] **AC2**: With the profile, TabPFN can be tested from the page.
+  - _Verify (browser, api):_ with the stand-in: available, _Test it_, progress with the time left, the result, _Stop_.
+- [ ] **AC3**: A test goes on where it was.
+  - _Verify (unit):_ stopped by the chain, by a restart and by a service that went away: no reply is asked for twice, and the figures equal those of a test in one go.
+- [ ] **AC4**: A server that is too slow is told so after one call.
+  - _Verify (unit):_ with a slow stand-in the test stops, stores no figure, and says why.
+- [ ] **AC5**: The service can harm nothing.
+  - _Verify (cli):_ its user of the database cannot write and cannot read an account, a session or a key; it has no port on the host; at its limit of memory it dies alone, and the app and the database go on.
+- [ ] **AC6**: Its figures are those of the laptop.
+  - _Verify (db):_ from the kept replies, 0.721 and 0.657 for the learned part alone.
+- [ ] **AC7**: Its replies do not stay.
+  - _Verify (cli):_ after a test that ended and one that was stopped for good, the volume holds none; no log holds a title.
+- [ ] **AC8**: Its picks are asked about as the linear model's are, and nothing served changes.
+  - _Verify (api, db):_ T135's AC1 and AC2 for `tabpfn`; a service that is down fails neither `experiments` nor the chain.
+- [ ] **AC9**: Gates and the PLAN §5.3 definition of done pass.
+  - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2); `pnpm learner:lint` and `pnpm learner:test` pass, here and in CI with `full-ci`.

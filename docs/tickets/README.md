@@ -172,3 +172,5 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T132](./T132-netflix-viewing-file.md) | Netflix's viewing activity, from its file | T130 | | ✔ |
 | [T133](./T133-letterboxd.md) | Letterboxd: the diary read daily, and its export | T130 | | |
 | [T134](./T134-a-wrong-mark-taken-back.md) | What a source got wrong can be taken back, and what it replaced comes back | T130 | ✔ | |
+| [T135](./T135-experimental-learners.md) | Learners as experiments in Settings: ask about their picks, and test them in the app | T083, T127, T128, T129 | ✔ | |
+| [T136](./T136-tabpfn-in-settings.md) | TabPFN beside the linear model in Settings, where a server has the room | T127, T135 | ✔ | |

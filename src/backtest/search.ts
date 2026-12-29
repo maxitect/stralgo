@@ -23,7 +23,10 @@ export const BUDGET = 200;
 /** Of the budget, the trials drawn from the whole ranges. The rest are drawn around the best of them. */
 export const FIRST_SHARE = 0.75;
 export const SEARCH_SEED = 1;
-/** The latest windows of next watches of each viewer, which the search does not read. */
+/**
+ * The latest windows of next watches of each viewer, left to the outer part. The outer answers move the windows a
+ * little, so a few titles are in both parts (SPEC §9.2).
+ */
 const OUTER_WINDOWS = 4;
 const TIE = 0.005;
 const NEGATIVES = [0, 0.5, 1, 2] as const;

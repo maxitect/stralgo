@@ -536,6 +536,7 @@ A change stays only if it helps at least one viewer and hurts neither, over the 
   - _Features._ The title's unit vector less the plain mean `m` of the rows' unit vectors, and a constant 1. Titles with no vector are left out.
   - _Fit._ Row weights are `0.5 × weight / (sum of the weights of its side)`, so that the sides weigh the same. The loss is the weighted logistic loss plus `(λ / 2)·‖θ‖²`, the constant penalised too, with `λ = learned_l2 = 0.003` (9.2). It is minimised by gradient descent with Nesterov's momentum at the step `1 / L`, `L = 0.25 × R² + λ`, `R²` the largest squared length of a row, from `θ = 0` until the gradient is shorter than `learned_tolerance = 1e-7` or for `learned_max_steps = 1000`. Rows are taken in title order, and no random number is drawn.
   - _Part._ `θ·x` of each candidate, as a percentile rank among the candidates. **A title never teaches its own score:** a candidate that is also a row, as a watchlist title is, takes its value from a second fit without any such row, and has none where that leaves too few.
+  - _Two settings, both off_ (T129, D76). With `learned_plain_weights = 1` every row weighs 1 before the sides are evened (0 now). With `learned_negatives` above 0 (0 now), that many titles for each liked row are drawn from the candidates as not liked, with the seed `learned_seed = 1`. They together weigh as much as the anti-exemplars together. The candidates are split in two halves by a hash of the title, and each half is scored by a model that drew from the other, so that no drawn title teaches its own score.
 
 ### 6.4 Viewer score
 
@@ -1288,7 +1289,7 @@ That is four to six candidates. Every other weight and parameter stays as `param
 | `w_taste` | 0.167 |
 | `learned_plain_weights` | 1 |
 | `learned_negatives` | 1 |
-| inner figure (**not a result**: the best of 200 on the same answers) | 1.435, the engine 1.401 |
+| inner figure (**not a result**: the best of 200 on the same answers) | 1.4349, the engine 1.4015 |
 | point 1, nothing gets worse | FAIL: `viewer-1`'s mean log2 rank on the windows of 5 |
 | point 2, something gets better | FAIL: no interval of liked over disliked is wholly above zero |
 | point 3, not popularity | pass |
@@ -1307,6 +1308,15 @@ That is four to six candidates. Every other weight and parameter stays as `param
 | liked over disliked, like votes | -0.001 (-0.045..+0.048) | +0.033 (-0.007..+0.080) |
 
   Over both viewers, 2 hidden titles gained and 2 lost. The 180 sealed answers have now been read, as part of the outer part. The fresh answers were not: none was newer than the merge of T128.
+
+- **Readings of the protocol** (T129). The script held them before the first trial. They were written here after the result.
+  - "Within a fifth of each range" is a window a fifth of the range wide, centred on the best of the first 150 trials and cut at the ends of the range. It does not move during the last 50. For the two settings with a few values it holds the best's value alone.
+  - The outer next watches are the latest 4 windows of 5. The windows of 15 of point 1 are T128's, up to 4 for each viewer, so they reach into the inner windows. They can only refuse.
+  - Point 2 is met by order alone. Points 4 and 5 are read as in T128, point 4 on the outer answers.
+- **Limits found in review** (T129). None of them changes the result.
+  - The windows leave out finished titles that the viewer turned down, and the search did not see the outer answers, so its windows fell a little differently. 2 of the 20 outer hidden titles of each viewer were also in a window the search read. That could only favour the best trial on next watches. Point 2 fails on the order of answers, which no window touches.
+  - The halves that titles are drawn by follow the same hash as the quarters, so every inner answer is in one half. The inner figure never compared titles scored by two different models. The outer reading did.
+  - A first start was stopped after 3 minutes, before any trial, and started again with the same seed and code.
 
 ### 9.3 Live measure
 

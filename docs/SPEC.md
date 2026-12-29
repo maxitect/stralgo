@@ -1160,6 +1160,43 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 
   The weights are 29 MB, and the image of `learner/Dockerfile` for arm64 is 2.04 GB on disk, 434 MB compressed.
 
+**Which learner stands** (T128, the protocol written before any figure). Only `linear` reached it: T127 stopped at its limit on the time of one call, so no `tabpfn-open` setting was sent on, and `tabpfn-latest` was left out for its licence (10.9).
+
+**The candidates.** For each learner that reached this ticket (`linear` with the `learned_l2` of T126; `tabpfn-open` and, if T127 measured it, `tabpfn-latest`, each with the one setting T127 sent on), two forms:
+
+| Form | `w_taste` | `w_learned` | Why |
+|---|---|---|---|
+| `added` | 0.55 | 0.20 | The learner beside taste, at the weight of quality and of people. Taste keeps its say |
+| `in place` | 0 | 0.55 | The learner instead of taste. For information: it is adopted only as written below |
+
+That is four to six candidates. Every other weight and parameter stays as `params.ts` has it.
+
+**Splits.** Those of the test of the scale of taste (SPEC §9.2, T084): windows of 5 finished titles for the next watches, windows of 15 as a check, and every open answer held out a quarter at a time. The sealed answers are those of `.private/labels/sealed-learned.csv` as T126 made it, made again by T126's command if this ticket's database is newer. They leave before anything is worked out.
+
+**Equal terms.** Every candidate gets the same hidden titles, held out answers and pool as the engine it is compared with.
+
+**A candidate is adopted only if all of this holds.**
+
+1. _Nothing gets worse._ For each viewer, the 95% paired intervals of recall@100 and of the mean change in log2 rank on the windows of 5, of recall@100 on those of 15, and of liked over disliked over all pairs, do not lie wholly on the worse side. Liked over disliked does not fall by more than 0.02.
+2. _Something gets better._ Next watches: over the viewers together, a two-sided sign test below 0.05 on titles gained and lost, with the interval of recall@100 wholly above zero. Or order: liked over disliked with an interval wholly above zero for a viewer.
+3. _It is not popularity._ For each viewer, liked over disliked over the pairs of similar votes does not fall by more than 0.02.
+4. _The rows stay good._ In the first 20 places of _For Us_ and of each own row, held out titles that were liked or wanted are not fewer, and refused ones not more, beyond the interval.
+5. _The viewers stay comparable._ Of the first 100 titles of the _For Us_ film row and of the series row together, the same viewer is not the lower one for more than 80%, or for more than now if that is higher.
+6. _The sealed answers agree._ On them, liked over disliked has an interval wholly above zero for a viewer with at least 10 pairs, and falls for no such viewer by more than 0.02.
+
+- A candidate that passes points 1 to 5 by its next watches alone is not adopted: the hidden watches have been read by every earlier test, and no unread ones exist to confirm it.
+- **The sealed answers are read once**, after points 1 to 5 are settled for every candidate, and only for the candidates that passed them. If none passed, they stay unread.
+- `in place` is adopted only if it passes and the `added` form of the same learner does not.
+- **Of several that pass**, the larger gain in liked over disliked on the sealed answers, summed over the viewers with at least 10 pairs, stands. If the 95% paired interval of the difference between the two best includes zero, they are equal, and of equals: `linear` before `tabpfn-open` before `tabpfn-latest`, and `added` before `in place`. The cheaper and the freer one wins a tie.
+- **`tabpfn-latest` is never adopted here.** If it would stand, the decision row says so with its figures and its licence, the best candidate of the other two is adopted in its place if one passed, and the report asks the maintainer.
+- If none passes, nothing changes.
+
+**What it can show.** As research §6: about 6 titles gained and none lost of 55 are needed for the sign test; the sealed answers are mostly of one viewer and say nothing about next watches; the regularisation and the dimensions were chosen on the open answers, which flatters points 1 and 2 a little and not point 6.
+
+**Comparisons planned.** Up to six candidates, one test of next watches each and two of order: up to 18. By chance alone about one or two would pass a single test at 0.05. Point 6 is the guard.
+
+**For information, deciding nothing.** For each candidate: the titles of each finished row's first 20 that differ from the engine's; and the same between two builds of the same candidate, one with and one without each viewer's 10 latest open answers, beside the engine's own figure. The second says how much a day's answers move a row.
+
 ### 9.3 Live measure
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.

@@ -1160,6 +1160,81 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 
   The weights are 29 MB, and the image of `learner/Dockerfile` for arm64 is 2.04 GB on disk, 434 MB compressed.
 
+**Which learner stands** (T128, the protocol written before any figure). Only `linear` reached it: T127 stopped at its limit on the time of one call, so no `tabpfn-open` setting was sent on, and `tabpfn-latest` was left out for its licence (10.9).
+
+**The candidates.** For each learner that reached this ticket (`linear` with the `learned_l2` of T126; `tabpfn-open` and, if T127 measured it, `tabpfn-latest`, each with the one setting T127 sent on), two forms:
+
+| Form | `w_taste` | `w_learned` | Why |
+|---|---|---|---|
+| `added` | 0.55 | 0.20 | The learner beside taste, at the weight of quality and of people. Taste keeps its say |
+| `in place` | 0 | 0.55 | The learner instead of taste. For information: it is adopted only as written below |
+
+That is four to six candidates. Every other weight and parameter stays as `params.ts` has it.
+
+**Splits.** Those of the test of the scale of taste (SPEC §9.2, T084): windows of 5 finished titles for the next watches, windows of 15 as a check, and every open answer held out a quarter at a time. The sealed answers are those of `.private/labels/sealed-learned.csv` as T126 made it, made again by T126's command if this ticket's database is newer. They leave before anything is worked out.
+
+**Equal terms.** Every candidate gets the same hidden titles, held out answers and pool as the engine it is compared with.
+
+**A candidate is adopted only if all of this holds.**
+
+1. _Nothing gets worse._ For each viewer, the 95% paired intervals of recall@100 and of the mean change in log2 rank on the windows of 5, of recall@100 on those of 15, and of liked over disliked over all pairs, do not lie wholly on the worse side. Liked over disliked does not fall by more than 0.02.
+2. _Something gets better._ Next watches: over the viewers together, a two-sided sign test below 0.05 on titles gained and lost, with the interval of recall@100 wholly above zero. Or order: liked over disliked with an interval wholly above zero for a viewer.
+3. _It is not popularity._ For each viewer, liked over disliked over the pairs of similar votes does not fall by more than 0.02.
+4. _The rows stay good._ In the first 20 places of _For Us_ and of each own row, held out titles that were liked or wanted are not fewer, and refused ones not more, beyond the interval.
+5. _The viewers stay comparable._ Of the first 100 titles of the _For Us_ film row and of the series row together, the same viewer is not the lower one for more than 80%, or for more than now if that is higher.
+6. _The sealed answers agree._ On them, liked over disliked has an interval wholly above zero for a viewer with at least 10 pairs, and falls for no such viewer by more than 0.02.
+
+- A candidate that passes points 1 to 5 by its next watches alone is not adopted: the hidden watches have been read by every earlier test, and no unread ones exist to confirm it.
+- **The sealed answers are read once**, after points 1 to 5 are settled for every candidate, and only for the candidates that passed them. If none passed, they stay unread.
+- `in place` is adopted only if it passes and the `added` form of the same learner does not.
+- **Of several that pass**, the larger gain in liked over disliked on the sealed answers, summed over the viewers with at least 10 pairs, stands. If the 95% paired interval of the difference between the two best includes zero, they are equal, and of equals: `linear` before `tabpfn-open` before `tabpfn-latest`, and `added` before `in place`. The cheaper and the freer one wins a tie.
+- **`tabpfn-latest` is never adopted here.** If it would stand, the decision row says so with its figures and its licence, the best candidate of the other two is adopted in its place if one passed, and the report asks the maintainer.
+- If none passes, nothing changes.
+
+**What it can show.** As research §6: about 6 titles gained and none lost of 55 are needed for the sign test; the sealed answers are mostly of one viewer and say nothing about next watches; the regularisation and the dimensions were chosen on the open answers, which flatters points 1 and 2 a little and not point 6.
+
+**Comparisons planned.** Up to six candidates, one test of next watches each and two of order: up to 18. By chance alone about one or two would pass a single test at 0.05. Point 6 is the guard.
+
+**For information, deciding nothing.** For each candidate: the titles of each finished row's first 20 that differ from the engine's; and the same between two builds of the same candidate, one with and one without each viewer's 10 latest open answers, beside the engine's own figure. The second says how much a day's answers move a row.
+
+- **Readings fixed before any figure** (T128), each the stricter of two. Point 2: the next watches are the windows of 5 alone, and the order is all pairs alone. A candidate whose point 2 holds by next watches alone does not pass, so the sealed answers are not read for it. Point 4: judged on each viewer's figures for _For Us_ and for their own row, both types together and also films and series each alone, and it fails if any of those is worse beyond its interval. Point 5: a viewer's share is of the titles that one viewer scores lower than the other, ties left out, and "now" is the same viewer's share under the engine. Run with `scripts/test-learned.ts`.
+
+- **Result: neither form stands** (T128, 29 Dec 2026). `w_learned` stays 0. `linear added` fails point 1 alone and `linear in place` fails points 1 to 4, so the sealed answers stay unread. The same 180 answers are sealed. Each cell is the form less the engine, over the engine's own figure in the first column, and `*` marks a 95% interval that leaves out zero.
+
+| figure | engine, `viewer-1` / `viewer-2` | `linear added`, `viewer-1` | `linear added`, `viewer-2` | `linear in place`, `viewer-1` | `linear in place`, `viewer-2` |
+|---|---|---|---|---|---|
+| recall@100, windows of 5 | 0.200 / 0.200 | −0.120* | −0.114* | −0.200* | −0.143 |
+| mean log2 rank, windows of 5 (higher is worse) | 9.36 / 9.17 | +1.56* | +0.99* | +3.58* | +2.65* |
+| recall@100, windows of 15 | 0.156 / 0.200 | −0.089* | −0.167* | −0.156* | −0.133 |
+| liked over disliked, all pairs | 0.744 / 0.706 | +0.017* | +0.018 | −0.026 | +0.002 |
+| liked over disliked, similar votes | 0.710 / 0.710 | +0.016 | +0.010 | −0.040 | +0.003 |
+| _For Us_, liked or wanted per 20 | 3.92 / 2.41 | −0.04 | 0.00 | −1.96* | −1.29* |
+| _For Us_, refused per 20 | 0.52 / 0.51 | −0.14 | −0.13 | −0.27 | −0.38 |
+| own row, liked or wanted per 20 | 3.45 / 0.41 | +0.87 | −0.02 | −0.13 | +0.46 |
+| own row, refused per 20 | 0.25 / 0.26 | +0.02 | 0.00 | −0.23 | −0.23 |
+| lower score in _For Us_, share of 200 | 48.5% / 51.5% | 54.5% | 45.5% | 52.0% | 48.0% |
+
+  Next watches over the viewers together, windows of 5 (85 hidden, 55 titles): `linear added` gained 0 titles and lost 10 (p = 0.002), and `linear in place` gained 2 and lost 13 (p = 0.007).
+
+  One figure was not new when the readings above were fixed: T126 had printed the order of `linear added` for information, the same +0.017 and +0.018. It passes point 2 by those readings, so they refused nothing.
+
+| point | `linear added` | `linear in place` |
+|---|---|---|
+| 1. Nothing gets worse | **failed**: recall@100 on both windows and the mean log2 rank are worse for both viewers | **failed**: recall@100 and rank are worse, and liked over disliked falls by 0.026 for `viewer-1` |
+| 2. Something gets better | passed by order (`viewer-1`), not by next watches | **failed** |
+| 3. Not popularity | passed | **failed**: −0.040 for `viewer-1` |
+| 4. The rows stay good | passed, the films and the series alone too | **failed**: _For Us_ holds fewer liked or wanted titles for both viewers |
+| 5. The viewers stay comparable | passed | passed |
+| 6. The sealed answers agree | not read | not read |
+
+  For information, deciding nothing. Titles of each finished row's first 20 that changed, in the order _For Us_ films and series, `viewer-1`'s, `viewer-2`'s:
+
+| | against the engine | with and without each viewer's 10 latest open answers |
+|---|---|---|
+| the engine | | 2, 2, 3, 2, 3, 6 |
+| `linear added` | 13, 12, 7, 11, 14, 10 | 5, 2, 3, 4, 3, 5 |
+| `linear in place` | 18, 18, 11, 18, 18, 14 | 7, 4, 2, 6, 8, 5 |
+
 ### 9.3 Live measure
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.
@@ -1552,3 +1627,4 @@ It gives a new instance its values. What the admin saves in the app (8.3, _Setti
 | D72 | What a source got wrong can be taken back (29 Dec 2026). A source's mark with no play has _I didn't watch this_; the answer a rating replaced is kept and comes back when the source is removed; the Label page leaves the marks of viewers a save does not name. What was replaced is kept with the source that wrote it, so that two sources removed in either order end where the viewer was (4.7) | Decided 29 Dec 2026 by the build |
 | D73 | Trakt is connected by its device flow and read daily (29 Dec 2026), on Trakt's documentation of that day, which moved every sign-in route to `auth.trakt.tv`, gives an application no client secret unless it asks, and makes a refresh token good once. The history is read whole every `outside_trakt_whole_read_days = 7`, since plays that Trakt takes in late are dated earlier than what was already read (4.7). | Decided 29 Dec 2026. Built against a stand-in: not yet tried against Trakt |
 | D74 | A pretrained table model is built and not measured (T127, 29 Dec 2026). `learner/` answers for TabPFN version 2, and the backtest asks it through a cache (10.1, 9.2). One call over the whole pool took more than 10 minutes with 128 `dimensions` on a CPU, the limit set before it was built, so no figure of order was computed and nothing is adopted. No later version of TabPFN is used: their licences leave out production (10.9) | Decided 29 Dec 2026. Measured: the times and memory of 9.2 |
+| D75 | Neither form of the linear learner stands (T128, 29 Dec 2026), by the rule of 9.2 written before any figure. `linear added` found fewer next watches for both viewers (point 1: recall@100 on windows of 5 down 0.12 and 0.11), though it ordered `viewer-1`'s answers better. `linear in place` failed points 1 to 4. The pretrained learner did not reach the test (D74). `w_learned = 0` stays, and no row changes | Decided 29 Dec 2026. Measured: 9.2. The sealed answers were not read |

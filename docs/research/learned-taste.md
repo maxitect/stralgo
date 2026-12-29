@@ -119,3 +119,7 @@ What would help the picks instead: an adopted learner already reaches them, sinc
 - [A Closer Look at TabPFN v2](https://arxiv.org/abs/2502.17361v2) and [TabPFN-2.5](https://arxiv.org/html/2511.08667v2)
 - [TabPFN, the repository](https://github.com/PriorLabs/tabpfn) and [its models and licences](https://docs.priorlabs.ai/models); the [licence of 2.5](https://huggingface.co/Prior-Labs/tabpfn_2_5/blob/main/LICENSE)
 - Russo et al.: [A Tutorial on Thompson Sampling](https://business.columbia.edu/sites/default/files-efs/citation_file_upload/TS_Tutorial.pdf). A model that gives a probability could later choose what to explore (SPEC §6.6) by how unsure it is. Not in these tickets.
+
+## 10. Result
+
+29 December 2026 (SPEC §9.2, D75). Neither is adopted, and `w_learned` stays 0. The linear model beside taste ordered the answers a little better for one viewer, and lost next watches for both: of 55 hidden titles it found none that the engine missed and lost 10. In place of taste it did worse still. The pretrained model was too slow on a CPU to be measured (D74). The sealed answers are still unread.

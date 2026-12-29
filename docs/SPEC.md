@@ -1213,6 +1213,7 @@ Exact versions are pinned in `package.json` and the `Dockerfile`. Pinned in T001
 - **Validation:** Zod 4. Every upstream response (Stremio, TMDB, embedding API, curator output) is parsed by a schema at the boundary.
 - **Tests:** Vitest.
 - **Container:** one image with three modes: `serve` (HTTP), `job <name>` (run once and exit) and `schedule` (run the jobs of section 10.4 at their times).
+- **The learner service** (`learner/`, T127), for the measurement of 9.2 alone: Python 3.13 with every dependency pinned in `uv.lock`, FastAPI, PyTorch for CPU, scikit-learn and `tabpfn` 10.5.0. No job, page or route calls it and no compose file holds it, so nothing needs it to run. `pnpm learner` starts it on port 8000 (`LEARNER_HOST`, `LEARNER_PORT`, `LEARNER_DEVICE`), `learner/Dockerfile` builds its image, `GET /health` answers, and `POST /score` takes a model (`tabpfn-open`, or `stand-in`, a logistic regression for the tests), an embedding model, `dimensions`, the labelled rows as title, side and weight, and the candidates, and gives each candidate a probability of `liked`. It reads the vectors of that embedding model once and keeps them.
 
 ### 10.2 Source layout
 
@@ -1229,6 +1230,7 @@ src/
   addon/                 manifest, catalog routes
   api/                   the JSON API and the shell of the front end; `schema/` is shared with `web/`
   backtest/              harness and baselines
+learner/                 the model service, in Python (10.1)
 web/                     the front end, a pnpm package of its own
 curator/                 prompt, output schema, runner script (the schema's code is in src/sources/, which the build holds)
 deploy/                  compose.yaml, update script, example reverse-proxy notes
@@ -1373,6 +1375,7 @@ Each job writes a `job_runs` row with its start, end, outcome and the rows it re
 - The curator's brief goes to the model's provider: it holds the taste dossiers, what was watched, and which titles somebody loves (7.2).
 - A watch history is personal data, and so is a curator trace (7.5). Real captures live in `.private/`, which is git-ignored. Committed fixtures, examples and documents are synthetic and name no real viewer.
 - Logs and `job_runs.error` never contain `STREMIO_AUTH_KEY` or the connected key, `ADDON_TOKEN` or the database's connection string; error text leaves out query parameters. The token is stripped from request logs, a page is logged as its route's pattern, and a player's event without what was played. No page or log shows a password, a session or the token, and an invite link is shown once, to the admin who made it. The one-time code of the first account is the one secret logged, and is useless once used.
+- The learner service (10.1) gets `DATABASE_URL` and nothing else of the application's, and only reads. A request to it holds what a viewer watched and answered: it logs the model, the counts, the time and its memory alone, and turns its packages' telemetry off. It answers without a session, so it listens on `127.0.0.1` unless told otherwise. Its answers to the backtest are kept under `.private/`.
 - Nothing leaves the instance except calls to the configured upstream APIs and to a paired TV. There is no telemetry.
 
 ### 10.6 Deployment
@@ -1456,6 +1459,7 @@ It gives a new instance its values. What the admin saves in the app (8.3, _Setti
 - The embedding documents of section 4.6 hold public catalogue metadata only: nothing about the history or the viewers. On a billed account Google does not use them for training and logs them for a limited period; free quota may be used and reviewed, except for users in the EEA, the UK and Switzerland (https://aistudio.google.com/docs/terms).
 - The categories send the Claude API, or TypeSafe's where Jev is chosen, public catalogue metadata only: name, year, type, genres, categories (not to TypeSafe), keywords and overview. Nothing about the history, the viewers or their answers. Which titles are asked about can still say a little: one with few votes is judged only when it is in the library, picked by the curator or added on a page, and a new one is asked about when it comes in.
 - Trakt's API use policy (https://developer.trakt.tv/docs/api-use-policy, read 29 December 2026) asks for the words "stralgo uses Trakt but is not endorsed or certified by Trakt", which stand on _About_.
+- The learner service (10.1) runs TabPFN, by Prior Labs. `tabpfn-open` is **version 2** (package `tabpfn` 10.5.0, checkpoint `tabpfn-v2-classifier-finetuned-zk73skhh.ckpt` of `Prior-Labs/TabPFN-v2-clf`), under the [Prior Labs License 1.1](https://huggingface.co/Prior-Labs/TabPFN-v2-clf/blob/main/LICENSE.txt): Apache 2.0 with one more condition, that whoever distributes or makes available the weights, or a product that contains them, gives a copy of the licence and shows "Built with PriorLabs-TabPFN". The repository and the image hold no weights; a household fetches them on first use, with no account. An instance that serves what this model predicts should show that line on _About_. Versions 2.5 and later are under non-commercial licences: the newest with weights to download, 3.5, leaves out production, is accepted by downloading, is fetched by the package only after sign-in, and says it is "not available to consumers". None is used, and no `tabpfn-latest` is measured. TabPFN-4 has no weights to download, and its API is not used: no row leaves the instance.
 - The project is not affiliated with Stremio.
 - The project's own code is under the MIT licence (decision D14).
 

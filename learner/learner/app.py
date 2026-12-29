@@ -109,7 +109,8 @@ def create_app(read: Reader, device: str = "cpu") -> FastAPI:
             rows = sorted(request.rows, key=lambda row: row.titleId)
             missing = [t for t in [row.titleId for row in rows] + request.candidates if t not in catalogue.at]
             if missing:
-                raise Refusal(f"{len(missing)} titles have no vector of {request.embeddingModel}, as {missing[0]!r}")
+                count, first = len(missing), missing[0]
+                raise Refusal(f"no vector of {request.embeddingModel} for {count} of the titles, as {first!r}")
             check_dimensions(request, catalogue)
             values = []
             if request.candidates:

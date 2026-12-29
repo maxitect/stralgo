@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
-import { dayIn } from '../day.js';
 import { LEARNER_TEST, requestJob } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
 import {
@@ -31,7 +30,6 @@ import {
   type testResultSchema,
   testStopSchema,
 } from './schema/experiments.js';
-import { dateFormat } from './status-jobs.js';
 
 type Config = z.infer<typeof configSchema>;
 type Experiment = z.infer<typeof experimentSchema>;
@@ -74,6 +72,8 @@ const FAILED: Record<number, string> = {
   6: 'the new answers did not agree',
 };
 
+const dayFormat = ({ language, timezone }: Config) => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: timezone });
+
 const verdictOf = ({ low, high }: Figure) =>
   low != null && low > 0 ? ('better' as const) : high != null && high < 0 ? ('worse' as const) : ('no clear difference' as const);
 
@@ -100,7 +100,7 @@ async function results(config: Config, done: LearnerTest[], viewers: Viewers): P
   const ids = done.map(({ id }) => id);
   const figures = await readFigures(ids);
   const points = await readPoints(ids);
-  const date = dateFormat(config);
+  const date = dayFormat(config);
   const names = (slug: string) => config.viewers.find((one) => one.slug === slug)?.name ?? slug;
   return done.map((test) => {
     const failed = points.filter((one) => one.testId === test.id && !one.passed);
@@ -143,7 +143,7 @@ async function experiment(config: Config, learner: Learner, tests: LearnerTest[]
     ...ABOUT[learner],
     unavailable: null,
     asking: !!choice?.asking,
-    askedOn: asked ? dayIn(config.timezone, asked.createdAt) : null,
+    askedOn: asked ? dayFormat(config).format(asked.createdAt) : null,
     verdicts,
     current: current
       ? {

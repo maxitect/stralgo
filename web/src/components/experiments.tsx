@@ -165,8 +165,9 @@ function One({ learner, reload }: { learner: Learner; reload: () => Promise<unkn
         <ul className="list-disc pl-5 text-sm">
           {learner.newAnswers.map((one) => (
             <li key={one.name}>
-              {one.name}: {one.answers}. {one.pairs} of {learner.pairsNeeded} pairs of a liked and a disliked title
-              {one.pairs < learner.pairsNeeded ? ', not enough new answers yet' : ', enough for a confirmation'}.
+              {one.name}: {one.answers} {one.answers === 1 ? 'answer' : 'answers'}. Pairs of a liked and a disliked title:{' '}
+              {one.pairs}, and {learner.pairsNeeded} are needed
+              {one.pairs < learner.pairsNeeded ? ', so not enough new answers yet' : ''}.
             </li>
           ))}
         </ul>

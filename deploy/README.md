@@ -259,6 +259,44 @@ docker compose -f deploy/compose.yaml run --rm --no-deps scheduler job learner-t
 
 Without it the first test takes half of the answers as read and seals the rest.
 
+### TabPFN
+
+A second learner, a pretrained model of Prior Labs. It runs as a service of its own, which is off unless you switch it on, and it needs far more than the rest of the instance:
+
+- **Memory:** at least 7 GB for the service alone, besides what the other containers and programs of the machine use. The check sees what the container may use, not what the rest of the machine needs, so look at the free memory first.
+- **Speed:** a test makes dozens of calls, each over the whole catalogue. A call may take 15 minutes at most, or TabPFN stays off.
+- **Disk:** about 2 GB for the image and 30 MB of weights, fetched from Hugging Face on the first start, with no account.
+
+To switch it on, add these lines to `deploy/.env` and update:
+
+```sh
+COMPOSE_PROFILES=learner
+LEARNER_URL=http://learner:8000
+# Optional. A password for the database user that the service reads by
+LEARNER_DB_PASSWORD=<openssl rand -hex 24>
+# Optional. What the service may use. Set LEARNER_CPUS to no more than the machine has
+LEARNER_MEMORY=8g
+LEARNER_CPUS=4
+```
+
+```bash
+./deploy/update.sh
+```
+
+The server is then checked, and _Settings_, _Experimental_ says whether TabPFN can run here and how long a test takes. _Check again_ repeats the check, for example after a change of the limits.
+
+The service reads the catalogue's vectors and nothing else. It has no port on the host and no route to the internet. Model weights are under the [Prior Labs License 1.1](https://huggingface.co/Prior-Labs/TabPFN-v2-clf/blob/main/LICENSE.txt), and _About_ shows "Built with PriorLabs-TabPFN" while the service runs.
+
+**An NVIDIA card** (untried): use `COMPOSE_PROFILES=learner-gpu` instead, never both. It needs the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) and a recent driver, and its image is several GB larger. Cards of other makers, Apple's among them, are not used.
+
+**To switch it off,** remove the two containers while the profile is still named, then remove the lines from `deploy/.env` and run `./deploy/update.sh`:
+
+```bash
+docker compose -f deploy/compose.yaml rm -sf learner learner-gpu learner-weights learner-gpu-weights learner-init
+```
+
+The weights stay in the volume `learner-weights` until you remove it.
+
 ## Opening titles on a TV
 
 A title's page can open the title in Stremio on an LG TV with webOS. It works only where the server is in the same home as the TV: an instance hosted elsewhere cannot reach it, and no port should be opened in a router for it.

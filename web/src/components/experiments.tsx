@@ -202,13 +202,14 @@ function One({ learner, reload }: { learner: Learner; reload: () => Promise<unkn
 /** The learners that are experiments (SPEC §8.3): asked about, and tested against the engine. */
 export function Experiments() {
   const { data, failed, reload } = useLoad<z.infer<typeof experimentsPageSchema>>('/api/experiments');
-  // Also while a check is on its way
-  const running = data?.learners.some((one) => one.current || one.machine?.checkable);
+  const running = data?.learners.some((one) => one.current);
+  // A check takes minutes and says nothing while it runs, so a server with a service for it is looked at now and then
+  const checkable = data?.learners.some((one) => one.machine?.checkable);
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => void reload(), 3000);
+    if (!running && !checkable) return;
+    const timer = setInterval(() => void reload(), running ? 3000 : 15_000);
     return () => clearInterval(timer);
-  }, [running, reload]);
+  }, [running, checkable, reload]);
   return (
     <section aria-labelledby="experimental" className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4">
       <h2 id="experimental">Experimental</h2>

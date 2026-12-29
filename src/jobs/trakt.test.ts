@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -22,6 +22,7 @@ import { connectTrakt, traktSource } from '../db/trakt.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
 import { SECRETS, standInTrakt, type StandInMedia } from '../sources/test-trakt.js';
+import { externalIdsSchema, movieSchema } from '../sources/tmdb.js';
 import { pollDevice } from '../sources/trakt.js';
 import { outside } from './outside.js';
 
@@ -152,6 +153,30 @@ describe('the job outside and a Trakt account', () => {
     expect(await db.$count(outsidePlays)).toBe(5);
     expect((await connection()).historyReadTo).toEqual(new Date(at(5)));
   });
+
+  it('takes a long history in parts of `outside_titles_a_run` titles', async () => {
+    vi.stubEnv('TMDB_API_KEY', 'test-key');
+    const films = params.outside_titles_a_run + 100;
+    const held = trakt.accounts.get('alex-at-trakt')!;
+    Object.assign(held, { movies: [], episodes: [], movieRatings: [], showRatings: [] });
+    for (let n = 1; n <= films; n++) held.movies.push({ watched_at: at(1), movie: { title: `Film ${n}`, ids: { tmdb: n } } });
+    const client = tmdb();
+    client.fetchExternalIds.mockImplementation(async (_type: string, id: number) =>
+      externalIdsSchema.parse({ id, imdb_id: `tt${String(id).padStart(7, '0')}` }),
+    );
+    const film = movieSchema.parse(JSON.parse(readFileSync('fixtures/tmdb/movie-116149.json', 'utf8')));
+    client.fetchMovie.mockImplementation(async (id: number) => movieSchema.parse({ ...film, id }));
+    const outcomes = async () => {
+      const items = await db.select().from(outsideItems);
+      return ['matched', 'waiting'].map((outcome) => items.filter((item) => item.outcome === outcome).length);
+    };
+
+    await connect('alex-at-trakt', alex);
+    await outside(client);
+    expect(await outcomes()).toEqual([params.outside_titles_a_run, 100]);
+    await outside(client);
+    expect(await outcomes()).toEqual([films, 0]);
+  }, 120_000);
 
   it('applies a rating that changed at Trakt', async () => {
     await connect('alex-at-trakt', alex);

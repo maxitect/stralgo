@@ -18,7 +18,7 @@ const modules = /^(src|curator|scripts|web\/src)\/.*\.tsx?$/;
 const underTheTests = [/^src\/(env|config)\.ts$/, /^src\/(.*\/)?test-[\w-]+\.ts$/, /^src\/db\/migrations\//, /^scripts\/ci-changes\.ts$/];
 // Read by tests or by the deploy, and nothing to compile
 const data = [/^fixtures\//, /^deploy\//];
-// The Python service: its checks are its own, and no module or test of the rest reads it
+// The Python service: its checks are its own, and no test of the rest reads it
 const learnerFiles = /^learner\//;
 // What its checks rest on besides
 const learnerChecks = [learnerFiles, /^\.github\//, /^package\.json$/, /^scripts\/ci-changes\.ts$/];

@@ -7,8 +7,11 @@
 //   --date <day>          the day taken as today
 //   --learner <name>      a model of the learner service in place of the linear one: tabpfn-open or stand-in. Needs
 //   --dimensions <n>      the principal components the model is given (0: the vectors), and
-//   --cache <dir>         where its answers are kept, under the main checkout's .private/. LEARNER_URL fills it
+//   --cache <dir>         where its answers are kept, under the main checkout's .private/. LEARNER_URL fills it.
+//                         A service on another LEARNER_DEVICE needs a directory of its own
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseSettings, withSettings } from '../src/backtest/compare.js';
@@ -135,7 +138,17 @@ function timeSection(data: FullData, { learnedOf, isLinear }: Learner): string[]
   ];
 }
 
-/** The learner's cache, from the options that name a model of the service. */
+/** What changes the service's answers and is not in a request: its code and packages, and the vectors it reads. */
+function serviceVersion(vectors: FullData['vectors']) {
+  const hash = createHash('sha256');
+  for (const file of ['uv.lock', 'learner/app.py', 'learner/models.py', 'learner/vectors.py']) {
+    hash.update(readFileSync(new URL(`../learner/${file}`, import.meta.url)));
+  }
+  for (const titleId of [...vectors.keys()].sort()) hash.update(titleId).update(Float32Array.from(vectors.get(titleId)!));
+  return hash.digest('hex');
+}
+
+/** Makes the learner's cache, from the options that name a model of the service. */
 function serviceLearner() {
   if (!args.learner) {
     if (args.cache || args.dimensions) throw new Error('--cache and --dimensions go with --learner');
@@ -154,7 +167,9 @@ function serviceLearner() {
   if (!args.cache || inside.startsWith('..')) {
     throw new Error(`--learner needs --cache, an absolute path under ${privateDir}`);
   }
-  return learnerCache(args.cache, { model, dimensions, embeddingModel: currentModel.id });
+  const dir = args.cache;
+  return (vectors: FullData['vectors']) =>
+    learnerCache(dir, { model, dimensions, embeddingModel: currentModel.id }, serviceVersion(vectors));
 }
 
 async function main() {
@@ -167,8 +182,9 @@ async function main() {
   };
   const section = sections[args.section ?? ''];
   if (!section) throw new Error(`--section is one of ${Object.keys(sections).join(', ')}`);
-  const cache = serviceLearner();
+  const cacheFor = serviceLearner();
   const { data, count } = await loadSealedData(args['sealed-ids']);
+  const cache = cacheFor?.(data.vectors);
   const run = (learner: Learner) => withSettings(settings, () => section(data, learner));
   let lines: string[];
   if (cache) {

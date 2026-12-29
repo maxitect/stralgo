@@ -13,6 +13,7 @@ import { scoredFolds, windows } from './splits.js';
 import { answer, day, inputs, viewers } from './test-history.js';
 
 const settings = { model: 'stand-in' as const, dimensions: 0, embeddingModel: 'invented' };
+const version = 'one';
 
 /** 60 finished films, 40 titles with a watchlist mark's worth of answers, and 80 more in the pool. */
 function data(viewerCount: number): FullData {
@@ -53,13 +54,17 @@ function data(viewerCount: number): FullData {
 
 const posted: LearnerRequest[] = [];
 let broken = false;
+let fault: 'cut' | 'short' | undefined;
 const server = createServer((request, response) => {
   void text(request).then((body) => {
     const asked = learnerRequestSchema.parse(JSON.parse(body));
     posted.push(asked);
     if (broken) return response.writeHead(400).end(JSON.stringify({ error: 'a sentence saying why' }));
     const values = asked.candidates.map((titleId, index) => ({ titleId, value: index }));
-    response.end(JSON.stringify({ values }));
+    const reply = JSON.stringify({ values: fault === 'short' ? values.slice(1) : values });
+    if (fault !== 'cut') return response.end(reply);
+    response.writeHead(200, { 'content-length': reply.length });
+    response.write(reply.slice(0, 10), () => response.destroy());
   });
 });
 let url: string;
@@ -76,6 +81,7 @@ afterAll(() => {
 beforeEach(async () => {
   posted.length = 0;
   broken = false;
+  fault = undefined;
   if (dir) await rm(dir, { recursive: true, force: true });
   dir = await mkdtemp(join(tmpdir(), 'learner-cache-'));
 });
@@ -86,7 +92,7 @@ const ask = (raw: RawLearner, weight = 1, candidates = ['y', 'x']) => [...raw(ro
 
 describe('the cache of a learner', () => {
   it('fetches each request once, sorted by title', async () => {
-    const first = learnerCache(dir, settings);
+    const first = learnerCache(dir, settings, version);
     expect(ask(first.record)).toEqual([['y', 0], ['x', 0]]);
     ask(first.record, 1, ['x', 'y']);
     expect(await first.fetch(url)).toMatchObject({ cached: 0, fetched: [{ rows: 2, candidates: 2 }] });
@@ -95,42 +101,61 @@ describe('the cache of a learner', () => {
     expect(posted[0]!.candidates).toEqual(['x', 'y']);
     expect(ask(first.read)).toEqual([['x', 0], ['y', 1]]);
 
-    const second = learnerCache(dir, settings);
+    const second = learnerCache(dir, settings, version);
     ask(second.record);
     expect(await second.fetch(url)).toEqual({ cached: 1, fetched: [] });
     expect(posted).toHaveLength(1);
   });
 
   it('fetches one request more for a changed weight or setting', async () => {
-    const first = learnerCache(dir, settings);
+    const first = learnerCache(dir, settings, version);
     ask(first.record);
     await first.fetch(url);
 
-    const second = learnerCache(dir, settings);
+    const second = learnerCache(dir, settings, version);
     ask(second.record);
     ask(second.record, 2);
     expect(await second.fetch(url)).toMatchObject({ cached: 1, fetched: [expect.anything()] });
 
-    const third = learnerCache(dir, { ...settings, dimensions: 64 });
+    const third = learnerCache(dir, { ...settings, dimensions: 64 }, version);
     ask(third.record);
     expect(await third.fetch(url)).toMatchObject({ cached: 0, fetched: [expect.anything()] });
     expect(await readdir(dir)).toHaveLength(3);
   });
 
+  it('fetches again for another version of the service or of the vectors', async () => {
+    const first = learnerCache(dir, settings, version);
+    ask(first.record);
+    await first.fetch(url);
+
+    const second = learnerCache(dir, settings, 'two');
+    ask(second.record);
+    expect(() => ask(second.read)).toThrow(/--cache/);
+    expect(await second.fetch(url)).toMatchObject({ cached: 0, fetched: [expect.anything()] });
+  });
+
   it('throws on a miss, naming --cache', () => {
-    expect(() => ask(learnerCache(dir, settings).read)).toThrow(/--cache/);
+    expect(() => ask(learnerCache(dir, settings, version).read)).toThrow(/--cache/);
   });
 
   it('writes nothing for a request that failed', async () => {
     broken = true;
-    const cache = learnerCache(dir, settings);
+    const cache = learnerCache(dir, settings, version);
     ask(cache.record);
     await expect(cache.fetch(url)).rejects.toThrow('The learner answered 400: a sentence saying why');
     expect(await readdir(dir)).toEqual([]);
   });
 
+  it.each(['cut', 'short'] as const)('writes nothing for a reply that is %s', async (how) => {
+    fault = how;
+    const cache = learnerCache(dir, settings, version);
+    ask(cache.record);
+    await expect(cache.fetch(url)).rejects.toThrow();
+    expect(await readdir(dir)).toEqual([]);
+  });
+
   it('needs a URL only where an answer is missing', async () => {
-    const cache = learnerCache(dir, settings);
+    const cache = learnerCache(dir, settings, version);
     ask(cache.record);
     await expect(cache.fetch(undefined)).rejects.toThrow('LEARNER_URL');
     await cache.fetch(url);
@@ -146,7 +171,7 @@ describe.each([1, 2])('what a backtest with %i viewers records', (viewerCount) =
   /** The titles of every request a variant makes. */
   function spy() {
     const asked: { rows: string[]; candidates: string[] }[] = [];
-    const { record } = learnerCache(dir, settings);
+    const { record } = learnerCache(dir, settings, version);
     const variant: Variant = {
       name: 'learned',
       settings: { w_learned: 1 },

@@ -26,9 +26,13 @@ function requestOf({ model, embeddingModel, dimensions }: LearnerSettings, rows:
   } satisfies LearnerRequest;
 }
 
-const keyOf = (request: LearnerRequest) => createHash('sha256').update(JSON.stringify(request)).digest('hex');
-
-export function learnerCache(dir: string, settings: LearnerSettings) {
+/**
+ * The answers kept in `dir`. `version` stands for what changes an answer and is not in a request: the service's code
+ * and packages, and the catalogue's vectors.
+ */
+export function learnerCache(dir: string, settings: LearnerSettings, version: string) {
+  const keyOf = (request: LearnerRequest) =>
+    createHash('sha256').update(JSON.stringify({ version, ...request })).digest('hex');
   const recorded = new Map<string, LearnerRequest>();
   const file = (key: string) => join(dir, `${key}.json`);
 

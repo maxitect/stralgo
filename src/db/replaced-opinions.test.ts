@@ -34,7 +34,7 @@ const film = (rating?: number, n = 1): ReadItem => ({
 
 /** A source of the viewer, matched by hand and applied, as the job would. */
 async function source(rating?: number, n = 1, viewerId = alex) {
-  const id = await addSource({ kind: 'trakt', viewerId, name: 'an account' }, [film(rating, n)]);
+  const id = await addSource({ kind: 'netflix_file', viewerId, name: 'an account' }, [film(rating, n)]);
   for (const item of await db.select().from(outsideItems).where(eq(outsideItems.sourceId, id))) await settleItem(item.id, item.imdbId);
   await run();
   return id;
@@ -164,7 +164,7 @@ describe('what a rating replaced', () => {
     await said('liked', 2);
     const before = await answer();
     const first = await source(2, 5);
-    const second = await addSource({ kind: 'trakt', viewerId: alex, name: 'b' }, [film(9, 8)]);
+    const second = await addSource({ kind: 'netflix_file', viewerId: alex, name: 'b' }, [film(9, 8)]);
     for (const item of await db.select().from(outsideItems).where(eq(outsideItems.sourceId, second))) await settleItem(item.id, item.imdbId);
     const ids = [second, first];
     await Promise.all([applyRatings(), removeSource(alex, ids[gone]!)]);

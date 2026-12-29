@@ -6,9 +6,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import { authSecret, signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
-import { jobRequests, outsideSources, traktConnections } from '../db/schema/index.js';
+import { getDb } from '../db/index.js';
+import { activeViewers } from '../db/labels.js';
+import { loadOpinion } from '../db/opinions.js';
+import { jobRequests, outsideSources, titleOpinions, titles, traktConnections } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
+import { outside } from '../jobs/outside.js';
 import { SECRETS, standInTrakt } from '../sources/test-trakt.js';
 import type { outsidePageSchema } from './schema/outside.js';
 
@@ -130,6 +134,35 @@ describe('connecting Trakt', () => {
     expect((await send('disconnect', 'sam'))[0]).toBe(404);
     expect(await send('disconnect')).toEqual([204, null]);
     expect(await stored()).toEqual([0, 0]);
+  });
+
+  it('brings back on disconnecting the answer a Trakt rating replaced', async () => {
+    const titleId = 'tt9900001';
+    const viewerId = (await activeViewers())[0]!.id;
+    await db.insert(titles).values({ imdbId: titleId, name: 'A Film', type: 'movie' });
+    const at = new Date('2024-05-01T00:00:00Z');
+    await getDb().transaction((tx) =>
+      loadOpinion({ titleId, viewerId, opinion: 'disliked', createdAt: at, updatedAt: at, confirmedAt: at, givenBy: null }, tx),
+    );
+    const movie = { title: 'A Film', ids: { imdb: titleId } };
+    const held = trakt.accounts.get('alex-at-trakt')!;
+    held.movieRatings.push({ rated_at: '2025-01-06T20:00:00.000Z', rating: 9, movie });
+    const { send } = app();
+    trakt.device = 'done';
+    await send('connect');
+    await send('check');
+    const answer = async () => (await db.select().from(titleOpinions)).map(({ opinion, updatedAt }) => [opinion, updatedAt]);
+    await outside();
+    expect(await answer()).toEqual([['loved', new Date('2025-01-06T20:00:00Z')]]);
+
+    // The same date with another value changes the answer this account wrote, and what it replaced stays kept
+    held.movieRatings[0] = { ...held.movieRatings[0]!, rating: 7 };
+    held.activity = new Date(Date.now() + 1000).toISOString();
+    await outside();
+    expect(await answer()).toEqual([['liked', new Date('2025-01-06T20:00:00Z')]]);
+
+    expect(await send('disconnect')).toEqual([204, null]);
+    expect(await answer()).toEqual([['disliked', at]]);
   });
 
   it('offers nothing without the client id', async () => {

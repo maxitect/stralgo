@@ -14,7 +14,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm 
 WORKDIR /app
 COPY --from=build /app/.venv .venv
 COPY learner learner
-RUN useradd --system learner && mkdir /weights && chown learner /weights
+# A home: a dependency of tabpfn writes under it
+RUN useradd --system --create-home learner && mkdir /weights && chown learner /weights
 USER learner
 ENV PATH=/app/.venv/bin:$PATH TABPFN_MODEL_CACHE_DIR=/weights LEARNER_HOST=0.0.0.0 LEARNER_PORT=8000
 EXPOSE 8000

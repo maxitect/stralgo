@@ -388,7 +388,7 @@ export const params = {
   learner_test_max_hours: 12,
   // How many calls a test is taken to make for a viewer, before one has run
   learner_test_calls_per_viewer: 20,
-  learner_health_minutes: 10,
+  learner_health_minutes: 1,
   learner_retry_minutes: 10,
   learner_lost_max_hours: 24,
 } as const;

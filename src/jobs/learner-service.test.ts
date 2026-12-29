@@ -12,7 +12,7 @@ import { configSchema } from '../config.js';
 import type { experimentsPageSchema } from '../api/schema/experiments.js';
 import { waitingRequests } from '../db/job-requests.js';
 import { findTest, readFigures, readService, readTests, stopTest, updateTest } from '../db/learners.js';
-import { jobRuns, learnerChoices, learnerTestFigures, versionTitles } from '../db/schema/index.js';
+import { jobRuns, learnerChoices, learnerTestFigures, recommendationRuns, versionTitles } from '../db/schema/index.js';
 import { saveLearnerChoice } from '../db/settings.js';
 import { useTestDb } from '../db/test-db.js';
 import { alex, sam, quicklyFitted, seedHousehold } from '../db/test-learners.js';
@@ -23,6 +23,7 @@ import type { Version } from '../engine/scales.js';
 import type { LearnerRequest } from '../sources/learner.js';
 import { checkLearner, lookAtLearner, tabpfnVerdict, verdictOf } from './learner-machine.js';
 import { testLearner } from './learner-replies.js';
+import { rebuild } from './rebuild.js';
 import { learnerTest, parseLearnerTestArgs } from './learner-test.js';
 import { jobs } from './registry.js';
 import { compareVersions } from './versions.js';
@@ -304,18 +305,37 @@ describe('asking about the picks of TabPFN', { timeout: 120_000 }, () => {
     vi.stubEnv('CONFIG_PATH', join(replies, '..', `${basename(replies)}.json`));
     writeFileSync(process.env.CONFIG_PATH!, JSON.stringify({ viewers: [alex, sam], region: 'GB', timezone: 'UTC' }));
     await saveLearnerChoice('tabpfn', true);
+    await rebuild({ timezone: 'UTC', now: date, curator: { enabled: false, runtime: 'api' } });
+    const runs = await db.select().from(recommendationRuns);
     await jobs.experiments!([]);
     expect((await latestVersionRun())?.version).toBe('tabpfn');
     expect((await db.select().from(versionTitles)).length).toBeGreaterThan(0);
     expect(params.w_learned).toBe(0);
     expect(kept()).toEqual([]);
+    expect(new Set((await db.select().from(versionTitles)).map((one) => one.side))).toEqual(new Set(['present', 'version']));
+    expect(await db.select().from(recommendationRuns)).toEqual(runs);
+
+    // The cards say nothing of whose pick a title is, and switching the learner off ends the asking at once
+    const config = configSchema.parse({ viewers: [alex, sam], region: 'GB', timezone: 'UTC' });
+    const app = signedInApp({ token: 'e'.repeat(64), config });
+    const reply = await (await app.request('/api/verdicts/alex/questions')).text();
+    expect(reply).not.toMatch(/present|tabpfn|"version"|"side"/);
+    expect((JSON.parse(reply) as { questions: unknown[] }).questions.length).toBeGreaterThan(0);
 
     service.breakAfter = 0;
     await expect(jobs.experiments!([])).resolves.toBeUndefined();
-    const runs = await db.select().from(jobRuns);
-    expect(runs.at(-1)).toMatchObject({ jobName: 'experiments', outcome: 'failed' });
+    const recorded = await db.select().from(jobRuns);
+    expect(recorded.at(-1)).toMatchObject({ jobName: 'experiments', outcome: 'failed' });
     expect(kept()).toEqual([]);
     expect(verdictOf(await readService('tabpfn'), 1).state).toBe('can run');
+
+    const off = await app.request('/api/experiments/asking', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ learner: 'tabpfn', asking: false }),
+    });
+    expect(off.status).toBe(204);
+    expect((await latestVersionRun())?.version).toBe('engine');
   });
 });
 

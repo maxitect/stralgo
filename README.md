@@ -108,6 +108,7 @@ There is no telemetry. The running instance talks to these services:
 | IMDb datasets (`datasets.imdbws.com`) | Nothing but the download request | Ratings and genres |
 | Wikidata (`query-next.wikidata.org`) and Wikipedia (`en.wikipedia.org`) | The IMDb ids of the whole catalogue and the names of their articles, 50 at a time, in an order that does not depend on your library. They could tell which titles are new to the catalogue, but not what brought them in. The request names stralgo and this repository, not you | Narrower genres |
 | Gemini API (`generativelanguage.googleapis.com`) | Your Gemini key and a text of public catalogue facts per title, such as its name, year, genres, overview and cast. Nothing about viewers or history | Embeddings |
+| Trakt (`auth.trakt.tv`, `api.trakt.tv`) | Your Trakt application's client id, the secret where it has one, and the tokens of the accounts your household connected. Nothing is written to them | Their history and ratings. Only once an account is connected |
 | Metahub (`images.metahub.space`, `live.metahub.space`) | Title ids, from the Stremio client or your browser | Posters and landscape art |
 
 The weekly curator also sends a brief with each viewer's taste and recent watches to the Claude API, billed to your key ([SPEC §7.2](docs/SPEC.md#72-run)). It is optional and does not run without `ANTHROPIC_API_KEY`: `config.example.json` has it on, and the admin turns it off in the app, under _AI features_, as the two below on.
@@ -145,6 +146,8 @@ pnpm backtest    # needs a real, labelled library
 This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
 
 Information courtesy of IMDb (https://www.imdb.com). Used with permission.
+
+stralgo uses Trakt but is not endorsed or certified by Trakt.
 
 Ratings come from [IMDb's non-commercial datasets](https://data.imdb.com/non-commercial-datasets/), which are licensed for personal and non-commercial use. Each instance downloads them for itself. This repository redistributes no dataset, and its test samples are synthetic.
 

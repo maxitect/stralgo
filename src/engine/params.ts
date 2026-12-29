@@ -371,10 +371,12 @@ export const params = {
   outside_trakt_whole_read_days: 7,
   // SPEC §9.2 and §9.7, a learner as an experiment: its weight in the version that is asked about and tested, the pairs
   // of new answers a viewer needs for a confirmation, the fall in order that fails a point, the share of the first
-  // titles of For Us that one viewer may score lower, and the time a test is said to take before one has run
+  // titles of For Us that one viewer may score lower, the time a test is said to take before one has run, and how often a
+  // stop of the scheduler may cut one off before it fails
   learned_trial_weight: 0.2,
   confirm_min_pairs: 200,
   learner_fall_max: 0.02,
   learner_lower_max: 0.8,
   learner_test_usual_minutes: 20,
+  learner_test_cuts: 3,
 } as const;

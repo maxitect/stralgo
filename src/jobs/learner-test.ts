@@ -3,6 +3,7 @@ import { loadFullData } from '../backtest/load.js';
 import { foldOf, orderedPairs } from '../backtest/opinion-order.js';
 import { sealAnswers } from '../backtest/splits.js';
 import { requestJob, LEARNER_TEST } from '../db/job-requests.js';
+import { unendedRuns } from '../db/job-run.js';
 import { activeViewers } from '../db/labels.js';
 import {
   addSeconds,
@@ -195,8 +196,8 @@ async function runTest(id: number, options: TestOptions) {
         console.log(`learner-test ${test.learner}: stopped`);
       } else if (error instanceof Halt) {
         await updateTest(id, { state: 'paused' });
-        await requestJob(LEARNER_TEST, String(id));
         console.log(`learner-test ${test.learner}: gives way, and goes on later`);
+        return { rowsWritten: 0, again: true };
       } else {
         await endTest(id, 'failed', errorMessage(error));
         throw error;
@@ -208,7 +209,9 @@ async function runTest(id: number, options: TestOptions) {
     console.log('learner-test: another run is working on a test');
     return { rowsWritten: 0 };
   }
-  return outcome;
+  // Once the lock is free, or the scheduler could find this run still at it
+  if ('again' in outcome) await requestJob(LEARNER_TEST, String(id));
+  return { rowsWritten: outcome.rowsWritten };
 }
 
 export async function learnerTest(order: Order, options: TestOptions = {}) {
@@ -226,8 +229,15 @@ export async function learnerTest(order: Order, options: TestOptions = {}) {
   return runTest(made.id, options);
 }
 
-/** A test that a restart cut off, or whose request was lost, is asked for again. */
+/**
+ * A test that a restart cut off, or whose request was lost, is asked for again. One that was cut off too often fails:
+ * it may be what brings the scheduler down.
+ */
 export async function resumeLearnerTest(): Promise<void> {
   const test = await unfinishedTest();
-  if (test) await requestJob(LEARNER_TEST, String(test.id));
+  if (!test) return;
+  if ((await unendedRuns('learner-test', test.requestedAt)) >= params.learner_test_cuts) {
+    return endTest(test.id, 'failed', `the scheduler stopped ${params.learner_test_cuts} times while it ran`);
+  }
+  await requestJob(LEARNER_TEST, String(test.id));
 }

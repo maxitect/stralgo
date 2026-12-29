@@ -12,7 +12,7 @@ import {
   stopTest,
   updateTest,
 } from '../db/learners.js';
-import { learnerReadAnswers, learnerTestFigures, titleOpinions } from '../db/schema/index.js';
+import { jobRuns, learnerReadAnswers, learnerTestFigures, titleOpinions } from '../db/schema/index.js';
 import { saveLearnerChoice } from '../db/settings.js';
 import { useTestDb } from '../db/test-db.js';
 import { alex, ANSWERED, sam, quicklyFitted, seedHousehold } from '../db/test-learners.js';
@@ -165,6 +165,17 @@ describe('a test of a learner', { timeout: 120_000 }, () => {
     expect(await waitingRequests('learner-test')).toMatchObject([{ argument: String(id) }]);
     await learnerTest({ command: 'run', id }, { due: never });
     expect(await findTest(id)).toMatchObject({ state: 'done' });
+  });
+
+  it('ends a test that the scheduler never survives', async () => {
+    const { id } = (await addTest('linear', 'test'))!;
+    const cutOff = () => db.insert(jobRuns).values({ jobName: 'learner-test' });
+    for (let cut = 1; cut < params.learner_test_cuts; cut += 1) await cutOff();
+    await resumeLearnerTest();
+    expect(await waitingRequests('learner-test')).toHaveLength(1);
+    await cutOff();
+    await resumeLearnerTest();
+    expect(await findTest(id)).toMatchObject({ state: 'failed', error: 'the scheduler stopped 3 times while it ran' });
   });
 
   it('stops a test that waits at once', async () => {

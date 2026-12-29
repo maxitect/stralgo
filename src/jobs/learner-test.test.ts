@@ -30,7 +30,7 @@ const date = new Date('2026-03-05T12:00:00Z');
 const create = (kind: 'test' | 'confirmation' = 'test') => ({ command: 'new' as const, learner: 'linear' as const, kind, asOf: date });
 const last = async () => (await readTests())[0]!;
 const figuresOf = async (testId: number) =>
-  (await readFigures([testId])).map(({ testId: _, ...figure }) => figure);
+  (await readFigures([testId])).map((figure) => ({ ...figure, testId: 0 }));
 const unfinishedOf = async () => (await readTests()).filter((one) => !one.finishedAt);
 
 beforeEach(() => void vi.spyOn(console, 'log').mockImplementation(() => {}));

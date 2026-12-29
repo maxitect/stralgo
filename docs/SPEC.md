@@ -1161,6 +1161,14 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 
   The weights are 29 MB, and the image of `learner/Dockerfile` for arm64 is 2.04 GB on disk, 434 MB compressed.
 
+**The pretrained model at 64 `dimensions`** (after T127, at the maintainer's request, this rule written before any figure). The limit above refused both settings for the time of one. 64 `dimensions` was within it (444 s), so it alone is measured, once, with everything else as T127 has it: the same service on the CPU, the same rows and the same answers sealed, by `--section part`. 128 is not measured, and no other setting is tried. The figure is the one above: liked over disliked of the learned part alone, all pairs, summed over the viewers. It is read against the linear model alone (1.3812) and taste alone (1.391), which the same database must give again first.
+
+- **No more than 0.005 above the linear model:** the pretrained model is dropped, and what it left on the machine can go.
+- **More than 0.005 above both:** it is worth a test of the next watches, by a rule written before it.
+- **Anything between:** it is recorded, and goes no further.
+
+Nothing is adopted by this figure, whatever it is. The engine with the part at 0.2 is printed too, for information. The answers have been read by the tests above and below, so a good figure would need answers given later to confirm it.
+
 **Which learner stands** (T128, the protocol written before any figure). Only `linear` reached it: T127 stopped at its limit on the time of one call, so no `tabpfn-open` setting was sent on, and `tabpfn-latest` was left out for its licence (10.9).
 
 **The candidates.** For each learner that reached this ticket (`linear` with the `learned_l2` of T126; `tabpfn-open` and, if T127 measured it, `tabpfn-latest`, each with the one setting T127 sent on), two forms:

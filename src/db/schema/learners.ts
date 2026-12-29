@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   check,
   doublePrecision,
@@ -13,11 +14,13 @@ import {
   unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { learnerDevices } from '../../sources/learner.js';
 import { titles, titleType } from './titles.js';
 import { viewers } from './viewers.js';
 
 // SPEC §9.2 and §9.7: the learners that are experiments. None of this is read by a row, a reason or the curator
-export const learnerName = pgEnum('learner_name', ['linear']);
+export const learnerName = pgEnum('learner_name', ['linear', 'tabpfn']);
+export const learnerDevice = pgEnum('learner_device', learnerDevices);
 export const learnerTestKind = pgEnum('learner_test_kind', ['test', 'confirmation']);
 export const learnerTestState = pgEnum('learner_test_state', ['waiting', 'running', 'paused', 'done', 'stopped', 'failed']);
 export const learnerTestSection = pgEnum('learner_test_section', [
@@ -68,6 +71,15 @@ export const learnerTests = pgTable(
     /** The time spent working, over every start. */
     seconds: doublePrecision('seconds').notNull().default(0),
     error: text('error'),
+    // What follows is of a learner that the service runs. No test mixes two devices or two versions of it
+    device: learnerDevice('device'),
+    serviceVersion: text('service_version'),
+    /** The calls a test is likely to make, those it has made, and the time they took. */
+    calls: integer('calls'),
+    fetched: integer('fetched').notNull().default(0),
+    fetchSeconds: doublePrecision('fetch_seconds').notNull().default(0),
+    /** When a part or a reply was last kept. */
+    progressedAt: time('progressed_at'),
   },
   (table) => [
     // One test at a time
@@ -78,6 +90,36 @@ export const learnerTests = pgTable(
       'learner_tests_finished_check',
       sql`(${table.state} in ('done', 'stopped', 'failed')) = (${table.finishedAt} is not null)`,
     ),
+  ],
+);
+
+// The learner service as the scheduler last saw it, since a request handler calls no other service. No row: none is run
+export const learnerService = pgTable(
+  'learner_service',
+  {
+    learner: learnerName('learner').primaryKey(),
+    answering: boolean('answering').notNull(),
+    seenAt: time('seen_at').notNull().defaultNow(),
+    // The last check of the machine, all of it or none
+    checkedAt: time('checked_at'),
+    version: text('version'),
+    device: learnerDevice('device'),
+    processors: doublePrecision('processors'),
+    memoryBytes: bigint('memory_bytes', { mode: 'number' }),
+    gpuName: text('gpu_name'),
+    gpuFreeBytes: bigint('gpu_free_bytes', { mode: 'number' }),
+    /** The trial: none where the memory was too little or it failed. */
+    fitSeconds: doublePrecision('fit_seconds'),
+    blockSeconds: doublePrecision('block_seconds'),
+    checkError: text('check_error'),
+  },
+  (table) => [
+    check(
+      'learner_service_check_check',
+      sql`num_nulls(${table.checkedAt}, ${table.version}, ${table.device}, ${table.processors}, ${table.memoryBytes}) in (0, 5)`,
+    ),
+    check('learner_service_gpu_check', sql`(${table.gpuName} is null) = (${table.gpuFreeBytes} is null)`),
+    check('learner_service_trial_check', sql`(${table.fitSeconds} is null) = (${table.blockSeconds} is null)`),
   ],
 );
 

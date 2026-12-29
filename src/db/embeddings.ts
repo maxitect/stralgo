@@ -42,3 +42,6 @@ export async function readPackedVectors(titleIds: string[]): Promise<Map<string,
   }
   return vectors;
 }
+
+/** How many titles have a vector of the current model: the pool a call over the catalogue passes through, at most. */
+export const countVectors = (): Promise<number> => getDb().$count(titleEmbeddings, eq(titleEmbeddings.modelId, currentModel.id));

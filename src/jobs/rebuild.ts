@@ -174,7 +174,7 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
     );
     return assembleRows({ ...context, viewers, candidates, titles: inputs.titles, vectors, impressions, shelves }, today);
   };
-  return { viewers: inputs.viewers, catalogue, candidates, tastes, sentences, assemble };
+  return { viewers: inputs.viewers, catalogue, candidates, tastes, sentences, vectors, assemble };
 }
 
 // PostgreSQL takes 65,535 values in one statement, which many favourites' rows would pass

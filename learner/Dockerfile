@@ -1,10 +1,12 @@
-# The learner service (SPEC §10.1). No compose file holds it. Build: docker build -t stralgo-learner learner
-# It takes DATABASE_URL, and keeps the model's weights, fetched on first use, in /weights
+# The learner service (SPEC §10.1), an optional part of deploy/compose.yaml. Build: docker build -t stralgo-learner learner
+# It takes DATABASE_URL, and keeps the model's weights, fetched on first use, in /weights.
+# `--build-arg TORCH=gpu` brings PyTorch with CUDA, several GB more, for a machine with an NVIDIA card
 FROM ghcr.io/astral-sh/uv:0.13.6-python3.13-trixie-slim AS build
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
-RUN uv sync --locked --no-dev --no-cache
+ARG TORCH=cpu
+RUN uv sync --locked --no-default-groups --group "$TORCH" --no-cache
 
 FROM python:3.13-slim-trixie
 # LightGBM, which tabpfn depends on, needs OpenMP

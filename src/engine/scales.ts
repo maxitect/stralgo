@@ -121,6 +121,10 @@ export const versions = {
   chance: { taste: withScale(chance) },
   engine: {},
   linear: learnerVersion(viewerLearned),
+  // Its values come from the learner service, which the engine never calls: what runs it gives them as `learned`
+  tabpfn: learnerVersion(() => {
+    throw new Error('The tabpfn version needs the values of the learner service');
+  }),
 } satisfies Record<string, Version>;
 
 export type VersionName = keyof typeof versions;

@@ -32,11 +32,13 @@ export const testResultSchema = z.object({
 });
 
 export const experimentSchema = z.object({
-  id: z.union([learner, z.literal('tabpfn')]),
+  id: learner,
   name: z.string(),
   about: z.string(),
   /** Why it cannot be asked about or tested on this server. */
   unavailable: z.string().nullable(),
+  /** For a learner that a service runs: what the last check said where it can, and whether one can be asked for. */
+  machine: z.object({ said: z.string().nullable(), checkable: z.boolean() }).nullable(),
   asking: z.boolean(),
   askedOn: z.string().nullable(),
   verdicts: z.number(),
@@ -45,6 +47,10 @@ export const experimentSchema = z.object({
     .object({
       kind,
       state: z.enum(learnerTestState.enumValues).extract(['waiting', 'running', 'paused']),
+      /** It gave way because the service does not answer. */
+      lost: z.boolean(),
+      /** The time still to go, where it can be told. */
+      minutesLeft: z.number().nullable(),
       stopping: z.boolean(),
       /** Parts worked out, of how many. Null for a confirmation, which keeps none until it ends. */
       done: z.number().nullable(),
@@ -69,3 +75,8 @@ export const experimentsPageSchema = z.object({ learners: z.array(experimentSche
 export const askingSchema = z.object({ learner, asking: z.boolean() });
 export const testAskSchema = z.object({ learner, kind: kind.default('test') });
 export const testStopSchema = z.object({ learner });
+/** _Check again_, for the learner that a service runs. */
+export const checkAskSchema = z.object({ learner: learner.extract(['tabpfn']) });
+
+/** What _About_ has to say besides the sources: whether TabPFN runs here, which its licence asks to be named. */
+export const aboutSchema = z.object({ tabpfn: z.boolean() });

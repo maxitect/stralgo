@@ -4,7 +4,7 @@ import { titles } from './titles.js';
 import { verdict } from './verdicts.js';
 import { viewers } from './viewers.js';
 
-export const versionName = pgEnum('version_name', ['standard', 'chance', 'engine', 'linear']);
+export const versionName = pgEnum('version_name', ['standard', 'chance', 'engine', 'linear', 'tabpfn']);
 export const versionSide = pgEnum('version_side', ['present', 'version']);
 
 // SPEC §9.7: a comparison of the served engine with another version of it. None of this is a recommendation run, so

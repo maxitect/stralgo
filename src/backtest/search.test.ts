@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { seeded } from '../engine/clusters.js';
 import { withSettings } from './compare.js';
 import { type FullData, hiddenRanks, orderFigures, orderRanks } from './full.js';
+import { rowCounts } from './full-rows.js';
 import { foldOf } from './opinion-order.js';
 import {
   appendTrial,
@@ -212,6 +213,12 @@ describe('the readings of the best', () => {
   it('judges points 1 to 5 on the outer answers', () => {
     const { open, isOuter } = splitAnswers(data(), isSealed);
     const { lines, passed } = outerPoints(open, isOuter, candidate, date);
+    const outer = answered.filter((titleId) => !freshList.has(titleId) && held(titleId));
+    for (const viewer of ['viewer-1', 'viewer-2']) {
+      expect(lines.some((line) => line.startsWith(`${viewer}: ${outer.length} outer answers,`))).toBe(true);
+    }
+    const counted = rowCounts(open, [engine], viewers[0]!, 'all', date, new Map(), undefined, isOuter);
+    expect(counted.held.map((one) => one.titleId).sort()).toEqual(outer.toSorted());
     expect(lines.filter((line) => line.startsWith('point '))).toHaveLength(5);
     expect(passed).toBe(lines.every((line) => !line.endsWith('FAIL')));
   });

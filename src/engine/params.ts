@@ -361,4 +361,7 @@ export const params = {
   netflix_show_min_lines: 3,
   // SPEC §4.7: how many times the popularity of the next result of the same name the first must have
   outside_match_lead: 5,
+  // SPEC §4.7: the days after which a Trakt history is read whole again: a service that Trakt takes up later brings
+  // plays of earlier days, which a read since the latest play does not see
+  outside_trakt_whole_read_days: 7,
 } as const;

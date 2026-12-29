@@ -48,6 +48,8 @@ export const outsideSources = pgTable(
     uniqueIndex('outside_sources_feed_unique')
       .on(table.viewerId, sql`lower(${table.name})`)
       .where(sql`${table.kind} = 'letterboxd_feed'`),
+    // A viewer's Trakt account is one person's: one at most
+    uniqueIndex('outside_sources_trakt_unique').on(table.viewerId).where(sql`${table.kind} = 'trakt'`),
   ],
 );
 

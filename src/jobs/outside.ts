@@ -14,7 +14,9 @@ import {
   storeRead,
 } from '../db/outside.js';
 import { outsidePlays, titles } from '../db/schema/index.js';
+import { markSignInAgain, storeTraktRead, withTokens } from '../db/trakt.js';
 import { params } from '../engine/params.js';
+import { traktKeys } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { fetchFeed } from '../sources/letterboxd.js';
 import { fetchSeriesMeta } from '../sources/stremio.js';
@@ -30,6 +32,7 @@ import {
   searchPersons,
   searchSeries,
 } from '../sources/tmdb.js';
+import { history, lastActivity, ratings, renewTokens, TraktError } from '../sources/trakt.js';
 import { retrying, tmdbTurn } from './enrich.js';
 import { limitedClient, storeTitle, tmdbRequestSettings } from './lookup.js';
 import { matchName } from './match-name.js';
@@ -49,12 +52,44 @@ const tmdb = {
 
 type Tmdb = typeof tmdb;
 
+// An access token is renewed once it ends within this
+const RENEW_WITHIN_MS = 86_400_000;
+
+/**
+ * Reads a connected Trakt account (SPEC §4.7): every rating, and the history since the latest play read, whole every
+ * `outside_trakt_whole_read_days`. Between those it asks for the times of last activity first, and reads no further
+ * where nothing is new. An account that Trakt refuses waits for a new sign-in.
+ */
+async function readTrakt(source: Source) {
+  const keys = traktKeys();
+  if (!keys) return;
+  try {
+    const connection = await withTokens(source.id, RENEW_WITHIN_MS, (refreshToken) => renewTokens(keys, refreshToken));
+    if (!connection) return;
+    const { accessToken, historyReadTo, wholeReadAt } = connection;
+    const at = new Date();
+    const whole = !wholeReadAt || at.getTime() - wholeReadAt.getTime() >= params.outside_trakt_whole_read_days * 86_400_000;
+    if (!whole && source.readAt) {
+      const latest = await lastActivity(keys, accessToken);
+      if (!latest || latest <= source.readAt) return;
+    }
+    const plays = await history(keys, accessToken, whole ? undefined : (historyReadTo ?? undefined));
+    const rated = await ratings(keys, accessToken);
+    await storeTraktRead(source.id, [...plays, ...rated], at, whole);
+  } catch (error) {
+    // Ended at Trakt by the person, say: the token is good no more
+    if (!(error instanceof TraktError) || error.status !== 401) throw error;
+    await markSignInAgain(source.id);
+  }
+}
+
 /**
  * What a kind of source reads before its items are matched, such as a connection or a feed, stored with `addItems`.
  * A file was read when it was uploaded, so it has none.
  */
 const readers: Partial<Record<Source['kind'], (source: Source) => Promise<void>>> = {
   letterboxd_feed: readDiary,
+  trakt: readTrakt,
 };
 
 const dayOf = (at: Date | null) => at?.toISOString().slice(0, 10);

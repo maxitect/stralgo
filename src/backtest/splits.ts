@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { eighthOf } from '../engine/learned.js';
 import type { ProfileInputs } from '../engine/profile.js';
 import { foldOf } from './opinion-order.js';
 import type { Data } from './run.js';
@@ -10,7 +10,7 @@ export const SEALED_FOLD = 1;
 const WINDOWS = 4;
 
 /** Half of a quarter: `eighthOf(id) % 4` is `foldOf(id)`. */
-export const eighthOf = (titleId: string) => createHash('sha256').update(titleId).digest().readUInt32BE(0) % 8;
+export { eighthOf };
 
 /** The half of quarter 3 that the full test never reads, kept for the embeddings (T071). */
 export const isReserved = (titleId: string) => eighthOf(titleId) === 7;

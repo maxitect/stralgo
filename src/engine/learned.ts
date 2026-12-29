@@ -1,5 +1,15 @@
+import { createHash } from 'node:crypto';
+import { seeded } from './clusters.js';
 import { params } from './params.js';
 import { embedded, type Profile, rescaleTaste, unit, type Vectors } from './score.js';
+
+const inTitleOrder = <T extends { titleId: string }>(rows: T[]) =>
+  rows.sort((a, b) => (a.titleId < b.titleId ? -1 : a.titleId > b.titleId ? 1 : 0));
+
+/** A title's place among eight, by its hash. Its parity is the half that titles are drawn by (SPEC §6.3). */
+export const eighthOf = (titleId: string) => createHash('sha256').update(titleId).digest().readUInt32BE(0) % 8;
+
+const halfOf = (titleId: string) => eighthOf(titleId) % 2;
 
 /**
  * What a model learns from: the profile's exemplars as liked and its anti-exemplars as not, each with its weight and
@@ -7,10 +17,12 @@ import { embedded, type Profile, rescaleTaste, unit, type Vectors } from './scor
  */
 export function learnedRows(profile: Profile, vectors: Vectors) {
   const side = (entries: Profile['exemplars'], liked: boolean) =>
-    embedded(entries, vectors).map((entry) => ({ ...entry, liked }));
-  return [...side(profile.exemplars, true), ...side(profile.antiExemplars, false)].sort((a, b) =>
-    a.titleId < b.titleId ? -1 : a.titleId > b.titleId ? 1 : 0,
-  );
+    embedded(entries, vectors).map((entry) => ({
+      ...entry,
+      weight: params.learned_plain_weights > 0 ? 1 : entry.weight,
+      liked,
+    }));
+  return inTitleOrder([...side(profile.exemplars, true), ...side(profile.antiExemplars, false)]);
 }
 
 type Rows = ReturnType<typeof learnedRows>;
@@ -113,6 +125,37 @@ const enough = (rows: Rows) => {
   return Math.min(liked, rows.length - liked) >= params.learned_min_answers;
 };
 
+/**
+ * The rows, with titles drawn from `drawable` as not liked, `learned_negatives` for each liked row. Together they
+ * weigh as much as the anti-exemplars.
+ */
+export function withDrawn(rows: Rows, drawable: readonly string[], vectors: Vectors): Rows {
+  const liked = rows.filter((row) => row.liked).length;
+  const left = drawable.toSorted();
+  const count = Math.min(Math.round(params.learned_negatives * liked), left.length);
+  const random = seeded(params.learned_seed);
+  for (let i = 0; i < count; i++) {
+    const at = i + Math.floor(random() * (left.length - i));
+    [left[i], left[at]] = [left[at]!, left[i]!];
+  }
+  const weight = rows.reduce((sum, row) => (row.liked ? sum : sum + row.weight), 0) / count;
+  const drawn = left.slice(0, count).map((titleId) => ({ titleId, weight, vector: unit(vectors.get(titleId)!), liked: false }));
+  return inTitleOrder([...rows, ...drawn]);
+}
+
+/** The raw values of the targets. With titles drawn, each half is scored by a model that drew from the other. */
+function valuesOf(raw: RawLearner, rows: Rows, drawable: readonly string[], targets: readonly string[], vectors: Vectors) {
+  if (params.learned_negatives === 0) return raw(rows, targets, vectors);
+  return new Map(
+    [0, 1].flatMap((half) => {
+      const theirs = targets.filter((titleId) => halfOf(titleId) !== half);
+      if (!theirs.length) return [];
+      const from = drawable.filter((titleId) => halfOf(titleId) === half);
+      return [...raw(withDrawn(rows, from, vectors), theirs, vectors)];
+    }),
+  );
+}
+
 /** The learner's values as percentile ranks among the candidates, where no title teaches its own. */
 export function learnedWith(raw: RawLearner): LearnedOf {
   return (profile, vectors, candidateIds) => {
@@ -121,14 +164,15 @@ export function learnedWith(raw: RawLearner): LearnedOf {
     const ids = [...candidateIds].filter((titleId) => vectors.has(titleId));
     const candidates = new Set(ids);
     const own = new Set(rows.flatMap(({ titleId }) => (candidates.has(titleId) ? [titleId] : [])));
-    if (!own.size) return rescaleTaste(raw(rows, ids, vectors));
+    if (!own.size) return rescaleTaste(valuesOf(raw, rows, ids, ids, vectors));
 
     // A watchlist title is a row and a candidate at once: a fit that holds it would score it too high
     const rest = rows.filter((row) => !own.has(row.titleId));
+    const others = ids.filter((titleId) => !own.has(titleId));
     return rescaleTaste(
       new Map([
-        ...raw(rows, ids.filter((titleId) => !own.has(titleId)), vectors),
-        ...(enough(rest) ? raw(rest, ids.filter((titleId) => own.has(titleId)), vectors) : []),
+        ...valuesOf(raw, rows, others, others, vectors),
+        ...(enough(rest) ? valuesOf(raw, rest, others, ids.filter((titleId) => own.has(titleId)), vectors) : []),
       ]),
     );
   };

@@ -19,6 +19,11 @@ export const params = {
   learned_min_answers: 10,
   learned_max_steps: 1000,
   learned_tolerance: 1e-7,
+  // SPEC §6.3, off: 1 weighs every row the same within its side, and titles drawn from the candidates as not liked,
+  // as a multiple of the liked rows, with the seed of the draw
+  learned_plain_weights: 0,
+  learned_negatives: 0,
+  learned_seed: 1,
   // SPEC §6.3: how long a pick scores the curator component and is exempt from the floors
   curator_window_weeks: 4,
   // SPEC §6.5

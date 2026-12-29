@@ -22,12 +22,11 @@ import { HIDDEN_COUNT, splitHistory } from './split.js';
 export const RECALL_K = 100;
 
 // SPEC §6.4, with no curator pick and no decay
-export function totalsOf(
-  { profile, vectors, pool, ratings, means, titles, credits, library, tastes, today }: RankerInput,
-  likeNeighbours?: number,
-  taste = viewerTaste(profile, vectors, pool, likeNeighbours),
-  learnedOf: LearnedOf = viewerLearned,
-): Map<string, number> {
+/** The scores of the pool from all that no weight and no learner changes, for a caller that tries several. */
+export function scorer(
+  { profile, pool, ratings, means, titles, credits, library, tastes, today }: RankerInput,
+  taste: ReturnType<typeof viewerTaste>,
+) {
   // People are learned from the history before the cutoff alone. What the viewer said of people and concepts is
   // a stated wish, so it holds whenever it was said
   const { loved = [], less = [], concepts = [], byConcept = new Map() } = tastes ?? {};
@@ -35,15 +34,24 @@ export function totalsOf(
     taste,
     people: viewerPeople(peopleAffinity(profile, credits, loved, less), credits),
     concepts: viewerConcepts(concepts, byConcept),
-    learned: params.w_learned === 0 ? undefined : learnedOf(profile, vectors, pool),
   };
   const known = new Map(titles.map((title) => [title.imdbId, title]));
-  return new Map(
-    [...pool].map((titleId) => {
-      const candidate = { ...known.get(titleId)!, rating: ratings.get(titleId) };
-      return [titleId, score(viewer, candidate, { library, poolMeans: means }, today).total];
-    }),
-  );
+  const candidates = [...pool].map((titleId) => [titleId, { ...known.get(titleId)!, rating: ratings.get(titleId) }] as const);
+  return (learned?: ReadonlyMap<string, number>): Map<string, number> => {
+    const scored = { ...viewer, learned };
+    return new Map(
+      candidates.map(([titleId, candidate]) => [titleId, score(scored, candidate, { library, poolMeans: means }, today).total]),
+    );
+  };
+}
+
+export function totalsOf(
+  input: RankerInput,
+  likeNeighbours?: number,
+  taste = viewerTaste(input.profile, input.vectors, input.pool, likeNeighbours),
+  learnedOf: LearnedOf = viewerLearned,
+): Map<string, number> {
+  return scorer(input, taste)(params.w_learned === 0 ? undefined : learnedOf(input.profile, input.vectors, input.pool));
 }
 
 /** The ids best first, the head re-ranked as a row is (SPEC §6.7) unless `rerank` is off. */

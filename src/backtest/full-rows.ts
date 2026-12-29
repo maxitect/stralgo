@@ -17,10 +17,15 @@ const DAY_MS = 86_400_000;
 
 const TYPES = ['movie', 'series'] as const;
 
-/** The history without the titles of a quarter that carry an answer, which leave whole for every viewer. */
-export const withoutQuarter = (inputs: ProfileInputs, fold: number): ProfileInputs => ({
+/** Which answers are held out and counted, where not all of them are. */
+type Counted = (titleId: string, viewerId: number) => boolean;
+
+/** The history without the titles of a quarter that carry a counted answer, which leave whole for every viewer. */
+export const withoutQuarter = (inputs: ProfileInputs, fold: number, counted: Counted = () => true): ProfileInputs => ({
   ...inputs,
-  titles: inputs.titles.filter((title) => !title.opinions?.length || foldOf(title.titleId) !== fold),
+  titles: inputs.titles.filter(
+    (title) => foldOf(title.titleId) !== fold || !title.opinions?.some((one) => counted(title.titleId, one.viewerId)),
+  ),
 });
 
 function context(data: FullData, visible: ProfileInputs, date: Date) {
@@ -167,6 +172,7 @@ export function rowCounts(
   made = new Map<string, Row[][]>(),
   // Counts the split rows of one type alone, in place of both
   type?: (typeof TYPES)[number],
+  counted: Counted = () => true,
 ) {
   const held: { titleId: string; kind: (typeof KINDS)[number] }[] = [];
   const counts = variants.map(() =>
@@ -179,12 +185,12 @@ export function rowCounts(
     ...[...viewerConcepts(stated?.concepts ?? [], data.byConcept)].flatMap(([titleId, { less }]) => (less.length ? [titleId] : [])),
   ]);
   for (const fold of scoredFolds(phase)) {
-    const visible = withoutQuarter(data.inputs, fold);
+    const visible = withoutQuarter(data.inputs, fold, counted);
     const offset = held.length;
     const index = new Map<string, number>();
     for (const title of data.inputs.titles) {
       const own = answer(title, viewer.id);
-      if (!own || foldOf(title.titleId) !== fold) continue;
+      if (!own || foldOf(title.titleId) !== fold || !counted(title.titleId, viewer.id)) continue;
       index.set(title.titleId, offset + index.size);
       held.push({ titleId: title.titleId, kind: KIND[own.opinion] });
     }
@@ -221,6 +227,22 @@ export function rowCounts(
   return { held, counts };
 }
 
+type Counts = ReturnType<typeof rowCounts>;
+
+/** The change in the held out titles that were liked or wanted, and in those refused, per 20 places of a group. */
+export function keptFigures(held: Counts['held'], base: Counts['counts'][number][Group], side: Counts['counts'][number][Group]) {
+  const figure = (name: string, wanted: (typeof KINDS)[number][]) =>
+    estimate(name, held.length, (drawn) => {
+      const [a, b] = [base, side].map(({ at, places }) => {
+        let sum = 0;
+        for (const [index, n] of at) if (wanted.includes(held[index]!.kind)) sum += drawn[index]! * n;
+        return (sum * COUNTED) / places;
+      });
+      return [a!, b!];
+    });
+  return [figure('liked or wanted per 20', ['liked', 'wanted']), figure('refused per 20', ['disliked', 'would not watch'])] as const;
+}
+
 /** The rows of each variant against the first: held out titles per 20 places, by the viewer's answer. */
 export function rowTable(
   data: FullData,
@@ -241,16 +263,7 @@ export function rowTable(
         const total = (kind: (typeof KINDS)[number]) =>
           [...side.at].reduce((sum, [at, n]) => sum + (held[at]!.kind === kind ? n : 0), 0);
         const per = (n: number) => ((n * COUNTED) / side.places).toFixed(2);
-        const figure = (name: string, wanted: (typeof KINDS)[number][]) =>
-          estimate(name, held.length, (drawn) => {
-            const [a, b] = [base, side].map(({ at, places }) => {
-              let sum = 0;
-              for (const [index, n] of at) if (wanted.includes(held[index]!.kind)) sum += drawn[index]! * n;
-              return (sum * COUNTED) / places;
-            });
-            return [a!, b!];
-          });
-        const figures = [figure('liked or wanted per 20', ['liked', 'wanted']), figure('refused per 20', ['disliked', 'would not watch'])];
+        const figures = keptFigures(held, base, side);
         return [
           `viewer-${i + 1}, ${group}: ${variant.name}: per 20 places ${KINDS.map((kind) => `${kind} ${per(total(kind))}`).join(', ')}; ` +
             `watchlist ${per(side.watchlist)}, loved person ${per(side.loved)}, less ${per(side.less)}, never ${per(side.refused)}; held out titles shown ${side.at.size} of ${held.length}`,

@@ -1161,6 +1161,25 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 
   The weights are 29 MB, and the image of `learner/Dockerfile` for arm64 is 2.04 GB on disk, 434 MB compressed.
 
+**The pretrained model at 64 `dimensions`** (after T127, at the maintainer's request, this rule written before any figure). The limit above refused both settings for the time of one. 64 `dimensions` was within it (444 s), so it alone is measured, once, with everything else as T127 has it: the same service on the CPU, the same rows and the same answers sealed, by `--section part`. 128 is not measured, and no other setting is tried. The figure is the one above: liked over disliked of the learned part alone, all pairs, summed over the viewers. It is read against the linear model alone (1.3812) and taste alone (1.391), which the same database must give again first.
+
+- **No more than 0.005 above the linear model:** the pretrained model is dropped, and what it left on the machine can go.
+- **More than 0.005 above both:** it is worth a test of the next watches, by a rule written before it.
+- **Anything between:** it is recorded, and goes no further.
+
+Nothing is adopted by this figure, whatever it is. The engine with the part at 0.2 is printed too, for information. The answers have been read by the tests above and below, so a good figure would need answers given later to confirm it.
+
+| liked over disliked, all pairs | `viewer-1` | `viewer-2` | sum |
+|---|---|---|---|
+| **`tabpfn-open`, 64 `dimensions`, alone** | 0.721 | 0.657 | **1.3780** |
+| the linear model alone | 0.704 | 0.678 | 1.3812 |
+| _taste alone_ | 0.729 | 0.662 | 1.391 |
+| _the engine_ | 0.744 | 0.706 | 1.450 |
+| _the engine with `tabpfn-open` at 0.2_ | 0.762 | 0.715 | 1.477 |
+| _the engine with the linear model at 0.2_ | 0.761 | 0.724 | 1.485 |
+
+- **Result: it is dropped** (29 Dec 2026). It orders the answers no better than the linear model, which was itself not adopted, and takes minutes where that takes under a second: eight calls of 219 to 375 s. Taste and the linear model gave the figures above again on the same database first. The next watches were not measured.
+
 **Which learner stands** (T128, the protocol written before any figure). Only `linear` reached it: T127 stopped at its limit on the time of one call, so no `tabpfn-open` setting was sent on, and `tabpfn-latest` was left out for its licence (10.9).
 
 **The candidates.** For each learner that reached this ticket (`linear` with the `learned_l2` of T126; `tabpfn-open` and, if T127 measured it, `tabpfn-latest`, each with the one setting T127 sent on), two forms:
@@ -1709,6 +1728,6 @@ It gives a new instance its values. What the admin saves in the app (8.3, _Setti
 | D71 | Netflix's viewing activity is read from its file, which gives a title and a date and no id (29 Dec 2026). A title is taken by its name only where no real doubt is left, and the rest is listed as not matched: a wrong match marks a title nobody saw (4.7). Built from public descriptions of the file and tried on invented ones. | Built 29 Dec 2026; how well it matches a real history is not measured |
 | D72 | What a source got wrong can be taken back (29 Dec 2026). A source's mark with no play has _I didn't watch this_; the answer a rating replaced is kept and comes back when the source is removed; the Label page leaves the marks of viewers a save does not name. What was replaced is kept with the source that wrote it, so that two sources removed in either order end where the viewer was (4.7) | Decided 29 Dec 2026 by the build |
 | D73 | Trakt is connected by its device flow and read daily (29 Dec 2026), on Trakt's documentation of that day, which moved every sign-in route to `auth.trakt.tv`, gives an application no client secret unless it asks, and makes a refresh token good once. The history is read whole every `outside_trakt_whole_read_days = 7`, since plays that Trakt takes in late are dated earlier than what was already read (4.7). | Decided 29 Dec 2026. Built against a stand-in: not yet tried against Trakt |
-| D74 | A pretrained table model is built and not measured (T127, 29 Dec 2026). `learner/` answers for TabPFN version 2, and the backtest asks it through a cache (10.1, 9.2). One call over the whole pool took more than 10 minutes with 128 `dimensions` on a CPU, the limit set before it was built, so no figure of order was computed and nothing is adopted. No later version of TabPFN is used: their licences leave out production (10.9) | Decided 29 Dec 2026. Measured: the times and memory of 9.2 |
+| D74 | A pretrained table model is built and not measured (T127, 29 Dec 2026). `learner/` answers for TabPFN version 2, and the backtest asks it through a cache (10.1, 9.2). One call over the whole pool took more than 10 minutes with 128 `dimensions` on a CPU, the limit set before it was built, so no figure of order was computed and nothing is adopted. No later version of TabPFN is used: their licences leave out production (10.9) | Decided 29 Dec 2026. Measured: the times and memory of 9.2. Then measured at 64 `dimensions` alone, by a rule written first: no better than the linear model, so it is dropped (9.2) |
 | D75 | Neither form of the linear learner stands (T128, 29 Dec 2026), by the rule of 9.2 written before any figure. `linear added` found fewer next watches for both viewers (point 1: recall@100 on windows of 5 down 0.12 and 0.11), though it ordered `viewer-1`'s answers better. `linear in place` failed points 1 to 4. The pretrained learner did not reach the test (D74). `w_learned = 0` stays, and no row changes | Decided 29 Dec 2026. Measured: 9.2. The sealed answers were not read |
 | D76 | The search of the learner's settings adopts nothing (T129, 29 Dec 2026). A script tried 200 settings of the linear learner on half the answers, by the protocol of 9.2 written before any trial, and its best was read once on the other half. It did not pass: hidden next watches ranked lower for one viewer, and no order of answers got better beyond its interval. `tabpfn-open` was not searched (D74). `w_learned = 0` stays. `learned_plain_weights` and `learned_negatives` stay in the engine, both off | Decided 29 Dec 2026. Measured: 9.2 |

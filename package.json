@@ -25,6 +25,9 @@
     "verdicts:export": "tsx --env-file-if-exists=.env src/index.ts job verdicts:export",
     "verdicts:import": "tsx --env-file-if-exists=.env src/index.ts job verdicts:import",
     "netflix:check": "tsx --env-file-if-exists=.env scripts/netflix-check.ts",
+    "learner": "uv run --locked --directory learner python -m learner",
+    "learner:test": "uv run --locked --directory learner pytest",
+    "learner:lint": "uv run --locked --directory learner ruff check . && uv run --locked --directory learner ruff format --check .",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed:fixtures": "tsx --env-file-if-exists=.env scripts/seed-fixtures.ts"

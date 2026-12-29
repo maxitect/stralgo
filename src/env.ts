@@ -28,6 +28,8 @@ export const envSchema = z.object({
   // body, where a value with a space would be quoted in fetch's error
   TRAKT_CLIENT_ID: z.string().regex(/^[\x21-\x7e]*$/, { error: 'must be one line with no spaces' }).optional(),
   TRAKT_CLIENT_SECRET: z.string().regex(/^[\x21-\x7e]*$/, { error: 'must be one line with no spaces' }).optional(),
+  // The learner service (learner/), read by scripts/test-learned.ts alone (SPEC §9.2)
+  LEARNER_URL: z.url({ protocol: /^https?$/ }).optional(),
   // Where the backup job writes: the compose file mounts a directory there
   BACKUP_DIR: z.string().min(1).default('/backups'),
 });

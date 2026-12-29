@@ -1,0 +1,40 @@
+[project]
+name = "stralgo-learner"
+version = "0.0.0"
+license = "MIT"
+requires-python = "==3.13.*"
+dependencies = [
+  "fastapi==0.170.1",
+  "numpy==2.6.0",
+  "psycopg[binary]==3.3.11",
+  "pydantic==2.14.4",
+  "scikit-learn==1.10.0",
+  "tabpfn==10.5.0",
+  "torch==2.16.0",
+  "uvicorn==0.58.0",
+]
+
+[dependency-groups]
+dev = ["httpx==0.29.0", "pytest==9.2.0", "ruff==0.17.8"]
+
+[tool.uv]
+package = false
+
+# PyTorch for CPU only. PyPI's wheel for Linux x86 brings CUDA; macOS has no other build
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

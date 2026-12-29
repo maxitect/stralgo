@@ -75,6 +75,15 @@ jobs:
         run: pnpm build:server
       - if: steps.pick.outputs.web_build == 'true'
         run: pnpm --filter @stralgo/web build
+      # The Python service of learner/. Its tests fetch no weights
+      - if: steps.pick.outputs.learner == 'true'
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          cache-dependency-glob: learner/uv.lock
+      - if: steps.pick.outputs.learner == 'true'
+        run: pnpm learner:lint
+      - if: steps.pick.outputs.learner == 'true'
+        run: pnpm learner:test
 
   tests:
     runs-on: ubuntu-latest

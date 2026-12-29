@@ -1356,7 +1356,7 @@ That is four to six candidates. Every other weight and parameter stays as `param
 **TabPFN in the app** (T136). The same protocol with `tabpfn` as the learner: `tabpfn-open` with `learner_dimensions = 64`, the setting measured above, and no other. The engine never calls the service. A step of a part that asks the learner is run first to record what it asks, the calls are made outside the step, and the step then reads them.
 
 - **Replies are kept until the test ends,** in the instance's own volume, under a key of the request, the service's code and packages, its device and the catalogue's vectors. A test that gave way, was cut off by a restart or lost the service makes no call twice. A request that the daily chain changed is another request, and is made.
-- **One device and one version.** A test keeps those it began with, and fails where the service then has others.
+- **One device and one version.** A test keeps those it began with, says on the page which device it ran on, and fails where the service then has others.
 - **A lost service** pauses the test, which is tried again every `learner_retry_minutes = 10`. It fails once nothing has been kept for `learner_lost_max_hours = 24`.
 - **Too long.** The first call of a test is timed. Where all of its calls at that time would take more than `learner_test_max_hours = 12`, the test stops, stores no figure and says why. The number of calls is taken from the windows, quarters and viewers, and is at most what a test makes where two of them ask the same.
 - **The restart limit** counts restarts since a part or a reply was last kept, so that a test of hours outlives any number of updates, and one that brings the scheduler down at the same place still fails.

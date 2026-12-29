@@ -372,6 +372,16 @@ describe('the page for TabPFN', { timeout: 120_000 }, () => {
     expect(await waitingRequests('learner-check')).toHaveLength(1);
   });
 
+  it('says of a finished test which device it ran on', async () => {
+    const { tabpfn } = await setUp();
+    service.machine.device = 'cuda';
+    service.machine.gpu = { name: 'x', free_bytes: 8 * GB };
+    await passes();
+    expect((await tabpfn()).machine!.said).toContain('untried');
+    await learnerTest(create(), { due: never });
+    expect((await tabpfn()).results[0]!.said).toContain('It ran on the graphics card.');
+  });
+
   it.each([
     ['too slow', { trial: { fit_seconds: 1, block_seconds: 1000 } }, /^Too slow/],
     ['too little memory', { memory_bytes: 4 * GB, trial: null }, /^Too little memory/],

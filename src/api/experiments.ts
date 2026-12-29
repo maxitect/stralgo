@@ -108,10 +108,11 @@ async function results(config: Config, done: LearnerTest[], viewers: Viewers): P
       : test.kind === 'test'
         ? 'It passed what a test can settle. Only a confirmation on new answers can pass it.'
         : `It passed confirmation ${number}, for ${only}${listed(scored.map(({ name }) => name))}. Nothing changes: serving it would be a change of its own.`;
-    const said =
-      test.kind === 'confirmation' && untested.length
-        ? `${verdict} Not tested, without enough new answers: ${listed(untested)}.`
-        : verdict;
+    const missed =
+      test.kind === 'confirmation' && untested.length ? ` Not tested, without enough new answers: ${listed(untested)}.` : '';
+    // A learner that a service runs says which device its figures are of
+    const ran = test.device ? ` It ran on the ${test.device === 'cuda' ? 'graphics card' : 'processor'}.` : '';
+    const said = `${verdict}${missed}${ran}`;
     return {
       id: test.id,
       kind: test.kind,

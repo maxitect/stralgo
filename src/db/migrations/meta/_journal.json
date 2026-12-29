@@ -498,6 +498,13 @@
       "when": 1798499007819,
       "tag": "0070_perfect_hydra",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1798501597179,
+      "tag": "0071_outside_replaced_opinions",
+      "breakpoints": true
     }
   ]
 }

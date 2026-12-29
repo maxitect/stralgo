@@ -1,4 +1,4 @@
-import { and, asc, eq, not, notInArray } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, notInArray } from 'drizzle-orm';
 import {
   type Answered,
   decidedAt,
@@ -9,8 +9,9 @@ import {
   writeManualAudience,
 } from './audiences.js';
 import { getDb } from './index.js';
-import { lockTitle, loadOpinion } from './opinions.js';
+import { lockTitle, loadOpinion, type Tx } from './opinions.js';
 import { sourceWritten } from './outside.js';
+import { readPersonsUnder, restoreAnswer, withdrawAnswer } from './replaced-opinions.js';
 import { externalWatches, outsideSources, titleOpinions, viewers } from './schema/index.js';
 
 export type Undo = () => Promise<boolean>;
@@ -44,6 +45,37 @@ export function settleAudience(titleId: string, answered: Answered) {
   });
 }
 
+/** Whether the source is still there, locked before the title as `removeSource` does. */
+const holdSource = async (tx: Tx, sourceId: number) =>
+  (await tx.select({ id: outsideSources.id }).from(outsideSources).where(eq(outsideSources.id, sourceId)).for('key share')).length > 0;
+
+/**
+ * "I didn't watch this" of a title the viewer has a source's mark for and no play (SPEC §5.4): takes that mark and the
+ * answer the same source wrote, and nothing else. The source keeps its record of the mark, which so does not return.
+ */
+export function removeSourceMark(titleId: string, viewerId: number) {
+  return getDb().transaction(async (tx) => {
+    await lockTitle(tx, titleId);
+    const [mark] = await tx
+      .delete(externalWatches)
+      .where(and(eq(externalWatches.titleId, titleId), eq(externalWatches.viewerId, viewerId), isNotNull(externalWatches.outsideSourceId)))
+      .returning();
+    if (!mark) return {};
+    const answer = await withdrawAnswer(tx, mark.outsideSourceId!, { titleId, viewerId });
+    const undo: Undo = () =>
+      getDb().transaction(async (tx) => {
+        // What a source wrote does not come back once the source is removed
+        if (!(await holdSource(tx, mark.outsideSourceId!))) return true;
+        await lockTitle(tx, titleId);
+        await tx.insert(externalWatches).values(mark).onConflictDoNothing();
+        // An answer given since is newer, and stays
+        if (answer) await restoreAnswer(tx, answer);
+        return true;
+      });
+    return { undo };
+  });
+}
+
 /**
  * "I didn't watch this" (SPEC §5.4): takes the viewer out of the title's audience, with their rating and their
  * mark of having seen it. Whether they would watch it is no rating, and stays. With nobody left and no `instead`,
@@ -72,7 +104,8 @@ export function removeViewer(titleId: string, viewerId: number, instead: Answere
     const written = taken && (await decidedAt(titleId, tx));
 
     const answer = and(eq(titleOpinions.titleId, titleId), eq(titleOpinions.viewerId, viewerId));
-    const bySource = await tx.$count(titleOpinions, and(answer, sourceWritten));
+    const [bySource] = await tx.select().from(titleOpinions).where(and(answer, sourceWritten));
+    const under = bySource && (await readPersonsUnder(tx, bySource));
     const [opinion] = await tx
       .delete(titleOpinions)
       .where(alone ? answer : and(answer, notInArray(titleOpinions.opinion, ['interested', 'not_interested'])))
@@ -85,17 +118,14 @@ export function removeViewer(titleId: string, viewerId: number, instead: Answere
 
     const undo: Undo = () =>
       getDb().transaction(async (tx) => {
+        const gone = !!mark?.outsideSourceId && !(await holdSource(tx, mark.outsideSourceId));
         await lockTitle(tx, titleId);
         // An audience given since stays
         if (taken && (await decidedAt(titleId, tx)) === written) await replaceAudience(titleId, before, tx);
         if (alone) await tx.delete(titleOpinions).where(and(answer, eq(titleOpinions.updatedAt, at)));
-        // An answer given since is newer, and stays
-        if (opinion) await loadOpinion(opinion, tx);
-        // What a source wrote does not come back once the source is removed
-        if (opinion && bySource) {
-          await tx.delete(titleOpinions).where(and(answer, eq(titleOpinions.updatedAt, opinion.updatedAt), not(sourceWritten)));
-        }
-        const gone = mark?.outsideSourceId && !(await tx.$count(outsideSources, eq(outsideSources.id, mark.outsideSourceId)));
+        // An answer given since is newer, and stays. What a source wrote does not come back once the source is removed
+        if (opinion && bySource) await restoreAnswer(tx, opinion, under);
+        else if (opinion) await loadOpinion(opinion, tx);
         if (mark && !gone) await tx.insert(externalWatches).values(mark).onConflictDoNothing();
         return true;
       });

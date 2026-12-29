@@ -62,9 +62,9 @@ export function TitleView({ slug, card, deck, answer, read }: Props) {
     heading.current?.focus();
     moved();
   };
-  // Theirs to say of a play that counts them in (SPEC §5.4), and once: a second would take the undo of the first with it.
-  // An answer still on its way would follow it, and stand
-  const notWatched = card.played && !card.watchedBy && !undoable && (
+  // Theirs to say of a play that counts them in, or of a source's mark (SPEC §5.4), and once: a second would take the undo
+  // of the first with it. An answer still on its way would follow it, and stand
+  const notWatched = (card.sourceMarked || (card.played && !card.watchedBy)) && !undoable && (
     <NotWatched
       key={card.id}
       slug={slug}

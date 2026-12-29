@@ -8,7 +8,7 @@ import { WhoDidSheet } from './who-did-sheet';
 
 type Props = { slug: string; card: DeckCard & { marked?: boolean }; disabled?: boolean; done: () => void };
 
-/** "I didn't watch this" on a played title, asking who did when nobody else is on it. */
+/** "I didn't watch this" on a played title or one a source marked, asking who did when a play is left to nobody. */
 export function NotWatched({ slug, card, disabled, done }: Props) {
   const [others, setOthers] = useState<Person[]>();
   const [busy, setBusy] = useState(false);

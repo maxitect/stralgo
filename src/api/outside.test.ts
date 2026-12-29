@@ -8,11 +8,14 @@ import type { z } from 'zod';
 import { signedInApp } from '../auth/test-session.js';
 import { MAX_OUTSIDE_FILE, MAX_OUTSIDE_LINES } from '../auth/limits.js';
 import { configSchema } from '../config.js';
-import { applyRatings, readWaitingItems, settleItem } from '../db/outside.js';
-import { jobRequests, outsideItems, outsideRatings, outsideSources, titles } from '../db/schema/index.js';
+import { activeViewers } from '../db/labels.js';
+import { addSource, applyMarks, applyRatings, readWaitingItems, settleItem } from '../db/outside.js';
+import { externalWatches, jobRequests, outsideItems, outsideRatings, outsideSources, titleOpinions, titles } from '../db/schema/index.js';
+import { outside } from '../jobs/outside.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import type { outsidePageSchema } from './schema/outside.js';
+import type { rateTitleSchema } from './schema/rate.js';
 
 const db = useTestDb();
 
@@ -32,6 +35,7 @@ async function app(configured = [alex, sam]) {
   const hono = signedInApp({ token, config });
   const post = (path: string, body?: FormData | string) => hono.request(path, { method: 'POST', body });
   return {
+    get: (path: string) => hono.request(path),
     page: async (slug = 'alex') => (await (await hono.request(`/api/outside/${slug}`)).json()) as z.infer<typeof outsidePageSchema>,
     add: (text: string, { slug = 'alex', ratings = true, kind = 'imdb_file', name = 'ratings.csv' } = {}) => {
       const form = new FormData();
@@ -206,5 +210,54 @@ describe('the files of a Letterboxd export', () => {
       'This is none of diary.csv, ratings.csv and watched.csv of a Letterboxd export.',
     ]);
     expect(await stored()).toEqual([0, 0, 0]);
+  });
+});
+
+describe('a source’s mark on a title’s page (SPEC §5.4)', () => {
+  const FILM = 'tt9900001';
+
+  async function marked(configured: { slug: string; name: string }[]) {
+    const { post, get } = await app(configured);
+    await db.insert(titles).values([
+      { imdbId: FILM, name: 'A Film', type: 'movie' },
+      { imdbId: 'tt9900002', name: 'Another Film', type: 'movie' },
+    ]);
+    for (const { id } of await activeViewers()) {
+      await addSource({ kind: 'netflix_file', viewerId: id, name: 'f' }, [{ name: 'A Film', imdbId: FILM, plays: [{ watchedAt: new Date(0) }] }]);
+    }
+    for (const item of await readWaitingItems()) await settleItem(item.id, item.imdbId);
+    await applyMarks();
+    const card = async (slug = 'alex') =>
+      ((await (await get(`/api/rate/${slug}/title/${FILM}`)).json()) as z.infer<typeof rateTitleSchema>).card;
+    const notWatched = (title = FILM, undo = '') => post(`/api/rate/alex/not-watched${undo}`, JSON.stringify({ title }));
+    return { card, notWatched };
+  }
+
+  it.each([
+    ['one viewer', [alex]],
+    ['two viewers', [alex, sam]],
+  ])('can be taken back and stays back, with %s', async (_, configured) => {
+    const { card, notWatched } = await marked(configured);
+    expect(await card()).toMatchObject({ played: false, seen: true, sourceMarked: true });
+
+    const reply = await notWatched();
+    expect([reply.status, await reply.json()]).toEqual([200, {}]);
+    const after = await card();
+    expect([after.seen, after.sourceMarked]).toEqual([false, undefined]);
+    expect(await db.$count(externalWatches)).toBe(configured.length - 1);
+    await outside();
+    await outside();
+    expect(await db.$count(externalWatches)).toBe(configured.length - 1);
+    expect(await db.$count(titleOpinions)).toBe(0);
+    if (configured.length > 1) expect(await card('sam')).toMatchObject({ sourceMarked: true });
+
+    expect((await notWatched(FILM, '/undo')).status).toBe(204);
+    expect(await card()).toMatchObject({ sourceMarked: true });
+  });
+
+  it('is refused for a title with neither a play nor a source’s mark', async () => {
+    const { notWatched } = await marked([alex, sam]);
+    expect((await notWatched('tt9900002')).status).toBe(400);
+    expect((await notWatched('tt9999999')).status).toBe(400);
   });
 });

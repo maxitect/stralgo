@@ -92,6 +92,10 @@ async function cards(viewerId: number, entries: { titleId: string; marked?: bool
       played: isPlayed(watch),
       seen: knownToHaveSeen(watch, viewerId),
       watchedBy: watchedByOthers(watch, viewerId)?.map((id) => names.get(id)!),
+      sourceMarked:
+        (watch.seen.some((mark) => mark.viewerId === viewerId && mark.outsideSourceId) &&
+          !(isPlayed(watch) && !watchedByOthers(watch, viewerId))) ||
+        undefined,
       marked,
       ratedBy: raters.length ? raters : undefined,
     };

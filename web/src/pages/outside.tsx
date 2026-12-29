@@ -107,7 +107,7 @@ function SourceItem({ slug, source, changed }: { slug: string; source: Source; c
             <AlertDialogTitle className="break-all">Remove {source.name}?</AlertDialogTitle>
             <AlertDialogDescription>
               What it marked as seen is no longer marked, and its ratings go where they have not been changed here since.
-              An older answer that one of its ratings replaced does not come back.
+              An answer that one of them replaced comes back.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

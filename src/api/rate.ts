@@ -16,8 +16,8 @@ import {
   writeOpinion,
 } from '../db/opinions.js';
 import { readWatches } from '../db/watches.js';
-import { removeViewer } from '../db/who.js';
-import { isDoubtful, isSeenAnswer, playedByOthers } from '../engine/seen.js';
+import { removeSourceMark, removeViewer } from '../db/who.js';
+import { isDoubtful, isPlayed, isSeenAnswer, playedByOthers } from '../engine/seen.js';
 import { rateAnswers, rateDescribed, rateQuestions, rateSearch, rateTitle } from './rate-questions.js';
 import {
   type rateAnsweredSchema,
@@ -151,6 +151,17 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const parsed = notWatchedSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
       const titleId = parsed.data.title;
+      const watch = (await readWatches([titleId])).get(titleId)!;
+      // A source's mark with no play of theirs is all there is to take back, and asks nothing (SPEC §5.4)
+      const marked = watch.seen.some((mark) => mark.viewerId === viewer.id && mark.outsideSourceId);
+      if (marked && (!isPlayed(watch) || playedByOthers(watch, viewer.id))) {
+        const { undo } = await removeSourceMark(titleId, viewer.id);
+        if (undo) {
+          undos.keep(`not:${viewer.id}:${givenBy ?? ''}:${titleId}`, undo);
+          await rebuildAfterAnswers();
+        }
+        return c.json({} satisfies z.infer<typeof notWatchedReplySchema>);
+      }
       if (!(await playedTitles()).some((item) => item.titleId === titleId)) return c.body(null, 400);
       const active = await activeViewers();
       const { viewers } = parsed.data;

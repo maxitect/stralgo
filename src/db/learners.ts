@@ -82,8 +82,9 @@ export async function noteService(
     .onConflictDoUpdate({ target: learnerService.learner, set });
 }
 
-/** The instance runs no service for the learner. */
-export const removeService = (learner: Learner) => getDb().delete(learnerService).where(eq(learnerService.learner, learner));
+/** The instance runs no service for the learner. Returns the row it had, if any. */
+export const removeService = (learner: Learner) =>
+  getDb().delete(learnerService).where(eq(learnerService.learner, learner)).returning({ learner: learnerService.learner });
 
 /**
  * Stops the unfinished test of the learner: at once when no run has it, and otherwise at its next clean point. A test

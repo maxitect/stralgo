@@ -19,7 +19,8 @@ const completeEnd = /\n-- PostgreSQL database dump complete\n--\n\n(\\unrestrict
 export function pgDump(databaseUrl: string): ChildProcessByStdio<null, Readable, Readable> {
   const url = new URL(databaseUrl);
   // SPEC §10.4: vectors are recreated from the catalogue. Their table's definition stays in the dump
-  return spawn('pg_dump', ['--exclude-table-data=public.title_embeddings'], {
+  // No grants: the learner's user of the database (SPEC §10.5) is not on a server that the dump is restored to
+  return spawn('pg_dump', ['--exclude-table-data=public.title_embeddings', '--no-privileges'], {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
       ...process.env,

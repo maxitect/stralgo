@@ -37,7 +37,7 @@ import { learnerEnv } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { chainPassed, rebuildHold, scheduleWith } from '../schedule.js';
 import { health, type LearnerHealth, LearnerLost } from '../sources/learner.js';
-import { tabpfnVerdict } from './learner-machine.js';
+import { afterChain, chainClose, tabpfnVerdict } from './learner-machine.js';
 import { sweepReplies, testLearner } from './learner-replies.js';
 
 const usage = `Usage: learner-test ${learnerName.enumValues.join('|')} [confirm] [--date <day>] | --read-until <date>`;
@@ -95,7 +95,7 @@ async function chainDue(began: Date): Promise<boolean> {
 }
 
 class Halt extends Error {
-  constructor(readonly why: 'stop' | 'give way') {
+  constructor(readonly why: 'stop' | 'give way' | 'chain close') {
     super(why);
   }
 }
@@ -148,6 +148,11 @@ async function work(test: LearnerTest, { due, version }: TestOptions) {
     if (await (due ? due() : chainDue(began))) throw new Halt('give way');
   };
   await between();
+  // A call takes far longer than a step, so none is begun where one could hold up a chain
+  const beforeCall = async () => {
+    await between();
+    if (!due && (await chainClose())) throw new Halt('chain close');
+  };
   // A version given stands for the learner: only TabPFN's own is asked of the service
   const service = test.learner === 'tabpfn' && !version ? await serviceFor(test) : undefined;
   const startedAt = test.startedAt ?? new Date();
@@ -184,7 +189,7 @@ async function work(test: LearnerTest, { due, version }: TestOptions) {
       if (remote && step.asks) {
         recorded!.steps[at]!.run();
         await remote.fetch({
-          before: between,
+          before: beforeCall,
           after: async (seconds) => {
             const refused = (await addReply(test.id, seconds)) === 1 && tooLong(seconds, calls);
             if (refused) throw refused;
@@ -263,7 +268,7 @@ async function runTest(id: number, options: TestOptions) {
       } else if (error instanceof Halt) {
         await updateTest(id, { state: 'paused' });
         console.log(`learner-test ${test.learner}: gives way, and goes on later`);
-        return { rowsWritten: 0, again: true };
+        return error.why === 'chain close' ? { rowsWritten: 0, after: afterChain() } : { rowsWritten: 0, again: true };
       } else if (error instanceof LearnerLost && !(await lostTooLong(id))) {
         await noteService('tabpfn', { answering: false });
         await updateTest(id, { state: 'paused' });

@@ -1,11 +1,13 @@
 import { LEARNER_CHECK, requestJob } from '../db/job-requests.js';
 import { type LearnerService, noteService, readService, removeService } from '../db/learners.js';
 import { countVectors } from '../db/embeddings.js';
-import { readLearnerChoices, saveLearnerChoice } from '../db/settings.js';
+import { unsuccessfulRuns } from '../db/job-run.js';
+import { loadSettings, readLearnerChoices, saveLearnerChoice } from '../db/settings.js';
 import { addVersionRun, latestVersionRun } from '../db/versions.js';
 import { learnerEnv } from '../env.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
+import { nextRun, scheduleWith } from '../schedule.js';
 import { health, machine } from '../sources/learner.js';
 
 // SPEC §10.1: whether this machine can run TabPFN, and what the pages say of it
@@ -13,6 +15,7 @@ import { health, machine } from '../sources/learner.js';
 const GB = 2 ** 30;
 // The service predicts the candidates of a call in blocks of this many
 const BLOCK = 1024;
+const DAY_MS = 24 * 3_600_000;
 
 export type Verdict =
   | { state: 'not run' | 'down' | 'unchecked' | 'failed'; said: string }
@@ -57,19 +60,53 @@ export function verdictOf(found: LearnerService | undefined, pool: number): Verd
 export const tabpfnVerdict = async (): Promise<Verdict> =>
   verdictOf(await readService('tabpfn'), await countVectors());
 
+/**
+ * Whether a call begun now could still run when a chain is due. Unlike a rebuild's hold this counts every chain, the
+ * notifications' among them, since a call can take most of `rebuild_hold_before_minutes`.
+ */
+export async function chainClose(): Promise<boolean> {
+  const settings = await loadSettings();
+  const until = Date.now() + params.rebuild_hold_before_minutes * 60_000;
+  return scheduleWith(settings.schedule, settings).some((chain) => nextRun(chain, settings.timezone, new Date()).getTime() <= until);
+}
+
+/** When to look again after a chain was close: it is due by then. */
+export const afterChain = () => new Date(Date.now() + params.rebuild_hold_before_minutes * 60_000);
+
+/** Asks no more about the learner's picks: neither in the weeks to come nor in the comparison of now. */
+export async function stopAsking(): Promise<void> {
+  if (!(await readLearnerChoices()).get('tabpfn')?.asking) return;
+  await saveLearnerChoice('tabpfn', false);
+  if ((await latestVersionRun())?.version === 'tabpfn') await addVersionRun('engine', []);
+}
+
+/** Whether the machine itself is not good enough. A service that is away or a trial that broke off says nothing of that. */
+export const failsCheck = ({ state }: Verdict) => state === 'too slow' || state === 'too little memory';
+
+/** The instance runs no service: what was asked about its picks ends with it. */
+async function forgetService(): Promise<void> {
+  if ((await removeService('tabpfn')).length) await stopAsking();
+}
+
+// While a check runs in this process, the service answers and is not checked yet: that is no reason for another
+let checking = false;
+
 /** Runs the check on the service and keeps what it found. A machine that no longer passes is no longer asked about. */
 export async function checkLearner(): Promise<{ rowsWritten: number }> {
   const { LEARNER_URL: url, LEARNER_MODEL: model } = learnerEnv();
   if (!url) {
-    await removeService('tabpfn');
+    await forgetService();
     return { rowsWritten: 0 };
   }
   let found;
+  checking = true;
   try {
     found = await machine(url, model, params.learner_min_memory_gb * GB);
   } catch (error) {
     await noteService('tabpfn', { answering: false });
     throw error;
+  } finally {
+    checking = false;
   }
   await noteService('tabpfn', {
     answering: true,
@@ -86,20 +123,17 @@ export async function checkLearner(): Promise<{ rowsWritten: number }> {
   });
   const verdict = await tabpfnVerdict();
   console.log(`learner-check: ${verdict.state}`);
-  if (verdict.state !== 'can run' && (await readLearnerChoices()).get('tabpfn')?.asking) {
-    await saveLearnerChoice('tabpfn', false);
-    if ((await latestVersionRun())?.version === 'tabpfn') await addVersionRun('engine', []);
-  }
+  if (failsCheck(verdict)) await stopAsking();
   return { rowsWritten: 1 };
 }
 
 /**
  * Notes whether the service answers, and asks for a check when it first does, or where its version or its machine is not
- * the one checked.
+ * the one checked. Where checks keep breaking off, as on a service that each one kills, it waits a day.
  */
 export async function lookAtLearner(): Promise<void> {
   const { LEARNER_URL: url } = learnerEnv();
-  if (!url) return void (await removeService('tabpfn'));
+  if (!url) return forgetService();
   let now;
   try {
     now = await health(url);
@@ -114,7 +148,9 @@ export async function lookAtLearner(): Promise<void> {
     checked.device === now.device &&
     checked.processors === now.processors &&
     checked.memoryBytes === now.memory_bytes;
-  if (!same) await requestJob(LEARNER_CHECK);
+  if (same || checking) return;
+  const tried = await unsuccessfulRuns('learner-check', new Date(Date.now() - DAY_MS));
+  if (tried < params.learner_check_tries) await requestJob(LEARNER_CHECK);
 }
 
 /** Looks at once and then every `learner_health_minutes`, outside the queue of the jobs. */

@@ -107,10 +107,10 @@ describe('backup', () => {
     expect((await files()).some((name) => name.endsWith('.partial'))).toBe(false);
   });
 
-  it('leaves out the vectors, and gives pg_dump the password in its environment', async () => {
+  it('leaves out the vectors and the grants, and gives pg_dump the password in its environment', async () => {
     const child = pgDump('postgres://someone:s3cret-word@127.0.0.1:1/nowhere');
     child.on('error', () => {});
     child.kill();
-    expect(child.spawnargs).toEqual(['pg_dump', '--exclude-table-data=public.title_embeddings']);
+    expect(child.spawnargs).toEqual(['pg_dump', '--exclude-table-data=public.title_embeddings', '--no-privileges']);
   });
 });

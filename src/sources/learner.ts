@@ -3,7 +3,8 @@ import { request as httpsRequest } from 'node:https';
 import { text } from 'node:stream/consumers';
 import { z } from 'zod';
 
-// One call fits a model and passes the whole pool through it, on a CPU
+// One call fits a model and passes the whole pool through it, on a CPU. A trial is shorter. No call starts within
+// `rebuild_hold_before_minutes` of a chain, and none may outlast that time
 const TIMEOUT_MS = 30 * 60_000;
 
 export const learnerModels = ['tabpfn-open', 'stand-in'] as const;
@@ -44,8 +45,6 @@ export type LearnerHealth = z.infer<typeof learnerHealthSchema>;
 export class LearnerLost extends Error {}
 
 const HEALTH_TIMEOUT_MS = 10_000;
-// A trial on a slow processor, with the weights read from disk
-const CHECK_TIMEOUT_MS = 60 * 60_000;
 
 /** A reply that holds a value for each candidate of the request, in order. */
 export function parseReply(payload: unknown, { candidates }: Pick<LearnerRequest, 'candidates'>) {
@@ -112,5 +111,5 @@ export async function health(url: string) {
 /** `GET /machine`: the check, with its trial on made-up rows. */
 export async function machine(url: string, model: (typeof learnerModels)[number], minMemoryBytes: number) {
   const query = new URLSearchParams({ model, min_memory_bytes: String(minMemoryBytes) });
-  return learnerMachineSchema.parse(await ask(url, `/machine?${query}`, CHECK_TIMEOUT_MS));
+  return learnerMachineSchema.parse(await ask(url, `/machine?${query}`, TIMEOUT_MS));
 }

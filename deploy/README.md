@@ -264,7 +264,7 @@ Without it the first test takes half of the answers as read and seals the rest.
 A second learner, a pretrained model of Prior Labs. It runs as a service of its own, which is off unless you switch it on, and it needs far more than the rest of the instance:
 
 - **Memory:** at least 7 GB for the service alone, besides what the other containers and programs of the machine use. The check sees what the container may use, not what the rest of the machine needs, so look at the free memory first.
-- **Speed:** a test makes dozens of calls, each over the whole catalogue. A call may take 15 minutes at most, or TabPFN stays off.
+- **Speed:** a test makes dozens of calls, each over the whole catalogue. A call may take 25 minutes at most, or TabPFN stays off.
 - **Disk:** about 2 GB for the image and 30 MB of weights, fetched from Hugging Face on the first start, with no account.
 
 To switch it on, add these lines to `deploy/.env` and update:

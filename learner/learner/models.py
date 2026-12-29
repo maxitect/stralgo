@@ -8,7 +8,6 @@ import torch
 from sklearn.linear_model import LogisticRegression
 
 RANDOM_STATE = 0
-THREADS = 5
 # Candidates are predicted in blocks of this size, so that memory does not grow with the pool
 BATCH = 1024
 
@@ -26,10 +25,10 @@ class Model:
 
 
 def threads() -> int:
-    """No more threads than the container has processors, which would only get in each other's way."""
+    """One for each processor that the container may use. More would only get in each other's way."""
     from .machine import processors
 
-    return max(1, min(THREADS, int(processors())))
+    return max(1, int(processors()))
 
 
 def stand_in(rows, liked, weights, device):

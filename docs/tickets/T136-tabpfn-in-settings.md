@@ -49,7 +49,7 @@ T135 lets the admin test the linear model in the app and ask about its picks. Ta
 
    | | When | What the page does |
    |---|---|---|
-   | **Can run** | memory enough, and the trial says that a call over the pool takes at most `learner_call_max_minutes = 15` | the switch and _Test it_ can be used; it says "on the processor" or "on the graphics card", and how long a test takes |
+   | **Can run** | memory enough, and the trial says that a call over the pool takes at most `learner_call_max_minutes = 25` (15 until the maintainer raised it on 29 December 2026) | the switch and _Test it_ can be used; it says "on the processor" or "on the graphics card", and how long a test takes |
    | **Too slow** | memory enough, but longer than that | both are off, with the time worked out and the limit |
    | **Too little memory** | under `learner_min_memory_gb = 7` for a processor | both are off, with what there is and what is needed. The model is not loaded and no trial is run |
 
@@ -67,7 +67,7 @@ T135 lets the admin test the linear model in the app and ask about its picks. Ta
 ## Notes
 
 - Tests use the stand-in of the service. No test fetches weights.
-- A call at 64 `dimensions` took 444 s on the laptop, so it passes the limit of 15 minutes, which allows a processor about half as fast. The time grows with the answers.
+- A call at 64 `dimensions` took 444 s on the laptop, so it passes the limit of 25 minutes, which allows a processor about a third as fast. In a container on the same laptop it takes about 19 minutes, which the maintainer accepts for a machine without a graphics card. The time grows with the answers.
 - The figures to meet on a copy made as the report of T126 says: TabPFN alone gives 0.721 and 0.657. The replies for them are in `.private/learned-cache/` on the maintainer's machine, so that they need not be worked out again.
 - The weights, the image and the cache of T127 are on the maintainer's machine. Do not remove them.
 - Do not run its next watches on real answers while building: the first test in the app does that, by the protocol.

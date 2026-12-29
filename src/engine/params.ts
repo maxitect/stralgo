@@ -381,14 +381,15 @@ export const params = {
   learner_test_cuts: 3,
   // SPEC §10.1, TabPFN: what the learner service is asked for, and what a machine must do to run it
   learner_dimensions: 64,
-  learner_call_max_minutes: 15,
+  learner_call_max_minutes: 25,
   learner_min_memory_gb: 7,
   // Not measured: with no floor, the trial on a card decides by running out of memory or not
   learner_min_gpu_memory_gb: 0,
   learner_test_max_hours: 12,
-  // How many calls a test is taken to make for a viewer, before one has run
-  learner_test_calls_per_viewer: 20,
+  // How many calls over the whole pool a test is taken to cost for a viewer, before one has run
+  learner_test_calls_per_viewer: 10,
   learner_health_minutes: 1,
+  learner_check_tries: 3,
   learner_retry_minutes: 10,
   learner_lost_max_hours: 24,
 } as const;

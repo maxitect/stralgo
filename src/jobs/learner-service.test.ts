@@ -5,7 +5,7 @@ import { text } from 'node:stream/consumers';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { sql } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { z } from 'zod';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
@@ -21,6 +21,7 @@ import type { LearnedOf } from '../engine/learned.js';
 import { params } from '../engine/params.js';
 import type { Version } from '../engine/scales.js';
 import type { LearnerRequest } from '../sources/learner.js';
+import { askAbout } from './experiments.js';
 import { checkLearner, lookAtLearner, tabpfnVerdict, verdictOf } from './learner-machine.js';
 import { testLearner } from './learner-replies.js';
 import { rebuild } from './rebuild.js';
@@ -47,7 +48,7 @@ function standIn() {
     trial: { fit_seconds: 1, block_seconds: 2 } as { fit_seconds: number; block_seconds: number } | null,
     error: null as string | null,
   };
-  const state = { machine, asked: [] as string[], breakAfter: Infinity, server: undefined as Server | undefined };
+  const state = { machine, asked: [] as string[], breakAfter: Infinity, holdCheck: Promise.resolve(), server: undefined as Server | undefined };
   const value = (titleId: string, rows: number) =>
     createHash('sha256').update(`${titleId}:${rows}`).digest().readUInt32BE(0) / 2 ** 32;
   state.server = createServer((request, response) => {
@@ -55,7 +56,10 @@ function standIn() {
       const path = new URL(request.url!, 'http://x').pathname;
       const reply = (body: unknown) => response.end(JSON.stringify(body));
       if (path === '/health') return reply(state.machine);
-      if (path === '/machine') return reply(state.machine);
+      if (path === '/machine') {
+        await state.holdCheck;
+        return reply(state.machine);
+      }
       const body = JSON.parse(await text(request)) as LearnerRequest;
       if (state.asked.length >= state.breakAfter) return request.socket.destroy();
       state.asked.push(createHash('sha256').update(JSON.stringify(body)).digest('hex'));
@@ -116,7 +120,8 @@ describe('the check of the machine', () => {
   it.each([
     ['a processor that is enough', found(), 'can run', 'on the processor'],
     ['a graphics card', found({ device: 'cuda', memoryBytes: 2 * GB, gpuName: 'x', gpuFreeBytes: GB }), 'can run', 'untried'],
-    ['a slow processor', found({ blockSeconds: 40 }), 'too slow', 'about 18 minutes, and the limit is 15'],
+    ['a processor that takes 19 minutes', found({ fitSeconds: 34, blockSeconds: 42 }), 'can run', 'on the processor'],
+    ['a slow processor', found({ blockSeconds: 60 }), 'too slow', 'about 27 minutes, and the limit is 25'],
     ['too little memory', found({ memoryBytes: 4 * GB, fitSeconds: null, blockSeconds: null }), 'too little memory', '4.0 GB and needs 7 GB'],
     ['a card that ran out', found({ device: 'cuda', fitSeconds: null, blockSeconds: null, checkError: 'out of memory' }), 'too little memory', 'graphics card'],
     ['a trial that failed', found({ fitSeconds: null, blockSeconds: null, checkError: 'ValueError' }), 'failed', 'ValueError'],
@@ -159,9 +164,44 @@ describe('the check of the machine', () => {
     expect((await db.select().from(learnerChoices))[0]).toMatchObject({ asking: false });
     expect((await latestVersionRun())?.version).toBe('engine');
 
+    // An instance that no longer runs the service has nothing left to ask, and its page no switch to say so
+    await saveLearnerChoice('tabpfn', true);
     vi.stubEnv('LEARNER_URL', undefined);
     await lookAtLearner();
     expect(await readService('tabpfn')).toBeUndefined();
+    expect((await db.select().from(learnerChoices))[0]).toMatchObject({ asking: false });
+  });
+
+  it('leaves the asking on where the service is away or its trial broke off', async () => {
+    await passes();
+    await saveLearnerChoice('tabpfn', true);
+    service.machine.trial = null;
+    service.machine.error = 'RuntimeError';
+    await checkLearner();
+    expect((await tabpfnVerdict()).state).toBe('failed');
+    vi.stubEnv('LEARNER_URL', 'http://127.0.0.1:1');
+    await expect(checkLearner()).rejects.toThrow('did not answer');
+    expect((await tabpfnVerdict()).state).toBe('down');
+    expect((await db.select().from(learnerChoices))[0]).toMatchObject({ asking: true });
+  });
+
+  it('asks for no second check while one runs, and gives up for a day where each breaks off', async () => {
+    service.machine.trial = { fit_seconds: 1, block_seconds: 2 };
+    let answer = () => {};
+    service.holdCheck = new Promise<void>((resolve) => (answer = resolve));
+    const running = checkLearner();
+    await lookAtLearner();
+    expect(await waitingRequests('learner-check')).toHaveLength(0);
+    answer();
+    await running;
+
+    await db.execute(sql`truncate learner_service`);
+    await db.insert(jobRuns).values(Array.from({ length: 3 }, () => ({ jobName: 'learner-check', outcome: 'failed' as const, finishedAt: new Date(), error: 'x' })));
+    await lookAtLearner();
+    expect(await waitingRequests('learner-check')).toHaveLength(0);
+    await db.execute(sql`update job_runs set started_at = now() - interval '25 hours'`);
+    await lookAtLearner();
+    expect(await waitingRequests('learner-check')).toHaveLength(1);
   });
 });
 
@@ -216,6 +256,18 @@ describe('a test of TabPFN', { timeout: 120_000 }, () => {
     await updateTest(test.id, { state: 'running' });
     await learnerTest({ command: 'run', id: test.id }, { due: never });
     await sameAs(whole);
+  });
+
+  it('begins no call that could hold up a chain, the notifications of the morning among them', async () => {
+    vi.stubEnv('CONFIG_PATH', join(replies, 'config.json'));
+    writeFileSync(process.env.CONFIG_PATH!, JSON.stringify({ viewers: [alex, sam], region: 'GB', timezone: 'UTC' }));
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date().setUTCHours(8, 10, 0, 0) });
+    onTestFinished(() => void vi.useRealTimers());
+    await learnerTest(create());
+    expect((await last()).state).toBe('paused');
+    expect(service.asked).toEqual([]);
+    const [waiting] = await waitingRequests('learner-test');
+    expect(waiting!.notBefore!.getTime()).toBeGreaterThanOrEqual(new Date().setUTCHours(8, 40, 0, 0));
   });
 
   it('waits where the service goes away, and goes on where it was', async () => {
@@ -301,9 +353,30 @@ describe('asking about the picks of TabPFN', { timeout: 120_000 }, () => {
     await passes();
   });
 
+  it('makes no call while a chain is close, and is asked for again', async () => {
+    await saveLearnerChoice('tabpfn', true);
+    const settings = { now: date, timezone: 'UTC', curator: { enabled: false, runtime: 'api' as const } };
+    await askAbout('tabpfn', { ...settings, due: async () => true });
+    expect(service.asked).toEqual([]);
+    expect(await latestVersionRun()).toBeUndefined();
+    expect(await waitingRequests('experiments')).toHaveLength(1);
+    expect(kept()).toEqual([]);
+  });
+
+  it('switches the asking off where the catalogue outgrew the machine', async () => {
+    await saveLearnerChoice('tabpfn', true);
+    await db.execute(sql`update learner_service set block_seconds = 2000`);
+    const settings = { now: date, timezone: 'UTC', curator: { enabled: false, runtime: 'api' as const } };
+    await expect(askAbout('tabpfn', settings)).rejects.toThrow('Too slow');
+    expect((await db.select().from(learnerChoices))[0]).toMatchObject({ asking: false });
+  });
+
   it('asks about its picks, and a service that is away fails neither the job nor what follows', async () => {
     vi.stubEnv('CONFIG_PATH', join(replies, '..', `${basename(replies)}.json`));
     writeFileSync(process.env.CONFIG_PATH!, JSON.stringify({ viewers: [alex, sam], region: 'GB', timezone: 'UTC' }));
+    // No chain is close to noon, whenever this runs
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date().setUTCHours(12, 0, 0, 0) });
+    onTestFinished(() => void vi.useRealTimers());
     await saveLearnerChoice('tabpfn', true);
     await rebuild({ timezone: 'UTC', now: date, curator: { enabled: false, runtime: 'api' } });
     const runs = await db.select().from(recommendationRuns);
@@ -383,7 +456,7 @@ describe('the page for TabPFN', { timeout: 120_000 }, () => {
   });
 
   it.each([
-    ['too slow', { trial: { fit_seconds: 1, block_seconds: 1000 } }, /^Too slow/],
+    ['too slow', { trial: { fit_seconds: 1, block_seconds: 2000 } }, /^Too slow/],
     ['too little memory', { memory_bytes: 4 * GB, trial: null }, /^Too little memory/],
   ])('keeps both off where it is %s', async (_, changes, said) => {
     const { post, tabpfn } = await setUp();

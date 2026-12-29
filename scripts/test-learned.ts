@@ -9,7 +9,6 @@
 //   --section compare     whose score is the lower in For Us, and how the finished rows change
 //   --section moved       how the rows change with each viewer's 10 latest open answers
 //   --section sealed      the one reading of the sealed answers, for --candidate
-//   --section weights     quality, freshness and people at half and at one and a half times, on --candidate
 //   --candidate <name>    'linear added' or 'linear in place'
 //   --set name=value      an engine parameter in place of the one in params.ts, repeatable
 //   --date <day>          the day taken as today
@@ -62,7 +61,6 @@ const forms = {
   added: { w_learned: 0.2 },
   'in place': { w_taste: 0, w_learned: 0.55 },
 };
-const SCALED = ['w_quality', 'w_fresh', 'w_people'] as const;
 const TYPES = ['movie', 'series'] as const;
 
 // Every weight of SPEC §6.4 but the part's own at 0
@@ -192,25 +190,6 @@ function sealedSection({ all, isSealed }: Loaded, learner: Learner): string[] {
   );
 }
 
-function weightSection({ data }: Loaded, learner: Learner): string[] {
-  const candidate = chosen(learner);
-  const scaled = SCALED.flatMap((name) =>
-    [0.5, 1.5].map((factor) => ({
-      ...candidate,
-      name: `${name} at ${factor} times`,
-      settings: { ...candidate.settings, [name]: params[name] * factor },
-    })),
-  );
-  const base = ranksOf(data, candidate);
-  return [
-    `Against ${candidate.name}`,
-    ...scaled.flatMap((one) => watchLines(one.name, base, ranksOf(data, one))),
-    ...data.inputs.viewers.flatMap((viewer, i) =>
-      orderText(data, i, scaled, orderRanks(data, viewer, [candidate, ...scaled], 'all', date)),
-    ),
-  ];
-}
-
 function partSection({ data }: Loaded, { learnedOf }: Learner): string[] {
   const variants = variantsWith(learnedOf);
   let sum = 0;
@@ -319,7 +298,6 @@ async function main() {
     compare: compareSection,
     moved: movedSection,
     sealed: sealedSection,
-    weights: weightSection,
   };
   const section = sections[args.section ?? ''];
   if (!section) throw new Error(`--section is one of ${Object.keys(sections).join(', ')}`);

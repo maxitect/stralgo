@@ -110,8 +110,8 @@ Each viewer can connect their own [Trakt](https://trakt.tv) account under _More_
 
 The household registers one application at Trakt for its instance. These steps follow Trakt's documentation of 29 December 2026 ([Create an App](https://developer.trakt.tv/docs/create-an-app)):
 
-1. Sign in to Trakt and open [your apps](https://app.trakt.tv/settings/apps). Connect a verified GitHub account in the developer panel: Trakt asks for one.
-2. Create an application. As its redirect address give `urn:ietf:wg:oauth:2.0:oob`, which is what stralgo sends. It needs no permission to check in or to scrobble.
+1. Sign in to Trakt and open [your apps](https://app.trakt.tv/settings/apps). Connect a verified GitHub account in the developer panel, once: Trakt asks for one, and asks the owner of an application to watch its GitHub developer community, where changes are announced.
+2. Create an application there, under any name. As its redirect address give `urn:ietf:wg:oauth:2.0:oob`, which is what stralgo sends. It needs no permission to check in or to scrobble.
 3. Leave it a _Development_ application, which is for its owner and up to 16 people invited: invite whoever else in the household will connect.
 4. Put its client id in `deploy/.env` as `TRAKT_CLIENT_ID`. Where Trakt gave it a client secret, put that in `TRAKT_CLIENT_SECRET`.
 5. Run `docker compose -f deploy/compose.yaml up -d`, then connect on the page.

@@ -1,0 +1,252 @@
+import { eq, sql } from 'drizzle-orm';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { foldOf } from '../backtest/opinion-order.js';
+import { waitingRequests } from '../db/job-requests.js';
+import {
+  addTest,
+  findTest,
+  readFigures,
+  readPoints,
+  readRecord,
+  readTests,
+  stopTest,
+  updateTest,
+} from '../db/learners.js';
+import { learnerReadAnswers, learnerTestFigures, titleOpinions } from '../db/schema/index.js';
+import { useTestDb } from '../db/test-db.js';
+import { alex, ANSWERED, sam, quicklyFitted, seedHousehold } from '../db/test-learners.js';
+import { params } from '../engine/params.js';
+import { learnerVersion, versions } from '../engine/scales.js';
+import { learnerTest, parseLearnerTestArgs, resumeLearnerTest } from './learner-test.js';
+import { turnOf } from './experiments.js';
+import { compareVersions } from './versions.js';
+
+const db = useTestDb();
+quicklyFitted();
+const live = params as { confirm_min_pairs: number };
+const never = async () => false;
+const date = new Date('2026-03-05T12:00:00Z');
+
+const create = (kind: 'test' | 'confirmation' = 'test') => ({ command: 'new' as const, learner: 'linear' as const, kind, asOf: date });
+const last = async () => (await readTests())[0]!;
+const figuresOf = async (testId: number) =>
+  (await readFigures([testId])).map(({ testId: _, ...figure }) => figure);
+const unfinishedOf = async () => (await readTests()).filter((one) => !one.finishedAt);
+
+beforeEach(() => void vi.spyOn(console, 'log').mockImplementation(() => {}));
+
+describe.each([[[alex]], [[alex, sam]]])('a test of a learner for %j', { timeout: 120_000 }, (household) => {
+  let seed: Awaited<ReturnType<typeof seedHousehold>>;
+  beforeEach(async () => {
+    seed = await seedHousehold(household);
+  });
+
+  it('stores the figures of each viewer and points 1 to 5, and seals half of the answers', async () => {
+    await learnerTest(create(), { due: never });
+    const test = await last();
+    expect(test.state).toBe('done');
+    const figures = await figuresOf(test.id);
+    for (const viewerId of seed.viewerIds) {
+      const measures = figures.filter((one) => one.viewerId === viewerId).map((one) => one.measure);
+      expect(measures).toEqual(expect.arrayContaining(['hits_5', 'recall_5', 'log_rank_5', 'recall_15', 'order', 'order_alone', 'rows_liked']));
+    }
+    expect((await readPoints([test.id])).map((one) => one.point)).toEqual([1, 2, 3, 4, 5]);
+    // Half of the answers count as read, by the quarter of their title
+    const read = await readRecord();
+    expect(read.every(({ titleId }) => foldOf(titleId) % 2 === 0)).toBe(true);
+    expect(read).toHaveLength(seed.viewerIds.length * seed.answeredIds.filter((id) => foldOf(id) % 2 === 0).length);
+    expect(params.w_learned).toBe(0);
+  });
+});
+
+describe('a test of a learner', { timeout: 120_000 }, () => {
+  let seed: Awaited<ReturnType<typeof seedHousehold>>;
+  beforeEach(async () => {
+    seed = await seedHousehold();
+  });
+
+  /** Every answer that is not in the record, turned round. */
+  const turnSealed = () =>
+    db.execute(sql`
+      update ${titleOpinions} set opinion = case when opinion = 'loved' then 'disliked'::opinion else 'loved'::opinion end
+      where not exists (select 1 from ${learnerReadAnswers} r
+        where r.viewer_id = ${titleOpinions.viewerId} and r.title_id = ${titleOpinions.titleId})`);
+
+  it('reads no answer that is not in the record', async () => {
+    await learnerTest(create(), { due: never });
+    const first = await figuresOf((await last()).id);
+    await turnSealed();
+    await learnerTest(create(), { due: never });
+    expect((await last()).state).toBe('done');
+    expect(await figuresOf((await last()).id)).toEqual(first);
+  });
+
+  it('keeps no figure of a test that is stopped, or that fails, and adds nothing to the record', async () => {
+    let steps = 0;
+    const stopAfter = async () => {
+      if (++steps === 30) await stopTest('linear');
+      return false;
+    };
+    await learnerTest(create(), { due: stopAfter });
+    expect((await last()).state).toBe('stopped');
+    expect(await db.select().from(learnerTestFigures)).toEqual([]);
+    expect(await readRecord()).toEqual([]);
+    expect(params.w_learned).toBe(0);
+
+    const broken = learnerVersion(() => {
+      throw new Error('no model');
+    });
+    await expect(learnerTest(create(), { due: never, version: broken })).rejects.toThrow('no model');
+    expect(await last()).toMatchObject({ state: 'failed', error: 'no model' });
+    expect(await db.select().from(learnerTestFigures)).toEqual([]);
+    expect(await readRecord()).toEqual([]);
+    expect(params.w_learned).toBe(0);
+  });
+
+  it('gives way to a chain and goes on after it with the figures of a test in one go', async () => {
+    await learnerTest(create(), { due: never });
+    const whole = await figuresOf((await last()).id);
+    await db.execute(sql`truncate learner_tests cascade`);
+
+    let steps = 0;
+    // Gives way in the middle of a part, after some are stored
+    await learnerTest(create(), { due: async () => ++steps === 40 });
+    const paused = await last();
+    expect(paused.state).toBe('paused');
+    expect((await figuresOf(paused.id)).length).toBeGreaterThan(0);
+    expect(await waitingRequests('learner-test')).toMatchObject([{ argument: String(paused.id) }]);
+    expect(await addTest('linear', 'test')).toBeUndefined();
+
+    await learnerTest({ command: 'run', id: paused.id }, { due: never });
+    expect((await last()).state).toBe('done');
+    expect(await figuresOf(paused.id)).toEqual(whole);
+  });
+
+  it('leaves the learner at no weight after a comparison, also one that throws', async () => {
+    const options = { timezone: 'UTC', now: date, curator: { enabled: false, runtime: 'api' as const } };
+    await compareVersions('linear', options);
+    expect(params.w_learned).toBe(0);
+    const before = versions.linear.learned;
+    versions.linear.learned = () => {
+      throw new Error('no model');
+    };
+    try {
+      await expect(compareVersions('linear', options)).rejects.toThrow('no model');
+    } finally {
+      versions.linear.learned = before;
+    }
+    expect(params.w_learned).toBe(0);
+  });
+
+  it('asks again for a test that a restart cut off', async () => {
+    await resumeLearnerTest();
+    expect(await waitingRequests('learner-test')).toEqual([]);
+    const { id } = (await addTest('linear', 'test'))!;
+    await updateTest(id, { state: 'running' });
+    await resumeLearnerTest();
+    expect(await waitingRequests('learner-test')).toMatchObject([{ argument: String(id) }]);
+    await learnerTest({ command: 'run', id }, { due: never });
+    expect(await findTest(id)).toMatchObject({ state: 'done' });
+  });
+
+  it('stops a test that waits at once', async () => {
+    await addTest('linear', 'test');
+    await stopTest('linear');
+    expect(await last()).toMatchObject({ state: 'stopped' });
+    await learnerTest({ command: 'run', id: (await last()).id });
+    expect(await unfinishedOf()).toEqual([]);
+  });
+
+  it('confirms once, on the answers that no test read, for the viewers with enough pairs', async () => {
+    await expect(learnerTest(create('confirmation'), { due: never })).rejects.toThrow('did not pass points 1 to 5');
+    await learnerTest(create(), { due: never });
+    const test = await last();
+    // A test that passed, whatever the seeded history said
+    await db.execute(sql`alter table learner_test_points disable trigger all`);
+    await db.execute(sql`update learner_test_points set passed = true`);
+    await db.execute(sql`alter table learner_test_points enable trigger all`);
+    // Half of 48 answers are sealed: 12 liked by 12 not, fewer pairs than a confirmation needs
+    await expect(learnerTest(create('confirmation'), { due: never })).rejects.toThrow('pairs of new answers');
+
+    const before = await readRecord();
+    const [first, second] = seed.viewerIds;
+    // The first viewer alone has enough: the second's sealed answers are neither liked nor disliked
+    const min = params.confirm_min_pairs;
+    live.confirm_min_pairs = 100;
+    try {
+      await db
+        .update(titleOpinions)
+        .set({ opinion: 'fine' })
+        .where(eq(titleOpinions.viewerId, second!));
+      await learnerTest(create('confirmation'), { due: never });
+      const confirmation = await last();
+      expect(confirmation).toMatchObject({ state: 'done', kind: 'confirmation' });
+      expect((await readPoints([confirmation.id])).map((one) => one.point)).toEqual([6]);
+      expect([...new Set((await figuresOf(confirmation.id)).map((one) => one.viewerId))]).toEqual([first]);
+      const added = (await readRecord()).filter(
+        (one) => !before.some((old) => old.viewerId === one.viewerId && old.titleId === one.titleId),
+      );
+      expect(added.length).toBeGreaterThan(0);
+      expect(new Set(added.map((one) => one.viewerId))).toEqual(new Set([first]));
+      await expect(learnerTest(create('confirmation'), { due: never })).rejects.toThrow('pairs of new answers');
+    } finally {
+      live.confirm_min_pairs = min;
+    }
+    expect(test.state).toBe('done');
+  });
+
+  it('adds nothing to the record from a confirmation that was stopped', async () => {
+    await learnerTest(create(), { due: never });
+    await db.execute(sql`alter table learner_test_points disable trigger all`);
+    await db.execute(sql`update learner_test_points set passed = true`);
+    await db.execute(sql`alter table learner_test_points enable trigger all`);
+    const before = await readRecord();
+    const min = params.confirm_min_pairs;
+    live.confirm_min_pairs = 100;
+    try {
+      let steps = 0;
+      await learnerTest(create('confirmation'), {
+        due: async () => {
+          if (++steps === 3) await stopTest('linear');
+          return false;
+        },
+      });
+      expect(await last()).toMatchObject({ state: 'stopped' });
+      expect(await readRecord()).toEqual(before);
+    } finally {
+      live.confirm_min_pairs = min;
+    }
+  });
+
+  it('starts the record once, with the answers up to the date', async () => {
+    await db.update(titleOpinions).set({ createdAt: new Date('2026-03-04T00:00:00Z') }).where(eq(titleOpinions.titleId, seed.answeredIds[0]!));
+    await learnerTest({ command: 'read-until', until: ANSWERED });
+    expect(await readRecord()).toHaveLength((seed.answeredIds.length - 1) * seed.viewerIds.length);
+    await expect(learnerTest({ command: 'read-until', until: ANSWERED })).rejects.toThrow('already started');
+  });
+
+  it('sets the learner back in the version too', () => {
+    expect(versions.linear.settings).toEqual({ w_learned: params.learned_trial_weight });
+    expect(params.w_learned).toBe(0);
+  });
+});
+
+describe('several learners that are on', () => {
+  it('take turns by the week', () => {
+    const week = (n: number) => new Date(Date.UTC(1970, 0, 1) + n * 7 * 86_400_000);
+    expect([0, 1, 2].map((n) => turnOf(['one', 'other'], week(n)))).toEqual(['one', 'other', 'one']);
+  });
+});
+
+describe('the arguments of the job', () => {
+  it('name a learner, a confirmation and a day, a test by its number, or the date of the record', () => {
+    expect(parseLearnerTestArgs(['linear'])).toEqual({ command: 'new', learner: 'linear', kind: 'test' });
+    expect(parseLearnerTestArgs(['linear', 'confirm'])).toMatchObject({ kind: 'confirmation' });
+    expect(parseLearnerTestArgs(['linear', '--date', '2026-12-26T21:30:00Z'])).toMatchObject({ asOf: new Date('2026-12-26T21:30:00Z') });
+    expect(parseLearnerTestArgs(['17'])).toEqual({ command: 'run', id: 17 });
+    expect(parseLearnerTestArgs(['--read-until', '2026-12-26'])).toMatchObject({ command: 'read-until' });
+    for (const args of [[], ['tabpfn'], ['linear', 'again'], ['linear', '--date'], ['--read-until', 'x'], ['17', 'confirm']]) {
+      expect(() => parseLearnerTestArgs(args)).toThrow('Usage');
+    }
+  });
+});

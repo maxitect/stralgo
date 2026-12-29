@@ -1147,6 +1147,8 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 
   A fit of the whole history takes about 0.2 s for `viewer-1` (815 rows) and 0.1 s for `viewer-2` (302 rows), and scoring the pool of 25,752 titles 0.07 s. What the figures say for the part, and whether it is adopted, is a later test.
 
+**A pretrained table model** (T127, the settings written before any figure). TabPFN reads the same rows as the linear model and predicts the candidates in one pass, with no fit of its own (10.1). `tabpfn-open` is version 2, whose weights' licence allows a household to run it every day (10.9). It is tried with 64 and with 128 `dimensions`, the principal components of the catalogue's unit vectors, and no other value: version 2 takes at most 500 features, and the vectors have 768. Everything else is the package's default for the version, with `random_state` 0. Its weights take no weight for a row, so the rows' weights are not used. No later version is measured (10.9). The figure and the rule are those of the linear model's regularisation above: liked over disliked of the learned part alone, all pairs, summed over the viewers with a model, with the same answers sealed; within 0.005 the smaller `dimensions` stands. One setting goes on to the next test. If one call over the whole pool takes more than 10 minutes, no setting is measured. Run with `scripts/test-learned.ts --learner tabpfn-open --dimensions <n> --cache <dir>`, which asks the service once for each request and keeps the answers.
+
 ### 9.3 Live measure
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.

@@ -1279,6 +1279,35 @@ That is four to six candidates. Every other weight and parameter stays as `param
 
 **What it can show.** The inner part is about half the answers of 25 December 2026, so the search is noisy and its best figure is too high by what luck gave it: only the outer and fresh figures are reported as results. Two hundred trials are scored on the same inner answers, which is why none of them counts as evidence.
 
+- **Result: the best setting does not pass** (T129, 29 Dec 2026). Nothing is adopted, and `w_learned` stays 0. `linear` alone was searched. 200 trials ran in under 3 minutes on 8 processes, after the data was loaded. 175 were refused, finding fewer of the 50 hidden titles of the inner windows than the engine's 10. Of the other 25, 14 are within 0.005 of the best figure, and all 14 have drawn titles as many as the liked rows and rows that weigh the same. The best trial went on, and its one reading of the outer part, on 29 December 2026 at 04:13 UTC, is the only figure here that is a result.
+
+| `linear`, best trial | |
+|---|---|
+| `learned_l2` | 0.962 |
+| `w_learned` | 0.267 |
+| `w_taste` | 0.167 |
+| `learned_plain_weights` | 1 |
+| `learned_negatives` | 1 |
+| inner figure (**not a result**: the best of 200 on the same answers) | 1.435, the engine 1.401 |
+| point 1, nothing gets worse | FAIL: `viewer-1`'s mean log2 rank on the windows of 5 |
+| point 2, something gets better | FAIL: no interval of liked over disliked is wholly above zero |
+| point 3, not popularity | pass |
+| point 4, the rows | pass |
+| point 5, the viewers comparable | pass |
+| fresh part | not read |
+
+| outer part, the trial less the engine (95% interval) | `viewer-1` | `viewer-2` |
+|---|---|---|
+| answers in the pool, pairs of liked over disliked | 399, 12,522 | 262, 5,375 |
+| next watches found, engine and trial, of 20 | 5 and 4 | 3 and 4 |
+| recall@100, windows of 5 | -0.050 (-0.150..0.000) | +0.050 (-0.100..+0.200) |
+| mean log2 rank, windows of 5 (above 0 is worse) | +1.33 (+0.49..+2.19) | +0.76 (-0.20..+1.77) |
+| recall@100, windows of 15 | -0.022 (-0.089..+0.044) | 0.000 (-0.133..+0.133) |
+| liked over disliked | +0.025 (-0.015..+0.068) | +0.018 (-0.009..+0.049) |
+| liked over disliked, like votes | -0.001 (-0.045..+0.048) | +0.033 (-0.007..+0.080) |
+
+  Over both viewers, 2 hidden titles gained and 2 lost. The 180 sealed answers have now been read, as part of the outer part. The fresh answers were not: none was newer than the merge of T128.
+
 ### 9.3 Live measure
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.
@@ -1672,3 +1701,4 @@ It gives a new instance its values. What the admin saves in the app (8.3, _Setti
 | D73 | Trakt is connected by its device flow and read daily (29 Dec 2026), on Trakt's documentation of that day, which moved every sign-in route to `auth.trakt.tv`, gives an application no client secret unless it asks, and makes a refresh token good once. The history is read whole every `outside_trakt_whole_read_days = 7`, since plays that Trakt takes in late are dated earlier than what was already read (4.7). | Decided 29 Dec 2026. Built against a stand-in: not yet tried against Trakt |
 | D74 | A pretrained table model is built and not measured (T127, 29 Dec 2026). `learner/` answers for TabPFN version 2, and the backtest asks it through a cache (10.1, 9.2). One call over the whole pool took more than 10 minutes with 128 `dimensions` on a CPU, the limit set before it was built, so no figure of order was computed and nothing is adopted. No later version of TabPFN is used: their licences leave out production (10.9) | Decided 29 Dec 2026. Measured: the times and memory of 9.2 |
 | D75 | Neither form of the linear learner stands (T128, 29 Dec 2026), by the rule of 9.2 written before any figure. `linear added` found fewer next watches for both viewers (point 1: recall@100 on windows of 5 down 0.12 and 0.11), though it ordered `viewer-1`'s answers better. `linear in place` failed points 1 to 4. The pretrained learner did not reach the test (D74). `w_learned = 0` stays, and no row changes | Decided 29 Dec 2026. Measured: 9.2. The sealed answers were not read |
+| D76 | The search of the learner's settings adopts nothing (T129, 29 Dec 2026). A script tried 200 settings of the linear learner on half the answers, by the protocol of 9.2 written before any trial, and its best was read once on the other half. It did not pass: hidden next watches ranked lower for one viewer, and no order of answers got better beyond its interval. `tabpfn-open` was not searched (D74). `w_learned = 0` stays. `learned_plain_weights` and `learned_negatives` stay in the engine, both off | Decided 29 Dec 2026. Measured: 9.2 |

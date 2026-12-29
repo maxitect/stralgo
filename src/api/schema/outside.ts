@@ -40,7 +40,21 @@ const sourceSchema = z.object({
   notRead: z.object({ status: z.number(), on: z.string(), missing: z.boolean() }).nullable(),
 });
 
+/** A sign-in under way: what the person enters and where, and how often the page asks whether they have. */
+export const traktCodeSchema = z.object({ code: z.string(), url: z.url(), every: z.number() });
+
+export const traktCheckSchema = z.object({ state: z.enum(['waiting', 'connected']) });
+
+export const traktSchema = z.object({
+  /** Whether the household has an application at Trakt. */
+  setUp: z.boolean(),
+  /** The account connected, by the name of its source. */
+  account: z.object({ sourceId: z.number(), name: z.string(), signInAgain: z.boolean() }).nullable(),
+  attempt: traktCodeSchema.nullable(),
+});
+
 export const outsidePageSchema = z.object({
+  trakt: traktSchema,
   sources: z.array(sourceSchema),
   unmatched: z.array(z.object({ name: z.string(), year: z.number().nullable() })),
 });

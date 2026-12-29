@@ -1,4 +1,4 @@
-import type { letterboxdSchema, outsidePageSchema, uploadedSchema } from '@schema/outside';
+import type { letterboxdSchema, outsidePageSchema, traktCheckSchema, traktCodeSchema, uploadedSchema } from '@schema/outside';
 import { type FormEvent, useEffect, useState } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
@@ -69,8 +69,10 @@ const counted = (count: number, one: string, many = `${one}s`) => `${count} ${co
 
 function SourceItem({ slug, source, changed }: { slug: string; source: Source; changed: () => void }) {
   const [error, setError] = useState<string>();
+  const connected = source.kind === 'trakt';
+  const verb = connected ? 'Disconnect' : 'Remove';
   const remove = async () => {
-    const sent = await postJson(`/api/outside/${slug}/sources/${source.id}/remove`);
+    const sent = await postJson(`/api/outside/${slug}/${connected ? 'trakt/disconnect' : `sources/${source.id}/remove`}`);
     if (sent.ok) changed();
     else setError(sent.error);
   };
@@ -99,12 +101,15 @@ function SourceItem({ slug, source, changed }: { slug: string; source: Source; c
       <AlertDialog>
         <AlertDialogTrigger asChild>
           <Button variant="quiet" className="self-start">
-            Remove<span className="sr-only"> {source.name}</span>
+            {verb}
+            <span className="sr-only"> {source.name}</span>
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="break-all">Remove {source.name}?</AlertDialogTitle>
+            <AlertDialogTitle className="break-all">
+              {verb} {source.name}?
+            </AlertDialogTitle>
             <AlertDialogDescription>
               What it marked as seen is no longer marked, and its ratings go where they have not been changed here since.
               An answer that one of them replaced comes back.
@@ -112,7 +117,7 @@ function SourceItem({ slug, source, changed }: { slug: string; source: Source; c
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void remove()}>Remove</AlertDialogAction>
+            <AlertDialogAction onClick={() => void remove()}>{verb}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -206,12 +211,94 @@ function AddFile({ slug, changed }: { slug: string; changed: () => void }) {
   );
 }
 
+/** Connecting a Trakt account with a code, and signing in again when Trakt asks. */
+function Trakt({ slug, trakt, changed }: { slug: string; trakt: Data['trakt']; changed: () => Promise<unknown> }) {
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const { setUp, account, attempt } = trakt;
+  const code = attempt?.code;
+  const every = attempt?.every;
+
+  // Asks whether the code was entered, while one is shown
+  useEffect(() => {
+    if (!code || !every) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      const sent = await postJson<z.infer<typeof traktCheckSchema>>(`/api/outside/${slug}/trakt/check`);
+      if (stopped) return;
+      if (!sent.ok && sent.refused) setError(sent.error);
+      if (sent.ok ? sent.data.state === 'connected' : sent.refused) return void changed();
+      timer = setTimeout(() => void check(), every * 1000);
+    };
+    timer = setTimeout(() => void check(), every * 1000);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [slug, code, every, changed]);
+
+  const send = async (name: 'connect' | 'cancel') => {
+    setBusy(true);
+    setError(undefined);
+    const sent = await postJson<z.infer<typeof traktCodeSchema>>(`/api/outside/${slug}/trakt/${name}`);
+    if (!sent.ok) setError(sent.error);
+    await changed();
+    setBusy(false);
+  };
+
+  return (
+    <section className={panel}>
+      <h2>Trakt</h2>
+      <p className="text-sm text-muted-foreground">
+        Trakt keeps what you watched and rated, and is read every day. Its Streaming Scrobbler, which needs Trakt’s
+        subscription and is turned on at Trakt, adds what you watch on Netflix, Prime Video and other services.
+      </p>
+      {account?.signInAgain && <Notice bad>Trakt no longer lets {account.name} be read. Sign in again.</Notice>}
+      {account && !account.signInAgain && <p>Connected as {account.name}.</p>}
+      {error && <Notice bad>{error}</Notice>}
+      {!setUp ? (
+        <p className="text-sm">
+          This household has not set Trakt up. Whoever runs stralgo registers an application at Trakt and adds its client
+          id as TRAKT_CLIENT_ID: deploy/README.md says how.
+        </p>
+      ) : attempt ? (
+        <>
+          <p>
+            Open{' '}
+            <a href={attempt.url} target="_blank" rel="noopener noreferrer" className="underline break-all">
+              {attempt.url}
+            </a>
+            , sign in as yourself and enter this code.
+          </p>
+          <p className="font-mono text-2xl font-semibold tracking-widest">{attempt.code}</p>
+          <p className="text-sm text-muted-foreground">Waiting for Trakt. This page reads again by itself.</p>
+          <Button variant="quiet" className="self-start" disabled={busy} onClick={() => void send('cancel')}>
+            Cancel
+          </Button>
+        </>
+      ) : (
+        (!account || account.signInAgain) && (
+          <Button disabled={busy} onClick={() => void send('connect')}>
+            {account ? 'Sign in again' : 'Connect Trakt'}
+          </Button>
+        )
+      )}
+    </section>
+  );
+}
+
 /** `/outside/:viewer`, _Other services_ (SPEC §8.3). */
 export function OutsidePage({ slug }: { slug: string }) {
   const { data, failed, reload } = useLoad<Data>(`/api/outside/${slug}`);
   const waiting = data?.sources.reduce((sum, source) => sum + source.waiting, 0) ?? 0;
+  // A feed or a connection just made has not been read yet
+  const account = data?.trakt.account;
+  const unread = data?.sources.some(
+    ({ id, kind, read, notRead }) =>
+      !read && ((kind === 'letterboxd_feed' && !notRead) || (id === account?.sourceId && !account.signInAgain)),
+  );
   // Again after each reading that finds titles waiting, also one that failed
-  const unread = data?.sources.some((source) => source.kind === 'letterboxd_feed' && !source.read && !source.notRead);
   useEffect(() => {
     if (!waiting && !unread) return;
     const timer = setInterval(() => void reload(), POLL_MS);
@@ -228,7 +315,8 @@ export function OutsidePage({ slug }: { slug: string }) {
         <Loading failed={failed} retry={reload} />
       ) : (
         <>
-          {waiting > 0 && <Notice>{counted(waiting, 'title waits', 'titles wait')} to be matched. This page reads again by itself.</Notice>}
+          {waiting > 0 && <Notice>{counted(waiting, 'title waits', 'titles wait')} to be matched. This page reads again by itself. A long history is
+              taken a part each day.</Notice>}
           {data.sources.length > 0 && (
             <ul className="rounded-lg border bg-card px-4">
               {data.sources.map((source) => (
@@ -237,6 +325,7 @@ export function OutsidePage({ slug }: { slug: string }) {
             </ul>
           )}
           <AddDiary slug={slug} changed={() => void reload()} />
+          <Trakt slug={slug} trakt={data.trakt} changed={reload} />
           <AddFile slug={slug} changed={() => void reload()} />
           {data.unmatched.length > 0 && (
             <section className={panel}>

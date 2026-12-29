@@ -154,7 +154,7 @@ describe.each([
     expect(found.unmatched).toEqual([{ name: 'Nowhere', year: 1999 }]);
 
     expect((await post(`/api/outside/alex/sources/${found.sources[0]!.id}/remove`)).status).toBe(204);
-    expect(await page()).toEqual({ sources: [], unmatched: [] });
+    expect(await page()).toEqual({ trakt: { setUp: false, account: null, attempt: null }, sources: [], unmatched: [] });
     expect(await stored()).toEqual([0, 0, 0]);
   });
 });

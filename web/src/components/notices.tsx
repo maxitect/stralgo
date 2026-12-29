@@ -1,6 +1,6 @@
 import tmdb from '../assets/tmdb.svg';
 
-/** The notices TMDB and IMDb ask for, in the words they give, TMDB's logo, and what Wikipedia's licence asks (SPEC §10.9). */
+/** The notices TMDB, IMDb and Trakt ask for, in the words they give, TMDB's logo, and what Wikipedia's licence asks (SPEC §10.9). */
 export const Notices = () => (
   <>
     <section className="flex flex-col gap-3 rounded-lg border bg-card p-4">
@@ -11,6 +11,10 @@ export const Notices = () => (
     <section className="flex flex-col gap-3 rounded-lg border bg-card p-4">
       <h2>Ratings</h2>
       <p>Information courtesy of IMDb (https://www.imdb.com). Used with permission.</p>
+    </section>
+    <section className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+      <h2>What was watched elsewhere</h2>
+      <p>stralgo uses Trakt but is not endorsed or certified by Trakt.</p>
     </section>
     <section className="flex flex-col gap-3 rounded-lg border bg-card p-4">
       <h2>Narrower genres</h2>

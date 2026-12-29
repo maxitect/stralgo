@@ -24,6 +24,10 @@ export const envSchema = z.object({
   // The key pair that signs notifications (RFC 8292), unpadded base64url. Without both, none are offered or sent
   VAPID_PUBLIC_KEY: z.string().regex(/^[\w-]{87}$/, { error: 'must be a VAPID public key' }).optional(),
   VAPID_PRIVATE_KEY: z.string().regex(/^[\w-]{43}$/, { error: 'must be a VAPID private key' }).optional(),
+  // The household's application at Trakt. Without its client id nothing of Trakt is offered. Both go into a header or a
+  // body, where a value with a space would be quoted in fetch's error
+  TRAKT_CLIENT_ID: z.string().regex(/^[\x21-\x7e]*$/, { error: 'must be one line with no spaces' }).optional(),
+  TRAKT_CLIENT_SECRET: z.string().regex(/^[\x21-\x7e]*$/, { error: 'must be one line with no spaces' }).optional(),
   // Where the backup job writes: the compose file mounts a directory there
   BACKUP_DIR: z.string().min(1).default('/backups'),
 });
@@ -39,6 +43,14 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): z.infer<typeof
 /** Both halves of the notification keys, or nothing. */
 export const pushKeys = ({ VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey }: z.infer<typeof envSchema>) =>
   publicKey && privateKey ? { publicKey, privateKey } : undefined;
+
+/** The household's application at Trakt, where it has one. */
+export function traktKeys(source: NodeJS.ProcessEnv = process.env) {
+  const { TRAKT_CLIENT_ID: clientId, TRAKT_CLIENT_SECRET: clientSecret } = envSchema
+    .pick({ TRAKT_CLIENT_ID: true, TRAKT_CLIENT_SECRET: true })
+    .parse(source);
+  return clientId ? { clientId, clientSecret: clientSecret || undefined } : undefined;
+}
 
 export function loadAuthSecret(source: NodeJS.ProcessEnv = process.env): string {
   const result = z.object({ AUTH_SECRET: authSecret }).safeParse(source);

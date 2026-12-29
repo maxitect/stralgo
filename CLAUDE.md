@@ -20,6 +20,7 @@ stralgo is an open-source, self-hosted recommendation engine for a household's S
 - **Database:** PostgreSQL 19 with pgvector. Docker locally and in production. Drizzle ORM with drizzle-kit
 - **Validation:** Zod 4
 - **Testing:** Vitest
+- **The learner service:** Python 3.13 and uv in `learner/`, for the backtest alone (SPEC §10.1). ruff and pytest
 - **Hosting:** a Docker Compose project (`app`, `scheduler`, `db`) behind any HTTPS reverse proxy or tunnel
 
 Exact versions are pinned in `package.json`. Look up current documentation (Context7) before using a library API; do not rely on memory.
@@ -34,6 +35,9 @@ pnpm typecheck        # tsc --noEmit
 pnpm test             # Vitest: the whole suite, on up to five workers, each with its own database
 pnpm job <name>       # Run one job once (sync, enrich, ratings, expand, embed, attribute, rebuild, …)
 pnpm backtest         # Engine against the baselines (SPEC §9.2)
+pnpm learner          # The model service on 127.0.0.1:8000 (SPEC §10.1). Needs uv, and no other part needs it
+pnpm learner:test     # Its tests, which fetch no weights
+pnpm learner:lint     # ruff, over learner/
 
 docker compose up -d  # Local Postgres 19 with pgvector
 pnpm db:generate      # drizzle-kit generate (schema → migration)
@@ -51,6 +55,7 @@ A test sees nothing of the shell, `.env` (but for `DATABASE_URL`) or `config.jso
 
 ## Architecture rules
 
+- **A learner's values reach the engine as a map,** as taste does. The engine never calls the learner service: the backtest asks it through a cache (`src/backtest/learner-cache.ts`).
 - **The engine is pure.** `src/engine/` imports nothing from `src/db/`, `src/sources/`, `src/jobs/`, `src/addon/`, `src/api/`, `src/auth/` or Hono, except row types from `src/db/` through `import type`. Functions take rows and a date and return values. The current date is always a parameter, never `new Date()` inside the engine.
 - **Parameters are data.** Every tunable lives in `src/engine/params.ts` and is listed in `docs/SPEC.md`. Never inline a threshold or weight.
 - **Jobs write, the addon reads.** Request handlers read the latest recommendation run. They never call Stremio, TMDB, IMDb, an embedding API or the engine. The only writes on a request path are impressions from the catalog route and the players' events (both non-fatal), a member's own actions (their answers, and putting a title in the household's row or taking it out), and admin actions. There are four exceptions (SPEC §8.3): connecting Trakt, whose routes under `/api/outside/:viewer/trakt` ask Trakt for a code and read who signed in; connecting Stremio, whose routes under `/api/stremio` ask Stremio for the code and read the library before the key is stored; the search by description, which calls the embedding API and keeps the words for a day; and the TVs, whose routes under `/api/tv` call a paired TV or one being paired.

@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { changesSince, fullTier, parseChanges, plan, readsFiles } from './ci-changes.js';
 
 const changed = (...paths: string[]) => paths.map((path) => ({ status: 'M', path }));
-const nothing = { server_types: false, web_types: false, lint: false, server_build: false, web_build: false, essentials: false };
-const everything = { server_types: true, web_types: true, lint: true, server_build: true, web_build: true, essentials: true };
+const nothing = { server_types: false, web_types: false, lint: false, server_build: false, web_build: false, learner: false, essentials: false };
+const everything = { server_types: true, web_types: true, lint: true, server_build: true, web_build: true, learner: true, essentials: true };
 
 describe('plan', () => {
   it('runs nothing for documents alone, with the label too', () => {
@@ -14,7 +14,7 @@ describe('plan', () => {
 
   it('checks one module of the server, and with the label the tests it can reach', () => {
     const module = changed('src/api/dossier.ts', 'docs/SPEC.md');
-    const essentials = { ...everything, web_build: false };
+    const essentials = { ...everything, web_build: false, learner: false };
     expect(plan(module, false)).toEqual({ ...essentials, tests: 'none' });
     expect(plan(module, true)).toEqual({ ...essentials, tests: 'changed' });
   });
@@ -29,6 +29,12 @@ describe('plan', () => {
       tests: 'changed',
     });
     expect(plan(changed('src/auth/limits.ts'), false).web_build).toBe(true);
+  });
+
+  it('checks the learner service alone where only its files changed', () => {
+    const service = changed('learner/learner/app.py', 'learner/uv.lock', 'learner/Dockerfile');
+    expect(plan(service, true)).toEqual({ ...nothing, learner: true, essentials: true, tests: 'none' });
+    expect(plan([{ status: 'D', path: 'learner/tests/old.py' }, ...changed('src/api/dossier.ts')], true).tests).toBe('changed');
   });
 
   it.each([

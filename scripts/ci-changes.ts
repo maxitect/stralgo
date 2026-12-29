@@ -18,6 +18,10 @@ const modules = /^(src|curator|scripts|web\/src)\/.*\.tsx?$/;
 const underTheTests = [/^src\/(env|config)\.ts$/, /^src\/(.*\/)?test-[\w-]+\.ts$/, /^src\/db\/migrations\//, /^scripts\/ci-changes\.ts$/];
 // Read by tests or by the deploy, and nothing to compile
 const data = [/^fixtures\//, /^deploy\//];
+// The Python service: its checks are its own, and no test of the rest reads it
+const learnerFiles = /^learner\//;
+// What its checks rest on besides
+const learnerChecks = [learnerFiles, /^\.github\//, /^package\.json$/, /^scripts\/ci-changes\.ts$/];
 
 /** Whether the tests run at all. `labels` is the JSON list of the pull request's labels, as far as it could be read. */
 export function fullTier(event: { name?: string; labels?: string; fork?: string; association?: string }): boolean {
@@ -36,7 +40,9 @@ export function fullTier(event: { name?: string; labels?: string; fork?: string;
 /** `changes` is undefined where they could not be read, which runs everything. */
 export function plan(changes: Change[] | undefined, full: boolean) {
   const code = changes?.filter(({ path }) => !documents.some((pattern) => pattern.test(path)));
-  const paths = code?.map(({ path }) => path) ?? [];
+  const rest = code?.filter(({ path }) => !learnerFiles.test(path));
+  const paths = rest?.map(({ path }) => path) ?? [];
+  const learner = !code || code.some(({ path }) => learnerChecks.some((pattern) => pattern.test(path)));
   const under = (prefix: RegExp) => paths.some((path) => prefix.test(path));
   const unknown = !code || paths.some((path) => !modules.test(path) && !path.startsWith('web/') && !data.some((pattern) => pattern.test(path)));
   const server = unknown || under(/^(src|curator|scripts)\//);
@@ -48,8 +54,8 @@ export function plan(changes: Change[] | undefined, full: boolean) {
 
   // A file that is gone, or that no test can import, may be what any test depends on
   const everyTest =
-    !code || code.some(({ status, path }) => status === 'D' || !modules.test(path) || underTheTests.some((pattern) => pattern.test(path)));
-  const tests = !code || (full && code.length > 0) ? (everyTest ? 'all' : 'changed') : 'none';
+    !rest || rest.some(({ status, path }) => status === 'D' || !modules.test(path) || underTheTests.some((pattern) => pattern.test(path)));
+  const tests = !rest || (full && rest.length > 0) ? (everyTest ? 'all' : 'changed') : 'none';
 
   return {
     server_types: server,
@@ -57,7 +63,8 @@ export function plan(changes: Change[] | undefined, full: boolean) {
     lint: server || web,
     server_build: serverBuild,
     web_build: webBuild,
-    essentials: server || web,
+    learner,
+    essentials: server || web || learner,
     tests,
   } as const;
 }

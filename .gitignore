@@ -35,3 +35,10 @@ coverage/
 
 # CSV exports of labels and answers (deploy/README.md)
 exports/
+
+# The learner service (learner/): its environment, caches and the model's weights
+learner/.venv/
+learner/weights/
+__pycache__/
+.pytest_cache/
+.ruff_cache/

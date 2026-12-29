@@ -1147,6 +1147,19 @@ Three baselines are always reported beside the engine: IMDb popularity (votes), 
 
   A fit of the whole history takes about 0.2 s for `viewer-1` (815 rows) and 0.1 s for `viewer-2` (302 rows), and scoring the pool of 25,752 titles 0.07 s. What the figures say for the part, and whether it is adopted, is a later test.
 
+**A pretrained table model** (T127, the settings written before any figure). TabPFN reads the same rows as the linear model and predicts the candidates in one pass, with no fit of its own (10.1). `tabpfn-open` is version 2, whose weights' licence allows a household to run it every day (10.9). It is tried with 64 and with 128 `dimensions`, the principal components of the catalogue's unit vectors, and no other value: version 2 takes at most 500 features, and the vectors have 768. Everything else is the package's default for the version, with `random_state` 0. Its weights take no weight for a row, so the rows' weights are not used. No later version is measured (10.9). The figure and the rule are those of the linear model's regularisation above: liked over disliked of the learned part alone, all pairs, summed over the viewers with a model, with the same answers sealed; within 0.005 the smaller `dimensions` stands. One setting goes on to the next test. If one call over the whole pool takes more than 10 minutes, no setting is measured. Run with `scripts/test-learned.ts --learner tabpfn-open --dimensions <n> --cache <dir>`, which asks the service once for each request and keeps the answers; a change of the service's code, its packages or the catalogue's vectors asks again.
+
+- **Result: it is too slow, and no setting is measured** (T127, 29 Dec 2026). On a machine of 10 cores and 32 GB, on its CPU with 5 threads and no other load, one call over the whole pool took 14 minutes with 128 `dimensions` for `viewer-1`, more than the 10 allowed. No figure of order was computed for either setting, so the next test has the linear model alone (6.3). The service, its client and its cache stay, for when a faster way is tried. The same request made twice gave the same values to the last bit.
+
+| one call, `tabpfn-open` | rows | candidates | time | peak memory of the service |
+|---|---|---|---|---|
+| 64 `dimensions`, `viewer-1` | 815 | 25,840 | 444 s | 5.3 GB |
+| 64 `dimensions`, `viewer-2` | 302 | 26,352 | 265 s | 3.5 GB |
+| 128 `dimensions`, `viewer-1` | 815 | 25,840 | 840 s | 6.0 GB |
+| 128 `dimensions`, `viewer-2` | 302 | 26,352 | 510 s | 5.2 GB |
+
+  The weights are 29 MB, and the image of `learner/Dockerfile` for arm64 is 2.04 GB on disk, 434 MB compressed.
+
 ### 9.3 Live measure
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.
@@ -1211,6 +1224,7 @@ Exact versions are pinned in `package.json` and the `Dockerfile`. Pinned in T001
 - **Validation:** Zod 4. Every upstream response (Stremio, TMDB, embedding API, curator output) is parsed by a schema at the boundary.
 - **Tests:** Vitest.
 - **Container:** one image with three modes: `serve` (HTTP), `job <name>` (run once and exit) and `schedule` (run the jobs of section 10.4 at their times).
+- **The learner service** (`learner/`, T127), for the measurement of 9.2 alone: Python 3.13 with every dependency pinned in `uv.lock`, FastAPI, PyTorch for CPU, scikit-learn and `tabpfn` 10.5.0. No job, page or route calls it and no compose file holds it, so nothing needs it to run. `pnpm learner` starts it on port 8000 (`LEARNER_HOST`, `LEARNER_PORT`, `LEARNER_DEVICE`), `learner/Dockerfile` builds its image, `GET /health` answers, and `POST /score` takes a model (`tabpfn-open`, or `stand-in`, a logistic regression for the tests), an embedding model, `dimensions`, the labelled rows as title, side and weight, and the candidates, and gives each candidate a probability of `liked`. It reads the vectors of that embedding model once and keeps them.
 
 ### 10.2 Source layout
 
@@ -1227,6 +1241,7 @@ src/
   addon/                 manifest, catalog routes
   api/                   the JSON API and the shell of the front end; `schema/` is shared with `web/`
   backtest/              harness and baselines
+learner/                 the model service, in Python (10.1)
 web/                     the front end, a pnpm package of its own
 curator/                 prompt, output schema, runner script (the schema's code is in src/sources/, which the build holds)
 deploy/                  compose.yaml, update script, example reverse-proxy notes
@@ -1371,6 +1386,7 @@ Each job writes a `job_runs` row with its start, end, outcome and the rows it re
 - The curator's brief goes to the model's provider: it holds the taste dossiers, what was watched, and which titles somebody loves (7.2).
 - A watch history is personal data, and so is a curator trace (7.5). Real captures live in `.private/`, which is git-ignored. Committed fixtures, examples and documents are synthetic and name no real viewer.
 - Logs and `job_runs.error` never contain `STREMIO_AUTH_KEY` or the connected key, `ADDON_TOKEN` or the database's connection string; error text leaves out query parameters. The token is stripped from request logs, a page is logged as its route's pattern, and a player's event without what was played. No page or log shows a password, a session or the token, and an invite link is shown once, to the admin who made it. The one-time code of the first account is the one secret logged, and is useless once used.
+- The learner service (10.1) gets `DATABASE_URL` and nothing else of the application's, and only reads. A request to it holds what a viewer watched and answered: it logs the model, the counts, the time and its memory alone, and turns its packages' telemetry off. It answers without a session, so it listens on `127.0.0.1` unless told otherwise. Its answers to the backtest are kept under `.private/`.
 - Nothing leaves the instance except calls to the configured upstream APIs and to a paired TV. There is no telemetry.
 
 ### 10.6 Deployment
@@ -1381,7 +1397,7 @@ One compose project, the same for every household:
 - **Ingress:** Stremio clients require HTTPS. `app` listens on `127.0.0.1:8080` by default; the household puts a reverse proxy or a tunnel in front. `deploy/README.md` shows a Cloudflare Tunnel and a Caddy example.
 - **Access:** an identity-aware proxy cannot sit in front of the addon routes, because Stremio clients send no credentials. The path token is the addon's only protection, and the pages have accounts of their own. A leaked token exposes recommendations; it exposes no page, no streams and not the Stremio account. Rotating the token means reinstalling the addon.
 - **Overrides:** host-specific settings (networks, labels, memory limits, removing the published port) go in `deploy/local/compose.override.yaml`, which is git-ignored.
-- **Memory:** the engine is sized to run with `app` and `scheduler` at 768 MB each and `db` at 1 GB. The committed compose file sets these as limits; an override can change them.
+- **Memory:** the engine is sized to run with `app` and `scheduler` at 768 MB each and `db` at 1 GB. The committed compose file sets these as limits; an override can change them. The learner service (10.1) is not among these containers, and needs several GB (9.2).
 - **Backups:** the weekly `backup` job writes a gzipped `pg_dump` (the client in the image has the server's major version) to the mounted `deploy/backups/` directory, mode 600, without the vectors (section 10.4), checks that the dump is complete and only then keeps the 8 newest. `app` mounts the directory read-only, for the status page (8.3). A one-shot `backup-init` service hands the directory to the image's unprivileged user. `BACKUP_DIR` names the directory inside the container, `/backups` by default. The database is the only state.
 - **Monitoring:** `/health` for an HTTP monitor. Each scheduled job can ping a push-style monitor URL on success (Uptime Kuma, Healthchecks and similar).
 - **Updates:** `deploy/update.sh` pulls, continues with the script it has just pulled, adds an `AUTH_SECRET` to `deploy/.env` if it has none, builds, migrates, runs `rebuild`, restarts and checks `/health`.
@@ -1454,6 +1470,7 @@ It gives a new instance its values. What the admin saves in the app (8.3, _Setti
 - The embedding documents of section 4.6 hold public catalogue metadata only: nothing about the history or the viewers. On a billed account Google does not use them for training and logs them for a limited period; free quota may be used and reviewed, except for users in the EEA, the UK and Switzerland (https://aistudio.google.com/docs/terms).
 - The categories send the Claude API, or TypeSafe's where Jev is chosen, public catalogue metadata only: name, year, type, genres, categories (not to TypeSafe), keywords and overview. Nothing about the history, the viewers or their answers. Which titles are asked about can still say a little: one with few votes is judged only when it is in the library, picked by the curator or added on a page, and a new one is asked about when it comes in.
 - Trakt's API use policy (https://developer.trakt.tv/docs/api-use-policy, read 29 December 2026) asks for the words "stralgo uses Trakt but is not endorsed or certified by Trakt", which stand on _About_.
+- The learner service (10.1) runs TabPFN, by Prior Labs. `tabpfn-open` is **version 2** (package `tabpfn` 10.5.0, checkpoint `tabpfn-v2-classifier-finetuned-zk73skhh.ckpt` of `Prior-Labs/TabPFN-v2-clf`), under the [Prior Labs License 1.1](https://huggingface.co/Prior-Labs/TabPFN-v2-clf/blob/main/LICENSE.txt): Apache 2.0 with one more condition, that whoever distributes or makes available the weights, or a product that contains them, gives a copy of the licence and shows "Built with PriorLabs-TabPFN". The repository and the image hold no weights; a household fetches them on first use, with no account. An instance that serves what this model predicts should show that line on _About_. Versions 2.5 and later are under non-commercial licences: the newest with weights to download, 3.5, leaves out production, is accepted by downloading, is fetched by the package only after sign-in, and says it is "not available to consumers". None is used, and no `tabpfn-latest` is measured. TabPFN-4 has no weights to download, and its API is not used: no row leaves the instance.
 - The project is not affiliated with Stremio.
 - The project's own code is under the MIT licence (decision D14).
 
@@ -1534,3 +1551,4 @@ It gives a new instance its values. What the admin saves in the app (8.3, _Setti
 | D71 | Netflix's viewing activity is read from its file, which gives a title and a date and no id (29 Dec 2026). A title is taken by its name only where no real doubt is left, and the rest is listed as not matched: a wrong match marks a title nobody saw (4.7). Built from public descriptions of the file and tried on invented ones. | Built 29 Dec 2026; how well it matches a real history is not measured |
 | D72 | What a source got wrong can be taken back (29 Dec 2026). A source's mark with no play has _I didn't watch this_; the answer a rating replaced is kept and comes back when the source is removed; the Label page leaves the marks of viewers a save does not name. What was replaced is kept with the source that wrote it, so that two sources removed in either order end where the viewer was (4.7) | Decided 29 Dec 2026 by the build |
 | D73 | Trakt is connected by its device flow and read daily (29 Dec 2026), on Trakt's documentation of that day, which moved every sign-in route to `auth.trakt.tv`, gives an application no client secret unless it asks, and makes a refresh token good once. The history is read whole every `outside_trakt_whole_read_days = 7`, since plays that Trakt takes in late are dated earlier than what was already read (4.7). | Decided 29 Dec 2026. Built against a stand-in: not yet tried against Trakt |
+| D74 | A pretrained table model is built and not measured (T127, 29 Dec 2026). `learner/` answers for TabPFN version 2, and the backtest asks it through a cache (10.1, 9.2). One call over the whole pool took more than 10 minutes with 128 `dimensions` on a CPU, the limit set before it was built, so no figure of order was computed and nothing is adopted. No later version of TabPFN is used: their licences leave out production (10.9) | Decided 29 Dec 2026. Measured: the times and memory of 9.2 |

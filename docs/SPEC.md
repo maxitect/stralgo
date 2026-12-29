@@ -1197,6 +1197,8 @@ That is four to six candidates. Every other weight and parameter stays as `param
 
 **For information, deciding nothing.** For each candidate: the titles of each finished row's first 20 that differ from the engine's; and the same between two builds of the same candidate, one with and one without each viewer's 10 latest open answers, beside the engine's own figure. The second says how much a day's answers move a row.
 
+- **Readings fixed before any figure** (T128), each the stricter of two. Point 2: the next watches are the windows of 5 alone, and the order is all pairs alone. A candidate whose point 2 holds by next watches alone does not pass, so the sealed answers are not read for it. Point 4: judged on each viewer's figures for _For Us_ and for their own row, both types together and also films and series each alone, and it fails if any of those is worse beyond its interval. Point 5: a viewer's share is of the titles that one viewer scores lower than the other, ties left out, and "now" is the same viewer's share under the engine. Run with `scripts/test-learned.ts`.
+
 ### 9.3 Live measure
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.

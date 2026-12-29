@@ -165,6 +165,8 @@ export function rowCounts(
   date: Date,
   // The rows of a variant and quarter are the same whoever they are counted for
   made = new Map<string, Row[][]>(),
+  // Counts the split rows of one type alone, in place of both
+  type?: (typeof TYPES)[number],
 ) {
   const held: { titleId: string; kind: (typeof KINDS)[number] }[] = [];
   const counts = variants.map(() =>
@@ -201,7 +203,7 @@ export function rowCounts(
         for (const { rowId, items } of rows) {
           const group: Group | undefined =
             rowId === 'because' ? 'because' : rowId.startsWith('for-us-') ? 'for us' : rowId.startsWith(`for-${viewer.slug}-`) ? 'own' : undefined;
-          if (!group) continue;
+          if (!group || (type && !rowId.endsWith(`-${type}`))) continue;
           const tally = counts[v]![group];
           for (const { titleId } of items.slice(0, COUNTED)) {
             tally.places++;
@@ -220,10 +222,16 @@ export function rowCounts(
 }
 
 /** The rows of each variant against the first: held out titles per 20 places, by the viewer's answer. */
-export function rowTable(data: FullData, title: string, variants: readonly Variant[], phase: Phase, date: Date): string {
-  const made = new Map<string, Row[][]>();
+export function rowTable(
+  data: FullData,
+  title: string,
+  variants: readonly Variant[],
+  phase: Phase,
+  date: Date,
+  { made = new Map<string, Row[][]>(), type }: { made?: Map<string, Row[][]>; type?: (typeof TYPES)[number] } = {},
+): string {
   const blocks = data.inputs.viewers.flatMap((viewer, i) => {
-    const { held, counts } = rowCounts(data, variants, viewer, phase, date, made);
+    const { held, counts } = rowCounts(data, variants, viewer, phase, date, made, type);
     return GROUPS.flatMap((group) => {
       const base = counts[0]![group];
       if (!base.places) return [];

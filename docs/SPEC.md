@@ -1199,7 +1199,7 @@ That is four to six candidates. Every other weight and parameter stays as `param
 
 - **Readings fixed before any figure** (T128), each the stricter of two. Point 2: the next watches are the windows of 5 alone, and the order is all pairs alone. A candidate whose point 2 holds by next watches alone does not pass, so the sealed answers are not read for it. Point 4: judged on each viewer's figures for _For Us_ and for their own row, both types together and also films and series each alone, and it fails if any of those is worse beyond its interval. Point 5: a viewer's share is of the titles that one viewer scores lower than the other, ties left out, and "now" is the same viewer's share under the engine. Run with `scripts/test-learned.ts`.
 
-- **Result: neither form stands** (T128, 29 Dec 2026). `w_learned` stays 0. Points 1 to 5 failed for both forms as written below, so the sealed answers stay unread. The same 180 answers are sealed. Each cell is the form less the engine, over the engine's own figure in the first column, and `*` marks a 95% interval that leaves out zero.
+- **Result: neither form stands** (T128, 29 Dec 2026). `w_learned` stays 0. `linear added` fails point 1 alone and `linear in place` fails points 1 to 4, so the sealed answers stay unread. The same 180 answers are sealed. Each cell is the form less the engine, over the engine's own figure in the first column, and `*` marks a 95% interval that leaves out zero.
 
 | figure | engine, `viewer-1` / `viewer-2` | `linear added`, `viewer-1` | `linear added`, `viewer-2` | `linear in place`, `viewer-1` | `linear in place`, `viewer-2` |
 |---|---|---|---|---|---|
@@ -1215,6 +1215,8 @@ That is four to six candidates. Every other weight and parameter stays as `param
 | lower score in _For Us_, share of 200 | 48.5% / 51.5% | 54.5% | 45.5% | 52.0% | 48.0% |
 
   Next watches over the viewers together, windows of 5 (85 hidden, 55 titles): `linear added` gained 0 titles and lost 10 (p = 0.002), and `linear in place` gained 2 and lost 13 (p = 0.007).
+
+  One figure was not new when the readings above were fixed: T126 had printed the order of `linear added` for information, the same +0.017 and +0.018. It passes point 2 by those readings, so they refused nothing.
 
 | point | `linear added` | `linear in place` |
 |---|---|---|

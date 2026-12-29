@@ -32,6 +32,8 @@ coverage/
 
 # Drizzle migrations are source, despite *.sql above
 !src/db/migrations/*.sql
+# The user of the database that the learner service reads by
+!deploy/learner-role.sql
 
 # CSV exports of labels and answers (deploy/README.md)
 exports/
@@ -42,3 +44,4 @@ learner/weights/
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+work/

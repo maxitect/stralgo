@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { learnerModels } from './sources/learner.js';
 
 const authSecret = z
   .string({ error: 'is missing. Set it to the output of: openssl rand -hex 32' })
@@ -28,8 +29,12 @@ export const envSchema = z.object({
   // body, where a value with a space would be quoted in fetch's error
   TRAKT_CLIENT_ID: z.string().regex(/^[\x21-\x7e]*$/, { error: 'must be one line with no spaces' }).optional(),
   TRAKT_CLIENT_SECRET: z.string().regex(/^[\x21-\x7e]*$/, { error: 'must be one line with no spaces' }).optional(),
-  // The learner service (learner/), read by scripts/test-learned.ts alone (SPEC §9.2)
+  // The learner service (learner/), where the instance runs one (SPEC §10.1)
   LEARNER_URL: z.url({ protocol: /^https?$/ }).optional(),
+  // The model it is asked for. `stand-in` is a logistic regression that needs no weights, for tries
+  LEARNER_MODEL: z.enum(learnerModels).default('tabpfn-open'),
+  // Where the service's replies are kept while a test runs
+  LEARNER_REPLIES_DIR: z.string().min(1).default('work/replies'),
   // Where the backup job writes: the compose file mounts a directory there
   BACKUP_DIR: z.string().min(1).default('/backups'),
 });
@@ -52,6 +57,11 @@ export function traktKeys(source: NodeJS.ProcessEnv = process.env) {
     .pick({ TRAKT_CLIENT_ID: true, TRAKT_CLIENT_SECRET: true })
     .parse(source);
   return clientId ? { clientId, clientSecret: clientSecret || undefined } : undefined;
+}
+
+/** What names the learner service. Read alone, so that it needs no other variable. */
+export function learnerEnv(source: NodeJS.ProcessEnv = process.env) {
+  return envSchema.pick({ LEARNER_URL: true, LEARNER_MODEL: true, LEARNER_REPLIES_DIR: true }).parse(source);
 }
 
 export function loadAuthSecret(source: NodeJS.ProcessEnv = process.env): string {

@@ -42,6 +42,7 @@ import { imdbGenres } from './imdb-genres.js';
 import { add, bring, embedAdded, lookup, parseId, parseTitleIds } from './lookup.js';
 import { assertBriefWanted, assertPicksWanted, giveToHost } from './host-work.js';
 import { exportLabels, importLabels } from './labels.js';
+import { checkLearner } from './learner-machine.js';
 import { learnerTest, parseLearnerTestArgs } from './learner-test.js';
 import { exportOpinions, importOpinions } from './opinions.js';
 import { outside } from './outside.js';
@@ -117,7 +118,16 @@ export const jobs: Record<string, (args: string[]) => Promise<void>> = {
   experiments: async () => {
     const learners = await askedLearners();
     if (!learners.length) return;
-    await withJobRun('experiments', () => askAbout(turnOf(learners, new Date())));
+    const learner = turnOf(learners, new Date());
+    const asked = withJobRun('experiments', () => askAbout(learner));
+    // A service that is down is recorded as a failure, and is no reason to fail what comes after
+    await (learner === 'tabpfn'
+      ? asked.catch((error: unknown) => console.error(`experiments: ${errorMessage(error)}`))
+      : asked);
+  },
+  // Asked for by the scheduler when the learner service first answers or changes, and by _Check again_ (SPEC §10.1)
+  'learner-check': async () => {
+    await withJobRun('learner-check', checkLearner);
   },
   // Asked for on Settings, or by hand. The scheduler passes what it was asked for as one argument (SPEC §9.2)
   'learner-test': async (args) => {

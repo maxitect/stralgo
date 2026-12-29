@@ -274,7 +274,7 @@ describe('the arguments of the job', () => {
     expect(parseLearnerTestArgs(['linear', '--date', '2026-12-26T21:30:00Z'])).toMatchObject({ asOf: new Date('2026-12-26T21:30:00Z') });
     expect(parseLearnerTestArgs(['17'])).toEqual({ command: 'run', id: 17 });
     expect(parseLearnerTestArgs(['--read-until', '2026-12-26'])).toMatchObject({ command: 'read-until' });
-    for (const args of [[], ['tabpfn'], ['linear', 'again'], ['linear', '--date'], ['--read-until', 'x'], ['17', 'confirm']]) {
+    for (const args of [[], ['forest'], ['linear', 'again'], ['linear', '--date'], ['--read-until', 'x'], ['17', 'confirm']]) {
       expect(() => parseLearnerTestArgs(args)).toThrow('Usage');
     }
   });

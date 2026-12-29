@@ -24,7 +24,8 @@ export const SYNC_AGAIN = 'sync-finished-again';
 export const HOST_REFRESH = 'dossier-refresh:ask';
 // What no chain may wait for. All but the rebuild call services that can be slow to answer
 export const LEARNER_TEST = 'learner-test';
-const HELD_BEFORE_CHAINS = ['rebuild', 'embed-added', 'categories-next', 'experiments', LEARNER_TEST, SYNC_FINISHED, SYNC_AGAIN];
+export const LEARNER_CHECK = 'learner-check';
+const HELD_BEFORE_CHAINS = ['rebuild', 'embed-added', 'categories-next', 'experiments', LEARNER_TEST, LEARNER_CHECK, SYNC_FINISHED, SYNC_AGAIN];
 
 /** `queue`: what runs in turn with the chains. `page`: the rest. */
 export type Lane = 'queue' | 'page';

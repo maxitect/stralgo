@@ -16,9 +16,14 @@ import { engine, FIFTEENS, FIVES } from './trial.js';
 export type TestFigure = Omit<typeof learnerTestFigures.$inferInsert, 'testId'>;
 export type Point = Pick<typeof learnerTestPoints.$inferSelect, 'point' | 'passed'>;
 
+/** One synchronous piece of work, and whether it asks the learner for values. */
+export type Step = { run: () => void; asks: boolean };
+
 /** A piece of a test that compares on one reading of the data: its steps, between which a test may stop, and then its figures. */
 export type Part = Pick<typeof learnerTestParts.$inferSelect, 'section' | 'viewerId'> & {
-  steps: (() => void)[];
+  /** The different calls a learner outside the process is likely to get from the part. */
+  calls: number;
+  steps: Step[];
   figures: () => TestFigure[];
 };
 
@@ -67,7 +72,10 @@ function orderSteps(
   const found: Order[][] = variants.map(() => []);
   return {
     steps: parts.flatMap((part) =>
-      variants.map((variant, at) => () => void found[at]!.push(orderRanks(data, viewer, [variant], 'all', date, [part]))),
+      variants.map((variant, at) => ({
+        run: () => void found[at]!.push(orderRanks(data, viewer, [variant], 'all', date, [part])),
+        asks: !!variant.learned,
+      })),
     ),
     order: () => together(found.map(joined)),
   };
@@ -99,8 +107,12 @@ function watchPart(data: FullData, viewer: Viewer, variants: Variant[], size: 5 
   return {
     section: size === 5 ? 'watches_5' : 'watches_15',
     viewerId: viewer.id,
+    calls: splits.length,
     steps: splits.flatMap((split) =>
-      variants.map((variant, at) => () => void found[at]!.push(...hiddenRanks(data, viewer, variant, [split]))),
+      variants.map((variant, at) => ({
+        run: () => void found[at]!.push(...hiddenRanks(data, viewer, variant, [split])),
+        asks: !!variant.learned,
+      })),
     ),
     figures: () => {
       const { hits, hidden, recall, logRank } = watchFigures(found[0]!, found[1]!);
@@ -121,6 +133,8 @@ function orderPart(data: FullData, viewer: Viewer, [base, candidate]: Variant[],
   return {
     section: 'order',
     viewerId: viewer.id,
+    // The learner beside the engine and on its own asks the same
+    calls: FOLDS,
     steps,
     figures: () => {
       const all = order();
@@ -146,14 +160,19 @@ function rowParts(data: FullData, variants: Variant[], date: Date): Part[] {
   // The rows of a variant and quarter are the same for every viewer and type
   const made = new Map<string, Row[][]>();
   const assemble = [...Array(FOLDS).keys()].flatMap((fold) =>
-    variants.map((variant, at) => () => {
-      const key = `${at}:${fold}`;
-      if (!made.has(key)) made.set(key, variantRows(data, withoutQuarter(data.inputs, fold), variant, date));
-    }),
+    variants.map((variant, at) => ({
+      run: () => {
+        const key = `${at}:${fold}`;
+        if (!made.has(key)) made.set(key, variantRows(data, withoutQuarter(data.inputs, fold), variant, date));
+      },
+      asks: !!variant.learned,
+    })),
   );
   return ROW_PARTS.map(({ section, type }) => ({
     section,
     viewerId: null,
+    // The other two find the rows made
+    calls: section === 'rows' ? FOLDS * data.inputs.viewers.length : 0,
     steps: assemble,
     figures: () =>
       data.inputs.viewers.flatMap((viewer) => {
@@ -175,10 +194,14 @@ function sharePart(data: FullData, variants: Variant[], date: Date): Part {
   return {
     section: 'share',
     viewerId: null,
-    steps: variants.map((variant, at) => () => {
-      const shared = rowTops(data, variant, date).filter(({ totals }) => (totals[0]?.length ?? 0) > 1);
-      found[at] = lowestCounts(shared.flatMap(({ totals }) => totals));
-    }),
+    calls: data.inputs.viewers.length,
+    steps: variants.map((variant, at) => ({
+      run: () => {
+        const shared = rowTops(data, variant, date).filter(({ totals }) => (totals[0]?.length ?? 0) > 1);
+        found[at] = lowestCounts(shared.flatMap(({ totals }) => totals));
+      },
+      asks: !!variant.learned,
+    })),
     figures: () => {
       const shareOf = (counts: number[], i: number) => counts[i]! / counts.reduce((sum, count) => sum + count, 0);
       return data.inputs.viewers.flatMap(({ id }, i) => {
@@ -218,7 +241,7 @@ export function confirmationParts(all: FullData, scored: readonly Viewer[], seal
     const inputs = sealAnswers(all.inputs, (titleId, viewerId) => viewerId !== viewer.id && sealed(titleId, viewerId));
     const data = { ...all, inputs };
     const { steps, order } = orderSteps(data, viewer, variants, date, [(titleId) => sealed(titleId, viewer.id)]);
-    return { section: 'order', viewerId: viewer.id, steps, figures: () => orderTestFigures(data, viewer.id, order()) };
+    return { section: 'order', viewerId: viewer.id, calls: 1, steps, figures: () => orderTestFigures(data, viewer.id, order()) };
   });
 }
 

@@ -8,6 +8,22 @@ from sklearn.decomposition import PCA
 
 # The title ids and their vectors, one row for each, of one embedding model alone (SPEC §4.6)
 Reader = Callable[[str], tuple[list[str], np.ndarray]]
+# Changes when the vectors of an embedding model do
+Stamp = Callable[[str], str]
+
+
+def database_stamp(url: str) -> Stamp:
+    def stamp(embedding_model: str) -> str:
+        with psycopg.connect(url) as connection:
+            connection.read_only = True
+            found = connection.execute(
+                "select md5(coalesce(string_agg(title_id || document_hash, ',' order by title_id), ''))"
+                " from title_embeddings where model_id = %s",
+                (embedding_model,),
+            ).fetchone()
+        return found[0]
+
+    return stamp
 
 
 def database_reader(url: str) -> Reader:

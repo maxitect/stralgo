@@ -3,6 +3,7 @@ import { getDb } from './index.js';
 import {
   externalWatches,
   learnerReadAnswers,
+  learnerService,
   learnerTestFigures,
   learnerTestParts,
   learnerTestPoints,
@@ -11,6 +12,7 @@ import {
   titleOpinions,
 } from './schema/index.js';
 
+export type LearnerService = typeof learnerService.$inferSelect;
 export type LearnerTest = typeof learnerTests.$inferSelect;
 export type Learner = LearnerTest['learner'];
 type Figure = typeof learnerTestFigures.$inferInsert;
@@ -49,9 +51,44 @@ export const addSeconds = (id: number, seconds: number) =>
     .set({ seconds: sql`${learnerTests.seconds} + ${seconds}` })
     .where(unfinished(id));
 
+/** Counts a call the service answered for the test, and returns what it has made. */
+export async function addReply(id: number, seconds: number): Promise<number> {
+  const [test] = await getDb()
+    .update(learnerTests)
+    .set({
+      fetched: sql`${learnerTests.fetched} + 1`,
+      fetchSeconds: sql`${learnerTests.fetchSeconds} + ${seconds}`,
+      progressedAt: sql`now()`,
+    })
+    .where(unfinished(id))
+    .returning({ fetched: learnerTests.fetched });
+  return test?.fetched ?? 0;
+}
+
+export async function readService(learner: Learner): Promise<LearnerService | undefined> {
+  const [found] = await getDb().select().from(learnerService).where(eq(learnerService.learner, learner));
+  return found;
+}
+
+/** Notes whether the service answered, and what a check of the machine found where one is given. */
+export async function noteService(
+  learner: Learner,
+  values: Partial<typeof learnerService.$inferInsert> & { answering: boolean },
+): Promise<void> {
+  const set = { ...values, seenAt: sql`now()` };
+  await getDb()
+    .insert(learnerService)
+    .values({ ...values, learner })
+    .onConflictDoUpdate({ target: learnerService.learner, set });
+}
+
+/** The instance runs no service for the learner. Returns the row it had, if any. */
+export const removeService = (learner: Learner) =>
+  getDb().delete(learnerService).where(eq(learnerService.learner, learner)).returning({ learner: learnerService.learner });
+
 /**
  * Stops the unfinished test of the learner: at once when no run has it, and otherwise at its next clean point. A test
- * that is stopped keeps no figure. Returns the test that is still to stop.
+ * that is stopped keeps no figure. Returns the test, or nothing where there is none.
  */
 export async function stopTest(learner: Learner): Promise<LearnerTest | undefined> {
   const db = getDb();
@@ -67,6 +104,7 @@ export async function stopTest(learner: Learner): Promise<LearnerTest | undefine
       return test;
     }
     await endIn(tx, test.id, 'stopped');
+    return test;
   });
 }
 
@@ -117,6 +155,7 @@ export const readParts = (testId: number) =>
 export async function savePart(testId: number, { section, viewerId }: Part, figures: Omit<Figure, 'testId'>[]) {
   await getDb().transaction(async (tx) => {
     await tx.insert(learnerTestParts).values({ testId, section, viewerId });
+    await tx.update(learnerTests).set({ progressedAt: sql`now()` }).where(unfinished(testId));
     if (figures.length) await tx.insert(learnerTestFigures).values(figures.map((one) => ({ ...one, testId })));
   });
 }

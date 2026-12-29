@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
-import { LEARNER_TEST, requestJob } from '../db/job-requests.js';
+import { LEARNER_CHECK, LEARNER_TEST, requestJob } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
 import {
   addTest,
@@ -12,6 +12,7 @@ import {
   readFigures,
   readParts,
   readPoints,
+  readService,
   readTests,
   stopTest,
   unfinishedTest,
@@ -20,10 +21,14 @@ import { readLearnerChoices, saveLearnerChoice } from '../db/settings.js';
 import { learnerName } from '../db/schema/index.js';
 import { addVersionRun, latestVersionRun, readVersionAnswers, versionRunsOf } from '../db/versions.js';
 import { params } from '../engine/params.js';
+import { countVectors } from '../db/embeddings.js';
+import { tabpfnVerdict, verdictOf as machineVerdict } from '../jobs/learner-machine.js';
 import { confirmable } from '../jobs/learner-test.js';
 import type { errorSchema } from './schema/accounts.js';
 import {
+  type aboutSchema,
   askingSchema,
+  checkAskSchema,
   type experimentSchema,
   type experimentsPageSchema,
   testAskSchema,
@@ -42,24 +47,10 @@ const ABOUT: Record<Learner, Pick<Experiment, 'name' | 'about'>> = {
     name: 'The linear model',
     about: 'A small model that learns from your answers which titles you like and which you do not.',
   },
-};
-
-const TABPFN: Experiment = {
-  id: 'tabpfn',
-  name: 'TabPFN',
-  about: 'A pretrained model that learns from your answers. It needs far more of the server than the linear one.',
-  unavailable: 'Not available on this server.',
-  asking: false,
-  askedOn: null,
-  verdicts: 0,
-  current: null,
-  minutes: 0,
-  same: false,
-  ended: null,
-  results: [],
-  newAnswers: [],
-  pairsNeeded: params.confirm_min_pairs,
-  confirmation: null,
+  tabpfn: {
+    name: 'TabPFN',
+    about: 'A pretrained model that learns from your answers. It needs far more of the server than the linear one. A graphics card can be used, which is untried.',
+  },
 };
 
 // SPEC §9.2: what each point of the protocol says when it fails
@@ -117,10 +108,11 @@ async function results(config: Config, done: LearnerTest[], viewers: Viewers): P
       : test.kind === 'test'
         ? 'It passed what a test can settle. Only a confirmation on new answers can pass it.'
         : `It passed confirmation ${number}, for ${only}${listed(scored.map(({ name }) => name))}. Nothing changes: serving it would be a change of its own.`;
-    const said =
-      test.kind === 'confirmation' && untested.length
-        ? `${verdict} Not tested, without enough new answers: ${listed(untested)}.`
-        : verdict;
+    const missed =
+      test.kind === 'confirmation' && untested.length ? ` Not tested, without enough new answers: ${listed(untested)}.` : '';
+    // A learner that a service runs says which device its figures are of
+    const ran = test.device ? ` It ran on the ${test.device === 'cuda' ? 'graphics card' : 'processor'}.` : '';
+    const said = `${verdict}${missed}${ran}`;
     return {
       id: test.id,
       kind: test.kind,
@@ -132,6 +124,25 @@ async function results(config: Config, done: LearnerTest[], viewers: Viewers): P
     };
   });
 }
+
+/** What the service's learner adds: what the last check says, and the times worked out from it and from its calls. */
+async function ofService(learner: Learner, current: LearnerTest | undefined, viewers: number) {
+  if (learner !== 'tabpfn') return undefined;
+  const service = await readService(learner);
+  const verdict = machineVerdict(service, await countVectors());
+  const canRun = verdict.state === 'can run';
+  const perCall = current?.fetched ? current.fetchSeconds / current.fetched : canRun ? verdict.callSeconds : undefined;
+  const calls = current?.calls ?? params.learner_test_calls_per_viewer * viewers;
+  return {
+    unavailable: canRun ? null : verdict.said,
+    machine: { said: canRun ? verdict.said : null, checkable: !!service },
+    minutes: canRun ? (verdict.callSeconds * params.learner_test_calls_per_viewer * viewers) / 60 : 0,
+    minutesLeft: current && perCall !== undefined ? (perCall * Math.max(calls - current.fetched, 1)) / 60 : null,
+    lost: current?.state === 'paused' && service?.answering === false,
+  };
+}
+
+const whole = (minutes: number) => Math.max(1, Math.round(minutes));
 
 async function experiment(config: Config, learner: Learner, tests: LearnerTest[], viewers: Viewers): Promise<Experiment> {
   const choice = (await readLearnerChoices()).get(learner);
@@ -146,10 +157,12 @@ async function experiment(config: Config, learner: Learner, tests: LearnerTest[]
   const verdicts = (await readVersionAnswers(viewerIds)).filter((one) => one.version === learner).length;
   const names = new Map(config.viewers.map(({ slug, name }) => [slug, name]));
   const parts = current?.kind === 'test' ? (await readParts(current.id)).length : null;
+  const service = await ofService(learner, current, viewers.length);
   return {
     id: learner,
     ...ABOUT[learner],
-    unavailable: null,
+    unavailable: service?.unavailable ?? null,
+    machine: service?.machine ?? null,
     asking: !!choice?.asking,
     askedOn: asked ? dayFormat(config).format(asked.createdAt) : null,
     verdicts,
@@ -158,12 +171,14 @@ async function experiment(config: Config, learner: Learner, tests: LearnerTest[]
           kind: current.kind,
           state: current.state as NonNullable<Experiment['current']>['state'],
           stopping: current.stopRequested,
+          lost: service?.lost ?? false,
+          minutesLeft: service?.minutesLeft == null ? null : whole(service.minutesLeft),
           done: parts,
           // Three parts for each viewer, and four of them all together
           of: parts === null ? null : 3 * viewers.length + 4,
         }
       : null,
-    minutes: lastTest ? Math.max(1, Math.round(lastTest.seconds / 60)) : params.learner_test_usual_minutes,
+    minutes: lastTest ? whole(lastTest.seconds / 60) : service ? whole(service.minutes) : params.learner_test_usual_minutes,
     same: !!lastTest && !(await changedSince(lastTest)),
     ended:
       latest?.state === 'stopped'
@@ -183,8 +198,21 @@ async function page(config: Config): Promise<z.infer<typeof experimentsPageSchem
   const viewers = await activeViewers();
   const learners = [];
   for (const learner of learnerName.enumValues) learners.push(await experiment(config, learner, tests, viewers));
-  return { learners: [...learners, TABPFN] };
+  return { learners };
 }
+
+/** Why the server cannot run the learner, as far as the last check says. */
+async function notAllowed(learner: Learner): Promise<string | undefined> {
+  if (learner !== 'tabpfn') return undefined;
+  const verdict = await tabpfnVerdict();
+  return verdict.state === 'can run' ? undefined : verdict.said;
+}
+
+/** What _About_ names besides its sources (SPEC §10.9). */
+export const aboutApi = () =>
+  new Hono<AccessEnv>().get('/', async (c) =>
+    c.json({ tabpfn: !!(await readService('tabpfn'))?.answering } satisfies z.infer<typeof aboutSchema>),
+  );
 
 /**
  * The learners that are experiments (SPEC §8.3), under `/api/experiments`. Nothing is computed here: a test is asked
@@ -197,6 +225,8 @@ export function experimentsApi(config: Config) {
       const parsed = askingSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
       const { learner, asking } = parsed.data;
+      const refused = asking ? await notAllowed(learner) : undefined;
+      if (refused) return c.json({ error: refused } satisfies z.infer<typeof errorSchema>, 409);
       await saveLearnerChoice(learner, asking);
       if (asking) await requestJob('experiments');
       // Off ends the asking at once: a comparison with no title to ask about takes the learner's place
@@ -210,6 +240,8 @@ export function experimentsApi(config: Config) {
       const refuse = (error: string) => c.json({ error } satisfies z.infer<typeof errorSchema>, 409);
       // A second press while one waits or runs starts nothing
       if (await unfinishedTest()) return c.body(null, 204);
+      const refused = await notAllowed(learner);
+      if (refused) return refuse(refused);
       if (kind === 'confirmation') {
         const viewerIds = (await activeViewers()).map(({ id }) => id);
         if (!(await confirmable(learner, viewerIds)).offered) return refuse('There is nothing to confirm yet.');
@@ -229,6 +261,12 @@ export function experimentsApi(config: Config) {
       const stopping = await stopTest(parsed.data.learner);
       // The run that had it may be gone. Where it is not, this one finds the test ended
       if (stopping) await requestJob(LEARNER_TEST, String(stopping.id));
+      return c.body(null, 204);
+    })
+    .post('/check', async (c) => {
+      const parsed = checkAskSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      if (await readService(parsed.data.learner)) await requestJob(LEARNER_CHECK);
       return c.body(null, 204);
     });
 }

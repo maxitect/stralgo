@@ -1,4 +1,4 @@
-import type { askingSchema, experimentSchema, experimentsPageSchema, testAskSchema, testStopSchema } from '@schema/experiments';
+import type { askingSchema, checkAskSchema, experimentSchema, experimentsPageSchema, testAskSchema, testStopSchema } from '@schema/experiments';
 import { useEffect, useState } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
@@ -54,13 +54,20 @@ function ResultOf({ result }: { result: Result }) {
   );
 }
 
+/** A time said roughly: minutes, or hours from an hour and a half. */
+const roughly = (minutes: number) =>
+  minutes < 90 ? `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}` : `${Math.round(minutes / 60)} hours`;
+
 function progress({ current }: Learner) {
   if (!current) return null;
   const what = current.kind === 'test' ? 'The test' : 'The confirmation';
   if (current.stopping) return `${what} is stopping.`;
   if (current.state === 'waiting') return `${what} waits for the scheduler to be free.`;
-  if (current.state === 'paused') return `${what} waits for the scheduled jobs to finish, and then goes on.`;
-  return current.done === null ? `${what} is running.` : `${what} is running: ${current.done} of ${current.of} parts done.`;
+  const left = current.minutesLeft === null ? '' : ` About ${roughly(current.minutesLeft)} left.`;
+  if (current.lost) return `${what} waits for the learner service to answer, and then goes on.${left}`;
+  if (current.state === 'paused') return `${what} waits for the scheduled jobs to finish, and then goes on.${left}`;
+  const running = current.done === null ? `${what} is running.` : `${what} is running: ${current.done} of ${current.of} parts done.`;
+  return `${running}${left}`;
 }
 
 function One({ learner, reload }: { learner: Learner; reload: () => Promise<unknown> }) {
@@ -73,13 +80,24 @@ function One({ learner, reload }: { learner: Learner; reload: () => Promise<unkn
     await reload();
     setBusy(false);
   };
-  const { id, name, current, results, confirmation } = learner;
-  if (learner.unavailable || id === 'tabpfn') {
+  const { id, name, current, results, confirmation, unavailable, machine } = learner;
+  const check = machine?.checkable && (
+    <Button
+      variant="outline"
+      className="min-[900px]:self-start min-[900px]:px-8"
+      disabled={busy}
+      onClick={() => void send('check', { learner: 'tabpfn' } satisfies z.infer<typeof checkAskSchema>)}
+    >
+      Check again
+    </Button>
+  );
+  // A server with no service for it: there is nothing to switch
+  if (machine && !machine.checkable && !results.length) {
     return (
       <div className="flex flex-col gap-2 border-t pt-3">
         <h3 className="font-semibold">{name}</h3>
         <p className="text-sm text-muted-foreground">{learner.about}</p>
-        <p className="text-sm">{learner.unavailable}</p>
+        <p className="text-sm">{unavailable}</p>
       </div>
     );
   }
@@ -89,12 +107,15 @@ function One({ learner, reload }: { learner: Learner; reload: () => Promise<unkn
     <div className="flex flex-col gap-3 border-t pt-3">
       <h3 className="font-semibold">{name}</h3>
       <p className="text-sm text-muted-foreground">{learner.about}</p>
+      {unavailable && <Notice bad>{unavailable}</Notice>}
+      {machine?.said && <p className="text-sm">{machine.said}</p>}
+      {check}
       <label className="flex min-h-11 gap-3">
         <input
           type="checkbox"
           className="mt-1 size-6 shrink-0 accent-primary"
           checked={learner.asking}
-          disabled={busy}
+          disabled={busy || (!!unavailable && !learner.asking)}
           onChange={(event) => void send('asking', { learner: id, asking: event.target.checked } satisfies z.infer<typeof askingSchema>)}
           aria-describedby={`${id}-asking`}
         />
@@ -124,7 +145,7 @@ function One({ learner, reload }: { learner: Learner; reload: () => Promise<unkn
           <Button
             variant="answer"
             className="min-[900px]:self-start min-[900px]:px-8"
-            disabled={busy || learner.same}
+            disabled={busy || learner.same || !!unavailable}
             onClick={() => test('test')}
           >
             Test it
@@ -132,11 +153,13 @@ function One({ learner, reload }: { learner: Learner; reload: () => Promise<unkn
           <p className="text-sm text-muted-foreground">
             {learner.same
               ? 'The result would be the same: there is no new answer or watch since the last test.'
-              : `Takes about ${learner.minutes} ${learner.minutes === 1 ? 'minute' : 'minutes'}.`}
+              : unavailable
+                ? 'It cannot be tested here.'
+                : `Takes about ${roughly(learner.minutes)}.`}
           </p>
           {confirmation !== null && (
             <>
-              <Button variant="outline" className="min-[900px]:self-start min-[900px]:px-8" disabled={busy} onClick={() => test('confirmation')}>
+              <Button variant="outline" className="min-[900px]:self-start min-[900px]:px-8" disabled={busy || !!unavailable} onClick={() => test('confirmation')}>
                 Confirm on new answers
               </Button>
               <p className="text-sm text-muted-foreground">
@@ -180,11 +203,13 @@ function One({ learner, reload }: { learner: Learner; reload: () => Promise<unkn
 export function Experiments() {
   const { data, failed, reload } = useLoad<z.infer<typeof experimentsPageSchema>>('/api/experiments');
   const running = data?.learners.some((one) => one.current);
+  // A check takes minutes and says nothing while it runs, so a server with a service for it is looked at now and then
+  const checkable = data?.learners.some((one) => one.machine?.checkable);
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => void reload(), 3000);
+    if (!running && !checkable) return;
+    const timer = setInterval(() => void reload(), running ? 3000 : 15_000);
     return () => clearInterval(timer);
-  }, [running, reload]);
+  }, [running, checkable, reload]);
   return (
     <section aria-labelledby="experimental" className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4">
       <h2 id="experimental">Experimental</h2>

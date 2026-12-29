@@ -34,6 +34,8 @@ COPY --from=build /app/dist ./dist
 COPY src/db/migrations ./dist/db/migrations
 # The curator and dossier-refresh jobs read their prompts
 COPY curator/prompt.md curator/dossier-prompt.md ./curator/
+# Where a job keeps what it holds between two runs: the compose file mounts a volume, which takes this owner
+RUN mkdir work && chown node:node work
 USER node
 EXPOSE 8080
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

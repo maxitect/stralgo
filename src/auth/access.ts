@@ -136,6 +136,8 @@ export const rules: Record<string, Rule> = {
   'POST /api/experiments/asking': adminData,
   'POST /api/experiments/test': adminData,
   'POST /api/experiments/stop': adminData,
+  'POST /api/experiments/check': adminData,
+  'GET /api/about': signedInData,
   'GET /api/label': adminData,
   'GET /api/start': signedInData,
   'POST /api/start/put-away': signedInData,

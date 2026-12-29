@@ -26,6 +26,13 @@ function requestOf({ model, embeddingModel, dimensions }: LearnerSettings, rows:
   } satisfies LearnerRequest;
 }
 
+/** Stands for the catalogue's vectors, on which the features of every value rest. */
+export function vectorsHash(vectors: ReadonlyMap<string, ArrayLike<number>>): string {
+  const hash = createHash('sha256');
+  for (const titleId of [...vectors.keys()].sort(order)) hash.update(titleId).update(Float32Array.from(vectors.get(titleId)!));
+  return hash.digest('hex');
+}
+
 /**
  * The answers kept in `dir`. `version` stands for what changes an answer and is not in a request: the service's code
  * and packages, and the catalogue's vectors.
@@ -46,7 +53,10 @@ export function learnerCache(dir: string, settings: LearnerSettings, version: st
   };
 
   /** Posts, one at a time, what was recorded and has no file. A request that fails writes nothing. */
-  async function fetchRecorded(url: string | undefined) {
+  async function fetchRecorded(
+    url: string | undefined,
+    hooks: { before?: () => Promise<void>; after?: (seconds: number) => Promise<void> } = {},
+  ) {
     mkdirSync(dir, { recursive: true });
     const fetched: { rows: number; candidates: number; seconds: number }[] = [];
     let cached = 0;
@@ -56,6 +66,7 @@ export function learnerCache(dir: string, settings: LearnerSettings, version: st
         continue;
       }
       if (!url) throw new Error('LEARNER_URL is not set, and the cache lacks an answer');
+      await hooks.before?.();
       const start = performance.now();
       const reply = await score(url, request);
       // Renamed into place, so that a run cut off leaves no half of a reply
@@ -63,6 +74,7 @@ export function learnerCache(dir: string, settings: LearnerSettings, version: st
       renameSync(`${file(key)}.part`, file(key));
       const seconds = (performance.now() - start) / 1000;
       fetched.push({ rows: request.rows.length, candidates: request.candidates.length, seconds });
+      await hooks.after?.(seconds);
     }
     return { cached, fetched };
   }
@@ -81,5 +93,8 @@ export function learnerCache(dir: string, settings: LearnerSettings, version: st
     return new Map(values.map(({ titleId, value }) => [titleId, value]));
   };
 
-  return { record, fetch: fetchRecorded, read };
+  /** Drops what was recorded. A request holds the pool, and a long test would otherwise hold one for every call. */
+  const forget = () => recorded.clear();
+
+  return { record, fetch: fetchRecorded, forget, read };
 }

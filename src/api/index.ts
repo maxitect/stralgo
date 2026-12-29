@@ -9,7 +9,7 @@ import { categoryApi } from './category.js';
 import { curatorTracesApi } from './curator-traces.js';
 import { dismissApi } from './dismiss.js';
 import { dossierApi } from './dossier.js';
-import { experimentsApi } from './experiments.js';
+import { aboutApi, experimentsApi } from './experiments.js';
 import { homeRowsApi } from './home-rows.js';
 import { inCommonApi } from './in-common.js';
 import { labelApi } from './label.js';
@@ -66,6 +66,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/ai', aiApi(config))
     .route('/settings', settingsApi(config))
     .route('/experiments', experimentsApi(config))
+    .route('/about', aboutApi())
     .route('/verdicts', verdictsApi(config))
     .route('/verdict-stats', verdictStatsApi(config));
   // One viewer has nothing to label (SPEC §4.5), and nobody to compare with: the routes do not exist

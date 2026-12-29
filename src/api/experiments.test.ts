@@ -65,7 +65,7 @@ describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeou
     const { post, linear, page } = await setUp(household);
     expect((await page()).learners.map((one) => [one.id, one.unavailable])).toEqual([
       ['linear', null],
-      ['tabpfn', 'Not available on this server.'],
+      ['tabpfn', 'This server does not run it. To add it, see “TabPFN” in deploy/README.md.'],
     ]);
     expect(await linear()).toMatchObject({ asking: false, current: null, results: [], confirmation: null, minutes: 20 });
 
@@ -198,7 +198,8 @@ describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeou
 
 it('takes no test or switch for a learner that is not here', async () => {
   const { post } = await setUp([alex]);
-  expect((await post('test', { learner: 'tabpfn' })).status).toBe(400);
-  expect((await post('asking', { learner: 'tabpfn', asking: true })).status).toBe(400);
+  // A server that runs no service for it refuses
+  expect((await post('test', { learner: 'tabpfn' })).status).toBe(409);
+  expect((await post('asking', { learner: 'tabpfn', asking: true })).status).toBe(409);
   expect(await addTest('linear', 'test')).toBeDefined();
 });

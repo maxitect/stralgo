@@ -10,24 +10,30 @@ dependencies = [
   "pydantic==2.14.4",
   "scikit-learn==1.10.0",
   "tabpfn==10.5.0",
-  "torch==2.16.0",
   "uvicorn==0.58.0",
 ]
 
+# PyTorch comes by group: `cpu`, the default, or `gpu` for an NVIDIA card, never both
 [dependency-groups]
+cpu = ["torch==2.16.0"]
+gpu = ["torch==2.16.0"]
 dev = ["httpx==0.29.0", "pytest==9.2.0", "ruff==0.17.8"]
 
 [tool.uv]
 package = false
+default-groups = ["cpu", "dev"]
+conflicts = [[{ group = "cpu" }, { group = "gpu" }]]
 
-# PyTorch for CPU only. PyPI's wheel for Linux x86 brings CUDA; macOS has no other build
+# On Linux, the `cpu` group takes PyTorch from its own index, and `gpu` from PyPI, whose wheel for x86 brings CUDA
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
 [tool.uv.sources]
-torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torch = [
+  { index = "pytorch-cpu", group = "cpu", marker = "sys_platform == 'linux'" },
+]
 
 [tool.ruff]
 line-length = 120

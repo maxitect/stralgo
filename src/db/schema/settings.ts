@@ -64,6 +64,7 @@ export const chainHead = pgEnum('chain_head', [
   'push',
   'prune-lookups',
   'backfill',
+  'experiments',
 ]);
 
 // The time of a chain, under the name of the job that starts it

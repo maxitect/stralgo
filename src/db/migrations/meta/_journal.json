@@ -512,6 +512,20 @@
       "when": 1798503827035,
       "tag": "0072_flowery_talon",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798565587607,
+      "tag": "0073_massive_champions",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798565600848,
+      "tag": "0074_learner_tests_history",
+      "breakpoints": true
     }
   ]
 }

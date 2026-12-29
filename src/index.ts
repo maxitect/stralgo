@@ -13,6 +13,7 @@ import { assertTimeZone } from './db/time-zone.js';
 import { ensureViewers } from './db/viewers.js';
 import { loadAuthSecret, loadEnv, pushKeys } from './env.js';
 import { errorMessage } from './error-message.js';
+import { resumeLearnerTest } from './jobs/learner-test.js';
 import { jobs } from './jobs/registry.js';
 import { startScheduler } from './schedule.js';
 
@@ -60,6 +61,7 @@ async function main([mode, jobName, ...jobArgs]: string[]): Promise<void> {
       await noteMarkSwitch((await stremioSwitches(config)).marks.on);
       // Announces what an update switched on, and takes up what a restart cut off
       await requestJob('mark-watched', '--later');
+      await resumeLearnerTest();
       const { stop } = await startScheduler(config, jobs);
       // A job cut off here leaves its `job_runs` row `running`, and the next start runs its chain again
       onStop(() => {

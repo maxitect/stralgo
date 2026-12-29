@@ -3,7 +3,7 @@ import { concepts as conceptList } from '../engine/concepts.js';
 import type { Context } from '../engine/eligibility.js';
 import { learnedPeople } from '../engine/people.js';
 import { answer, buildProfile, type ProfileInputs } from '../engine/profile.js';
-import type { LearnedOf } from '../engine/learned.js';
+import type { Version } from '../engine/scales.js';
 import type { ViewerTaste } from '../engine/score.js';
 import { hash } from '../engine/rotation.js';
 import type { RankerInput } from './baselines.js';
@@ -52,7 +52,7 @@ export type Variant = {
   /** Another taste, from the variant's own profile. */
   taste?: TasteBuilder;
   /** Another learner of the `learned` part, called where `w_learned` is above 0. */
-  learned?: LearnedOf;
+  learned?: Version['learned'];
   /** A baseline in place of the engine. */
   baseline?: (input: RankerInput) => string[];
 };

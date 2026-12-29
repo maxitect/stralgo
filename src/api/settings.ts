@@ -34,6 +34,7 @@ const CHAINS: Record<Head, string> = {
   push: 'Notify the phones',
   'prune-lookups': 'Tidy old searches',
   backfill: 'Fill in older titles',
+  experiments: 'Ask about the experiments',
 };
 
 const timesOf = (config: Config) =>

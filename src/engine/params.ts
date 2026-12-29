@@ -369,4 +369,12 @@ export const params = {
   // SPEC §4.7: the days after which a Trakt history is read whole again: a service that Trakt takes up later brings
   // plays of earlier days, which a read since the latest play does not see
   outside_trakt_whole_read_days: 7,
+  // SPEC §9.2 and §9.7, a learner as an experiment: its weight in the version that is asked about and tested, the pairs
+  // of new answers a viewer needs for a confirmation, the fall in order that fails a point, the share of the first
+  // titles of For Us that one viewer may score lower, and the time a test is said to take before one has run
+  learned_trial_weight: 0.2,
+  confirm_min_pairs: 200,
+  learner_fall_max: 0.02,
+  learner_lower_max: 0.8,
+  learner_test_usual_minutes: 20,
 } as const;

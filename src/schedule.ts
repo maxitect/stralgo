@@ -42,6 +42,8 @@ export const schedule: readonly {
   // and the first ever is never a catch-up
   { at: '06:30', weekday: 'SUN', once: true, jobs: ['curator'] },
   { at: '07:00', weekday: 'SUN', jobs: ['backup'] },
+  // Asks about a learner that is switched on, after the Sunday's rows (SPEC §9.7). With none on it does nothing
+  { at: '07:15', weekday: 'SUN', noCatchUp: true, background: true, jobs: ['experiments'] },
   // Only while the refresh is on and not run by the host. A chain of its own and early, so that neither a failure nor a
   // slow reply reaches the curator's. Paid, so a start-up never runs it
   { at: '05:00', weekday: 'SUN', noCatchUp: true, jobs: ['dossier-refresh'] },

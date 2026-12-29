@@ -20,7 +20,7 @@ import { assembleRows, curatorSets, reason } from '../engine/rows.js';
 import { viewerTaste } from '../engine/score.js';
 import { lovedByOne, wantedUnseen, worthShowing } from '../engine/seen.js';
 import { favouriteShelves, isShelfRow } from '../engine/shelves.js';
-import type { TasteOf } from '../engine/scales.js';
+import type { TasteOf, Version } from '../engine/scales.js';
 import { neverTitles, viewerConcepts } from '../engine/tastes.js';
 
 /** The current run's picks and those still in the window, dated by the day in the time zone. None without a curator. */
@@ -165,9 +165,13 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
   const loved = <T extends { answer?: string }>(answers: readonly T[]) => answers.filter(({ answer }) => answer === 'favourite');
   const shelves = favouriteShelves(loved(favourites), loved(tastes.concepts), credits, tastes.byConcept);
 
-  const assemble = (tasteOf?: TasteOf) => {
+  /** The rows by the engine, or with another taste or learner. A version's settings are the caller's to apply. */
+  const assemble = ({ taste, learned }: Version = {}) => {
     const eligibleIds = (viewerId: number) => eligibleFor([viewerId]).map((c) => c.imdbId);
-    const viewers = household({ inputs, types, vectors, credits, favourites, tastes, eligibleIds, tasteOf }, today);
+    const viewers = household(
+      { inputs, types, vectors, credits, favourites, tastes, eligibleIds, tasteOf: taste, learnedOf: learned },
+      today,
+    );
     return assembleRows({ ...context, viewers, candidates, titles: inputs.titles, vectors, impressions, shelves }, today);
   };
   return { viewers: inputs.viewers, catalogue, candidates, tastes, sentences, assemble };

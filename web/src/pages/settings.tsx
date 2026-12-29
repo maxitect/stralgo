@@ -1,6 +1,7 @@
 import type { replaceStepSchema, settingsPageSchema, settingsSaveSchema } from '@schema/settings';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import type { z } from 'zod';
+import { Experiments } from '@/components/experiments';
 import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
 import { Page } from '@/components/shell';
@@ -462,6 +463,10 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
           ))
         }
       </Section>
+
+      <div className="min-w-0 min-[900px]:col-span-2">
+        <Experiments />
+      </div>
     </div>
   );
 }

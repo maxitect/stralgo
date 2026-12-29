@@ -1,0 +1,207 @@
+import { and, asc, desc, eq, gt, inArray, lte, ne, sql } from 'drizzle-orm';
+import { getDb } from './index.js';
+import {
+  externalWatches,
+  learnerReadAnswers,
+  learnerTestFigures,
+  learnerTestParts,
+  learnerTestPoints,
+  learnerTests,
+  librarySnapshots,
+  titleOpinions,
+} from './schema/index.js';
+
+export type LearnerTest = typeof learnerTests.$inferSelect;
+export type Learner = LearnerTest['learner'];
+type Figure = typeof learnerTestFigures.$inferInsert;
+type Part = Pick<typeof learnerTestParts.$inferSelect, 'section' | 'viewerId'>;
+
+const UNFINISHED = ['waiting', 'running', 'paused'] as const;
+
+/** A new test that waits, or nothing while another is unfinished: there is one at a time. */
+export async function addTest(learner: Learner, kind: LearnerTest['kind']): Promise<LearnerTest | undefined> {
+  const [made] = await getDb().insert(learnerTests).values({ learner, kind }).onConflictDoNothing().returning();
+  return made;
+}
+
+export async function findTest(id: number): Promise<LearnerTest | undefined> {
+  const [found] = await getDb().select().from(learnerTests).where(eq(learnerTests.id, id));
+  return found;
+}
+
+export async function unfinishedTest(): Promise<LearnerTest | undefined> {
+  const [found] = await getDb().select().from(learnerTests).where(inArray(learnerTests.state, [...UNFINISHED]));
+  return found;
+}
+
+/** Every test, the latest first. */
+export const readTests = () => getDb().select().from(learnerTests).orderBy(desc(learnerTests.id));
+
+export const updateTest = (id: number, values: Partial<typeof learnerTests.$inferInsert>) =>
+  getDb().update(learnerTests).set(values).where(eq(learnerTests.id, id));
+
+export const addSeconds = (id: number, seconds: number) =>
+  getDb()
+    .update(learnerTests)
+    .set({ seconds: sql`${learnerTests.seconds} + ${seconds}` })
+    .where(eq(learnerTests.id, id));
+
+/**
+ * Stops the unfinished test of the learner: at once when no run has it, and otherwise at its next clean point. A test
+ * that is stopped keeps no figure.
+ */
+export async function stopTest(learner: Learner): Promise<void> {
+  const db = getDb();
+  await db.transaction(async (tx) => {
+    const [test] = await tx
+      .select()
+      .from(learnerTests)
+      .where(and(eq(learnerTests.learner, learner), inArray(learnerTests.state, [...UNFINISHED])))
+      .for('update');
+    if (!test) return;
+    if (test.state === 'running') {
+      await tx.update(learnerTests).set({ stopRequested: true }).where(eq(learnerTests.id, test.id));
+      return;
+    }
+    await endIn(tx, test.id, 'stopped');
+  });
+}
+
+type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
+
+async function endIn(tx: Tx, id: number, state: 'stopped' | 'failed', error?: string) {
+  await tx.delete(learnerTestFigures).where(eq(learnerTestFigures.testId, id));
+  await tx.delete(learnerTestParts).where(eq(learnerTestParts.testId, id));
+  await tx.update(learnerTests).set({ state, finishedAt: sql`now()`, error }).where(eq(learnerTests.id, id));
+}
+
+/** Ends a test that was stopped or that failed: its figures go, and nothing is added to the record. */
+export const endTest = (id: number, state: 'stopped' | 'failed', error?: string) =>
+  getDb().transaction((tx) => endIn(tx, id, state, error));
+
+const rowsInOneStatement = 1000;
+
+/** Finishes a test with its points, and with what it read, where it adds that to the record. */
+export async function finishTest(
+  id: number,
+  points: Pick<typeof learnerTestPoints.$inferInsert, 'point' | 'passed'>[],
+  read: Pick<typeof learnerReadAnswers.$inferInsert, 'viewerId' | 'titleId'>[] = [],
+  figures: Omit<Figure, 'testId'>[] = [],
+): Promise<void> {
+  await getDb().transaction(async (tx) => {
+    if (figures.length) await tx.insert(learnerTestFigures).values(figures.map((one) => ({ ...one, testId: id })));
+    await tx.insert(learnerTestPoints).values(points.map((one) => ({ ...one, testId: id })));
+    for (let from = 0; from < read.length; from += rowsInOneStatement) {
+      await tx
+        .insert(learnerReadAnswers)
+        .values(read.slice(from, from + rowsInOneStatement).map((one) => ({ ...one, testId: id })))
+        .onConflictDoNothing();
+    }
+    await tx.update(learnerTests).set({ state: 'done', finishedAt: sql`now()` }).where(eq(learnerTests.id, id));
+  });
+}
+
+export const readParts = (testId: number) =>
+  getDb().select().from(learnerTestParts).where(eq(learnerTestParts.testId, testId));
+
+/** A part with its figures, together, so that a part is either worked out or not. */
+export async function savePart(testId: number, { section, viewerId }: Part, figures: Omit<Figure, 'testId'>[]) {
+  await getDb().transaction(async (tx) => {
+    await tx.insert(learnerTestParts).values({ testId, section, viewerId });
+    if (figures.length) await tx.insert(learnerTestFigures).values(figures.map((one) => ({ ...one, testId })));
+  });
+}
+
+export const readFigures = (testIds: number[]) =>
+  getDb()
+    .select()
+    .from(learnerTestFigures)
+    .where(inArray(learnerTestFigures.testId, testIds))
+    .orderBy(
+      asc(learnerTestFigures.testId),
+      asc(learnerTestFigures.viewerId),
+      asc(learnerTestFigures.measure),
+      asc(learnerTestFigures.rowGroup),
+      asc(learnerTestFigures.titleType),
+    );
+
+export const readPoints = (testIds: number[]) =>
+  getDb()
+    .select()
+    .from(learnerTestPoints)
+    .where(inArray(learnerTestPoints.testId, testIds))
+    .orderBy(asc(learnerTestPoints.testId), asc(learnerTestPoints.point));
+
+const answerColumns = {
+  titleId: titleOpinions.titleId,
+  viewerId: titleOpinions.viewerId,
+  opinion: titleOpinions.opinion,
+};
+
+/** The answers that no test has read, of the viewers given. */
+export const unreadAnswers = (viewerIds: number[]) =>
+  getDb()
+    .select(answerColumns)
+    .from(titleOpinions)
+    .leftJoin(
+      learnerReadAnswers,
+      and(eq(learnerReadAnswers.viewerId, titleOpinions.viewerId), eq(learnerReadAnswers.titleId, titleOpinions.titleId)),
+    )
+    .where(and(inArray(titleOpinions.viewerId, viewerIds), sql`${learnerReadAnswers.titleId} is null`, ne(titleOpinions.opinion, 'skip')))
+    .orderBy(asc(titleOpinions.viewerId), asc(titleOpinions.titleId));
+
+export const readRecord = () =>
+  getDb()
+    .select({ viewerId: learnerReadAnswers.viewerId, titleId: learnerReadAnswers.titleId })
+    .from(learnerReadAnswers);
+
+export const hasRecord = async (): Promise<boolean> => (await getDb().$count(learnerReadAnswers)) > 0;
+
+/** The answers stored whose `created_at` is up to the time: those a record is started with. */
+export const answersUpTo = (until: Date) =>
+  getDb()
+    .select({ titleId: titleOpinions.titleId, viewerId: titleOpinions.viewerId })
+    .from(titleOpinions)
+    .where(lte(titleOpinions.createdAt, until));
+
+/** Puts the answers up to the time into an empty record. Refused once it is started. */
+export async function startRecord(until: Date): Promise<number> {
+  return getDb().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('stralgo.learner_record'))`);
+    if ((await tx.$count(learnerReadAnswers)) > 0) throw new Error('learner-test: the record is already started');
+    const found = await tx.execute(sql`
+      insert into ${learnerReadAnswers} (viewer_id, title_id)
+      select ${titleOpinions.viewerId}, ${titleOpinions.titleId} from ${titleOpinions}
+      where ${titleOpinions.createdAt} <= ${until.toISOString()}::timestamptz`);
+    return found.rowCount ?? 0;
+  });
+}
+
+/** Whether a test run now could differ from one started at `since`: a new answer or watch, or a record that grew. */
+export async function changedSince(test: Pick<LearnerTest, 'id' | 'startedAt'>): Promise<boolean> {
+  const since = test.startedAt!;
+  const db = getDb();
+  const counts = await Promise.all([
+    db.$count(titleOpinions, gt(titleOpinions.updatedAt, since)),
+    db.$count(librarySnapshots, gt(librarySnapshots.capturedAt, since)),
+    db.$count(externalWatches, gt(externalWatches.createdAt, since)),
+    db.$count(learnerReadAnswers, gt(learnerReadAnswers.testId, test.id)),
+  ]);
+  return counts.some((count) => count > 0);
+}
+
+/** Held while a run works, on a connection of its own, so that a second run of a test does not start beside it. */
+export async function withTestLock<T>(run: () => Promise<T>): Promise<T | 'locked'> {
+  const client = await getDb().$client.connect();
+  try {
+    const { rows } = await client.query<{ free: boolean }>(`select pg_try_advisory_lock(hashtext('stralgo.learner_test')) as free`);
+    if (!rows[0]!.free) return 'locked';
+    try {
+      return await run();
+    } finally {
+      await client.query(`select pg_advisory_unlock(hashtext('stralgo.learner_test'))`);
+    }
+  } finally {
+    client.release();
+  }
+}

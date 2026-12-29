@@ -1337,6 +1337,20 @@ That is four to six candidates. Every other weight and parameter stays as `param
   - The halves that titles are drawn by follow the same hash as the quarters, so every inner answer is in one half. The inner figure never compared titles scored by two different models. The outer reading did.
   - A first start was stopped after 3 minutes, before any trial, and started again with the same seed and code.
 
+**A test of a learner in the app** (T135, the protocol written before the job first ran on real answers). The admin runs it from _Settings_ (8.3), as often as the household likes. It is that of _Which learner stands_ above, with these differences and no others.
+
+- **One candidate for each learner:** the form `added` (`w_taste` 0.55, `w_learned = learned_trial_weight = 0.2`), with the setting `params.ts` has.
+- **Two stages.** _The test_ settles points 1 to 5 on the answers already read, and is for information. _The confirmation_ settles point 6 on answers that no test has read. A learner has passed only when a confirmation passed. It is offered only when the latest finished test of the learner passed points 1 to 5 and some viewer has enough new pairs.
+- **New answers stay sealed.** A record holds, for each viewer, the titles whose answer a test has read. A test leaves every answer that is not in it out before anything is worked out, as sealed answers leave. An answer changed later stays in the record. Only a confirmation that finished adds the answers it read.
+- **Starting the record.** `job learner-test --read-until <date>` puts every answer then stored whose `created_at` is up to that date into the record, once. Without it, the first test takes half of the answers as read, those on titles of quarters 0 and 2 (`foldOf`), and seals the rest. A test that is stopped or fails adds nothing.
+- **Point 2** is met by the order of answers alone: liked over disliked with an interval wholly above zero for a viewer. A gain in next watches alone never passes, since every test has read them.
+- **Points 1 to 5** are otherwise read as T128 read them: an interval that ends at zero includes it; point 4 on _For Us_ and the own row, both types together and films and series each alone; point 5 on the first 100 of the two _For Us_ rows, ties left out, and it holds by itself with one viewer. A fall of more than `learner_fall_max = 0.02` fails points 1, 3 and 6, and `learner_lower_max = 0.8` is the share of point 5.
+- **Point 6, on the confirmation.** A viewer needs `confirm_min_pairs = 200` pairs of liked over disliked among the answers that no test has read. A viewer with fewer is shown as not tested: none of their new answers is read. With no viewer above it, there is no confirmation. It passes if liked over disliked has an interval wholly above zero for a scored viewer and falls for no scored viewer by more than `learner_fall_max`. A pass says for whom it holds.
+- **Again and again:** each confirmation is one more chance to pass by luck. The page says which one in the series it is.
+- **A pass changes nothing.** It is a recommendation to write the ticket that would serve the learner.
+- **For information**, deciding nothing: the learner alone against taste alone, liked over disliked, every other weight at 0.
+- **Parts.** A test is worked out in parts, each of which compares the engine and the learner on one reading of the data. It gives way to a chain that is due and goes on after it with the parts that are left.
+
 ### 9.3 Live measure
 
 After four weeks in use: at least one in three titles newly started in Stremio had been shown in one of our rows first. The Stats page reports it weekly.

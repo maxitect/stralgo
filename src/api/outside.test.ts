@@ -66,6 +66,18 @@ describe('a file', () => {
     expect((await page('sam')).sources).toEqual([]);
   });
 
+  it('of Netflix is read by its own reader, and a refused one stores nothing', async () => {
+    const { add } = await app();
+    expect(await refusal(await add('Title,Date\nA Film,soon', { kind: 'netflix_file' }))).toEqual([
+      400,
+      'The second column of row 2 is not a date: it looks like “aaaa”.',
+    ]);
+    expect(await stored()).toEqual([0, 0, 0]);
+    const response = await add('Title,Date\nA Film,28/12/2025', { kind: 'netflix_file', ratings: false });
+    expect([response.status, await response.json()]).toEqual([200, { items: 1, leftOut: 0 }]);
+    expect((await db.select().from(outsideSources))[0]).toMatchObject({ kind: 'netflix_file', ratings: false });
+  });
+
   it('keeps that its ratings are not wanted', async () => {
     const { add } = await app();
     await add(GOOD, { ratings: false });

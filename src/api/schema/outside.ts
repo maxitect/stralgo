@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** The kinds of source there are (SPEC §4.7), and of them the files the page takes. */
 export const outsideKindSchema = z.enum(['imdb_file', 'netflix_file', 'letterboxd_file', 'letterboxd_feed', 'trakt']);
-export const fileKindSchema = outsideKindSchema.extract(['imdb_file', 'letterboxd_file']);
+export const fileKindSchema = outsideKindSchema.extract(['imdb_file', 'netflix_file', 'letterboxd_file']);
 
 /** The form of one upload. A checkbox that is not ticked sends nothing. */
 export const uploadSchema = z.object({
@@ -19,7 +19,7 @@ export const letterboxdSchema = z.object({
 
 export const uploadedSchema = z.object({
   items: z.number(),
-  /** Rows that are neither a film nor a series. */
+  /** Rows that name no film or series. */
   leftOut: z.number(),
 });
 

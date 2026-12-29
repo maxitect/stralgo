@@ -24,7 +24,9 @@ import {
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
-import { externalIdsSchema, findSchema, moviePageSchema, movieSchema } from '../sources/tmdb.js';
+import { params } from '../engine/params.js';
+import { parseNetflixViewing } from '../sources/netflix-file.js';
+import { externalIdsSchema, findSchema, moviePageSchema, movieSchema, seriesPageSchema } from '../sources/tmdb.js';
 import { planMarks } from './mark-watched.js';
 import { outside } from './outside.js';
 import { householdWishes } from './replace.js';
@@ -392,5 +394,128 @@ describe('an item with a name, a year and a type', () => {
     await outside(tmdb);
     expect((await items())[0]).toMatchObject({ outcome: 'unmatched', titleId: null });
     expect(tmdb.fetchExternalIds).not.toHaveBeenCalled();
+  });
+});
+
+describe('a Netflix viewing activity file', () => {
+  const SERIES_ID = 60059;
+  const SHOW = 'tt3032476';
+
+  // What the catalogue holds already is found by its TMDB id, so nothing is stored for it
+  beforeEach(async () => {
+    await db.insert(titles).values([
+      { imdbId: 'tt9900011', tmdbId: 11, name: 'A Held Film', type: 'movie' },
+      { imdbId: SHOW, tmdbId: SERIES_ID, name: 'A Held Show', type: 'series' },
+    ]);
+  });
+
+  const page = (results: object[]) => ({ page: 1, total_pages: 1, total_results: results.length, results });
+  const tmdb = () => ({
+    ...client(),
+    searchMovies: vi.fn(async (query: string) =>
+      moviePageSchema.parse(
+        page(query === 'Harbour of Glass' ? [{ id: 11, title: query, release_date: '2001-01-01', popularity: 3 }] : []),
+      ),
+    ),
+    searchSeries: vi.fn(async (query: string) =>
+      seriesPageSchema.parse(
+        page(
+          ['The Salt Road', 'Twice Seen'].includes(query)
+            ? [{ id: SERIES_ID, name: query, first_air_date: '2001-01-01', popularity: 3 }]
+            : [],
+        ),
+      ),
+    ),
+  });
+
+  const lines = (...titles: string[]) => ['Title,Date', ...titles.map((title, n) => `"${title}","0${n + 1}/02/2025"`)].join('\n');
+  const upload = (text: string) =>
+    addSource({ kind: 'netflix_file', viewerId: alex, name: 'viewing.csv' }, parseNetflixViewing(text).items);
+  const file = lines(
+    'Harbour of Glass',
+    'The Salt Road: Season 1: One',
+    'The Salt Road: Season 1: Two',
+    'The Salt Road: Season 2: Three',
+    'Nowhere at All',
+  );
+  const marks = () => db.select().from(externalWatches).orderBy(asc(externalWatches.titleId));
+
+  it('is matched by name, marked by T130’s rule, left alone the second time, and removed whole', async () => {
+    const source = await upload(file);
+    await outside(tmdb());
+    expect((await items()).map(({ name, type, outcome, titleId }) => [name, type, outcome, titleId])).toEqual([
+      ['Harbour of Glass', 'movie', 'matched', 'tt9900011'],
+      ['The Salt Road', 'series', 'matched', SHOW],
+      ['Nowhere at All', 'movie', 'unmatched', null],
+    ]);
+    expect((await marks()).map(({ titleId, outsideSourceId }) => [titleId, outsideSourceId])).toEqual([
+      [SHOW, source],
+      ['tt9900011', source],
+    ]);
+    const before = await counts();
+    const again = tmdb();
+    await outside(again);
+    expect(await counts()).toEqual(before);
+    expect(again.searchMovies).not.toHaveBeenCalled();
+
+    await removeSource(alex, source);
+    expect(await marks()).toEqual([]);
+  });
+
+  it('marks no film for a franchise whose films read as the episodes of a show', async () => {
+    const films = ['One', 'Two', 'Three', 'Four'].map((film) => `Harbour of Glass: ${film}`);
+    await upload(lines(...films));
+    await outside(tmdb());
+    expect((await items()).map(({ name, type, outcome }) => [name, type, outcome])).toEqual([['Harbour of Glass', 'series', 'unmatched']]);
+    expect(await marks()).toEqual([]);
+  });
+
+  it('leaves a title waiting where the search fails, names it in no log, and matches it the next time', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await upload(file);
+    const failing = tmdb();
+    failing.searchSeries.mockRejectedValueOnce(new Error('TMDB /search/tv returned HTTP 429'));
+    await outside(failing);
+    expect((await items()).map(({ outcome }) => outcome)).toEqual(['matched', 'waiting', 'unmatched']);
+    expect(warn.mock.calls.flat().join()).not.toMatch(/Salt Road/);
+    await outside(tmdb());
+    expect((await items()).map(({ outcome }) => outcome)).toEqual(['matched', 'matched', 'unmatched']);
+    warn.mockRestore();
+  });
+
+  it('is not all that is matched by name: so is a film of Letterboxd with no year and a play, and not one with a rating alone', async () => {
+    const add = (name: string, text: string) =>
+      addSource({ kind: 'letterboxd_file', viewerId: alex, name }, parseLetterboxdFile(text, name).items);
+    await add('ratings.csv', 'Date,Name,Year,Letterboxd URI,Rating\n2025-02-01,Harbour of Glass,,https://boxd.it/a,5');
+    await outside(tmdb());
+    expect((await items()).map(({ outcome }) => outcome)).toEqual(['unmatched']);
+    expect(await db.$count(titleOpinions)).toBe(0);
+    await add('watched.csv', 'Date,Name,Year,Letterboxd URI\n2025-02-01,Harbour of Glass,,https://boxd.it/a');
+    await outside(tmdb());
+    expect((await items()).map(({ outcome, titleId }) => [outcome, titleId])).toEqual([['unmatched', null], ['matched', 'tt9900011']]);
+    expect((await marks()).map(({ titleId }) => titleId)).toEqual(['tt9900011']);
+  });
+
+  it('marks a show by three different episodes, and not by one of them three times', async () => {
+    await upload(lines('Twice Seen: Season 1: One', 'Twice Seen: Season 1: One', 'Twice Seen: Season 1: One'));
+    await outside(tmdb());
+    expect((await items()).map(({ outcome }) => outcome)).toEqual(['matched']);
+    expect(await db.$count(outsidePlays)).toBe(3);
+    expect(await marks()).toEqual([]);
+  });
+
+  it('adds no more titles than the run’s limit, and leaves the rest for the next run', async () => {
+    const tmdbClient = client();
+    tmdbClient.findByImdbId.mockImplementation(async () => found([movie.id]));
+    const limit = params.outside_titles_a_run;
+    Object.assign(params, { outside_titles_a_run: 1 });
+    try {
+      await addSource({ kind: 'imdb_file', viewerId: alex, name: 'f' }, [item(NEW, 7, 1), item(UNKNOWN, 5, 2), item(HELD, 9, 3)]);
+      await outside(tmdbClient);
+      expect((await items()).map(({ outcome }) => outcome)).toEqual(['matched', 'waiting', 'matched']);
+      expect(tmdbClient.findByImdbId).toHaveBeenCalledOnce();
+    } finally {
+      Object.assign(params, { outside_titles_a_run: limit });
+    }
   });
 });

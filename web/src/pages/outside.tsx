@@ -43,6 +43,15 @@ const FILES = [
       'On imdb.com, signed in, open “Your ratings” and choose “Export”.',
       'IMDb prepares the file and offers it under “Exports”. Download the CSV and add it here.',
     ],
+    rated: true,
+  },
+  {
+    kind: 'netflix_file',
+    where: [
+      'On netflix.com, open “Account”, then “Profiles”, the profile, and “Viewing activity”. Choose “Download all” at the foot.',
+      'The file holds titles and dates alone, so a title is matched by its name and can be matched wrongly. One in doubt is listed as not matched.',
+    ],
+    rated: false,
   },
   {
     kind: 'letterboxd_file',
@@ -50,6 +59,7 @@ const FILES = [
       'On letterboxd.com, signed in, open “Settings”, then “Data”, and choose “Export your data”.',
       'Unzip it, and add diary.csv, ratings.csv and watched.csv here, one at a time, each under its own name.',
     ],
+    rated: true,
   },
 ] as const;
 
@@ -167,7 +177,7 @@ function AddFile({ slug, changed }: { slug: string; changed: () => void }) {
   return (
     <section className={panel}>
       <h2>Add a file</h2>
-      {FILES.map(({ kind, where }) => (
+      {FILES.map(({ kind, where, rated }) => (
         <form key={kind} className="flex flex-col gap-3" onSubmit={(event) => void submit(event)}>
           <h3 className="font-semibold">{KINDS[kind]}</h3>
           {where.map((line) => (
@@ -177,9 +187,11 @@ function AddFile({ slug, changed }: { slug: string; changed: () => void }) {
           ))}
           <input type="hidden" name="kind" value={kind} />
           <Input type="file" name="file" accept=".csv,text/csv" required aria-label={`The file of ${KINDS[kind]}`} className="py-2.5" />
-          <Check name="ratings" defaultChecked>
-            Take its ratings too
-          </Check>
+          {rated && (
+            <Check name="ratings" defaultChecked>
+              Take its ratings too
+            </Check>
+          )}
           <Button disabled={busy}>{busy ? 'Adding…' : 'Add the file'}</Button>
         </form>
       ))}

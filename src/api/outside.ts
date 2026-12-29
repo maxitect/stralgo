@@ -10,6 +10,7 @@ import { errorMessage } from '../error-message.js';
 import { FileRefused } from '../sources/csv.js';
 import { parseImdbRatings } from '../sources/imdb-ratings-file.js';
 import { parseLetterboxdFile } from '../sources/letterboxd.js';
+import { parseNetflixViewing } from '../sources/netflix-file.js';
 import {
   type fileKindSchema,
   letterboxdSchema,
@@ -21,6 +22,7 @@ import {
 /** The reader of each kind of file the page takes. It throws `FileRefused` for a file that is not one of its kind. */
 const FILES: Record<z.infer<typeof fileKindSchema>, (text: string, fileName: string) => { items: ReadItem[]; leftOut: number }> = {
   imdb_file: (text) => parseImdbRatings(text),
+  netflix_file: (text) => parseNetflixViewing(text),
   letterboxd_file: parseLetterboxdFile,
 };
 

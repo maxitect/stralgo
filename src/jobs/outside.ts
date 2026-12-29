@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { countDistinct, eq, max } from 'drizzle-orm';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { getDb } from '../db/index.js';
 import { titleByTmdbId } from '../db/lookups.js';
@@ -13,7 +13,7 @@ import {
   type Source,
   storeRead,
 } from '../db/outside.js';
-import { titles } from '../db/schema/index.js';
+import { outsidePlays, titles } from '../db/schema/index.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import { fetchFeed } from '../sources/letterboxd.js';
@@ -32,6 +32,7 @@ import {
 } from '../sources/tmdb.js';
 import { retrying, tmdbTurn } from './enrich.js';
 import { limitedClient, storeTitle, tmdbRequestSettings } from './lookup.js';
+import { matchName } from './match-name.js';
 
 const tmdb = {
   findByImdbId,
@@ -109,8 +110,28 @@ const matchByNameAndYear: Matcher = async ({ name, year, type }, ask) => {
   return found ? addByTmdbId(found.tmdbId, type!, { name, year }, client) : null;
 };
 
-// T132: an item with a name and no year
-const matchByName: Matcher = async (item, ask) => (item.year && item.type ? matchByNameAndYear(item, ask) : null);
+// An item with a name, a type and no year, as Netflix's file gives: the day of its latest play bounds its release
+const matchByNameAlone: Matcher = async ({ id, name, type }, ask) => {
+  const [play] = await getDb()
+    .select({ latest: max(outsidePlays.watchedAt), season: max(outsidePlays.season), episodes: countDistinct(outsidePlays.episode) })
+    .from(outsidePlays)
+    .where(eq(outsidePlays.itemId, id));
+  if (!type || !play?.latest) return null;
+  const client = ask();
+  const { request } = await tmdbRequestSettings();
+  const wanted = {
+    name,
+    type,
+    latest: play.latest.toISOString().slice(0, 10),
+    numbered: (play.season ?? 0) > 0,
+    episodes: play.episodes,
+  };
+  const match = await matchName(wanted, client, request);
+  if (typeof match === 'string') return null;
+  return addByTmdbId(match.tmdbId, match.type, match, client);
+};
+
+const matchByName: Matcher = (item, ask) => (item.year && item.type ? matchByNameAndYear : matchByNameAlone)(item, ask);
 
 const matcherOf = (item: Item): Matcher => (item.imdbId ? matchByImdbId : item.tmdbId ? matchByTmdbId : matchByName);
 
@@ -126,7 +147,8 @@ async function readAll() {
 
 /**
  * Matches what waits to titles. After `outside_max_failures_in_row` failures TMDB is asked no more in this run: the
- * items the catalogue holds are still matched.
+ * items the catalogue holds are still matched. So are they once the run has added `outside_titles_a_run` titles: the
+ * rest wait for the next run.
  */
 async function matchWaiting(client: Tmdb) {
   const limit = retrying(tmdbTurn);
@@ -135,10 +157,12 @@ async function matchWaiting(client: Tmdb) {
   const counts = { read: waiting.length, matched: 0, unmatched: 0, left: 0 };
   let inARow = 0;
   let gaveUp = false;
+  const held = await getDb().$count(titles);
+  let full = false;
   for (const item of waiting) {
     let asked = false;
     const ask = () => {
-      if (gaveUp) throw new Error('TMDB is not asked again in this run');
+      if (gaveUp || full) throw new Error('TMDB is not asked again in this run');
       asked = true;
       return limited;
     };
@@ -146,7 +170,10 @@ async function matchWaiting(client: Tmdb) {
       const titleId = await matcherOf(item)(item, ask);
       await settleItem(item.id, titleId);
       counts[titleId ? 'matched' : 'unmatched'] += 1;
-      if (asked) inARow = 0;
+      if (asked) {
+        inARow = 0;
+        full = (await getDb().$count(titles)) - held >= params.outside_titles_a_run;
+      }
     } catch (error) {
       counts.left += 1;
       if (!asked) continue;

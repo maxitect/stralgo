@@ -110,6 +110,8 @@ const viewerCases = (admin: string, over = admin): Case[] => {
     data('GET /api/tastes/:viewer/answers', '/api/tastes/alex/answers'),
     data('GET /api/tastes/:viewer/search', '/api/tastes/alex/search?q=a'),
     { ...data('POST /api/tastes/:viewer', '/api/tastes/alex'), body: { json: { subject: 'c:drama', answer: 'love', at } }, expected: written(over) },
+    data('GET /api/tastes/:viewer/offer', '/api/tastes/alex/offer'),
+    { ...data('POST /api/tastes/:viewer/offer', '/api/tastes/alex/offer'), body: { json: {} }, expected: theirs('401', admin, '400') },
     data('GET /api/who/:viewer', '/api/who/alex'),
     page('GET /outside/:viewer', '/outside/alex'),
     data('GET /api/outside/:viewer', '/api/outside/alex'),

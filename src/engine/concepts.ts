@@ -423,15 +423,16 @@ const themes = new Set([...concepts, ...placed].map(({ slug }) => slug));
 
 /** How an answer under the slug is grouped where answers are told in words. */
 export const tasteAbout = (slug: string) =>
-  themes.has(slug) ? ('genres and themes' as const) : ('universes, studios and channels' as const);
+  themes.has(slug) || parseEntityKey(slug)?.kind === 'keyword' ? ('genres and themes' as const) : ('universes, studios and channels' as const);
 
-// A studio is a production company and a channel a network. Both are asked about from the data, so their keys carry
-// TMDB's id
-const ENTITY_KEY = /^(studio|channel)-(\d{1,9})$/;
+// A studio is a production company, a channel a network and a keyword one of TMDB's. They come from the data, so their
+// keys carry TMDB's id
+const ENTITY_KEY = /^(studio|channel|keyword)-(\d{1,9})$/;
+export type EntityKind = 'studio' | 'channel' | 'keyword';
 
-export const entityKey = (kind: 'studio' | 'channel', id: number) => `${kind}-${id}`;
+export const entityKey = (kind: EntityKind, id: number) => `${kind}-${id}`;
 
 export function parseEntityKey(key: string) {
   const [, kind, id] = ENTITY_KEY.exec(key) ?? [];
-  return kind ? { kind: kind as 'studio' | 'channel', id: Number(id) } : undefined;
+  return kind ? { kind: kind as EntityKind, id: Number(id) } : undefined;
 }

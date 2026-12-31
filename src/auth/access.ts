@@ -178,6 +178,8 @@ export const rules: Record<string, Rule> = {
   'GET /api/tastes/:viewer/answers': viewerData,
   'GET /api/tastes/:viewer/search': viewerData,
   'POST /api/tastes/:viewer': viewerData,
+  'GET /api/tastes/:viewer/offer': viewerData,
+  'POST /api/tastes/:viewer/offer': viewerData,
   // The caller's own list: no address names another's
   'GET /api/notifications': signedInData,
   'GET /api/notifications/unread': signedInData,

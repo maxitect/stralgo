@@ -26,6 +26,7 @@ import { loadLearnedPeople } from '../jobs/learned-people.js';
 import type { tasteLists } from './schema/tastes.js';
 import { tastesToLookAt } from './look-again.js';
 import { conceptsToAnswer } from './taste-changes.js';
+import { readOffer } from './taste-offers.js';
 
 // The page holds these ready, and asks for more while it still has some
 const batch = 24;
@@ -33,7 +34,7 @@ const batch = 24;
 const POSTERS = 6;
 const RESULTS = 20;
 
-const KINDS = { studio: 'Studio', channel: 'Channel' } as const;
+const KINDS = { studio: 'Studio', channel: 'Channel', keyword: 'Theme' } as const;
 /** What a set of titles is, where it is no concept. */
 type Kind = (typeof KINDS)[keyof typeof KINDS] | 'Universe' | undefined;
 
@@ -131,7 +132,7 @@ export async function setCards(viewerId: number, keys: string[]) {
   const rated = await ratedBy(viewerId);
   const entities = keys.flatMap((key) => parseEntityKey(key) ?? []);
   const names = new Map(conceptNames);
-  for (const kind of ['studio', 'channel'] as const) {
+  for (const kind of ['studio', 'channel', 'keyword'] as const) {
     const ids = entities.flatMap((one) => (one.kind === kind ? [one.id] : []));
     for (const [id, name] of await readEntityNames(kind, ids)) names.set(entityKey(kind, id), name);
   }
@@ -232,12 +233,22 @@ async function askedAgain(viewer: { id: number; slug: string }, held: ReadonlySe
   };
 }
 
-/** The next cards for one tab of one viewer, and how many answers they have given. */
+/** The card of what the viewer keeps turning down, for one page, if there is any to show (SPEC §8.3). */
+export async function offerCard(viewerId: number, page: 'rate' | 'tastes', today: string) {
+  const offer = await readOffer(viewerId, page, today);
+  if (!offer) return undefined;
+  const { key, refused, asked, titleIds } = offer;
+  const [card] = await setCards(viewerId, [key]);
+  return card && { ...card, offer: { refused, asked, keepsOut: titleIds.length } };
+}
+
+/** The next cards for one tab of one viewer, and how many answers they have given. `offeredOn`: the day of an offer. */
 export async function tasteQuestions(
   viewer: { id: number; slug: string },
   list: (typeof tasteLists)[number],
   held: string[],
   today: Date,
+  offeredOn: string,
   forThem = false,
 ) {
   const { id: viewerId } = viewer;
@@ -251,8 +262,12 @@ export async function tasteQuestions(
       ...(await readViewerConceptTastes(viewerId)).filter(counts(forThem)).map((one) => one.concept),
       ...held.map((id) => id.slice(2)),
     ]);
+    // The first card of its tab, so only a page that holds none yet is given it
+    const found = held.length ? undefined : await offerCard(viewerId, 'tastes', offeredOn);
+    const offer = found && universeSlugs.has(found.id.slice(2)) === (list === 'studios') ? found : undefined;
+    if (offer) taken.add(offer.id.slice(2));
     const keys = list === 'concepts' ? await conceptQuestions(viewerId, taken) : await studioQuestions(viewerId, taken);
-    questions = await setCards(viewerId, keys);
+    questions = [...(offer ? [offer] : []), ...(await setCards(viewerId, keys))];
   }
   return { answered: await countTastes(viewerId), questions };
 }

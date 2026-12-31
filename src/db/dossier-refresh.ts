@@ -4,6 +4,7 @@ import {
   companyTastes,
   conceptTastes,
   dossierRefreshes,
+  keywordTastes,
   networkTastes,
   opinionsAskedAgain,
   personTastes,
@@ -46,7 +47,7 @@ export async function finishAttempt(id: number, end: Pick<Attempt, 'error' | 'in
     .where(eq(dossierRefreshes.id, id));
 }
 
-type Answers = typeof personTastes | typeof conceptTastes | typeof companyTastes | typeof networkTastes;
+type Answers = typeof personTastes | typeof conceptTastes | typeof companyTastes | typeof networkTastes | typeof keywordTastes;
 
 /**
  * Whether a taste was given since, or changed on looking at it again, which leaves its date. Kept, it is one of those
@@ -103,6 +104,12 @@ export async function changedAnswers(viewerIds: number[], viewerId: Attempt['vie
       .from(networkTastes)
       .where(
         and(inArray(networkTastes.viewerId, viewerIds), tasteSince(networkTastes, since), ne(networkTastes.answer, 'skip')),
+      ),
+    await db
+      .select({ count: count() })
+      .from(keywordTastes)
+      .where(
+        and(inArray(keywordTastes.viewerId, viewerIds), tasteSince(keywordTastes, since), ne(keywordTastes.answer, 'skip')),
       ),
   ];
   return counted.reduce((total, [row]) => total + row!.count, 0);

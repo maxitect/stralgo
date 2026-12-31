@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { check, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { check, date, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 import { givenBy } from './given.js';
-import { companies, networks, people } from './metadata.js';
+import { companies, keywords, networks, people } from './metadata.js';
 import { viewers } from './viewers.js';
 
 export const taste = pgEnum('taste', ['favourite', 'love', 'fine', 'less', 'never', 'skip']);
@@ -75,6 +75,25 @@ export const networkTastes = pgTable(
   ],
 );
 
+/** SPEC §8.3: a keyword of TMDB's is asked about only where a viewer keeps turning its titles down. */
+export const keywordTastes = pgTable(
+  'keyword_tastes',
+  {
+    viewerId: viewerId(),
+    keywordId: integer('keyword_id')
+      .notNull()
+      .references(() => keywords.id),
+    answer: taste('answer').notNull(),
+    answeredAt: answeredAt(),
+    confirmedAt: confirmedAt(),
+    givenBy: givenBy(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.viewerId, table.keywordId] }),
+    check('keyword_tastes_confirmed_check', sql`${table.confirmedAt} >= ${table.answeredAt}`),
+  ],
+);
+
 /** The concepts and universes are lists in `src/engine/`, so there is no table to point at. */
 export const conceptTastes = pgTable(
   'concept_tastes',
@@ -90,5 +109,27 @@ export const conceptTastes = pgTable(
     primaryKey({ columns: [table.viewerId, table.concept] }),
     check('concept_tastes_concept_slug', sql`${table.concept} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
     check('concept_tastes_confirmed_check', sql`${table.confirmedAt} >= ${table.answeredAt}`),
+  ],
+);
+
+// SPEC §8.3: what a viewer was told that they keep turning down, one a day, by the day in the configured timezone. What
+// they answered is in the tables above, but for the wish to go on being asked
+export const tasteOffers = pgTable(
+  'taste_offers',
+  {
+    viewerId: viewerId(),
+    offeredOn: date('offered_on').notNull(),
+    // One of the two is what it was about
+    concept: text('concept'),
+    keywordId: integer('keyword_id').references(() => keywords.id),
+    // When each page showed it
+    rateAt: timestamp('rate_at', { withTimezone: true, precision: 3 }),
+    tastesAt: timestamp('tastes_at', { withTimezone: true, precision: 3 }),
+    keptAt: timestamp('kept_at', { withTimezone: true, precision: 3 }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.viewerId, table.offeredOn] }),
+    check('taste_offers_subject', sql`num_nonnulls(${table.concept}, ${table.keywordId}) = 1`),
+    check('taste_offers_concept_slug', sql`${table.concept} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
   ],
 );

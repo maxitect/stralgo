@@ -43,6 +43,18 @@ const sourceSchema = z.object({
 /** A sign-in under way: what the person enters and where, and how often the page asks whether they have. */
 export const traktCodeSchema = z.object({ code: z.string(), url: z.url(), every: z.number() });
 
+/** Where the browser goes to approve. */
+export const traktAuthorizeSchema = z.object({ url: z.url() });
+
+/** What Trakt sent back to `/trakt/return`, as the page read it from the address. No code: the person said no. */
+export const traktReturnSchema = z.object({ state: z.string().min(1).max(200), code: z.string().min(1).max(1000).optional() });
+
+/** Whose _Other services_ to go to. */
+export const traktConnectedSchema = z.object({ slug: z.string() });
+
+/** `slug` where the caller began the sign-in, to try again there. */
+export const traktRefusedSchema = z.object({ error: z.string(), slug: z.string().optional() });
+
 export const traktCheckSchema = z.object({ state: z.enum(['waiting', 'connected']) });
 
 export const traktSchema = z.object({

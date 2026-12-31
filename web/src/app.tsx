@@ -27,12 +27,13 @@ import { StatsPage } from './pages/stats';
 import { StatusPage } from './pages/status';
 import TastesPage from './pages/tastes';
 import { TitlePage } from './pages/title';
+import { TraktReturnPage } from './pages/trakt-return';
 import VerdictsPage from './pages/verdicts';
 import { WatchPage } from './pages/watch';
 import { TitleViewer } from './title/viewer';
 
 /** The pages seen without a session, by address. */
-const BARE: Record<string, () => React.ReactNode> = { '/sign-in': SignInPage, '/setup': SetupPage, '/invite': InvitePage };
+const BARE: Record<string, () => React.ReactNode> = { '/sign-in': SignInPage, '/setup': SetupPage, '/invite': InvitePage, '/trakt/return': TraktReturnPage };
 
 // Why the server refused this page, if it did (`src/auth/access.ts`)
 const refused = document.querySelector<HTMLMetaElement>('meta[name=refused]')?.content;
@@ -84,7 +85,7 @@ function SignedIn({ path }: { path: string }) {
       if (!slug) return <PickViewerPage session={session} base={base} />;
       return base === 'rate' ? <RatePage slug={slug} /> : <TastesPage slug={slug} />;
     }
-    if (base === 'outside') return slug ? <OutsidePage slug={slug} /> : <PickViewerPage session={session} base={base} />;
+    if (base === 'outside') return slug ? <OutsidePage slug={slug} admin={session.isAdmin} /> : <PickViewerPage session={session} base={base} />;
     if (base === 'verdicts') return slug ? <VerdictsPage slug={slug} theirs={viewer?.account} /> : <PickViewerPage session={session} base={base} />;
     return <HomePage session={session} viewer={viewer} />;
   };

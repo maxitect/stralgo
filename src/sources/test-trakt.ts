@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 // For tests alone: a stand-in for Trakt, built from its documentation, with invented titles. The build leaves it out
 
 export type StandInMedia = { title: string; year?: number; ids: { imdb?: string | null; tmdb?: number | null } };
@@ -38,6 +40,15 @@ export function standInTrakt() {
     interval: 0,
     tooMany: 0,
     calls: [] as URL[],
+    /** The bodies posted to `/oauth/token`. */
+    exchanges: [] as Record<string, string>[],
+    /** The person approves at Trakt: the code Trakt sends back to `redirect_uri`, for the challenge of the address. */
+    approve: (authorize: string) => {
+      const query = new URL(authorize).searchParams;
+      const code = `code-${approved.size + 1}-of-the-stand-in`;
+      approved.set(code, { challenge: query.get('code_challenge')!, redirectUri: query.get('redirect_uri')!, username: state.signsIn });
+      return code;
+    },
     /** Every token given, none of which may be seen again outside the database. */
     given: [] as string[],
     add: (username: string) => {
@@ -48,6 +59,7 @@ export function standInTrakt() {
     paths: () => state.calls.map((url) => url.pathname),
     fetch: undefined as unknown as typeof globalThis.fetch,
   };
+  const approved = new Map<string, { challenge: string; redirectUri: string; username: string }>();
   // A token names its account, and each is good once renewed no more
   const current = new Map<string, string>();
   let issued = 0;
@@ -81,6 +93,16 @@ export function standInTrakt() {
       return new Response(null, { status: { waiting: 400, refused: 418, expired: 410 }[state.device] });
     }
     if (url.pathname === '/oauth/token') {
+      state.exchanges.push(body);
+      if (body.grant_type === 'authorization_code') {
+        const held = approved.get(body.code!);
+        approved.delete(body.code!);
+        const challenge = createHash('sha256').update(body.code_verifier ?? '').digest('base64url');
+        if (held?.challenge !== challenge || held.redirectUri !== body.redirect_uri) {
+          return Response.json({ error: 'invalid_grant' }, { status: 400 });
+        }
+        return tokens(held.username);
+      }
       const username = [...current].find(([, refresh]) => refresh === body.refresh_token)?.[0];
       if (!username || state.accounts.get(username)!.refused) return Response.json({ error: 'invalid_grant' }, { status: 400 });
       return tokens(username);

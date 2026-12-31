@@ -1,6 +1,7 @@
 import { countDistinct, eq, max } from 'drizzle-orm';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { getDb } from '../db/index.js';
+import { traktApplication } from '../db/settings.js';
 import { titleByTmdbId } from '../db/lookups.js';
 import {
   applyMarks,
@@ -16,7 +17,6 @@ import {
 import { outsidePlays, titles } from '../db/schema/index.js';
 import { markSignInAgain, storeTraktRead, withTokens } from '../db/trakt.js';
 import { params } from '../engine/params.js';
-import { traktKeys } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { fetchFeed } from '../sources/letterboxd.js';
 import { fetchSeriesMeta } from '../sources/stremio.js';
@@ -61,9 +61,11 @@ const RENEW_WITHIN_MS = 86_400_000;
  * where nothing is new. An account that Trakt refuses waits for a new sign-in.
  */
 async function readTrakt(source: Source) {
-  const keys = traktKeys();
+  const keys = await traktApplication();
   if (!keys) return;
-  const connection = await withTokens(source.id, RENEW_WITHIN_MS, (refreshToken) => renewTokens(keys, refreshToken));
+  const connection = await withTokens(source.id, RENEW_WITHIN_MS, (refreshToken, redirectUri) =>
+    renewTokens(keys, refreshToken, redirectUri),
+  );
   if (!connection) return;
   const { accessToken, expiresAt, historyReadTo, wholeReadAt } = connection;
   try {

@@ -1,4 +1,11 @@
-import type { letterboxdSchema, outsidePageSchema, traktCheckSchema, traktCodeSchema, uploadedSchema } from '@schema/outside';
+import type {
+  letterboxdSchema,
+  outsidePageSchema,
+  traktAuthorizeSchema,
+  traktCheckSchema,
+  traktCodeSchema,
+  uploadedSchema,
+} from '@schema/outside';
 import { type FormEvent, useEffect, useState } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
@@ -19,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Check } from '@/components/who-buttons';
 import { postForm, postJson } from '@/lib/api';
+import { type TraktWay, traktWays } from '@/lib/trakt';
 import { useLoad } from '@/lib/use-load';
 
 type Data = z.infer<typeof outsidePageSchema>;
@@ -211,8 +219,13 @@ function AddFile({ slug, changed }: { slug: string; changed: () => void }) {
   );
 }
 
-/** Connecting a Trakt account with a code, and signing in again when Trakt asks. */
-function Trakt({ slug, trakt, changed }: { slug: string; trakt: Data['trakt']; changed: () => Promise<unknown> }) {
+/** Safari says so for the app on an iPhone's Home Screen, and no other browser says anything. */
+const inIphoneApp = () => 'standalone' in navigator && navigator.standalone === true;
+
+type TraktProps = { slug: string; admin: boolean; trakt: Data['trakt']; changed: () => Promise<unknown> };
+
+/** Connecting a Trakt account, at Trakt or with a code, and signing in again when Trakt asks. */
+function Trakt({ slug, admin, trakt, changed }: TraktProps) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const { setUp, account, attempt } = trakt;
@@ -238,6 +251,25 @@ function Trakt({ slug, trakt, changed }: { slug: string; trakt: Data['trakt']; c
     };
   }, [slug, code, every, changed]);
 
+  // Back from Trakt by the browser's own button, the page is shown as it was left
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => {
+      if (event.persisted) setBusy(false);
+    };
+    addEventListener('pageshow', shown);
+    return () => removeEventListener('pageshow', shown);
+  }, []);
+
+  const goToTrakt = async () => {
+    setBusy(true);
+    setError(undefined);
+    const sent = await postJson<z.infer<typeof traktAuthorizeSchema>>(`/api/outside/${slug}/trakt/authorize`);
+    if (sent.ok) return location.assign(sent.data.url);
+    setError(sent.error);
+    await changed();
+    setBusy(false);
+  };
+
   const send = async (name: 'connect' | 'cancel') => {
     setBusy(true);
     setError(undefined);
@@ -245,6 +277,22 @@ function Trakt({ slug, trakt, changed }: { slug: string; trakt: Data['trakt']; c
     if (!sent.ok) setError(sent.error);
     await changed();
     setBusy(false);
+  };
+
+  const main = account ? 'Sign in again' : 'Connect Trakt';
+  const start = (way: TraktWay, index: number) => {
+    const other = way === 'code' ? 'Use a code instead' : 'Sign in at Trakt instead';
+    return (
+      <Button
+        key={way}
+        variant={index ? 'quiet' : 'default'}
+        className={index ? 'self-start' : undefined}
+        disabled={busy}
+        onClick={() => void (way === 'code' ? send('connect') : goToTrakt())}
+      >
+        {index ? other : main}
+      </Button>
+    );
   };
 
   return (
@@ -259,8 +307,17 @@ function Trakt({ slug, trakt, changed }: { slug: string; trakt: Data['trakt']; c
       {error && <Notice bad>{error}</Notice>}
       {!setUp ? (
         <p className="text-sm">
-          This household has not set Trakt up. Whoever runs stralgo registers an application at Trakt and adds its client
-          id as TRAKT_CLIENT_ID: deploy/README.md says how.
+          {admin ? (
+            <>
+              Set up once for the household, on{' '}
+              <a href="/settings#trakt" className="underline">
+                Settings
+              </a>
+              .
+            </>
+          ) : (
+            'Ask the admin to set Trakt up, once for the household.'
+          )}
         </p>
       ) : attempt ? (
         <>
@@ -278,18 +335,14 @@ function Trakt({ slug, trakt, changed }: { slug: string; trakt: Data['trakt']; c
           </Button>
         </>
       ) : (
-        (!account || account.signInAgain) && (
-          <Button disabled={busy} onClick={() => void send('connect')}>
-            {account ? 'Sign in again' : 'Connect Trakt'}
-          </Button>
-        )
+        (!account || account.signInAgain) && traktWays(location, inIphoneApp()).map(start)
       )}
     </section>
   );
 }
 
 /** `/outside/:viewer`, _Other services_ (SPEC §8.3). */
-export function OutsidePage({ slug }: { slug: string }) {
+export function OutsidePage({ slug, admin }: { slug: string; admin: boolean }) {
   const { data, failed, reload } = useLoad<Data>(`/api/outside/${slug}`);
   const waiting = data?.sources.reduce((sum, source) => sum + source.waiting, 0) ?? 0;
   // A feed or a connection just made has not been read yet
@@ -325,7 +378,7 @@ export function OutsidePage({ slug }: { slug: string }) {
             </ul>
           )}
           <AddDiary slug={slug} changed={() => void reload()} />
-          <Trakt slug={slug} trakt={data.trakt} changed={reload} />
+          <Trakt slug={slug} admin={admin} trakt={data.trakt} changed={reload} />
           <AddFile slug={slug} changed={() => void reload()} />
           {data.unmatched.length > 0 && (
             <section className={panel}>

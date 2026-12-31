@@ -117,7 +117,7 @@ const viewerCases = (admin: string, over = admin): Case[] => {
     { route: 'POST /api/outside/:viewer/file', path: '/api/outside/alex/file', body: { json: {} }, expected: theirs('401', admin, '400') },
     { route: 'POST /api/outside/:viewer/sources/:id/remove', path: '/api/outside/alex/sources/999/remove', body: { json: {} }, expected: theirs('401', admin, '404') },
     // With no client id there is nothing to connect, and nothing is connected: the routes' own answers
-    ...(['connect', 'check', 'disconnect', 'cancel'] as const).map((name): Case => ({
+    ...(['connect', 'authorize', 'check', 'disconnect', 'cancel'] as const).map((name): Case => ({
       route: `POST /api/outside/:viewer/trakt/${name}`,
       path: `/api/outside/alex/trakt/${name}`,
       body: { json: {} },
@@ -151,6 +151,9 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
     expected: [signIn(`/${base}`), `303 /${base}/alex`, `303 /${base}/sam`, adminOwnPages === '200' ? '200' : `303 /${base}/${adminOwnPages}`],
   })),
   { route: 'GET /assets/*', path: '/assets/none.js', expected: all('404') },
+  { route: 'GET /trakt/return', path: '/trakt/return', expected: all('200') },
+  // No sign-in was begun: the route's own answer, so the caller got that far
+  { route: 'POST /api/outside/trakt/return', path: '/api/outside/trakt/return', body: { json: {} }, expected: ['401', '409', '409', '409'] },
   { route: 'GET /title/:id', path: '/title/tt0', expected: signedIn('/title/tt0', '200') },
   // An id nothing has: the route's own answer, so the caller got that far
   { route: 'GET /api/title/:id', path: '/api/title/tt0', expected: ['401', '404', '404', '404'] },

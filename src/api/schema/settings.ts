@@ -27,6 +27,8 @@ export const settingsSaveSchema = z.discriminatedUnion('group', [
   z.strictObject({ group: z.literal('times'), times: z.partialRecord(z.enum(chainHead.enumValues), field.time) }),
   z.strictObject({ group: z.literal('limits'), limits: limits.partial() }),
   z.strictObject({ group: z.literal('stremio'), stremio: z.strictObject({ marks: z.boolean(), likes: z.boolean() }).partial() }),
+  // Empty: back to the environment's
+  z.strictObject({ group: z.literal('trakt'), traktClientId: z.union([z.literal(''), field.traktClientId]) }),
 ]);
 
 /** What of one kind of rating is in Stremio, and what still waits (SPEC §4.4). */
@@ -79,6 +81,8 @@ export const settingsPageSchema = z.object({
     /** Null where nothing is in the way. */
     problem: z.enum(['no key', 'key', 'unreadable']).nullable(),
   }),
+  /** The client id that holds, empty where there is none, and how many accounts a new one would sign out. */
+  trakt: z.object({ clientId: z.string(), connected: z.number() }),
   /** The fields saved here, for which `config.json` no longer counts: `rows.picks`, `times.curator`. */
   saved: z.array(z.string()),
   /** What asking for the home release dates again would take, and whether it waits to start. */

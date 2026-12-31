@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, integer, pgTable, timestamp } from 'drizzle-orm/pg-core';
+import { check, integer, pgTable, timestamp, text } from 'drizzle-orm/pg-core';
 import { bytea } from './bytea.js';
 import { outsideSources } from './outside.js';
 
@@ -18,6 +18,8 @@ export const traktConnections = pgTable(
     refreshNonce: bytea('refresh_nonce').notNull(),
     refreshCiphertext: bytea('refresh_ciphertext').notNull(),
     refreshAuthTag: bytea('refresh_auth_tag').notNull(),
+    /** The redirect address of the sign-in, which each renewal names. Null: signed in with a code. */
+    redirectUri: text('redirect_uri'),
     /** When the access token ends. */
     expiresAt: time('expires_at').notNull(),
     /** The latest play read, and when the history was last read whole. */

@@ -26,6 +26,8 @@ export const householdSettings = pgTable(
     // Whether stralgo marks films as watched, and sends likes and loves (SPEC §4.4)
     stremioMarks: boolean('stremio_marks'),
     stremioLikes: boolean('stremio_likes'),
+    // The household's application at Trakt, which wins over `TRAKT_CLIENT_ID` (SPEC §10.8). Public by Trakt's design
+    traktClientId: text('trakt_client_id'),
   },
   (table) => [
     check('household_settings_one_row', sql`${table.id} = 1`),
@@ -35,6 +37,7 @@ export const householdSettings = pgTable(
       sql`'' not in (coalesce(${table.language}, '-'), coalesce(${table.timezone}, '-'), coalesce(${table.rowShared}, '-'), coalesce(${table.rowViewer}, '-'), coalesce(${table.rowSingle}, '-'), coalesce(${table.rowPicks}, '-'), coalesce(${table.rowBecause}, '-'), coalesce(${table.rowPicked}, '-'))`,
     ),
     check('household_settings_timezone_dated', sql`(${table.timezone} is null) = (${table.timezoneChosenAt} is null)`),
+    check('household_settings_trakt_client_id', sql`${table.traktClientId} ~ ${sql.raw(`'^[A-Za-z0-9_-]{20,128}$'`)}`),
     check('household_settings_limits', sql`${table.categoryRunUsd} > 0 and ${table.categoryMonthUsd} > 0`),
   ],
 );

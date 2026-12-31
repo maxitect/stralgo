@@ -4,8 +4,8 @@ import { z } from 'zod';
 // Trakt's hosts and requests as developer.trakt.tv and its openapi.json gave them on 29 December 2026
 const AUTH_URL = 'https://auth.trakt.tv';
 const API_URL = 'https://api.trakt.tv';
-// What an application for a device registers as its redirect address. Trakt asks for it again at each renewal
-const REDIRECT_URI = 'urn:ietf:wg:oauth:2.0:oob';
+// What a sign-in by a code renews with. Trakt asks for a redirect address at each renewal
+const DEVICE_REDIRECT_URI = 'urn:ietf:wg:oauth:2.0:oob';
 const TIMEOUT_MS = 30_000;
 const ATTEMPTS = 4;
 // How long "too many calls" is waited out, in all. A longer wait ends the read for today. A renewal holds its
@@ -175,12 +175,33 @@ export async function pollDevice(
 }
 
 /**
+ * Where the browser goes to approve a sign-in by redirect, which needs no secret: the challenge is the SHA-256 of the
+ * verifier that the exchange sends (developer.trakt.tv/docs/pkce, 31 December 2026).
+ */
+export const authorizeUrl = ({ clientId }: TraktKeys, sent: { redirectUri: string; state: string; challenge: string }) =>
+  `${AUTH_URL}/oauth/authorize?${new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: sent.redirectUri,
+    state: sent.state,
+    code_challenge: sent.challenge,
+    code_challenge_method: 'S256',
+  })}`;
+
+/** The tokens for the code that Trakt sent back. The secret is left out: the verifier stands for it. */
+export async function exchangeCode({ clientId }: TraktKeys, sent: { code: string; verifier: string; redirectUri: string }): Promise<Tokens> {
+  const path = '/oauth/token';
+  const body = { grant_type: 'authorization_code', code: sent.code, code_verifier: sent.verifier, redirect_uri: sent.redirectUri };
+  return parsed(tokenSchema, path, await post({ clientId }, path, body));
+}
+
+/**
  * New tokens for a refresh token, which is used up by it: the caller stores them before anything else. `null` when
  * Trakt refuses, and only a new sign-in helps.
  */
-export async function renewTokens(keys: TraktKeys, refreshToken: string): Promise<Tokens | null> {
+export async function renewTokens(keys: TraktKeys, refreshToken: string, redirectUri?: string | null): Promise<Tokens | null> {
   const path = '/oauth/token';
-  const body = { grant_type: 'refresh_token', refresh_token: refreshToken, redirect_uri: REDIRECT_URI };
+  const body = { grant_type: 'refresh_token', refresh_token: refreshToken, redirect_uri: redirectUri ?? DEVICE_REDIRECT_URI };
   const response = await post(keys, path, body, PATIENCE_S.renewal);
   if (response.status === 400 || response.status === 401) {
     if (refusalSchema.safeParse(await response.json().catch(() => undefined)).success) return null;

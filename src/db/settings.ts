@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { categoriesRuntimes, type configSchema, loadConfig, runtimes } from '../config.js';
 import { sameDayOrMoved } from '../day.js';
 import { params } from '../engine/params.js';
+import { traktKeys } from '../env.js';
 import * as field from '../settings-fields.js';
 import { getDb } from './index.js';
 import { isListedTimeZone } from './time-zone.js';
@@ -52,6 +53,7 @@ const storedSchema = z.object({
       category_month_usd: kept(field.dollars),
       stremio_marks: z.boolean().nullable(),
       stremio_likes: z.boolean().nullable(),
+      trakt_client_id: kept(field.traktClientId),
     })
     .nullable(),
   regions: keptRows(field.region),
@@ -166,6 +168,12 @@ export async function stremioSwitches({ stremioMarks, stremioLikes }: Pick<Confi
   };
 }
 
+/** The household's application at Trakt: the client id saved in the app, else the environment's (SPEC §10.8). */
+export async function traktApplication(db?: Db) {
+  const { household } = await readStored(db);
+  return traktKeys(process.env, household?.trakt_client_id);
+}
+
 /** When the time zone and the times of the chains were last changed in the app. */
 export async function clockChanges() {
   const { household, times } = await readStored();
@@ -198,6 +206,7 @@ export async function savedSettings(): Promise<string[]> {
     'rows.picked': household?.row_picked,
     'limits.maxPerRunUsd': household?.category_run_usd,
     'limits.maxPerMonthUsd': household?.category_month_usd,
+    'trakt.clientId': household?.trakt_client_id,
   };
   return [
     ...Object.entries(columns).flatMap(([name, value]) => (value == null ? [] : [name])),
@@ -217,6 +226,8 @@ export type Change = {
   times?: Partial<Record<(typeof chainHead.enumValues)[number], string>>;
   limits?: Partial<Pick<Config['categories'], 'maxPerRunUsd' | 'maxPerMonthUsd'>>;
   stremio?: Partial<Record<'marks' | 'likes', boolean>>;
+  /** Empty takes the saved one away, so that the environment's counts again. */
+  traktClientId?: string;
 };
 
 /**
@@ -243,8 +254,10 @@ export const saveSettings = (change: Change, config: Config, times: Record<strin
       categoryMonthUsd: differs(change.limits?.maxPerMonthUsd, held.categories.maxPerMonthUsd),
     };
     const switches = change.stremio && (await stremioSwitches(config));
+    const trakt = change.traktClientId === undefined ? undefined : ((await traktApplication(tx))?.clientId ?? '');
     const columns = {
       ...values,
+      traktClientId: differs(change.traktClientId, trakt) === undefined ? undefined : change.traktClientId || null,
       ...(values.timezone && { timezoneChosenAt: now }),
       stremioMarks: differs(change.stremio?.marks, switches?.marks.on),
       stremioLikes: differs(change.stremio?.likes, switches?.likes.on),

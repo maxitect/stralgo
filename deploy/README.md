@@ -88,7 +88,7 @@ Run the block once, before the first start: the database keeps the password it w
 | `GEMINI_API_KEY` | Uncomment, and paste the Gemini key |
 | `ANTHROPIC_API_KEY` | Only for what is optional and billed: [the curator](#enabling-the-curator), [the dossier refresh](#refreshing-the-dossiers) and [sorting titles into categories](#sorting-titles-into-categories) |
 | `TYPESAFE_API_KEY` | Only where [Jev sorts the titles into categories](#sorting-titles-into-categories), which is optional and billed |
-| `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET` | Only to [connect Trakt accounts](#connecting-trakt). The secret only where Trakt gave one |
+| `TRAKT_CLIENT_ID`, `TRAKT_CLIENT_SECRET` | Leave them: the client id goes on [_Settings_](#connecting-trakt) in the app. The secret only where Trakt gave one with an id set here |
 
 `DATABASE_URL`, `PORT`, `CONFIG_PATH` and `POSTGRES_PORT` are for development: the compose file sets what the containers need.
 
@@ -108,15 +108,18 @@ The jobs run by themselves as soon as the scheduler starts. The first rows take 
 
 Each viewer can connect their own [Trakt](https://trakt.tv) account under _More_, _Other services_, and stralgo reads its history and ratings every day. It writes nothing to Trakt. Trakt's Streaming Scrobbler, which needs Trakt's subscription and is turned on at Trakt, puts what is watched on Netflix, Prime Video and other services into that history.
 
-The household registers one application at Trakt for its instance. These steps follow Trakt's documentation of 29 December 2026 ([Create an App](https://developer.trakt.tv/docs/create-an-app)):
+A viewer connects with a tap and an approval at Trakt. Somebody has to register one application at Trakt first, **once for the instance**: nobody else needs a key. These steps follow Trakt's documentation of 31 December 2026 ([Create an App](https://developer.trakt.tv/docs/create-an-app), [PKCE](https://developer.trakt.tv/docs/pkce)):
 
-1. Sign in to Trakt and open [your apps](https://app.trakt.tv/settings/apps). Connect a verified GitHub account in the developer panel, once: Trakt asks for one, and asks the owner of an application to watch its GitHub developer community, where changes are announced.
-2. Create an application there, under any name. As its redirect address give `urn:ietf:wg:oauth:2.0:oob`, which is what stralgo sends. It needs no permission to check in or to scrobble.
-3. Leave it a _Development_ application, which is for its owner and up to 16 people invited: invite whoever else in the household will connect.
-4. Put its client id in `deploy/.env` as `TRAKT_CLIENT_ID`. Where Trakt gave it a client secret, put that in `TRAKT_CLIENT_SECRET`.
-5. Run `docker compose -f deploy/compose.yaml up -d`, then connect on the page.
+1. Sign in to the app as the admin and open _More_, _Settings_, _Trakt_. It shows the redirect address of your instance, `https://<host>/trakt/return`, ready to copy. Open the app at the address the household uses: that is the one shown.
+2. Sign in to Trakt and open [your apps](https://app.trakt.tv/settings/apps). Connect a verified GitHub account in the developer panel, once: Trakt asks for one, and asks the owner of an application to watch its GitHub developer community, where changes are announced.
+3. Create an application there, under any name. Give it both redirect addresses, one to a line: the one from _Settings_, and `urn:ietf:wg:oauth:2.0:oob`, which signing in with a code renews with. It needs no permission to check in or to scrobble.
+4. Leave it a _Development_ application, which is for its owner and up to 16 people invited: invite whoever else in the household will connect.
+5. Paste its client id into the field on _Settings_ and save. No restart, and no client secret.
+6. Each viewer opens _More_, _Other services_, and taps _Connect Trakt_.
 
-Trakt deletes an application that goes 30 days without use; the daily read is a use. Sign-in that Trakt refuses, as after ending it at Trakt, shows on the page as _Sign in again_.
+Where Trakt cannot send the browser back, choose _Use a code instead_: over plain HTTP it is the only way offered, and in the app on an iPhone's Home Screen it is the first one. An instance set up with `TRAKT_CLIENT_ID` in `deploy/.env` goes on as it is, and an id saved on _Settings_ wins over it. To connect by redirect there, add the redirect address to the application at Trakt.
+
+Trakt deletes an application that goes 30 days without use; the daily read is a use. Sign-in that Trakt refuses, as after ending it at Trakt or after another client id, shows on the page as _Sign in again_.
 
 ## Phone notifications
 

@@ -50,6 +50,8 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/verdicts/:viewer', page)
     .get('/outside', ownPages('outside'))
     .get('/outside/:viewer', page)
+    // Where Trakt sends the browser back to. It holds no data, and a redirect to sign in would keep Trakt's code in an address
+    .get('/trakt/return', page)
     .get('/setup', async (c) => ((await hasAccounts()) ? c.body(null, 404) : page(c)))
     .get('/sign-in', async (c) => ((await hasAccounts()) ? page(c) : c.redirect('/setup', 303)))
     .get('/invite', page);

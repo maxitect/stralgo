@@ -84,16 +84,18 @@ export function refusedGroups({ answers, groups, said, never, offers, askable, f
       const unasked = [...titleIds].filter((titleId) => askable.has(titleId) && !asked.has(titleId) && !never.has(titleId)).length;
       return [
         {
-          key,
-          refused: mine.filter(against).length,
-          asked: mine.length,
-          titleIds: [...titleIds].filter((titleId) => !never.has(titleId)),
+          one: {
+            key,
+            refused: mine.filter(against).length,
+            asked: mine.length,
+            titleIds: [...titleIds].filter((titleId) => !never.has(titleId)),
+          },
           worth: inside.refused / (inside.asked + unasked) ** params.refused_size_power,
         },
       ];
     })
     .sort((a, b) => b.worth - a.worth)
-    .map(({ worth: _, ...one }) => one);
+    .map(({ one }) => one);
 }
 
 /**

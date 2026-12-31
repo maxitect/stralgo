@@ -301,7 +301,8 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       const sent = new Set(cards.map(({ id }) => id));
       const missing = undoable.flatMap(({ card }) => {
         const opinion = unsaved.get(card.id);
-        return opinion && !sent.has(card.id) ? [{ ...card, current: opinion }] : [];
+        // To be asked on is no answer to list
+        return opinion && opinion !== 'keep' && !sent.has(card.id) ? [{ ...card, current: opinion }] : [];
       });
       return [...missing.reverse(), ...listed];
     },

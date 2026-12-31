@@ -8,6 +8,7 @@ import { Answers } from '../deck/answers-sheet';
 import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Foot, Lists } from '../deck/layout';
+import { OfferLine, useOffer } from '../deck/offer';
 import { Picture, preloadPicture } from '../deck/picture';
 import { allows, describeAnswer, describeResult, facts, LABELS, type RateCard, RateAnswers, raters, UNSEEN } from '../deck/rate-answers';
 import { SEEN } from '../deck/seen';
@@ -52,6 +53,8 @@ export default function RatePage({ slug }: { slug: string }) {
   const [asking, setAsking] = useState<RateCard>();
   // Offered after “I’d watch it” until the next answer, and passed over by giving one
   const [offer, setOffer] = useState<RateCard>();
+  // What they keep turning down, once between two cards. What was held of it leaves the queue with a “Never”
+  const pattern = useOffer(slug, deck.refresh);
   // "Not seen" is also an answer to "did you watch this?", and where nobody has said who did, it asks
   const answered = (one: RateCard, answer: string) => {
     if (answer in UNSEEN && one.watchedBy?.length === 0) setAsking(one);
@@ -69,7 +72,7 @@ export default function RatePage({ slug }: { slug: string }) {
 
   return (
     // Room for a long name and the facts, so that the answers stay put. On a low phone the picture gives way
-    <DeckMain className={cn(offer ? '[--picture:0px]' : '[--picture:2.25rem]', 'min-[900px]:[--about:10rem]')}>
+    <DeckMain className={cn(offer || pattern.shown ? '[--picture:0px]' : '[--picture:2.25rem]', 'min-[900px]:[--about:10rem]')}>
       <Lists label="Which titles" lists={tabs} current={deck.list()} choose={deck.choose}>
         <Find
           deck={deck}
@@ -108,7 +111,8 @@ export default function RatePage({ slug }: { slug: string }) {
       />
       <Dock>
         {deck.undoError() && <Notice bad>{deck.undoError()}</Notice>}
-        {together && !offer && <Notice>{together}</Notice>}
+        <OfferLine offer={pattern} />
+        {together && !offer && !pattern.shown && <Notice>{together}</Notice>}
         {offer && (
           <div className="flex items-center gap-3">
             <p role={together ? 'status' : undefined} className="line-clamp-2 min-w-0 flex-1 text-sm break-words">
@@ -126,14 +130,17 @@ export default function RatePage({ slug }: { slug: string }) {
             deck.answer(value);
             answered(card!, value);
             setOffer(value === 'interested' ? card : undefined);
+            pattern.next(value !== 'interested');
           }}
           notWatched={notWatched}
         />
         <Foot
           start={
             <>
-              <Button variant="quiet" disabled={!deck.canUndo()} {...tap(() => {
+              <Button variant="quiet" disabled={pattern.busy || (!pattern.said && !deck.canUndo())} {...tap(() => {
+                if (pattern.said) return pattern.undo();
                 setOffer(undefined);
+                pattern.next(false);
                 deck.undo();
               })}>
                 Undo
@@ -154,6 +161,7 @@ export default function RatePage({ slug }: { slug: string }) {
             !earlier && (
               <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => {
                 setOffer(undefined);
+                pattern.next(true);
                 deck.answer('skip');
               })}>
                 Don’t know it, skip

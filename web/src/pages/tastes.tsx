@@ -1,4 +1,5 @@
 import type { tasteCardSchema, tasteLists } from '@schema/tastes';
+import { useEffect } from 'react';
 import type { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -7,6 +8,7 @@ import { Answers } from '../deck/answers-sheet';
 import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Foot, Lists } from '../deck/layout';
+import { isOffered, neverWords, offerShown, offerWords } from '../deck/offer';
 import { TASTE_ANSWERS, TASTE_LABELS } from '../deck/taste-answers';
 import { preloadTastes, TastePictures } from '../deck/taste-pictures';
 import { useDeck } from '../deck/use-deck';
@@ -32,6 +34,9 @@ const describe = (card: TasteCard) => ({
   poster: card.photo,
   about: [card.roles, card.meta, named(card), card.givenBy && `Answered by ${card.givenBy}`].filter(Boolean).join(' · '),
 });
+
+// The answers to what they keep turning down, the last two where they stand on every card
+const OFFER_ANSWERS = [{ value: 'keep', label: 'No, keep asking', hint: 'leave it as it is' }, ...TASTE_ANSWERS.filter(({ hint }) => hint)];
 
 const WAITING = {
   end: ['Nothing left to ask about.', 'Your answers are in the list, where any of them can be changed.'],
@@ -72,6 +77,11 @@ export default function TastesPage({ slug }: { slug: string }) {
     : waiting === 'end' && deck.list() === 'studios'
       ? NONE_YET
       : WAITING[waiting!];
+  const offered = isOffered(card) ? card : undefined;
+  const offeredId = offered?.id;
+  useEffect(() => {
+    if (offeredId) offerShown(slug, offeredId, 'tastes');
+  }, [slug, offeredId]);
   const wrongTitle = (one: TasteCard) =>
     one.correctable && (
       <a
@@ -107,8 +117,8 @@ export default function TastesPage({ slug }: { slug: string }) {
         about={
           <>
             {card?.roles && `${card.roles} · `}
-            {about}
-            {card && count !== undefined ? ` · ${count} answered` : ''}
+            {offered ? <strong className="block text-foreground">{offerWords(offered)}</strong> : about}
+            {card && !offered && count !== undefined ? ` · ${count} answered` : ''}
             {card && card.titles.length > 0 && (
               <span className="block truncate min-[900px]:line-clamp-2 min-[900px]:whitespace-normal">
                 {named(card)}
@@ -129,14 +139,14 @@ export default function TastesPage({ slug }: { slug: string }) {
           {...(earlier ? { 'aria-labelledby': 'still' } : { 'aria-label': 'Your answer' })}
           className="grid grid-cols-6 gap-2"
         >
-          {TASTE_ANSWERS.map(({ value, label, hint }) => (
+          {(offered ? OFFER_ANSWERS : TASTE_ANSWERS).map(({ value, label, hint }) => (
             <Button
               key={value}
               variant="answer"
               data-answer={value}
               disabled={!card}
               aria-pressed={earlier && value === earlier}
-              className={hint ? 'col-span-3' : 'col-span-2 text-[0.95rem]'}
+              className={value === 'keep' ? 'col-span-6' : hint ? 'col-span-3' : 'col-span-2 text-[0.95rem]'}
               {...tap(() => deck.answer(value))}
             >
               {label}
@@ -146,7 +156,7 @@ export default function TastesPage({ slug }: { slug: string }) {
         </div>
         <div className="flex justify-between gap-3 text-sm text-muted-foreground">
           {/* Two lines on every card of this tab in a wide window, or the buttons would move with the link */}
-          <p className={cn(list === 'studios' && 'min-[900px]:min-h-10')}>“Never” keeps {NEVER[list]} out of your rows.</p>
+          <p className={cn(list === 'studios' && 'min-[900px]:min-h-10')}>{offered ? neverWords(offered) : `“Never” keeps ${NEVER[list]} out of your rows.`}</p>
           {/* In a line that is there anyway, so that it takes no height from the posters */}
           {card && wrongTitle(card)}
         </div>
@@ -161,7 +171,7 @@ export default function TastesPage({ slug }: { slug: string }) {
           }
           // An earlier answer counts until it is looked at, so there is nothing to skip
           end={
-            !earlier && (
+            !earlier && !offered && (
               <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
                 Don’t know
               </Button>

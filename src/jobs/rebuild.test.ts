@@ -480,7 +480,7 @@ describe('rebuild', () => {
   it('puts the pick to show another in This Week’s Picks, and its page gives the reason and no note', async () => {
     const theirs = 'tt9900999';
     await add([{ imdbId: theirs, type: 'movie' }], 8, () => 1.2);
-    const [first] = await db.select().from(viewers).orderBy(viewers.position);
+    const [first, second] = await db.select().from(viewers).orderBy(viewers.position);
     await db.insert(titleOpinions).values({ titleId: theirs, viewerId: first!.id, opinion: 'loved' });
     const why = 'Alex would love to show this to Sam.';
     const at = options.now;

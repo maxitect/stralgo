@@ -126,14 +126,14 @@ describe('the categories that go by the language', () => {
 
   it('hold Hindi films from India as Bollywood', () => expect(of('bollywood')).toEqual(ids(andhadhun, sholay)));
   it('hold a Tamil film as Indian and not as Bollywood', () => {
-    expect(of('indian')).toContain(vikram.titleId);
+    expect(of('indian-languages')).toContain(vikram.titleId);
     expect(of('bollywood')).not.toContain(vikram.titleId);
   });
   it('hold no English film as either, shot in India or co-produced there', () => {
-    for (const slug of ['bollywood', 'indian']) for (const { titleId } of [passage, afterlife]) expect(of(slug)).not.toContain(titleId);
+    for (const slug of ['bollywood', 'indian-languages']) for (const { titleId } of [passage, afterlife]) expect(of(slug)).not.toContain(titleId);
   });
-  it('hold series and other languages of India as Indian', () => expect(of('indian')).toEqual(ids(andhadhun, sholay, sacredGames, vikram, patherPanchali)));
-  it('hold no Hindi film made elsewhere alone', () => expect(of('indian', [made('tt1', 'hi', ['GB'])])).toEqual([]));
+  it('hold series and other languages of India as Indian', () => expect(of('indian-languages')).toEqual(ids(andhadhun, sholay, sacredGames, vikram, patherPanchali)));
+  it('hold no Hindi film made elsewhere alone', () => expect(of('indian-languages', [made('tt1', 'hi', ['GB'])])).toEqual([]));
 
   it('go by the original language alone elsewhere, Cantonese being Chinese', () => {
     const others = [made('tt1', 'ja', ['US']), made('tt2', 'zh', ['TW'], 'series'), made('tt3', 'cn', ['HK']), made('tt4', 'es', ['MX']), made('tt5', 'en', ['JP']), made('tt6', null, ['JP'])];
@@ -148,9 +148,9 @@ describe('the categories that go by the language', () => {
 
   it('follow first what a person said of the category itself', () => {
     const say = (titleId: string, category: string, belongs: boolean) => ({ titleId, category, belongs });
-    const said = [say(sholay.titleId, 'bollywood', false), say(passage.titleId, 'indian', true)];
+    const said = [say(sholay.titleId, 'bollywood', false), say(passage.titleId, 'indian-languages', true)];
     expect(of('bollywood', all, said)).toEqual(ids(andhadhun));
-    expect(of('indian', all, said)).toEqual(ids(andhadhun, sholay, sacredGames, vikram, patherPanchali, passage));
+    expect(of('indian-languages', all, said)).toEqual(ids(andhadhun, sholay, sacredGames, vikram, patherPanchali, passage));
   });
 
   describe('beside a narrower one', () => {
@@ -158,7 +158,7 @@ describe('the categories that go by the language', () => {
       ['anime', new Set(['anime', 'foreign anime'])],
       ['japanese', new Set(['anime', 'japanese'])],
       ['bollywood', new Set(['hindi'])],
-      ['indian', new Set(['hindi', 'tamil'])],
+      ['indian-languages', new Set(['hindi', 'tamil'])],
     ]);
     const never = (...answers: [string, 'love' | 'fine' | 'never'][]) => {
       const said = answers.map(([concept, answer]) => ({ viewerId: alex, concept, answer }));
@@ -171,10 +171,10 @@ describe('the categories that go by the language', () => {
       const answers = [{ concept: 'anime', answer: 'love' as const }, { concept: 'japanese', answer: 'never' as const }];
       expect(viewerConcepts(answers, byConcept).get('anime')!.value).toBe(params.loved_concept_value);
     });
-    it('keep out Bollywood where Indian films are fine', () => expect(never(['bollywood', 'never'], ['indian', 'fine'])).toEqual(['hindi']));
-    it('keep Bollywood where it is fine and Indian films are not', () => expect(never(['bollywood', 'fine'], ['indian', 'never'])).toEqual(['tamil']));
+    it('keep out Bollywood where Indian films are fine', () => expect(never(['bollywood', 'never'], ['indian-languages', 'fine'])).toEqual(['hindi']));
+    it('keep Bollywood where it is fine and Indian films are not', () => expect(never(['bollywood', 'fine'], ['indian-languages', 'never'])).toEqual(['tamil']));
     it('are known as wider', () => {
-      expect([isWider('japanese', 'anime'), isWider('indian', 'bollywood'), isWider('anime', 'japanese')]).toEqual([true, true, false]);
+      expect([isWider('japanese', 'anime'), isWider('indian-languages', 'bollywood'), isWider('anime', 'japanese')]).toEqual([true, true, false]);
       expect(narrowSlugs).toEqual(expect.arrayContaining(['anime', 'bollywood', 'british-comedy']));
     });
   });

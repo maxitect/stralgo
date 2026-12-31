@@ -61,8 +61,8 @@ const indian = ['as', 'bn', 'gu', 'hi', 'kn', 'ks', 'ml', 'mr', 'ne', 'or', 'pa'
 
 /** A name says "language" where the films of several countries share it. */
 const byLanguage = [
-  speak('bollywood', 'Bollywood', ['hi'], { madeIn: 'IN', type: 'movie', wider: ['indian'] }),
-  speak('indian', 'Indian films and series', indian, { madeIn: 'IN' }),
+  speak('bollywood', 'Bollywood', ['hi'], { madeIn: 'IN', type: 'movie', wider: ['indian-languages'] }),
+  speak('indian-languages', 'Indian films and series', indian, { madeIn: 'IN' }),
   speak('japanese', 'Japanese films and series', ['ja']),
   speak('korean', 'Korean films and series', ['ko']),
   // TMDB has a code of its own for Cantonese

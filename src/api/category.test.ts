@@ -338,9 +338,9 @@ describe('correcting a category', () => {
       titles: [{ id: hindi, place: { belongs: true, by: 'others', says: 'A film in Hindi, made in India' } }],
     });
     expect(page.madeOf).toBeUndefined();
-    expect((await pageOf('alex', 'indian')).spoken).toBe('Films and series whose original language is one of India and that were made in India');
+    expect((await pageOf('alex', 'indian-languages')).spoken).toBe('Films and series whose original language is one of India and that were made in India');
     expect((await pageOf('alex', 'chinese')).spoken).toBe('Films and series whose original language is Chinese or Cantonese');
-    expect(await inIt('indian')).toEqual([hindi, tamil]);
+    expect(await inIt('indian-languages')).toEqual([hindi, tamil]);
     const said = await ofTitle('alex', tamil);
     expect(said.get('bollywood')).toMatchObject({ belongs: false, by: 'others', says: 'A film in Tamil, made in India' });
     expect(said.get('japanese')).toMatchObject({ belongs: false, says: 'A film in Tamil' });
@@ -348,7 +348,7 @@ describe('correcting a category', () => {
 
     await put('alex', tamil, true, 'bollywood');
     await put('alex', hindi, false, 'bollywood');
-    expect([await inIt('bollywood'), await inIt('indian')]).toEqual([[tamil], [hindi, tamil]]);
+    expect([await inIt('bollywood'), await inIt('indian-languages')]).toEqual([[tamil], [hindi, tamil]]);
     expect((await ofTitle('alex', tamil)).get('bollywood')).toMatchObject({ belongs: true, by: 'person', says: 'Put in by you' });
     await put('alex', tamil, null, 'bollywood');
     await put('alex', hindi, null, 'bollywood');

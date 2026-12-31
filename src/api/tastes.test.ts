@@ -221,7 +221,7 @@ describe('tastes page', () => {
     }
     expect((await cards(await get('alex/search?list=concepts&q=spanish%20films'))).map(({ id }) => id)).toEqual(['c:spanish']);
     await db.insert(titleCountries).values({ titleId: more[0]!, countryCode: 'IN' });
-    expect(await asked()).toEqual(expect.arrayContaining(['c:bollywood', 'c:indian']));
+    expect(await asked()).toEqual(expect.arrayContaining(['c:bollywood', 'c:indian-languages']));
   });
 
   it('stores each answer once, changes it, takes it back and asks it no more', async () => {

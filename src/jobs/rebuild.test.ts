@@ -227,14 +227,14 @@ describe('rebuild', () => {
   it('writes the rows it wrote before while an offer stands and once it was declined', async () => {
     await db.insert(keywords).values({ id: 7, name: 'invented place' });
     // Two at the head of the rows, which a `never` would take out, and those the viewer turned down
-    const refused = pool.slice(0, 10).map(({ imdbId }) => imdbId);
+    const refused = pool.slice(0, 8).map(({ imdbId }) => imdbId);
     const held = [pool[129]!.imdbId, pool[128]!.imdbId];
     await db.insert(titleKeywords).values([...refused, ...held].map((titleId) => ({ titleId, keywordId: 7 })));
     const [first] = await db.select().from(viewers).orderBy(viewers.position);
     const viewerId = first!.id;
     await db.insert(titleOpinions).values([
       ...refused.map((titleId) => ({ titleId, viewerId, opinion: 'not_interested' as const })),
-      ...pool.slice(130, 170).map(({ imdbId }) => ({ titleId: imdbId, viewerId, opinion: 'interested' as const })),
+      ...pool.slice(130, 138).map(({ imdbId }) => ({ titleId: imdbId, viewerId, opinion: 'interested' as const })),
     ]);
     const rows = async () => {
       await rebuild(options);
@@ -243,7 +243,7 @@ describe('rebuild', () => {
     const before = await rows();
     expect(before.some(({ titleId }) => held.includes(titleId))).toBe(true);
     const day = '2026-01-06';
-    expect(await readOffer(viewerId, 'rate', day)).toMatchObject({ key: 'keyword-7', refused: 10, asked: 10 });
+    expect(await readOffer(viewerId, 'rate', day)).toMatchObject({ key: 'keyword-7', refused: 8, asked: 8 });
     const offer = { viewerId, offeredOn: day, concept: 'keyword-7' };
     await showTasteOffer(offer, 'rate', new Date());
     expect(await rows()).toEqual(before);

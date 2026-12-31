@@ -14,6 +14,7 @@ import { CategoryLink } from '../category/link';
 import { type Place, PlaceRow, usePlaced } from '../category/place';
 import { CloseOnly } from '../search/groups';
 import { AnyTitle } from '../title/any';
+import { ImdbName } from '../title/imdb-name';
 import { TitleName, TitlePicture } from '../title/links';
 import { useTitleOverlay } from '../title/overlay';
 import { TitleSheet } from '../title/sheet';
@@ -108,8 +109,8 @@ export function CategoryPage({ category }: { category: string }) {
   return (
     <Page wide>
       <div>
-        <h1>{data.name}</h1>
-        <p className="text-sm text-muted-foreground">{data.about}</p>
+        <h1>{data.imdbId ? <ImdbName id={data.imdbId} name={data.name} /> : data.name}</h1>
+        <p className="text-sm text-muted-foreground">{[data.roles, data.about].filter(Boolean).join(' · ')}</p>
       </div>
       {slug && (
         <div className="min-[900px]:max-w-md">

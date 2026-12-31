@@ -44,6 +44,9 @@ export const tasteCardSchema = z.object({
   meta: z.string(),
   titles: z.array(z.string()),
   posters: z.array(z.url()),
+  /** Of a person, their id on IMDb where one is known, and what they do, such as "Actor, Director". */
+  imdbId: z.string().optional(),
+  roles: z.string().optional(),
   /** Of a person known by face alone. The posters stand in where it does not load. */
   photo: z.url().optional(),
   /** A person can put its titles right: a concept or a universe, whose titles are judged and not known. */

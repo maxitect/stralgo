@@ -1,7 +1,7 @@
 import { photoUrl, posterUrl } from '../addon/catalog.js';
 import { usernames } from '../db/accounts.js';
 import { readViewerOpinions } from '../db/opinions.js';
-import { isKnownPerson, readComedians, readKnownTitles, readMostSeenPeople, readNames, readPortraits } from '../db/people.js';
+import { isKnownPerson, readComedians, readKnownTitles, readMostSeenPeople, readNames, readPeopleFacts, readPortraits } from '../db/people.js';
 import {
   countTastes,
   readAskedEntities,
@@ -42,6 +42,7 @@ const counted = (count: number, noun: string, plural = `${noun}s`) => `${count} 
 async function personCards(personIds: number[]) {
   const names = await readNames(personIds);
   const known = await readKnownTitles(personIds);
+  const facts = await readPeopleFacts(personIds);
   const faces = new Map(
     (await readPortraits(personIds)).filter(knownByFace).map((one) => [one.personId, photoUrl(one.profilePath!)]),
   );
@@ -54,6 +55,7 @@ async function personCards(personIds: number[]) {
       titles: titles.slice(0, POSTERS).map((title) => title.name),
       posters: titles.slice(0, POSTERS).map((title) => posterUrl(title.titleId)),
       photo: faces.get(personId),
+      ...facts.get(personId),
     };
   });
 }

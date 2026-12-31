@@ -4,6 +4,7 @@ import { Loading } from '@/components/load';
 import { RowLink } from '@/components/row-link';
 import { Page } from '@/components/shell';
 import { useLoad } from '@/lib/use-load';
+import { ImdbName } from '../title/imdb-name';
 
 export function PeoplePage() {
   const { data, failed, reload } = useLoad<z.infer<typeof peopleSchema>>('/api/people');
@@ -33,7 +34,10 @@ export function PeoplePage() {
                 <ul>
                   {people.map((person) => (
                     <li key={person.name + person.titles.join()} className="border-b py-3">
-                      <b className="font-semibold">{person.name}</b> · {person.count} liked
+                      <b className="font-semibold">
+                        {person.imdbId ? <ImdbName id={person.imdbId} name={person.name} inline /> : person.name}
+                      </b>
+                      {[person.roles, `${person.count} liked`].map((part) => part && ` · ${part}`)}
                       <span className="block text-sm text-muted-foreground">{person.titles.join(', ')}</span>
                     </li>
                   ))}

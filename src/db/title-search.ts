@@ -5,6 +5,7 @@ import { conceptNames, entityKey, imdbCounterparts, listed } from '../engine/con
 import { params } from '../engine/params.js';
 import { placed } from '../engine/placed.js';
 import { getDb } from './index.js';
+import { readPeopleFacts } from './people.js';
 import {
   categoryCorrections,
   companies,
@@ -346,6 +347,8 @@ export type Found = {
   label: string;
   /** The card of `Tastes` it opens, where it is one that can be answered. */
   subject?: string;
+  /** What a person does, such as "Actor, Director". */
+  roles?: string;
   /** What tells it from another of its name: the titles a person is best known for. */
   about?: string;
   /** The best known first, but for titles found by their names, the best match first. */
@@ -366,6 +369,7 @@ async function personGroups(found: Named<number>[]): Promise<Found[]> {
   const sizes = await readSizes([...new Set(credits.map(({ titleId }) => titleId))]);
   const names = await readTitleNames(mostKnownOfEach(credits, sizes));
   const byPerson = Map.groupBy(credits, ({ personId }) => personId);
+  const facts = await readPeopleFacts(shown.map(({ id }) => id));
   return shown.flatMap(({ id, rank: at }) => {
     const mine = byPerson.get(id) ?? [];
     const known = mostKnown(new Set(mine.map(({ titleId }) => titleId)), sizes).slice(0, 2);
@@ -378,6 +382,7 @@ async function personGroups(found: Named<number>[]): Promise<Found[]> {
         kind: 'person' as const,
         label: `${roles[role]} ${of[0]!.name}`,
         subject: `p${id}`,
+        roles: facts.get(id)?.roles,
         about: known.length ? `Known for ${known.map((titleId) => names.get(titleId)).join(', ')}` : undefined,
         titleIds: mostKnown(of.map(({ titleId }) => titleId), sizes),
         close: at === rank.close,

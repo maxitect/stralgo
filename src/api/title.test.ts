@@ -72,7 +72,8 @@ beforeEach(async () => {
   );
 });
 
-const cast = ['Cast One', 'Cast Two', 'Cast Three'];
+const named = (...names: string[]) => names.map((name) => ({ name }));
+const cast = named('Cast One', 'Cast Two', 'Cast Three');
 
 describe('the facts of a title', () => {
   it('are those stored: the director and length of a film, the creator and seasons of a series', async () => {
@@ -85,9 +86,15 @@ describe('the facts of a title', () => {
       genres: ['Adventure', 'Comedy', 'Drama', 'Western'],
       poster: `https://images.metahub.space/poster/medium/${film}/img`,
       art: `https://images.metahub.space/background/small/${film}/img`,
-      facts: { rating: 8.2, votes: 640_000, runtime: 156, makers: ['Zed Director'], cast },
+      facts: { rating: 8.2, votes: 640_000, runtime: 156, makers: named('Zed Director'), cast },
     });
-    expect((await get(`/api/title/${series}`)).body.facts).toEqual({ rating: 7.1, votes: 900, seasons: 2, makers: ['Ada Creator'], cast });
+    expect((await get(`/api/title/${series}`)).body.facts).toEqual({ rating: 7.1, votes: 900, seasons: 2, makers: named('Ada Creator'), cast });
+  });
+
+  it('give each person’s id on IMDb where one is known', async () => {
+    await db.update(people).set({ imdbId: 'nm0000001', factsFetchedAt: new Date() }).where(eq(people.id, 1));
+    const get = await app();
+    expect((await get(`/api/title/${film}`)).body.facts).toMatchObject({ makers: [{ name: 'Zed Director', imdbId: 'nm0000001' }], cast });
   });
 
   it('leave out what a title lacks', async () => {

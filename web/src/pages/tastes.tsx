@@ -11,6 +11,7 @@ import { TASTE_ANSWERS, TASTE_LABELS } from '../deck/taste-answers';
 import { preloadTastes, TastePictures } from '../deck/taste-pictures';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
+import { ImdbName } from '../title/imdb-name';
 
 type TasteCard = z.infer<typeof tasteCardSchema>;
 
@@ -29,7 +30,7 @@ const NEVER = {
 const named = (card: TasteCard) => card.titles.slice(0, 3).join(', ');
 const describe = (card: TasteCard) => ({
   poster: card.photo,
-  about: [card.meta, named(card), card.givenBy && `Answered by ${card.givenBy}`].filter(Boolean).join(' · '),
+  about: [card.roles, card.meta, named(card), card.givenBy && `Answered by ${card.givenBy}`].filter(Boolean).join(' · '),
 });
 
 const WAITING = {
@@ -102,9 +103,10 @@ export default function TastesPage({ slug }: { slug: string }) {
         outbox={deck.outbox}
         empty={!card}
         heading={heading}
-        title={title}
+        title={card?.imdbId ? <ImdbName key={card.id} id={card.imdbId} name={card.name} className="line-clamp-2" /> : title}
         about={
           <>
+            {card?.roles && `${card.roles} · `}
             {about}
             {card && count !== undefined ? ` · ${count} answered` : ''}
             {card && card.titles.length > 0 && (

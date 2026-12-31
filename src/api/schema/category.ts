@@ -26,6 +26,9 @@ export const categoryPageSchema = z.object({
   subject: z.string(),
   name: z.string(),
   about: z.string(),
+  /** Of a person, their id on IMDb and what they do, where known. */
+  imdbId: z.string().optional(),
+  roles: z.string().optional(),
   correctable: z.boolean(),
   /** What it is worked out from, where nobody was asked about it by itself. */
   madeOf: z.object({ categories: z.array(z.object({ key: z.string(), name: z.string() })), country: z.string() }).optional(),

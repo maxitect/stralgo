@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAccount, signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { activeViewers } from '../db/labels.js';
-import { librarySnapshots, people, titlePeople, titles, users } from '../db/schema/index.js';
+import { librarySnapshots, people, personRoleTallies, titlePeople, titles, users } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { peopleSchema } from './schema/people.js';
@@ -71,6 +71,17 @@ describe('the People page', () => {
     expect(found.learned[0]!.people).toEqual([
       { name: 'Robin Invented', count: 2, titles: expect.arrayContaining(['First Film', 'Second Film']) },
     ]);
+  });
+
+  it('gives a person’s id on IMDb and what they do, where known', async () => {
+    await db.update(people).set({ imdbId: 'nm0000001', knownFor: 'Acting', factsFetchedAt: new Date() }).where(eq(people.id, 7001));
+    await db.insert(personRoleTallies).values([
+      { personId: 7001, role: 'director', titles: 6, weight: 900 },
+      { personId: 7001, role: 'actor', titles: 9, weight: 1000 },
+    ]);
+    const hono = await app([alex]);
+    const found = peopleSchema.parse(await (await hono.request('/api/people')).json());
+    expect(found.learned[0]!.people[0]).toMatchObject({ imdbId: 'nm0000001', roles: 'Actor, Director' });
   });
 
   it('links the tastes of a viewer with an account only while they let the admin answer for them', async () => {

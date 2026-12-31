@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** A person a card names, with their id on IMDb where one is known. */
+const namedPersonSchema = z.object({ name: z.string(), imdbId: z.string().optional() });
+
 /** What is stored about a title beside its name, year and genres (SPEC §8.3). A fact that is not stored is left out. */
 export const titleFactsSchema = z.object({
   rating: z.number().optional(),
@@ -9,9 +12,9 @@ export const titleFactsSchema = z.object({
   /** A series' seasons, the specials aside. */
   seasons: z.number().optional(),
   /** The directors of a film, or the creators of a series. */
-  makers: z.array(z.string()),
+  makers: z.array(namedPersonSchema),
   /** The first three of the cast. */
-  cast: z.array(z.string()),
+  cast: z.array(namedPersonSchema),
 });
 
 /** A title to anybody: with no viewer there is no answer to show. */

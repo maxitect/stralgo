@@ -17,6 +17,7 @@ import {
   networks,
   networkTastes,
   people,
+  personRoleTallies,
   personTastes,
   titleCompanies,
   titleCountries,
@@ -173,6 +174,20 @@ describe('tastes page', () => {
     expect(of(COMIC).posters).toHaveLength(1);
     const searched = await cards(await get('alex/search?list=people&q=robin'));
     expect(searched[0]!.photo).toBe('https://image.tmdb.org/t/p/h632/robin.jpg');
+  });
+
+  it('gives a person’s card their id on IMDb and their roles, and neither where TMDB was not asked', async () => {
+    await db.update(people).set({ imdbId: 'nm0000001', factsFetchedAt: new Date() }).where(eq(people.id, ACTOR));
+    await db.update(people).set({ factsFetchedAt: new Date() }).where(eq(people.id, DIRECTOR));
+    await db.insert(personRoleTallies).values({ personId: ACTOR, role: 'actor', titles: 9, weight: 1000 });
+    const { get } = await app();
+    const found = await questions(await get('alex/questions?list=people'));
+    const of = (id: number) => found.questions.find((card) => card.id === `p${id}`)!;
+    expect(of(ACTOR)).toMatchObject({ imdbId: 'nm0000001', roles: 'Actor' });
+    for (const id of [DIRECTOR, COMIC]) {
+      expect(of(id)).not.toHaveProperty('imdbId');
+      expect(of(id)).not.toHaveProperty('roles');
+    }
   });
 
   it('asks first about the concepts of most rated titles', async () => {

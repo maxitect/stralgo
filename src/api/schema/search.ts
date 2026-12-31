@@ -26,6 +26,8 @@ export const searchGroupSchema = z.object({
   close: z.boolean(),
   /** The card of `Tastes` it opens: `p` and a person's id, or `c:` and a category, studio or channel. */
   subject: z.string().optional(),
+  /** What a person does, where it is known. */
+  roles: z.string().optional(),
   /** What tells a person from another of the name. */
   about: z.string().optional(),
 });

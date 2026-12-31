@@ -90,10 +90,10 @@ const nearestCentre = (vector: Float64Array, centres: readonly Float64Array[]) =
   centres.reduce((best, centre, i) => (dot(vector, centre) > dot(vector, centres[best]!) ? i : best), 0);
 
 /**
- * The next titles to ask one viewer (SPEC §8.3), never one they answered or hold, or one of what
- * they never want. First one title of each region,
- * the same for every viewer. Then the regions with few answers from this viewer and where the viewers disagree,
- * and every few questions the closest title to one of the viewer's favourites. Films and series take turns.
+ * The next titles to ask one viewer (SPEC §8.3), none that they answered or hold and none of what they never want.
+ * First one title of each region, the same for every viewer but where they never want it. Then the regions with few
+ * answers from this viewer and where the viewers disagree, and every few questions the closest title to one of the
+ * viewer's favourites. Films and series take turns.
  */
 export function pickQuestions(
   { pool, answers, viewerId, held = [], elsewhere = [], never = new Set(), count }: QuestionInputs,

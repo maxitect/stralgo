@@ -500,8 +500,8 @@ const sortedOut = (named: readonly Category[]) => ({
 
 /**
  * The titles of each concept and universe: corrected, given the genre by IMDb, judged, or found by the rules
- * (SPEC §8.3), or worked out from another and a country or from the original language. `uncorrected` leaves out what people put right in the very
- * ones that are `named`.
+ * (SPEC §8.3), or worked out from another and a country or from the original language. `uncorrected` leaves out what
+ * people put right in the very ones that are `named`.
  */
 export async function readListedTitles(
   named: readonly Category[],
@@ -517,7 +517,8 @@ export async function readListedTitles(
 
 /**
  * For each of the titles and categories, who says whether the one is in the other, and for a category worked out from
- * others, by which of its halves (SPEC §8.3), or what the title is, for one that goes by its language. `byName`: the rules find it by a name of Wikidata or Wikipedia alone.
+ * others, by which of its halves (SPEC §8.3), or what the title is, for one that goes by its language. `byName`: the
+ * rules find it by a name of Wikidata or Wikipedia alone.
  */
 export async function readWhoSays(named: readonly Category[], titleIds: string[]) {
   const { ofCountry: workedOut, ofLanguage } = sortedOut(named);

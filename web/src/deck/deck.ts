@@ -6,7 +6,7 @@ import type { Others } from './together';
 const REFILL_BELOW = 12;
 
 /** `earlier`: the answer it has from before the present levels, on a card that asks whether that still fits. */
-export type DeckCard = { id: string; name: string; earlier?: string };
+export type DeckCard = { id: string; name: string; earlier?: string; check?: object };
 
 /** The list of the cards with an `earlier` answer, on the pages that have one (SPEC §8.3). */
 export const AGAIN = 'again';
@@ -80,10 +80,10 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
   }
   let lastAt = outbox.entries.at(-1)?.at ?? 0;
 
-  function send({ id, name }: DeckCard, opinion: string | null, delta: number, earlier?: string, level?: string) {
+  function send({ id, name, check }: DeckCard, opinion: string | null, delta: number, earlier?: string, level?: string) {
     lastAt = Math.max(Date.now() + (offset ?? 0), lastAt + 1);
     said = undefined;
-    outbox.add({ title: id, name, opinion, at: lastAt, delta, everyLevel: kind !== 'verdicts' || undefined, earlier, level });
+    outbox.add({ title: id, name, opinion, at: lastAt, delta, everyLevel: kind !== 'verdicts' || undefined, check: (check && opinion && true) || undefined, earlier, level });
   }
 
   /** How many cards of a list wait, on the phone and at the server, once it has said. */

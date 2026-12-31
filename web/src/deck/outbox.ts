@@ -29,6 +29,8 @@ export type Entry = {
   key: string;
   /** Every present level was on offer. An entry of a page from before them does not say so. */
   everyLevel?: true;
+  /** The card asked about a title behind a "Never". */
+  check?: true;
   /** What an undoing puts back. */
   earlier?: string;
   /** Who gave it. An entry of a page from before this does not say. */
@@ -108,12 +110,12 @@ export function createOutbox({ kind, slug, storage, fetcher, onChange, onStored,
     clearTimeout(retry);
     while (entries.length) {
       const sent = entries[0]!;
-      const { title, name, opinion, level, at, everyLevel, earlier, by } = sent;
+      const { title, name, opinion, level, at, everyLevel, check, earlier, by } = sent;
       try {
         const reply = await request<{ answered: number; others?: Others }>(fetcher, `/api/${kind}/${slug}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(by && { [ANSWERED_BY]: by }) },
-          body: JSON.stringify({ [subject]: title, [field]: opinion, level, at, everyLevel, earlier }),
+          body: JSON.stringify({ [subject]: title, [field]: opinion, level, at, everyLevel, check, earlier }),
           keepalive: true,
         });
         forget();

@@ -19,7 +19,7 @@ import { peopleAffinity, viewerPeople } from '../engine/people.js';
 import { answer, buildProfile, titleEngagement } from '../engine/profile.js';
 import { assembleRows, curatorSets, reason } from '../engine/rows.js';
 import { tasteMatcher, viewerTaste } from '../engine/score.js';
-import { lovedByOne, wantedUnseen, worthShowing } from '../engine/seen.js';
+import { inLibrary, lovedByOne, wantedUnseen, worthShowing } from '../engine/seen.js';
 import { favouriteShelves, isShelfRow } from '../engine/shelves.js';
 import type { TasteOf, Version } from '../engine/scales.js';
 import { checkCandidates } from '../engine/still-never.js';
@@ -180,6 +180,7 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
   /** The titles to check each viewer's `never`s by (SPEC §8.3). */
   const neverCandidates = async (viewers: ReturnType<typeof know>) => {
     const groups = neverGroups(...refused);
+    const library = inputs.titles.filter(inLibrary).map(({ titleId }) => titleId);
     const found = [];
     for (const { id: viewerId, profile, taste } of viewers) {
       const nevers = groups.get(viewerId);
@@ -195,7 +196,7 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
           return vector && match(vector, titleId).taste;
         },
         poolMeans,
-        taken: new Set([...answered, ...(await readNeverChecks(viewerId)).map(({ titleId }) => titleId)]),
+        taken: new Set([...library, ...answered, ...(await readNeverChecks(viewerId)).map(({ titleId }) => titleId)]),
       });
       found.push(...titleIds.map((titleId) => ({ viewerId, titleId })));
     }

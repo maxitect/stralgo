@@ -1,6 +1,8 @@
 import { readViewerOpinions } from '../db/opinions.js';
-import { hasOwnTaste, readNeverCandidates, readNeverChecks, readNevers, readTasteOffers } from '../db/tastes.js';
-import { checkFor } from '../engine/still-never.js';
+import { hasOwnTaste, readNeverCandidates, readNeverChecks, readNevers, readTasteOffers, showNeverCheck } from '../db/tastes.js';
+import { readWatches } from '../db/watches.js';
+import { inLibrary } from '../engine/seen.js';
+import { checkFor, heldByOne } from '../engine/still-never.js';
 import { personKey, personOf } from '../engine/tastes.js';
 
 /** What a taste is about: by its key, by the id of its card, and as the tables name it. */
@@ -29,7 +31,18 @@ export async function readStillInputs(viewerId: number, nevers: Awaited<ReturnTy
 export async function readCheck(viewerId: number, nevers: Awaited<ReturnType<typeof readNevers>>, now: Date, forThem: boolean) {
   if (!nevers.length) return undefined;
   const inputs = await readStillInputs(viewerId, nevers, await readTasteOffers(viewerId));
-  const found = checkFor(inputs, await readNeverCandidates(viewerId), now);
+  const candidates = await readNeverCandidates(viewerId);
+  const watches = await readWatches([...candidates, ...inputs.checks.slice(0, 1).map(({ titleId }) => titleId)]);
+  const out = new Set([...watches].flatMap(([titleId, watch]) => (inLibrary(watch) ? [titleId] : [])));
+  const found = checkFor(inputs, candidates, now, out);
   if (!found || (forThem && (await hasOwnTaste(tasteOfKey(viewerId, found.key))))) return undefined;
   return { ...found, name: nevers.find(({ key }) => key === found.key)!.name };
+}
+
+/** The answer to a check says that it was asked, which the page could not where it was offline then. */
+export async function noteCheck(viewerId: number, titleId: string, at: Date, forThem: boolean) {
+  const key = heldByOne(await readNevers(viewerId)).get(titleId);
+  if (key === undefined || (await readNeverChecks(viewerId)).some((one) => one.titleId === titleId)) return;
+  if (forThem && (await hasOwnTaste(tasteOfKey(viewerId, key)))) return;
+  await showNeverCheck({ viewerId, titleId, key }, at);
 }

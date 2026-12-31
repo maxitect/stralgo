@@ -1,5 +1,5 @@
 import type { titleOpinions, viewers } from '../db/schema/index.js';
-import { hasPlayed, lastPlayed, wasWatched } from './engagement.js';
+import { hasPlayed, isLook, lastPlayed, wasWatched } from './engagement.js';
 import type { ProfileInputs } from './profile.js';
 
 type ViewerId = (typeof viewers.$inferSelect)['id'];
@@ -13,6 +13,10 @@ export const isSeenAnswer = (opinion: Opinion): opinion is (typeof SEEN_ANSWERS)
 
 /** The household's answer that nobody watched it: the one audience that names no viewer (SPEC §4.5). */
 export const nobodyWatched = ({ audience }: Pick<Title, 'audience'>) => audience?.viewerIds.length === 0;
+
+/** Whether the questions count it as in the library (SPEC §8.3): saved is enough, only looked at or nobody's is not. */
+export const inLibrary = (title: Pick<Title, 'item' | 'audience'>) =>
+  !!title.item && !isLook(title.item) && !nobodyWatched(title);
 
 /** Whether somebody of the household watched it: a look is no watch, nor is a play that was nobody's. */
 export const isPlayed = (title: Pick<Title, 'item' | 'audience'>) =>

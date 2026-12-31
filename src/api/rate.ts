@@ -41,7 +41,7 @@ import type { Save } from './undo.js';
 import { playedTitles } from './who-questions.js';
 import type { UndoStore } from './who-undo.js';
 import { theirOwn } from './their-own.js';
-import { readCheck } from './still-never.js';
+import { noteCheck, readCheck } from './still-never.js';
 import { NOBODY } from '../db/audiences.js';
 
 const hasOwnRating = async (titleId: string, viewerId: number) => {
@@ -120,9 +120,10 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const { viewer, givenBy } = c.var;
       const parsed = rateAnswerSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success || !(await isKnownTitle(parsed.data.title))) return c.body(null, 400);
-      const { title: titleId, opinion, at, everyLevel, earlier } = parsed.data;
+      const { title: titleId, opinion, at, everyLevel, earlier, check } = parsed.data;
       const key = { titleId, viewerId: viewer.id };
       if (givenBy && (await hasOwnOpinion(key))) return theirOwn(c);
+      if (opinion && check) await noteCheck(viewer.id, titleId, new Date(Math.min(at, Date.now())), !!givenBy);
       const write = opinion && (await ratingWriter({ ...key, opinion, givenBy }, everyLevel));
       let same = false;
       await save(

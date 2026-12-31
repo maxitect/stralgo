@@ -13,16 +13,19 @@ const nothing = { answers: [], checks: [], kept: [] };
 
 describe('the check of a never', () => {
   /** Rate opened every day, and what is asked behind a never refused at once in one of the ways there are. */
-  function live(nevers: Never[], days: number, refuse: 'not_interested' | 'disliked' | 'still') {
-    const candidates = nevers.flatMap(({ titleIds }) => [...titleIds]);
+  function live(nevers: Never[], days: number, refuse: 'not_interested' | 'disliked' | 'still', candidates = nevers.flatMap(({ titleIds }) => [...titleIds])) {
     const inputs = { nevers, answers: [] as Answer[], checks: [] as StillInputs['checks'][number][], kept: [] };
-    const asked: { key: string; on: number }[] = [];
+    // `wait`: the days until that never could be asked about again, if no other had a turn
+    const asked: { key: string; on: number; wait: number }[] = [];
     for (let on = 0; on < days; on++) {
       const found = checkFor(inputs, candidates, day(on));
       if (!found) continue;
-      asked.push({ key: found.key, on });
       inputs.checks.push({ ...found, checkedAt: day(on), stillAt: refuse === 'still' ? day(on) : null });
       if (refuse !== 'still') inputs.answers.push(...say([found.titleId], refuse, on));
+      const alone = { ...inputs, nevers: nevers.filter(({ key }) => key === found.key) };
+      let wait = 1;
+      while (!checkFor(alone, candidates, day(on + wait))) wait++;
+      asked.push({ key: found.key, on, wait });
     }
     return asked;
   }
@@ -35,6 +38,17 @@ describe('the check of a never', () => {
     expect(asked[0]!.on).toBe(params.never_check_days);
     expect(asked.length).toBeLessThanOrEqual(12);
     expect(Math.min(...gaps(asked.map(({ on }) => on)))).toBeGreaterThanOrEqual(30);
+    // Every refusal of the year makes the wait of its never twice as long. The gaps cannot show it for all five: that
+    // takes three checks of each, and a year has room for twelve
+    for (const key of keys) {
+      const own = asked.filter((one) => one.key === key);
+      expect(own.length).toBeGreaterThanOrEqual(2);
+      expect(own.map(({ wait }) => wait)).toEqual([60, 120, 240].slice(0, own.length));
+      expect(gaps(own.map(({ on }) => on)).every((gap) => gap === 150)).toBe(true);
+    }
+    // They do where the others have no title to ask about
+    const one = live(nevers, 365, refuse, [...nevers[0]!.titleIds]);
+    expect(one.map(({ on }) => on)).toEqual([30, 90, 210]);
 
     const longer = live(nevers, 6 * 365, refuse);
     for (const key of keys) {
@@ -72,6 +86,19 @@ describe('the check of a never', () => {
     expect(checkFor({ ...inputs, nevers: [] }, ['h1'], day(31))).toBeUndefined();
     // Another never has come to hold it
     expect(checkFor({ ...inputs, nevers: [horror, never('p7', ['h0'])] }, ['h1'], day(31))).toBeUndefined();
+  });
+
+  it('stands no more once another was asked, or it is in the library', () => {
+    const horror = never('horror', ids('h', 9));
+    const checks = [30, 60].map((on, i) => ({ key: 'horror', titleId: `h${i}`, checkedAt: day(on), stillAt: null }));
+    // The answer to the first was removed after the second was given
+    const inputs = { ...nothing, nevers: [horror], checks, answers: say(['h1'], 'interested', 60) };
+    expect(checkFor(inputs, ids('h', 9), day(70))).toBeUndefined();
+    expect(checkFor(inputs, ids('h', 9), day(90))?.titleId).toBe('h2');
+    const open = { ...inputs, answers: [] };
+    expect(checkFor(open, ids('h', 9), day(70))?.titleId).toBe('h1');
+    expect(checkFor(open, ids('h', 9), day(70), new Set(['h1']))).toBeUndefined();
+    expect(checkFor(open, ids('h', 9), day(90), new Set(['h1', 'h2']))?.titleId).toBe('h3');
   });
 
   it('asks nothing behind two nevers, of a title that was answered or checked, or with no title', () => {

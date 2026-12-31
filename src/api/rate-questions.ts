@@ -198,7 +198,7 @@ export async function rateQuestions(
   const never = new Set(nevers.flatMap(({ titleIds }) => [...titleIds]));
   // The one exception: a title that fits them unusually well
   const found = await readCheck(viewer.id, nevers, today, forThem);
-  const check = found && !held.includes(found.titleId) && !library.has(found.titleId) ? found : undefined;
+  const check = found && !held.includes(found.titleId) ? found : undefined;
   // Each list has its own of them, so that the two do not open with the same title
   const theirs = (await othersRated(viewer.id, list, answered, answers)).filter(
     (titleId) => !held.includes(titleId) && !never.has(titleId) && !first.has(titleId) && library.has(titleId) === (list === 'library'),

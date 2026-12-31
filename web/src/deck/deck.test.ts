@@ -121,6 +121,26 @@ describe('the deck', () => {
     expect(phone.keys()).toEqual([]);
   });
 
+  it('says of an answer given offline that its card was a check, and of no other', async () => {
+    const phone = new Phone();
+    const { fetcher, sent, state } = server([{ ...cards[0]!, check: { id: 'p7', name: 'Robin Invented' } }, ...cards.slice(1)]);
+    const before = open(phone, fetcher);
+    before.start();
+    await settle();
+    state.online = false;
+    before.answer('interested');
+    before.answer('liked');
+    before.undo();
+    before.undo();
+    before.stop();
+    state.online = true;
+    open(phone, fetcher).start();
+    await settle();
+    expect(sent.map(([, { title, opinion, check }]) => [title, opinion, check])).toEqual([
+      ['tt1', 'interested', true], ['tt2', 'liked', undefined], ['tt2', null, undefined], ['tt1', null, undefined],
+    ]);
+  });
+
   it('is not ready for an answer until it knows the server’s time', async () => {
     const { fetcher, state } = server(cards);
     state.online = false;

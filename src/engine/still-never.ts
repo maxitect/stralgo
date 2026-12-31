@@ -57,22 +57,23 @@ function turnOf(never: Never, inputs: StillInputs, opinions: ReadonlyMap<string,
 }
 
 /**
- * The one title behind a `never` that the viewer is asked about now, if any: the one that waits for their answer, or
- * among the `candidates` that `rebuild` left, one of the `never` whose turn it is.
+ * The one title behind a `never` that the viewer is asked about now, if any: the last one asked while it waits for their
+ * answer, or among the `candidates` that `rebuild` left, one of the `never` whose turn it is. `out`: titles that
+ * _Discover_ asks about no more, such as those since put in the library.
  */
-export function checkFor(inputs: StillInputs, candidates: readonly string[], now: Date) {
+export function checkFor(inputs: StillInputs, candidates: readonly string[], now: Date, out: ReadonlySet<string> = new Set()) {
   const { nevers, checks } = inputs;
   const opinions = new Map(inputs.answers.map((one) => [one.titleId, one]));
   const held = heldByOne(nevers);
+  const last = latest(checks.map(({ checkedAt }) => checkedAt));
   const waiting = nevers
     .flatMap((never) => historyOf(never, inputs).mine)
-    .find(({ titleId, key, stillAt }) => !stillAt && !opinions.has(titleId) && held.get(titleId) === key);
+    .find(({ titleId, key, checkedAt, stillAt }) => checkedAt.getTime() === last?.getTime() && !stillAt && !opinions.has(titleId) && !out.has(titleId) && held.get(titleId) === key);
   if (waiting) return { key: waiting.key, titleId: waiting.titleId };
 
-  const last = latest(checks.map(({ checkedAt }) => checkedAt));
   if (last && now.getTime() - last.getTime() < params.never_check_days * DAY_MS) return undefined;
   const checked = new Set(checks.map(({ titleId }) => titleId));
-  const open = candidates.filter((titleId) => !opinions.has(titleId) && !checked.has(titleId));
+  const open = candidates.filter((titleId) => !opinions.has(titleId) && !checked.has(titleId) && !out.has(titleId));
   return nevers
     .map((never) => turnOf(never, inputs, opinions))
     .filter(({ due }) => due <= now.getTime())
@@ -126,7 +127,7 @@ type CandidateInputs = {
   /** Their raw taste for any title, on the scale of `raw` there. */
   match: (titleId: string) => number | undefined;
   poolMeans: Partial<Record<Candidate['type'], number>>;
-  /** Answered, or asked about before. */
+  /** Answered, asked about before, or in the library. */
   taken: ReadonlySet<string>;
 };
 

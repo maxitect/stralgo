@@ -282,7 +282,17 @@ describe('rebuild', () => {
     await writeConceptTaste({ viewerId: first!.id, concept: 'keyword-8', answer: 'never', answeredAt: new Date() });
     await db.update(imdbRatings).set({ averageRating: 6.5 }).where(eq(imdbRatings.imdbId, best[1]!));
     expect(await found()).toEqual([{ viewerId: first!.id, titleId: best[0] }]);
-    await db.update(titles).set({ releaseDate: '2027-01-01' }).where(eq(titles.imdbId, best[0]!));
+    const [{ releaseDate }] = (await db.select().from(titles).where(eq(titles.imdbId, best[0]!))) as [typeof titles.$inferSelect];
+    const releasedOn = (date: string | null) => db.update(titles).set({ releaseDate: date }).where(eq(titles.imdbId, best[0]!));
+    await releasedOn('2027-01-01');
+    expect(await found()).toEqual([]);
+    await releasedOn(releaseDate);
+    expect(await found()).toHaveLength(1);
+    // Saved in the library, where Discover does not ask
+    await db.insert(librarySnapshots).values({
+      titleId: best[0]!, name: 'saved', stremioType: 'series', removed: false, temp: false, mtime: options.now,
+      timesWatched: 0, flaggedWatched: 0, timeWatched: 0, overallTimeWatched: 0, timeOffset: 0, duration: 0,
+    });
     expect(await found()).toEqual([]);
   });
 

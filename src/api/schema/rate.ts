@@ -17,6 +17,8 @@ export const rateAnswerSchema = z.object({
   /** Every present level was on offer. A page from before them does not say so, and its answers are asked again. */
   everyLevel: z.boolean().default(false),
   earlier: z.enum(SEEN_ANSWERS).optional(),
+  /** The card asked about a title behind a _never_. */
+  check: z.boolean().optional(),
 });
 
 export const rateCardSchema = z.object({

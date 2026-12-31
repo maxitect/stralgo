@@ -8,10 +8,12 @@ import {
   conceptTastes,
   currentModel,
   embeddingModels,
+  genres,
   imdbRatings,
   jobRequests,
   keywords,
   keywordTastes,
+  librarySnapshots,
   networks,
   networkTastes,
   neverCandidates,
@@ -22,6 +24,7 @@ import {
   titleCompanies,
   titleCountries,
   titleEmbeddings,
+  titleGenres,
   titleKeywords,
   titleNetworks,
   titleOpinions,
@@ -71,6 +74,8 @@ const kinds = [
   ['studio', 'c:studio-7', 'Invented Studio', 'studios'],
   ['channel', 'c:channel-7', 'Invented Channel', 'studios'],
   ['language', 'c:bollywood', 'Bollywood', 'concepts'],
+  ['genre', 'c:horror', 'Horror', 'concepts'],
+  ['universe', 'c:star-wars', 'Star Wars', 'studios'],
 ] as const;
 
 async function refuse(subject: string, viewerId = 1, answeredAt = ago(60)) {
@@ -112,6 +117,14 @@ async function mark(subject: string) {
   if (subject === 'c:keyword-7') await db.insert(titleKeywords).values(held.map((titleId) => ({ titleId, keywordId: 7 })));
   if (subject === 'c:studio-7') await db.insert(titleCompanies).values(held.map((titleId) => ({ titleId, companyId: 7 })));
   if (subject === 'c:channel-7') await db.insert(titleNetworks).values(held.map((titleId) => ({ titleId, networkId: 7 })));
+  if (subject === 'c:horror') {
+    await db.insert(genres).values({ id: 27, name: 'Horror' });
+    await db.insert(titleGenres).values(held.map((titleId) => ({ titleId, genreId: 27 })));
+  }
+  if (subject === 'c:star-wars') {
+    await db.insert(keywords).values({ id: 391469, name: 'invented galaxy' });
+    await db.insert(titleKeywords).values(held.map((titleId) => ({ titleId, keywordId: 391469 })));
+  }
   if (subject === 'c:bollywood') {
     for (const titleId of held) {
       await db.update(titles).set({ originalLanguage: 'hi' }).where(eq(titles.imdbId, titleId));
@@ -136,6 +149,11 @@ describe('a title behind a never, on Discover', () => {
     expect(cards.slice(1).every(({ check }) => check === undefined)).toBe(true);
     // Held by the page already
     expect(ids(await discover('alex', candidate))).toEqual(others);
+    // Behind a second one too
+    const second = subject === 'p7' ? 'c:keyword-7' : 'p7';
+    await mark(second);
+    await refuse(second);
+    expect(ids(await discover())).toEqual(others);
   });
 
   it.each([[[alex, sam]], [[alex]]])('is asked of who said never alone, with one viewer and with two', async (household) => {
@@ -172,6 +190,41 @@ describe('a title behind a never, on Discover', () => {
     expect(await readNeverTitles(1)).toContain(candidate);
     await rate(candidate, null);
     expect(await asked()).toEqual([candidate]);
+  });
+
+  it('counts as asked where the answer alone says so, as after a time offline, and from when it was given', async () => {
+    await mark('p7');
+    const { discover, post } = await pages();
+    await refuse('p7');
+    await db.insert(neverCandidates).values([{ viewerId: 1, titleId: candidate }, { viewerId: 1, titleId: held[3]! }]);
+    const at = Date.now() - 5 * DAY_MS;
+    const answer = { title: candidate, opinion: 'not_interested', at, everyLevel: true };
+    expect(await post('rate/alex', { ...answer, check: true })).toBe(200);
+    expect(await db.select().from(neverChecks)).toMatchObject([{ titleId: candidate, personId: 7, checkedAt: new Date(at), stillAt: null }]);
+    expect(ids(await discover())).toEqual(others);
+    // Neither one found in a search, nor one that no never keeps out
+    expect(await post('rate/alex', { ...answer, title: held[4] })).toBe(200);
+    expect(await post('rate/alex', { ...answer, title: others[0], check: true })).toBe(200);
+    expect(await db.$count(neverChecks)).toBe(1);
+  });
+
+  it('gives way to the next where it is in the library by now, asked about before or not', async () => {
+    await mark('p7');
+    const { discover, post } = await pages();
+    await refuse('p7');
+    await db.insert(neverCandidates).values([{ viewerId: 1, titleId: candidate }, { viewerId: 1, titleId: held[3]! }]);
+    const save = (titleId: string) =>
+      db.insert(librarySnapshots).values({
+        titleId, name: titleId, stremioType: 'movie', removed: false, temp: false, mtime: ago(1),
+        timesWatched: 0, flaggedWatched: 0, timeWatched: 0, overallTimeWatched: 0, timeOffset: 0, duration: 0,
+      });
+    await save(candidate);
+    expect((await discover())[0]).toMatchObject({ id: held[3], check: { id: 'p7' } });
+    await post('rate/alex/check', { title: held[3] });
+    await db.update(neverChecks).set({ checkedAt: ago(40) });
+    await save(held[3]!);
+    await db.insert(neverCandidates).values({ viewerId: 1, titleId: held[4]! });
+    expect((await discover())[0]).toMatchObject({ id: held[4], check: { id: 'p7' } });
   });
 
   it('is not asked, nor offered to think again about, by who answers for somebody with a word of their own', async () => {

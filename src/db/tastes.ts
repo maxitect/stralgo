@@ -723,13 +723,9 @@ const offerSubject = (concept: string) => {
   const entity = parseEntityKey(concept);
   return entity ? { concept: null, keywordId: entity.id } : { concept, keywordId: null };
 };
-const isOffer = ({ viewerId, offeredOn, concept }: OfferKey) => {
-  const subject = offerSubject(concept);
-  return and(
-    eq(tasteOffers.viewerId, viewerId),
-    eq(tasteOffers.offeredOn, offeredOn),
-    subject.keywordId === null ? eq(tasteOffers.concept, concept) : eq(tasteOffers.keywordId, subject.keywordId),
-  );
+const isAbout = (concept: string) => {
+  const { keywordId } = offerSubject(concept);
+  return keywordId === null ? eq(tasteOffers.concept, concept) : eq(tasteOffers.keywordId, keywordId);
 };
 
 /** What the viewer was told that they keep turning down, the latest first. */
@@ -747,7 +743,7 @@ export async function showTasteOffer({ viewerId, offeredOn, concept }: OfferKey,
     .onConflictDoUpdate({
       target: [tasteOffers.viewerId, tasteOffers.offeredOn],
       set: shown,
-      setWhere: isOffer({ viewerId, offeredOn, concept }),
+      setWhere: isAbout(concept),
     });
 }
 
@@ -760,7 +756,17 @@ export async function keepTasteOffer({ viewerId, offeredOn, concept }: OfferKey,
     .onConflictDoUpdate({ target: [tasteOffers.viewerId, tasteOffers.offeredOn], set: kept });
 }
 
-/** Takes that back, where they said it that day and not after `at`. */
-export async function unkeepTasteOffer(key: OfferKey, at: Date) {
-  await getDb().update(tasteOffers).set({ keptAt: null }).where(and(isOffer(key), lte(tasteOffers.keptAt, at)));
+/** Takes that back, where they said it that day or the one before, since midnight may lie between, and not after `at`. */
+export async function unkeepTasteOffer({ viewerId, offeredOn, concept }: OfferKey, at: Date) {
+  await getDb()
+    .update(tasteOffers)
+    .set({ keptAt: null })
+    .where(
+      and(
+        eq(tasteOffers.viewerId, viewerId),
+        gte(tasteOffers.offeredOn, sql`${offeredOn}::date - 1`),
+        isAbout(concept),
+        lte(tasteOffers.keptAt, at),
+      ),
+    );
 }

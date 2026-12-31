@@ -130,7 +130,7 @@ export default function RatePage({ slug }: { slug: string }) {
             deck.answer(value);
             answered(card!, value);
             setOffer(value === 'interested' ? card : undefined);
-            pattern.next(value !== 'interested');
+            pattern.next(value !== 'interested', value === 'favourite' || value === 'loved');
           }}
           notWatched={notWatched}
         />

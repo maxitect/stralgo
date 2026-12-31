@@ -48,7 +48,7 @@ const [STUDIO, CHANNEL] = [8001, 8002];
 const person = `p${ACTOR}`;
 
 async function app(configured = [alex, sam]) {
-  const config = configSchema.parse({ viewers: configured, region: 'GB' });
+  const config = configSchema.parse({ viewers: configured, region: 'GB', timezone: 'Europe/London' });
   await ensureViewers(config);
   const hono = signedInApp({ token, config });
   const base = `/api/tastes`;
@@ -576,6 +576,22 @@ describe('what a viewer keeps turning down', () => {
 
     await db.insert(tasteOffers).values({ viewerId: 1, offeredOn: '2026-01-06', keywordId: 50, keptAt: new Date() });
     expect(await offered()).toBeUndefined();
+  });
+
+  it('is one a day by the clock of the household, and an undo after midnight takes back what was said before it', async () => {
+    const { post } = await pages();
+    const kept = async () => (await db.select().from(tasteOffers).orderBy(tasteOffers.offeredOn)).map(({ offeredOn, keptAt }) => [offeredOn, keptAt !== null]);
+    // Midnight in London is 23:00 UTC in July
+    const [before, after] = ['2026-07-06T22:59:50Z', '2026-07-06T23:00:10Z'].map((at) => Date.parse(at));
+    await post('alex', answer(PLACE, 'keep', before));
+    expect(await kept()).toEqual([['2026-07-06', true]]);
+    await post('alex', answer(PLACE, null, after));
+    expect(await kept()).toEqual([['2026-07-06', false]]);
+    await post('alex', answer(PLACE, 'keep', after! + 1));
+    expect(await kept()).toEqual([['2026-07-06', false], ['2026-07-07', true]]);
+    // One from days before is no part of what is undone
+    await post('alex', answer(PLACE, null, after! + 3 * 86_400_000));
+    expect(await kept()).toEqual([['2026-07-06', false], ['2026-07-07', true]]);
   });
 
   it('takes no other word of it than the three', async () => {

@@ -1,5 +1,5 @@
-// SPEC §8.3: categories worked out from one that is there already and a country. No model is asked about them, so they
-// are no part of the wording that titles are judged by.
+// SPEC §8.3: categories worked out from one that is there already and a country, or from the language a title was made
+// in. No model is asked about them, so they are no part of the wording that titles are judged by.
 
 import type {
   categoryCorrections,
@@ -42,16 +42,80 @@ const place = (slug: string, name: string, country: Country, of: readonly Slug[]
   slug, name, country, of, wider, within,
 });
 
-export const placed = [
+const byCountry = [
   place('british-comedy', 'British comedies', 'GB', ['comedy'], ['comedy'], { genres: [35], imdb: ['Comedy'] }),
   place('british-sitcom', 'British sitcoms', 'GB', ['sitcom'], ['sitcom', 'british-comedy', 'comedy']),
   place('british-gangsters', 'British gangsters', 'GB', ['gangsters'], ['gangsters', 'crime'], { genres: [80] }),
   place('british-crime', 'British crime and detectives', 'GB', ['police', 'whodunnit'], ['police', 'whodunnit', 'crime', 'mystery'], { genres: [80, 9648], about: detection }),
 ];
-export type Placed = (typeof placed)[number];
+export type Placed = (typeof byCountry)[number];
 
-/** Whether `category` is a wider one than the placed `slug`. */
-export const isWider = (category: Slug, slug: Slug) => placed.some((one) => one.slug === slug && one.wider.includes(category));
+/** `madeIn`: a country among those of the title. `type`: films or series alone. `languages` are TMDB's codes. */
+type Made = { madeIn?: string; type?: (typeof titles.$inferSelect)['type']; wider?: readonly Slug[] };
+const speak = (slug: string, name: string, languages: readonly string[], { madeIn, type, wider = [] }: Made = {}) => ({
+  slug, name, languages, madeIn, type, wider,
+});
+
+// The scheduled languages of India that have a code of two letters
+const indian = ['as', 'bn', 'gu', 'hi', 'kn', 'ks', 'ml', 'mr', 'ne', 'or', 'pa', 'sa', 'sd', 'ta', 'te', 'ur'];
+
+/** A name says "language" where the films of several countries share it. */
+const byLanguage = [
+  speak('bollywood', 'Bollywood', ['hi'], { madeIn: 'IN', type: 'movie', wider: ['indian'] }),
+  speak('indian', 'Indian films and series', indian, { madeIn: 'IN' }),
+  speak('japanese', 'Japanese films and series', ['ja']),
+  speak('korean', 'Korean films and series', ['ko']),
+  // TMDB has a code of its own for Cantonese
+  speak('chinese', 'Chinese-language films and series', ['zh', 'cn']),
+  speak('french', 'French-language films and series', ['fr']),
+  speak('spanish', 'Spanish-language films and series', ['es']),
+  speak('german', 'German-language films and series', ['de']),
+  speak('italian', 'Italian films and series', ['it']),
+  speak('turkish', 'Turkish films and series', ['tr']),
+  speak('russian', 'Russian-language films and series', ['ru']),
+];
+export type Spoken = (typeof byLanguage)[number];
+
+/** Every category that is worked out and not judged. */
+export const placed = [...byCountry, ...byLanguage];
+
+// A judged category can be narrower than one of these too
+const narrower: readonly { slug: Slug; wider: readonly Slug[] }[] = [
+  ...placed.filter(({ wider }) => wider.length),
+  { slug: 'anime', wider: ['japanese'] },
+];
+export const narrowSlugs = narrower.map(({ slug }) => slug);
+
+/** Whether `category` is a wider one than `slug`. */
+export const isWider = (category: Slug, slug: Slug) => narrower.some((one) => one.slug === slug && one.wider.includes(category));
+
+export type SpokenTitle = Pick<typeof titles.$inferSelect, 'type' | 'originalLanguage'> & { titleId: string; countries: readonly string[] };
+
+export const isSpoken = ({ languages, madeIn, type }: Spoken, title: SpokenTitle) =>
+  title.originalLanguage !== null &&
+  languages.includes(title.originalLanguage) &&
+  (!madeIn || title.countries.includes(madeIn)) &&
+  (!type || title.type === type);
+
+/** What a person said of the category itself goes before what it holds by its rule. */
+function corrected(slug: Slug, found: ReadonlySet<string>, corrections: readonly Correction[]) {
+  const titleIds = new Set(found);
+  for (const { titleId, category, belongs } of corrections) {
+    if (category !== slug) continue;
+    if (belongs) titleIds.add(titleId);
+    else titleIds.delete(titleId);
+  }
+  return titleIds;
+}
+
+/** The titles of each category that goes by the original language. */
+export const spokenTitles = (list: readonly Spoken[], among: readonly SpokenTitle[], corrections: readonly Correction[]) =>
+  new Map(
+    list.map((one) => [
+      one.slug,
+      corrected(one.slug, new Set(among.flatMap((title) => (isSpoken(one, title) ? [title.titleId] : []))), corrections),
+    ]),
+  );
 
 /** What is known of the titles that may be of a country. */
 export type PlacedTags = {
@@ -145,12 +209,7 @@ export function placedTitles(list: readonly Placed[], wider: Members, tags: Plac
     list.map((one) => {
       const candidates = one.of.flatMap((category) => [...(wider.get(category) ?? [])]);
       const found = new Set(candidates.filter((titleId) => isPlaced(halves(one, titleId))));
-      for (const { titleId, category, belongs } of corrections) {
-        if (category !== one.slug) continue;
-        if (belongs) found.add(titleId);
-        else found.delete(titleId);
-      }
-      return [one.slug, found];
+      return [one.slug, corrected(one.slug, found, corrections)];
     }),
   );
 }
@@ -161,7 +220,7 @@ export function placedTitles(list: readonly Placed[], wider: Members, tags: Plac
  */
 export function narrowed(answered: ReadonlySet<Slug>, byConcept: Members): Members {
   const left = new Map(byConcept);
-  for (const { slug, wider } of placed) {
+  for (const { slug, wider } of narrower) {
     const own = answered.has(slug) ? byConcept.get(slug) : undefined;
     if (!own?.size) continue;
     for (const category of wider) {

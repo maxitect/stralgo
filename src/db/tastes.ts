@@ -1,10 +1,23 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, not, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, not, or, sql, type SQL } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import { ownWord } from './given.js';
 import { categoryTitles, imdbTitles, type Sayer, whoSays } from '../engine/categories.js';
 import { conceptNames, entityKey, imdbCounterparts, listed, parseEntityKey, retired } from '../engine/concepts.js';
-import { type Halves, isPlaced, placed, type Placed, placedHalves, placedTitles, tellsOrigin } from '../engine/placed.js';
-import { conceptTitles } from '../engine/tastes.js';
+import {
+  type Halves,
+  isPlaced,
+  isSpoken,
+  narrowSlugs,
+  placed,
+  type Placed,
+  placedHalves,
+  placedTitles,
+  type Spoken,
+  type SpokenTitle,
+  spokenTitles,
+  tellsOrigin,
+} from '../engine/placed.js';
+import { conceptTitles, neverTitles } from '../engine/tastes.js';
 import { isWikidataGenre, isWikipediaCategory, wikiMarks } from '../engine/wiki-names.js';
 import { readCorrections, readJudged } from './categories.js';
 import { readWikidataGenres, readWikipediaCategories } from './wiki.js';
@@ -28,6 +41,7 @@ import {
   titleKeywords,
   titleEmbeddings,
   titleNetworks,
+  titlePeople,
   titles,
   viewers,
 } from './schema/index.js';
@@ -304,7 +318,7 @@ export async function readNarrowFine() {
     .select({ viewerId, concept, answer })
     .from(conceptTastes)
     .innerJoin(viewers, eq(viewers.id, viewerId))
-    .where(and(eq(viewers.active, true), eq(answer, 'fine'), inArray(concept, placed.map(({ slug }) => slug))));
+    .where(and(eq(viewers.active, true), eq(answer, 'fine'), inArray(concept, narrowSlugs)));
   return found.map((one) => ({ ...one, name: conceptNames.get(one.concept)! }));
 }
 
@@ -454,42 +468,85 @@ async function readPlacedTitles(named: readonly Placed[], uncorrected: boolean) 
   return found;
 }
 
+async function readSpoken(where: SQL | undefined): Promise<SpokenTitle[]> {
+  const db = getDb();
+  const found = await db
+    .select({ titleId: titles.imdbId, type: titles.type, originalLanguage: titles.originalLanguage })
+    .from(titles)
+    .where(where);
+  const made = await db
+    .select({ titleId: titleCountries.titleId, countryCode: titleCountries.countryCode })
+    .from(titleCountries)
+    .innerJoin(titles, eq(titles.imdbId, titleCountries.titleId))
+    .where(where);
+  const countries = Map.groupBy(made, ({ titleId }) => titleId);
+  return found.map((one) => ({ ...one, countries: countries.get(one.titleId)?.map(({ countryCode }) => countryCode) ?? [] }));
+}
+
+async function readSpokenTitles(named: readonly Spoken[], uncorrected: boolean) {
+  if (!named.length) return new Map<string, Set<string>>();
+  const spoken = await readSpoken(inArray(titles.originalLanguage, [...new Set(named.flatMap(({ languages }) => languages))]));
+  return spokenTitles(named, spoken, uncorrected ? [] : await readCorrections(named.map(({ slug }) => slug)));
+}
+
+type Category = (typeof listed)[number] | (typeof placed)[number];
+
+/** The categories by what says who is in them. */
+const sortedOut = (named: readonly Category[]) => ({
+  judged: named.filter((one): one is (typeof listed)[number] => !('country' in one || 'languages' in one)),
+  ofCountry: named.filter((one): one is Placed => 'country' in one),
+  ofLanguage: named.filter((one): one is Spoken => 'languages' in one),
+});
+
 /**
  * The titles of each concept and universe: corrected, given the genre by IMDb, judged, or found by the rules
- * (SPEC §8.3), or worked out from another and a country. `uncorrected` leaves out what people put right in the very
+ * (SPEC §8.3), or worked out from another and a country or from the original language. `uncorrected` leaves out what people put right in the very
  * ones that are `named`.
  */
 export async function readListedTitles(
-  named: readonly ((typeof listed)[number] | Placed)[],
+  named: readonly Category[],
   uncorrected = false,
 ): Promise<Map<string, Set<string>>> {
-  const workedOut = named.filter((one): one is Placed => 'country' in one);
-  const judged = named.filter((one): one is (typeof listed)[number] => !('country' in one));
-  return new Map([...(await readJudgedTitles(judged, uncorrected)), ...(await readPlacedTitles(workedOut, uncorrected))]);
+  const { judged, ofCountry, ofLanguage } = sortedOut(named);
+  return new Map([
+    ...(await readJudgedTitles(judged, uncorrected)),
+    ...(await readPlacedTitles(ofCountry, uncorrected)),
+    ...(await readSpokenTitles(ofLanguage, uncorrected)),
+  ]);
 }
 
 /**
  * For each of the titles and categories, who says whether the one is in the other, and for a category worked out from
- * others, by which of its halves (SPEC §8.3). `byName`: the rules find it by a name of Wikidata or Wikipedia alone.
+ * others, by which of its halves (SPEC §8.3), or what the title is, for one that goes by its language. `byName`: the rules find it by a name of Wikidata or Wikipedia alone.
  */
-export async function readWhoSays(named: readonly ((typeof listed)[number] | Placed)[], titleIds: string[]) {
-  const workedOut = named.filter((one): one is Placed => 'country' in one);
+export async function readWhoSays(named: readonly Category[], titleIds: string[]) {
+  const { ofCountry: workedOut, ofLanguage } = sortedOut(named);
   const slugs = new Set([...named.map(({ slug }) => slug), ...workedOut.flatMap((one) => one.of)]);
   const judging = listed.filter(({ slug }) => slugs.has(slug));
   const { tags, byRules, byImdb, judged } = await readSayers(judging, titleIds);
   const unnamed = conceptTitles(judging, { ...tags, wikidataGenres: [], wikipediaCategories: [] });
   const says = whoSays(byRules, byImdb, judged);
-  const corrections = [...judged.corrections, ...(await readCorrections(workedOut.map(({ slug }) => slug)))];
+  const corrections = [...judged.corrections, ...(await readCorrections([...workedOut, ...ofLanguage].map(({ slug }) => slug)))];
   const corrected = new Map(corrections.map((one) => [`${one.titleId} ${one.category}`, one.belongs]));
   const wider = workedOut.length ? categoryTitles(byRules, byImdb, judged) : new Map<string, Set<string>>();
   const halvesOf = new Map<Placed['country'], ReturnType<typeof placedHalves>>();
   for (const { country } of workedOut) {
     if (!halvesOf.has(country)) halvesOf.set(country, placedHalves(wider, await readPlacedTags(country, new Set(titleIds)), corrections));
   }
-  return (titleId: string, one: (typeof listed)[number] | Placed): { by: Sayer; belongs: boolean; halves?: Halves; byName?: boolean } => {
+  const spoken = new Map((ofLanguage.length ? await readSpoken(inArray(titles.imdbId, titleIds)) : []).map((one) => [one.titleId, one]));
+  return (
+    titleId: string,
+    one: Category,
+  ): { by: Sayer; belongs: boolean; halves?: Halves; spoken?: SpokenTitle; byName?: boolean } => {
+    const said = corrected.get(`${titleId} ${one.slug}`);
+    if ('languages' in one) {
+      const title = spoken.get(titleId);
+      return said === undefined
+        ? { by: 'others', belongs: title !== undefined && isSpoken(one, title), spoken: title }
+        : { by: 'person', belongs: said };
+    }
     if (!('country' in one)) return { ...says(titleId, one.slug), byName: !unnamed.get(one.slug)?.has(titleId) };
     const halves = halvesOf.get(one.country)!(one, titleId);
-    const said = corrected.get(`${titleId} ${one.slug}`);
     return said === undefined ? { by: 'others', belongs: isPlaced(halves), halves } : { by: 'person', belongs: said };
   };
 }
@@ -516,6 +573,21 @@ export async function readSubjectTitles(keys: ReadonlySet<string>): Promise<Map<
     found.set(key, new Set(linked.map((link) => link.titleId)));
   }
   return found;
+}
+
+/** The titles that one viewer's `never` answers name, as the rows leave them out (SPEC §6.1). */
+export async function readNeverTitles(viewerId: number): Promise<ReadonlySet<string>> {
+  const people = (await readViewerPersonTastes(viewerId)).filter(({ answer }) => answer === 'never');
+  const answers = (await readViewerConceptTastes(viewerId)).filter(({ answer }) => answer !== 'skip');
+  const refused = answers.filter(({ answer }) => answer === 'never');
+  if (!people.length && !refused.length) return new Set();
+  const acting = [...refused, ...answers.filter(({ concept }) => narrowSlugs.includes(concept))];
+  const byConcept = await readSubjectTitles(new Set(acting.map(({ concept }) => concept)));
+  const credits = await getDb()
+    .select()
+    .from(titlePeople)
+    .where(inArray(titlePeople.personId, people.map(({ personId }) => personId)));
+  return neverTitles(people, refused, credits, byConcept, answers).get(viewerId) ?? new Set();
 }
 
 /**

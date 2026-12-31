@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { conceptNames, listed, retired, tasteAbout } from './concepts.js';
 import { params } from './params.js';
-import { placed, type PlacedTags, placedTitles, tellsOrigin } from './placed.js';
+import { isWider, narrowSlugs, placed, type PlacedTags, placedTitles, type SpokenTitle, spokenTitles, tellsOrigin } from './placed.js';
 import { neverTitles, viewerConcepts } from './tastes.js';
 
 const COMEDY = 35;
@@ -28,7 +28,9 @@ const tagsOf = (facts: Record<string, Fact>): PlacedTags => {
     wikipediaCategories: rows((fact) => fact.wikipedia, (titleId, name) => ({ titleId, name })),
   };
 };
-const only = (slug: string) => placed.filter((one) => one.slug === slug);
+const byCountry = placed.filter((one) => 'country' in one);
+const byLanguage = placed.filter((one) => 'languages' in one);
+const only = (slug: string) => byCountry.filter((one) => one.slug === slug);
 
 describe('a title is British', () => {
   // No test of its own but the country, so that nothing else can keep a title out
@@ -74,13 +76,14 @@ describe('the categories worked out from others', () => {
     const slugs = placed.map(({ slug }) => slug);
     expect(new Set([...known, ...slugs]).size).toBe(known.size + slugs.length);
     expect(slugs.filter((slug) => retired.some(({ from }) => slug in from))).toEqual([]);
-    for (const { slug, name, of, wider } of placed) {
+    for (const { slug, name, wider } of placed) {
       expect(slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
       expect(conceptNames.get(slug)).toBe(name);
       expect(tasteAbout(slug)).toBe('genres and themes');
-      expect(of.every((one) => known.has(one) && wider.includes(one))).toBe(true);
       expect(wider.every((one) => conceptNames.has(one) && one !== slug)).toBe(true);
     }
+    for (const { of, wider } of byCountry) expect(of.every((one) => known.has(one) && wider.includes(one))).toBe(true);
+    expect(narrowSlugs.every((slug) => conceptNames.has(slug))).toBe(true);
   });
 
   it('hold what is in the wider one, of the country, and borne out', () => {
@@ -101,6 +104,79 @@ describe('the categories worked out from others', () => {
     // Put into comedies by hand, it needs no genre to bear it out. The wider set is given as corrected
     expect(found(facts, comedies('tt1', 'tt2'), [say('tt2', 'comedy', true), say('tt3', 'comedy', false)])).toEqual(new Set(['tt1', 'tt2']));
     expect(found(facts, comedies('tt1'), [say('tt1', 'british-comedy', false), say('tt4', 'british-comedy', true)])).toEqual(new Set(['tt4']));
+  });
+});
+
+describe('the categories that go by the language', () => {
+  const made = (titleId: string, originalLanguage: string | null, countries: string[], type: SpokenTitle['type'] = 'movie') => ({ titleId, type, originalLanguage, countries });
+  // Public titles, as TMDB describes them
+  const [andhadhun, sholay, sacredGames, vikram, patherPanchali, passage, afterlife] = [
+    made('tt8108198', 'hi', ['IN']),
+    made('tt0073707', 'hi', ['IN']),
+    made('tt6077448', 'hi', ['IN'], 'series'),
+    made('tt9179430', 'ta', ['IN']),
+    made('tt0048473', 'bn', ['IN']),
+    made('tt0087892', 'en', ['GB', 'US']),
+    made('tt1319716', 'en', ['GB', 'IN']),
+  ] as const;
+  const all = [andhadhun, sholay, sacredGames, vikram, patherPanchali, passage, afterlife];
+  const of = (slug: string, among: readonly SpokenTitle[] = all, corrections: Parameters<typeof spokenTitles>[2] = []) =>
+    [...spokenTitles(byLanguage, among, corrections).get(slug)!].sort();
+  const ids = (...titles: SpokenTitle[]) => titles.map(({ titleId }) => titleId).sort();
+
+  it('hold Hindi films from India as Bollywood', () => expect(of('bollywood')).toEqual(ids(andhadhun, sholay)));
+  it('hold a Tamil film as Indian and not as Bollywood', () => {
+    expect(of('indian')).toContain(vikram.titleId);
+    expect(of('bollywood')).not.toContain(vikram.titleId);
+  });
+  it('hold no English film as either, shot in India or co-produced there', () => {
+    for (const slug of ['bollywood', 'indian']) for (const { titleId } of [passage, afterlife]) expect(of(slug)).not.toContain(titleId);
+  });
+  it('hold series and other languages of India as Indian', () => expect(of('indian')).toEqual(ids(andhadhun, sholay, sacredGames, vikram, patherPanchali)));
+  it('hold no Hindi film made elsewhere alone', () => expect(of('indian', [made('tt1', 'hi', ['GB'])])).toEqual([]));
+
+  it('go by the original language alone elsewhere, Cantonese being Chinese', () => {
+    const others = [made('tt1', 'ja', ['US']), made('tt2', 'zh', ['TW'], 'series'), made('tt3', 'cn', ['HK']), made('tt4', 'es', ['MX']), made('tt5', 'en', ['JP']), made('tt6', null, ['JP'])];
+    expect(['japanese', 'chinese', 'spanish', 'korean'].map((slug) => of(slug, others))).toEqual([['tt1'], ['tt2', 'tt3'], ['tt4'], []]);
+  });
+
+  it('give no two of them one language, but for Bollywood', () => {
+    const languages = byLanguage.filter(({ slug }) => slug !== 'bollywood').flatMap((one) => one.languages);
+    expect(new Set(languages).size).toBe(languages.length);
+    expect(languages).not.toContain('en');
+  });
+
+  it('follow first what a person said of the category itself', () => {
+    const say = (titleId: string, category: string, belongs: boolean) => ({ titleId, category, belongs });
+    const said = [say(sholay.titleId, 'bollywood', false), say(passage.titleId, 'indian', true)];
+    expect(of('bollywood', all, said)).toEqual(ids(andhadhun));
+    expect(of('indian', all, said)).toEqual(ids(andhadhun, sholay, sacredGames, vikram, patherPanchali, passage));
+  });
+
+  describe('beside a narrower one', () => {
+    const byConcept = new Map([
+      ['anime', new Set(['anime', 'foreign anime'])],
+      ['japanese', new Set(['anime', 'japanese'])],
+      ['bollywood', new Set(['hindi'])],
+      ['indian', new Set(['hindi', 'tamil'])],
+    ]);
+    const never = (...answers: [string, 'love' | 'fine' | 'never'][]) => {
+      const said = answers.map(([concept, answer]) => ({ viewerId: alex, concept, answer }));
+      return [...(neverTitles([], said.filter(({ answer }) => answer === 'never'), [], byConcept, said).get(alex) ?? [])];
+    };
+
+    it.each(['love', 'fine'] as const)('keep the anime of who never wants Japanese films, where that is answered %s', (answer) =>
+      expect(never(['anime', answer], ['japanese', 'never'])).toEqual(['japanese']));
+    it('lift the anime of who loves it', () => {
+      const answers = [{ concept: 'anime', answer: 'love' as const }, { concept: 'japanese', answer: 'never' as const }];
+      expect(viewerConcepts(answers, byConcept).get('anime')!.value).toBe(params.loved_concept_value);
+    });
+    it('keep out Bollywood where Indian films are fine', () => expect(never(['bollywood', 'never'], ['indian', 'fine'])).toEqual(['hindi']));
+    it('keep Bollywood where it is fine and Indian films are not', () => expect(never(['bollywood', 'fine'], ['indian', 'never'])).toEqual(['tamil']));
+    it('are known as wider', () => {
+      expect([isWider('japanese', 'anime'), isWider('indian', 'bollywood'), isWider('anime', 'japanese')]).toEqual([true, true, false]);
+      expect(narrowSlugs).toEqual(expect.arrayContaining(['anime', 'bollywood', 'british-comedy']));
+    });
   });
 });
 

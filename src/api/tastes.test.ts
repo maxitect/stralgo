@@ -209,6 +209,21 @@ describe('tastes page', () => {
     expect(await asked()).toEqual([british, 'c:horror']);
   });
 
+  it('asks about Bollywood once there are enough, and finds it before', async () => {
+    const { get } = await app();
+    const more = Array.from({ length: params.taste_placed_min_titles }, (_, i) => `tt99004${String(i).padStart(2, '0')}`);
+    await db.insert(titles).values(more.map((imdbId, i) => ({ imdbId, name: `Invented ${i}`, type: 'movie' as const, originalLanguage: 'hi' })));
+    await db.insert(titleCountries).values(more.slice(1).map((titleId) => ({ titleId, countryCode: 'IN' })));
+    const asked = async () => (await questions(await get('alex/questions?list=concepts'))).questions.map(({ id }) => id);
+    expect(await asked()).not.toContain('c:bollywood');
+    for (const typed of ['bollywood', 'bolywood']) {
+      expect(await cards(await get(`alex/search?list=concepts&q=${typed}`))).toMatchObject([{ id: 'c:bollywood', name: 'Bollywood', correctable: true }]);
+    }
+    expect((await cards(await get('alex/search?list=concepts&q=spanish%20films'))).map(({ id }) => id)).toEqual(['c:spanish']);
+    await db.insert(titleCountries).values({ titleId: more[0]!, countryCode: 'IN' });
+    expect(await asked()).toEqual(expect.arrayContaining(['c:bollywood', 'c:indian']));
+  });
+
   it('stores each answer once, changes it, takes it back and asks it no more', async () => {
     const { post, get } = await app();
     for (const subject of [person, 'c:horror']) {

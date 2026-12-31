@@ -29,6 +29,8 @@ export const categoryPageSchema = z.object({
   correctable: z.boolean(),
   /** What it is worked out from, where nobody was asked about it by itself. */
   madeOf: z.object({ categories: z.array(z.object({ key: z.string(), name: z.string() })), country: z.string() }).optional(),
+  /** What puts a title in it, where that is its original language. */
+  spoken: z.string().optional(),
   total: z.number(),
   titles: z.array(categoryTitleSchema),
   /** What people put right in it, the latest first. */

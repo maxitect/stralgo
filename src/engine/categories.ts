@@ -40,7 +40,7 @@ export function categoryTitles(
   return found;
 }
 
-/** Who puts a title in a category or keeps it out (SPEC §8.3). `others`: it is worked out from other categories. */
+/** Who puts a title in a category or keeps it out (SPEC §8.3). `others`: it is worked out from other categories, or from its language. */
 export type Sayer = 'person' | 'imdb' | 'model' | 'rules' | 'others';
 
 /** For a title and a category, the one whose word `categoryTitles` goes by. */

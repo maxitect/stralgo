@@ -20,6 +20,8 @@ export type QuestionInputs = {
   held?: readonly string[];
   /** Asked in turns of their own, so not picked here. */
   elsewhere?: readonly string[];
+  /** The titles of what the viewer never wants (SPEC §6.1), of which none is asked. */
+  never?: ReadonlySet<string>;
   count: number;
 };
 
@@ -88,12 +90,13 @@ const nearestCentre = (vector: Float64Array, centres: readonly Float64Array[]) =
   centres.reduce((best, centre, i) => (dot(vector, centre) > dot(vector, centres[best]!) ? i : best), 0);
 
 /**
- * The next titles to ask one viewer (SPEC §8.3), never one they answered or hold. First one title of each region,
+ * The next titles to ask one viewer (SPEC §8.3), never one they answered or hold, or one of what
+ * they never want. First one title of each region,
  * the same for every viewer. Then the regions with few answers from this viewer and where the viewers disagree,
  * and every few questions the closest title to one of the viewer's favourites. Films and series take turns.
  */
 export function pickQuestions(
-  { pool, answers, viewerId, held = [], elsewhere = [], count }: QuestionInputs,
+  { pool, answers, viewerId, held = [], elsewhere = [], never = new Set(), count }: QuestionInputs,
   { vectors, centres, region }: Regions = questionRegions(pool),
 ): string[] {
   const index = new Map(pool.map(({ titleId }, i) => [titleId, i]));
@@ -129,7 +132,7 @@ export function pickQuestions(
   // Films far outnumber series among the most voted, so each turn has one type and series have theirs
   const every = params.question_series_every;
   const typeOfTurn = (turn: number): PoolTitle['type'] => (turn % every === every - 1 ? 'series' : 'movie');
-  const free = (i: number) => !asked.has(pool[i]!.titleId);
+  const free = (i: number) => !asked.has(pool[i]!.titleId) && !never.has(pool[i]!.titleId);
   const fits = (i: number, type?: PoolTitle['type']) => free(i) && (!type || pool[i]!.type === type);
 
   const picked: string[] = [];
@@ -139,17 +142,19 @@ export function pickQuestions(
     answered[region[i]!]! += 1;
   };
 
-  // The opening block reads no answers, so that both viewers get the same titles and can be compared.
+  // The opening block reads no answers, so that both viewers get the same titles and can be compared. A region whose
+  // title is never wanted gives its next one, unless it had its turn before that was said
+  const opens = members.map((list) => list.filter((i) => !never.has(pool[i]!.titleId) || asked.has(pool[i]!.titleId)));
   // Where too few regions hold a series for every second one to give it, each that has one does
-  const seriesIn = members.map((list) => list.find((i) => pool[i]!.type === 'series'));
+  const seriesIn = opens.map((list) => list.find((i) => pool[i]!.type === 'series'));
   let left = seriesIn.filter((i) => i !== undefined).length;
   let given = 0;
-  const opening = members.flatMap((list, r) => {
+  const opening = opens.flatMap((list, r) => {
     const film = list.find((i) => pool[i]!.type === 'movie');
     const series = seriesIn[r];
     if (series !== undefined) {
       const behind = given < Math.floor((r + 1) / every);
-      const short = Math.floor(members.length / every) - given >= left;
+      const short = Math.floor(opens.length / every) - given >= left;
       left -= 1;
       if (behind || short || film === undefined) {
         given += 1;

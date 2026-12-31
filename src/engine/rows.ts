@@ -437,6 +437,8 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
     // Somebody has seen it: the curator's one title to show another (SPEC §7.3)
     const seenToo = { ...unlifted, lovedByOne: input.showing };
     const byId = new Map(candidates.map((candidate) => [candidate.imdbId, candidate]));
+    // The row serves everyone, whoever a pick was made for (SPEC §6.1)
+    const refused = (titleId: string) => household.some(({ id }) => input.never.get(id)?.has(titleId));
     const fresh = new Set<string>();
     const made = input.picks.flatMap(({ titleId, viewerId, pickedAt, forOther }) => {
       // With one viewer every pick is theirs
@@ -447,7 +449,7 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
             ? together
             : apart.find((one) => one.serves[0]!.id === viewerId);
       const candidate = byId.get(titleId);
-      if (!audience || !candidate || !may(candidate, audience, forOther ? seenToo : unlifted)) return [];
+      if (!audience || !candidate || refused(titleId) || !may(candidate, audience, forOther ? seenToo : unlifted)) return [];
       // A pick's reason is the curator's sentence, so no person is named for it
       const { total, breakdown, exemplars } = audience.item(titleId);
       const item = { titleId, total, breakdown, exemplars };

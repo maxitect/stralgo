@@ -320,6 +320,42 @@ describe('correcting a category', () => {
     expect(await british()).toEqual([]);
   });
 
+  it('of a language says its rule and what each title is, and can be put right', async () => {
+    await household();
+    const [hindi, tamil] = ['tt9900011', 'tt9900012'] as const;
+    await db.insert(titles).values([
+      { imdbId: hindi, name: 'A Hindi Film', type: 'movie', originalLanguage: 'hi' },
+      { imdbId: tamil, name: 'A Tamil Film', type: 'movie', originalLanguage: 'ta' },
+    ]);
+    await db.insert(titleCountries).values([hindi, tamil].map((titleId) => ({ titleId, countryCode: 'IN' })));
+    const inIt = async (slug: string) => (await pageOf('alex', slug)).titles.map(({ id }) => id).sort();
+    const page = await pageOf('alex', 'bollywood');
+    expect(page).toMatchObject({
+      name: 'Bollywood',
+      about: '1 film',
+      correctable: true,
+      spoken: 'Films whose original language is Hindi and that were made in India',
+      titles: [{ id: hindi, place: { belongs: true, by: 'others', says: 'A film in Hindi, made in India' } }],
+    });
+    expect(page.madeOf).toBeUndefined();
+    expect((await pageOf('alex', 'indian')).spoken).toBe('Films and series whose original language is one of India and that were made in India');
+    expect((await pageOf('alex', 'chinese')).spoken).toBe('Films and series whose original language is Chinese or Cantonese');
+    expect(await inIt('indian')).toEqual([hindi, tamil]);
+    const said = await ofTitle('alex', tamil);
+    expect(said.get('bollywood')).toMatchObject({ belongs: false, by: 'others', says: 'A film in Tamil, made in India' });
+    expect(said.get('japanese')).toMatchObject({ belongs: false, says: 'A film in Tamil' });
+    expect((await ofTitle('alex', drama)).get('bollywood')).toMatchObject({ belongs: false, says: 'Its original language is not known' });
+
+    await put('alex', tamil, true, 'bollywood');
+    await put('alex', hindi, false, 'bollywood');
+    expect([await inIt('bollywood'), await inIt('indian')]).toEqual([[tamil], [hindi, tamil]]);
+    expect((await ofTitle('alex', tamil)).get('bollywood')).toMatchObject({ belongs: true, by: 'person', says: 'Put in by you' });
+    await put('alex', tamil, null, 'bollywood');
+    await put('alex', hindi, null, 'bollywood');
+    expect(await corrections()).toEqual([]);
+    expect(await inIt('bollywood')).toEqual([hindi]);
+  });
+
   it('outlives the account that made it', async () => {
     await household();
     await put('alex', drama, false);

@@ -6,7 +6,7 @@ import { localDate } from '../day.js';
 import { requestJob } from '../db/job-requests.js';
 import { createAddition, createLookup, readAddition, readLookup, titleByTmdbId } from '../db/lookups.js';
 import { readTitleCards, readViewerOpinions } from '../db/opinions.js';
-import { isKnownPerson } from '../db/people.js';
+import { isKnownPerson, readPeopleFacts } from '../db/people.js';
 import { readViewerPersonTastes } from '../db/tastes.js';
 import { readSpans } from '../db/title-years.js';
 import { params } from '../engine/params.js';
@@ -71,9 +71,10 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
   async function held(found: NonNullable<Awaited<ReturnType<typeof readLookup>>>, viewerId: number) {
     if (found.subject === 'person') {
       const answers = new Map((await readViewerPersonTastes(viewerId)).map((one) => [one.personId, one.answer]));
+      const facts = await readPeopleFacts(found.results.map(({ tmdbId }) => tmdbId));
       return Promise.all(
         found.results.map(async ({ tmdbId }) =>
-          (await isKnownPerson(tmdbId)) ? { id: `p${tmdbId}`, answer: answers.get(tmdbId) } : {},
+          (await isKnownPerson(tmdbId)) ? { id: `p${tmdbId}`, answer: answers.get(tmdbId), roles: facts.get(tmdbId)?.roles } : {},
         ),
       );
     }
@@ -120,11 +121,12 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
       return reply(
         'found',
         found.results.map((result, i) => {
-          const { span, ...held }: { id?: string; answer?: string; note?: string; span?: string } = known[i]!;
+          const { span, roles, ...held }: { id?: string; answer?: string; note?: string; span?: string; roles?: string } =
+            known[i]!;
           return {
             position: result.position,
             name: result.name,
-            about: described(result, span),
+            about: described(roles ? { ...result, department: roles } : result, span),
             image: result.imagePath ? `${IMAGE}${result.imagePath}` : undefined,
             ...held,
           };

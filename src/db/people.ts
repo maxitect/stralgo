@@ -1,7 +1,9 @@
 import { and, asc, countDistinct, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
+import { namedRoles, type tallyRoles } from '../engine/roles.js';
 import { getDb } from './index.js';
-import { imdbRatings, libraryItems, people, personTastes, titleGenres, titlePeople, titles, viewers } from './schema/index.js';
+import { CAST_SHOWN } from './title-facts.js';
+import { imdbRatings, libraryItems, people, personRoleTallies, personTastes, titleGenres, titlePeople, titles, viewers } from './schema/index.js';
 
 /** The people the active viewers love, or name an all-time favourite (SPEC §5.3). */
 export const readFavourites = () =>
@@ -62,29 +64,68 @@ export const readPortraits = (personIds: number[]) =>
     .groupBy(people.id);
 
 /**
- * Those the Tastes page can ask about whose photo TMDB was never asked for, those of most titles first: in enough
- * titles, guest spots aside, in one of the library, or answered about.
+ * Those TMDB was never asked about, those most likely to be shown first: the ones _Tastes_ can ask about (answered
+ * about, in the library or in enough titles), then the makers and first of the cast of titles that can reach a row, then
+ * the rest. Within each, those of most titles first, guest spots aside.
  */
-export async function readUnphotographed(limit: number): Promise<number[]> {
-  const inLibrary = sql`exists (select 1 from ${libraryItems} where ${libraryItems.titleId} = ${titlePeople.titleId})`;
+export async function readUnasked(limit: number): Promise<number[]> {
   const answered = sql`exists (select 1 from ${personTastes} where ${personTastes.personId} = ${people.id})`;
+  const inLibrary = sql`exists (select 1 from ${libraryItems} where ${libraryItems.titleId} = ${titlePeople.titleId})`;
+  const onTastes = sql`${answered} or count(distinct ${titlePeople.titleId}) >= ${params.taste_photo_min_titles} or coalesce(bool_or(${inLibrary}), false)`;
+  const onCards = sql`coalesce(bool_or(${imdbRatings.averageRating} >= ${params.quality_floor} and ${imdbRatings.voteCount} >= ${params.min_votes}
+    and (${titlePeople.role} <> 'cast' or ${titlePeople.billingOrder} < ${CAST_SHOWN})), false)`;
   const query = getDb()
     .select({ personId: people.id })
     .from(people)
     .leftJoin(titlePeople, and(eq(titlePeople.personId, people.id), asMoreThanGuest))
-    .where(isNull(people.profileFetchedAt))
+    .leftJoin(imdbRatings, eq(imdbRatings.imdbId, titlePeople.titleId))
+    .where(isNull(people.factsFetchedAt))
     .groupBy(people.id)
-    .having(
-      sql`count(distinct ${titlePeople.titleId}) >= ${params.taste_photo_min_titles} or bool_or(${inLibrary}) or ${answered}`,
-    )
-    .orderBy(desc(countDistinct(titlePeople.titleId)), asc(people.id))
+    .orderBy(sql`case when ${onTastes} then 0 when ${onCards} then 1 else 2 end`, desc(countDistinct(titlePeople.titleId)), asc(people.id))
     .$dynamic();
   const found = await (limit === Infinity ? query : query.limit(limit));
   return found.map(({ personId }) => personId);
 }
 
-export async function writePortrait(personId: number, profilePath: string | null) {
-  await getDb().update(people).set({ profilePath, profileFetchedAt: sql`now()` }).where(eq(people.id, personId));
+type PersonFacts = Pick<typeof people.$inferInsert, 'profilePath' | 'imdbId' | 'knownFor'> & {
+  tallies: ReturnType<typeof tallyRoles>;
+};
+
+/** Stores what TMDB says of a person, or with nothing that it no longer has them, which leaves the photo they had. */
+export async function writePersonFacts(personId: number, found: PersonFacts | undefined) {
+  const { tallies = [], ...facts } = found ?? {};
+  await getDb().transaction(async (tx) => {
+    await tx
+      .update(people)
+      .set({ ...facts, profileFetchedAt: sql`now()`, factsFetchedAt: sql`now()` })
+      .where(eq(people.id, personId));
+    await tx.delete(personRoleTallies).where(eq(personRoleTallies.personId, personId));
+    if (tallies.length) await tx.insert(personRoleTallies).values(tallies.map((one) => ({ personId, ...one })));
+  });
+}
+
+/**
+ * Each person's IMDb id and the line of what they do, such as "Actor, Director". Either is left out where TMDB has none
+ * or was not asked yet.
+ */
+export async function readPeopleFacts(personIds: number[]) {
+  const db = getDb();
+  const found = await db
+    .select({ id: people.id, imdbId: people.imdbId, knownFor: people.knownFor })
+    .from(people)
+    .where(inArray(people.id, personIds));
+  const tallies = Map.groupBy(
+    await db.select().from(personRoleTallies).where(inArray(personRoleTallies.personId, personIds)),
+    ({ personId }) => personId,
+  );
+  return new Map(
+    found.map(({ id, imdbId, knownFor }) => {
+      const line = namedRoles(tallies.get(id) ?? [], knownFor)
+        .map((role) => role[0]!.toUpperCase() + role.slice(1))
+        .join(', ');
+      return [id, { imdbId: imdbId ?? undefined, roles: line || undefined }];
+    }),
+  );
 }
 
 /** Those with most titles, guest spots aside, but for the `excluded`. */

@@ -8,7 +8,13 @@ export const peopleSchema = z.object({
   learned: z.array(
     z.object({
       viewer: viewerSchema,
-      people: z.array(z.object({ name: z.string(), count: z.number(), titles: z.array(z.string()) })),
+      people: z.array(z.object({
+        name: z.string(),
+        imdbId: z.string().optional(),
+        roles: z.string().optional(),
+        count: z.number(),
+        titles: z.array(z.string()),
+      })),
     }),
   ),
 });

@@ -18,7 +18,7 @@ export const GroupHeading = ({ group, as: Heading = 'h3' }: { group: Group; as?:
     <div className="min-w-0">
       <Heading className="text-base font-semibold break-words">{group.label}</Heading>
       <p className="text-sm text-muted-foreground">
-        {[group.about, group.total === 1 ? '1 title' : `${group.total} titles`].filter(Boolean).join(' · ')}
+        {[group.roles, group.about, group.total === 1 ? '1 title' : `${group.total} titles`].filter(Boolean).join(' · ')}
       </p>
     </div>
     {group.subject && (

@@ -19,8 +19,8 @@ export async function searchGroups(
   const found = await search(text);
   return found
     .filter((one) => !group || one.key === group)
-    .map(({ key, kind, label, subject, about, close, titleIds }) => {
-      const one = { key, kind, label, subject, about, close };
+    .map(({ key, kind, label, subject, roles, about, close, titleIds }) => {
+      const one = { key, kind, label, subject, roles, about, close };
       const ids = titleIds.filter(isImdbId);
       const first = one.kind === 'titles' ? names : shown;
       return { ...one, total: ids.length, ids: group ? ids.slice(from, from + PART) : ids.slice(0, first) };

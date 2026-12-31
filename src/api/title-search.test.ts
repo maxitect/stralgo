@@ -1,8 +1,9 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
-import { people, titleOpinions, titlePeople, titles, viewers } from '../db/schema/index.js';
+import { people, personRoleTallies, titleOpinions, titlePeople, titles, viewers } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { forgetCategoryMembers } from '../db/title-search.js';
 import { ensureViewers } from '../db/viewers.js';
@@ -42,6 +43,14 @@ describe('the search on every page', () => {
     expect(group!.titles).toHaveLength(4);
     const opened = await get<Page>(`/api/search?q=brask&group=${group!.key}&from=4`);
     expect(opened.groups.map(({ titles: shown }) => shown.map(({ id }) => id))).toEqual([films.slice(4)]);
+  });
+
+  it('says what a person does, where it is known', async () => {
+    const get = await app();
+    expect((await get<Page>('/api/search?q=brask')).groups[0]).not.toHaveProperty('roles');
+    await db.update(people).set({ factsFetchedAt: new Date() }).where(eq(people.id, 1));
+    await db.insert(personRoleTallies).values({ personId: 1, role: 'director', titles: 6, weight: 600 });
+    expect((await get<Page>('/api/search?q=brask')).groups[0]).toMatchObject({ roles: 'Director' });
   });
 
   it('holds the viewer’s own answers where the address names them, and no viewer’s where it does not', async () => {

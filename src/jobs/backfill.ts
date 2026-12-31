@@ -1,10 +1,11 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { readUnphotographed, writePortrait } from '../db/people.js';
+import { readUnasked, writePersonFacts } from '../db/people.js';
 import { loadSettings } from '../db/settings.js';
 import { getDb } from '../db/index.js';
 import { imdbRatings, libraryItems, titles } from '../db/schema/index.js';
 import { params } from '../engine/params.js';
+import { tallyRoles } from '../engine/roles.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { fetchMovieProduction, fetchPerson, fetchSeriesProduction } from '../sources/tmdb.js';
@@ -85,7 +86,7 @@ async function askEach<T, Found>(
 
 /**
  * Stores what titles and people stored earlier lack (SPEC §4.1): the film series and production companies of titles
- * enriched before they were kept, then the photos of people no title has been read again for.
+ * enriched before they were kept, then the photo, IMDb id and roles of people not asked about yet.
  */
 export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATCH) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
@@ -121,20 +122,30 @@ export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATC
       `${counts.failed} failed, ${left} left`,
   );
 
-  const people = await readUnphotographed(limit);
-  const photos = await askEach(
+  // One request brings a person's photo, IMDb id, department and credits
+  const people = await readUnasked(limit);
+  const asked = await askEach(
     people,
     (personId) => `person ${personId}`,
     (personId) => person(personId, request),
-    (personId, found) => writePortrait(personId, found?.profile_path ?? null),
+    (personId, found) =>
+      writePersonFacts(
+        personId,
+        found && {
+          profilePath: found.profile_path,
+          imdbId: found.imdb_id,
+          knownFor: found.known_for_department,
+          tallies: tallyRoles([...found.combined_credits.cast, ...found.combined_credits.crew]),
+        },
+      ),
   );
   console.log(
-    `backfill: ${people.length} people selected, ${photos.written} asked, ${photos.gone} gone from TMDB, ` +
-      `${photos.failed} failed`,
+    `backfill: ${people.length} people selected, ${asked.written} asked, ${asked.gone} gone from TMDB, ` +
+      `${asked.failed} failed`,
   );
   return {
     rowsRead: due.length + people.length,
-    rowsWritten: counts.written + photos.written,
-    rowsSkipped: counts.gone + photos.gone,
+    rowsWritten: counts.written + asked.written,
+    rowsSkipped: counts.gone + asked.gone,
   };
 }

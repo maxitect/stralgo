@@ -4,7 +4,7 @@ import type { titleFactsSchema } from '../api/schema/title.js';
 import { getDb } from './index.js';
 import { imdbRatings, people, seriesEpisodes, titlePeople, titles } from './schema/index.js';
 
-const CAST_SHOWN = 3;
+export const CAST_SHOWN = 3;
 
 /** The IMDb rating of each title that has one. */
 export async function readRatings(titleIds: string[]) {
@@ -30,7 +30,7 @@ export async function readTitleFacts(titleIds: string[]) {
     .leftJoin(imdbRatings, eq(imdbRatings.imdbId, titles.imdbId))
     .where(inArray(titles.imdbId, titleIds));
   const linked = await db
-    .select({ titleId: titlePeople.titleId, role: titlePeople.role, name: people.name })
+    .select({ titleId: titlePeople.titleId, role: titlePeople.role, name: people.name, imdbId: people.imdbId })
     .from(titlePeople)
     .innerJoin(people, eq(people.id, titlePeople.personId))
     .where(inArray(titlePeople.titleId, titleIds))
@@ -45,7 +45,8 @@ export async function readTitleFacts(titleIds: string[]) {
   return new Map(
     found.map(({ titleId, type, runtime, rating, votes }) => {
       const given = credits.get(titleId) ?? [];
-      const named = (role: (typeof given)[number]['role']) => given.filter((one) => one.role === role).map((one) => one.name);
+      const named = (role: (typeof given)[number]['role']) =>
+        given.filter((one) => one.role === role).map(({ name, imdbId }) => ({ name, imdbId: imdbId ?? undefined }));
       const facts: z.infer<typeof titleFactsSchema> = {
         rating: rating ?? undefined,
         votes: votes ?? undefined,

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, date, index, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { personRoles } from '../../engine/roles.js';
 import { titles } from './titles.js';
 
 export const titleRole = pgEnum('title_role', ['cast', 'director', 'creator']);
@@ -24,8 +25,38 @@ export const people = pgTable(
     // TMDB's portrait. Null with a time: TMDB has none
     profilePath: text('profile_path'),
     profileFetchedAt: timestamp('profile_fetched_at', { withTimezone: true }),
+    // SPEC §4.1: IMDb's id and TMDB's department, and when TMDB was asked what the person does. Null with a time: none
+    imdbId: text('imdb_id'),
+    knownFor: text('known_for'),
+    factsFetchedAt: timestamp('facts_fetched_at', { withTimezone: true }),
   },
-  (table) => [check('people_profile_path_asked', sql`${table.profilePath} is null or ${table.profileFetchedAt} is not null`)],
+  (table) => [
+    check('people_profile_path_asked', sql`${table.profilePath} is null or ${table.profileFetchedAt} is not null`),
+    check('people_imdb_id', sql`${table.imdbId} ~ '^nm[0-9]+$'`),
+    check(
+      'people_facts_asked',
+      sql`(${table.imdbId} is null and ${table.knownFor} is null) or ${table.factsFetchedAt} is not null`,
+    ),
+  ],
+);
+
+export const personRole = pgEnum('person_role', personRoles);
+
+// SPEC §4.1: in each role, how many well-known titles a person has and what all of them weigh by TMDB's votes
+export const personRoleTallies = pgTable(
+  'person_role_tallies',
+  {
+    personId: integer('person_id')
+      .notNull()
+      .references(() => people.id),
+    role: personRole('role').notNull(),
+    titles: integer('titles').notNull(),
+    weight: integer('weight').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.personId, table.role] }),
+    check('person_role_tallies_counts', sql`${table.titles} >= 0 and ${table.weight} >= 0`),
+  ],
 );
 export const networks = pgTable('networks', entityColumns());
 // TMDB's production companies

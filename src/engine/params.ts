@@ -269,7 +269,22 @@ export const params = {
   // the share of a person's titles with such a part that makes them a face whatever else they did
   taste_face_top_billed: 3,
   taste_face_share: 1 / 3,
-  // SPEC §10.4: the titles a person is in before the backfill asks for their photo
+  // SPEC §4.1, what a person does: the TMDB votes of a well-known title, the episodes of a series that make a credit
+  // more than a guest's, the billing (the first is 0) up to which a part counts whole, and what a lesser one counts.
+  // These four are used as the person is read from TMDB: a change holds for those asked about after it
+  roles_known_votes: 500,
+  roles_series_min_episodes: 3,
+  roles_leading_billing: 8,
+  roles_lesser_part_weight: 0.25,
+  // These are used as the line is shown: the share of the first role's weight that `known_for_department` needs to
+  // take its place, the share and the well-known titles a further role needs, those of a producer, and the roles named
+  roles_near_tie: 0.75,
+  roles_further_share: 0.1,
+  roles_further_titles: 5,
+  roles_producer_share: 0.75,
+  roles_producer_titles: 10,
+  roles_max: 3,
+  // SPEC §10.4: the titles a person is in before the backfill counts them as one _Tastes_ can ask about
   taste_photo_min_titles: 3,
   // SPEC §8.3, who the Tastes page takes for a performer known for comedy, and how often it asks about one
   taste_comedy_min_titles: 3,

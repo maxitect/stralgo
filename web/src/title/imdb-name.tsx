@@ -1,12 +1,15 @@
 import { cn } from '@/lib/utils';
 
+/** An IMDb id says what it is of: `nm` a person, `tt` a title. */
+export const imdbPage = (id: string) => `https://www.imdb.com/${id.startsWith('nm') ? 'name' : 'title'}/${id}/`;
+
 type Props = { id: string; name: string; className?: string; inline?: boolean };
 
-/** A title's name as the link to its page on IMDb, which is told nothing about where the visit comes from. */
+/** A title's or a person's name as the link to their page on IMDb, which is told nothing about where the visit comes from. */
 export const ImdbName = ({ id, name, className, inline }: Props) => (
   // As high as a finger needs, and no higher to the layout around it. Inside a sentence it breaks as its words do
   <a
-    href={`https://www.imdb.com/title/${id}/`}
+    href={imdbPage(id)}
     target="_blank"
     rel="noreferrer"
     aria-label={`${name}, opens IMDb in a new window`}

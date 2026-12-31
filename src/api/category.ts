@@ -5,7 +5,7 @@ import type { AccessEnv, Principal } from '../auth/access.js';
 import { deleteCorrection, readCorrections, readModelWords, writeCorrection } from '../db/categories.js';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { isKnownTitle, readTitleCards } from '../db/opinions.js';
-import { readKnownTitles, readNames } from '../db/people.js';
+import { readKnownTitles, readNames, readPeopleFacts } from '../db/people.js';
 import { readEntityNames, readListedTitles, readSubjectTitles, readTitleSizes, readWhoSays } from '../db/tastes.js';
 import { search } from '../db/title-search.js';
 import { conceptNames, imdbCounterparts, listed, parseEntityKey } from '../engine/concepts.js';
@@ -101,12 +101,16 @@ async function entries(ids: string[], category: Category | undefined, principal:
 }
 
 /** What an address names, with the ids of its titles: `p` and a person's id, or a category's, studio's or channel's key. */
-async function readSubject(key: string): Promise<{ name: string; kind?: string; titleIds: string[] } | undefined> {
+async function readSubject(
+  key: string,
+): Promise<{ name: string; kind?: string; imdbId?: string; roles?: string; titleIds: string[] } | undefined> {
   const personId = /^p(\d{1,9})$/.exec(key)?.[1];
   if (personId) {
     const name = (await readNames([Number(personId)])).get(Number(personId));
     const known = (await readKnownTitles([Number(personId)])).get(Number(personId)) ?? [];
-    return name === undefined ? undefined : { name, titleIds: known.map(({ titleId }) => titleId) };
+    if (name === undefined) return undefined;
+    const facts = (await readPeopleFacts([Number(personId)])).get(Number(personId));
+    return { name, ...facts, titleIds: known.map(({ titleId }) => titleId) };
   }
   const entity = parseEntityKey(key);
   const name = entity ? (await readEntityNames(entity.kind, [entity.id])).get(entity.id) : categoryOf(key)?.name;
@@ -154,6 +158,8 @@ export const categoryApi = () =>
       return c.json({
         subject: /^p\d+$/.test(key) ? key : `c:${key}`,
         name: subject.name,
+        imdbId: subject.imdbId,
+        roles: subject.roles,
         about: [subject.kind, ...counted(films, 'film', 'films'), ...counted(best.length - films, 'series', 'series')].filter(Boolean).join(' · '),
         correctable: category !== undefined,
         madeOf:

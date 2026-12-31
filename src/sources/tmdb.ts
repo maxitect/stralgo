@@ -139,7 +139,33 @@ export const personPageSchema = page(
   }),
 );
 
-export const personSchema = z.object({ id, profile_path: z.string().nullable() });
+// What a person's roles are worked out from: no names, and only what says which credits count (SPEC §4.1)
+const roleCredit = {
+  id,
+  media_type: z.enum(['movie', 'tv']),
+  // Left out of some credits, which then weigh nothing
+  vote_count: count.default(0),
+  genre_ids: z.array(id).default([]),
+  episode_count: count.optional(),
+};
+
+export const personSchema = z.object({
+  id,
+  profile_path: z.string().nullable(),
+  // TMDB writes none as `null` or `""`
+  imdb_id: z
+    .string()
+    .nullish()
+    .transform((value) => (value && /^nm\d+$/.test(value) ? value : null)),
+  known_for_department: z
+    .string()
+    .nullish()
+    .transform((value) => value || null),
+  combined_credits: z.object({
+    cast: z.array(z.object({ ...roleCredit, character: z.string().nullish(), order: count.optional() })),
+    crew: z.array(z.object({ ...roleCredit, job: z.string() })),
+  }),
+});
 
 export const externalIdsSchema = z.object({ id, imdb_id: z.string().nullish() });
 
@@ -263,7 +289,8 @@ export const fetchTrendingMovies = (page: number, request: Request) =>
 export const fetchTrendingSeries = (page: number, request: Request) =>
   get(seriesPageSchema, '/trending/tv/week', request, { page: String(page) });
 
-export const fetchPerson = (personId: number, request: Request) => get(personSchema, `/person/${personId}`, request);
+export const fetchPerson = (personId: number, request: Request) =>
+  get(personSchema, `/person/${personId}`, request, { append_to_response: 'combined_credits' });
 
 export const fetchPersonCredits = (personId: number, request: Request) =>
   get(personCreditsSchema, `/person/${personId}/combined_credits`, request);

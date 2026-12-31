@@ -9,6 +9,7 @@ import {
   jobRuns,
   librarySnapshots,
   people,
+  personRoleTallies,
   personTastes,
   titleCompanies,
   titlePeople,
@@ -18,7 +19,7 @@ import {
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
 import { useTestDb } from '../db/test-db.js';
-import { movieProductionSchema, seriesProductionSchema } from '../sources/tmdb.js';
+import { movieProductionSchema, personSchema, seriesProductionSchema } from '../sources/tmdb.js';
 import { backfill, parseBackfillArgs } from './backfill.js';
 import { withJobRun } from '../db/job-run.js';
 import { OUTAGE_FAILURES } from './enrich.js';
@@ -34,10 +35,14 @@ const films: Record<number, ReturnType<typeof movie>> = {
   289: movie('movie-289'),
 };
 
+/** What TMDB says of a person: a photo, an id and no credits, unless said otherwise. */
+const answer = (id: number, more: object = {}) =>
+  personSchema.parse({ id, profile_path: `/${id}.jpg`, imdb_id: `nm000000${id}`, combined_credits: { cast: [], crew: [] }, ...more });
+
 const fakeClient = () => ({
   fetchMovieProduction: vi.fn(async (id: number) => films[id]!),
   fetchSeriesProduction: vi.fn(async () => seriesProductionSchema.parse(load('tv-4613'))),
-  fetchPerson: vi.fn(async (id: number): Promise<{ id: number; profile_path: string | null }> => ({ id, profile_path: `/${id}.jpg` })),
+  fetchPerson: vi.fn(async (id: number) => answer(id)),
 });
 
 const run = (client = fakeClient(), limit?: number) => withJobRun('backfill', () => backfill(client, limit));
@@ -205,11 +210,15 @@ describe('backfill', () => {
     };
     const portraits = () => db.select().from(people).orderBy(asc(people.id));
 
-    it('asks once for each who can be asked about, one without a photo and one gone included', async () => {
+    it('asks once for everybody, those most likely to be shown first, one without a photo and one gone included', async () => {
       await actor(1, params.taste_photo_min_titles);
-      await actor(2, params.taste_photo_min_titles);
-      await actor(3, params.taste_photo_min_titles);
-      await actor(4, params.taste_photo_min_titles - 1);
+      await actor(2, params.taste_photo_min_titles + 1);
+      // First of the cast of a title that can reach a row, and one further down it
+      await actor(3, 1);
+      await actor(4, 1, 4);
+      for (const imdbId of ['tt2300000', 'tt2400000']) {
+        await db.insert(imdbRatings).values({ imdbId, averageRating: params.quality_floor, voteCount: params.min_votes });
+      }
       await actor(5, params.taste_photo_min_titles, params.guest_billing_order);
       // Answered about, in no title
       await db.insert(people).values({ id: 6, name: 'Person 6' });
@@ -219,17 +228,24 @@ describe('backfill', () => {
       const client = fakeClient();
       client.fetchPerson.mockImplementation(async (id) => {
         if (id === 3) throw new Error('TMDB /person/3 returned HTTP 404');
-        return { id, profile_path: id === 2 ? null : `/${id}.jpg` };
+        const directed = [{ id: 1, media_type: 'movie', vote_count: 900, job: 'Director' }];
+        return id === 2
+          ? answer(id, { profile_path: null, imdb_id: '', known_for_department: 'Directing', combined_credits: { cast: [], crew: directed } })
+          : answer(id);
       });
       await run(client);
-      expect((await portraits()).map((one) => [one.id, one.profilePath, one.profileFetchedAt !== null])).toEqual([
-        [1, '/1.jpg', true],
-        [2, null, true],
-        [3, null, true],
-        [4, null, false],
-        [5, null, false],
-        [6, '/6.jpg', true],
+      expect(client.fetchPerson.mock.calls.map(([id]) => id)).toEqual([2, 1, 6, 3, 4, 5]);
+      expect(
+        (await portraits()).map((one) => [one.id, one.profilePath, one.imdbId, one.knownFor, one.factsFetchedAt !== null]),
+      ).toEqual([
+        [1, '/1.jpg', 'nm0000001', null, true],
+        [2, null, null, 'Directing', true],
+        [3, null, null, null, true],
+        [4, '/4.jpg', 'nm0000004', null, true],
+        [5, '/5.jpg', 'nm0000005', null, true],
+        [6, '/6.jpg', 'nm0000006', null, true],
       ]);
+      expect(await db.select().from(personRoleTallies)).toEqual([{ personId: 2, role: 'director', titles: 1, weight: 900 }]);
 
       const first = await portraits();
       const next = fakeClient();
@@ -245,13 +261,47 @@ describe('backfill', () => {
       const client = fakeClient();
       client.fetchPerson.mockImplementation(async (id) => {
         if (id === 1) throw new Error('TMDB /person/1 returned HTTP 400');
-        return { id, profile_path: '/2.jpg' };
+        return answer(id);
       });
       await run(client);
       expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 2, rowsWritten: 1 });
       const next = fakeClient();
       await run(next);
       expect(next.fetchPerson.mock.calls.map(([id]) => id)).toEqual([1]);
+    });
+
+    it('keeps the photo it holds of one TMDB no longer has', async () => {
+      await db.insert(people).values({ id: 1, name: 'Person 1', profilePath: '/1.jpg', profileFetchedAt: new Date() });
+      const client = fakeClient();
+      client.fetchPerson.mockRejectedValue(new Error('TMDB /person/1 returned HTTP 404'));
+      await run(client);
+      expect(await portraits()).toMatchObject([{ profilePath: '/1.jpg', imdbId: null, factsFetchedAt: expect.any(Date) }]);
+    });
+
+    it('marks nobody as asked in an outage, and goes on past replies that do not parse', async () => {
+      const ids = Array.from({ length: OUTAGE_FAILURES * 2 }, (_, i) => i + 1);
+      await db.insert(people).values(ids.map((id) => ({ id, name: `Person ${id}` })));
+      const client = fakeClient();
+      client.fetchPerson.mockRejectedValue(new Error('TMDB /person/1 returned HTTP 403'));
+      await expect(run(client)).rejects.toThrow('HTTP 403');
+      expect(client.fetchPerson.mock.calls.length).toBeLessThan(ids.length);
+      expect((await portraits()).filter((one) => one.factsFetchedAt)).toEqual([]);
+
+      const last = ids.at(-1)!;
+      client.fetchPerson.mockImplementation(async (id) => (id === last ? answer(id) : personSchema.parse({ id })));
+      await run(client);
+      expect((await portraits()).filter((one) => one.factsFetchedAt).map((one) => one.id)).toEqual([last]);
+    }, 20_000);
+
+    it('refuses an id that is none of IMDb’s, or one with no time it was asked for', async () => {
+      const asked = { factsFetchedAt: new Date() };
+      await expect(db.insert(people).values({ id: 2, name: 'Person 2', imdbId: 'tt0000001', ...asked })).rejects.toThrow();
+      await expect(db.insert(people).values({ id: 2, name: 'Person 2', imdbId: 'nm0000001' })).rejects.toThrow();
+      await db.insert(people).values({ id: 2, name: 'Person 2', imdbId: 'nm0000001', ...asked });
+      const tally = { personId: 2, role: 'actor' as const, titles: 1, weight: 1 };
+      await expect(db.insert(personRoleTallies).values({ ...tally, weight: -1 })).rejects.toThrow();
+      await db.insert(personRoleTallies).values(tally);
+      await expect(db.insert(personRoleTallies).values(tally)).rejects.toThrow();
     });
 
     it('refuses a photo with no time it was asked for', async () => {

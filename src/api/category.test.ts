@@ -19,6 +19,7 @@ import {
   jobRequests,
   keywords,
   networks,
+  personRoleTallies,
   people as peopleTable,
   titleCategories,
   titleCompanies,
@@ -137,6 +138,9 @@ describe('a category’s page', () => {
       expect((await call('alex', `category/${id}`, { title, belongs: false })).status).toBe(400);
       expect((await read<Found>('alex', `category/${id}/search?q=a`)).others).toEqual([]);
     }
+    await db.update(peopleTable).set({ imdbId: 'nm0000007', factsFetchedAt: new Date() }).where(eq(peopleTable.id, 7));
+    await db.insert(personRoleTallies).values({ personId: 7, role: 'composer', titles: 0, weight: 5 });
+    expect(await read<Page>('alex', 'category/p7')).toMatchObject({ imdbId: 'nm0000007', roles: 'Composer' });
   });
 
   it.each(['p999', 'nothing', 'studio-999', 'magic', 'c:drama', 'p7x'])('is not there for %s', async (id) => {

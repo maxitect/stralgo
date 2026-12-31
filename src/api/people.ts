@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
 import { type AccessEnv, answerableBy } from '../auth/access.js';
-import { readNames, readTitleNames } from '../db/people.js';
+import { readNames, readPeopleFacts, readTitleNames } from '../db/people.js';
 import { loadLearnedPeople } from '../jobs/learned-people.js';
 import type { peopleSchema } from './schema/people.js';
 
@@ -14,7 +14,9 @@ async function learnedPeople(today: Date) {
     viewer,
     people: people.slice(0, STRONGEST),
   }));
-  const names = await readNames(learned.flatMap(({ people }) => people.map((person) => person.personId)));
+  const personIds = learned.flatMap(({ people }) => people.map((person) => person.personId));
+  const names = await readNames(personIds);
+  const facts = await readPeopleFacts(personIds);
   const titleNames = await readTitleNames(
     learned.flatMap(({ people }) => people.flatMap((person) => person.titleIds.slice(0, EVIDENCE_TITLES))),
   );
@@ -22,6 +24,7 @@ async function learnedPeople(today: Date) {
     viewer: { slug: viewer.slug, name: viewer.name },
     people: people.map(({ personId, titleIds }) => ({
       name: names.get(personId)!,
+      ...facts.get(personId),
       count: titleIds.length,
       titles: titleIds.slice(0, EVIDENCE_TITLES).map((titleId) => titleNames.get(titleId)!),
     })),

@@ -1,4 +1,5 @@
 import type { rowsPageSchema } from '@schema/rows';
+import type { verdictsLeftSchema } from '@schema/verdicts';
 import { useEffect, useRef } from 'react';
 import type { z } from 'zod';
 import { Loading } from '@/components/load';
@@ -6,6 +7,7 @@ import { PickedList } from '@/components/picked-row';
 import { Poster } from '@/components/poster';
 import type { Session } from '@/components/session';
 import { Page } from '@/components/shell';
+import { Button } from '@/components/ui/button';
 import { useLoad } from '@/lib/use-load';
 import { usePicked } from '@/lib/use-picked';
 import { useOpenTitle } from '../title/openable';
@@ -36,6 +38,20 @@ function Row({ row, open, action }: { row: Data['rows'][number]; open: (id: stri
 
 type Data = NonNullable<z.infer<typeof rowsPageSchema>['run']>;
 
+/** The way to _Would you watch these?_, while the viewer has titles to judge. */
+function ToJudge({ slug }: { slug: string }) {
+  const { data } = useLoad<z.infer<typeof verdictsLeftSchema>>(`/api/verdicts/${slug}/left`);
+  if (!data?.left) return null;
+  return (
+    <Button variant="outline" asChild className="h-auto min-h-11 self-start whitespace-normal">
+      <a href={`/verdicts/${slug}`}>
+        Would you watch these?
+        <span className="rounded-full bg-secondary px-2 tabular-nums">{data.left}</span>
+      </a>
+    </Button>
+  );
+}
+
 /** The rows that serve whoever is signed in, or the viewer they answer for (`slug`), each a line of posters to swipe (SPEC §8.3). */
 export function WatchPage({ session, slug }: { session: Session; slug?: string }) {
   const { data, failed, reload } = useLoad<z.infer<typeof rowsPageSchema>>(slug ? `/api/rows/${slug}` : '/api/rows');
@@ -50,6 +66,8 @@ export function WatchPage({ session, slug }: { session: Session; slug?: string }
     shown.current = held;
   }, [held, reload]);
   const run = data?.run;
+  // The viewer whose rows are shown, which the admin's own view of every row has none of
+  const whose = slug ?? session.viewer;
   return (
     <Page wide className="min-[900px]:max-w-6xl">
       <div className="flex items-baseline justify-between gap-4">
@@ -60,6 +78,7 @@ export function WatchPage({ session, slug }: { session: Session; slug?: string }
           </a>
         )}
       </div>
+      {whose && <ToJudge slug={whose} />}
       {!data && <Loading failed={failed} retry={reload} />}
       {data && !data.picked && !run?.rows.length && <p className="text-muted-foreground">No rows yet. They appear after the first rebuild.</p>}
       {data?.picked && (

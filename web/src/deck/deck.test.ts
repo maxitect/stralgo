@@ -653,3 +653,40 @@ describe('the deck of verdicts', () => {
     ]);
   });
 });
+
+describe('a title seen, with no connection', () => {
+  it('is kept with how it was, and sent once when the connection is back, with its undo after it', async () => {
+    const phone = new Phone();
+    const { fetcher, sent, state } = server(cards);
+    const deck = createDeck({ kind: 'verdicts', slug: 'alex', lists: ['today'], storage: phone.storage, fetcher });
+    deck.start();
+    await settle();
+    state.online = false;
+    deck.answer('seen', 'loved');
+    await settle();
+    expect(deck.card()?.id).toBe('tt2');
+    // A reload keeps both halves in one entry
+    expect(phone.keys()).toHaveLength(1);
+    deck.stop();
+
+    state.online = true;
+    const again = createDeck({ kind: 'verdicts', slug: 'alex', lists: ['today'], storage: phone.storage, fetcher });
+    again.start();
+    await settle();
+    expect(sent.map(([, body]) => body)).toEqual([{ card: 'tt1', verdict: 'seen', level: 'loved', at: expect.any(Number) as number }]);
+    expect(phone.keys()).toEqual([]);
+  });
+
+  it('is undone by a verdict of none, with no level', async () => {
+    const { fetcher, sent } = server(cards);
+    const deck = createDeck({ kind: 'verdicts', slug: 'alex', lists: ['today'], storage: new Phone().storage, fetcher });
+    deck.start();
+    await settle();
+    deck.answer('seen', 'fine');
+    deck.undo();
+    await settle();
+    expect(sent.map(([, body]) => body)).toMatchObject([{ verdict: 'seen', level: 'fine' }, { verdict: null }]);
+    expect(sent[1]![1]).not.toHaveProperty('level');
+    expect(deck.card()?.id).toBe('tt1');
+  });
+});

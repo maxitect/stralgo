@@ -21,7 +21,7 @@ function data(viewerCount: number): Data {
   };
 }
 
-const given = (titleId: string, verdict: 'yes' | 'maybe' | 'no' | 'unknown', viewerId = 1, on = 1) => ({
+const given = (titleId: string, verdict: 'yes' | 'maybe' | 'no' | 'unknown' | 'seen', viewerId = 1, on = 1) => ({
   viewerId,
   titleId,
   verdict,
@@ -37,6 +37,10 @@ describe('the verdicts’ order in the backtest', () => {
       1,
     );
     expect([...found]).toEqual([['c01', 'no']]);
+  });
+
+  it('leaves out one answered as seen, whatever was said of it before', () => {
+    expect([...latestVerdicts([given('c01', 'yes', 1, 1), given('c01', 'seen', 1, 2)], 1)]).toEqual([]);
   });
 
   it('counts the share of pairs in the right order', () => {

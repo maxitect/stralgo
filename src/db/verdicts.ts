@@ -1,11 +1,34 @@
-import { and, asc, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
+import type { Tx } from './opinions.js';
 import { favouriteRowItems, recommendationItems, titles, verdicts } from './schema/index.js';
 
 /** Adds one verdict, or its undoing. The same one sent again adds nothing. */
-export async function addVerdict(row: typeof verdicts.$inferInsert): Promise<boolean> {
-  const written = await getDb().insert(verdicts).values(row).onConflictDoNothing().returning({ id: verdicts.id });
+export async function addVerdict(row: typeof verdicts.$inferInsert, db: Pick<Tx, 'insert'> = getDb()): Promise<boolean> {
+  const written = await db.insert(verdicts).values(row).onConflictDoNothing().returning({ id: verdicts.id });
   return written.length > 0;
+}
+
+/** What the same person last said of the card up to the time: null where they took it back. */
+export async function lastVerdict(
+  { viewerId, titleId, runId, givenBy, answeredAt }: Pick<typeof verdicts.$inferSelect, 'viewerId' | 'titleId' | 'givenBy' | 'answeredAt'> & { runId: number },
+  db: Pick<Tx, 'select'>,
+) {
+  const [last] = await db
+    .select({ verdict: verdicts.verdict })
+    .from(verdicts)
+    .where(
+      and(
+        eq(verdicts.viewerId, viewerId),
+        eq(verdicts.titleId, titleId),
+        eq(verdicts.runId, runId),
+        givenBy ? eq(verdicts.givenBy, givenBy) : isNull(verdicts.givenBy),
+        lte(verdicts.answeredAt, answeredAt),
+      ),
+    )
+    .orderBy(desc(verdicts.answeredAt), desc(verdicts.id))
+    .limit(1);
+  return last?.verdict;
 }
 
 // Of a viewer's rows on one title in one run, a verdict of their own that they did not take back goes before one given
@@ -29,6 +52,16 @@ export const readRecentVerdicts = (viewerId: number, runId: number, since: Date)
     .from(verdicts)
     .where(and(eq(verdicts.viewerId, viewerId), or(eq(verdicts.runId, runId), gte(verdicts.answeredAt, since))))
     .orderBy(...latestFirst);
+
+/** The titles the viewer has a standing verdict `seen` on, which they are not asked about again (SPEC §9.5). */
+export async function readSeenTitles(viewerId: number): Promise<string[]> {
+  const rows = await getDb()
+    .selectDistinctOn([...latestKey], { titleId: verdicts.titleId, verdict: verdicts.verdict })
+    .from(verdicts)
+    .where(eq(verdicts.viewerId, viewerId))
+    .orderBy(...latestFirst);
+  return rows.flatMap((row) => (row.verdict === 'seen' ? [row.titleId] : []));
+}
 
 // The rows of a run, main and favourites', in one table's shape
 const ITEMS = [recommendationItems, favouriteRowItems] as const;
@@ -86,11 +119,12 @@ export async function readStandingVerdicts() {
 
 /** Per week of the run and per row, the standing verdicts of everyone, from the Monday given on (SPEC §9.5). */
 export async function weeklyVerdicts(timeZone: string, since: string) {
-  const { rows } = await getDb().execute<{ week: string; row_id: string; verdicts: number; yes: number; unknown: number }>(sql`
+  const { rows } = await getDb().execute<{ week: string; row_id: string; verdicts: number; yes: number; unknown: number; seen: number }>(sql`
     select date_trunc('week', run_at at time zone ${timeZone})::date::text as week, row_id,
       count(*)::int as verdicts,
       count(*) filter (where verdict = 'yes')::int as yes,
-      count(*) filter (where verdict = 'unknown')::int as unknown
+      count(*) filter (where verdict = 'unknown')::int as unknown,
+      count(*) filter (where verdict = 'seen')::int as seen
     from (
       select distinct on (viewer_id, title_id, run_at) run_at, row_id, verdict
       from ${verdicts}

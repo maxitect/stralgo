@@ -4,7 +4,7 @@ import { tabOf, tabToCarry, takeTab, withTab } from './tabs';
 describe('the marked tab', () => {
   it('is the page’s own', () => {
     expect(['/', '/rate/alex', '/start', '/watch', '/tastes/alex', '/more', '/stats', '/verdicts/alex', '/category/crime'].map((path) => tabOf(path))).toEqual(
-      ['home', 'rate', 'more', 'watch', 'tastes', 'more', 'more', 'more', 'tastes'],
+      ['home', 'rate', 'more', 'watch', 'tastes', 'more', 'more', 'watch', 'tastes'],
     );
   });
 

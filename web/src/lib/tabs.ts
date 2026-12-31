@@ -10,12 +10,13 @@ const carried = (state: unknown) => TABS.find((tab) => tab === (state as { tab?:
 /** The tab to mark on a page (SPEC §8.3). Where no tab led to it, a title's page marks Watch, and a category's Tastes. */
 export function tabOf(path: string, state?: unknown): Tab | undefined {
   if (path === '/') return 'home';
-  if (path === '/watch') return 'watch';
+  // It is about the titles on Watch, which More links too
+  if (path === '/watch' || path.startsWith('/verdicts')) return 'watch';
   if (path.startsWith('/title/')) return carried(state) ?? 'watch';
   if (path.startsWith('/category/')) return carried(state) ?? 'tastes';
   if (path.startsWith('/rate')) return 'rate';
   if (path.startsWith('/tastes')) return 'tastes';
-  if (UNDER_MORE.includes(path) || /^\/(?:verdicts|outside)/.test(path)) return 'more';
+  if (UNDER_MORE.includes(path) || path.startsWith('/outside')) return 'more';
 }
 
 /** What a title or a category opened from a page takes with it. From a notification, as from a link, it takes nothing. */

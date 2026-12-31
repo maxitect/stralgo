@@ -58,7 +58,10 @@ export function tell({ served, version, difference }: ReturnType<typeof sharesOf
 
 const line = (name: string, ...cells: string[]) => name.padEnd(16) + cells.map((one) => one.padEnd(30)).join('').trimEnd();
 
-function block(label: string, version: string, answers: readonly Answer[]) {
+function block(label: string, version: string, given: readonly Answer[]) {
+  // SPEC §9.7: one they had seen counts for neither side
+  const answers = given.filter((one) => one.verdict !== 'seen');
+  const seen = (side: Side) => given.filter((one) => one.side === side && one.verdict === 'seen').length;
   const found = sharesOfYes(answers);
   const unknown = answers.filter((one) => one.verdict === 'unknown').length;
   const side = (share: typeof found.difference, count: number) => `${cell(share, 2)} of ${count}`;
@@ -79,7 +82,10 @@ function block(label: string, version: string, answers: readonly Answer[]) {
       (found.served && found.version
         ? `; with these answers a difference under ${Math.round(seenFrom(found.served, found.version))} points is not seen`
         : '') +
-      (unknown ? `; ${unknown} of them "don't know it", counted as not yes` : ''),
+      (unknown ? `; ${unknown} of them "don't know it", counted as not yes` : '') +
+      (seen('present') || seen('version')
+        ? `; already seen, counted for neither: ${seen('present')} served, ${seen('version')} ${version}`
+        : ''),
   ].join('\n');
 }
 

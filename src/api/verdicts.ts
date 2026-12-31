@@ -5,20 +5,25 @@ import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { dayIn } from '../day.js';
 import { readBoard } from '../db/home-rows.js';
+import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { latestSucceededRun } from '../db/latest-run.js';
-import { readTitleCards } from '../db/opinions.js';
+import { hasOwnOpinion, readTitleCards, type Tx } from '../db/opinions.js';
+import { addSeenRating, takeBackSeenRating } from '../db/seen-ratings.js';
 import { readTitleFacts } from '../db/title-facts.js';
-import { addVersionVerdict, isVersionTitle, latestVersionRun, readVersionAnswers, readVersionCards } from '../db/versions.js';
-import { addVerdict, readRecentVerdicts, readRowsOf, readRunCards, weeklyVerdicts } from '../db/verdicts.js';
+import { addVersionVerdict, isVersionTitle, lastVersionVerdict, latestVersionRun, readVersionAnswers, readVersionCards } from '../db/versions.js';
+import { addVerdict, lastVerdict, readRecentVerdicts, readRowsOf, readRunCards, readSeenTitles, weeklyVerdicts } from '../db/verdicts.js';
 import {
   verdictAnswerSchema,
   type verdictCardSchema,
   type verdictQuestionsSchema,
+  type verdictsLeftSchema,
   type verdictStatsSchema,
 } from './schema/verdicts.js';
 import { isTooShort } from '../engine/shelves.js';
 import { servingRows } from './serving-rows.js';
 import { versionOrder, verdictOrder } from './verdict-order.js';
+import { ratingWriter } from './rating.js';
+import { theirOwn } from './their-own.js';
 
 type Config = z.infer<typeof configSchema>;
 
@@ -58,7 +63,7 @@ async function described(cards: (ReturnType<typeof shown> & { reason?: string })
  * The viewer's cards: first the titles of the latest comparison of versions (SPEC §9.7), then those of the served run
  * (SPEC §8.3), less what was judged.
  */
-async function questions(config: Config, viewer: { id: number; slug: string }, held: string[], now: Date) {
+async function waiting(config: Config, viewer: { id: number; slug: string }, now: Date) {
   const { timezone } = config;
   const run = await latestSucceededRun();
   const compared = await latestVersionRun();
@@ -74,13 +79,17 @@ async function questions(config: Config, viewer: { id: number; slug: string }, h
       ...answers.filter((one) => dayIn(timezone, one.answeredAt) === today),
     ].map((one) => one.titleId),
   );
-  const skipped = new Set(held.map((id) => id.slice(id.indexOf(':') + 1)));
+  // One they have seen is never asked about again, in any run or comparison
+  const seen = new Set([
+    ...(await readSeenTitles(viewer.id)),
+    ...answers.filter((one) => one.verdict === 'seen').map((one) => one.titleId),
+  ]);
 
   const titles = compared ? await readVersionCards(compared.id, viewer.id) : [];
   // Once for a version is enough, in whichever comparison of it the answer was given
   const answered = new Set(answers.filter((one) => one.version === compared?.version).map((one) => one.titleId));
   const first: ReturnType<typeof shown>[] = versionOrder(titles, viewer.id)
-    .filter(({ titleId }) => !answered.has(titleId))
+    .filter(({ titleId }) => !answered.has(titleId) && !seen.has(titleId))
     .map((one) => shown(`v${compared!.id}:${one.titleId}`, one));
 
   const asked = new Set(titles.map(({ titleId }) => titleId));
@@ -91,11 +100,17 @@ async function questions(config: Config, viewer: { id: number; slug: string }, h
   const once = [...new Map(served.toReversed().map((item) => [item.titleId, item])).values()].toReversed();
   const items = verdictOrder(once, today, viewer.id);
   const rest = items
-    .filter(({ titleId }) => !judged.has(titleId) && !asked.has(titleId))
+    .filter(({ titleId }) => !judged.has(titleId) && !asked.has(titleId) && !seen.has(titleId))
     .map((one) => ({ ...shown(`${run!.id}:${one.titleId}`, one), reason: one.reason }));
 
-  const cards = [...first, ...rest].filter((card) => !skipped.has(card.titleId)).slice(0, CARDS);
-  return { answered: judged.size, questions: await described(cards) };
+  return { answered: judged.size, cards: [...first, ...rest] };
+}
+
+/** The next cards, without those the page holds. */
+async function questions(config: Config, viewer: { id: number; slug: string }, held: string[], now: Date) {
+  const { answered, cards } = await waiting(config, viewer, now);
+  const skipped = new Set(held.map((id) => id.slice(id.indexOf(':') + 1)));
+  return { answered, questions: await described(cards.filter((card) => !skipped.has(card.titleId)).slice(0, CARDS)) };
 }
 
 /** The viewer's rows, the main ones first: every one, and those that are on, which they are asked about. */
@@ -106,30 +121,48 @@ async function rowsOf(config: Config, slug: string) {
   return { all, on: all.filter((id) => !off.has(id)) };
 }
 
-/** Stores a verdict against the run its card names, or says that the run did not ask the viewer about the title. */
+/**
+ * Stores a verdict against the run its card names, and with `seen` the rating too. `refused`: the run did not ask the
+ * viewer about the title. `theirs`: a rating for them would replace their own word.
+ */
 async function store(
   config: Config,
   viewer: { id: number; slug: string },
-  { card, verdict, at }: z.infer<typeof verdictAnswerSchema>,
+  { card, verdict, level, at }: z.infer<typeof verdictAnswerSchema>,
   givenBy: string | null,
-) {
+): Promise<'stored' | 'refused' | 'theirs'> {
   const [run = '', titleId = ''] = card.split(':');
   // A phone's clock running ahead must not outrank later answers
   const answeredAt = new Date(Math.min(at, Date.now()));
+  const answer = { viewerId: viewer.id, titleId, verdict, answeredAt, givenBy };
+  let add: (tx?: Tx) => Promise<boolean>;
+  let last: (tx: Tx) => ReturnType<typeof lastVerdict>;
   if (run.startsWith('v')) {
     const versionRunId = Number(run.slice(1));
-    if (!(await isVersionTitle(versionRunId, viewer.id, titleId))) return false;
-    await addVersionVerdict({ versionRunId, viewerId: viewer.id, titleId, verdict, answeredAt, givenBy });
-    return true;
+    if (!(await isVersionTitle(versionRunId, viewer.id, titleId))) return 'refused';
+    add = (tx) => addVersionVerdict({ ...answer, versionRunId }, tx);
+    last = (tx) => lastVersionVerdict({ ...answer, versionRunId }, tx);
+  } else {
+    const runId = Number(run);
+    // An answer may have waited on the phone while the admin turned its row off
+    const { all, on } = await rowsOf(config, viewer.slug);
+    const holding = await readRowsOf(runId, titleId, all);
+    const rowId = holding.find((id) => on.includes(id)) ?? holding[0];
+    if (!rowId) return 'refused';
+    add = (tx) => addVerdict({ ...answer, runId, rowId }, tx);
+    last = (tx) => lastVerdict({ ...answer, runId }, tx);
   }
-  const runId = Number(run);
-  // An answer may have waited on the phone while the admin turned its row off
-  const { all, on } = await rowsOf(config, viewer.slug);
-  const holding = await readRowsOf(runId, titleId, all);
-  const rowId = holding.find((id) => on.includes(id)) ?? holding[0];
-  if (!rowId) return false;
-  await addVerdict({ viewerId: viewer.id, titleId, runId, rowId, verdict, answeredAt, givenBy });
-  return true;
+
+  const key = { titleId, viewerId: viewer.id };
+  let changed = false;
+  if (level) {
+    if (givenBy && (await hasOwnOpinion(key))) return 'theirs';
+    const rate = await ratingWriter({ ...key, opinion: level, givenBy }, true);
+    changed = await addSeenRating(key, add, (tx) => rate(answeredAt, tx));
+  } else if (verdict === null) changed = await takeBackSeenRating(key, answeredAt, givenBy, last, add);
+  else await add();
+  if (changed) await rebuildAfterAnswers();
+  return 'stored';
 }
 
 /** The data of the page that asks for verdicts (SPEC §8.3), under `/api/verdicts`. */
@@ -141,12 +174,18 @@ export const verdictsApi = (config: Config) =>
       const found = await questions(config, c.var.viewer, held, now);
       return c.json({ now: now.getTime(), ...found } satisfies z.infer<typeof verdictQuestionsSchema>);
     })
+    .get('/:viewer/left', async (c) => {
+      const { cards } = await waiting(config, c.var.viewer, new Date());
+      return c.json({ left: cards.length } satisfies z.infer<typeof verdictsLeftSchema>);
+    })
     .post('/:viewer', async (c) => {
       const { viewer } = c.var;
       const parsed = verdictAnswerSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      if (!(await store(config, viewer, parsed.data, c.var.givenBy))) return c.body(null, 400);
-      const { answered } = await questions(config, viewer, [], new Date());
+      const stored = await store(config, viewer, parsed.data, c.var.givenBy);
+      if (stored === 'refused') return c.body(null, 400);
+      if (stored === 'theirs') return theirOwn(c);
+      const { answered } = await waiting(config, viewer, new Date());
       return c.json({ answered });
     });
 
@@ -182,13 +221,15 @@ export function verdictStatsApi(config: Config) {
       week: date.format(new Date(week)),
       rows: ofWeek
         .toSorted((a, b) => order(a.rowId) - order(b.rowId))
-        .map(({ rowId, verdicts, yes, unknown }) => ({
+        .map(({ rowId, verdicts, yes, unknown, seen }) => ({
           rowId,
           name: name(rowId),
           verdicts,
           yes,
           unknown,
-          share: verdicts >= SHARE_FROM ? yes / verdicts : null,
+          seen,
+          // A title they had seen says nothing for or against the row
+          share: verdicts >= SHARE_FROM && verdicts > seen ? yes / (verdicts - seen) : null,
         })),
     }));
     return c.json({ weeks } satisfies z.infer<typeof verdictStatsSchema>);

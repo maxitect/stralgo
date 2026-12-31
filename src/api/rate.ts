@@ -13,11 +13,11 @@ import {
   raterSlugs,
   readTitleOpinions,
   restoreOpinion,
-  writeOpinion,
 } from '../db/opinions.js';
 import { readWatches } from '../db/watches.js';
 import { removeSourceMark, removeViewer } from '../db/who.js';
-import { isDoubtful, isPlayed, isSeenAnswer, playedByOthers } from '../engine/seen.js';
+import { isPlayed, isSeenAnswer, playedByOthers } from '../engine/seen.js';
+import { ratingWriter } from './rating.js';
 import { rateAnswers, rateDescribed, rateQuestions, rateSearch, rateTitle } from './rate-questions.js';
 import {
   type rateAnsweredSchema,
@@ -120,20 +120,14 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const { title: titleId, opinion, at, everyLevel, earlier } = parsed.data;
       const key = { titleId, viewerId: viewer.id };
       if (givenBy && (await hasOwnOpinion(key))) return theirOwn(c);
-      const watch = (await readWatches([titleId])).get(titleId)!;
-      // An answer to one that may be false is a look at it, which keeps its age (SPEC §8.3)
-      const mending = isDoubtful(watch, viewer.id);
-      // So is a seen answer from outside the audience with every one on offer: it is meant, and not asked about
-      const meant = !!opinion && isSeenAnswer(opinion) && playedByOthers(watch, viewer.id) && !mending;
+      const write = opinion && (await ratingWriter({ ...key, opinion, givenBy }, everyLevel));
       let same = false;
       await save(
         `${viewer.id}:${titleId}`,
         at,
-        opinion &&
+        write &&
           (async (updatedAt) => {
-            const confirmedAt = everyLevel ? new Date(updatedAt.getTime() + (meant ? 1 : 0)) : null;
-            const previous = await writeOpinion({ ...key, opinion, updatedAt, confirmedAt, givenBy }, undefined, mending);
-            same = !!previous?.same;
+            same = !!(await write(updatedAt))?.same;
           }),
         (undoneAt) => (earlier ? restoreOpinion({ ...key, opinion: earlier }, undoneAt, givenBy) : deleteOpinion(key, undoneAt, givenBy)),
         givenBy,

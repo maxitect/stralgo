@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { favouriteRowItems, recommendationItems, recommendationRuns, titles, verdicts, viewers } from './schema/index.js';
+import { favouriteRowItems, recommendationItems, recommendationRuns, seenRatings, titles, verdicts, viewers } from './schema/index.js';
 import { useTestDb } from './test-db.js';
 import { addVerdict, readStandingVerdicts, readVerdictHistory } from './verdicts.js';
 import { ensureViewers } from './viewers.js';
@@ -80,5 +80,18 @@ describe('verdicts', () => {
     expect(await addVerdict(base)).toBe(true);
     expect(await addVerdict(base)).toBe(false);
     expect(await readVerdictHistory()).toHaveLength(1);
+  });
+});
+
+describe('the record of a rating given with “seen”', () => {
+  it('holds an earlier answer with its dates, or none of it', async () => {
+    const row = { titleId: film, viewerId: base.viewerId, saidAt: answeredAt };
+    const earlier = { previousOpinion: 'interested' as const, previousCreatedAt: runAt, previousUpdatedAt: runAt };
+    for (const part of Object.keys(earlier)) {
+      await refused(db.insert(seenRatings).values({ ...row, ...earlier, [part]: null }), '23514');
+    }
+    await db.insert(seenRatings).values(row);
+    await db.update(seenRatings).set(earlier);
+    expect(await db.select().from(seenRatings)).toMatchObject([earlier]);
   });
 });

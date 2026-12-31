@@ -1,11 +1,12 @@
 import { sql } from 'drizzle-orm';
-import { integer, pgEnum, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { check, integer, pgEnum, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import { givenBy } from './given.js';
+import { opinion } from './opinions.js';
 import { recommendationRuns } from './recommendations.js';
 import { titles } from './titles.js';
 import { viewers } from './viewers.js';
 
-export const verdict = pgEnum('verdict', ['yes', 'maybe', 'no', 'unknown']);
+export const verdict = pgEnum('verdict', ['yes', 'maybe', 'no', 'unknown', 'seen']);
 
 // Milliseconds, so that a time survives the trip through JavaScript and an export
 const time = (name: string) => timestamp(name, { withTimezone: true, precision: 3 });
@@ -34,5 +35,32 @@ export const verdicts = pgTable(
   },
   (table) => [
     unique().on(table.viewerId, table.titleId, table.runAt, table.answeredAt),
+  ],
+);
+
+// SPEC §9.5, _I've seen it_: the rating given with a verdict `seen`, and the answer it wrote over, for the undo. It
+// holds only while the answer in `title_opinions` was last given at `said_at`
+export const seenRatings = pgTable(
+  'seen_ratings',
+  {
+    titleId: text('title_id')
+      .notNull()
+      .references(() => titles.imdbId),
+    viewerId: integer('viewer_id')
+      .notNull()
+      .references(() => viewers.id),
+    saidAt: time('said_at').notNull(),
+    previousOpinion: opinion('previous_opinion'),
+    previousCreatedAt: time('previous_created_at'),
+    previousUpdatedAt: time('previous_updated_at'),
+    previousConfirmedAt: time('previous_confirmed_at'),
+    previousGivenBy: givenBy('previous_given_by'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.titleId, table.viewerId] }),
+    check(
+      'seen_ratings_previous_check',
+      sql`(${table.previousOpinion} is null) = (${table.previousCreatedAt} is null) and (${table.previousOpinion} is null) = (${table.previousUpdatedAt} is null)`,
+    ),
   ],
 );

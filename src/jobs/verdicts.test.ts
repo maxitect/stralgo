@@ -55,13 +55,13 @@ describe('verdicts export and import', () => {
     const [viewer] = await db.select().from(viewers);
     const base = { viewerId: viewer!.id, titleId: film, runId: run!.id };
     await db.insert(verdicts).values([
-      { ...base, verdict: 'yes', answeredAt: new Date(first) },
+      { ...base, verdict: 'seen', answeredAt: new Date(first) },
       { ...base, verdict: null, answeredAt: new Date(second) },
     ]);
     const before = await shown();
     const path = await exported();
     expect(await readFile(path, 'utf8')).toBe(
-      `${header}\n${film},alex,${runAt},picks,yes,${first}\n${film},alex,${runAt},picks,,${second}\n`,
+      `${header}\n${film},alex,${runAt},picks,seen,${first}\n${film},alex,${runAt},picks,,${second}\n`,
     );
 
     await elsewhere();

@@ -25,7 +25,7 @@ const id = (n: number) => `tt${9900000 + n}`;
 const NOW = new Date('2026-03-04T12:00:00Z');
 
 type Card = { id: string; name: string; type: string; year?: string; reason: string; poster: string };
-type Row = { rowId: string; name: string; verdicts: number; yes: number; unknown: number; share: number | null };
+type Row = { rowId: string; name: string; verdicts: number; yes: number; unknown: number; seen: number; share: number | null };
 type Stats = { weeks: { week: string; rows: Row[] }[] };
 
 async function app(configured = [alex, sam], timezone = 'UTC') {
@@ -241,11 +241,11 @@ describe('the figures', () => {
         {
           week: 'Mar 2',
           rows: [
-            { rowId: 'for-us-movie', name: 'For Us (films)', verdicts: 13, yes: 6, unknown: 1, share: 6 / 13 },
-            { rowId: 'picks', name: "This Week's Picks", verdicts: 1, yes: 1, unknown: 0, share: null },
+            { rowId: 'for-us-movie', name: 'For Us (films)', verdicts: 13, yes: 6, unknown: 1, seen: 0, share: 6 / 13 },
+            { rowId: 'picks', name: "This Week's Picks", verdicts: 1, yes: 1, unknown: 0, seen: 0, share: null },
           ],
         },
-        { week: 'Feb 23', rows: [{ rowId: 'picks', name: "This Week's Picks", verdicts: 2, yes: 1, unknown: 0, share: null }] },
+        { week: 'Feb 23', rows: [{ rowId: 'picks', name: "This Week's Picks", verdicts: 2, yes: 1, unknown: 0, seen: 0, share: null }] },
       ],
     });
   });

@@ -154,7 +154,8 @@ async function experiment(config: Config, learner: Learner, tests: LearnerTest[]
   const lastTest = done.find((one) => one.kind === 'test');
   const offer = await confirmable(learner, viewerIds);
   const [asked] = await versionRunsOf(learner);
-  const verdicts = (await readVersionAnswers(viewerIds)).filter((one) => one.version === learner).length;
+  // SPEC §9.7: one they had seen counts for neither side
+  const verdicts = (await readVersionAnswers(viewerIds)).filter((one) => one.version === learner && one.verdict !== 'seen').length;
   const names = new Map(config.viewers.map(({ slug, name }) => [slug, name]));
   const parts = current?.kind === 'test' ? (await readParts(current.id)).length : null;
   const service = await ofService(learner, current, viewers.length);

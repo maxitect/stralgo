@@ -22,12 +22,13 @@ export function VerdictStats() {
           <div key={week}>
             <h3 className="font-semibold">Week of {week}</h3>
             <ul className="text-sm tabular-nums">
-              {rows.map(({ rowId, name, verdicts, share }) => (
+              {rows.map(({ rowId, name, verdicts, seen, share }) => (
                 <li key={rowId} className="flex justify-between gap-4 border-b py-1.5">
                   <span>{name}</span>
                   <span className="shrink-0 text-right">
                     {share !== null && `${Math.round(100 * share)}% yes, `}
                     {verdicts} {verdicts === 1 ? 'verdict' : 'verdicts'}
+                    {seen > 0 && `, ${seen} already seen`}
                   </span>
                 </li>
               ))}

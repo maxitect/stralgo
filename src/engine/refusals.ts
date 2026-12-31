@@ -27,7 +27,8 @@ export type RefusalInputs = {
 /** `refused` of the `asked` titles were turned down. A `never` would keep out `titleIds`. */
 export type Refused = { key: Key; refused: number; asked: number; titleIds: string[] };
 
-const against = ({ opinion }: Answer) => opinion === 'not_interested' || opinion === 'disliked';
+/** Whether an answer turns the title down. */
+export const against = ({ opinion }: Pick<Answer, 'opinion'>) => opinion === 'not_interested' || opinion === 'disliked';
 
 /** Wilson's interval for a share. */
 function interval(hits: number, of: number) {
@@ -98,13 +99,19 @@ export function refusedGroups({ answers, groups, said, never, offers, askable, f
     .map(({ one }) => one);
 }
 
+type Page = 'rate' | 'tastes';
+
+/** Whether the page has told of the day's offer, or it was declined. */
+export const isTold = (page: Page, { keptAt, rateAt, tastesAt }: Pick<Offer, 'keptAt' | 'rateAt' | 'tastesAt'>) =>
+  !!keptAt || !!(page === 'rate' ? rateAt : tastesAt);
+
 /**
  * What one page tells the viewer that they keep turning down, on the day `today`: one a day, once on each page, and
  * the same on both. `fitting` is what fits now, the first to offer first.
  */
-export function offerFor(page: 'rate' | 'tastes', today: string, offers: readonly Offer[], fitting: readonly Refused[]) {
+export function offerFor(page: Page, today: string, offers: readonly Offer[], fitting: readonly Refused[]) {
   const told = offers.find(({ offeredOn }) => offeredOn === today);
   if (!told) return fitting[0];
-  if (told.keptAt || (page === 'rate' ? told.rateAt : told.tastesAt)) return undefined;
+  if (isTold(page, told)) return undefined;
   return fitting.find(({ key }) => key === told.concept);
 }

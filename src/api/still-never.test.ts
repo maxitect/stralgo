@@ -1,6 +1,6 @@
 import { asc, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { signedInApp } from '../auth/test-session.js';
+import { createAccount, signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import {
   companies,
@@ -27,6 +27,7 @@ import {
   titleOpinions,
   titlePeople,
   titles,
+  users,
 } from '../db/schema/index.js';
 import { readNeverTitles } from '../db/tastes.js';
 import { useTestDb } from '../db/test-db.js';
@@ -171,6 +172,22 @@ describe('a title behind a never, on Discover', () => {
     expect(await readNeverTitles(1)).toContain(candidate);
     await rate(candidate, null);
     expect(await asked()).toEqual([candidate]);
+  });
+
+  it('is not asked, nor offered to think again about, by who answers for somebody with a word of their own', async () => {
+    await mark('p7');
+    const { discover, offered, post } = await pages();
+    await refuse('p7');
+    await likes(held.slice(3));
+    await db.insert(neverCandidates).values({ viewerId: 1, titleId: candidate });
+    expect((await discover())[0]!.check).toBeDefined();
+    expect((await offered())?.doubt).toBeDefined();
+    await createAccount('alex', 'user', 1);
+    await db.update(users).set({ adminMayAnswer: true }).where(eq(users.username, 'alex'));
+    expect((await discover()).some(({ check }) => check)).toBe(false);
+    expect(await offered()).toBeUndefined();
+    for (const answer of ['still', 'less', 'back']) expect(await post('tastes/alex/never', { subject: 'p7', answer })).toBe(409);
+    expect(await db.select().from(personTastes)).toMatchObject([{ answer: 'never', givenBy: null }]);
   });
 
   it('is left unanswered by "Still never", which can be undone', async () => {

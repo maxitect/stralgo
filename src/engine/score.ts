@@ -164,7 +164,7 @@ export function viewerTaste(
     }),
   );
   const rescaled = rescaleTaste(new Map([...matches].map(([titleId, { taste }]) => [titleId, taste])));
-  return new Map([...matches].map(([titleId, { exemplars }]) => [titleId, { taste: rescaled.get(titleId)!, exemplars }]));
+  return new Map([...matches].map(([titleId, { taste, exemplars }]) => [titleId, { taste: rescaled.get(titleId)!, raw: taste, exemplars }]));
 }
 
 type Item = typeof recommendationItems.$inferSelect;
@@ -181,8 +181,8 @@ export type Exemplar = ReturnType<ReturnType<typeof tasteMatcher>>['exemplars'][
 
 /** One viewer's taste for each candidate that has a vector, rescaled over the pool to [0, 1]. */
 export type ViewerTaste = ReadonlyMap<string, TasteEntry>;
-/** `rank` is the percentile among the candidates, set where `taste` is on another scale. */
-type TasteEntry = { taste: number; rank?: number; exemplars: readonly Exemplar[] };
+/** `rank` is the percentile among the candidates, set where `taste` is on another scale. `raw`: before any scale. */
+type TasteEntry = { taste: number; rank?: number; raw?: number; exemplars: readonly Exemplar[] };
 
 /** The viewer score. `curator` and `decay` are the components before their weights and sign. */
 export function score(

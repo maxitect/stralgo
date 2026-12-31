@@ -34,6 +34,7 @@ import {
   jobRunCounts,
   jobRuns,
   librarySnapshots,
+  neverCandidates,
   recommendationRuns,
   titleEmbeddings,
   titleOpinions,
@@ -42,7 +43,7 @@ import {
   viewers,
 } from '../db/schema/index.js';
 import { readOffer } from '../api/taste-offers.js';
-import { keepTasteOffer, showTasteOffer, writeConceptTaste } from '../db/tastes.js';
+import { changeNever, keepTasteOffer, showNeverCheck, showTasteOffer, writeConceptTaste } from '../db/tastes.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
@@ -243,7 +244,7 @@ describe('rebuild', () => {
     const before = await rows();
     expect(before.some(({ titleId }) => held.includes(titleId))).toBe(true);
     const day = '2026-01-06';
-    expect(await readOffer(viewerId, 'rate', day)).toMatchObject({ key: 'keyword-7', refused: 8, asked: 8 });
+    expect(await readOffer(viewerId, 'rate', day, new Date(`${day}T12:00:00Z`))).toMatchObject({ key: 'keyword-7', refused: 8, asked: 8 });
     const offer = { viewerId, offeredOn: day, concept: 'keyword-7' };
     await showTasteOffer(offer, 'rate', new Date());
     expect(await rows()).toEqual(before);
@@ -253,6 +254,60 @@ describe('rebuild', () => {
     await writeConceptTaste({ viewerId, concept: 'keyword-7', answer: 'never', answeredAt: new Date() });
     const after = (await rows()).filter(({ titleId }) => held.includes(titleId)).map(({ rowId }) => rowId);
     expect(after.filter((rowId) => !rowId.startsWith('for-sam-'))).toEqual([]);
+  });
+
+  it('finds a title to check a never by, for its viewer alone, and writes the same rows', async () => {
+    await db.insert(keywords).values([{ id: 7, name: 'invented place' }, { id: 8, name: 'another place' }]);
+    // The series lie closest
+    const best = pool.slice(255, 260).map(({ imdbId }) => imdbId);
+    const [first] = await db.select().from(viewers).orderBy(viewers.position);
+    const found = async () => {
+      await rebuild(options);
+      return db.select().from(neverCandidates).orderBy(neverCandidates.titleId);
+    };
+    await db.insert(titleKeywords).values([...best, ...pool.slice(0, 5).map(({ imdbId }) => imdbId)].map((titleId) => ({ titleId, keywordId: 7 })));
+    expect(await found()).toEqual([]);
+    await writeConceptTaste({ viewerId: first!.id, concept: 'keyword-7', answer: 'never', answeredAt: new Date() });
+    expect(await found()).toEqual([{ viewerId: first!.id, titleId: best[4] }]);
+    const run = async () => (await latestRunItems())!.items.map(({ rowId, titleId, rank, score }) => ({ rowId, titleId, rank, score }));
+    const rows = await run();
+    expect(rows.filter(({ rowId, titleId }) => best.includes(titleId) && !rowId.startsWith('for-sam-'))).toEqual([]);
+    expect(await found()).toEqual([{ viewerId: first!.id, titleId: best[4] }]);
+    expect(await run()).toEqual(rows);
+
+    // Answered, asked about before, behind another never, and below the rating
+    await db.insert(titleOpinions).values({ titleId: best[4]!, viewerId: first!.id, opinion: 'skip' });
+    await showNeverCheck({ viewerId: first!.id, titleId: best[3]!, key: 'keyword-7' }, new Date());
+    await db.insert(titleKeywords).values({ titleId: best[2]!, keywordId: 8 });
+    await writeConceptTaste({ viewerId: first!.id, concept: 'keyword-8', answer: 'never', answeredAt: new Date() });
+    await db.update(imdbRatings).set({ averageRating: 6.5 }).where(eq(imdbRatings.imdbId, best[1]!));
+    expect(await found()).toEqual([{ viewerId: first!.id, titleId: best[0] }]);
+    await db.update(titles).set({ releaseDate: '2027-01-01' }).where(eq(titles.imdbId, best[0]!));
+    expect(await found()).toEqual([]);
+  });
+
+  it('places nothing of a never whose check was answered "I’d watch it" and that an offer doubts, until it is taken back', async () => {
+    await db.insert(keywords).values({ id: 7, name: 'invented place' });
+    const liked = pool.slice(0, 3).map(({ imdbId }) => imdbId);
+    const [top, check] = [pool[129]!.imdbId, pool[128]!.imdbId];
+    await db.insert(titleKeywords).values([...liked, top, check].map((titleId) => ({ titleId, keywordId: 7 })));
+    const [first] = await db.select().from(viewers).orderBy(viewers.position);
+    const viewerId = first!.id;
+    const longAgo = new Date(options.now.getTime() - 60 * 86_400_000);
+    await writeConceptTaste({ viewerId, concept: 'keyword-7', answer: 'never', answeredAt: longAgo });
+    await showNeverCheck({ viewerId, titleId: check, key: 'keyword-7' }, new Date(options.now.getTime() - 86_400_000));
+    await db.insert(titleOpinions).values([
+      ...liked.map((titleId) => ({ titleId, viewerId, opinion: 'loved' as const })),
+      { titleId: check, viewerId, opinion: 'interested' },
+    ]);
+    expect(await readOffer(viewerId, 'rate', '2026-06-15', options.now)).toMatchObject({ kind: 'doubted', key: 'keyword-7', liked: 3, wanted: 1 });
+    const placed = async () => {
+      await rebuild(options);
+      return (await latestRunItems())!.items.filter(({ titleId, rowId }) => [...liked, top, check].includes(titleId) && !rowId.startsWith('for-sam-'));
+    };
+    expect(await placed()).toEqual([]);
+    await changeNever(viewerId, 'keyword-7', null, new Date(), null);
+    expect((await placed()).map(({ titleId }) => titleId).sort()).toEqual([check, top].sort());
   });
 
   it.each(['love', 'fine'] as const)('keeps a British comedy in the rows of who says `never` to comedies and `%s` to British ones', async (answer) => {
@@ -425,7 +480,7 @@ describe('rebuild', () => {
   it('puts the pick to show another in This Week’s Picks, and its page gives the reason and no note', async () => {
     const theirs = 'tt9900999';
     await add([{ imdbId: theirs, type: 'movie' }], 8, () => 1.2);
-    const [first, second] = await db.select().from(viewers).orderBy(viewers.position);
+    const [first] = await db.select().from(viewers).orderBy(viewers.position);
     await db.insert(titleOpinions).values({ titleId: theirs, viewerId: first!.id, opinion: 'loved' });
     const why = 'Alex would love to show this to Sam.';
     const at = options.now;

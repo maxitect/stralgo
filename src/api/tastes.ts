@@ -7,14 +7,18 @@ import { parseEntityKey } from '../engine/concepts.js';
 import { bringAfterLove, rebuildAfterAnswers } from '../db/job-requests.js';
 import { isKnownPerson } from '../db/people.js';
 import {
+  changeNever,
   countTastes,
   deleteConceptTaste,
   deletePersonTaste,
   hasOwnTaste,
   isKnownEntity,
   keepTasteOffer,
+  markNeverCheck,
+  readNevers,
   restoreConceptTaste,
   restorePersonTaste,
+  showNeverCheck,
   showTasteOffer,
   unkeepTasteOffer,
   writeConceptTaste,
@@ -22,6 +26,8 @@ import {
 } from '../db/tastes.js';
 import {
   KEEP_ASKING,
+  neverAnswerSchema,
+  neverUndoSchema,
   tasteAnswerSchema,
   type tasteCardSchema,
   tasteLists,
@@ -32,13 +38,17 @@ import {
 } from './schema/tastes.js';
 import { forgetSettled } from './taste-changes.js';
 import { offerCard, tasteAnswers, tasteQuestions, tasteSearch } from './tastes-questions.js';
+import { cardIdOf, keyOfSubject, readCheck, tasteOfKey } from './still-never.js';
 import type { Save } from './undo.js';
+import type { UndoStore } from './who-undo.js';
 import { theirOwn } from './their-own.js';
+import type { Undo } from '../db/who.js';
+import type { errorSchema } from './schema/accounts.js';
 
 const loves = (answer: z.infer<typeof tasteAnswerSchema>['answer'] | undefined) => answer === 'favourite' || answer === 'love';
 
 /** The Tastes page's data (SPEC §8.3), under `/api/tastes`. */
-export const tastesApi = (save: Save, config: z.infer<typeof configSchema>) =>
+export const tastesApi = (save: Save, undos: UndoStore, config: z.infer<typeof configSchema>) =>
   new Hono<AccessEnv>()
     .get('/:viewer/questions', async (c) => {
       const list = tasteLists.find((one) => one === c.req.query('list'));
@@ -56,18 +66,80 @@ export const tastesApi = (save: Save, config: z.infer<typeof configSchema>) =>
       return c.json(found satisfies z.infer<typeof tasteCardSchema>[]);
     })
     .get('/:viewer/offer', async (c) => {
-      const card = await offerCard(c.var.viewer.id, 'rate', dayIn(config.timezone, new Date()));
+      const now = new Date();
+      const card = await offerCard(c.var.viewer.id, 'rate', dayIn(config.timezone, now), now, { forThem: !!c.var.givenBy });
       return c.json({ now: Date.now(), card } satisfies z.infer<typeof tasteOfferSchema>);
     })
     .post('/:viewer/offer', async (c) => {
       const parsed = tasteOfferedSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      const { subject, page } = parsed.data;
-      const entity = parseEntityKey(subject.concept);
-      if (entity && !(entity.kind === 'keyword' && (await isKnownEntity(entity)))) return c.body(null, 400);
+      const { subject, kind, page } = parsed.data;
+      const viewerId = c.var.viewer.id;
+      const concept = keyOfSubject(subject);
+      if (kind === 'doubted') {
+        // One taken back or changed since is no never
+        if (!(await readNevers(viewerId)).some(({ key }) => key === concept)) return c.body(null, 400);
+      } else {
+        const entity = parseEntityKey(concept);
+        if ('personId' in subject || (entity && !(entity.kind === 'keyword' && (await isKnownEntity(entity))))) return c.body(null, 400);
+      }
       const now = new Date();
-      await showTasteOffer({ viewerId: c.var.viewer.id, offeredOn: dayIn(config.timezone, now), ...subject }, page, now);
+      await showTasteOffer({ viewerId, offeredOn: dayIn(config.timezone, now), kind, concept }, page, now);
       return c.body(null, 204);
+    })
+    .post('/:viewer/never', async (c) => {
+      const { viewer, givenBy } = c.var;
+      const parsed = neverAnswerSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      const { subject, answer, title } = parsed.data;
+      const viewerId = viewer.id;
+      const key = keyOfSubject(subject);
+      const nevers = await readNevers(viewerId);
+      if (!nevers.some((never) => never.key === key)) {
+        return c.json({ error: 'That is no longer a “Never”.' } satisfies z.infer<typeof errorSchema>, 409);
+      }
+      if (givenBy && (await hasOwnTaste(tasteOfKey(viewerId, key)))) return theirOwn(c);
+      const now = new Date();
+      let undo: Undo | undefined;
+      if (answer === 'still' && title) {
+        const check = await readCheck(viewerId, nevers, now, !!givenBy);
+        if (check?.titleId === title && check.key === key) {
+          const asked = { viewerId, titleId: title };
+          // The page may not have said yet that it asked
+          await showNeverCheck({ ...asked, key }, now);
+          await markNeverCheck(asked, now);
+          undo = () => markNeverCheck(asked, null);
+        }
+      } else if (answer === 'still') {
+        const offer = { viewerId, offeredOn: dayIn(config.timezone, now), kind: 'doubted' as const, concept: key };
+        await keepTasteOffer(offer, now);
+        undo = async () => {
+          await unkeepTasteOffer(offer, now);
+          return true;
+        };
+      } else {
+        const change = async (at: Date) => void (undo = await changeNever(viewerId, key, answer === 'less' ? 'less' : null, at, givenBy));
+        await save(`${viewerId}:${cardIdOf(key)}`, now.getTime(), answer === 'less' ? change : null, change, givenBy);
+        const back = undo as Undo | undefined;
+        if (back) {
+          undo = async () => {
+            const undone = await back();
+            if (undone) await rebuildAfterAnswers();
+            return undone;
+          };
+          await rebuildAfterAnswers();
+        }
+      }
+      if (!undo) return c.json({ error: 'That did not work. Open the page again.' } satisfies z.infer<typeof errorSchema>, 409);
+      undos.keep(`never:${viewerId}:${givenBy ?? ''}:${key}`, undo);
+      return c.body(null, 204);
+    })
+    .post('/:viewer/never/undo', async (c) => {
+      const { viewer, givenBy } = c.var;
+      const parsed = neverUndoSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      const undone = await undos.take(`never:${viewer.id}:${givenBy ?? ''}:${keyOfSubject(parsed.data.subject)}`);
+      return undone ? c.body(null, 204) : c.json({ error: 'That can no longer be undone.' } satisfies z.infer<typeof errorSchema>, 409);
     })
     .post('/:viewer', async (c) => {
       const { viewer, givenBy } = c.var;

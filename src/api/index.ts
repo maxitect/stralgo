@@ -48,7 +48,7 @@ export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor
     .route('/search', searchApi(config))
     .route('/who', whoApi(config, undos))
     .route('/notifications', notificationsApi(config, pushKey))
-    .route('/tastes', tastesApi(save, config))
+    .route('/tastes', tastesApi(save, undos, config))
     .route('/start', startApi(config))
     .route('/lookup', lookupApi(config))
     .route('/outside', outsideApi(config))

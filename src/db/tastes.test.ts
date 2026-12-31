@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import {
   companies,
@@ -9,6 +10,8 @@ import {
   networkTastes,
   people,
   personTastes,
+  neverCandidates,
+  neverChecks,
   tasteOffers,
   titleCompanies,
   titles,
@@ -17,7 +20,13 @@ import {
 import {
   deleteConceptTaste,
   deletePersonTaste,
+  changeNever,
   keepTasteOffer,
+  markNeverCheck,
+  readNeverCandidates,
+  readNeverChecks,
+  showNeverCheck,
+  writeNeverCandidates,
   readStatedTastes,
   readTasteOffers,
   showTasteOffer,
@@ -92,10 +101,10 @@ describe('tastes', () => {
     const offer = { viewerId, offeredOn: '2026-01-06', concept: 'keyword-3' };
     await showTasteOffer(offer, 'rate', at(1000));
     await showTasteOffer({ ...offer, concept: 'horror' }, 'tastes', at(2000));
-    expect(await readTasteOffers(viewerId)).toEqual([{ ...offer, rateAt: at(1000), tastesAt: null, keptAt: null }]);
+    expect(await readTasteOffers(viewerId)).toEqual([{ ...offer, kind: 'refused', rateAt: at(1000), tastesAt: null, keptAt: null }]);
     await showTasteOffer(offer, 'tastes', at(3000));
     await keepTasteOffer(offer, at(4000));
-    const kept = { ...offer, rateAt: at(1000), tastesAt: at(3000), keptAt: at(4000) };
+    const kept = { ...offer, kind: 'refused', rateAt: at(1000), tastesAt: at(3000), keptAt: at(4000) };
     expect(await readTasteOffers(viewerId)).toEqual([kept]);
     await unkeepTasteOffer(offer, at(3999));
     await unkeepTasteOffer({ ...offer, concept: 'horror' }, at(5000));
@@ -110,6 +119,93 @@ describe('tastes', () => {
     await expect(db.insert(tasteOffers).values({ ...day, keywordId: 4 })).rejects.toThrow();
     await expect(db.insert(tasteOffers).values({ ...day, offeredOn: '2026-01-06', concept: 'horror' })).rejects.toThrow();
     await db.insert(tasteOffers).values({ ...day, concept: 'horror' });
+  });
+
+  it('hold an offer to think again about any subject, apart from one of what is turned down', async () => {
+    const viewerId = await seed();
+    await db.insert(companies).values({ id: 5, name: 'Invented Studio' });
+    await db.insert(networks).values({ id: 6, name: 'Invented Channel' });
+    await db.insert(keywords).values({ id: 3, name: 'invented place' });
+    const subjects = ['horror', 'keyword-3', 'studio-5', 'channel-6', 'p1'];
+    for (const [i, concept] of subjects.entries()) {
+      const offer = { viewerId, offeredOn: `2026-01-0${i + 1}`, kind: 'doubted' as const, concept };
+      await showTasteOffer(offer, 'rate', at(1000));
+      await showTasteOffer({ ...offer, kind: 'refused' }, 'tastes', at(1000));
+      await keepTasteOffer(offer, at(2000));
+      await unkeepTasteOffer({ ...offer, kind: 'refused' }, at(3000));
+      expect((await readTasteOffers(viewerId))[0]).toEqual({ ...offer, rateAt: at(1000), tastesAt: null, keptAt: at(2000) });
+      await unkeepTasteOffer(offer, at(3000));
+      expect((await readTasteOffers(viewerId))[0]).toMatchObject({ concept, keptAt: null });
+    }
+    const day = { viewerId, offeredOn: '2026-01-07' };
+    await expect(db.insert(tasteOffers).values({ ...day, concept: 'horror', personId: 1 })).rejects.toThrow();
+    await expect(db.insert(tasteOffers).values({ ...day, companyId: 5, networkId: 6 })).rejects.toThrow();
+    for (const unknown of [{ companyId: 9 }, { networkId: 9 }, { personId: 9 }]) {
+      await expect(db.insert(tasteOffers).values({ ...day, ...unknown })).rejects.toThrow();
+    }
+  });
+
+  it('hold the checks of a never, a title once, about one thing', async () => {
+    const viewerId = await seed();
+    await db.insert(titles).values(['tt9900001', 'tt9900002'].map((imdbId) => ({ imdbId, name: imdbId, type: 'movie' as const })));
+    const check = { viewerId, titleId: 'tt9900001' };
+    await showNeverCheck({ ...check, key: 'p1' }, at(1000));
+    await showNeverCheck({ ...check, key: 'p1' }, at(2000));
+    expect(await readNeverChecks(viewerId)).toEqual([{ titleId: check.titleId, key: 'p1', checkedAt: at(2000), stillAt: null }]);
+    expect(await markNeverCheck(check, at(3000))).toBe(true);
+    // One that was on its way when they answered
+    await showNeverCheck({ ...check, key: 'p1' }, at(4000));
+    expect(await readNeverChecks(viewerId)).toMatchObject([{ checkedAt: at(2000), stillAt: at(3000) }]);
+    expect(await markNeverCheck({ ...check, titleId: 'tt9900002' }, at(3000))).toBe(false);
+
+    const row = { viewerId, titleId: 'tt9900002', checkedAt: at(2000) };
+    for (const wrong of [{}, { concept: 'horror', personId: 1 }, { concept: 'No Slug' }, { personId: 9 }, { concept: 'horror', stillAt: at(1999) }, { concept: 'horror', titleId: 'tt9900009' }, { concept: 'horror', titleId: 'tt9900001' }, { concept: 'horror', viewerId: 99 }]) {
+      await expect(db.insert(neverChecks).values({ ...row, ...wrong })).rejects.toThrow();
+    }
+    await db.insert(neverChecks).values({ ...row, concept: 'horror', stillAt: at(2000) });
+  });
+
+  it('hold the candidates for a check, written only where they differ', async () => {
+    const viewerId = await seed();
+    const ids = ['tt9900001', 'tt9900002', 'tt9900003'];
+    await db.insert(titles).values(ids.map((imdbId) => ({ imdbId, name: imdbId, type: 'movie' as const })));
+    const of = (...titleIds: string[]) => titleIds.map((titleId) => ({ viewerId, titleId }));
+    // Where each row lies, which a rewrite moves
+    const placed = async () => (await db.execute<{ title_id: string; ctid: string }>(sql`select title_id, ctid::text from never_candidates order by 1`)).rows;
+    await writeNeverCandidates(db, of(ids[0]!, ids[1]!));
+    const before = await placed();
+    await writeNeverCandidates(db, of(ids[0]!, ids[1]!));
+    expect(await placed()).toEqual(before);
+    await writeNeverCandidates(db, of(ids[1]!, ids[2]!));
+    expect(await readNeverCandidates(viewerId)).toEqual([ids[1], ids[2]]);
+    await expect(db.insert(neverCandidates).values(of('tt9900009'))).rejects.toThrow();
+    await expect(db.insert(neverCandidates).values(of(ids[1]!))).rejects.toThrow();
+    await writeNeverCandidates(db, []);
+    expect(await readNeverCandidates(viewerId)).toEqual([]);
+  });
+
+  it('give a never back as it was, date and all, unless a newer answer stands', async () => {
+    const viewerId = await seed();
+    const subjects = { p1: () => db.select().from(personTastes), horror: () => db.select().from(conceptTastes) };
+    for (const [key, rows] of Object.entries(subjects)) {
+      const write = (answer: 'never' | 'love', ms: number) =>
+        key === 'p1' ? writePersonTaste({ viewerId, personId: 1, answer, answeredAt: at(ms) }) : writeConceptTaste({ viewerId, concept: key, answer, answeredAt: at(ms) });
+      expect(await changeNever(viewerId, key, null, at(2000), null)).toBeUndefined();
+      await write('never', 1000);
+      const given = await rows();
+      for (const answer of ['less', null] as const) {
+        const undo = await changeNever(viewerId, key, answer, at(2000), null);
+        expect(await rows()).toMatchObject(answer ? [{ answer, answeredAt: at(2000) }] : []);
+        expect(await undo!()).toBe(true);
+        expect(await rows()).toEqual(given);
+        const late = await changeNever(viewerId, key, answer, at(2000), null);
+        await write('love', 3000);
+        expect(await late!()).toBe(false);
+        expect(await rows()).toMatchObject([{ answer: 'love' }]);
+        await db.delete(key === 'p1' ? personTastes : conceptTastes);
+        await write('never', 1000);
+      }
+    }
   });
 
   it('leave out fine, skip and a viewer who is gone', async () => {

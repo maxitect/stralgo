@@ -9,6 +9,7 @@ import { getDb } from '../db/index.js';
 import { readCredits, readNames } from '../db/people.js';
 import { standingPicks } from '../db/picks.js';
 import { loadRowsInputs } from '../db/rows-inputs.js';
+import { readNeverChecks, writeNeverCandidates } from '../db/tastes.js';
 import { favouriteRowItems, recommendationItems, recommendationOffTastePicks, recommendationRuns } from '../db/schema/index.js';
 import { typeClusters } from '../engine/diversity.js';
 import { eligible } from '../engine/eligibility.js';
@@ -17,11 +18,12 @@ import { type LearnedOf, viewerLearned } from '../engine/learned.js';
 import { peopleAffinity, viewerPeople } from '../engine/people.js';
 import { answer, buildProfile, titleEngagement } from '../engine/profile.js';
 import { assembleRows, curatorSets, reason } from '../engine/rows.js';
-import { viewerTaste } from '../engine/score.js';
+import { tasteMatcher, viewerTaste } from '../engine/score.js';
 import { lovedByOne, wantedUnseen, worthShowing } from '../engine/seen.js';
 import { favouriteShelves, isShelfRow } from '../engine/shelves.js';
 import type { TasteOf, Version } from '../engine/scales.js';
-import { neverTitles, viewerConcepts } from '../engine/tastes.js';
+import { checkCandidates } from '../engine/still-never.js';
+import { neverGroups, neverTitles, viewerConcepts } from '../engine/tastes.js';
 
 /** The current run's picks and those still in the window, dated by the day in the time zone. None without a curator. */
 async function readPicks(enabled: boolean, timezone: string, today: Date) {
@@ -82,6 +84,7 @@ export function household(
     return {
       id: viewer.id,
       slug: viewer.slug,
+      profile,
       clusters: {
         ...typeClusters(profile.exemplars, (titleId) => types.get(titleId), vectors),
         mixed: profile.clusters,
@@ -126,6 +129,7 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
       return who ? [[titleId, who] as const] : [];
     }),
   );
+  const refused = [tastes.never.people, tastes.never.concepts, tastes.never.credits, tastes.byConcept, tastes.concepts] as const;
   const context = {
     library: new Map(
       inputs.titles.flatMap(({ item, ...title }) =>
@@ -133,7 +137,7 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
       ),
     ),
     dismissals: await readDismissals(),
-    never: neverTitles(tastes.never.people, tastes.never.concepts, tastes.never.credits, tastes.byConcept, tastes.concepts),
+    never: neverTitles(...refused),
     seenElsewhere: inputs.titles.filter((title) => title.seen.length),
     wanted: wantedUnseen(inputs),
     lovedByOne: lovedByOne(inputs),
@@ -145,10 +149,10 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
   };
   const { exempt, sentences } = curatorSets(context, today);
   // Cooldown is left to the assembly: a cooling title keeps its place among the taste percentiles
-  const eligibleFor = (viewerIds: number[], lifted = context.lovedByOne) =>
+  const eligibleFor = (viewerIds: number[], lifted = context.lovedByOne, never: typeof context.never = context.never) =>
     catalogue.filter(
       (title) =>
-        eligible(title, { ...context, lovedByOne: lifted, curatorPicks: exempt, viewerIds, cooling: new Set() }, today).eligible,
+        eligible(title, { ...context, never, lovedByOne: lifted, curatorPicks: exempt, viewerIds, cooling: new Set() }, today).eligible,
     );
   // Only what some row could hold: the whole catalogue's vectors would not fit in the container with room to spare
   const candidates = eligibleFor([], new Map([...context.lovedByOne, ...showing]));
@@ -165,16 +169,39 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
   const loved = <T extends { answer?: string }>(answers: readonly T[]) => answers.filter(({ answer }) => answer === 'favourite');
   const shelves = favouriteShelves(loved(favourites), loved(tastes.concepts), credits, tastes.byConcept);
 
-  /** The rows by the engine, or with another taste or learner. A version's settings are the caller's to apply. */
-  const assemble = ({ taste, learned }: Version = {}) => {
+  /** The viewers by the engine, or with another taste or learner. A version's settings are the caller's to apply. */
+  const know = ({ taste, learned }: Version = {}) => {
     const eligibleIds = (viewerId: number) => eligibleFor([viewerId]).map((c) => c.imdbId);
-    const viewers = household(
-      { inputs, types, vectors, credits, favourites, tastes, eligibleIds, tasteOf: taste, learnedOf: learned },
-      today,
-    );
-    return assembleRows({ ...context, viewers, candidates, titles: inputs.titles, vectors, impressions, shelves }, today);
+    return household({ inputs, types, vectors, credits, favourites, tastes, eligibleIds, tasteOf: taste, learnedOf: learned }, today);
   };
-  return { viewers: inputs.viewers, catalogue, candidates, tastes, sentences, vectors, assemble };
+  const assemble = (version?: Version, viewers = know(version)) =>
+    assembleRows({ ...context, viewers, candidates, titles: inputs.titles, vectors, impressions, shelves }, today);
+
+  /** The titles to check each viewer's `never`s by (SPEC §8.3). */
+  const neverCandidates = async (viewers: ReturnType<typeof know>) => {
+    const groups = neverGroups(...refused);
+    const found = [];
+    for (const { id: viewerId, profile, taste } of viewers) {
+      const nevers = groups.get(viewerId);
+      if (!nevers) continue;
+      const answered = context.opinions.flatMap((one) => (one.viewerId === viewerId ? [one.titleId] : []));
+      const match = tasteMatcher(profile, vectors);
+      const titleIds = checkCandidates({
+        nevers,
+        pool: eligibleFor([viewerId], context.lovedByOne, new Map()),
+        taste,
+        match: (titleId) => {
+          const vector = vectors.get(titleId);
+          return vector && match(vector, titleId).taste;
+        },
+        poolMeans,
+        taken: new Set([...answered, ...(await readNeverChecks(viewerId)).map(({ titleId }) => titleId)]),
+      });
+      found.push(...titleIds.map((titleId) => ({ viewerId, titleId })));
+    }
+    return found;
+  };
+  return { viewers: inputs.viewers, catalogue, candidates, tastes, sentences, vectors, know, assemble, neverCandidates };
 }
 
 // PostgreSQL takes 65,535 values in one statement, which many favourites' rows would pass
@@ -186,8 +213,10 @@ export async function rebuild({ now = new Date(), timezone: zone, curator: given
   const settings = zone && given ? undefined : await loadSettings();
   const timezone = zone ?? settings!.timezone;
   const curator = given ?? settings!.curator;
-  const { viewers, catalogue, candidates, tastes, sentences, assemble } = await loadDay(localDate(timezone, now), timezone, curator);
-  const rows = assemble();
+  const { viewers, catalogue, candidates, tastes, sentences, know, assemble, neverCandidates } = await loadDay(localDate(timezone, now), timezone, curator);
+  const known = know();
+  const rows = assemble(undefined, known);
+  const toCheck = await neverCandidates(known);
 
   const names = new Map(catalogue.map((title) => [title.imdbId, title.name]));
   const subjectNames = new Map(tastes.concepts.map((taste) => [taste.concept, taste.name]));
@@ -220,6 +249,7 @@ export async function rebuild({ now = new Date(), timezone: zone, curator: given
     if (offTaste.length) {
       await tx.insert(recommendationOffTastePicks).values(offTaste.map((titleId) => ({ titleId, runId: run!.id })));
     }
+    await writeNeverCandidates(tx, toCheck);
     await tx.update(recommendationRuns).set({ outcome: 'succeeded' }).where(eq(recommendationRuns.id, run!.id));
   });
 

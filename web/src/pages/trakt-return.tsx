@@ -8,7 +8,7 @@ type Refused = z.infer<typeof traktRefusedSchema>;
 
 const GONE = 'This sign-in has run out. Start again.';
 const SIGNED_OUT =
-  'This window is not signed in to stralgo, so nothing was connected. Go back to stralgo, open Other services and choose “Use a code instead”.';
+  'This window is not signed in to stralgo, so nothing was connected. Go back to stralgo, open Other services and connect with a code.';
 
 /** What Trakt added to the address, taken out of it at once: it goes on in the body of a post alone. */
 function takeReply(): z.infer<typeof traktReturnSchema> | undefined {

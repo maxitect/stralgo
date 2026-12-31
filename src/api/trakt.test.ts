@@ -2,16 +2,17 @@ import { writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
-import { authSecret, signedInApp } from '../auth/test-session.js';
+import { createApp } from '../addon/app.js';
+import { authSecret, createAccount, sessionCookie, signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { getDb } from '../db/index.js';
 import { activeViewers } from '../db/labels.js';
 import { loadOpinion } from '../db/opinions.js';
 import { traktApplication } from '../db/settings.js';
-import { householdSettings, jobRequests, outsideSources, titleOpinions, titles, traktConnections } from '../db/schema/index.js';
+import { householdSettings, jobRequests, outsideSources, titleOpinions, titles, traktConnections, users } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { outside } from '../jobs/outside.js';
@@ -333,6 +334,43 @@ describe('connecting Trakt by redirect', () => {
     expect(sources.map(({ viewerId, name }) => `${ids.get(viewerId)} ${name}`).sort()).toEqual(['alex alex-at-trakt', 'sam sam-at-trakt']);
   });
 
+  it('is no other session’s to finish on the same server, nor anyone’s who may no longer answer for the viewer', async () => {
+    const config = configSchema.parse({ viewers, region: 'GB' });
+    const server = createApp({ token: 'c'.repeat(64), config, authSecret });
+    const post = async (cookie: string, path: string, body: unknown = {}) => {
+      const headers = { cookie, origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' };
+      const response = await server.request(path, { method: 'POST', headers, body: JSON.stringify(body) });
+      return [response.status, await response.json().catch(() => null)] as [number, { url: string }];
+    };
+    const sam = (await activeViewers()).find(({ slug }) => slug === 'sam')!;
+    await createAccount('boss', 'admin');
+    await createAccount('sam', 'user', sam.id);
+    const mayAnswer = (allowed: boolean) => db.update(users).set({ adminMayAnswer: allowed }).where(eq(users.username, 'sam'));
+    await mayAnswer(true);
+    const [boss, bossElsewhere, member] = [await sessionCookie('boss'), await sessionCookie('boss'), await sessionCookie('sam')];
+    const start = async () => {
+      const [, { url }] = await post(boss, '/api/outside/sam/trakt/authorize');
+      return { state: stateOf(url), code: trakt.approve(url) };
+    };
+
+    const begun = await start();
+    // The viewer's own account, and the same admin in another browser
+    expect(await post(member, '/api/outside/trakt/return', begun)).toEqual(gone);
+    expect(await post(bossElsewhere, '/api/outside/trakt/return', begun)).toEqual(gone);
+    await mayAnswer(false);
+    expect(await post(boss, '/api/outside/trakt/return', begun)).toEqual(gone);
+    expect(trakt.exchanges).toHaveLength(0);
+    expect(await stored()).toEqual([0, 0]);
+
+    // Sent twice at once by the one who began, it is good once
+    await mayAnswer(true);
+    const again = await start();
+    const both = await Promise.all([1, 2].map(() => post(boss, '/api/outside/trakt/return', again)));
+    expect(both.map(([status]) => status).sort()).toEqual([200, 409]);
+    expect(trakt.exchanges).toHaveLength(1);
+    expect(await stored()).toEqual([1, 1]);
+  });
+
   it('forgets the first of two taps, a restart, and what was disconnected', async () => {
     const hono = app();
     const first = await begin(hono);
@@ -341,6 +379,11 @@ describe('connecting Trakt by redirect', () => {
     expect(await app().back(second)).toEqual(gone);
     expect(await hono.back(second)).toEqual([200, { slug: 'alex' }]);
     expect(await hono.authorize()).toEqual([409, { error: 'Trakt is connected already.' }]);
+    await db.update(traktConnections).set({ signInAgainSince: new Date() });
+    const third = await begin(hono);
+    expect((await hono.send('disconnect'))[0]).toBe(204);
+    expect(await hono.back(third)).toEqual(gone);
+    expect(await stored()).toEqual([0, 0]);
   });
 
   it('says so when Trakt is told no, or gives no tokens, and stores nothing', async () => {

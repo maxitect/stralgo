@@ -10,7 +10,7 @@ import { Tvs } from '@/components/tvs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { postJson } from '@/lib/api';
-import { TRAKT_RETURN_PATH } from '@/lib/trakt';
+import { TRAKT_RETURN_PATH, traktWays } from '@/lib/trakt';
 import { useLoad } from '@/lib/use-load';
 
 type Settings = z.infer<typeof settingsPageSchema>;
@@ -333,8 +333,10 @@ function TraktSteps({ connected }: { connected: number }) {
           </Button>
         )}
         <span className="text-sm text-muted-foreground">
-          This is the address you have stralgo open at now. The second, for signing in with a code, is{' '}
-          <code className="break-all">urn:ietf:wg:oauth:2.0:oob</code>
+          {traktWays(location, false)[0] === 'code'
+            ? 'Over plain HTTP nobody is sent back here: signing in is with a code.'
+            : 'This is the address you have stralgo open at now.'}{' '}
+          The second, for signing in with a code, is <code className="block break-all">urn:ietf:wg:oauth:2.0:oob</code>
         </span>
       </div>
       {connected > 0 && (

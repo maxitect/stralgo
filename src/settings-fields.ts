@@ -27,3 +27,7 @@ export const region = z.string().regex(/^[A-Z]{2}$/, { error: 'must be a two-let
 export const language = z.string().refine(isLanguageTag, { error: 'must be a language tag such as en-US' });
 export const timezone = z.string().refine(isIanaZone, { error: 'must be an IANA time zone' });
 export const dollars = z.number({ error: 'must be a number' }).positive({ error: 'must be more than 0' });
+// Trakt's ids are 64 characters today. The shape is left loose, as its documentation names none
+export const traktClientId = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]{20,128}$/, { error: 'must be the client id as Trakt shows it: letters and digits, with no spaces' });

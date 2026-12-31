@@ -34,6 +34,9 @@ export async function traktSource(viewerId: number) {
   return source && { id: source.id, name: source.name, signInAgain: !!source.signInAgainSince };
 }
 
+/** How many accounts are connected, which a new client id would sign out. */
+export const connectedAccounts = () => getDb().$count(outsideSources, eq(outsideSources.kind, 'trakt'));
+
 /**
  * A new source with its connection, or for the account that is connected already, new tokens. False, and nothing
  * written, where the viewer has another account connected: what that one brought is not this one's.
@@ -41,6 +44,7 @@ export async function traktSource(viewerId: number) {
 export const connectTrakt = (
   { viewerId, name, addedBy }: Pick<typeof outsideSources.$inferInsert, 'viewerId' | 'name' | 'addedBy'>,
   tokens: Tokens,
+  redirectUri: string | null = null,
 ) =>
   getDb().transaction(async (tx) => {
     const source = and(eq(outsideSources.viewerId, viewerId), eq(outsideSources.kind, 'trakt'));
@@ -50,7 +54,7 @@ export const connectTrakt = (
     const id =
       held?.id ??
       (await tx.insert(outsideSources).values({ kind: 'trakt', viewerId, name, addedBy }).returning({ id: outsideSources.id }))[0]!.id;
-    const values = { ...encrypted(id, tokens), signInAgainSince: null };
+    const values = { ...encrypted(id, tokens), redirectUri, signInAgainSince: null };
     await tx
       .insert(traktConnections)
       .values({ sourceId: id, ...values })
@@ -73,7 +77,11 @@ export const markSignInAgain = (sourceId: number, expiresAt: Date) =>
  * A refresh token is good once, so the row is held while it is used, and what it gives is stored at once. Nothing where
  * the account needs a new sign-in, which a refusal, or a token that cannot be read, makes it.
  */
-export const withTokens = (sourceId: number, margin: number, renew: (refreshToken: string) => Promise<Tokens | null>) =>
+export const withTokens = (
+  sourceId: number,
+  margin: number,
+  renew: (refreshToken: string, redirectUri: string | null) => Promise<Tokens | null>,
+) =>
   getDb().transaction(async (tx) => {
     // With no secret at all nothing is wrong with the tokens: this fails, and marks nothing
     loadAuthSecret();
@@ -85,7 +93,7 @@ export const withTokens = (sourceId: number, margin: number, renew: (refreshToke
     const refreshToken = read(row.refreshNonce, row.refreshCiphertext, row.refreshAuthTag);
     const due = row.expiresAt.getTime() - Date.now() < margin;
     if (accessToken && refreshToken && due) {
-      const tokens = await renew(refreshToken);
+      const tokens = await renew(refreshToken, row.redirectUri);
       if (tokens) await update(tx, sourceId, encrypted(sourceId, tokens));
       accessToken = tokens?.accessToken ?? null;
       expiresAt = tokens?.expiresAt ?? expiresAt;

@@ -533,6 +533,13 @@
       "when": 1798574654226,
       "tag": "0075_equal_korath",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798735172975,
+      "tag": "0076_jittery_mongoose",
+      "breakpoints": true
     }
   ]
 }

@@ -51,12 +51,17 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): z.infer<typeof
 export const pushKeys = ({ VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey }: z.infer<typeof envSchema>) =>
   publicKey && privateKey ? { publicKey, privateKey } : undefined;
 
-/** The household's application at Trakt, where it has one. */
-export function traktKeys(source: NodeJS.ProcessEnv = process.env) {
+/**
+ * The household's application at Trakt, where it has one. A client id saved in the app (`saved`) wins, and the secret
+ * then goes only with the id it was given for.
+ */
+export function traktKeys(source: NodeJS.ProcessEnv = process.env, saved?: string | null) {
   const { TRAKT_CLIENT_ID: clientId, TRAKT_CLIENT_SECRET: clientSecret } = envSchema
     .pick({ TRAKT_CLIENT_ID: true, TRAKT_CLIENT_SECRET: true })
     .parse(source);
-  return clientId ? { clientId, clientSecret: clientSecret || undefined } : undefined;
+  const id = saved || clientId;
+  if (!id) return undefined;
+  return { clientId: id, clientSecret: !clientId || clientId === id ? clientSecret || undefined : undefined };
 }
 
 /** What names the learner service. Read alone, so that it needs no other variable. */

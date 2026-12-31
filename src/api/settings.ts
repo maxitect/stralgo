@@ -4,9 +4,10 @@ import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { requestJob, waitingRequests } from '../db/job-requests.js';
 import type { chainHead } from '../db/schema/index.js';
-import { savedSettings, saveSettings } from '../db/settings.js';
+import { savedSettings, saveSettings, traktApplication } from '../db/settings.js';
 import { startSending } from '../db/stremio-likes.js';
 import { askReplacement, confirmReplacement, endReplacement } from '../db/stremio-replacement.js';
+import { connectedAccounts } from '../db/trakt.js';
 import { isListedTimeZone, timeZones } from '../db/time-zone.js';
 import { params } from '../engine/params.js';
 import { recheckEstimate } from '../jobs/enrich.js';
@@ -62,6 +63,7 @@ export function settingsApi(config: Config) {
         times: timesOf(config),
         limits: { maxPerRunUsd: categories.maxPerRunUsd, maxPerMonthUsd: categories.maxPerMonthUsd },
         stremio: { ...sending, startsAt: sending.startsAt && dateFormat(config).format(sending.startsAt) },
+        trakt: { clientId: (await traktApplication())?.clientId ?? '', connected: await connectedAccounts() },
         saved: await savedSettings(),
         recheck: { ...(await recheckEstimate()), waiting: await recheckWaiting() },
       } satisfies z.infer<typeof settingsPageSchema>);
@@ -71,7 +73,13 @@ export function settingsApi(config: Config) {
         c.json({ error: 'Not saved. See the marked fields.', errors } satisfies z.infer<typeof settingsRefusedSchema>, 400);
       const parsed = settingsSaveSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) {
-        return refuse(Object.fromEntries(parsed.error.issues.map(({ path, message }) => [path.join('.'), message])));
+        // A union says no more than "Invalid input": the client id's own check says what is wrong
+        const issues = parsed.error.issues.flatMap((issue) =>
+          issue.code === 'invalid_union' && issue.errors.length
+            ? issue.errors.at(-1)!.map((inner) => ({ ...inner, path: issue.path }))
+            : [issue],
+        );
+        return refuse(Object.fromEntries(issues.map(({ path, message }) => [path.join('.'), message])));
       }
       const change = parsed.data;
       if ('timezone' in change && !(await isListedTimeZone(change.timezone))) {

@@ -52,6 +52,8 @@ export const rules: Record<string, Rule> = {
   'GET /setup': open,
   'GET /sign-in': open,
   'GET /invite': open,
+  // Back from Trakt. A browser with no session is told so there, and nothing is written
+  'GET /trakt/return': open,
   'GET /': signedIn,
   'GET /more': signedIn,
   'GET /about': signedIn,
@@ -197,6 +199,9 @@ export const rules: Record<string, Rule> = {
   'POST /api/outside/:viewer/letterboxd': viewerData,
   'POST /api/outside/:viewer/sources/:id/remove': viewerData,
   'POST /api/outside/:viewer/trakt/connect': viewerData,
+  'POST /api/outside/:viewer/trakt/authorize': viewerData,
+  // The viewer is the one the sign-in began for: the route sees to it
+  'POST /api/outside/trakt/return': signedInData,
   'POST /api/outside/:viewer/trakt/check': viewerData,
   'POST /api/outside/:viewer/trakt/cancel': viewerData,
   'POST /api/outside/:viewer/trakt/disconnect': viewerData,

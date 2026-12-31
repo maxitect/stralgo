@@ -10,6 +10,7 @@ import { Tvs } from '@/components/tvs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { postJson } from '@/lib/api';
+import { TRAKT_RETURN_PATH, traktWays } from '@/lib/trakt';
 import { useLoad } from '@/lib/use-load';
 
 type Settings = z.infer<typeof settingsPageSchema>;
@@ -297,6 +298,57 @@ function Stremio({ stremio, saved, reload }: { stremio: Settings['stremio']; sav
   );
 }
 
+/** How the household's one application is registered at Trakt, and the address to give there (SPEC §8.3). */
+function TraktSteps({ connected }: { connected: number }) {
+  const [copied, setCopied] = useState(false);
+  const address = `${location.origin}${TRAKT_RETURN_PATH}`;
+  return (
+    <>
+      <ol className="list-decimal pl-5 text-sm">
+        <li>
+          Sign in at Trakt, open{' '}
+          <a href="https://app.trakt.tv/settings/apps" target="_blank" rel="noopener noreferrer" className="underline">
+            your apps
+          </a>{' '}
+          and create one, under any name. Trakt asks for a GitHub account once.
+        </li>
+        <li>Give it the two redirect addresses below, one to a line.</li>
+        <li>Leave it a Development application, and invite there whoever else at home will connect.</li>
+        <li>Copy its client id into the field here. Nothing else is asked for.</li>
+      </ol>
+      <div className="flex min-w-0 flex-col gap-1">
+        <label htmlFor="trakt-address" className="font-semibold">
+          Redirect address
+        </label>
+        <Input id="trakt-address" readOnly value={address} onFocus={(event) => event.target.select()} />
+        {/* No clipboard over plain HTTP: the field can be selected there */}
+        {navigator.clipboard && (
+          <Button
+            type="button"
+            variant="quiet"
+            className="self-start"
+            onClick={() => void navigator.clipboard.writeText(address).then(() => setCopied(true))}
+          >
+            {copied ? 'Copied' : 'Copy the address'}
+          </Button>
+        )}
+        <span className="text-sm text-muted-foreground">
+          {traktWays(location, false)[0] === 'code'
+            ? 'Over plain HTTP nobody is sent back here: signing in is with a code.'
+            : 'This is the address you have stralgo open at now.'}{' '}
+          The second, for signing in with a code, is <code className="block break-all">urn:ietf:wg:oauth:2.0:oob</code>
+        </span>
+      </div>
+      {connected > 0 && (
+        <Notice bad>
+          {connected === 1 ? 'An account is' : `${connected} accounts are`} connected. With another client id,{' '}
+          {connected === 1 ? 'it has' : 'each has'} to sign in again from its next renewal, within a week.
+        </Notice>
+      )}
+    </>
+  );
+}
+
 /** The changed fields of a group, by their names in it: `rows.picks` is `picks`. */
 const within = <Value,>(group: string, changed: Record<string, string>, read: (text: string) => Value) =>
   Object.fromEntries(Object.entries(changed).map(([field, text]) => [field.slice(group.length + 1), read(text)]));
@@ -316,7 +368,7 @@ const LIMITS = [
 ] as const;
 
 function Sections({ settings, reload }: { settings: Settings; reload: () => Promise<unknown> }) {
-  const { viewers, rows, region, releaseRegions, language, timezone, zones, times, limits, saved, recheck, stremio } = settings;
+  const { viewers, rows, region, releaseRegions, language, timezone, zones, times, limits, saved, recheck, stremio, trakt } = settings;
   const here = (name: string) => saved.includes(name);
   // A row only a household of one or of several has
   const shownRows = ROWS.filter(({ people }) => !people || (people === 1) === (viewers.length === 1));
@@ -324,6 +376,30 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
     <div className="flex flex-col gap-5 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start">
       <Stremio stremio={stremio} saved={here} reload={reload} />
       <Tvs />
+      <Section
+        title="Trakt"
+        about="Set up once for the household. Each viewer then connects their own account under Other services, with a tap."
+        held={trakt.clientId}
+        reload={reload}
+        body={(changed) => ({ group: 'trakt', traktClientId: changed.traktClientId!.trim() })}
+      >
+        {(errors) => (
+          <>
+            <TraktSteps connected={trakt.connected} />
+            <Setting
+              id="traktClientId"
+              label="Client ID"
+              defaultValue={trakt.clientId}
+              errors={errors}
+              saved={here('trakt.clientId')}
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </>
+        )}
+      </Section>
       <Section
         title="Viewers’ names"
         about="Shows in the app at once. In the names of the rows in Stremio, after the addon is installed again there."
@@ -473,6 +549,11 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
 
 export function SettingsPage() {
   const { data, failed, reload } = useLoad<Settings>('/api/settings');
+  const loaded = !!data;
+  // A link to a section comes before its data does
+  useEffect(() => {
+    if (loaded && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, [loaded]);
   return (
     <Page wide className="min-[900px]:max-w-5xl">
       <h1>Settings</h1>

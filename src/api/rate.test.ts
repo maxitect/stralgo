@@ -1,26 +1,40 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
 import { writeManualAudience } from '../db/audiences.js';
 import {
+  companies,
+  conceptTastes,
   currentModel,
   embeddingModels,
   externalWatches,
   genres,
   imdbRatings,
   jobRequests,
+  keywords,
   librarySnapshots,
+  networks,
+  networkTastes,
+  companyTastes,
+  people,
+  personTastes,
   recommendationItems,
   recommendationRuns,
+  titleCompanies,
+  titleCountries,
   titleEmbeddings,
   titleGenres,
+  titleKeywords,
+  titleNetworks,
   titleOpinions,
+  titlePeople,
   titles,
   viewers,
 } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
+import { params } from '../engine/params.js';
 
 const db = useTestDb();
 
@@ -81,6 +95,72 @@ beforeEach(async () => {
     { ...snapshot, titleId: finished, name: finished, timesWatched: 1, flaggedWatched: 1, lastWatched: new Date(Date.UTC(2026, 1, 1)) },
     { ...snapshot, titleId: listed, name: listed, timesWatched: 0, flaggedWatched: 0 },
   ]);
+});
+
+describe('what a viewer never wants', () => {
+  const ids = async (response: Response) => (await questions(response)).questions.map(({ id }) => id).sort();
+  type Id = number;
+  // Each makes the film, and nothing else, a title of what is refused
+  const kinds: [string, () => Promise<unknown>, (viewerId: Id) => Promise<unknown>][] = [
+    ['genre', () => db.insert(genres).values({ id: 27, name: 'Horror' }).then(() => db.insert(titleGenres).values({ titleId: film, genreId: 27 })),
+      async (viewerId) => db.insert(conceptTastes).values({ viewerId, concept: 'horror', answer: 'never' })],
+    ['cinema', () => db.update(titles).set({ originalLanguage: 'hi' }).where(eq(titles.imdbId, film)).then(() => db.insert(titleCountries).values({ titleId: film, countryCode: 'IN' })),
+      async (viewerId) => db.insert(conceptTastes).values({ viewerId, concept: 'bollywood', answer: 'never' })],
+    ['person', () => db.insert(people).values({ id: 7, name: 'Kim Invented' }).then(() => db.insert(titlePeople).values({ titleId: film, personId: 7, role: 'director' })),
+      async (viewerId) => db.insert(personTastes).values({ viewerId, personId: 7, answer: 'never' })],
+    ['studio', () => db.insert(companies).values({ id: 3, name: 'Invented Films' }).then(() => db.insert(titleCompanies).values({ titleId: film, companyId: 3 })),
+      async (viewerId) => db.insert(companyTastes).values({ viewerId, companyId: 3, answer: 'never' })],
+    ['channel', () => db.insert(networks).values({ id: 4, name: 'Invented TV' }).then(() => db.insert(titleNetworks).values({ titleId: film, networkId: 4 })),
+      async (viewerId) => db.insert(networkTastes).values({ viewerId, networkId: 4, answer: 'never' })],
+  ];
+
+  it.each(kinds)('of a %s is asked about no more, by the viewer who said it, and still found and answered', async (_, mark, refuse) => {
+    const { get, post } = await app();
+    await mark();
+    const [alexId] = (await db.select().from(viewers).orderBy(asc(viewers.position))).map(({ id }) => id);
+    expect(await ids(await get('alex/questions?list=discover'))).toEqual([film, series]);
+    await refuse(alexId!);
+    expect(await ids(await get('alex/questions?list=discover'))).toEqual([series]);
+    expect(await ids(await get('sam/questions?list=discover'))).toEqual([film, series]);
+
+    expect(((await (await get('alex/search?q=First')).json()) as Card[]).map(({ id }) => id)).toContain(film);
+    expect((await post('alex', answer(film, 'liked'))).status).toBe(200);
+    expect(await stored()).toHaveLength(1);
+    await post('alex', answer(film, null, Date.now() + 1));
+    for (const table of [conceptTastes, personTastes, companyTastes, networkTastes]) await db.delete(table);
+    expect(await ids(await get('alex/questions?list=discover'))).toEqual([film, series]);
+  });
+
+  it('is not asked because another rated it, and is asked about in the library all the same', async () => {
+    const { get } = await app();
+    await db.update(titles).set({ originalLanguage: 'ja' }).where(inArray(titles.imdbId, [film, finished]));
+    const [alexId, samId] = (await db.select().from(viewers).orderBy(asc(viewers.position))).map(({ id }) => id);
+    const more = Array.from({ length: params.question_spread_count }, (_, i) => `tt99100${String(i).padStart(2, '0')}`);
+    await db.insert(titles).values(more.map((imdbId) => ({ imdbId, name: imdbId, type: 'movie' as const })));
+    await db.insert(titleOpinions).values([
+      ...more.map((titleId) => ({ titleId, viewerId: alexId!, opinion: 'fine' as const })),
+      { titleId: film, viewerId: samId!, opinion: 'favourite' },
+    ]);
+    expect(await ids(await get('alex/questions?list=discover'))).toEqual([film, series]);
+    await db.insert(conceptTastes).values({ viewerId: alexId!, concept: 'japanese', answer: 'never' });
+    expect(await ids(await get('alex/questions?list=discover'))).toEqual([series]);
+    expect(await ids(await get('alex/questions?list=library'))).toContain(finished);
+    // A narrower answer goes first, here as in the rows
+    await db.insert(keywords).values({ id: 1, name: 'anime' });
+    await db.insert(titleKeywords).values({ titleId: film, keywordId: 1 });
+    await db.insert(conceptTastes).values({ viewerId: alexId!, concept: 'anime', answer: 'skip' });
+    expect(await ids(await get('alex/questions?list=discover'))).toEqual([series]);
+    await db.update(conceptTastes).set({ answer: 'fine' }).where(eq(conceptTastes.concept, 'anime'));
+    expect(await ids(await get('alex/questions?list=discover'))).toEqual([film, series]);
+  });
+
+  it('works in a household of one', async () => {
+    const { get } = await app([alex]);
+    await db.update(titles).set({ originalLanguage: 'ko' }).where(eq(titles.imdbId, film));
+    const [only] = await db.select().from(viewers).where(eq(viewers.slug, 'alex'));
+    await db.insert(conceptTastes).values({ viewerId: only!.id, concept: 'korean', answer: 'never' });
+    expect(await ids(await get('alex/questions?list=discover'))).toEqual([series]);
+  });
 });
 
 describe('rate page', () => {

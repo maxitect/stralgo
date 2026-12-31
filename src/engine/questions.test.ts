@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { params } from './params.js';
+import { neverTitles } from './tastes.js';
 import { pickQuestions, questionRegions, type Answered, type PoolTitle, type QuestionInputs } from './questions.js';
 
 const alex = 1;
@@ -195,6 +196,72 @@ describe('pickQuestions', () => {
     const share = (more: Answered[]) =>
       ask({ pool: left, answers: [...given, ...more], count: 30 }).filter((titleId) => groupOf(titleId) === 0).length;
     expect(share(gone.map(({ titleId, vector }) => ({ titleId, viewerId: alex, opinion: 'liked', vector })))).toBeLessThan(share([]));
+  });
+
+  describe('with something the viewer never wants', () => {
+    const person = 7;
+    const some = (n: number) => new Set(pool.filter((_, at) => at % 9 === n).map(({ titleId }) => titleId));
+    // A whole region, so that its turn stays the first for want of answers
+    const region = new Set(pool.flatMap(({ titleId }) => (groupOf(titleId) === 2 ? [titleId] : [])));
+    const byConcept = new Map([['horror', region], ['star-wars', some(1)], ['studio-3', some(2)], ['channel-4', some(3)]]);
+    const credits = [...some(4)].map((titleId) => ({ titleId, personId: person, role: 'director' as const, billingOrder: null }));
+    const refused = (concept?: string) =>
+      neverTitles(concept ? [] : [{ viewerId: alex, personId: person }], concept ? [{ viewerId: alex, concept }] : [], credits, byConcept).get(alex)!;
+    // Enough titles for 500 questions without any of them
+    const large = [...pool, ...pool.map((title, n) => ({ ...title, titleId: id(n + 600) }))];
+
+    /** 500 questions in batches, each answered, every fifth with a favourite. */
+    const asked500 = (never?: ReadonlySet<string>) => {
+      let given: Answered[] = [];
+      while (given.length < 500) {
+        const next = ask({ pool: large, answers: given, count: 20, never });
+        if (!next.length) break;
+        given = [...given, ...next.map((titleId, i) => ({ titleId, viewerId: alex, opinion: i % 5 ? ('not_interested' as const) : ('favourite' as const) }))];
+      }
+      return given.map(({ titleId }) => titleId);
+    };
+
+    it.each([['person', undefined], ['genre', 'horror'], ['universe', 'star-wars'], ['studio', 'studio-3'], ['channel', 'channel-4']])(
+      'asks 500 questions with none of a %s, and some again once that is taken back',
+      (_, concept) => {
+        const never = refused(concept);
+        expect(never.size).toBeGreaterThan(50);
+        const found = asked500(never);
+        expect(new Set(found).size).toBe(500);
+        expect(found.filter((titleId) => never.has(titleId))).toEqual([]);
+        expect(asked500().some((titleId) => never.has(titleId))).toBe(true);
+      },
+    );
+
+    it('opens with another title of the same region, and with those of before in the others', () => {
+      const block = ask({ pool: scattered });
+      const { region: regions } = questionRegions(scattered);
+      const regionOf = (titleId: string) => regions[Number(titleId.slice(4))];
+      const never = new Set(block.slice(0, 3));
+      const next = ask({ pool: scattered, never });
+      expect(next.filter((titleId) => never.has(titleId))).toEqual([]);
+      expect(new Set(next.map(regionOf)).size).toBe(params.question_spread_count);
+      // What another viewer is asked does not hang on it
+      expect(ask({ pool: scattered, viewerId: sam })).toEqual(block);
+    });
+
+    it('asks for no second title of a region whose opening one was answered before', () => {
+      const block = ask({ pool: scattered });
+      const inputs = { pool: scattered, answers: answers(alex, block), count: 10 };
+      expect(ask({ ...inputs, never: new Set(block.slice(0, 10)) })).toEqual(ask(inputs));
+    });
+
+    it('asks nothing where nothing else is left', () => {
+      expect(ask({ never: new Set(pool.map(({ titleId }) => titleId)) })).toEqual([]);
+    });
+
+    it('changes nothing where there is none, or none of it is in the pool', () => {
+      for (const viewerId of [alex, sam]) {
+        const inputs = { viewerId, answers: answers(sam, ask().slice(0, 30), 'favourite'), count: 100 };
+        expect(ask({ ...inputs, never: new Set() })).toEqual(ask(inputs));
+        expect(ask({ ...inputs, never: new Set(['tt1']) })).toEqual(ask(inputs));
+      }
+    });
   });
 
   it('asks nothing of an empty pool', () => {

@@ -9,7 +9,7 @@ import { readKnownTitles, readNames } from '../db/people.js';
 import { readEntityNames, readListedTitles, readSubjectTitles, readTitleSizes, readWhoSays } from '../db/tastes.js';
 import { search } from '../db/title-search.js';
 import { conceptNames, imdbCounterparts, listed, parseEntityKey } from '../engine/concepts.js';
-import { adjectiveOf, type Halves, placed } from '../engine/placed.js';
+import { adjectiveOf, type Halves, placed, type Placed, type Spoken, type SpokenTitle } from '../engine/placed.js';
 import { kindOf } from './tastes-questions.js';
 import {
   categoryPageQuerySchema,
@@ -38,12 +38,30 @@ const isFixed = (correction: Correction | undefined, principal: Principal) =>
 const namesOf = (slugs: readonly string[], joint: string) => slugs.map((slug) => conceptNames.get(slug)).join(joint);
 
 /** Which of the two halves puts a title in a category worked out from others, or keeps it out. */
-function halvesSay({ of, country }: (typeof placed)[number], halves: Halves): string {
+function halvesSay({ of, country }: Placed, halves: Halves): string {
   if (!halves.of.length) return `Not in ${namesOf(of, ' or ')}`;
   const wider = `In ${namesOf(halves.of, ' and ')}`;
   if (!halves.ofCountry) return `${wider}, but not known to be ${adjectiveOf(country)}`;
   return `${wider}, and ${adjectiveOf(country)}${halves.borneOut ? '' : ', but too little else bears it out'}`;
 }
+
+const languageNames = new Intl.DisplayNames(['en'], { type: 'language' });
+const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
+// TMDB's own codes
+const languageOf = (code: string) => ({ cn: 'Cantonese', xx: 'no language' })[code] ?? languageNames.of(code)!;
+
+/** What a title is, as far as a category that goes by the original language asks. */
+function spokenSays({ madeIn }: Spoken, { type, originalLanguage, countries }: SpokenTitle): string {
+  if (!originalLanguage) return 'Its original language is not known';
+  const made = madeIn ? `, ${countries.includes(madeIn) ? '' : 'not '}made in ${countryNames.of(madeIn)}` : '';
+  return `A ${type === 'movie' ? 'film' : 'series'} in ${languageOf(originalLanguage)}${made}`;
+}
+
+/** What puts a title in the category, in words. */
+const ruleOf = ({ languages, madeIn, type }: Spoken) =>
+  `${type === 'movie' ? 'Films' : 'Films and series'} whose original language is ${
+    madeIn && languages.length > 1 ? `one of ${countryNames.of(madeIn)}` : languages.map(languageOf).join(' or ')
+  }${madeIn ? ` and that were made in ${countryNames.of(madeIn)}` : ''}`;
 
 /** Where each of the titles stands in each of the categories, and who says so. */
 async function readPlaces(named: readonly Category[], titleIds: string[], principal: Principal) {
@@ -53,7 +71,7 @@ async function readPlaces(named: readonly Category[], titleIds: string[], princi
   const corrections = new Map((await readCorrections(slugs)).map((one) => [`${one.titleId} ${one.category}`, one]));
   return (titleId: string, one: Category): Place => {
     const key = `${titleId} ${one.slug}`;
-    const { by, belongs, halves, byName } = who(titleId, one);
+    const { by, belongs, halves, spoken, byName } = who(titleId, one);
     const correction = corrections.get(key);
     const { reason, probability } = words.get(key) ?? {};
     const jev = probability !== undefined && `Jev gives it ${Math.round(probability * 100)}%`;
@@ -64,7 +82,7 @@ async function readPlaces(named: readonly Category[], titleIds: string[], princi
       model: () =>
         belongs ? jev || (reason ? `The AI model says: ${reason}` : 'The AI model put it in') : jev ? `Not in it. ${jev}` : 'Not in it, says the AI model',
       rules: () => (!belongs ? 'Not in it' : byName ? 'Found by what Wikidata or Wikipedia calls it' : 'Found by its genres and keywords'),
-      others: () => ('country' in one && halves ? halvesSay(one, halves) : ''),
+      others: () => ('country' in one && halves ? halvesSay(one, halves) : 'languages' in one && spoken ? spokenSays(one, spoken) : ''),
     }[by]();
     return { belongs, by, says, fixed: isFixed(correction, principal) };
   };
@@ -142,6 +160,7 @@ export const categoryApi = () =>
           category && 'country' in category
             ? { categories: category.of.map((slug) => ({ key: slug, name: conceptNames.get(slug)! })), country: adjectiveOf(category.country) }
             : undefined,
+        spoken: category && 'languages' in category ? ruleOf(category) : undefined,
         total: best.length,
         titles: await entries(best.slice(from, from + SHOWN), category, c.var.principal),
         corrected: await entries(corrected, category, c.var.principal),

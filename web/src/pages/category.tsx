@@ -144,6 +144,7 @@ export function CategoryPage({ category }: { category: string }) {
             leaves here too. What is not {data.madeOf.country} is taken out here.
           </p>
         )}
+        {data.spoken && <p className="text-sm text-muted-foreground">{data.spoken}. What is wrong is put right here.</p>}
       </div>
       {found === 'loading' && <p className="text-muted-foreground">Loading…</p>}
       {found === 'failed' && <p role="alert">Can’t search now. Try again.</p>}

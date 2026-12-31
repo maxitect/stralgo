@@ -496,7 +496,7 @@ describe('curator picks', () => {
     expect(ids(assembleRows(given, today), 'picks')).toEqual([id(1)]);
   });
 
-  it('takes a title one viewer said `never` to from their rows, the shared rows and the picks for them and `us`', () => {
+  it('takes a title one viewer said `never` to from their rows, the shared rows and every pick', () => {
     const refused = [1, 2, 3];
     const tastes = Object.fromEntries(refused.map((n) => [n, 0.99]));
     const given = input({
@@ -508,12 +508,12 @@ describe('curator picks', () => {
     expect(ids(before, 'picks').toSorted()).toEqual(refused.map(id));
     const never = new Map([[1, new Set(refused.map(id))]]);
     const rows = assembleRows({ ...given, never }, today);
-    // Sam's own pick and own rows keep theirs
-    expect(ids(rows, 'picks')).toEqual([id(3)]);
+    expect(ids(rows, 'picks')).toEqual([]);
     for (const rowId of ['for-us-movie', 'for-alex-movie']) {
       for (const n of refused) expect(ids(rows, rowId)).not.toContain(id(n));
     }
-    expect(ids(rows, 'for-sam-movie')).toEqual(expect.arrayContaining([id(1), id(2)]));
+    // Sam's own rows keep theirs, the pick made for Sam included
+    expect(ids(rows, 'for-sam-movie')).toEqual(expect.arrayContaining(refused.map(id)));
   });
 
   it('takes a `never` title from every row of a lone viewer, a curator pick and a watchlist title included', () => {

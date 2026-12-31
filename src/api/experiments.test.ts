@@ -140,10 +140,19 @@ describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeou
     expect(viewed.status).toBe(200);
     expect((await linear()).verdicts).toBe(1);
 
+    // One they had seen is no answer about either side
+    const seen = await app.request('/api/verdicts/alex', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ card: compared[1]!.id, verdict: 'seen', level: 'liked', at: Date.now() }),
+    });
+    expect(await seen.text()).toMatch(/^\{"answered":\d+\}$/);
+    expect((await linear()).verdicts).toBe(1);
+
     await post('asking', { learner: 'linear', asking: false });
     const latest = (await db.select().from(versionRuns)).at(-1)!;
     expect(latest.version).toBe('engine');
-    expect(await db.select().from(versionVerdicts)).toHaveLength(1);
+    expect(await db.select().from(versionVerdicts)).toHaveLength(2);
   });
 
   it('offers a confirmation only after a test that passed, for the viewers with enough pairs', async () => {

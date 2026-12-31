@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, not, or, sql, type SQL } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import { ownWord } from './given.js';
+import type { Undo } from './who.js';
 import { categoryTitles, imdbTitles, type Sayer, whoSays } from '../engine/categories.js';
 import { conceptNames, type EntityKind, entityKey, imdbCounterparts, listed, parseEntityKey, retired } from '../engine/concepts.js';
 import {
@@ -17,7 +18,7 @@ import {
   spokenTitles,
   tellsOrigin,
 } from '../engine/placed.js';
-import { conceptTitles, neverTitles } from '../engine/tastes.js';
+import { conceptTitles, neverGroups, personKey, personOf } from '../engine/tastes.js';
 import { isWikidataGenre, isWikipediaCategory, wikiMarks } from '../engine/wiki-names.js';
 import { params } from '../engine/params.js';
 import { readCorrections, readJudged } from './categories.js';
@@ -33,6 +34,8 @@ import {
   keywordTastes,
   networks,
   networkTastes,
+  neverCandidates,
+  neverChecks,
   people,
   personTastes,
   tasteOffers,
@@ -604,19 +607,33 @@ export async function readSubjectTitles(keys: ReadonlySet<string>): Promise<Map<
   return found;
 }
 
-/** The titles that one viewer's `never` answers name, as the rows leave them out (SPEC §6.1). */
-export async function readNeverTitles(viewerId: number): Promise<ReadonlySet<string>> {
-  const people = (await readViewerPersonTastes(viewerId)).filter(({ answer }) => answer === 'never');
+/** One viewer's `never` answers, each with its name and the titles it keeps out, as the rows leave them out (SPEC §6.1). */
+export async function readNevers(viewerId: number) {
+  const db = getDb();
+  const ofPeople = await db
+    .select({ viewerId: personTastes.viewerId, personId: people.id, name: people.name, since: personTastes.answeredAt })
+    .from(personTastes)
+    .innerJoin(people, eq(people.id, personTastes.personId))
+    .where(and(eq(personTastes.viewerId, viewerId), eq(personTastes.answer, 'never')));
   const answers = (await readViewerConceptTastes(viewerId)).filter(({ answer }) => answer !== 'skip');
   const refused = answers.filter(({ answer }) => answer === 'never');
-  if (!people.length && !refused.length) return new Set();
+  if (!ofPeople.length && !refused.length) return [];
   const acting = [...refused, ...answers.filter(({ concept }) => narrowSlugs.includes(concept))];
   const byConcept = await readSubjectTitles(new Set(acting.map(({ concept }) => concept)));
-  const credits = await getDb()
+  const credits = await db
     .select()
     .from(titlePeople)
-    .where(inArray(titlePeople.personId, people.map(({ personId }) => personId)));
-  return neverTitles(people, refused, credits, byConcept, answers).get(viewerId) ?? new Set();
+    .where(inArray(titlePeople.personId, ofPeople.map(({ personId }) => personId)));
+  const said = new Map([
+    ...ofPeople.map(({ personId, name, since }) => [personKey(personId), { name, since }] as const),
+    ...refused.map(({ concept, name, answeredAt }) => [concept, { name, since: answeredAt }] as const),
+  ]);
+  const groups = neverGroups(ofPeople, refused, credits, byConcept, answers).get(viewerId) ?? [];
+  return groups.map(({ key, titleIds }) => ({ key, titleIds, ...said.get(key)! }));
+}
+
+export async function readNeverTitles(viewerId: number): Promise<ReadonlySet<string>> {
+  return new Set((await readNevers(viewerId)).flatMap(({ titleIds }) => [...titleIds]));
 }
 
 /**
@@ -717,39 +734,60 @@ export async function readTitleStanding() {
 }
 
 type Offer = typeof tasteOffers.$inferSelect;
-type OfferKey = Pick<Offer, 'viewerId' | 'offeredOn'> & Pick<ConceptTaste, 'concept'>;
+/** `concept`: the key of any subject, `p` and an id for a person. */
+type OfferKey = Pick<Offer, 'viewerId' | 'offeredOn'> & Partial<Pick<Offer, 'kind'>> & Pick<ConceptTaste, 'concept'>;
 
-const offerSubject = (concept: string) => {
-  const entity = parseEntityKey(concept);
-  return entity ? { concept: null, keywordId: entity.id } : { concept, keywordId: null };
-};
-const isAbout = (concept: string) => {
-  const { keywordId } = offerSubject(concept);
-  return keywordId === null ? eq(tasteOffers.concept, concept) : eq(tasteOffers.keywordId, keywordId);
-};
+const NO_SUBJECT = { concept: null, keywordId: null, companyId: null, networkId: null, personId: null };
+type Subject = Pick<Offer, keyof typeof NO_SUBJECT>;
 
-/** What the viewer was told that they keep turning down, the latest first. */
+function subjectOf(key: string): Subject {
+  const personId = personOf(key);
+  if (personId !== undefined) return { ...NO_SUBJECT, personId };
+  const entity = parseEntityKey(key);
+  if (!entity) return { ...NO_SUBJECT, concept: key };
+  return { ...NO_SUBJECT, [({ keyword: 'keywordId', studio: 'companyId', channel: 'networkId' } as const)[entity.kind]]: entity.id };
+}
+
+const keyOf = ({ concept, keywordId, companyId, networkId, personId }: Subject) =>
+  concept ??
+  (keywordId !== null
+    ? entityKey('keyword', keywordId)
+    : companyId !== null
+      ? entityKey('studio', companyId)
+      : networkId !== null
+        ? entityKey('channel', networkId)
+        : personKey(personId!));
+
+function isAbout(key: string) {
+  const { concept, keywordId, companyId, networkId, personId } = subjectOf(key);
+  if (concept !== null) return eq(tasteOffers.concept, concept);
+  if (keywordId !== null) return eq(tasteOffers.keywordId, keywordId);
+  if (companyId !== null) return eq(tasteOffers.companyId, companyId);
+  return networkId !== null ? eq(tasteOffers.networkId, networkId) : eq(tasteOffers.personId, personId!);
+}
+
+/** What the viewer was offered about their tastes, the latest first. */
 export async function readTasteOffers(viewerId: number) {
   const found = await getDb().select().from(tasteOffers).where(eq(tasteOffers.viewerId, viewerId)).orderBy(desc(tasteOffers.offeredOn));
-  return found.map(({ concept, keywordId, ...one }) => ({ ...one, concept: concept ?? entityKey('keyword', keywordId!) }));
+  return found.map(({ offeredOn, kind, rateAt, tastesAt, keptAt, ...subject }) => ({ viewerId, offeredOn, kind, concept: keyOf(subject), rateAt, tastesAt, keptAt }));
 }
 
 /** One page showed the day's offer. Of two in one day, the first stands. */
-export async function showTasteOffer({ viewerId, offeredOn, concept }: OfferKey, page: 'rate' | 'tastes', at: Date) {
+export async function showTasteOffer({ viewerId, offeredOn, kind = 'refused', concept }: OfferKey, page: 'rate' | 'tastes', at: Date) {
   const shown = page === 'rate' ? { rateAt: at } : { tastesAt: at };
   await getDb()
     .insert(tasteOffers)
-    .values({ viewerId, offeredOn, ...offerSubject(concept), ...shown })
+    .values({ viewerId, offeredOn, kind, ...subjectOf(concept), ...shown })
     .onConflictDoUpdate({
       target: [tasteOffers.viewerId, tasteOffers.offeredOn],
       set: shown,
-      setWhere: isAbout(concept),
+      setWhere: and(eq(tasteOffers.kind, kind), isAbout(concept)),
     });
 }
 
-/** The viewer asked to go on being asked about what was offered. */
-export async function keepTasteOffer({ viewerId, offeredOn, concept }: OfferKey, keptAt: Date) {
-  const kept = { ...offerSubject(concept), keptAt };
+/** The viewer left what was offered as it is: they go on being asked, or it is still a `never`. */
+export async function keepTasteOffer({ viewerId, offeredOn, kind = 'refused', concept }: OfferKey, keptAt: Date) {
+  const kept = { kind, ...subjectOf(concept), keptAt };
   await getDb()
     .insert(tasteOffers)
     .values({ viewerId, offeredOn, ...kept })
@@ -757,7 +795,7 @@ export async function keepTasteOffer({ viewerId, offeredOn, concept }: OfferKey,
 }
 
 /** Takes that back, where they said it that day or the one before, since midnight may lie between, and not after `at`. */
-export async function unkeepTasteOffer({ viewerId, offeredOn, concept }: OfferKey, at: Date) {
+export async function unkeepTasteOffer({ viewerId, offeredOn, kind = 'refused', concept }: OfferKey, at: Date) {
   await getDb()
     .update(tasteOffers)
     .set({ keptAt: null })
@@ -765,8 +803,71 @@ export async function unkeepTasteOffer({ viewerId, offeredOn, concept }: OfferKe
       and(
         eq(tasteOffers.viewerId, viewerId),
         gte(tasteOffers.offeredOn, sql`${offeredOn}::date - 1`),
+        eq(tasteOffers.kind, kind),
         isAbout(concept),
         lte(tasteOffers.keptAt, at),
       ),
     );
+}
+
+type TitleCheck = Pick<typeof neverChecks.$inferSelect, 'viewerId' | 'titleId'>;
+
+/** The titles the viewer was asked about behind a `never`, the latest first. */
+export async function readNeverChecks(viewerId: number) {
+  const found = await getDb().select().from(neverChecks).where(eq(neverChecks.viewerId, viewerId)).orderBy(desc(neverChecks.checkedAt));
+  return found.map(({ titleId, checkedAt, stillAt, ...subject }) => ({ titleId, checkedAt, stillAt, key: keyOf(subject) }));
+}
+
+/** A page asked about the title behind the `never` of that key. */
+export async function showNeverCheck({ key, ...check }: TitleCheck & { key: string }, checkedAt: Date) {
+  await getDb()
+    .insert(neverChecks)
+    .values({ ...check, ...subjectOf(key), checkedAt })
+    .onConflictDoUpdate({ target: [neverChecks.viewerId, neverChecks.titleId], set: { checkedAt }, setWhere: isNull(neverChecks.stillAt) });
+}
+
+/** The viewer said "Still never" to it, or (null) takes that back. */
+export async function markNeverCheck({ viewerId, titleId }: TitleCheck, stillAt: Date | null) {
+  const { rowCount } = await getDb()
+    .update(neverChecks)
+    .set({ stillAt })
+    .where(and(eq(neverChecks.viewerId, viewerId), eq(neverChecks.titleId, titleId)));
+  return !!rowCount;
+}
+
+export async function readNeverCandidates(viewerId: number) {
+  const found = await getDb().select().from(neverCandidates).where(eq(neverCandidates.viewerId, viewerId)).orderBy(asc(neverCandidates.titleId));
+  return found.map(({ titleId }) => titleId);
+}
+
+/** Leaves these as the candidates of every viewer, and writes nothing where they are the same. */
+export async function writeNeverCandidates(tx: Pick<ReturnType<typeof getDb>, 'delete' | 'insert'>, found: (typeof neverCandidates.$inferInsert)[]) {
+  const same = found.map(({ viewerId, titleId }) => and(eq(neverCandidates.viewerId, viewerId), eq(neverCandidates.titleId, titleId))!);
+  await tx.delete(neverCandidates).where(same.length ? not(or(...same)!) : undefined);
+  if (found.length) await tx.insert(neverCandidates).values(found).onConflictDoNothing();
+}
+
+/**
+ * Puts _less_ in the place of a viewer's `never`, or (null) takes it back. Returns what undoes that, date and all, so
+ * that the `never` is not one given anew. Nothing where there is no such `never`.
+ */
+export async function changeNever(viewerId: number, key: string, answer: 'less' | null, at: Date, givenBy: string | null): Promise<Undo | undefined> {
+  const personId = personOf(key);
+  const { table, where } = personId === undefined ? conceptTasteBy({ viewerId, concept: key }) : personTasteBy({ viewerId, personId });
+  const [never] = await getDb()
+    .select({ answer: table.answer, answeredAt: table.answeredAt, confirmedAt: table.confirmedAt, givenBy: table.givenBy })
+    .from(table)
+    .where(and(where, eq(table.answer, 'never'), lte(table.answeredAt, at)));
+  if (!never) return undefined;
+  const write = (given: Omit<Written<ConceptTaste>, 'viewerId' | 'concept'>) =>
+    personId === undefined ? writeConceptTaste({ viewerId, concept: key, ...given }) : writePersonTaste({ viewerId, personId, ...given });
+  if (answer) {
+    if (!(await write({ answer, answeredAt: at, givenBy }))) return undefined;
+    return async () => {
+      const { rowCount } = await getDb().update(table).set(never).where(and(where, eq(table.answer, answer), eq(table.answeredAt, at)));
+      return !!rowCount;
+    };
+  }
+  await getDb().delete(table).where(and(where, eq(table.answer, 'never'), eq(table.answeredAt, never.answeredAt)));
+  return async () => !!(await write(never));
 }

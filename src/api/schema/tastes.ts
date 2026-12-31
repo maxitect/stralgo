@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { taste, tastesAskedAgain } from '../../db/schema/index.js';
+import { taste, tasteOfferKind, tastesAskedAgain } from '../../db/schema/index.js';
 import { conceptNames, parseEntityKey } from '../../engine/concepts.js';
 
 export const tasteLists = ['people', 'concepts', 'studios', 'again'] as const;
@@ -64,9 +64,14 @@ export const tasteCardSchema = z.object({
   earlier: z.enum(tastesAskedAgain).optional(),
   /** What the viewer keeps turning down: `refused` of the `asked` titles, and how many titles a `never` keeps out. */
   offer: z.object({ refused: z.number(), asked: z.number(), keepsOut: z.number() }).optional(),
+  /**
+   * What they said _never_ to, and their answers speak against: they liked `liked` of its `seen` titles, and would watch
+   * `wanted` more. The posters are of those.
+   */
+  doubt: z.object({ liked: z.number(), seen: z.number(), wanted: z.number() }).optional(),
 });
 
-/** What the viewer keeps turning down, for _Rate_: nothing where there is none, or it was told today. */
+/** What the viewer keeps turning down, or a _never_ they may think again about, for _Rate_: nothing where there is none, or it was told today. */
 export const tasteOfferSchema = z.object({
   /** The server's time, which the time of the answer is counted from. */
   now: z.number(),
@@ -74,7 +79,20 @@ export const tasteOfferSchema = z.object({
 });
 
 /** One page showed an offer. */
-export const tasteOfferedSchema = z.object({ subject: conceptSchema, page: z.enum(['rate', 'tastes']) });
+export const tasteOfferedSchema = z.object({
+  subject: subjectSchema,
+  kind: z.enum(tasteOfferKind.enumValues).default('refused'),
+  page: z.enum(['rate', 'tastes']),
+});
+
+/** What is said of a _never_ that is asked about again: it holds, or _less of this_, or it is taken back. */
+export const neverAnswerSchema = z.object({
+  subject: subjectSchema,
+  answer: z.enum(['still', 'less', 'back']),
+  /** The title it was asked by. Without one it was an offer. */
+  title: z.string().regex(/^tt\d+$/).optional(),
+});
+export const neverUndoSchema = neverAnswerSchema.pick({ subject: true });
 
 export const tasteQuestionsSchema = z.object({
   now: z.number(),

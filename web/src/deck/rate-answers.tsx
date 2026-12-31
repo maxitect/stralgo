@@ -73,7 +73,7 @@ type Props = {
   heading: string;
   tap: (act: () => void) => object;
   choose: (answer: string) => void;
-  /** Stands beside the unseen answers, or in their place for a title that was seen. */
+  /** "I didn’t watch this" or "Still never": stands beside the unseen answers, or in their place for a title that was seen. */
   notWatched?: ReactNode;
 };
 
@@ -108,7 +108,15 @@ export function RateAnswers({ card, chosen, heading, tap, choose, notWatched }: 
       {group(heading, 'seen', SEEN, SCALE, ON_SCALE)}
       {card?.seen
         ? notWatched
-        : group('I haven’t seen it', 'unseen', UNSEEN, cn('grid gap-2', notWatched ? 'grid-cols-3' : 'grid-cols-2'), undefined, notWatched)}
+        : group(
+            'I haven’t seen it',
+            'unseen',
+            UNSEEN,
+            // The third answer to a title behind a "Never" makes the row no higher than on the card after it
+            cn('grid gap-2', notWatched ? 'grid-cols-3' : 'grid-cols-2', card?.check && '[&_button]:py-0'),
+            undefined,
+            notWatched,
+          )}
     </>
   );
 }

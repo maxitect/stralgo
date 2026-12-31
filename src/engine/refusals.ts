@@ -106,10 +106,10 @@ export const isTold = (page: Page, { keptAt, rateAt, tastesAt }: Pick<Offer, 'ke
   !!keptAt || !!(page === 'rate' ? rateAt : tastesAt);
 
 /**
- * What one page tells the viewer that they keep turning down, on the day `today`: one a day, once on each page, and
+ * What one page offers the viewer, such as what they keep turning down, on the day `today`: one a day, once on each page, and
  * the same on both. `fitting` is what fits now, the first to offer first.
  */
-export function offerFor(page: Page, today: string, offers: readonly Offer[], fitting: readonly Refused[]) {
+export function offerFor<One extends { key: Key }>(page: Page, today: string, offers: readonly Offer[], fitting: readonly One[]): One | undefined {
   const told = offers.find(({ offeredOn }) => offeredOn === today);
   if (!told) return fitting[0];
   if (isTold(page, told)) return undefined;

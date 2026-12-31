@@ -17,6 +17,8 @@ export const rateAnswerSchema = z.object({
   /** Every present level was on offer. A page from before them does not say so, and its answers are asked again. */
   everyLevel: z.boolean().default(false),
   earlier: z.enum(SEEN_ANSWERS).optional(),
+  /** The card asked about a title behind a _never_. */
+  check: z.boolean().optional(),
 });
 
 export const rateCardSchema = z.object({
@@ -41,6 +43,8 @@ export const rateCardSchema = z.object({
   ratedBy: z.array(z.string()).optional(),
   /** Marked as watched by hand and not answered: it comes first in Discover and last in the library list. */
   marked: z.boolean().optional(),
+  /** What they said _never_ to, which keeps this title out of their rows: asked about to see whether that holds. */
+  check: z.object({ id: z.string(), name: z.string() }).optional(),
   /** In the list of answers alone. */
   opinion: z.enum(opinion.enumValues).optional(),
   /** Who gave the answer for the viewer, where somebody did. */
@@ -58,6 +62,9 @@ export const describedQuerySchema = z.object({ q: searchTextSchema });
 
 /** Whether a title can be searched for by description, and by which service the words are read: null where not. */
 export const describeServiceSchema = z.object({ service: z.string().nullable() });
+
+/** A page asked about a title behind a _never_. */
+export const rateCheckedSchema = rateAnswerSchema.pick({ title: true });
 
 /** The reply to an answer. */
 export const rateAnsweredSchema = z.object({

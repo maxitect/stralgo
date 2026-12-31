@@ -15,6 +15,7 @@ import {
   restoreOpinion,
 } from '../db/opinions.js';
 import { readWatches } from '../db/watches.js';
+import { readNevers, showNeverCheck } from '../db/tastes.js';
 import { removeSourceMark, removeViewer } from '../db/who.js';
 import { isPlayed, isSeenAnswer, playedByOthers } from '../engine/seen.js';
 import { ratingWriter } from './rating.js';
@@ -23,6 +24,7 @@ import {
   type rateAnsweredSchema,
   rateAnswerSchema,
   type rateCardSchema,
+  rateCheckedSchema,
   rateLists,
   type rateQuestionsSchema,
   type rateTitleSchema,
@@ -39,6 +41,7 @@ import type { Save } from './undo.js';
 import { playedTitles } from './who-questions.js';
 import type { UndoStore } from './who-undo.js';
 import { theirOwn } from './their-own.js';
+import { noteCheck, readCheck } from './still-never.js';
 import { NOBODY } from '../db/audiences.js';
 
 const hasOwnRating = async (titleId: string, viewerId: number) => {
@@ -117,9 +120,10 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
       const { viewer, givenBy } = c.var;
       const parsed = rateAnswerSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success || !(await isKnownTitle(parsed.data.title))) return c.body(null, 400);
-      const { title: titleId, opinion, at, everyLevel, earlier } = parsed.data;
+      const { title: titleId, opinion, at, everyLevel, earlier, check } = parsed.data;
       const key = { titleId, viewerId: viewer.id };
       if (givenBy && (await hasOwnOpinion(key))) return theirOwn(c);
+      if (opinion && check) await noteCheck(viewer.id, titleId, new Date(Math.min(at, Date.now())), !!givenBy);
       const write = opinion && (await ratingWriter({ ...key, opinion, givenBy }, everyLevel));
       let same = false;
       await save(
@@ -139,6 +143,16 @@ export const rateApi = (save: Save, undos: UndoStore, config: z.infer<typeof con
         answered: await countOpinions(viewer.id),
         others: others.length ? others : undefined,
       } satisfies z.infer<typeof rateAnsweredSchema>);
+    })
+    .post('/:viewer/check', async (c) => {
+      const { viewer, givenBy } = c.var;
+      const parsed = rateCheckedSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      const now = new Date();
+      // A page left open may hold one whose turn has passed
+      const check = await readCheck(viewer.id, await readNevers(viewer.id), now, !!givenBy);
+      if (check?.titleId === parsed.data.title) await showNeverCheck({ viewerId: viewer.id, titleId: check.titleId, key: check.key }, now);
+      return c.body(null, 204);
     })
     .post('/:viewer/not-watched', async (c) => {
       const { viewer, givenBy } = c.var;

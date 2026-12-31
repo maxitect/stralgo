@@ -1,6 +1,6 @@
 import { photoUrl, posterUrl } from '../addon/catalog.js';
 import { usernames } from '../db/accounts.js';
-import { readViewerOpinions } from '../db/opinions.js';
+import { readTitleCards, readViewerOpinions } from '../db/opinions.js';
 import { isKnownPerson, readComedians, readKnownTitles, readMostSeenPeople, readNames, readPeopleFacts, readPortraits } from '../db/people.js';
 import {
   countTastes,
@@ -27,6 +27,7 @@ import type { tasteLists } from './schema/tastes.js';
 import { tastesToLookAt } from './look-again.js';
 import { conceptsToAnswer } from './taste-changes.js';
 import { readOffer } from './taste-offers.js';
+import { cardIdOf } from './still-never.js';
 
 // The page holds these ready, and asks for more while it still has some
 const batch = 24;
@@ -233,13 +234,28 @@ async function askedAgain(viewer: { id: number; slug: string }, held: ReadonlySe
   };
 }
 
-/** The card of what the viewer keeps turning down, for one page, if there is any to show (SPEC §8.3). */
-export async function offerCard(viewerId: number, page: 'rate' | 'tastes', today: string) {
-  const offer = await readOffer(viewerId, page, today);
+/** The card of what the viewer keeps turning down or may think again about, for one page, if there is any to show (SPEC §8.3). */
+export async function offerCard(viewerId: number, page: 'rate' | 'tastes', today: string, now: Date, options: Parameters<typeof readOffer>[4]) {
+  const offer = await readOffer(viewerId, page, today, now, options);
   if (!offer) return undefined;
+  if (offer.kind === 'doubted') {
+    const { liked, seen, wanted } = offer;
+    const [card] = await cardsOf(viewerId, [cardIdOf(offer.key)]);
+    const shown = offer.titleIds.slice(0, POSTERS);
+    const known = await readTitleCards(shown);
+    return card && { ...card, photo: undefined, titles: shown.map((id) => known.get(id)!.name), posters: shown.map(posterUrl), doubt: { liked, seen, wanted } };
+  }
   const { key, refused, asked, titleIds } = offer;
   const [card] = await setCards(viewerId, [key]);
   return card && { ...card, offer: { refused, asked, keepsOut: titleIds.length } };
+}
+
+/** The tab of _Tastes_ that asks about what the card is of. */
+function tabOf(id: string): (typeof tasteLists)[number] {
+  if (id.startsWith('p')) return 'people';
+  const key = id.slice(2);
+  const kind = parseEntityKey(key)?.kind;
+  return universeSlugs.has(key) || kind === 'studio' || kind === 'channel' ? 'studios' : 'concepts';
 }
 
 /** The next cards for one tab of one viewer, and how many answers they have given. `offeredOn`: the day of an offer. */
@@ -254,20 +270,21 @@ export async function tasteQuestions(
   const { id: viewerId } = viewer;
   const holding = new Set(held);
   if (list === 'again') return { answered: await countTastes(viewerId), ...(await askedAgain(viewer, holding, forThem)) };
+  // The first card of its tab, so only a page that holds none yet is given it
+  const found = held.length ? undefined : await offerCard(viewerId, 'tastes', offeredOn, today, { forThem, refused: list !== 'people' });
+  const offer = found && tabOf(found.id) === list ? found : undefined;
+  const first = offer ? [offer] : [];
   let questions;
   if (list === 'people') {
-    questions = await people(viewerId, holding, today, forThem);
+    questions = [...first, ...(await people(viewerId, holding, today, forThem))];
   } else {
     const taken = new Set([
       ...(await readViewerConceptTastes(viewerId)).filter(counts(forThem)).map((one) => one.concept),
       ...held.map((id) => id.slice(2)),
     ]);
-    // The first card of its tab, so only a page that holds none yet is given it
-    const found = held.length ? undefined : await offerCard(viewerId, 'tastes', offeredOn);
-    const offer = found && universeSlugs.has(found.id.slice(2)) === (list === 'studios') ? found : undefined;
     if (offer) taken.add(offer.id.slice(2));
     const keys = list === 'concepts' ? await conceptQuestions(viewerId, taken) : await studioQuestions(viewerId, taken);
-    questions = [...(offer ? [offer] : []), ...(await setCards(viewerId, keys))];
+    questions = [...first, ...(await setCards(viewerId, keys))];
   }
   return { answered: await countTastes(viewerId), questions };
 }

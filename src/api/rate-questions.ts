@@ -14,7 +14,7 @@ import {
   skippedForThem,
 } from '../db/opinions.js';
 import { searchGroups } from './search-groups.js';
-import { readNeverTitles } from '../db/tastes.js';
+import { readNevers } from '../db/tastes.js';
 import { readTitleFacts, readVotes } from '../db/title-facts.js';
 import { readWatches } from '../db/watches.js';
 import { engagement, isLook } from '../engine/engagement.js';
@@ -26,6 +26,7 @@ import { markedSince } from '../engine/who.js';
 import { isImdbId } from '../jobs/library-row.js';
 import type { rateLists } from './schema/rate.js';
 import { titlesToLookAt } from './look-again.js';
+import { cardIdOf, readCheck } from './still-never.js';
 import { endsQuestion } from './who-questions.js';
 import { whyNot } from './why-not.js';
 
@@ -193,7 +194,11 @@ export async function rateQuestions(
   const answers = await householdAnswers(viewer.id, forThem);
   const first = new Set(marked.map(({ titleId }) => titleId));
   // What was watched is asked about, whatever it is
-  const never = list === 'discover' ? await readNeverTitles(viewer.id) : new Set<string>();
+  const nevers = list === 'discover' ? await readNevers(viewer.id) : [];
+  const never = new Set(nevers.flatMap(({ titleIds }) => [...titleIds]));
+  // The one exception: a title that fits them unusually well
+  const found = await readCheck(viewer.id, nevers, today, forThem);
+  const check = found && !held.includes(found.titleId) ? found : undefined;
   // Each list has its own of them, so that the two do not open with the same title
   const theirs = (await othersRated(viewer.id, list, answered, answers)).filter(
     (titleId) => !held.includes(titleId) && !never.has(titleId) && !first.has(titleId) && library.has(titleId) === (list === 'library'),
@@ -207,8 +212,12 @@ export async function rateQuestions(
     held.length,
   );
   // The marked lead the list the page opens with and close the other, from the far end (SPEC §8.3)
-  const ordered = list === 'discover' ? [...marked, ...queue] : [...queue, ...marked.toReversed()];
-  return { answered, questions: await cards(viewer.id, ordered.slice(0, batch), answers) };
+  const ordered = list === 'discover' ? [...marked, ...(check ? [{ titleId: check.titleId }] : []), ...queue] : [...queue, ...marked.toReversed()];
+  const questions = await cards(viewer.id, ordered.slice(0, batch), answers);
+  return {
+    answered,
+    questions: questions.map((card) => ({ ...card, check: card.id === check?.titleId ? { id: cardIdOf(check.key), name: check.name } : undefined })),
+  };
 }
 
 /** What the viewer is asked because another rated it. In Discover a new viewer has the opening block first (SPEC §8.3). */

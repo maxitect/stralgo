@@ -111,7 +111,12 @@ const viewerCases = (admin: string, over = admin): Case[] => {
     data('GET /api/tastes/:viewer/search', '/api/tastes/alex/search?q=a'),
     { ...data('POST /api/tastes/:viewer', '/api/tastes/alex'), body: { json: { subject: 'c:drama', answer: 'love', at } }, expected: written(over) },
     data('GET /api/tastes/:viewer/offer', '/api/tastes/alex/offer'),
-    { ...data('POST /api/tastes/:viewer/offer', '/api/tastes/alex/offer'), body: { json: {} }, expected: theirs('401', admin, '400') },
+    // Empty forms: these are the routes' own answers, so the caller got that far
+    ...(['tastes/:viewer/offer', 'tastes/:viewer/never', 'tastes/:viewer/never/undo', 'rate/:viewer/check'] as const).map((path): Case => ({
+      ...data(`POST /api/${path}`, `/api/${path.replace(':viewer', 'alex')}`),
+      body: { json: {} },
+      expected: theirs('401', admin, '400'),
+    })),
     data('GET /api/who/:viewer', '/api/who/alex'),
     page('GET /outside/:viewer', '/outside/alex'),
     data('GET /api/outside/:viewer', '/api/outside/alex'),

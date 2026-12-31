@@ -89,37 +89,51 @@ export function conceptTitles(list: readonly Listed[], tags: ConceptTags): Map<S
 }
 
 /**
- * The titles each viewer's `never` answers name (SPEC §6.1): those of a concept, and those a person is in the stored
- * cast of, as more than a guest, or directed or created. `answered` holds every answer about a concept that says
- * something: one about a narrower concept goes before a `never` about a wider one.
+ * The titles that each `never` of each viewer keeps out (SPEC §6.1), by the key of the concept or by `p` and the
+ * person's id: those of a concept, and those a person is in the stored cast of, as more than a guest, or directed or
+ * created. `answered` holds every answer about a concept that says something: one about a narrower concept goes before
+ * a `never` about a wider one. A title that two of them keep out is under both.
  */
-export function neverTitles(
+export function neverGroups(
   people: readonly Pick<typeof personTastes.$inferSelect, 'viewerId' | 'personId'>[],
   refused: readonly Pick<typeof conceptTastes.$inferSelect, 'viewerId' | 'concept'>[],
   credits: readonly Credit[],
   byConcept: ReadonlyMap<Slug, ReadonlySet<string>>,
   answered: readonly Pick<typeof conceptTastes.$inferSelect, 'viewerId' | 'concept'>[] = refused,
-): Map<ViewerId, Set<string>> {
-  const found = new Map<ViewerId, Set<string>>();
-  const add = (viewerId: ViewerId, titleId: string) => {
-    let held = found.get(viewerId);
-    if (!held) found.set(viewerId, (held = new Set()));
-    held.add(titleId);
-  };
+) {
   const byPerson = Map.groupBy(
     credits.filter((credit) => !isGuest(credit)),
     ({ personId }) => personId,
   );
-  for (const { viewerId, personId } of people) {
-    for (const { titleId } of byPerson.get(personId) ?? []) add(viewerId, titleId);
-  }
-  for (const [viewerId, mine] of Map.groupBy(refused, (one) => one.viewerId)) {
-    const said = answered.flatMap((one) => (one.viewerId === viewerId ? [one.concept] : []));
-    const left = narrowed(new Set(said), byConcept);
-    for (const { concept } of mine) for (const titleId of left.get(concept) ?? []) add(viewerId, titleId);
-  }
-  return found;
+  const ofPeople = people.map(({ viewerId, personId }) => ({
+    viewerId,
+    key: personKey(personId),
+    titleIds: new Set(byPerson.get(personId)?.map(({ titleId }) => titleId)),
+  }));
+  const ofConcepts = [...Map.groupBy(refused, (one) => one.viewerId)].flatMap(([viewerId, mine]) => {
+    const never = new Set(mine.map(({ concept }) => concept));
+    const others = answered.flatMap((one) => (one.viewerId === viewerId && !never.has(one.concept) ? [one.concept] : []));
+    const left = narrowed(new Set(others), byConcept);
+    return [...never].map((key) => ({ viewerId, key, titleIds: left.get(key) ?? new Set<string>() }));
+  });
+  return Map.groupBy([...ofPeople, ...ofConcepts], ({ viewerId }) => viewerId);
 }
+
+/** The key of a person among those of the concepts, studios and the rest. */
+export const personKey = (personId: PersonId) => `p${personId}`;
+export const personOf = (key: string): PersonId | undefined => {
+  const id = /^p(\d+)$/.exec(key)?.[1];
+  return id === undefined ? undefined : Number(id);
+};
+
+/** The titles that each viewer's `never` answers keep out together, by `neverGroups`. */
+export const neverTitles = (...given: Parameters<typeof neverGroups>): Map<ViewerId, Set<string>> =>
+  new Map(
+    [...neverGroups(...given)].flatMap(([viewerId, groups]) => {
+      const titleIds = new Set(groups.flatMap((group) => [...group.titleIds]));
+      return titleIds.size ? [[viewerId, titleIds] as const] : [];
+    }),
+  );
 
 type ConceptAnswer = Pick<typeof conceptTastes.$inferSelect, 'concept' | 'answer'>;
 

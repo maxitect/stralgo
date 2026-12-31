@@ -1,17 +1,19 @@
 import type { rateLists } from '@schema/rate';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Notice } from '@/components/notice';
 import { PutOnTv } from '@/components/put-on-tv';
 import { Button } from '@/components/ui/button';
+import { postJson } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Answers } from '../deck/answers-sheet';
 import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Foot, Lists } from '../deck/layout';
-import { OfferLine, useOffer } from '../deck/offer';
+import { keepingWords, OfferLine, useOffer } from '../deck/offer';
 import { Picture, preloadPicture } from '../deck/picture';
 import { allows, describeAnswer, describeResult, facts, LABELS, type RateCard, RateAnswers, raters, UNSEEN } from '../deck/rate-answers';
 import { SEEN } from '../deck/seen';
+import { checkWords, isCheck, StillNever, undoNever } from '../deck/still-never';
 import { togetherWords } from '../deck/together';
 import { useDeck } from '../deck/use-deck';
 import { useShown } from '../deck/use-shown';
@@ -41,7 +43,12 @@ export default function RatePage({ slug }: { slug: string }) {
   const left = deck.left(AGAIN);
   const tabs = left ? { ...TABS, [AGAIN]: `Look again (${left})` } : TABS;
   const earlier = card?.earlier;
-  const reason = card?.marked ? 'Marked as watched in Stremio. ' : '';
+  const check = isCheck(card) ? card : undefined;
+  const checkedId = check?.id;
+  useEffect(() => {
+    if (checkedId) void postJson(`/api/rate/${slug}/check`, { title: checkedId });
+  }, [slug, checkedId]);
+  const reason = card?.marked ? 'Marked as watched in Stremio. ' : check ? checkWords(check) : '';
   const waiting = deck.waiting();
   const [title, about] = card
     ? [card.name, `${reason}${raters(card)}${facts(card)}`]
@@ -67,6 +74,20 @@ export default function RatePage({ slug }: { slug: string }) {
       slug={slug}
       card={card}
       done={() => deck.drop(card.id, () => undoNotWatched(slug, card.id))}
+    />
+  );
+
+  const stillNever = check && (
+    <StillNever
+      key={check.id}
+      slug={slug}
+      card={check}
+      done={() => {
+        deck.drop(check.id, () => undoNever(slug, check.check.id));
+        setOffer(undefined);
+        pattern.settled(check.check.id);
+        pattern.next(false);
+      }}
     />
   );
 
@@ -116,7 +137,7 @@ export default function RatePage({ slug }: { slug: string }) {
         {offer && (
           <div className="flex items-center gap-3">
             <p role={together ? 'status' : undefined} className="line-clamp-2 min-w-0 flex-1 text-sm break-words">
-              {together ?? `You’d watch ${offer.name}.`}
+              {isCheck(offer) ? keepingWords({ name: offer.check.name, kept: offer.name }) : (together ?? `You’d watch ${offer.name}.`)}
             </p>
             <PutOnTv key={offer.id} id={offer.id} className="shrink-0" />
           </div>
@@ -129,10 +150,12 @@ export default function RatePage({ slug }: { slug: string }) {
           choose={(value) => {
             deck.answer(value);
             answered(card!, value);
-            setOffer(value === 'interested' ? card : undefined);
-            pattern.next(value !== 'interested', value === 'favourite' || value === 'loved');
+            const wanted = value === 'interested';
+            if (wanted && check && pattern.keeps(check)) return setOffer(undefined);
+            setOffer(wanted ? card : undefined);
+            pattern.next(!wanted, value === 'favourite' || value === 'loved');
           }}
-          notWatched={notWatched}
+          notWatched={stillNever ?? notWatched}
         />
         <Foot
           start={

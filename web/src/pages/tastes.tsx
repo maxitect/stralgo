@@ -1,6 +1,7 @@
 import type { tasteCardSchema, tasteLists } from '@schema/tastes';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { z } from 'zod';
+import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { categoryPage } from '../category/place';
@@ -8,7 +9,8 @@ import { Answers } from '../deck/answers-sheet';
 import { AGAIN } from '../deck/deck';
 import { Find } from '../deck/find';
 import { Card, DeckMain, Dock, Foot, Lists } from '../deck/layout';
-import { isOffered, neverWords, offerShown, offerWords } from '../deck/offer';
+import { doubtWords, isDoubted, isOffered, neverWords, offerShown, offerWords } from '../deck/offer';
+import { answerNever, undoNever } from '../deck/still-never';
 import { TASTE_ANSWERS, TASTE_LABELS } from '../deck/taste-answers';
 import { preloadTastes, TastePictures } from '../deck/taste-pictures';
 import { useDeck } from '../deck/use-deck';
@@ -37,6 +39,12 @@ const describe = (card: TasteCard) => ({
 
 // The answers to what they keep turning down, the last two where they stand on every card
 const OFFER_ANSWERS = [{ value: 'keep', label: 'No, keep asking', hint: 'leave it as it is' }, ...TASTE_ANSWERS.filter(({ hint }) => hint)];
+// The answers to a "Never" they may think again about, in the same places
+const DOUBT_ANSWERS = [
+  { value: 'still', label: 'Still never', hint: 'keep it out' },
+  { value: 'less', label: 'Less of this', hint: 'rarely, surprise me' },
+  { value: 'back', label: 'Take it back', hint: 'as if never said' },
+] as const;
 
 const WAITING = {
   end: ['Nothing left to ask about.', 'Your answers are in the list, where any of them can be changed.'],
@@ -78,10 +86,23 @@ export default function TastesPage({ slug }: { slug: string }) {
       ? NONE_YET
       : WAITING[waiting!];
   const offered = isOffered(card) ? card : undefined;
-  const offeredId = offered?.id;
+  const doubted = isDoubted(card) ? card : undefined;
+  const special = offered ?? doubted;
+  const kind = doubted ? 'doubted' : 'refused';
+  const offeredId = special?.id;
   useEffect(() => {
-    if (offeredId) offerShown(slug, offeredId, 'tastes');
-  }, [slug, offeredId]);
+    if (offeredId) offerShown(slug, offeredId, kind, 'tastes');
+  }, [slug, offeredId, kind]);
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  async function think({ id }: TasteCard, answer: (typeof DOUBT_ANSWERS)[number]['value']) {
+    setSending(true);
+    const sent = await answerNever(slug, id, answer);
+    setSending(false);
+    setFailed(sent.ok ? undefined : sent.error);
+    if (sent.ok) deck.drop(id, () => undoNever(slug, id));
+  }
+  const error = failed ?? deck.undoError();
   const wrongTitle = (one: TasteCard) =>
     one.correctable && (
       <a
@@ -117,8 +138,8 @@ export default function TastesPage({ slug }: { slug: string }) {
         about={
           <>
             {card?.roles && `${card.roles} · `}
-            {offered ? <strong className="block text-foreground">{offerWords(offered)}</strong> : about}
-            {card && !offered && count !== undefined ? ` · ${count} answered` : ''}
+            {special ? <strong className="block text-foreground">{offered ? offerWords(offered) : doubtWords(doubted!)}</strong> : about}
+            {card && !special && count !== undefined ? ` · ${count} answered` : ''}
             {card && card.titles.length > 0 && (
               <span className="block truncate min-[900px]:line-clamp-2 min-[900px]:whitespace-normal">
                 {named(card)}
@@ -129,6 +150,7 @@ export default function TastesPage({ slug }: { slug: string }) {
         posters={<TastePictures key={card?.id} card={card} />}
       />
       <Dock>
+        {error && <Notice bad>{error}</Notice>}
         {earlier && (
           <h2 id="still" className="text-sm font-semibold text-muted-foreground">
             Does “{TASTE_LABELS[earlier]}” still fit? Tap it to keep it.
@@ -139,15 +161,20 @@ export default function TastesPage({ slug }: { slug: string }) {
           {...(earlier ? { 'aria-labelledby': 'still' } : { 'aria-label': 'Your answer' })}
           className="grid grid-cols-6 gap-2"
         >
-          {(offered ? OFFER_ANSWERS : TASTE_ANSWERS).map(({ value, label, hint }) => (
+          {(offered ? OFFER_ANSWERS : doubted ? DOUBT_ANSWERS : TASTE_ANSWERS).map(({ value, label, hint }: { value: string; label: string; hint?: string }) => (
             <Button
               key={value}
               variant="answer"
               data-answer={value}
-              disabled={!card}
+              disabled={!card || sending}
               aria-pressed={earlier && value === earlier}
-              className={value === 'keep' ? 'col-span-6' : hint ? 'col-span-3' : 'col-span-2 text-[0.95rem]'}
-              {...tap(() => deck.answer(value))}
+              className={value === 'keep' || value === 'still' ? 'col-span-6' : hint ? 'col-span-3' : 'col-span-2 text-[0.95rem]'}
+              {...tap(() => {
+                const word = DOUBT_ANSWERS.find((one) => one.value === value)?.value;
+                if (doubted && word) return void think(doubted, word);
+                setFailed(undefined);
+                deck.answer(value);
+              })}
             >
               {label}
               {hint && <span className="text-xs font-medium text-muted-foreground">{hint}</span>}
@@ -156,7 +183,7 @@ export default function TastesPage({ slug }: { slug: string }) {
         </div>
         <div className="flex justify-between gap-3 text-sm text-muted-foreground">
           {/* Two lines on every card of this tab in a wide window, or the buttons would move with the link */}
-          <p className={cn(list === 'studios' && 'min-[900px]:min-h-10')}>{offered ? neverWords(offered) : `“Never” keeps ${NEVER[list]} out of your rows.`}</p>
+          <p className={cn(list === 'studios' && 'min-[900px]:min-h-10')}>{offered ? neverWords(offered) : doubted ? 'Its titles stay out of your rows until you change it.' : `“Never” keeps ${NEVER[list]} out of your rows.`}</p>
           {/* In a line that is there anyway, so that it takes no height from the posters */}
           {card && wrongTitle(card)}
         </div>
@@ -171,7 +198,7 @@ export default function TastesPage({ slug }: { slug: string }) {
           }
           // An earlier answer counts until it is looked at, so there is nothing to skip
           end={
-            !earlier && !offered && (
+            !earlier && !special && (
               <Button variant="quiet" data-answer="skip" disabled={!card} {...tap(() => deck.answer('skip'))}>
                 Don’t know
               </Button>

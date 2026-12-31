@@ -303,6 +303,12 @@ export const params = {
   refused_min_share: 0.9,
   refused_interval_z: 1.96,
   refused_size_power: 1 / 3,
+  // SPEC §8.3, "Is it still never?": the liked titles that bring an offer to think again, and the days after a _never_
+  // without one; the days between two checks of a viewer, and the longest wait of one _never_ that was confirmed
+  never_doubt_titles: 3,
+  never_rest_days: 30,
+  never_check_days: 30,
+  never_check_max_days: 365,
   // SPEC §8.3, categories judged by a Claude model: the titles of one request, the most it may answer with, and the
   // requests of one batch
   category_titles_per_request: 10,

@@ -31,7 +31,7 @@ type OfferAnswer = keyof typeof SAID;
 const ROOM = '(min-width: 360px) and (min-height: 640px), (min-width: 900px)';
 // In a wide window it lies on the foot of the picture, or by itself where there is no card, and moves nothing
 const PLACE =
-  'min-[900px]:absolute min-[900px]:right-full min-[900px]:bottom-0 min-[900px]:mr-8 min-[900px]:w-(--panel) min-[1200px]:mr-12 min-[900px]:[[data-empty]~*>&]:static min-[900px]:[[data-empty]~*>&]:w-auto';
+  'min-[900px]:absolute min-[900px]:right-full min-[900px]:bottom-0 min-[900px]:mr-8 min-[900px]:w-(--panel) min-[1200px]:mr-12 min-[900px]:[[data-empty]~*>&]:static min-[900px]:[[data-empty]~*>&]:mr-0 min-[900px]:[[data-empty]~*>&]:w-auto';
 
 /** Tells the server that a page showed it, so that it is not told again that day. */
 export const offerShown = (slug: string, subject: string, page: z.infer<typeof tasteOfferedSchema>['page']) =>

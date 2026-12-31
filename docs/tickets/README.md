@@ -174,3 +174,9 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T134](./T134-a-wrong-mark-taken-back.md) | What a source got wrong can be taken back, and what it replaced comes back | T130 | ✔ | |
 | [T135](./T135-experimental-learners.md) | Learners as experiments in Settings: ask about their picks, and test them in the app | T083, T127, T128, T129 | ✔ | |
 | [T136](./T136-tabpfn-in-settings.md) | TabPFN beside the linear model in Settings, where a server has the room | T127, T135 | ✔ | |
+| [T137](./T137-who-a-person-is.md) | Who a person is, and a link to their page on IMDb | T102, T105, T106 | ✔ | |
+| [T138](./T138-never-bollywood.md) | Bollywood and other cinemas as categories, and a never that also stops the questions | T101, T108, T117 | ✔ | |
+| [T139](./T139-what-you-keep-turning-down.md) | stralgo notices what you keep turning down, and offers to stop | T138 | ✔ | |
+| [T140](./T140-ive-seen-it.md) | I have seen it, on Would you watch these?, and a way there from Watch | T065, T083, T103, T116, T135 | ✔ | |
+| [T141](./T141-trakt-in-one-tap.md) | Trakt in one tap: sign in at Trakt and come back | T131 | ✔ | ✔ |
+| [T146](./T146-is-it-still-never.md) | Is it still never? A rare check that a never holds | T138, T139 | ✔ | |

@@ -29,6 +29,16 @@ describe('the report on a version', () => {
     expect(sharesOfYes(answers).shares.served!.value).toBeCloseTo(1 / 3);
   });
 
+  it('counts “seen” for neither side, and says how many each side had', () => {
+    const answers = [...many('present', 1, 2), ...many('version', 1, 2)];
+    const seen = (side: Answer['side'], titleId: string) => ({ ...many(side, 0, 1)[0]!, titleId, verdict: 'seen' as const });
+    const with_ = [...answers, seen('present', 'x'), seen('present', 'y'), seen('version', 'z')];
+    const report = versionAnswers([{ id: 1 }], with_);
+    const shares = (text: string) => text.split('\n').find((one) => one.startsWith('viewer-1'));
+    expect(shares(report)).toBe(shares(versionAnswers([{ id: 1 }], answers)));
+    expect(report).toContain('already seen, counted for neither: 2 served, 1 standard');
+  });
+
   it('says too few to tell under the answers each side needs, however far apart', () => {
     const under = params.version_min_answers - 1;
     const found = sharesOfYes([...many('present', under, under), ...many('version', 0, under)]);

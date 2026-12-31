@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
+import type { Tx } from './opinions.js';
 import { titles, versionRuns, versionTitles, versionVerdicts } from './schema/index.js';
 
 /** Writes one comparison with its titles. */
@@ -47,8 +48,12 @@ export async function isVersionTitle(versionRunId: number, viewerId: number, tit
 }
 
 /** Adds one verdict, or its undoing. The same one sent again adds nothing. */
-export async function addVersionVerdict(row: typeof versionVerdicts.$inferInsert): Promise<void> {
-  await getDb().insert(versionVerdicts).values(row).onConflictDoNothing();
+export async function addVersionVerdict(
+  row: typeof versionVerdicts.$inferInsert,
+  db: Pick<Tx, 'insert'> = getDb(),
+): Promise<boolean> {
+  const written = await db.insert(versionVerdicts).values(row).onConflictDoNothing().returning({ id: versionVerdicts.id });
+  return written.length > 0;
 }
 
 // As for the other verdicts: their own that they did not take back goes before one given for them

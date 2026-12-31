@@ -22,6 +22,8 @@ export type Entry = {
   title: string;
   name: string;
   opinion: string | null;
+  /** How a title was, sent with the verdict that it was seen. */
+  level?: string;
   at: number;
   delta: number;
   key: string;
@@ -106,12 +108,12 @@ export function createOutbox({ kind, slug, storage, fetcher, onChange, onStored,
     clearTimeout(retry);
     while (entries.length) {
       const sent = entries[0]!;
-      const { title, name, opinion, at, everyLevel, earlier, by } = sent;
+      const { title, name, opinion, level, at, everyLevel, earlier, by } = sent;
       try {
         const reply = await request<{ answered: number; others?: Others }>(fetcher, `/api/${kind}/${slug}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(by && { [ANSWERED_BY]: by }) },
-          body: JSON.stringify({ [subject]: title, [field]: opinion, at, everyLevel, earlier }),
+          body: JSON.stringify({ [subject]: title, [field]: opinion, level, at, everyLevel, earlier }),
           keepalive: true,
         });
         forget();

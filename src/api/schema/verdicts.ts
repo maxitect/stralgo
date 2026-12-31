@@ -1,17 +1,24 @@
 import { z } from 'zod';
 import { verdict } from '../../db/schema/index.js';
+import { SEEN_ANSWERS } from '../../engine/seen.js';
 import { titleFactsSchema } from './title.js';
 
 // The run a card came from and its title, so that a verdict kept on the phone still names its run. `v` marks the run of
 // a comparison of versions (SPEC §9.7), whose cards say nothing of which side held them
 const cardId = z.string().regex(/^v?[1-9]\d{0,8}:tt\d+$/);
 
-/** One verdict, or its undoing (`null`), with the time it was tapped on the phone. */
-export const verdictAnswerSchema = z.object({
-  card: cardId,
-  verdict: z.enum(verdict.enumValues).nullable(),
-  at: z.number().int().positive().max(8.64e15),
-});
+/**
+ * One verdict, or its undoing (`null`), with the time it was tapped on the phone. `seen` comes with how it was, and no
+ * other verdict does.
+ */
+export const verdictAnswerSchema = z
+  .object({
+    card: cardId,
+    verdict: z.enum(verdict.enumValues).nullable(),
+    level: z.enum(SEEN_ANSWERS).optional(),
+    at: z.number().int().positive().max(8.64e15),
+  })
+  .refine((answer) => (answer.verdict === 'seen') === (answer.level !== undefined));
 
 /** What Stremio shows of the title, and nothing that says which row or place it has. */
 export const verdictCardSchema = z.object({
@@ -36,6 +43,9 @@ export const verdictQuestionsSchema = z.object({
   questions: z.array(verdictCardSchema),
 });
 
+/** How many cards wait for the viewer, for the way in from _Watch_. */
+export const verdictsLeftSchema = z.object({ left: z.number() });
+
 export const verdictStatsSchema = z.object({
   /** The weeks that have verdicts, newest first, each named by its Monday. */
   weeks: z.array(
@@ -48,7 +58,9 @@ export const verdictStatsSchema = z.object({
           verdicts: z.number(),
           yes: z.number(),
           unknown: z.number(),
-          /** The share of yes, from 0 to 1; null where the verdicts are too few to give one. */
+          /** Already seen, which is neither for nor against the row. */
+          seen: z.number(),
+          /** The share of yes among the others, from 0 to 1; null where the verdicts are too few to give one. */
           share: z.number().nullable(),
         }),
       ),

@@ -8,12 +8,12 @@ type Verdict = Pick<
   'viewerId' | 'titleId' | 'verdict' | 'answeredAt'
 >;
 
-// SPEC §9.2: "don't know it" says nothing about the order
-type Judged = Exclude<Verdict['verdict'], 'unknown'>;
+// SPEC §9.2: neither "don't know it" nor "I've seen it" says anything about the order
+type Judged = Exclude<Verdict['verdict'], 'unknown' | 'seen'>;
 
-const judged = (verdict: Verdict['verdict']): verdict is Judged => verdict !== 'unknown';
+const judged = (verdict: Verdict['verdict']): verdict is Judged => verdict !== 'unknown' && verdict !== 'seen';
 
-/** Each title's latest verdict of the viewer across runs, "don't know it" apart. */
+/** Each title's latest verdict of the viewer across runs, "don't know it" and "seen" apart. */
 export function latestVerdicts(verdicts: readonly Verdict[], viewerId: number) {
   const own = verdicts
     .filter((one) => one.viewerId === viewerId)

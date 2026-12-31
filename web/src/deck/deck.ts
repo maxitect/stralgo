@@ -80,10 +80,10 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
   }
   let lastAt = outbox.entries.at(-1)?.at ?? 0;
 
-  function send({ id, name }: DeckCard, opinion: string | null, delta: number, earlier?: string) {
+  function send({ id, name }: DeckCard, opinion: string | null, delta: number, earlier?: string, level?: string) {
     lastAt = Math.max(Date.now() + (offset ?? 0), lastAt + 1);
     said = undefined;
-    outbox.add({ title: id, name, opinion, at: lastAt, delta, everyLevel: kind !== 'verdicts' || undefined, earlier });
+    outbox.add({ title: id, name, opinion, at: lastAt, delta, everyLevel: kind !== 'verdicts' || undefined, earlier, level });
   }
 
   /** How many cards of a list wait, on the phone and at the server, once it has said. */
@@ -202,14 +202,14 @@ export function createDeck<Card extends DeckCard>({ kind, slug, lists, storage, 
       }
       choose(name);
     },
-    answer(opinion: string) {
+    answer(opinion: string, level?: string) {
       const card = listOf(current).queue[0];
       if (!card) return;
       takeOff(card.id);
       undoError = undefined;
       answered.add(card.id);
       undoable.push({ card, list: current });
-      send(card, opinion, card.earlier ? 0 : 1);
+      send(card, opinion, card.earlier ? 0 : 1, undefined, level);
       void refill(current);
       moveOn();
     },

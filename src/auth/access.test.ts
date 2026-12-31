@@ -77,6 +77,7 @@ const viewerCases = (admin: string, over = admin): Case[] => {
     page('GET /tastes/:viewer', '/tastes/alex'),
     page('GET /verdicts/:viewer', '/verdicts/alex'),
     data('GET /api/verdicts/:viewer/questions', '/api/verdicts/alex/questions'),
+    data('GET /api/verdicts/:viewer/left', '/api/verdicts/alex/left'),
     // No run holds the card: a 400 is the route's own answer, so the caller got that far
     {
       route: 'POST /api/verdicts/:viewer',

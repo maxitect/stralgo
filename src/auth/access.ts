@@ -206,6 +206,7 @@ export const rules: Record<string, Rule> = {
   'POST /api/outside/:viewer/trakt/cancel': viewerData,
   'POST /api/outside/:viewer/trakt/disconnect': viewerData,
   'GET /api/verdicts/:viewer/questions': viewerData,
+  'GET /api/verdicts/:viewer/left': viewerData,
   'POST /api/verdicts/:viewer': viewerData,
   'GET /api/verdict-stats': adminData,
   'GET /api/accounts': adminData,

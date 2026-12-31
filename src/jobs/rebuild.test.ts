@@ -5,6 +5,7 @@ import { configSchema } from '../config.js';
 import { writeManualAudience } from '../db/audiences.js';
 import { dismissForUs, dismissForViewer, markSeenElsewhere } from '../db/dismissals.js';
 import { withJobRun } from '../db/job-run.js';
+import { loadProfileInputs } from '../db/profile-inputs.js';
 import { latestRun, latestRunItems } from '../db/latest-run.js';
 import {
   curatorPicks,
@@ -42,6 +43,7 @@ import { writeConceptTaste } from '../db/tastes.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
+import { buildProfile } from '../engine/profile.js';
 import { viewerTaste } from '../engine/score.js';
 import { rebuild } from './rebuild.js';
 
@@ -159,6 +161,19 @@ describe('rebuild', () => {
     const after = await written();
     expect(after.runId).not.toBe(before.runId);
     expect(after.rows).toEqual(before.rows);
+  });
+
+  // SPEC §9.5: what "I've seen it" stores is a rating
+  it('takes a title rated on the spot out of the rows that serve the viewer, and learns from it', async () => {
+    await rebuild(options);
+    const [first] = (await rowsOf()).get('for-alex-movie')!;
+    const household = await db.select().from(viewers).orderBy(viewers.position);
+    await db.insert(titleOpinions).values({ titleId: first!.titleId, viewerId: household[0]!.id, opinion: 'loved' });
+    await rebuild(options);
+    const serving = (await latestRunItems())!.items.filter((item) => !item.rowId.startsWith('for-sam-'));
+    expect(serving.map((item) => item.titleId)).not.toContain(first!.titleId);
+    const profile = buildProfile(household[0]!, await loadProfileInputs(), options.now);
+    expect(profile.exemplars.map((one) => one.titleId)).toContain(first!.titleId);
   });
 
   it('writes Because You Watched last, named after the title watched', async () => {

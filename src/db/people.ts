@@ -91,13 +91,13 @@ type PersonFacts = Pick<typeof people.$inferInsert, 'profilePath' | 'imdbId' | '
   tallies: ReturnType<typeof tallyRoles>;
 };
 
-/** Stores what TMDB says of a person, or with nothing that it was asked and has none. */
+/** Stores what TMDB says of a person, or with nothing that it no longer has them, which leaves the photo they had. */
 export async function writePersonFacts(personId: number, found: PersonFacts | undefined) {
-  const { tallies = [], profilePath = null, imdbId = null, knownFor = null } = found ?? {};
+  const { tallies = [], ...facts } = found ?? {};
   await getDb().transaction(async (tx) => {
     await tx
       .update(people)
-      .set({ profilePath, imdbId, knownFor, profileFetchedAt: sql`now()`, factsFetchedAt: sql`now()` })
+      .set({ ...facts, profileFetchedAt: sql`now()`, factsFetchedAt: sql`now()` })
       .where(eq(people.id, personId));
     await tx.delete(personRoleTallies).where(eq(personRoleTallies.personId, personId));
     if (tallies.length) await tx.insert(personRoleTallies).values(tallies.map((one) => ({ personId, ...one })));

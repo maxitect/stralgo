@@ -1,3 +1,4 @@
+import type { personRoleTallies } from '../db/schema/index.js';
 import { params } from './params.js';
 
 export const personRoles = ['actor', 'director', 'creator', 'writer', 'producer', 'composer', 'cinematographer', 'editor'] as const;
@@ -15,7 +16,7 @@ type Credit = {
   job?: string;
 };
 
-type Tally = { role: Role; titles: number; weight: number };
+type Tally = Pick<typeof personRoleTallies.$inferSelect, 'role' | 'titles' | 'weight'>;
 
 // TMDB's genres of a talk show, a news programme and a reality show: nobody is known for turning up on one
 const APPEARANCE_GENRES = [10767, 10763, 10764];
@@ -87,8 +88,8 @@ export function tallyRoles(credits: readonly Credit[]): Tally[] {
 
 /**
  * The roles a person is named by, what they are most famous for first (SPEC §4.1): the one of most weight, or that of
- * TMDB's department where it comes close, then each with enough of that weight and enough well-known titles. When in
- * doubt a role is left out.
+ * TMDB's department where it comes close or where the most is a producer's, since many are credited as one. Then each
+ * with enough of that weight and enough well-known titles. When in doubt a role is left out.
  */
 export function namedRoles(tallies: readonly Tally[], knownFor: string | null): Role[] {
   const heaviest = [...tallies]
@@ -97,7 +98,7 @@ export function namedRoles(tallies: readonly Tally[], knownFor: string | null): 
   const [most] = heaviest;
   if (!most) return [];
   const known = heaviest.find(({ role }) => role === DEPARTMENTS[knownFor ?? '']);
-  const first = known && known.weight >= most.weight * params.roles_near_tie ? known : most;
+  const first = known && (most.role === 'producer' || known.weight >= most.weight * params.roles_near_tie) ? known : most;
   const further = heaviest.filter(({ role, titles, weight }) => {
     if (role === first.role) return false;
     const [share, least] =

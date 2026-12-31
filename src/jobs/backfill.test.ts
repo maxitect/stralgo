@@ -233,7 +233,6 @@ describe('backfill', () => {
           ? answer(id, { profile_path: null, imdb_id: '', known_for_department: 'Directing', combined_credits: { cast: [], crew: directed } })
           : answer(id);
       });
-      // One at a time shows the order: the workers take them in turn
       await run(client);
       expect(client.fetchPerson.mock.calls.map(([id]) => id)).toEqual([2, 1, 6, 3, 4, 5]);
       expect(
@@ -270,6 +269,29 @@ describe('backfill', () => {
       await run(next);
       expect(next.fetchPerson.mock.calls.map(([id]) => id)).toEqual([1]);
     });
+
+    it('keeps the photo it holds of one TMDB no longer has', async () => {
+      await db.insert(people).values({ id: 1, name: 'Person 1', profilePath: '/1.jpg', profileFetchedAt: new Date() });
+      const client = fakeClient();
+      client.fetchPerson.mockRejectedValue(new Error('TMDB /person/1 returned HTTP 404'));
+      await run(client);
+      expect(await portraits()).toMatchObject([{ profilePath: '/1.jpg', imdbId: null, factsFetchedAt: expect.any(Date) }]);
+    });
+
+    it('marks nobody as asked in an outage, and goes on past replies that do not parse', async () => {
+      const ids = Array.from({ length: OUTAGE_FAILURES * 2 }, (_, i) => i + 1);
+      await db.insert(people).values(ids.map((id) => ({ id, name: `Person ${id}` })));
+      const client = fakeClient();
+      client.fetchPerson.mockRejectedValue(new Error('TMDB /person/1 returned HTTP 403'));
+      await expect(run(client)).rejects.toThrow('HTTP 403');
+      expect(client.fetchPerson.mock.calls.length).toBeLessThan(ids.length);
+      expect((await portraits()).filter((one) => one.factsFetchedAt)).toEqual([]);
+
+      const last = ids.at(-1)!;
+      client.fetchPerson.mockImplementation(async (id) => (id === last ? answer(id) : personSchema.parse({ id })));
+      await run(client);
+      expect((await portraits()).filter((one) => one.factsFetchedAt).map((one) => one.id)).toEqual([last]);
+    }, 20_000);
 
     it('refuses an id that is none of IMDb’s, or one with no time it was asked for', async () => {
       const asked = { factsFetchedAt: new Date() };

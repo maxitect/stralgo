@@ -71,6 +71,16 @@ describe('the line of what a person does', () => {
     expect(namedRoles(tallies(100 * params.roles_near_tie - 1), 'Directing')[0]).toBe('writer');
   });
 
+  it('puts a producer first only where the department says so, or names no role the person has', () => {
+    const tallies = [
+      { role: 'producer' as const, titles: 34, weight: 1000 },
+      { role: 'director' as const, titles: 15, weight: 100 },
+    ];
+    expect(namedRoles(tallies, 'Directing')).toEqual(['director', 'producer']);
+    expect(namedRoles(tallies, 'Production')[0]).toBe('producer');
+    expect(namedRoles(tallies, 'Writing')[0]).toBe('producer');
+  });
+
   it('names nothing where nothing counts', () => {
     expect(namedRoles([], 'Acting')).toEqual([]);
     expect(namedRoles(tallyRoles([movie(1, 0)]), 'Acting')).toEqual([]);

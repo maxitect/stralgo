@@ -156,6 +156,44 @@ describe('undoing a title seen', () => {
   });
 });
 
+describe('an undo that is of another tap', () => {
+  it('leaves the rating where what it takes back is a verdict of another card, still open elsewhere', async () => {
+    const hono = await app();
+    const older = `${await run([1], new Date(NOW.getTime() - 7_200_000))}:${id(1)}`;
+    const card = `${await run([1])}:${id(1)}`;
+    await hono.seen('alex', card, 'liked');
+    await hono.send('alex', { card: older, verdict: 'yes', at: TAPPED + 100 });
+    await hono.send('alex', { card: older, verdict: null, at: TAPPED + 200 });
+    expect(await opinions()).toMatchObject([{ opinion: 'liked' }]);
+
+    await hono.send('alex', { card, verdict: null, at: TAPPED + 300 });
+    expect(await opinions()).toEqual([]);
+  });
+
+  it.each(['yes', 'seen'])('by the admin, of a “%s” of theirs, leaves the viewer’s own rating and its undo', async (verdict) => {
+    const hono = await app();
+    const card = `${await run([1])}:${id(1)}`;
+    const alexId = await viewerId('alex');
+    await createAccount('boss', 'admin');
+    await createAccount('alex', 'user', alexId);
+    await db.update(users).set({ adminMayAnswer: true }).where(eq(users.username, 'alex'));
+    const [boss] = await db.select().from(users).where(eq(users.username, 'boss'));
+    const runId = Number(card.split(':')[0]);
+    const mine = new Date(TAPPED);
+    // The viewer's own, from their own phone
+    await db.insert(titleOpinions).values({ titleId: id(1), viewerId: alexId, opinion: 'loved', updatedAt: mine, confirmedAt: mine });
+    await db.insert(seenRatings).values({ titleId: id(1), viewerId: alexId, saidAt: mine });
+    await db.insert(verdicts).values([
+      { viewerId: alexId, titleId: id(1), runId, verdict: 'seen', answeredAt: mine },
+      { viewerId: alexId, titleId: id(1), runId, verdict: verdict as 'yes', answeredAt: new Date(TAPPED - 100), givenBy: boss!.id },
+    ]);
+    expect((await hono.send('alex', { card, verdict: null, at: TAPPED + 200 })).status).toBe(200);
+    expect((await history()).at(-1)).toMatchObject({ verdict: null, givenBy: boss!.id });
+    expect(await opinions()).toMatchObject([{ opinion: 'loved', givenBy: null }]);
+    expect(await db.select().from(seenRatings)).toHaveLength(1);
+  });
+});
+
 describe('a title seen, sent wrong or for somebody', () => {
   it('needs how it was, and no other verdict takes it', async () => {
     const hono = await app();

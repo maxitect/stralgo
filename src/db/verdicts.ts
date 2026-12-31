@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
 import type { Tx } from './opinions.js';
 import { favouriteRowItems, recommendationItems, titles, verdicts } from './schema/index.js';
@@ -7,6 +7,28 @@ import { favouriteRowItems, recommendationItems, titles, verdicts } from './sche
 export async function addVerdict(row: typeof verdicts.$inferInsert, db: Pick<Tx, 'insert'> = getDb()): Promise<boolean> {
   const written = await db.insert(verdicts).values(row).onConflictDoNothing().returning({ id: verdicts.id });
   return written.length > 0;
+}
+
+/** What the same person last said of the card up to the time: null where they took it back. */
+export async function lastVerdict(
+  { viewerId, titleId, runId, givenBy, answeredAt }: Pick<typeof verdicts.$inferSelect, 'viewerId' | 'titleId' | 'givenBy' | 'answeredAt'> & { runId: number },
+  db: Pick<Tx, 'select'>,
+) {
+  const [last] = await db
+    .select({ verdict: verdicts.verdict })
+    .from(verdicts)
+    .where(
+      and(
+        eq(verdicts.viewerId, viewerId),
+        eq(verdicts.titleId, titleId),
+        eq(verdicts.runId, runId),
+        givenBy ? eq(verdicts.givenBy, givenBy) : isNull(verdicts.givenBy),
+        lte(verdicts.answeredAt, answeredAt),
+      ),
+    )
+    .orderBy(desc(verdicts.answeredAt), desc(verdicts.id))
+    .limit(1);
+  return last?.verdict;
 }
 
 // Of a viewer's rows on one title in one run, a verdict of their own that they did not take back goes before one given

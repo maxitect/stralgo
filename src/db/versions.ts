@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { getDb } from './index.js';
 import type { Tx } from './opinions.js';
 import { titles, versionRuns, versionTitles, versionVerdicts } from './schema/index.js';
@@ -54,6 +54,31 @@ export async function addVersionVerdict(
 ): Promise<boolean> {
   const written = await db.insert(versionVerdicts).values(row).onConflictDoNothing().returning({ id: versionVerdicts.id });
   return written.length > 0;
+}
+
+/** As `lastVerdict`, of a card of a comparison. */
+export async function lastVersionVerdict(
+  { viewerId, titleId, versionRunId, givenBy, answeredAt }: Pick<
+    typeof versionVerdicts.$inferSelect,
+    'viewerId' | 'titleId' | 'versionRunId' | 'givenBy' | 'answeredAt'
+  >,
+  db: Pick<Tx, 'select'>,
+) {
+  const [last] = await db
+    .select({ verdict: versionVerdicts.verdict })
+    .from(versionVerdicts)
+    .where(
+      and(
+        eq(versionVerdicts.viewerId, viewerId),
+        eq(versionVerdicts.titleId, titleId),
+        eq(versionVerdicts.versionRunId, versionRunId),
+        givenBy ? eq(versionVerdicts.givenBy, givenBy) : isNull(versionVerdicts.givenBy),
+        lte(versionVerdicts.answeredAt, answeredAt),
+      ),
+    )
+    .orderBy(desc(versionVerdicts.answeredAt), desc(versionVerdicts.id))
+    .limit(1);
+  return last?.verdict;
 }
 
 // As for the other verdicts: their own that they did not take back goes before one given for them

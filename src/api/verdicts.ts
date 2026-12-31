@@ -10,8 +10,8 @@ import { latestSucceededRun } from '../db/latest-run.js';
 import { hasOwnOpinion, readTitleCards, type Tx } from '../db/opinions.js';
 import { addSeenRating, takeBackSeenRating } from '../db/seen-ratings.js';
 import { readTitleFacts } from '../db/title-facts.js';
-import { addVersionVerdict, isVersionTitle, latestVersionRun, readVersionAnswers, readVersionCards } from '../db/versions.js';
-import { addVerdict, readRecentVerdicts, readRowsOf, readRunCards, readSeenTitles, weeklyVerdicts } from '../db/verdicts.js';
+import { addVersionVerdict, isVersionTitle, lastVersionVerdict, latestVersionRun, readVersionAnswers, readVersionCards } from '../db/versions.js';
+import { addVerdict, lastVerdict, readRecentVerdicts, readRowsOf, readRunCards, readSeenTitles, weeklyVerdicts } from '../db/verdicts.js';
 import {
   verdictAnswerSchema,
   type verdictCardSchema,
@@ -136,10 +136,12 @@ async function store(
   const answeredAt = new Date(Math.min(at, Date.now()));
   const answer = { viewerId: viewer.id, titleId, verdict, answeredAt, givenBy };
   let add: (tx?: Tx) => Promise<boolean>;
+  let last: (tx: Tx) => ReturnType<typeof lastVerdict>;
   if (run.startsWith('v')) {
     const versionRunId = Number(run.slice(1));
     if (!(await isVersionTitle(versionRunId, viewer.id, titleId))) return 'refused';
     add = (tx) => addVersionVerdict({ ...answer, versionRunId }, tx);
+    last = (tx) => lastVersionVerdict({ ...answer, versionRunId }, tx);
   } else {
     const runId = Number(run);
     // An answer may have waited on the phone while the admin turned its row off
@@ -148,6 +150,7 @@ async function store(
     const rowId = holding.find((id) => on.includes(id)) ?? holding[0];
     if (!rowId) return 'refused';
     add = (tx) => addVerdict({ ...answer, runId, rowId }, tx);
+    last = (tx) => lastVerdict({ ...answer, runId }, tx);
   }
 
   const key = { titleId, viewerId: viewer.id };
@@ -156,7 +159,7 @@ async function store(
     if (givenBy && (await hasOwnOpinion(key))) return 'theirs';
     const rate = await ratingWriter({ ...key, opinion: level, givenBy }, true);
     changed = await addSeenRating(key, add, (tx) => rate(answeredAt, tx));
-  } else if (verdict === null) changed = await takeBackSeenRating(key, answeredAt, givenBy, add);
+  } else if (verdict === null) changed = await takeBackSeenRating(key, answeredAt, givenBy, last, add);
   else await add();
   if (changed) await rebuildAfterAnswers();
   return 'stored';

@@ -44,22 +44,22 @@ export const addSeenRating = (
   });
 
 /**
- * Stores the undoing of a verdict and, where a rating was given with it, takes that back and puts back the answer it
- * wrote over. A rating changed since stays. Returns whether an answer changed.
+ * Stores the undoing of a verdict and, where that was `seen` (`undoes`), takes back the rating given with it and puts
+ * back the answer it wrote over. A rating changed since stays. Returns whether an answer changed.
  */
 export const takeBackSeenRating = (
   key: Key,
   undoneAt: Date,
   givenBy: string | null,
+  undoes: (tx: Tx) => Promise<string | null | undefined>,
   addUndo: (tx: Tx) => Promise<unknown>,
 ): Promise<boolean> =>
   getDb().transaction(async (tx) => {
     await lockTitle(tx, key.titleId);
+    const undone = await undoes(tx);
     await addUndo(tx);
-    const [record] = await tx
-      .delete(seenRatings)
-      .where(and(recordOf(key), lte(seenRatings.saidAt, undoneAt)))
-      .returning();
+    if (undone !== 'seen') return false;
+    const [record] = await tx.select().from(seenRatings).where(and(recordOf(key), lte(seenRatings.saidAt, undoneAt)));
     if (!record) return false;
     const own = ownWord(titleOpinions, sql`${titleOpinions.opinion} = 'skip'`);
     const removed = await tx
@@ -67,6 +67,7 @@ export const takeBackSeenRating = (
       .where(and(answerOf(key), eq(saidAt, sql.param(record.saidAt, titleOpinions.updatedAt)), givenBy ? not(own) : undefined))
       .returning();
     if (!removed.length) return false;
+    await tx.delete(seenRatings).where(recordOf(key));
     const { previousOpinion, previousCreatedAt, previousUpdatedAt, previousConfirmedAt, previousGivenBy } = record;
     if (previousOpinion) {
       await loadOpinion(

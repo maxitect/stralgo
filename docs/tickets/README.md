@@ -180,3 +180,14 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T140](./T140-ive-seen-it.md) | I have seen it, on Would you watch these?, and a way there from Watch | T065, T083, T103, T116, T135 | ✔ | |
 | [T141](./T141-trakt-in-one-tap.md) | Trakt in one tap: sign in at Trakt and come back | T131 | ✔ | ✔ |
 | [T146](./T146-is-it-still-never.md) | Is it still never? A rare check that a never holds | T138, T139 | ✔ | |
+
+## M7: More than one household
+
+The maintainer decided on 31 December 2026 to build it. T142 works out how. The others are written for its likely answers, and wait for the maintainer's word on those.
+
+| ID | Title | Depends on | Mig | Human |
+|---|---|---|---|---|
+| [T142](./T142-several-households.md) | Several households on one instance: what is shared, who sees what, and the plan | | | ✔ |
+| [T143](./T143-households-in-the-database.md) | Households in the database, with one in it | T142 | ✔ | |
+| [T144](./T144-a-second-household.md) | A second household has its own Stremio, its own rows and its own jobs | T143 | ✔ | |
+| [T145](./T145-invite-a-household.md) | Invite a household, and let it run itself | T144 | ✔ | ✔ |

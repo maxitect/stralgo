@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, isNotNull } from 'drizzle-orm';
 import { getAuthDb, getDb } from './index.js';
-import { companyTastes, conceptTastes, invites, networkTastes, personTastes, titleOpinions, users } from './schema/index.js';
+import { companyTastes, conceptTastes, invites, keywordTastes, networkTastes, personTastes, titleOpinions, users } from './schema/index.js';
 
 export const hasAccounts = async () =>
   (await getAuthDb().select({ id: users.id }).from(users).limit(1)).length > 0;
@@ -55,7 +55,7 @@ export async function setAccountViewer(userId: string, viewerId: number | null):
   await getAuthDb().update(users).set({ viewerId, adminMayAnswer: false, updatedAt: new Date() }).where(eq(users.id, userId));
   // What it gave for a viewer it now is, is their own
   if (viewerId !== null) {
-    for (const table of [titleOpinions, personTastes, conceptTastes, companyTastes, networkTastes]) {
+    for (const table of [titleOpinions, personTastes, conceptTastes, companyTastes, networkTastes, keywordTastes]) {
       await getDb().update(table).set({ givenBy: null }).where(and(eq(table.viewerId, viewerId), eq(table.givenBy, userId)));
     }
   }

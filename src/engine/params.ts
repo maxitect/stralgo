@@ -296,6 +296,13 @@ export const params = {
   taste_channel_min_titles: 10,
   // The same for a category worked out from another and a country
   taste_placed_min_titles: 10,
+  // SPEC §8.3, what a viewer keeps turning down: the answers a group of titles needs before it is offered, the share of
+  // them against it, the z of the interval by which that is above the viewer's share elsewhere (1.96: 95%), and how
+  // far the group's size counts against it where several could be offered
+  refused_min_titles: 8,
+  refused_min_share: 0.9,
+  refused_interval_z: 1.96,
+  refused_size_power: 1 / 3,
   // SPEC §8.3, categories judged by a Claude model: the titles of one request, the most it may answer with, and the
   // requests of one batch
   category_titles_per_request: 10,

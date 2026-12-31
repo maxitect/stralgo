@@ -11,19 +11,24 @@ export const tasteSearchQuerySchema = z
   .refine((text) => !text.includes('\0'))
   .default('');
 
-/** A card's id: `p` and a person's id, or `c:` and the slug of a concept or universe or a studio's or channel's key. */
+const conceptSchema = z
+  .string()
+  .regex(/^c:/)
+  .transform((id) => id.slice(2))
+  .refine((slug) => conceptNames.has(slug) || parseEntityKey(slug) !== undefined)
+  .transform((concept) => ({ concept }));
+
+/** A card's id: `p` and a person's id, or `c:` and the slug of a concept or universe or the key of a studio, channel or keyword. */
 const subjectSchema = z.union([
   z
     .string()
     .regex(/^p\d{1,9}$/)
     .transform((id) => ({ personId: Number(id.slice(1)) })),
-  z
-    .string()
-    .regex(/^c:/)
-    .transform((id) => id.slice(2))
-    .refine((slug) => conceptNames.has(slug) || parseEntityKey(slug) !== undefined)
-    .transform((concept) => ({ concept })),
+  conceptSchema,
 ]);
+
+/** To go on being asked about what one keeps turning down: said of an offer alone, and stored as no taste. */
+export const KEEP_ASKING = 'keep';
 
 /**
  * One answer about a person or a concept, or its undoing (`null`), with the time it was tapped on the phone. Undoing an
@@ -31,7 +36,7 @@ const subjectSchema = z.union([
  */
 export const tasteAnswerSchema = z.object({
   subject: subjectSchema,
-  answer: z.enum(taste.enumValues).nullable(),
+  answer: z.enum([...taste.enumValues, KEEP_ASKING]).nullable(),
   at: z.number().int().positive(),
   /** Every present level was on offer. A page from before them does not say so, and its answers are asked again. */
   everyLevel: z.boolean().default(false),
@@ -57,7 +62,19 @@ export const tasteCardSchema = z.object({
   givenBy: z.string().optional(),
   /** In the list of those asked about again alone: the answer from before the present levels. */
   earlier: z.enum(tastesAskedAgain).optional(),
+  /** What the viewer keeps turning down: `refused` of the `asked` titles, and how many titles a `never` keeps out. */
+  offer: z.object({ refused: z.number(), asked: z.number(), keepsOut: z.number() }).optional(),
 });
+
+/** What the viewer keeps turning down, for _Rate_: nothing where there is none, or it was told today. */
+export const tasteOfferSchema = z.object({
+  /** The server's time, which the time of the answer is counted from. */
+  now: z.number(),
+  card: tasteCardSchema.optional(),
+});
+
+/** One page showed an offer. */
+export const tasteOfferedSchema = z.object({ subject: conceptSchema, page: z.enum(['rate', 'tastes']) });
 
 export const tasteQuestionsSchema = z.object({
   now: z.number(),

@@ -14,11 +14,13 @@ import {
   titleEmbeddings,
   genres,
   keywords,
+  keywordTastes,
   networks,
   networkTastes,
   people,
   personRoleTallies,
   personTastes,
+  tasteOffers,
   titleCompanies,
   titleCountries,
   titleGenres,
@@ -29,6 +31,7 @@ import {
   titlePeople,
   titles,
 } from '../db/schema/index.js';
+import { readNeverTitles } from '../db/tastes.js';
 import { useTestDb } from '../db/test-db.js';
 import { params } from '../engine/params.js';
 import { askedChannels, askedStudios } from '../engine/studios.js';
@@ -492,5 +495,97 @@ describe('universes, studios and channels', () => {
       expect((await post('alex', answer(subject, 'love'))).status).toBe(400);
     }
     expect(await stored()).toEqual([]);
+  });
+});
+
+describe('what a viewer keeps turning down', () => {
+  const PLACE = 'c:keyword-50';
+  const refused = Array.from({ length: 9 }, (_, i) => `tt98000${10 + i}`);
+  const unasked = ['tt9800030', 'tt9800031'];
+  const others = Array.from({ length: 20 }, (_, i) => `tt98000${40 + i}`);
+  type Offered = Card & { offer?: { refused: number; asked: number; keepsOut: number } };
+
+  beforeEach(async () => {
+    const all = [...refused, ...unasked, ...others];
+    await db.insert(titles).values(all.map((imdbId) => ({ imdbId, name: `Film ${imdbId}`, type: 'movie' as const })));
+    await db.insert(imdbRatings).values(all.map((imdbId) => ({ imdbId, averageRating: 7, voteCount: params.min_votes })));
+    await db.insert(keywords).values([{ id: 50, name: 'invented place' }, { id: 51, name: 'aftercreditsstinger' }]);
+    await db.insert(titleKeywords).values(
+      [...refused, ...unasked].flatMap((titleId) => [50, 51].map((keywordId) => ({ titleId, keywordId }))),
+    );
+    await db.insert(titleOpinions).values([
+      ...refused.map((titleId) => ({ titleId, viewerId: 1, opinion: 'not_interested' as const })),
+      ...others.map((titleId) => ({ titleId, viewerId: 1, opinion: 'interested' as const })),
+    ]);
+  });
+
+  async function pages(household = [alex, sam]) {
+    const { get, post } = await app(household);
+    const offered = async (slug = 'alex') => ((await (await get(`${slug}/offer`)).json()) as { card?: Offered }).card;
+    const tab = async (list = 'concepts', slug = 'alex', held = '') =>
+      ((await (await get(`${slug}/questions?list=${list}&held=${held}`)).json()) as { questions: Offered[] }).questions;
+    const show = (page: string, subject = PLACE) => post('alex/offer', { subject, page });
+    return { get, post, offered, tab, show };
+  }
+
+  it.each([[[alex, sam]], [[alex]]])('is offered by the name of a keyword nobody listed, to them alone', async (household) => {
+    const { offered, tab } = await pages(household);
+    const card = await offered();
+    expect(card).toMatchObject({ id: PLACE, name: 'invented place', offer: { refused: 9, asked: 9, keepsOut: 11 } });
+    expect(card!.posters).toHaveLength(6);
+    expect((await tab())[0]).toEqual(card);
+    expect((await tab('studios')).map(({ id }) => id)).not.toContain(PLACE);
+    // A page that has its cards is given no offer, and nobody is asked of a keyword by itself
+    expect((await tab('concepts', 'alex', 'c:comedy')).map(({ id }) => id)).not.toContain(PLACE);
+    if (household.length > 1) expect(await offered('sam')).toBeUndefined();
+  });
+
+  it('is told once on each page and once a day, and stands in the answers with a page once answered', async () => {
+    const { post, offered, tab, show, get } = await pages();
+    expect((await show('rate')).status).toBe(204);
+    expect(await offered()).toBeUndefined();
+    expect((await tab())[0]!.id).toBe(PLACE);
+    await show('tastes');
+    expect((await tab()).map(({ id }) => id)).not.toContain(PLACE);
+
+    const at = Date.now();
+    await post('alex', answer(PLACE, 'never', at));
+    expect(await stored()).toEqual([]);
+    expect(await db.select().from(keywordTastes)).toMatchObject([{ viewerId: 1, keywordId: 50, answer: 'never' }]);
+    expect(await cards(await get('alex/answers'))).toMatchObject([{ id: PLACE, name: 'invented place', answer: 'never' }]);
+    expect((await readNeverTitles(1)).size).toBe(11);
+    await post('alex', answer(PLACE, null, at + 1));
+    expect(await db.select().from(keywordTastes)).toEqual([]);
+    expect((await readNeverTitles(1)).size).toBe(0);
+  });
+
+  it('is not offered again once they said to keep asking, unless that is undone', async () => {
+    const { post, offered } = await pages();
+    const at = Date.now();
+    const jobs = () => db.$count(jobRequests);
+    const before = await jobs();
+    expect((await post('alex', answer(PLACE, 'keep', at))).status).toBe(200);
+    expect(await jobs()).toBe(before);
+    expect(await db.select().from(keywordTastes)).toEqual([]);
+    expect(await offered()).toBeUndefined();
+    await post('alex', answer(PLACE, null, at + 1));
+    expect((await offered())?.id).toBe(PLACE);
+    // One still on its way when it was undone
+    await post('alex', answer(PLACE, 'keep', at));
+    expect((await offered())?.id).toBe(PLACE);
+
+    await db.insert(tasteOffers).values({ viewerId: 1, offeredOn: '2026-01-06', keywordId: 50, keptAt: new Date() });
+    expect(await offered()).toBeUndefined();
+  });
+
+  it('takes no other word of it than the three', async () => {
+    const { post, show } = await pages();
+    await db.insert(companies).values({ id: STUDIO, name: 'Invented Studio' });
+    for (const subject of [person, `c:studio-${STUDIO}`, 'c:keyword-999']) {
+      expect((await post('alex', answer(subject, 'keep'))).status).toBe(400);
+      expect((await show('rate', subject)).status).toBe(400);
+    }
+    expect((await show('home')).status).toBe(400);
+    expect(await db.select().from(tasteOffers)).toEqual([]);
   });
 });

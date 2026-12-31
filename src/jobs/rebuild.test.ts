@@ -12,6 +12,8 @@ import {
   conceptTastes,
   titleNetworks,
   networks,
+  keywords,
+  titleKeywords,
   titleCompanies,
   companies,
   collections,
@@ -39,7 +41,8 @@ import {
   verdicts,
   viewers,
 } from '../db/schema/index.js';
-import { writeConceptTaste } from '../db/tastes.js';
+import { readOffer } from '../api/taste-offers.js';
+import { keepTasteOffer, showTasteOffer, writeConceptTaste } from '../db/tastes.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
@@ -221,6 +224,37 @@ describe('rebuild', () => {
     expect(placed).toHaveLength(2);
   });
 
+  it('writes the rows it wrote before while an offer stands and once it was declined', async () => {
+    await db.insert(keywords).values({ id: 7, name: 'invented place' });
+    // Two at the head of the rows, which a `never` would take out, and those the viewer turned down
+    const refused = pool.slice(0, 10).map(({ imdbId }) => imdbId);
+    const held = [pool[129]!.imdbId, pool[128]!.imdbId];
+    await db.insert(titleKeywords).values([...refused, ...held].map((titleId) => ({ titleId, keywordId: 7 })));
+    const [first] = await db.select().from(viewers).orderBy(viewers.position);
+    const viewerId = first!.id;
+    await db.insert(titleOpinions).values([
+      ...refused.map((titleId) => ({ titleId, viewerId, opinion: 'not_interested' as const })),
+      ...pool.slice(130, 170).map(({ imdbId }) => ({ titleId: imdbId, viewerId, opinion: 'interested' as const })),
+    ]);
+    const rows = async () => {
+      await rebuild(options);
+      return (await latestRunItems())!.items.map(({ rowId, titleId, rank, score }) => ({ rowId, titleId, rank, score }));
+    };
+    const before = await rows();
+    expect(before.some(({ titleId }) => held.includes(titleId))).toBe(true);
+    const day = '2026-01-06';
+    expect(await readOffer(viewerId, 'rate', day)).toMatchObject({ key: 'keyword-7', refused: 10, asked: 10 });
+    const offer = { viewerId, offeredOn: day, concept: 'keyword-7' };
+    await showTasteOffer(offer, 'rate', new Date());
+    expect(await rows()).toEqual(before);
+    await keepTasteOffer(offer, new Date());
+    expect(await rows()).toEqual(before);
+    // A tap is what changes them
+    await writeConceptTaste({ viewerId, concept: 'keyword-7', answer: 'never', answeredAt: new Date() });
+    const after = (await rows()).filter(({ titleId }) => held.includes(titleId)).map(({ rowId }) => rowId);
+    expect(after.filter((rowId) => !rowId.startsWith('for-sam-'))).toEqual([]);
+  });
+
   it.each(['love', 'fine'] as const)('keeps a British comedy in the rows of who says `never` to comedies and `%s` to British ones', async (answer) => {
     await db.insert(genres).values({ id: 35, name: 'Comedy' });
     const [british, other] = [pool[129]!.imdbId, pool[128]!.imdbId];
@@ -246,6 +280,7 @@ describe('rebuild', () => {
     ['universe', 'star-wars', 'Star Wars', 129],
     ['studio', 'studio-5', 'Invented Studio', 129],
     ['channel', 'channel-6', 'Invented Channel', 259],
+    ['keyword', 'keyword-7', 'invented place', 129],
   ])('acts on a %s as on a concept, with one viewer and with two', async (_, key, name, place) => {
     const { imdbId } = pool[place]!;
     await db.insert(collections).values({ id: 10, name: 'Invented Collection' });
@@ -254,6 +289,8 @@ describe('rebuild', () => {
     await db.insert(titleCompanies).values({ titleId: pool[129]!.imdbId, companyId: 5 });
     await db.insert(networks).values({ id: 6, name: 'Invented Channel' });
     await db.insert(titleNetworks).values({ titleId: pool[259]!.imdbId, networkId: 6 });
+    await db.insert(keywords).values({ id: 7, name: 'invented place' });
+    await db.insert(titleKeywords).values({ titleId: pool[129]!.imdbId, keywordId: 7 });
 
     for (const household of [[alex, sam], [alex]]) {
       await ensureViewers({ viewers: household });

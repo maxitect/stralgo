@@ -16,6 +16,7 @@ import {
   librarySnapshots,
   networks,
   networkTastes,
+  keywordTastes,
   companyTastes,
   people,
   personTastes,
@@ -112,6 +113,8 @@ describe('what a viewer never wants', () => {
       async (viewerId) => db.insert(companyTastes).values({ viewerId, companyId: 3, answer: 'never' })],
     ['channel', () => db.insert(networks).values({ id: 4, name: 'Invented TV' }).then(() => db.insert(titleNetworks).values({ titleId: film, networkId: 4 })),
       async (viewerId) => db.insert(networkTastes).values({ viewerId, networkId: 4, answer: 'never' })],
+    ['keyword', () => db.insert(keywords).values({ id: 5, name: 'invented place' }).then(() => db.insert(titleKeywords).values({ titleId: film, keywordId: 5 })),
+      async (viewerId) => db.insert(keywordTastes).values({ viewerId, keywordId: 5, answer: 'never' })],
   ];
 
   it.each(kinds)('of a %s is asked about no more, by the viewer who said it, and still found and answered', async (_, mark, refuse) => {
@@ -127,7 +130,7 @@ describe('what a viewer never wants', () => {
     expect((await post('alex', answer(film, 'liked'))).status).toBe(200);
     expect(await stored()).toHaveLength(1);
     await post('alex', answer(film, null, Date.now() + 1));
-    for (const table of [conceptTastes, personTastes, companyTastes, networkTastes]) await db.delete(table);
+    for (const table of [conceptTastes, personTastes, companyTastes, networkTastes, keywordTastes]) await db.delete(table);
     expect(await ids(await get('alex/questions?list=discover'))).toEqual([film, series]);
   });
 

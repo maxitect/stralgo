@@ -3,10 +3,13 @@ import {
   companies,
   companyTastes,
   conceptTastes,
+  keywords,
+  keywordTastes,
   networks,
   networkTastes,
   people,
   personTastes,
+  tasteOffers,
   titleCompanies,
   titles,
   viewers,
@@ -14,7 +17,11 @@ import {
 import {
   deleteConceptTaste,
   deletePersonTaste,
+  keepTasteOffer,
   readStatedTastes,
+  readTasteOffers,
+  showTasteOffer,
+  unkeepTasteOffer,
   writeConceptTaste,
   writePersonTaste,
 } from './tastes.js';
@@ -54,15 +61,55 @@ describe('tastes', () => {
     const viewerId = await seed();
     await db.insert(companies).values({ id: 1, name: 'Invented Studio' });
     await db.insert(networks).values({ id: 2, name: 'Invented Channel' });
+    await db.insert(keywords).values({ id: 3, name: 'invented place' });
     const given = { viewerId, answer: 'love' as const, answeredAt: at(2000) };
     const insert = (confirmedAt: Date) => [
       () => db.insert(personTastes).values({ ...given, personId: 1, confirmedAt }),
       () => db.insert(conceptTastes).values({ ...given, concept: 'horror', confirmedAt }),
       () => db.insert(companyTastes).values({ ...given, companyId: 1, confirmedAt }),
       () => db.insert(networkTastes).values({ ...given, networkId: 2, confirmedAt }),
+      () => db.insert(keywordTastes).values({ ...given, keywordId: 3, confirmedAt }),
     ];
     for (const write of insert(at(1000))) await expect(write()).rejects.toThrow();
     for (const write of insert(at(2000))) await write();
+  });
+
+  it('hold an answer about a keyword as one about a concept', async () => {
+    const viewerId = await seed();
+    await db.insert(keywords).values({ id: 3, name: 'invented place' });
+    const key = { viewerId, concept: 'keyword-3' };
+    await writeConceptTaste({ ...key, answer: 'never', answeredAt: at(2000) });
+    await writeConceptTaste({ ...key, answer: 'less', answeredAt: at(1000) });
+    expect((await readStatedTastes()).concepts).toMatchObject([{ concept: 'keyword-3', name: 'invented place', answer: 'never' }]);
+    await deleteConceptTaste(key, at(2000));
+    expect(await db.select().from(keywordTastes)).toEqual([]);
+    await expect(db.insert(keywordTastes).values({ viewerId, keywordId: 4, answer: 'never' })).rejects.toThrow();
+  });
+
+  it('hold one offer a day, about one thing, and what became of it', async () => {
+    const viewerId = await seed();
+    await db.insert(keywords).values({ id: 3, name: 'invented place' });
+    const offer = { viewerId, offeredOn: '2026-01-06', concept: 'keyword-3' };
+    await showTasteOffer(offer, 'rate', at(1000));
+    await showTasteOffer({ ...offer, concept: 'horror' }, 'tastes', at(2000));
+    expect(await readTasteOffers(viewerId)).toEqual([{ ...offer, rateAt: at(1000), tastesAt: null, keptAt: null }]);
+    await showTasteOffer(offer, 'tastes', at(3000));
+    await keepTasteOffer(offer, at(4000));
+    const kept = { ...offer, rateAt: at(1000), tastesAt: at(3000), keptAt: at(4000) };
+    expect(await readTasteOffers(viewerId)).toEqual([kept]);
+    await unkeepTasteOffer(offer, at(3999));
+    await unkeepTasteOffer({ ...offer, concept: 'horror' }, at(5000));
+    expect(await readTasteOffers(viewerId)).toEqual([kept]);
+    await unkeepTasteOffer(offer, at(4000));
+    expect(await readTasteOffers(viewerId)).toEqual([{ ...kept, keptAt: null }]);
+
+    const day = { viewerId, offeredOn: '2026-01-07' };
+    await expect(db.insert(tasteOffers).values(day)).rejects.toThrow();
+    await expect(db.insert(tasteOffers).values({ ...day, concept: 'horror', keywordId: 3 })).rejects.toThrow();
+    await expect(db.insert(tasteOffers).values({ ...day, concept: 'Not a slug' })).rejects.toThrow();
+    await expect(db.insert(tasteOffers).values({ ...day, keywordId: 4 })).rejects.toThrow();
+    await expect(db.insert(tasteOffers).values({ ...day, offeredOn: '2026-01-06', concept: 'horror' })).rejects.toThrow();
+    await db.insert(tasteOffers).values({ ...day, concept: 'horror' });
   });
 
   it('leave out fine, skip and a viewer who is gone', async () => {

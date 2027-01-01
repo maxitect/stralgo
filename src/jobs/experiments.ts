@@ -25,7 +25,7 @@ export const turnOf = <T>(learners: readonly T[], now: Date): T => learners[Math
 export async function askAbout(db: HouseholdDb, learner: Learner, options?: Parameters<typeof compareVersions>[2]) {
   let counts;
   try {
-    counts = await compareVersions(db, learner, { due: () => chainClose(db), ...options });
+    counts = await compareVersions(db, learner, { due: () => chainClose(), ...options });
   } catch (error) {
     if (!(error instanceof ChainClose)) throw error;
     console.log(`experiments: ${error.message}, and it goes on later`);

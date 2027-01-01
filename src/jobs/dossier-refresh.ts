@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { configSchema } from '../config.js';
 import { localDate } from '../day.js';
 import { readDismissals } from '../db/dismissals.js';
+import { bookCost, settleCost } from '../db/costs.js';
 import { changedAnswers, finishAttempt, latestAttempt, openAttempt, startAttempt } from '../db/dossier-refresh.js';
 import { addDossierVersion, dossierSubjects, readDossiers } from '../db/dossiers.js';
 import type { HouseholdDb } from '../db/index.js';
@@ -17,7 +18,7 @@ import { tasteAbout } from '../engine/concepts.js';
 import { params } from '../engine/params.js';
 import { loadEnv } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { type DossierAgent, dossierAgent, dossierRequest } from '../sources/anthropic.js';
+import { type DossierAgent, dossierAgent, dossierRequest, mostRefreshUsd, refreshUsd, type Tokens } from '../sources/anthropic.js';
 import { type HostAsk, readHostWork } from '../sources/host-call.js';
 import { checkDossierReply } from './dossier-check.js';
 import { composeDossierInput, type DossierData, sides } from './dossier-input.js';
@@ -144,6 +145,7 @@ async function refresh(db: HouseholdDb, only: string | undefined, { agent, now =
 
   const failures: string[] = [];
   let written = 0;
+  let leftOut = false;
   let call = agent;
   const time = await clock(db);
   for (const subject of asked) {
@@ -155,11 +157,17 @@ async function refresh(db: HouseholdDb, only: string | undefined, { agent, now =
       continue;
     }
 
-    const used = { input: 0, output: 0 };
+    const used: Tokens = { input: 0, output: 0 };
     let failure: string | undefined;
     try {
       const input = await inputFor(db, viewerId, now, time);
       call ??= dossierAgent({ apiKey: loadEnv().ANTHROPIC_API_KEY });
+      const booked = await bookCost(db, { feature: 'dossier_refresh', mostUsd: mostRefreshUsd() }, time.timezone, now);
+      if (booked === undefined) {
+        leftOut = true;
+        log('the month’s limit has no room for it, nothing is sent');
+        continue;
+      }
       const attempt = await startAttempt(db, viewerId, now);
       const started = Date.now();
       try {
@@ -173,6 +181,7 @@ async function refresh(db: HouseholdDb, only: string | undefined, { agent, now =
       } finally {
         const seconds = Math.round((Date.now() - started) / 1000);
         log(`${input.markdown.length} characters sent, ${used.input} input tokens, ${used.output} output tokens, ${seconds} s`);
+        await settleCost(db, booked, used.usd === undefined ? refreshUsd(used) : used.usd);
         await finishAttempt(db, attempt, { error: failure ?? null, inputTokens: used.input, outputTokens: used.output });
       }
     } catch (error) {
@@ -181,7 +190,7 @@ async function refresh(db: HouseholdDb, only: string | undefined, { agent, now =
     }
   }
   if (failures.length) throw new Error(failures.join('; '));
-  return { rowsRead: asked.length, rowsWritten: written, rowsSkipped: asked.length - written };
+  return { rowsRead: asked.length, rowsWritten: written, rowsSkipped: asked.length - written, leftOut };
 }
 
 /** One refresh at a time, across processes: a second one must not pay for the same dossier. */

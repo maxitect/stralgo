@@ -53,7 +53,7 @@ const shown = (
 async function described(db: HouseholdDb, cards: (ReturnType<typeof shown> & { reason?: string })[]): Promise<Card[]> {
   const ids = cards.map(({ titleId }) => titleId);
   const titled = await readTitleCards(db, ids);
-  const facts = await readTitleFacts(ids);
+  const facts = await readTitleFacts(db, ids);
   return cards.map(({ titleId, ...card }) => {
     const { year, genres } = titled.get(titleId)!;
     return { ...card, year, genres, facts: facts.get(titleId)! };

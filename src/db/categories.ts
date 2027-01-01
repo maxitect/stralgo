@@ -4,7 +4,6 @@ import type { Judged } from '../engine/categories.js';
 import type { TitleFacts } from '../sources/categories.js';
 import { knownCategory, knownGenre } from '../engine/wiki-names.js';
 import { getDb, type HouseholdDb, type Queries } from './index.js';
-import { inTurn } from './in-turn.js';
 import {
   categoryCalls,
   categoryCallTitles,
@@ -122,12 +121,10 @@ export const readCorrections = (db: HouseholdDb, categories: string[]) =>
 /** Stores what a person said of a title, over what was said before. */
 export async function writeCorrection(db: HouseholdDb, correction: Omit<Correction, 'correctedAt'>) {
   const set = { belongs: correction.belongs, userId: correction.userId, correctedAt: sql`now()` };
-  await inTurn(db, 'correction', (tx) =>
-    tx
-      .insert(categoryCorrections)
-      .values(correction)
-      .onConflictDoUpdate({ target: [categoryCorrections.householdId, categoryCorrections.titleId, categoryCorrections.category], set }),
-  );
+  await db
+    .insert(categoryCorrections)
+    .values(correction)
+    .onConflictDoUpdate({ target: [categoryCorrections.householdId, categoryCorrections.titleId, categoryCorrections.category], set });
 }
 
 export async function deleteCorrection(db: HouseholdDb, { titleId, category }: Pick<Correction, 'titleId' | 'category'>) {

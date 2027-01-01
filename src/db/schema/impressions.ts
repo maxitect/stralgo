@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, date, index, integer, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { check, date, index, integer, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 import { titles } from './titles.js';
 import { householdId, ofHousehold } from './households.js';
 
@@ -19,10 +19,9 @@ export const impressions = pgTable(
     householdId: householdId(),
   },
   (table) => [
-    primaryKey({ columns: [table.titleId, table.rowId, table.shownOn] }),
+    primaryKey({ columns: [table.householdId, table.titleId, table.rowId, table.shownOn] }),
     index().on(table.shownOn),
     check('impressions_position_check', sql`${table.position} >= 1`),
     ofHousehold(),
-    unique('impressions_household_title_id_row_id_shown_on_unique').on(table.householdId, table.titleId, table.rowId, table.shownOn),
   ],
 );

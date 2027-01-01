@@ -515,30 +515,32 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
         }
       </Section>
 
-      <Section
-        title="Spending limits"
-        about="What sorting titles into categories may cost through the Claude API. Holds from the next run. The weekly picks and the dossiers have no limit in dollars here: set one for the key in the Claude Console."
-        held={limits}
-        reload={reload}
-        body={(changed) => ({ group: 'limits', limits: within('limits', changed, Number) })}
-      >
-        {(errors) =>
-          LIMITS.map(({ key, label }) => (
-            <Setting
-              key={key}
-              id={`limits.${key}`}
-              label={label}
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="any"
-              defaultValue={limits[key]}
-              errors={errors}
-              saved={here(`limits.${key}`)}
-            />
-          ))
-        }
-      </Section>
+      {limits && (
+        <Section
+          title="Spending limits"
+          about="What sorting titles into categories may cost through the Claude API. Holds from the next run. The weekly picks and the dossiers have no limit in dollars here: set one for the key in the Claude Console."
+          held={limits}
+          reload={reload}
+          body={(changed) => ({ group: 'limits', limits: within('limits', changed, Number) })}
+        >
+          {(errors) =>
+            LIMITS.map(({ key, label }) => (
+              <Setting
+                key={key}
+                id={`limits.${key}`}
+                label={label}
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                defaultValue={limits[key]}
+                errors={errors}
+                saved={here(`limits.${key}`)}
+              />
+            ))
+          }
+        </Section>
+      )}
 
       <div className="min-w-0 min-[900px]:col-span-2">
         <Experiments />

@@ -8,13 +8,11 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
-  smallint,
   text,
   timestamp,
-  unique,
 } from 'drizzle-orm/pg-core';
 import { titles } from './titles.js';
-import { householdId, ofHousehold } from './households.js';
+import { formerKey, householdId, ofHousehold } from './households.js';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, precision: 3 });
 const titleId = () =>
@@ -29,7 +27,7 @@ const titleId = () =>
 export const stremioReplacement = pgTable(
   'stremio_replacement',
   {
-    id: smallint('id').primaryKey().default(1),
+    id: formerKey(),
     askedAt: time('asked_at').notNull(),
     countedAt: time('counted_at'),
     /** The counting did not get through. */
@@ -42,17 +40,15 @@ export const stremioReplacement = pgTable(
     marksRemoved: integer('marks_removed').notNull().default(0),
     likesSet: integer('likes_set').notNull().default(0),
     likesRemoved: integer('likes_removed').notNull().default(0),
-    householdId: householdId(),
+    householdId: householdId().primaryKey(),
   },
   (table) => [
-    check('stremio_replacement_one_row', sql`${table.id} = 1`),
     check(
       'stremio_replacement_counts_check',
       sql`least(${table.marksAdded}, ${table.marksRemoved}, ${table.likesSet}, ${table.likesRemoved}) >= 0`,
     ),
     check('stremio_replacement_confirmed_check', sql`${table.confirmedAt} is null or ${table.countedAt} is not null`),
     ofHousehold(),
-    unique('stremio_replacement_household_unique').on(table.householdId),
   ],
 );
 
@@ -74,10 +70,9 @@ export const stremioDecisions = pgTable(
     householdId: householdId(),
   },
   (table) => [
-    primaryKey({ columns: [table.titleId, table.kind] }),
+    primaryKey({ columns: [table.householdId, table.titleId, table.kind] }),
     check('stremio_decisions_kind_check', sql`(${table.kind} = 'mark') = (${table.wanted} in ('watched', 'unwatched'))`),
     ofHousehold(),
-    unique('stremio_decisions_household_title_id_kind_unique').on(table.householdId, table.titleId, table.kind),
   ],
 );
 

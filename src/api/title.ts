@@ -14,7 +14,7 @@ export const titleApi = () =>
       const id = c.req.param('id');
       const card = (await readTitleCards(c.var.db, [id])).get(id);
       if (!card) return c.body(null, 404);
-      const facts = (await readTitleFacts([id])).get(id)!;
+      const facts = (await readTitleFacts(c.var.db, [id])).get(id)!;
       return c.json({ id, ...card, poster: posterUrl(id), art: artUrl(id), facts } satisfies z.infer<typeof titleSummarySchema>);
     })
     // For everybody signed in, as a correction is a fact for the household

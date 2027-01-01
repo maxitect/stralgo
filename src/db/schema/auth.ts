@@ -39,9 +39,6 @@ export const users = pgTable(
     householdId: householdId(),
   },
   (table) => [
-    uniqueIndex('users_one_admin')
-      .on(table.role)
-      .where(sql`${table.role} = 'admin'`),
     uniqueIndex('users_one_admin_of_household')
       .on(table.householdId, table.role)
       .where(sql`${table.role} = 'admin'`),

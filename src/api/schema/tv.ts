@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 /** The paired TVs (SPEC §8.3). */
 export const tvsSchema = z.object({
+  /** Whether TVs can be paired here: a call to one goes into the home the server stands in, the first household's. */
+  offered: z.boolean(),
   tvs: z.array(
     z.object({
       id: z.number(),

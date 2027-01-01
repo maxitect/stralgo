@@ -1,8 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { and, eq, exists, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, exists, isNotNull, isNull, lt, not, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { keepJudgement } from '../db/categories.js';
 import { loadSettings } from '../db/settings.js';
+import { ranForAnother } from '../db/households.js';
 import { getDb, type HouseholdDb, type Queries } from '../db/index.js';
 import {
   collections,
@@ -436,8 +437,11 @@ async function checkHomeReleases(client: typeof tmdb, request: Request, releaseR
   console.log(`enrich: ${due.length} films due a release date check, ${counts.checked} checked, ${counts.failed} failed`);
 }
 
-/** Every series in the library, removed items included, or with episodes stored, that TMDB can be asked about. */
-const selectSeriesWithEpisodes = (db: HouseholdDb) =>
+/**
+ * Every series in the library, removed items included, or with episodes stored, that TMDB can be asked about. `readToday`:
+ * those with episodes were read for another household, so only the library's without any.
+ */
+const selectSeriesWithEpisodes = (db: HouseholdDb, readToday: boolean) =>
   db
     .select({ imdbId: titles.imdbId, tmdbId: titles.tmdbId, name: titles.name })
     .from(titles)
@@ -445,13 +449,15 @@ const selectSeriesWithEpisodes = (db: HouseholdDb) =>
       and(
         eq(titles.type, 'series'),
         isNotNull(titles.tmdbId),
-        or(
-          exists(db.select({ one: sql`1` }).from(libraryItems).where(eq(libraryItems.titleId, titles.imdbId))),
-          exists(db.select({ one: sql`1` }).from(seriesEpisodes).where(eq(seriesEpisodes.titleId, titles.imdbId))),
-        ),
+        readToday
+          ? and(inLibrary(db), not(withEpisodes(db)))
+          : or(inLibrary(db), withEpisodes(db)),
       ),
     )
     .orderBy(titles.imdbId);
+
+const inLibrary = (db: HouseholdDb) => exists(db.select({ one: sql`1` }).from(libraryItems).where(eq(libraryItems.titleId, titles.imdbId)));
+const withEpisodes = (db: HouseholdDb) => exists(db.select({ one: sql`1` }).from(seriesEpisodes).where(eq(seriesEpisodes.titleId, titles.imdbId)));
 
 /** Adds new episodes and changed air dates. An unchanged episode gets a new day of reading once its own is old. */
 export async function saveEpisodes(rows: (typeof seriesEpisodes.$inferInsert)[]) {
@@ -475,8 +481,8 @@ export async function saveEpisodes(rows: (typeof seriesEpisodes.$inferInsert)[])
  * Refreshes the episode list of every library series, and of any other that has one (SPEC §10.4). A failed request or a response that does not parse
  * leaves that series as it is for the next run.
  */
-async function refreshEpisodes(db: HouseholdDb, client: typeof tmdb, request: Request) {
-  const series = await selectSeriesWithEpisodes(db);
+async function refreshEpisodes(db: HouseholdDb, client: typeof tmdb, request: Request, readToday: boolean) {
+  const series = await selectSeriesWithEpisodes(db, readToday);
   const counts = { episodesAdded: 0, episodesUpdated: 0 };
   const save = async (rows: Parameters<typeof saveEpisodes>[0]) => {
     const written = await saveEpisodes(rows);
@@ -541,7 +547,9 @@ export async function enrich(db: HouseholdDb, client: typeof tmdb = tmdb, maxTit
   // Cleared first, so that an interrupted run is finished by the next one
   if (recheckHomeRelease) await db.update(titles).set({ homeReleaseCheckedAt: null }).where(inBackfillWindow);
   const added = await selectPending(maxTitles);
-  const refreshed = await selectRefresh(new Date());
+  // The day's share of the catalogue is read once, in the chain of whichever household comes first
+  const readToday = await ranForAnother(db, 'enrich');
+  const refreshed = readToday ? [] : await selectRefresh(new Date());
   // New titles first
   const pending = [...added, ...refreshed];
   const counts = { enriched: 0, unresolved: 0, failed: 0 };
@@ -575,7 +583,7 @@ export async function enrich(db: HouseholdDb, client: typeof tmdb = tmdb, maxTit
   const unused = await dropUnusedNames();
   if (forgotten || unused) console.log(`enrich: ${forgotten} titles gone from TMDB emptied, ${unused} unused names dropped`);
   await checkHomeReleases(limited, { apiKey, language, region }, releaseRegions);
-  const episodes = await refreshEpisodes(db, limited, { apiKey, language, region });
+  const episodes = await refreshEpisodes(db, limited, { apiKey, language, region }, readToday);
   return {
     rowsRead: pending.length,
     rowsWritten: counts.enriched,

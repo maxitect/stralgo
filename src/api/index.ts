@@ -1,6 +1,8 @@
 import { Hono, type MiddlewareHandler } from 'hono';
+import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import type { AuthFor } from '../auth/auth.js';
+import type { configSchema } from '../config.js';
 import { accountsApi } from './accounts.js';
 import { aiApi } from './ai.js';
 import { categoryApi } from './category.js';
@@ -37,8 +39,11 @@ import { undoStore } from './who-undo.js';
 const withSeveralViewers: MiddlewareHandler<AccessEnv> = async (c, next) =>
   c.var.config.viewers.length > 1 ? next() : c.body(null, 404);
 
-/** The JSON the front end reads and writes. Who may call each route is decided by `access`, which goes in front. */
-export function apiRoutes(authFor: AuthFor, setupCode: string | undefined, pushKey?: string) {
+/**
+ * The JSON the front end reads and writes. Who may call each route is decided by `access`, which goes in front. `file` is
+ * `config.json`.
+ */
+export function apiRoutes(authFor: AuthFor, file: z.infer<typeof configSchema>, setupCode: string | undefined, pushKey?: string) {
   const save = answerSaver();
   const undos = undoStore();
   return new Hono<AccessEnv>()
@@ -51,7 +56,7 @@ export function apiRoutes(authFor: AuthFor, setupCode: string | undefined, pushK
     .route('/who', whoApi(undos))
     .route('/notifications', notificationsApi(pushKey))
     .route('/tastes', tastesApi(save, undos))
-    .route('/start', startApi())
+    .route('/start', startApi(file))
     .route('/lookup', lookupApi())
     .route('/outside', outsideApi())
     .route('/dismiss', dismissApi())

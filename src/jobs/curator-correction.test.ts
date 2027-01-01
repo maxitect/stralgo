@@ -30,7 +30,7 @@ import { externalIdsSchema, movieSchema, moviePageSchema, seriesPageSchema, seri
 import { correctionFor, curatorCheck } from './curator-check.js';
 import { curatorCompare, parseCompareArgs } from './curator-compare.js';
 import { curatorIngest } from './curator-ingest.js';
-import { curator, ingestStep, traceStep } from './curator.js';
+import { bookStep, curator, ingestStep, traceStep } from './curator.js';
 import { curatorScores } from './curator-score.js';
 
 const db = useTestDb();
@@ -103,6 +103,7 @@ const run = (agent: CuratorAgent, timeoutMs?: number) =>
     db,
     {
       brief: async () => brief,
+      book: (sent) => bookStep(db, sent),
       check: (call) => correctionFor(db, call, tmdb),
       ingest: (calls) => ingestStep(db, calls, clients),
       trace: (calls, why) => traceStep(db, calls, why),
@@ -236,7 +237,7 @@ describe('a pick that another viewer never wants', () => {
   const runWith = (agent: CuratorAgent) =>
     curator(
       db,
-      { brief: async () => brief, check: (call) => correctionFor(db, call, withHeists), ingest: (calls) => ingestStep(db, calls, { ...clients, tmdb: withHeists }), trace: (calls, why) => traceStep(db, calls, why), rebuild: async () => {} },
+      { brief: async () => brief, book: (sent) => bookStep(db, sent), check: (call) => correctionFor(db, call, withHeists), ingest: (calls) => ingestStep(db, calls, { ...clients, tmdb: withHeists }), trace: (calls, why) => traceStep(db, calls, why), rebuild: async () => {} },
       agent,
     );
 

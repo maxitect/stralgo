@@ -22,7 +22,7 @@ import {
   tvSchema,
   type tvsSchema,
 } from './schema/tv.js';
-import type { HouseholdDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
 
 type Pairing = z.infer<typeof pairingSchema>['state'];
 type Launched = Pick<z.infer<typeof triedSchema>, 'state' | 'app' | 'said'>;
@@ -84,7 +84,7 @@ export function tvApi() {
   /** The TVs something is being opened on. */
   const busy = new Set<number>();
 
-  const refuse = (c: Context, error: string, status: 400 | 409 | 429) =>
+  const refuse = (c: Context, error: string, status: 400 | 403 | 409 | 429) =>
     c.json({ error } satisfies z.infer<typeof errorSchema>, status);
   const tooMany = (c: Context) => refuse(c, 'That was a lot in a short time. Wait a few minutes and try again.', 429);
   const inUse = (c: Context) => refuse(c, 'Something is being opened on that TV. Try again in a moment.', 409);
@@ -144,10 +144,16 @@ export function tvApi() {
   }
 
   return new Hono<AccessEnv>()
+    // The server calls into the home it stands in, which is the first household's. Another has no TV here to name
+    .use(async (c, next) => {
+      if (c.req.method === 'POST' && c.var.db.household !== FIRST_HOUSEHOLD) return refuse(c, 'TVs cannot be paired on this server.', 403);
+      await next();
+    })
     .get('/', async (c) => {
       const { isAdmin } = c.var.principal;
       const found = await listTvs(c.var.db);
       return c.json({
+        offered: c.var.db.household === FIRST_HOUSEHOLD,
         tvs: found.map(({ id, name, ...rest }) => ({ id, name, ...(isAdmin && rest) })),
       } satisfies z.infer<typeof tvsSchema>);
     })

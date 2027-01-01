@@ -35,7 +35,7 @@ async function askedOfService<T>(
 ): Promise<T> {
   const verdict = await tabpfnVerdict();
   // The catalogue may have outgrown the machine since its check
-  if (failsCheck(verdict)) await stopAsking(db);
+  if (failsCheck(verdict)) await stopAsking();
   if (verdict.state !== 'can run') throw new Error(verdict.said);
   if (await due()) throw new ChainClose('a chain is close');
   const service = await health(learnerEnv().LEARNER_URL!);

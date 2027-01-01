@@ -71,7 +71,8 @@ export const settingsPageSchema = z.object({
   times: z.array(
     z.object({ job: z.enum(chainHead.enumValues), name: z.string(), weekly: z.boolean(), at: z.string() }),
   ),
-  limits,
+  /** Those of sorting titles into categories. Null for an invited household: they are the whole server's. */
+  limits: limits.nullable(),
   stremio: z.object({
     marks: sendingSchema,
     likes: sendingSchema,

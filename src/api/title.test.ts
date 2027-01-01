@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
-import { externalWatches, genres, imdbRatings, people, seriesEpisodes, titleGenres, titleOpinions, titlePeople, titles, viewers } from '../db/schema/index.js';
+import { externalWatches, genres, imdbRatings, librarySnapshots, people, seriesEpisodes, titleGenres, titleOpinions, titlePeople, titles, viewers } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import type { rateTitleSchema } from './schema/rate.js';
@@ -75,8 +75,16 @@ beforeEach(async () => {
 const named = (...names: string[]) => names.map((name) => ({ name }));
 const cast = named('Cast One', 'Cast Two', 'Cast Three');
 
+/** The series is in the household's library, as a look at it leaves it. */
+const inLibrary = () =>
+  db.insert(librarySnapshots).values({
+    titleId: series, name: 'Second Series', stremioType: 'series', removed: false, temp: false, mtime: new Date(), timeWatched: 0,
+    timeOffset: 0, duration: 0, overallTimeWatched: 0, timesWatched: 0, flaggedWatched: 0, capturedAt: new Date(),
+  });
+
 describe('the facts of a title', () => {
   it('are those stored: the director and length of a film, the creator and seasons of a series', async () => {
+    await inLibrary();
     const get = await app();
     expect((await get(`/api/title/${film}`)).body).toEqual({
       id: film,
@@ -89,6 +97,12 @@ describe('the facts of a title', () => {
       facts: { rating: 8.2, votes: 640_000, runtime: 156, makers: named('Zed Director'), cast },
     });
     expect((await get(`/api/title/${series}`)).body.facts).toEqual({ rating: 7.1, votes: 900, seasons: 2, makers: named('Ada Creator'), cast });
+  });
+
+  // The catalogue holds episodes of what is in somebody's library: a count would tell which series another has
+  it('count no seasons of a series that is not in the household’s own library', async () => {
+    const get = await app();
+    expect((await get(`/api/title/${series}`)).body.facts).toEqual({ rating: 7.1, votes: 900, makers: named('Ada Creator'), cast });
   });
 
   it('give each person’s id on IMDb where one is known', async () => {

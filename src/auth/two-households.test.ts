@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { configSchema } from '../config.js';
 import { householdDb, type HouseholdDb, instanceDb } from '../db/index.js';
@@ -15,9 +15,8 @@ import { addFeed } from '../db/outside.js';
 import * as schema from '../db/schema/index.js';
 import { loadSettings, saveLearnerChoice } from '../db/settings.js';
 import { saveConnection } from '../db/stremio-connection.js';
-import { databaseName, withDatabase } from '../db/test-databases.js';
 import { useTestDb } from '../db/test-db.js';
-import { dropOldKeys, everythingOf, first, second, seedEverything, seedShared, SHARED_TITLES } from '../db/test-households.js';
+import { everythingOf, first, second, seedEverything, seedShared, SHARED_TITLES } from '../db/test-households.js';
 import { curatorIngest } from '../jobs/curator-ingest.js';
 import { dossierRefresh } from '../jobs/dossier-refresh.js';
 import { push } from '../jobs/push.js';
@@ -28,12 +27,7 @@ import { externalIdsSchema, moviePageSchema, movieSchema, seriesPageSchema, seri
 import { rules } from './access.js';
 import { authSecret, password, sessionCookie } from './test-session.js';
 
-// A database of its own, whose old keys go as T144 will drop them everywhere
-const shared = process.env.DATABASE_URL!;
-process.env.DATABASE_URL = withDatabase(shared, databaseName(shared).replace(/_(\d+)$/, '_92$1'));
-
 useTestDb();
-beforeAll(dropOldKeys);
 
 const token = 'a'.repeat(64);
 const [WATCHED, , PLACED] = SHARED_TITLES;
@@ -162,6 +156,7 @@ function calls(me: Seeded, them: Seeded): Call[] {
   const slug = me.slugs[0]!;
   const at = Date.now();
   const several = me.slugs.length > 1;
+  const isFirst = me.tvId !== undefined;
   const title = WATCHED;
   const pages = Object.keys(rules).filter((route) => /^GET \/(?!api\/)/.test(route));
   return [
@@ -222,16 +217,19 @@ function calls(me: Seeded, them: Seeded): Call[] {
     ['POST /api/let-admin', '/api/let-admin', { allow: true }, 400],
     ['POST /api/picked', '/api/picked', { title, on: true }, 204],
     ['POST /api/picked', '/api/picked', { title: SHARED_TITLES[1], on: false }, 204],
-    ['POST /api/tv/open', '/api/tv/open', { tv: them.tvId, title }, 404],
-    ['POST /api/tv/try', '/api/tv/try', { tv: them.tvId }, 404],
-    ['POST /api/tv/saw', '/api/tv/saw', { tv: them.tvId, title: true }, 404],
-    ['POST /api/tv/rename', '/api/tv/rename', { tv: them.tvId, name: 'Mine now' }, 404],
-    ['POST /api/tv/rename', '/api/tv/rename', { tv: me.tvId, name: 'Mine' }, 204],
-    // Answered as one that is gone already, and it is not
-    ['POST /api/tv/remove', '/api/tv/remove', { tv: them.tvId }, 204],
-    ['POST /api/tv/remove', '/api/tv/remove', { tv: me.tvId }, 204],
-    ['POST /api/tv/pair', '/api/tv/pair', { address: '8.8.8.8', name: 'x' }, 400],
-    ['POST /api/tv/pair/check', '/api/tv/pair/check', {}, 409],
+    // The TVs are the first household's alone, and every other is refused whatever it names
+    ...(
+      [
+        ['open', { tv: 99, title }, 404],
+        ['try', { tv: 99 }, 404],
+        ['saw', { tv: 99, title: true }, 404],
+        ['rename', { tv: 99, name: 'Mine now' }, 404],
+        ['rename', { tv: me.tvId ?? them.tvId, name: 'Mine' }, 204],
+        ['remove', { tv: me.tvId ?? them.tvId }, 204],
+        ['pair', { address: '8.8.8.8', name: 'x' }, 400],
+        ['pair/check', {}, 409],
+      ] as const
+    ).map(([what, body, status]): Call => [`POST /api/tv/${what}`, `/api/tv/${what}`, body, isFirst ? status : 403]),
     ['POST /api/home-rows', '/api/home-rows', { change: 'move', id: 'picked', by: 1 }, 200],
     ['POST /api/home-rows', '/api/home-rows', { change: 'installed' }, 200],
     ['POST /api/status/run', '/api/status/run', { job: 'sync' }, 204],
@@ -242,6 +240,15 @@ function calls(me: Seeded, them: Seeded): Call[] {
     ['POST /api/stremio/cancel', '/api/stremio/cancel', {}, 204],
     ['POST /api/stremio/disconnect', '/api/stremio/disconnect', { password }, 204],
     ['POST /api/ai', '/api/ai', { feature: 'dossier_refresh', on: true, provider: 'api', agreed: true }, 204],
+    // What holds for the whole instance is the first household's to change
+    ['POST /api/ai', '/api/ai', { feature: 'categories', on: true, provider: 'api', agreed: true }, isFirst ? 204 : 409],
+    ['POST /api/ai', '/api/ai', { feature: 'curator', on: true, provider: 'host' }, 409],
+    ['POST /api/settings', '/api/settings', { group: 'place', language: 'fr-FR' }, isFirst ? 204 : 400],
+    ['POST /api/settings', '/api/settings', { group: 'limits', limits: { maxPerRunUsd: 4 } }, isFirst ? 204 : 400],
+    ['POST /api/settings', '/api/settings', { group: 'times', times: { ratings: '04:44' } }, isFirst ? 204 : 400],
+    // And no household's region is, while there are several
+    ['POST /api/settings', '/api/settings', { group: 'place', region: 'FR' }, 400],
+    ['POST /api/settings', '/api/settings', { group: 'place', releaseRegions: ['GB', 'FR'] }, 400],
     ['POST /api/settings', '/api/settings', { group: 'timezone', timezone: 'Europe/Paris' }, 204],
     ['POST /api/settings', '/api/settings', { group: 'viewers', viewers: [{ slug, name: 'Renamed' }] }, 204],
     ['POST /api/settings', '/api/settings', { group: 'viewers', viewers: [{ slug: them.slugs[0], name: 'Renamed' }] }, 400],
@@ -252,7 +259,7 @@ function calls(me: Seeded, them: Seeded): Call[] {
     ['POST /api/experiments/asking', '/api/experiments/asking', { learner: 'linear', asking: true }, 204],
     ['POST /api/experiments/stop', '/api/experiments/stop', { learner: 'linear' }, 204],
     ['POST /api/experiments/test', '/api/experiments/test', { learner: 'linear' }, 204],
-    ['POST /api/experiments/check', '/api/experiments/check', { learner: 'tabpfn' }, 204],
+    ['POST /api/experiments/check', '/api/experiments/check', { learner: 'tabpfn' }, isFirst ? 204 : 403],
     ['POST /api/start/put-away', '/api/start/put-away', { away: false }, 204],
     ['POST /api/start/apply', '/api/start/apply', {}, 204],
     ['POST /api/start/retry', '/api/start/retry', {}, 409],
@@ -347,7 +354,7 @@ describe.each([
     expect(wrong).toEqual([]);
     expect(await everythingOf(other + 1)).toEqual(before);
     // What it asked for it was told
-    for (const own of ['dossier', 'source', 'brief', 'query', 'reason', 'result', 'TV']) expect(replies).toContain(`${mine} ${own}`);
+    for (const own of ['dossier', 'source', 'brief', 'query', 'reason', 'result', ...(asked ? [] : ['TV'])]) expect(replies).toContain(`${mine} ${own}`);
   });
 
   it('every job reads and changes nothing of the other', { timeout: 60_000 }, async () => {
@@ -370,7 +377,7 @@ describe.each([
       'curator-brief': ['--date', '2026-01-08'],
     };
     // What reads from a terminal or from the host's script, compares two files of prompts, or is of the whole instance
-    const byHand = ['curator-ingest', 'curator-check', 'curator-trace', 'dossier-refresh:take', 'categories:take', 'admin-password', 'curator-compare', 'backup', 'migrate'];
+    const byHand = ['curator-ingest', 'curator-check', 'curator-trace', 'dossier-refresh:take', 'categories:take', 'admin-password', 'curator-compare', 'backup', 'migrate', 'household'];
     const home = process.cwd();
     const outcomes: Record<string, string> = {};
     for (const name of Object.keys(jobs)) {

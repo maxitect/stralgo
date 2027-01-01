@@ -15,7 +15,9 @@ import {
   dossierRefreshSchema,
   type dossierSavedSchema,
 } from './schema/dossier.js';
-import { dateFormat } from './status-jobs.js';
+import { dateFormat, hasRoom, NO_ROOM } from './status-jobs.js';
+import { mostRefreshUsd } from '../sources/anthropic.js';
+import type { errorSchema } from './schema/accounts.js';
 import type { HouseholdDb } from '../db/index.js';
 
 const REFUSED = `Not saved: a dossier holds 1 to ${params.dossier_max_chars} characters, and your notes up to ${params.dossier_notes_max_chars}. Your text is still here.`;
@@ -123,6 +125,9 @@ export function dossierApi() {
       if (!parsed.success) return c.body(null, 400);
       const { viewer } = parsed.data;
       if (!(await mine(c.var.db, c.var.principal)).some(({ slug }) => slug === viewer)) return c.body(null, 403);
+      if (refreshState(c.var.config) === 'on' && !(await hasRoom(c.var.db, c.var.config, mostRefreshUsd(), new Date()))) {
+        return c.json({ error: NO_ROOM } satisfies z.infer<typeof errorSchema>, 409);
+      }
       if (refreshState(c.var.config) === 'on') await requestRefresh(c.var.db, viewer, c.var.config.dossierRefresh);
       return c.body(null, 204);
     });

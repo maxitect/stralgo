@@ -78,7 +78,7 @@ async function cards(db: HouseholdDb, viewerId: number, entries: { titleId: stri
   const ids = entries.map(({ titleId }) => titleId);
   const found = await readTitleCards(db, ids);
   const watches = await readWatches(db, ids);
-  const facts = await readTitleFacts(ids);
+  const facts = await readTitleFacts(db, ids);
   const active = await activeViewers(db);
   const names = new Map(active.map(({ id, name }) => [id, name]));
   const byTitle = Map.groupBy(answers, (one) => one.titleId);

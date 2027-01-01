@@ -73,11 +73,18 @@ function attempts(usage: Anthropic.Beta.BetaUsage) {
   }));
 }
 
-function countTokens(used: { input: number; output: number }, usage: Anthropic.Beta.BetaUsage): void {
-  for (const { input, output } of attempts(usage)) {
+/** An answer with an error and no usage before it: the API billed nothing. */
+const wasRefused = (error: unknown) => error instanceof Anthropic.APIError && typeof error.status === 'number';
+
+function countTokens(used: Tokens, usage: Anthropic.Beta.BetaUsage): number | null {
+  let usd: number | null = 0;
+  for (const { model: by, input, output } of attempts(usage)) {
     used.input += input;
     used.output += output;
+    const price = PRICES[by ?? model];
+    usd = price && usd !== null ? usd + (input * price.input + output * price.output) / 1e6 : null;
   }
+  return usd;
 }
 
 /** Keeps what a finished block adds to the trace: the text, a search, or what a search returned. */
@@ -166,7 +173,7 @@ export function claudeAgent({
         // Citations split a reply into several text blocks
         stream.on('contentBlock', (block) => keepBlock(call, block, asked));
         const message = await stream.finalMessage().catch((error: unknown) => {
-          unfinished = true;
+          unfinished = !!partial || !wasRefused(error);
           if (partial) count(partial, model);
           throw safeError(error);
         });
@@ -200,8 +207,8 @@ export function claudeAgent({
   };
 }
 
-/** The tokens a call used, filled in also when it fails. */
-export type Tokens = { input: number; output: number };
+/** What a call used, filled in also when it fails. `usd`: what it cost, null where it ended without saying. */
+export type Tokens = { input: number; output: number; usd?: number | null };
 
 /** A dossier's input in, the reply's JSON out (SPEC §7.4). It throws unless the reply is complete. */
 export type DossierAgent = (input: string, signal: AbortSignal, used: Tokens) => Promise<string>;
@@ -235,6 +242,7 @@ export function dossierAgent({ apiKey, fetch }: { apiKey?: string; fetch?: typeo
   const format = { type: 'json_schema' as const, schema };
 
   return async (input, signal, used) => {
+    used.usd = null;
     const stream = client.beta.messages.stream(
       {
         model,
@@ -253,9 +261,10 @@ export function dossierAgent({ apiKey, fetch }: { apiKey?: string; fetch?: typeo
     });
     const message = await stream.finalMessage().catch((error: unknown) => {
       if (partial) countTokens(used, partial);
+      else if (wasRefused(error)) used.usd = 0;
       throw safeError(error);
     });
-    countTokens(used, message.usage);
+    used.usd = countTokens(used, message.usage);
     if (message.stop_reason !== 'end_turn') {
       throw new Error(`The reply ended with ${message.stop_reason}, not complete`);
     }

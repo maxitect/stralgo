@@ -53,7 +53,6 @@ describe('the stored key', () => {
     const good = { nonce: Buffer.alloc(12, 1), ciphertext: Buffer.alloc(4, 1), authTag: Buffer.alloc(16, 1) };
     await db.insert(stremioConnection).values(good);
     const refused = [
-      { ...good, id: 2 },
       { ...good, nonce: Buffer.alloc(11) },
       { ...good, authTag: Buffer.alloc(4) },
       { ...good, ciphertext: Buffer.alloc(0) },

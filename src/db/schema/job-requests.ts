@@ -20,9 +20,6 @@ export const jobRequests = pgTable(
   },
   (table) => [
     // A second tap while the first waits asks for nothing more
-    uniqueIndex('job_requests_waiting_unique')
-      .on(table.jobName, table.argument)
-      .where(sql`${table.startedAt} is null`),
     // `NULLS NOT DISTINCT` in the migration, which Drizzle cannot say
     uniqueIndex('job_requests_household_waiting_unique')
       .on(table.householdId, table.jobName, table.argument)

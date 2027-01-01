@@ -4,17 +4,19 @@ import { spent, unfinishedRuns } from '../db/categories.js';
 import { latestAttempt } from '../db/dossier-refresh.js';
 import { dossierSubjects } from '../db/dossiers.js';
 import { askedRequests } from '../db/job-requests.js';
-import { jobHistory } from '../db/job-run.js';
+import { householdMoney } from '../db/costs.js';
+import { householdOf, jobHistory } from '../db/job-run.js';
 import { dayTaken, stremioSwitches } from '../db/settings.js';
 import { activeViewers } from '../db/labels.js';
 import { categoriesKey, categoriesState } from '../jobs/categories.js';
 import { refreshState } from '../jobs/dossier-state.js';
 import { params } from '../engine/params.js';
 import { nextStart, scheduleWith } from '../schedule.js';
-import { readConnection, stremioKey, UNREADABLE_KEY } from '../db/stremio-connection.js';
+import { chainsSince, readConnection, stremioKey, UNREADABLE_KEY } from '../db/stremio-connection.js';
 import { KEY_REFUSED, NO_ANSWER } from '../sources/stremio.js';
 import type { statusJobSchema, stremioProblemSchema } from './schema/status.js';
-import type { HouseholdDb } from '../db/index.js';
+import { mostRefreshUsd } from '../sources/anthropic.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
 
 type Config = z.infer<typeof configSchema>;
 type Job = z.infer<typeof statusJobSchema>;
@@ -107,6 +109,15 @@ const recordedAs = (id: string, name: string) =>
   (id === 'categories' && name.startsWith('categories ')) ||
   name === (id === 'curator-ingest' ? 'curator:ask' : `${id}:ask`);
 
+/** Why a paid run is left out, for the admin of a household that has a limit (SPEC §10.4). */
+export const NO_ROOM = 'This month’s limit has no room for another run. Nothing paid starts until next month.';
+
+/** Whether the household's month has room for a run that can cost this much. */
+export async function hasRoom(db: HouseholdDb, { timezone }: Pick<Config, 'timezone'>, mostUsd: number, now: Date): Promise<boolean> {
+  const { limit, spent } = await householdMoney(db, timezone, now);
+  return limit === null || spent + mostUsd <= limit;
+}
+
 const NOT_BROUGHT_BACK = 'Taken by the script on the server and not brought back';
 
 /** The latest runs. Work the server's script took is under way until it brings it back, and has failed after a while. */
@@ -159,7 +170,7 @@ function noteOf(error: string): string {
 export const describeRun = (run: Run, date: Intl.DateTimeFormat): NonNullable<Job['last']> => ({
   when: date.format(run.finishedAt ?? run.startedAt),
   outcome: run.outcome,
-  note: run.error === null ? null : noteOf(run.error),
+  note: run.outcome === 'left_out' ? 'This month’s limit had no room for it.' : run.error === null ? null : noteOf(run.error),
 });
 
 export const usd = (amount: number) => `$${amount.toFixed(2)}`;
@@ -202,14 +213,19 @@ const paid: Record<string, (db: HouseholdDb, config: Config, now: Date) => Promi
           ? 'The Claude API key is not set.'
           : attempts.some((last) => last && taken(last.startedAt, now))
             ? 'A dossier was asked for today already. Try again tomorrow.'
-            : null,
+            : (await hasRoom(db, config, mostRefreshUsd(), now))
+              ? null
+              : NO_ROOM,
     };
   },
 };
 
-/** The jobs of this household, each with how it last ended, when it is due and what a page may ask of it. */
+/**
+ * The jobs of this household, each with how it last ended, when it is due and what a page may ask of it. Those that the
+ * instance runs once are told to the first one alone, whose admin runs the instance (SPEC §8.3).
+ */
 export async function statusJobs(db: HouseholdDb, config: Config, now = new Date()): Promise<Job[]> {
-  const chains = scheduleWith(config.schedule, config);
+  const chains = (await chainsSince(db)) ? scheduleWith(config.schedule, config, db.household) : [];
   const date = dateFormat(config);
   const { runs, ended } = await latestRuns(db, now);
   const requests = await askedRequests(db);
@@ -242,6 +258,7 @@ export async function statusJobs(db: HouseholdDb, config: Config, now = new Date
 
   const jobs: Job[] = [];
   for (const { id, name, about, request, paid: costs } of KNOWN) {
+    if (db.household !== FIRST_HOUSEHOLD && householdOf(db, id) === null) continue;
     const own: string[] = heads[id] ? [heads[id]] : chains.filter((chain) => chain.jobs.includes(id)).map(({ jobs }) => jobs[0]!.split(' ')[0]!);
     const last = latestOf(runs, id);
     if (off[id] || (!own.length && !last)) continue;

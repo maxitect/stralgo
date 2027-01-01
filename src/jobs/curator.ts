@@ -1,17 +1,20 @@
 import { loadSettings } from '../db/settings.js';
+import { bookCost, settleCost } from '../db/costs.js';
 import { saveTrace } from '../db/curator-traces.js';
 import { householdDb, type HouseholdDb } from '../db/index.js';
 import { withJobRun } from '../db/job-run.js';
 import { params } from '../engine/params.js';
 import { loadEnv } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { claudeAgent, type CuratorAgent } from '../sources/anthropic.js';
+import { claudeAgent, type CuratorAgent, mostUsd } from '../sources/anthropic.js';
 import { type CuratorCall, firstSearches, newCall, runLimits } from '../sources/curator-call.js';
 import { loadBrief } from './curator-brief.js';
 import { curatorIngest, repliesOf } from './curator-ingest.js';
 
 export type CuratorSteps = {
   brief: () => Promise<string>;
+  /** Books the run at the most it can cost, and gives what settles it once it ended. Nothing: the month has no room. */
+  book: (brief: string) => Promise<((calls: readonly CuratorCall[]) => Promise<void>) | undefined>;
   /** What to tell the agent after its first round, or nothing. */
   check: (call: CuratorCall) => Promise<string | undefined>;
   /** Records the trace of the calls too. Throws when the picks do not make a successful run. */
@@ -30,6 +33,17 @@ export async function briefStep(db: HouseholdDb): Promise<string> {
     return { rowsRead };
   });
   return brief;
+}
+
+/** What the calls cost, or null where one ended without saying. */
+const costOf = (calls: readonly CuratorCall[]) =>
+  calls.reduce<number | null>((total, { costUsd }) => (total === null || costUsd === null ? null : total + costUsd), 0);
+
+/** The run in the household's ledger, in the month of its own clock (SPEC §10.4). */
+export async function bookStep(db: HouseholdDb, brief: string): ReturnType<CuratorSteps['book']> {
+  const { timezone } = await loadSettings(db);
+  const booked = await bookCost(db, { feature: 'curator', mostUsd: mostUsd(brief) }, timezone);
+  return booked === undefined ? undefined : (calls) => settleCost(db, booked, costOf(calls));
 }
 
 /** The ingest, recorded as a `curator-ingest` run. It throws when the run fails. */
@@ -125,7 +139,7 @@ export async function assertCuratorApi(db: HouseholdDb): Promise<void> {
  * One run at a time, across processes: a second one must not pay for the same week. The lock lasts as long as its
  * connection, so `assertHeld` fails once the connection is gone.
  */
-async function withLock(db: HouseholdDb, run: (assertHeld: () => Promise<void>) => Promise<void>): Promise<void> {
+async function withLock<Result>(db: HouseholdDb, run: (assertHeld: () => Promise<void>) => Promise<Result>): Promise<Result> {
   const lock = `stralgo.curator.${db.household}`;
   const connection = await householdDb(db.household).$client.connect();
   let broken = false;
@@ -136,7 +150,7 @@ async function withLock(db: HouseholdDb, run: (assertHeld: () => Promise<void>) 
     );
     if (!rows[0]!.locked) throw new Error('Another curator run is in progress');
     try {
-      await run(async () => {
+      return await run(async () => {
         await connection.query('select 1').catch((error: unknown) => {
           throw new Error(`The curator's lock was lost, nothing is ingested: ${errorMessage(error)}`);
         });
@@ -153,18 +167,26 @@ async function withLock(db: HouseholdDb, run: (assertHeld: () => Promise<void>) 
   }
 }
 
-/** Brief, agent with one correction, ingest, rebuild (SPEC §7.2). A failure at any step ends the run. */
+/**
+ * Brief, agent with one correction, ingest, rebuild (SPEC §7.2). A failure at any step ends the run. Left out where the
+ * household's month has no room for the most it can cost.
+ */
 export async function curator(
   db: HouseholdDb,
   steps: CuratorSteps,
   agent: CuratorAgent = apiAgent(),
   timeoutMs = params.curator_timeout_minutes * 60_000,
-): Promise<void> {
-  await withLock(db, async (assertHeld) => {
+): Promise<{ leftOut?: boolean }> {
+  return withLock(db, async (assertHeld) => {
     const brief = await steps.brief();
+    const settle = await steps.book(brief);
+    if (!settle) {
+      console.log('curator: the month’s limit has no room for another run, so nothing is sent');
+      return { leftOut: true };
+    }
     const calls: CuratorCall[] = [];
     try {
-      await runRounds(agent, brief, steps.check, timeoutMs, calls);
+      await runRounds(agent, brief, steps.check, timeoutMs, calls).finally(() => settle(calls));
       // Before the ingest, which would record a run
       repliesOf(calls);
       await assertHeld();
@@ -174,5 +196,6 @@ export async function curator(
     }
     await steps.ingest(calls);
     await steps.rebuild();
+    return {};
   });
 }

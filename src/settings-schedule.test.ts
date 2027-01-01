@@ -49,7 +49,7 @@ const change = (what: Change, at: Date) => saveSettings(db, what, config, times,
 /** Started anew at that moment: what a restart makes up for. */
 async function restart(now: Date) {
   vi.useFakeTimers({ now, shouldAdvanceTime: true, toFake: ['Date'] });
-  const scheduler = await startScheduler(db, config, fakeJobs(), now);
+  const scheduler = await startScheduler(config, fakeJobs(), now);
   await scheduler.caughtUp;
   scheduler.stop();
   vi.useRealTimers();
@@ -133,7 +133,7 @@ describe('the longest jump there is', () => {
   const west = { timezone: 'Pacific/Pago_Pago', times: { curator: '23:59', categories: '23:59' } };
   const startedIn = async (at: Date) => {
     vi.useFakeTimers({ now: at, shouldAdvanceTime: true, toFake: ['Date'] });
-    const scheduler = await startScheduler(db, { ...east, categories: { ...east.categories, enabled: true } }, fakeJobs(), at);
+    const scheduler = await startScheduler({ ...east, categories: { ...east.categories, enabled: true } }, fakeJobs(), at);
     await scheduler.caughtUp;
     scheduler.stop();
     vi.useRealTimers();
@@ -169,7 +169,7 @@ describe('a running scheduler', () => {
       await record(name, SUNDAY('06:29:00'));
     }
     vi.useFakeTimers({ now: SUNDAY('06:29:58'), shouldAdvanceTime: true });
-    const scheduler = await startScheduler(db, config, fakeJobs(), SUNDAY('06:29:58'), 100);
+    const scheduler = await startScheduler(config, fakeJobs(), SUNDAY('06:29:58'), 100);
     await scheduler.caughtUp;
     await vi.advanceTimersByTimeAsync(3_000);
     await vi.waitFor(() => expect(curatorRuns()).toBe(1), patient);

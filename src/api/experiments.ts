@@ -35,7 +35,7 @@ import {
   type testResultSchema,
   testStopSchema,
 } from './schema/experiments.js';
-import type { HouseholdDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
 
 type Config = z.infer<typeof configSchema>;
 type Experiment = z.infer<typeof experimentSchema>;
@@ -127,7 +127,7 @@ async function results(db: HouseholdDb, config: Config, done: LearnerTest[], vie
 }
 
 /** What the service's learner adds: what the last check says, and the times worked out from it and from its calls. */
-async function ofService(learner: Learner, current: LearnerTest | undefined, viewers: number) {
+async function ofService(learner: Learner, current: LearnerTest | undefined, viewers: number, household: number) {
   if (learner !== 'tabpfn') return undefined;
   const service = await readService(learner);
   const verdict = machineVerdict(service, await countVectors());
@@ -136,7 +136,7 @@ async function ofService(learner: Learner, current: LearnerTest | undefined, vie
   const calls = current?.calls ?? params.learner_test_calls_per_viewer * viewers;
   return {
     unavailable: canRun ? null : verdict.said,
-    machine: { said: canRun ? verdict.said : null, checkable: !!service },
+    machine: { said: canRun ? verdict.said : null, checkable: !!service && household === FIRST_HOUSEHOLD },
     minutes: canRun ? (verdict.callSeconds * params.learner_test_calls_per_viewer * viewers) / 60 : 0,
     minutesLeft: current && perCall !== undefined ? (perCall * Math.max(calls - current.fetched, 1)) / 60 : null,
     lost: current?.state === 'paused' && service?.answering === false,
@@ -159,7 +159,7 @@ async function experiment(db: HouseholdDb, config: Config, learner: Learner, tes
   const verdicts = (await readVersionAnswers(db, viewerIds)).filter((one) => one.version === learner && one.verdict !== 'seen').length;
   const names = new Map(config.viewers.map(({ slug, name }) => [slug, name]));
   const parts = current?.kind === 'test' ? (await readParts(db, current.id)).length : null;
-  const service = await ofService(learner, current, viewers.length);
+  const service = await ofService(learner, current, viewers.length, db.household);
   return {
     id: learner,
     ...ABOUT[learner],
@@ -268,6 +268,9 @@ export function experimentsApi() {
     .post('/check', async (c) => {
       const parsed = checkAskSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
+      if (c.var.db.household !== FIRST_HOUSEHOLD) {
+        return c.json({ error: 'The check is for whoever runs this server to start.' } satisfies z.infer<typeof errorSchema>, 403);
+      }
       if (await readService(parsed.data.learner)) await requestJob(c.var.db, LEARNER_CHECK);
       return c.body(null, 204);
     });

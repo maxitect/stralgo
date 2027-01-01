@@ -1,6 +1,6 @@
 import { loadSettings, stremioSwitches } from '../db/settings.js';
 import { loadEnv, pushKeys } from '../env.js';
-import { withJobRun } from '../db/job-run.js';
+import { householdOf, withJobRun } from '../db/job-run.js';
 import { errorMessage } from '../error-message.js';
 import { SYNC_AGAIN, SYNC_FINISHED } from '../db/job-requests.js';
 import { pruneLookups } from '../db/prune.js';
@@ -24,7 +24,7 @@ import {
   readTitleList,
   takeFromHost as takeCategories,
 } from './categories.js';
-import { assertCuratorApi, briefStep, curator, ingestStep, traceStep } from './curator.js';
+import { assertCuratorApi, bookStep, briefStep, curator, ingestStep, traceStep } from './curator.js';
 import { curatorBrief, parseBriefArgs } from './curator-brief.js';
 import { correctionFor, curatorCheck } from './curator-check.js';
 import { curatorCompare, parseCompareArgs } from './curator-compare.js';
@@ -55,7 +55,10 @@ import { syncFinished } from './sync-finished.js';
 import { exportVerdicts, importVerdicts } from './verdicts.js';
 import { compareVersions, parseVersionArgs, reportVersions } from './versions.js';
 import { parseWikiArgs, wikiGenres } from './wiki-genres.js';
-import type { HouseholdDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb, householdDb } from '../db/index.js';
+import { listHouseholds } from '../db/households.js';
+import { chainsSince } from '../db/stremio-connection.js';
+import { household } from './household.js';
 
 /**
  * Runs nothing while the categories are off, without a key or left to the server's script, but for taking in a batch that
@@ -91,9 +94,12 @@ const registered: Record<string, (db: HouseholdDb) => ReturnType<Parameters<type
   sync: (db) => sync(db),
 };
 
+/** The categories are the instance's, and go by the first household's settings and clock for whoever asks (SPEC §10.4). */
+const forInstance = () => householdDb(FIRST_HOUSEHOLD);
+
 /** The curator's picks are judged before the rows are made, so that a `never` reaches them. Without it the rules do. */
 async function rebuildWithPicks(db: HouseholdDb) {
-  await jobs[NEXT_JOB]!([], db).catch((error: unknown) => console.error(`categories: ${errorMessage(error)}`));
+  await jobs[NEXT_JOB]!([], forInstance()).catch((error: unknown) => console.error(`categories: ${errorMessage(error)}`));
   await jobs.rebuild!([], db);
 }
 
@@ -103,6 +109,7 @@ export const jobs: Record<string, (args: string[], db: HouseholdDb) => Promise<v
   migrate: () => migrateDb(),
   // Run by hand, not scheduled
   'admin-password': (_args, db) => adminPassword(db),
+  household: (args) => household(args),
   'labels:export': (_args, db) => exportLabels(db),
   'labels:import': (args, db) => importLabels(db, args),
   'opinions:export': (_args, db) => exportOpinions(db),
@@ -128,7 +135,7 @@ export const jobs: Record<string, (args: string[], db: HouseholdDb) => Promise<v
   },
   // Asked for by the scheduler when the learner service first answers or changes, and by _Check again_ (SPEC §10.1)
   'learner-check': async (_args, db) => {
-    await withJobRun(db, 'learner-check', () => checkLearner(db));
+    await withJobRun(db, 'learner-check', () => checkLearner());
   },
   // Asked for on Settings, or by hand. The scheduler passes what it was asked for as one argument (SPEC §9.2)
   'learner-test': async (args, db) => {
@@ -151,6 +158,7 @@ export const jobs: Record<string, (args: string[], db: HouseholdDb) => Promise<v
     await withJobRun(db, 'curator', () =>
       curator(db, {
         brief: () => briefStep(db),
+        book: (brief) => bookStep(db, brief),
         check: (call) => correctionFor(db, call),
         ingest: (calls) => ingestStep(db, calls),
         trace: (calls, why) => traceStep(db, calls, why),
@@ -219,6 +227,8 @@ export const jobs: Record<string, (args: string[], db: HouseholdDb) => Promise<v
   // `--dry-run` prints what would be written, `--earlier` takes the answers from before the switch was turned on
   [MARK_JOB]: async (args, db) => {
     const options = parseMarkArgs(args);
+    // An invited household's wait for its account: without one there is nobody to tell
+    if (!(await chainsSince(db))) return;
     await markWatched(db, async () => stremioSwitches(db, await loadSettings(db)), options);
   },
   // What a page waits for. Each keeps its own outcome, so none is recorded in `job_runs`
@@ -253,7 +263,10 @@ export const jobs: Record<string, (args: string[], db: HouseholdDb) => Promise<v
   expand: async (args, db) => {
     // A page asks with one argument that holds them all
     const sources = parseSources(args.flatMap((arg) => arg.split(' ')));
-    await withJobRun(db, ['expand', ...sources].join(' '), () => expand(db, sources));
+    const name = ['expand', ...sources].join(' ');
+    // The weekly one is the instance's, and brings in the people of every household
+    const readers = householdOf(db, name) === null ? (await listHouseholds()).map(({ id }) => householdDb(id)) : [db];
+    await withJobRun(db, name, () => expand(db, sources, undefined, undefined, undefined, readers));
     await judgeSoon(db);
   },
   ...Object.fromEntries(Object.entries(registered).map(([name, job]) => [name, (_args: string[], db: HouseholdDb) => withJobRun(db, name, () => job(db))])),

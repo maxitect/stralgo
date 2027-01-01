@@ -1,6 +1,5 @@
 import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { PICKED_ROW } from '../addon/rows.js';
-import { inTurn } from './in-turn.js';
 import type { HouseholdDb } from './index.js';
 import { homeRows, pickedTitles, titles, users } from './schema/index.js';
 
@@ -30,12 +29,10 @@ export async function standingPicks(db: HouseholdDb): Promise<Set<string>> {
 
 /** Puts a title first in the row, also one that is there already. */
 export async function addPick(db: HouseholdDb, titleId: string, addedBy: string): Promise<void> {
-  await inTurn(db, 'pick', (tx) =>
-    tx
-      .insert(pickedTitles)
-      .values({ titleId, addedBy })
-      .onConflictDoUpdate({ target: [pickedTitles.householdId, pickedTitles.titleId], set: { addedBy, addedAt: sql`now()` } }),
-  );
+  await db
+    .insert(pickedTitles)
+    .values({ titleId, addedBy })
+    .onConflictDoUpdate({ target: [pickedTitles.householdId, pickedTitles.titleId], set: { addedBy, addedAt: sql`now()` } });
 }
 
 export async function removePicks(db: HouseholdDb, titleIds: string[]): Promise<void> {

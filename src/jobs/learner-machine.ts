@@ -1,15 +1,17 @@
+import { loadConfig } from '../config.js';
 import { LEARNER_CHECK, requestJob } from '../db/job-requests.js';
 import { type LearnerService, noteService, readService, removeService } from '../db/learners.js';
 import { countVectors } from '../db/embeddings.js';
 import { unsuccessfulRuns } from '../db/job-run.js';
-import { loadSettings, readLearnerChoices, saveLearnerChoice } from '../db/settings.js';
+import { readLearnerChoices, saveLearnerChoice } from '../db/settings.js';
 import { addVersionRun, latestVersionRun } from '../db/versions.js';
 import { learnerEnv } from '../env.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
-import { nextRun, scheduleWith } from '../schedule.js';
+import { everyClock, nextRun } from '../schedule.js';
 import { health, machine } from '../sources/learner.js';
-import type { HouseholdDb } from '../db/index.js';
+import { listHouseholds } from '../db/households.js';
+import { type HouseholdDb, householdDb } from '../db/index.js';
 
 // SPEC §10.1: whether this machine can run TabPFN, and what the pages say of it
 
@@ -65,38 +67,45 @@ export const tabpfnVerdict = async (): Promise<Verdict> =>
  * Whether a call begun now could still run when a chain is due. Unlike a rebuild's hold this counts every chain, the
  * notifications' among them, since a call can take most of `rebuild_hold_before_minutes`.
  */
-export async function chainClose(db: HouseholdDb): Promise<boolean> {
-  const settings = await loadSettings(db);
+export async function chainClose(): Promise<boolean> {
   const until = Date.now() + params.rebuild_hold_before_minutes * 60_000;
-  return scheduleWith(settings.schedule, settings).some((chain) => nextRun(chain, settings.timezone, new Date()).getTime() <= until);
+  return (await everyClock(loadConfig())).some(({ chains, timezone }) =>
+    chains.some((chain) => nextRun(chain, timezone, new Date()).getTime() <= until),
+  );
 }
 
 /** When to look again after a chain was close: it is due by then. */
 export const afterChain = () => new Date(Date.now() + params.rebuild_hold_before_minutes * 60_000);
 
-/** Asks no more about the learner's picks: neither in the weeks to come nor in the comparison of now. */
-export async function stopAsking(db: HouseholdDb): Promise<void> {
-  if (!(await readLearnerChoices(db)).get('tabpfn')?.asking) return;
-  await saveLearnerChoice(db, 'tabpfn', false);
-  if ((await latestVersionRun(db))?.version === 'tabpfn') await addVersionRun(db, 'engine', []);
+/**
+ * Asks no more about the learner's picks: neither in the weeks to come nor in the comparison of now. In every household,
+ * since the service is the instance's.
+ */
+export async function stopAsking(): Promise<void> {
+  for (const { id } of await listHouseholds()) {
+    const db = householdDb(id);
+    if (!(await readLearnerChoices(db)).get('tabpfn')?.asking) continue;
+    await saveLearnerChoice(db, 'tabpfn', false);
+    if ((await latestVersionRun(db))?.version === 'tabpfn') await addVersionRun(db, 'engine', []);
+  }
 }
 
 /** Whether the machine itself is not good enough. A service that is away or a trial that broke off says nothing of that. */
 export const failsCheck = ({ state }: Verdict) => state === 'too slow' || state === 'too little memory';
 
 /** The instance runs no service: what was asked about its picks ends with it. */
-async function forgetService(db: HouseholdDb): Promise<void> {
-  if ((await removeService('tabpfn')).length) await stopAsking(db);
+async function forgetService(): Promise<void> {
+  if ((await removeService('tabpfn')).length) await stopAsking();
 }
 
 // While a check runs in this process, the service answers and is not checked yet: that is no reason for another
 let checking = false;
 
 /** Runs the check on the service and keeps what it found. A machine that no longer passes is no longer asked about. */
-export async function checkLearner(db: HouseholdDb): Promise<{ rowsWritten: number }> {
+export async function checkLearner(): Promise<{ rowsWritten: number }> {
   const { LEARNER_URL: url, LEARNER_MODEL: model } = learnerEnv();
   if (!url) {
-    await forgetService(db);
+    await forgetService();
     return { rowsWritten: 0 };
   }
   let found;
@@ -124,7 +133,7 @@ export async function checkLearner(db: HouseholdDb): Promise<{ rowsWritten: numb
   });
   const verdict = await tabpfnVerdict();
   console.log(`learner-check: ${verdict.state}`);
-  if (failsCheck(verdict)) await stopAsking(db);
+  if (failsCheck(verdict)) await stopAsking();
   return { rowsWritten: 1 };
 }
 
@@ -134,7 +143,7 @@ export async function checkLearner(db: HouseholdDb): Promise<{ rowsWritten: numb
  */
 export async function lookAtLearner(db: HouseholdDb): Promise<void> {
   const { LEARNER_URL: url } = learnerEnv();
-  if (!url) return forgetService(db);
+  if (!url) return forgetService();
   let now;
   try {
     now = await health(url);

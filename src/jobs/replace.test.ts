@@ -907,9 +907,9 @@ describe('it asks first, and does not fight (AC4)', () => {
 describe('the database', () => {
   const at = NOW;
   it('keeps one switch row, confirmed only once counted', async () => {
-    await expect(db.insert(stremioReplacement).values({ id: 2, askedAt: at })).rejects.toThrow();
     await expect(db.insert(stremioReplacement).values({ askedAt: at, confirmedAt: at })).rejects.toThrow();
     await db.insert(stremioReplacement).values({ askedAt: at, countedAt: at, confirmedAt: at });
+    await expect(db.insert(stremioReplacement).values({ askedAt: at })).rejects.toThrow();
   });
 
   it('keeps every rewrite as it was stored, and no count below 0', async () => {

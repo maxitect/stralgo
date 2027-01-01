@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, integer, pgTable, smallint, text, timestamp, uniqueIndex, unique } from 'drizzle-orm/pg-core';
+import { boolean, integer, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
 import { titles } from './titles.js';
-import { householdId, ofHousehold } from './households.js';
+import { formerKey, householdId, ofHousehold } from './households.js';
 
 // Milliseconds, as Stremio writes a time: `marked_at` is how a mark is recognised in the item
 const time = (name: string) => timestamp(name, { withTimezone: true, precision: 3 });
@@ -29,9 +29,6 @@ export const stremioMarks = pgTable(
     householdId: householdId(),
   },
   (table) => [
-    uniqueIndex('stremio_marks_standing_unique')
-      .on(table.titleId)
-      .where(sql`${table.takenBackAt} is null`),
     uniqueIndex('stremio_marks_household_standing_unique')
       .on(table.householdId, table.titleId)
       .where(sql`${table.takenBackAt} is null`),
@@ -42,10 +39,8 @@ export const stremioMarks = pgTable(
 /** Since when marking has been on. Answers from before are sent only by hand. No row: it is off. */
 export const stremioMarking = pgTable(
   'stremio_marking',
-  { id: smallint('id').primaryKey().default(1), since: time('since').notNull(), householdId: householdId() },
-  (table) => [
-    check('stremio_marking_one_row', sql`${table.id} = 1`),
+  { id: formerKey(), since: time('since').notNull(), householdId: householdId().primaryKey() },
+  () => [
     ofHousehold(),
-    unique('stremio_marking_household_unique').on(table.householdId),
   ],
 );

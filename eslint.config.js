@@ -28,7 +28,8 @@ export default defineConfig(
   },
   {
     // SPEC §10.3: these connections go past the policies that keep households apart. The files that may use them: signing
-    // in and joining, the scheduler's queue, migrations, and what removes old data of every household at once
+    // in and joining, the households themselves, the scheduler's queue, migrations, and what removes old data of every
+    // household at once
     files: ['src/**/*.ts', 'scripts/**/*.ts', 'curator/**/*.ts'],
     ignores: [
       'src/engine/**',
@@ -36,6 +37,7 @@ export default defineConfig(
       'src/**/test-*.ts',
       'src/auth/auth.ts',
       'src/db/accounts.ts',
+      'src/db/households.ts',
       'src/db/job-requests.ts',
       'src/db/migrate.ts',
       'src/db/prune.ts',

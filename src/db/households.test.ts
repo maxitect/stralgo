@@ -1,13 +1,10 @@
 // SPEC §10.3: what keeps households apart in the database itself
 import { readFileSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { databaseName, withDatabase } from './test-databases.js';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  dropOldKeys,
   first,
   householdTables,
-  oldKeysLeft,
   second,
   SECOND_HOUSEHOLD,
   seedEverything,
@@ -19,12 +16,7 @@ import { INSTANCE_VIEWS } from './role.js';
 import * as schema from './schema/index.js';
 import { useTestDb } from './test-db.js';
 
-// A database of its own, whose old keys go as T144 will drop them everywhere
-const shared = process.env.DATABASE_URL!;
-process.env.DATABASE_URL = withDatabase(shared, databaseName(shared).replace(/_(\d+)$/, '_91$1'));
-
 const db = useTestDb();
-beforeAll(dropOldKeys);
 
 /** The tables that the audit gives to nobody: `docs/research/households.md` §2 is the one list of owners. */
 function auditedAs(owner: 'Shared' | 'The instance’s') {
@@ -48,6 +40,10 @@ const POLICIES: Record<string, string | RegExp> = {
 };
 /** The references that no composite key can hold: the sign-in library's table has no household, so a trigger looks. */
 const BY_TRIGGER = ['push_subscriptions.session_id'];
+
+/** What a unique key names when it holds within a household already, and the keys that hold across the instance. */
+const OF_ONE = ['id', 'viewer_id', 'user_id', 'session_id', 'run_id', 'trace_id', 'test_id', 'lookup_id', 'source_id', 'item_id', 'version_run_id'];
+const ACROSS = ['users_email_unique', 'users_username_unique', 'invites_code_hash_unique', 'push_subscriptions_endpoint_unique'];
 
 type Table = { name: string; has: boolean; optional: boolean; guarded: boolean; policies: string[] | null; owned: boolean };
 
@@ -102,6 +98,15 @@ async function gaps(on: Queries): Promise<string[]> {
     if (nulls) found.push(`${name}: a removal would empty the household too`);
   }
 
+  const { rows: keys } = await on.execute<{ child: string; name: string; columns: string[] }>(sql`
+    select i.indrelid::regclass::text as child, i.indexrelid::regclass::text as name,
+      (select array_agg(a.attname::text) from pg_attribute a where a.attrelid = i.indrelid and a.attnum = any(i.indkey)) as columns
+    from pg_index i join pg_class c on c.oid = i.indrelid where i.indisunique and c.relnamespace = 'public'::regnamespace`);
+  for (const { child, name, columns } of keys) {
+    if (!ofHousehold.has(child) || ['sessions', 'credentials', 'job_run_counts'].includes(child) || ACROSS.includes(name)) continue;
+    if (!columns?.some((column) => column === 'household_id' || OF_ONE.includes(column))) found.push(`${name}: one household's row would refuse another's`);
+  }
+
   const { rows: views } = await on.execute<{ name: string; invoker: boolean }>(sql`
     select relname as name, coalesce('security_invoker=true' = any(reloptions), false) as invoker
     from pg_class where relnamespace = 'public'::regnamespace and relkind in ('v', 'm')`);
@@ -149,6 +154,11 @@ describe('the schema', () => {
         foreign key (household_id, added_by) references users (household_id, id) on delete set null`,
       'picked_titles.added_by: a removal would empty the household too',
     ],
+    [
+      'a unique key that leaves out the household',
+      sql`create unique index dismissals_once on dismissals (title_id)`,
+      'dismissals_once: one household\'s row would refuse another\'s',
+    ],
     ['a view that goes past the policies', sql`create view new_view as select * from title_opinions`, 'new_view: goes past the policies'],
     ['the right to truncate', sql`grant truncate on impressions to stralgo_app`, 'impressions: the app may empty it past the policies'],
     ['a write to the instance’s settings', sql`grant update on instance_settings to stralgo_app`, 'instance_settings: the app may UPDATE'],
@@ -186,13 +196,12 @@ describe('with a row of two households in every table', () => {
     two = await seedEverything(second(), 'omega', 1);
   });
 
-  it('has the old keys gone, and a row of each in every table', async () => {
-    expect(await oldKeysLeft()).toEqual([]);
+  it('has a row of each in every table, but for the TVs', async () => {
     for (const name of await householdTables()) {
       const { rows } = await instanceDb().execute<{ id: number }>(
         sql`select distinct household_id as id from ${sql.identifier(name)} where household_id is not null order by 1`,
       );
-      expect([name, rows.map(({ id }) => id)]).toEqual([name, [FIRST_HOUSEHOLD, SECOND_HOUSEHOLD]]);
+      expect([name, rows.map(({ id }) => id)]).toEqual([name, name === 'tvs' ? [FIRST_HOUSEHOLD] : [FIRST_HOUSEHOLD, SECOND_HOUSEHOLD]]);
     }
   });
 
@@ -201,7 +210,7 @@ describe('with a row of two households in every table', () => {
     for (const [connection, household] of [[first(), 1], [second(), 2]] as const) {
       for (const name of all) {
         const { rows } = await connection.execute<{ id: number | null }>(sql`select distinct household_id as id from ${sql.identifier(name)}`);
-        expect([name, rows.map(({ id }) => id).filter((id) => id !== null)]).toEqual([name, [household]]);
+        expect([name, rows.map(({ id }) => id).filter((id) => id !== null)]).toEqual([name, name === 'tvs' && household === 2 ? [] : [household]]);
       }
       const { rows } = await connection.execute<{ sessions: string; accounts: string; library: number; loved: number; houses: number; counts: number }>(sql`
         select (select string_agg(distinct user_id, ' ') from sessions) as sessions, (select string_agg(distinct user_id, ' ') from credentials) as accounts,

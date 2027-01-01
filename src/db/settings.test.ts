@@ -131,7 +131,7 @@ describe('what is saved', () => {
 
 describe('the database refuses', () => {
   it.each([
-    ['a second row', () => db.insert(householdSettings).values({ id: 2 })],
+    ['a second row', () => db.insert(householdSettings).values([{ region: 'GB' }, { region: 'GB' }])],
     ['a region that is no code', () => db.insert(householdSettings).values({ region: 'gbr' })],
     ['an empty row name', () => db.insert(householdSettings).values({ rowPicks: '' })],
     ['a time zone with no date', () => db.insert(householdSettings).values({ timezone: 'UTC' })],

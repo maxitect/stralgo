@@ -93,7 +93,7 @@ afterEach(() => {
 
 const passes = async () => {
   await lookAtLearner(db);
-  await checkLearner(db);
+  await checkLearner();
 };
 const create = () => ({ command: 'new' as const, learner: 'tabpfn' as const, kind: 'test' as const, asOf: date });
 const last = async () => (await readTests(db))[0]!;
@@ -145,7 +145,7 @@ describe('the check of the machine', () => {
     await lookAtLearner(db);
     expect(await waitingRequests(db, 'learner-check')).toHaveLength(1);
     await db.execute(sql`delete from job_requests`);
-    await checkLearner(db);
+    await checkLearner();
     await lookAtLearner(db);
     expect(await waitingRequests(db, 'learner-check')).toHaveLength(0);
     service.machine.processors = 1;
@@ -161,7 +161,7 @@ describe('the check of the machine', () => {
     expect((await latestVersionRun(db))?.version).toBe('tabpfn');
     service.machine.memory_bytes = 4 * GB;
     service.machine.trial = null;
-    await checkLearner(db);
+    await checkLearner();
     expect((await db.select().from(learnerChoices))[0]).toMatchObject({ asking: false });
     expect((await latestVersionRun(db))?.version).toBe('engine');
 
@@ -178,10 +178,10 @@ describe('the check of the machine', () => {
     await saveLearnerChoice(db, 'tabpfn', true);
     service.machine.trial = null;
     service.machine.error = 'RuntimeError';
-    await checkLearner(db);
+    await checkLearner();
     expect((await tabpfnVerdict()).state).toBe('failed');
     vi.stubEnv('LEARNER_URL', 'http://127.0.0.1:1');
-    await expect(checkLearner(db)).rejects.toThrow('did not answer');
+    await expect(checkLearner()).rejects.toThrow('did not answer');
     expect((await tabpfnVerdict()).state).toBe('down');
     expect((await db.select().from(learnerChoices))[0]).toMatchObject({ asking: true });
   });
@@ -190,7 +190,7 @@ describe('the check of the machine', () => {
     service.machine.trial = { fit_seconds: 1, block_seconds: 2 };
     let answer = () => {};
     service.holdCheck = new Promise<void>((resolve) => (answer = resolve));
-    const running = checkLearner(db);
+    const running = checkLearner();
     await lookAtLearner(db);
     expect(await waitingRequests(db, 'learner-check')).toHaveLength(0);
     answer();
@@ -341,7 +341,7 @@ describe('a test of TabPFN', { timeout: 120_000 }, () => {
 
   it('refuses a test by hand that the last check does not allow', async () => {
     service.machine.memory_bytes = 4 * GB;
-    await checkLearner(db);
+    await checkLearner();
     await expect(learnerTest(db, parseLearnerTestArgs(['tabpfn']), { due: never })).rejects.toThrow('needs 7 GB');
     expect(await readTests(db)).toEqual([]);
   });

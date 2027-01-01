@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, date, integer, pgEnum, pgTable, primaryKey, unique } from 'drizzle-orm/pg-core';
+import { check, date, integer, pgEnum, pgTable, primaryKey } from 'drizzle-orm/pg-core';
 import { householdId, ofHousehold } from './households.js';
 
 export const playerAction = pgEnum('player_action', ['start', 'pause', 'stop']);
@@ -15,9 +15,8 @@ export const playerEventCounts = pgTable(
     householdId: householdId(),
   },
   (table) => [
-    primaryKey({ columns: [table.day, table.action] }),
+    primaryKey({ columns: [table.householdId, table.day, table.action] }),
     check('player_event_counts_events_check', sql`${table.events} >= 1`),
     ofHousehold(),
-    unique('player_event_counts_household_day_action_unique').on(table.householdId, table.day, table.action),
   ],
 );

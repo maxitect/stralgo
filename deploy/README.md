@@ -632,6 +632,28 @@ grep ADDON_TOKEN= deploy/.env
 
 In Stremio, uninstall the old addon, then install the new address as in [Installing the addon](#installing-the-addon), in every profile that had it. The rows go below the others again. The address holds the token: do not paste it into a chat, a log or a document.
 
+### Another household, by hand
+
+With one household, leave this out. An instance can serve a few, of people you know: each with its own people, Stremio account, answers and rows, and none sees anything of another. Whoever runs the server can read what every household keeps there, and pays for all of them. Invitations from the app are still to come; until then a command makes a household, once yours has its admin:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm app job household add \
+  --name 'The others' --viewer alex=Alex --viewer sam=Sam --timezone Europe/London --admin others
+```
+
+It asks for a password for that admin, who signs in at the same address and connects their Stremio. Their jobs start then. The command shows the address of their addon once, which holds its token: send it to nobody else. The household has your region, release regions and language. One in another country is refused for now, and while there are several none can change its region, in the app or in `config.json`.
+
+```sh
+# What each cost this month, and its limit
+docker compose -f deploy/compose.yaml run --rm app job household list
+# What the weekly picks and the dossiers of household 2 may cost in a month, in dollars. $25 to begin with, 0 for none
+docker compose -f deploy/compose.yaml run --rm app job household limit 2 10
+# A new address for its addon. The old one stops working at once
+docker compose -f deploy/compose.yaml run --rm app job household token 2
+# A job by hand for household 2, and not for yours
+docker compose -f deploy/compose.yaml run --rm scheduler job rebuild --household 2
+```
+
 ### Refresh the Stremio auth key
 
 Do this when `sync` fails: `/health` lists it as `failed`, and its log says `Session does not exist` or another error from Stremio. The addon keeps serving the last recommendations meanwhile. In the app, [connect Stremio](#connecting-stremio) again: that is all. For a key set on the server:

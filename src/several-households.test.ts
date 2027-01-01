@@ -1,6 +1,6 @@
 // SPEC §10.3 to §10.5 (D83): a second household, made by the command, beside the first. What one route or job tells of the
 // other is in `auth/two-households.test.ts`; here is what the two share and what each has of its own
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq, sql } from 'drizzle-orm';
@@ -27,6 +27,7 @@ import { embed } from './jobs/embed.js';
 import { enrich } from './jobs/enrich.js';
 import { expand } from './jobs/expand.js';
 import { household } from './jobs/household.js';
+import { sweepReplies } from './jobs/learner-replies.js';
 import { jobs as registry } from './jobs/registry.js';
 import { sync } from './jobs/sync.js';
 import { everyClock, holdOver, schedule, startScheduler } from './schedule.js';
@@ -529,6 +530,21 @@ describe('the catalogue', () => {
     await read(db);
     expect(client.fetchMovie).toHaveBeenCalled();
   });
+});
+
+it('keeps what a paused test of one household has of the learner service, when one of another ends', async () => {
+  const { db } = await second();
+  const replies = mkdtempSync(join(tmpdir(), 'stralgo-replies-'));
+  vi.stubEnv('LEARNER_REPLIES_DIR', replies);
+  const ids = [];
+  for (const on of [first, db]) {
+    const [test] = await on.insert(schema.learnerTests).values({ learner: 'tabpfn', kind: 'test', state: 'paused' }).returning();
+    ids.push(test!.id);
+    mkdirSync(join(replies, `test-${test!.id}`));
+  }
+  await db.update(schema.learnerTests).set({ state: 'stopped', finishedAt: new Date() });
+  await sweepReplies();
+  expect(readdirSync(replies)).toEqual([`test-${ids[0]}`]);
 });
 
 describe('the weekly look for people', () => {

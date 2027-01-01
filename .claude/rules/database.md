@@ -31,7 +31,7 @@ Every table is shared, the instance's, or belongs to one household (`docs/SPEC.m
 - a composite `foreignKey` for each reference to another table of a household, `(household_id, viewer_id)` to `viewers (household_id, id)`, with `ON DELETE SET NULL ("column")` naming its column in the migration;
 - unique keys that start with `household_id`, unless they start with a viewer, an account or a run.
 
-`src/db/households.test.ts` fails on a table that lacks one of these, and on a view that is not `security_invoker`.
+`src/db/households.test.ts` fails on a table that lacks one of these, on a unique key that leaves the household out, and on a view that is not `security_invoker`.
 
 ## Relationships and domains
 

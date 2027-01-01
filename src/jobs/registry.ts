@@ -228,7 +228,10 @@ export const jobs: Record<string, (args: string[], db: HouseholdDb) => Promise<v
   [MARK_JOB]: async (args, db) => {
     const options = parseMarkArgs(args);
     // An invited household's wait for its account: without one there is nobody to tell
-    if (!(await chainsSince(db))) return;
+    if (!(await chainsSince(db))) {
+      if (args.length && !options.later) console.log('mark-watched: Stremio is not connected, nothing is written');
+      return;
+    }
     await markWatched(db, async () => stremioSwitches(db, await loadSettings(db)), options);
   },
   // What a page waits for. Each keeps its own outcome, so none is recorded in `job_runs`

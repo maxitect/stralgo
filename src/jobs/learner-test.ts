@@ -280,7 +280,7 @@ async function runTest(db: HouseholdDb, id: number, options: TestOptions) {
       }
       return { rowsWritten: 0 };
     }
-  }).finally(() => sweepReplies(db));
+  }).finally(() => sweepReplies());
   if (outcome === 'locked') {
     console.log('learner-test: another run is working on a test');
     return { rowsWritten: 0 };
@@ -312,7 +312,7 @@ export async function learnerTest(db: HouseholdDb, order: Order, options: TestOp
  * nothing kept in between fails: it may be what brings the scheduler down.
  */
 export async function resumeLearnerTest(db: HouseholdDb): Promise<void> {
-  await sweepReplies(db, { comparisons: true });
+  await sweepReplies({ comparisons: true });
   const test = await unfinishedTest(db);
   if (!test) return;
   if ((await unendedRuns(db, 'learner-test', test.progressedAt ?? test.requestedAt)) >= params.learner_test_cuts) {

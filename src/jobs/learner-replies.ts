@@ -2,14 +2,15 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { learnerCache, vectorsHash } from '../backtest/learner-cache.js';
-import { findTest } from '../db/learners.js';
+import { listHouseholds } from '../db/households.js';
+import { unfinishedTest } from '../db/learners.js';
 import { currentModel } from '../db/schema/embeddings.js';
 import { learnerEnv } from '../env.js';
 import { learnedWith } from '../engine/learned.js';
 import { params } from '../engine/params.js';
 import { learnerVersion, type Version } from '../engine/scales.js';
 import type { LearnerHealth } from '../sources/learner.js';
-import type { HouseholdDb } from '../db/index.js';
+import { householdDb } from '../db/index.js';
 
 // SPEC §10.5: the replies hold what a viewer is likely to want. They stay in the instance's own volume, for as long as
 // what asked for them runs
@@ -61,18 +62,25 @@ export async function withAskingLearner<T>(
   }
 }
 
-/** Removes the replies of every test that has ended, and where nothing can be asking, those of a comparison cut off. */
-export async function sweepReplies(db: HouseholdDb, { comparisons = false } = {}): Promise<void> {
+/**
+ * Removes the replies of every test that has ended, and where nothing can be asking, those of a comparison cut off. The
+ * directory is the instance's, so a test may be any household's.
+ */
+export async function sweepReplies({ comparisons = false } = {}): Promise<void> {
   let names: string[];
   try {
     names = readdirSync(root());
   } catch {
     return;
   }
+  const unfinished = new Set<number>();
+  for (const { id } of await listHouseholds()) {
+    const test = await unfinishedTest(householdDb(id));
+    if (test) unfinished.add(test.id);
+  }
   for (const name of names) {
     if (name.startsWith(TEST)) {
-      const test = await findTest(db, Number(name.slice(TEST.length)));
-      if (test && !test.finishedAt) continue;
+      if (unfinished.has(Number(name.slice(TEST.length)))) continue;
     } else if (!(comparisons && name.startsWith(ASK))) continue;
     rmSync(join(root(), name), { recursive: true, force: true });
   }

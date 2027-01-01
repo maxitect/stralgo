@@ -11,6 +11,8 @@ import { householdDb, type HouseholdDb, instanceDb } from '../db/index.js';
 import { requestJob, SYNC_FINISHED } from '../db/job-requests.js';
 import { createAddition, createLookup } from '../db/lookups.js';
 import { writeOpinion } from '../db/opinions.js';
+import { addPick } from '../db/picks.js';
+import { writeConceptTaste } from '../db/tastes.js';
 import { addFeed } from '../db/outside.js';
 import * as schema from '../db/schema/index.js';
 import { loadSettings, saveLearnerChoice } from '../db/settings.js';
@@ -20,6 +22,7 @@ import { everythingOf, first, second, seedEverything, seedShared, SHARED_TITLES 
 import { curatorIngest } from '../jobs/curator-ingest.js';
 import { dossierRefresh } from '../jobs/dossier-refresh.js';
 import { push } from '../jobs/push.js';
+import { rebuild } from '../jobs/rebuild.js';
 import { jobs } from '../jobs/registry.js';
 import { sync } from '../jobs/sync.js';
 import { libraryItemSchema } from '../sources/stremio.js';
@@ -478,6 +481,39 @@ describe.each([
     expect(idle).toEqual([]);
     expect(said()).not.toContain(theirs);
   });
+});
+
+it('a watch, an answer, a never, a title in the own row and a rebuild of one leave the other’s rows where they were', async () => {
+  const { seeded } = await seed([2, 1]);
+  await seedCatalogue();
+  vi.stubEnv('AUTH_SECRET', authSecret);
+  const now = new Date('2099-01-10T09:00:00Z');
+  const placed = async (db: HouseholdDb) => {
+    await rebuild(db, { now });
+    const { rows } = await db.execute<{ places: string; count: number }>(sql`
+      select string_agg(concat_ws(' ', row_id, rank, title_id, reason), e'\n' order by row_id, rank) as places, count(*)::int as count
+      from recommendation_items where run_id = (select max(id) from recommendation_runs)`);
+    return rows[0]!;
+  };
+  for (const [db, { viewerId }] of [[first(), seeded[0]], [second(), seeded[1]]] as const) {
+    for (const titleId of ['tt8700001', 'tt8700002']) await writeOpinion(db, { titleId, viewerId, opinion: 'loved', updatedAt: new Date(now.getTime() - 86_400_000) });
+  }
+  for (const [db, other, { viewerId, userId }] of [[second(), first(), seeded[1]], [first(), second(), seeded[0]]] as const) {
+    const before = await placed(other);
+    expect(before.count).toBeGreaterThan(10);
+    const own = await placed(db);
+    const tables = await everythingOf(other.household);
+
+    await saveConnection(db, 'a key');
+    await sync(db, async () => [...SHARED_TITLES, 'tt8700005', 'tt8700007'].map((id) => libraryItemSchema.parse(watchedFilm(id, '2099-01-09T20:00:00Z'))));
+    for (const titleId of ['tt8700011', 'tt8700012', 'tt8700013']) await writeOpinion(db, { titleId, viewerId, opinion: 'disliked', updatedAt: now });
+    await writeConceptTaste(db, { viewerId, concept: 'comedy', answer: 'never', answeredAt: now });
+    await addPick(db, 'tt8700021', userId);
+    expect((await placed(db)).places).not.toBe(own.places);
+
+    expect(await everythingOf(other.household)).toEqual(tables);
+    expect(await placed(other)).toEqual(before);
+  }
 });
 
 it('runs the second household’s jobs in the instance’s language, and with its own viewers, clock and names', async () => {

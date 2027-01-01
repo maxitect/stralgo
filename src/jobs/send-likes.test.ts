@@ -16,7 +16,7 @@ import { decide } from './send-likes.js';
 const db = useTestDb();
 
 const KEY = 'key-of-the-household';
-const AT = new Date('2027-01-02T10:00:00.000Z');
+const AT = new Date('2099-01-02T10:00:00.000Z');
 const HOUR = 3_600_000;
 const later = (hours: number) => new Date(AT.getTime() + hours * HOUR);
 
@@ -557,7 +557,7 @@ describe('nobody is surprised (AC6)', () => {
     await db.insert(users).values({ id: 'u1', name: 'Alex', email: 'alex@example.invalid', username: 'alex', role: 'admin' });
     await db.insert(stremioNotices).values({ userId: 'u1' });
     await expect(db.insert(stremioNotices).values({ userId: 'u1' })).rejects.toThrow();
-    await expect(db.update(stremioNotices).set({ clearedAt: later(-10_000) })).rejects.toThrow();
+    await expect(db.update(stremioNotices).set({ clearedAt: new Date(0) })).rejects.toThrow();
   });
 
   it('keeps one standing row of a title, and none that was left with a status of ours', async () => {

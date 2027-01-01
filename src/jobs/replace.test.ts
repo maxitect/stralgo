@@ -29,7 +29,7 @@ const db = useTestDb();
 const KEY = 'key-of-the-household';
 const DAY = 86_400_000;
 // Long after the plays of the invented library
-const NOW = new Date('2027-01-02T10:00:00.000Z');
+const NOW = new Date('2099-01-02T10:00:00.000Z');
 const PLAYED = '2026-06-01T12:00:00.000Z';
 
 type Status = 'watched' | 'liked' | 'loved' | null;
@@ -359,7 +359,7 @@ describe('nothing that was played is lost (AC2)', () => {
     await answer('tt9900001', 'liked');
     await switchOn();
     await run();
-    account.change('tt9900001', { lastWatched: '2027-01-03T10:00:00.000Z', timeOffset: 2_000_000, timeWatched: 2_000_000 });
+    account.change('tt9900001', { lastWatched: '2099-01-03T10:00:00.000Z', timeOffset: 2_000_000, timeWatched: 2_000_000 });
     await sync();
     expect((await snapshots()).at(-1)).toMatchObject({ timesWatched: 0, timeOffset: 2_000_000, timeWatched: 2_000_000 });
   });
@@ -404,11 +404,11 @@ describe('nothing that was played is lost (AC2)', () => {
     await answer('tt9900001', 'liked');
     await switchOn();
     await run();
-    account.change('tt9900001', { ...leftPartWay, lastWatched: '2027-01-03T10:00:00.000Z' });
+    account.change('tt9900001', { ...leftPartWay, lastWatched: '2099-01-03T10:00:00.000Z' });
     await sync();
     const stored = await snapshots();
-    await answer('tt9900001', 'not_interested', alex, new Date('2027-01-04T10:00:00.000Z'));
-    await settle(new Date('2027-02-01T10:00:00.000Z'));
+    await answer('tt9900001', 'not_interested', alex, new Date('2099-01-04T10:00:00.000Z'));
+    await settle(new Date('2099-02-01T10:00:00.000Z'));
     expect(account.state('tt9900001')).toMatchObject({ timesWatched: 0, timeOffset: 1_200_000 });
     await sync();
     expect(await snapshots()).toEqual(stored);

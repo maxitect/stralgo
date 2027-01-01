@@ -18,8 +18,8 @@ import { sync } from './sync.js';
 const db = useTestDb();
 
 const KEY = 'key-of-the-household';
-const AT = new Date('2027-01-02T10:00:00.000Z');
-const LATER = new Date('2027-01-05T20:00:00.000Z');
+const AT = new Date('2099-01-02T10:00:00.000Z');
+const LATER = new Date('2099-01-05T20:00:00.000Z');
 
 type Item = Record<string, unknown> & { _id: string; state: Record<string, unknown> };
 
@@ -465,8 +465,8 @@ describe('a mark of our own is never read back', () => {
   it('knows a time that was written back to the second', async () => {
     const account = stremio();
     await answer('tt9900001');
-    await run({ earlier: true }, new Date('2027-01-02T10:00:00.500Z'));
-    account.change('tt9900001', { _ctime: '2027-01-02T10:00:00Z' }, { lastWatched: '2027-01-02T10:00:00Z' });
+    await run({ earlier: true }, new Date('2099-01-02T10:00:00.500Z'));
+    account.change('tt9900001', { _ctime: '2099-01-02T10:00:00Z' }, { lastWatched: '2099-01-02T10:00:00Z' });
     await sync();
     expect(await snapshots()).toEqual([]);
 

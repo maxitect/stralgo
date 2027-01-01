@@ -5,6 +5,7 @@ import { readScoredPicks, readTraces } from '../db/curator-traces.js';
 import type { curatorPicks, titles } from '../db/schema/index.js';
 import { isNew } from '../engine/curator.js';
 import { params } from '../engine/params.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Pick_ = Pick<typeof curatorPicks.$inferSelect, 'outcome' | 'type'> &
   Partial<Pick<typeof curatorPicks.$inferSelect, 'forOther'>> &
@@ -56,10 +57,10 @@ export const scoreLines = (one: Score): string[] => [
 ];
 
 /** The stored traces with their scores, the latest first. */
-export async function scoredTraces(which: Parameters<typeof readTraces>[0], timezone: string) {
-  const traces = await readTraces(which);
+export async function scoredTraces(db: HouseholdDb, which: Parameters<typeof readTraces>[1], timezone: string) {
+  const traces = await readTraces(db, which);
   const runIds = traces.flatMap(({ runId }) => runId ?? []);
-  const picks = runIds.length ? await readScoredPicks(runIds) : [];
+  const picks = runIds.length ? await readScoredPicks(db, runIds) : [];
   return traces.map((trace) => ({
     ...trace,
     score: score([
@@ -77,9 +78,9 @@ export const costOf = (calls: readonly { costUsd: number | null }[]): number | n
   calls.reduce<number | null>((total, { costUsd }) => (total === null || costUsd === null ? null : total + costUsd), 0);
 
 /** Prints the score of a trace, or of the latest. */
-export async function curatorScores(args: string[]): Promise<void> {
+export async function curatorScores(db: HouseholdDb, args: string[]): Promise<void> {
   const [id] = z.union([z.tuple([]), z.tuple([z.coerce.number().int().positive()])], { error: 'Usage: curator-score [trace id]' }).parse(args);
-  const [trace] = await scoredTraces(id === undefined ? { limit: 1 } : { id }, (await loadSettings()).timezone);
+  const [trace] = await scoredTraces(db, id === undefined ? { limit: 1 } : { id }, (await loadSettings(db)).timezone);
   if (!trace) throw new Error('There is no such trace');
   const cost = costOf(trace.calls);
   console.log(

@@ -8,6 +8,7 @@ import { clockChanges, currentSettings } from './db/settings.js';
 import { dayIn, movedSince } from './day.js';
 import { params } from './engine/params.js';
 import { errorMessage } from './error-message.js';
+import { FIRST_HOUSEHOLD, householdDb, type HouseholdDb } from './db/index.js';
 
 /**
  * SPEC §10.4. A chain runs its jobs in order at its time in the configured timezone, daily unless it names a weekday.
@@ -65,7 +66,9 @@ const PAGE_POLL_MS = 2_000;
 type Chain = (typeof schedule)[number];
 type Config = z.infer<typeof configSchema>;
 type Features = Pick<Config, 'curator' | 'dossierRefresh' | 'categories'>;
-type Jobs = Record<string, (args: string[]) => Promise<void>>;
+type Jobs = Record<string, (args: string[], db: HouseholdDb) => Promise<void>>;
+/** The same, each with its household given. */
+type OwnJobs = Record<string, (args: string[]) => Promise<void>>;
 
 const headOf = (chain: Chain) => chain.jobs[0]!.split(' ')[0]!;
 
@@ -118,9 +121,9 @@ export const lastDue = (chain: Pick<Chain, 'at' | 'weekday'>, timezone: string, 
   cron(chain, timezone).previousRuns(1, now)[0]!;
 
 /** When the time zone or the time of the paid chain was last changed in the app. */
-export async function movedAt(head: string): Promise<Date | undefined> {
+export async function movedAt(db: HouseholdDb, head: string): Promise<Date | undefined> {
   if (!FEATURES[head]) return undefined;
-  const { timezone, times } = await clockChanges();
+  const { timezone, times } = await clockChanges(db);
   const changed = [timezone, times.get(head)].flatMap((date) => date?.getTime() ?? []);
   return changed.length ? new Date(Math.max(...changed)) : undefined;
 }
@@ -129,10 +132,10 @@ export async function movedAt(head: string): Promise<Date | undefined> {
  * Whether a change of the times or the time zone would have a paid chain run a second time when it is due at `due`
  * (SPEC §10.4). Never true where nothing was changed around its last start.
  */
-export async function heldByMove(head: string, due: Date, timezone: string): Promise<boolean> {
-  const moved = await movedAt(head);
+export async function heldByMove(db: HouseholdDb, head: string, due: Date, timezone: string): Promise<boolean> {
+  const moved = await movedAt(db, head);
   if (!moved) return false;
-  const last = await lastStart(head === 'curator' ? [head, askJob(head), 'curator-ingest'] : [head, askJob(head)]);
+  const last = await lastStart(db, head === 'curator' ? [head, askJob(head), 'curator-ingest'] : [head, askJob(head)]);
   if (!last) return false;
   if (chainOf(head, {}).weekday) return movedSince(last, due, moved, params.moved_weekly_gap_hours);
   const hours = params.moved_daily_gap_hours;
@@ -141,11 +144,11 @@ export async function heldByMove(head: string, due: Date, timezone: string): Pro
 }
 
 /** The next time the chain starts by itself: after a change, a paid one may leave a time out. */
-export async function nextStart(head: string, times: Record<string, string>, timezone: string, now: Date): Promise<Date> {
+export async function nextStart(db: HouseholdDb, head: string, times: Record<string, string>, timezone: string, now: Date): Promise<Date> {
   const chain = chainOf(head, times);
   let due = nextRun(chain, timezone, now);
   // A week of days at most: whatever holds a chain is over by then
-  for (let tries = 0; tries < 7 && (await heldByMove(head, due, timezone)); tries += 1) due = nextRun(chain, timezone, due);
+  for (let tries = 0; tries < 7 && (await heldByMove(db, head, due, timezone)); tries += 1) due = nextRun(chain, timezone, due);
   return due;
 }
 
@@ -154,7 +157,7 @@ export async function nextStart(head: string, times: Record<string, string>, tim
  * when the chain's turn comes.
  */
 export function chainQueue(
-  jobs: Jobs,
+  jobs: OwnJobs,
   wanted: (chain: Chain) => Promise<boolean> = async () => true,
 ): (chain: Chain) => Promise<void> {
   const waiting = new Set<Chain>();
@@ -205,7 +208,8 @@ async function runRequest(jobs: Jobs, hold: RebuildHold, lane: Lane): Promise<bo
   try {
     const job = Object.hasOwn(jobs, request.jobName) ? jobs[request.jobName] : undefined;
     if (!job) throw new Error(`Unknown job: ${request.jobName}`);
-    await job(request.argument ? [request.argument] : []);
+    // The instance's own jobs read the first household's settings
+    await job(request.argument ? [request.argument] : [], householdDb(request.householdId ?? FIRST_HOUSEHOLD));
   } finally {
     await finishRequest(request.id);
   }
@@ -232,40 +236,43 @@ function servePages(jobs: Jobs, pollMs: number): () => void {
 }
 
 /**
- * Schedules every chain, and runs at once those whose last due time passed without a run. A `once` chain that has never
- * run waits for its time: turning it on must not pay for a run at once. It also runs the jobs that pages ask for, in
- * the same queue, so that none runs beside a chain, but for those a person waits for, which have a lane of their own.
+ * Schedules every chain of the household, and runs at once those whose last due time passed without a run. A `once`
+ * chain that has never run waits for its time: turning it on must not pay for a run at once. It also runs the jobs that
+ * pages ask for, in the same queue, so that none runs beside a chain, but for those a person waits for, which have a
+ * lane of their own.
  *
  * The settings are read again at each look for those jobs, so a time or a time zone changed in the app needs no restart.
  * Whether an AI feature is on, and who runs it, is read when its chain is due and again when its turn comes. So one
  * handed to the host while the app runs starts no second run here (SPEC §8.3).
  */
 export async function startScheduler(
+  db: HouseholdDb,
   config: Pick<Config, 'timezone' | 'schedule'> & Features,
   jobs: Jobs,
   now = new Date(),
   pollMs = REQUEST_POLL_MS,
   pagePollMs = PAGE_POLL_MS,
 ) {
-  let settings = await currentSettings(config);
+  let settings = await currentSettings(db, config);
   const all = timetable(settings.schedule);
   const chainsNow = async () => {
-    const features = await currentSettings(config);
+    const features = await currentSettings(db, config);
     return all.filter((chain) => runsHere(chain, features));
   };
   // While the settings cannot be read, nothing runs that they could have switched off. Every other chain does
   const wanted = async (chain: Chain) => {
     if (!FEATURES[headOf(chain)]) return true;
     try {
-      return (await chainsNow()).includes(chain) && !(await heldByMove(headOf(chain), new Date(), settings.timezone));
+      return (await chainsNow()).includes(chain) && !(await heldByMove(db, headOf(chain), new Date(), settings.timezone));
     } catch (error) {
       console.error(`schedule: ${headOf(chain)} is left out, its settings cannot be read: ${errorMessage(error)}`);
       return false;
     }
   };
   const hold = async () => rebuildHold(await chainsNow(), settings.timezone, new Date());
+  const own = Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, (args: string[]) => job(args, db)]));
   const run = chainQueue(
-    { ...jobs, [REQUEST_JOB]: async () => void (await runRequest(jobs, await hold(), 'queue')) },
+    { ...own, [REQUEST_JOB]: async () => void (await runRequest(jobs, await hold(), 'queue')) },
     wanted,
   );
   const fire = async (chain: Chain) => {
@@ -275,7 +282,7 @@ export async function startScheduler(
   let crons = timers();
   // Each chain keeps its object, so that one already waiting is still not queued twice
   const retime = async () => {
-    const found = await currentSettings(config);
+    const found = await currentSettings(db, config);
     const times = timetable(found.schedule).map(({ at }) => at);
     if (found.timezone === settings.timezone && all.every((chain, index) => chain.at === times[index])) return;
     settings = found;
@@ -285,7 +292,7 @@ export async function startScheduler(
     console.log(`schedule: the times were changed, now in ${found.timezone}: ${all.map((chain) => `${headOf(chain)} ${chain.at}`).join(', ')}`);
   };
   const here = await chainsNow();
-  const choices = await readChoices();
+  const choices = await readChoices(db);
   const caughtUp: Promise<void>[] = [];
   const { timezone } = settings;
   for (const [index, chain] of all.entries()) {
@@ -298,18 +305,18 @@ export async function startScheduler(
     console.log(`schedule: ${label} at ${when} ${timezone}, next run ${crons[index]!.nextRun()!.toISOString()}`);
     if (chain.noCatchUp) continue;
     const due = lastDue(chain, timezone, now);
-    if (await chainRanSince(chain.jobs, due, chain.once)) continue;
-    if (chain.once && !(await chainRanSince(chain.jobs, new Date(0), true))) continue;
+    if (await chainRanSince(db, chain.jobs, due, chain.once)) continue;
+    if (chain.once && !(await chainRanSince(db, chain.jobs, new Date(0), true))) continue;
     // The server's script had it, before `config.json` named the API
     const head = headOf(chain);
-    if (FEATURES[head] && (await chainRanSince([askJob(head)], due, true))) continue;
-    if (head === 'curator' && (await curatorRanSince(due))) continue;
+    if (FEATURES[head] && (await chainRanSince(db, [askJob(head)], due, true))) continue;
+    if (head === 'curator' && (await curatorRanSince(db, due))) continue;
     // What was due before the choice was not wanted then, or was another provider's
     const choice = choices.get(FEATURES[head]!);
     if (choice && choice.chosenAt > due) continue;
     // Nor is a paid time made up for that passed before the clock was changed, or that the change doubled
-    const moved = await movedAt(head);
-    if ((moved && moved > due) || (await heldByMove(head, due, timezone))) continue;
+    const moved = await movedAt(db, head);
+    if ((moved && moved > due) || (await heldByMove(db, head, due, timezone))) continue;
     console.log(`schedule: ${label} missed its last run, running now`);
     caughtUp.push(run(chain));
   }

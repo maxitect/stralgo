@@ -1,9 +1,9 @@
 import { sql } from 'drizzle-orm';
 import { timezone as zone } from '../settings-fields.js';
-import { getDb } from './index.js';
+import { getDb, type Queries } from './index.js';
 
 /** Whether PostgreSQL lists the zone: Node knows some that it does not. */
-export async function isListedTimeZone(timezone: string, db: Pick<ReturnType<typeof getDb>, 'execute'> = getDb()): Promise<boolean> {
+export async function isListedTimeZone(timezone: string, db: Queries = getDb()): Promise<boolean> {
   const { rowCount } = await db.execute(
     sql`select from pg_timezone_names where lower(name) = lower(${timezone}) limit 1`,
   );

@@ -1,9 +1,8 @@
 // Vitest's global setup: makes the test database that the workers copy, and drops the copies afterwards
-import { fileURLToPath } from 'node:url';
-import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
 import type { TestProject } from 'vitest/node';
 import { createDb } from './index.js';
+import { migrateDb } from './migrate.js';
 import { configuredDatabaseUrl, databaseName, isWorkerOf, testDatabaseUrl, withDatabase } from './test-databases.js';
 
 declare module 'vitest' {
@@ -69,7 +68,7 @@ export default async function setup(project: TestProject) {
   await server.query(`create database ${quoted(test)}`);
   const db = createDb(testUrl);
   try {
-    await migrate(db, { migrationsFolder: fileURLToPath(new URL('./migrations', import.meta.url)) });
+    await migrateDb(db);
   } finally {
     await db.$client.end();
   }

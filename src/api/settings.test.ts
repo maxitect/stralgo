@@ -25,7 +25,7 @@ let app: App;
 beforeEach(async () => {
   vi.stubEnv('ANTHROPIC_API_KEY', undefined);
   for (const method of ['log', 'warn', 'error'] as const) vi.spyOn(console, method).mockImplementation(() => {});
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   app = signedInApp({ token, config });
 });
 afterEach(() => {
@@ -121,7 +121,7 @@ describe('a change', () => {
 
   it('can ask for the home release dates again', async () => {
     expect((await post('/api/settings/recheck', {})).status).toBe(204);
-    expect((await waitingRequests('enrich')).map(({ argument }) => argument)).toEqual(['--recheck-home-release']);
+    expect((await waitingRequests(db, 'enrich')).map(({ argument }) => argument)).toEqual(['--recheck-home-release']);
     expect((await read()).recheck).toEqual({ films: 0, minutes: 1, waiting: true });
   });
 });
@@ -175,7 +175,7 @@ describe('stralgo’s answers replace what is in Stremio (SPEC §4.4)', () => {
     expect((await step('confirm', new Date())).status).toBe(409);
     expect((await step('count')).status).toBe(204);
     expect(await replace()).toMatchObject({ state: 'counting', failed: false });
-    expect(await waitingRequests('mark-watched')).toMatchObject([{ argument: '--count' }]);
+    expect(await waitingRequests(db, 'mark-watched')).toMatchObject([{ argument: '--count' }]);
 
     const old = new Date(Date.now() - 3_600_000);
     await db.update(stremioReplacement).set({ countedAt: old });
@@ -215,7 +215,7 @@ describe('stralgo’s answers replace what is in Stremio (SPEC §4.4)', () => {
 });
 
 describe('what is written to Stremio (SPEC §4.4)', () => {
-  const later = () => waitingRequests('mark-watched');
+  const later = () => waitingRequests(db, 'mark-watched');
 
   it('is switched on and off apart, and the next run is asked for', async () => {
     expect((await read()).stremio).toMatchObject({ marks: { on: true }, likes: { on: false }, startsAt: null });
@@ -237,11 +237,11 @@ describe('what is written to Stremio (SPEC §4.4)', () => {
   });
 
   it('starts on Start now, and tells when the films would start by themselves', async () => {
-    await announce(new Date());
+    await announce(db, new Date());
     expect((await read()).stremio.startsAt).not.toBeNull();
     expect((await post('/api/settings/stremio/start', {})).status).toBe(204);
     expect((await read()).stremio.startsAt).toBeNull();
-    expect((await readAnnouncement())!.startedAt).not.toBeNull();
+    expect((await readAnnouncement(db))!.startedAt).not.toBeNull();
     expect(await later()).toMatchObject([{ argument: '--later', notBefore: null }]);
   });
 });

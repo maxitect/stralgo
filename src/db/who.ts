@@ -8,16 +8,16 @@ import {
   replaceAudience,
   writeManualAudience,
 } from './audiences.js';
-import { getDb } from './index.js';
-import { lockTitle, loadOpinion, type Tx } from './opinions.js';
+import type { HouseholdDb } from './index.js';
+import { lockTitle, loadOpinion } from './opinions.js';
 import { sourceWritten } from './outside.js';
 import { readPersonsUnder, restoreAnswer, withdrawAnswer } from './replaced-opinions.js';
 import { externalWatches, outsideSources, titleOpinions, viewers } from './schema/index.js';
 
 export type Undo = () => Promise<boolean>;
 
-const readManual = async (titleId: string, db: Parameters<typeof readAudiences>[1]) => {
-  const found = (await readAudiences([titleId], db)).get(titleId);
+const readManual = async (titleId: string, db: HouseholdDb) => {
+  const found = (await readAudiences(db, [titleId])).get(titleId);
   return found && found.source !== 'guess' && found.source !== 'auto' ? found.viewerIds : undefined;
 };
 
@@ -26,18 +26,18 @@ const readManual = async (titleId: string, db: Parameters<typeof readAudiences>[
  * told what it says. The undo takes back only this answer, and only while it is still the one stored: what it
  * replaced, the label of viewers no longer active, returns.
  */
-export function settleAudience(titleId: string, answered: Answered) {
-  return getDb().transaction(async (tx) => {
+export function settleAudience(db: HouseholdDb, titleId: string, answered: Answered) {
+  return db.transaction(async (tx) => {
     await lockTitle(tx, titleId);
     const stored = await readManual(titleId, tx);
     if (stored) return { saved: false as const, viewerIds: stored };
     const before = await readStoredAudience(titleId, tx);
-    await writeManualAudience(titleId, answered, tx);
-    const written = await decidedAt(titleId, tx);
+    await writeManualAudience(tx, titleId, answered);
+    const written = await decidedAt(tx, titleId);
     const undo: Undo = () =>
-      getDb().transaction(async (tx) => {
+      db.transaction(async (tx) => {
         await lockTitle(tx, titleId);
-        if ((await decidedAt(titleId, tx)) !== written) return false;
+        if ((await decidedAt(tx, titleId)) !== written) return false;
         await replaceAudience(titleId, before, tx);
         return true;
       });
@@ -46,15 +46,15 @@ export function settleAudience(titleId: string, answered: Answered) {
 }
 
 /** Whether the source is still there, locked before the title as `removeSource` does. */
-const holdSource = async (tx: Tx, sourceId: number) =>
+const holdSource = async (tx: HouseholdDb, sourceId: number) =>
   (await tx.select({ id: outsideSources.id }).from(outsideSources).where(eq(outsideSources.id, sourceId)).for('key share')).length > 0;
 
 /**
  * "I didn't watch this" of a title the viewer has a source's mark for and no play (SPEC §5.4): takes that mark and the
  * answer the same source wrote, and nothing else. The source keeps its record of the mark, which so does not return.
  */
-export function removeSourceMark(titleId: string, viewerId: number) {
-  return getDb().transaction(async (tx) => {
+export function removeSourceMark(db: HouseholdDb, titleId: string, viewerId: number) {
+  return db.transaction(async (tx) => {
     await lockTitle(tx, titleId);
     const [mark] = await tx
       .delete(externalWatches)
@@ -63,7 +63,7 @@ export function removeSourceMark(titleId: string, viewerId: number) {
     if (!mark) return {};
     const answer = await withdrawAnswer(tx, mark.outsideSourceId!, { titleId, viewerId });
     const undo: Undo = () =>
-      getDb().transaction(async (tx) => {
+      db.transaction(async (tx) => {
         // What a source wrote does not come back once the source is removed
         if (!(await holdSource(tx, mark.outsideSourceId!))) return true;
         await lockTitle(tx, titleId);
@@ -82,8 +82,8 @@ export function removeSourceMark(titleId: string, viewerId: number) {
  * nothing changes and `others` says who can have. With one viewer the title stays theirs, and a skip keeps it from
  * being asked again.
  */
-export function removeViewer(titleId: string, viewerId: number, instead: Answered | undefined, at: Date, givenBy: string | null = null) {
-  return getDb().transaction(async (tx) => {
+export function removeViewer(db: HouseholdDb, titleId: string, viewerId: number, instead: Answered | undefined, at: Date, givenBy: string | null = null) {
+  return db.transaction(async (tx) => {
     await lockTitle(tx, titleId);
     const active = (await tx.select({ id: viewers.id }).from(viewers).where(eq(viewers.active, true)).orderBy(asc(viewers.position)))
       .map(({ id }) => id);
@@ -101,7 +101,7 @@ export function removeViewer(titleId: string, viewerId: number, instead: Answere
       const gone = !nobody && label && before ? before.viewerIds.filter((id) => !active.includes(id)) : [];
       await replaceAudience(titleId, { audience: { titleId, source: 'manual', nobody }, viewerIds: [...left, ...gone] }, tx);
     }
-    const written = taken && (await decidedAt(titleId, tx));
+    const written = taken && (await decidedAt(tx, titleId));
 
     const answer = and(eq(titleOpinions.titleId, titleId), eq(titleOpinions.viewerId, viewerId));
     const [bySource] = await tx.select().from(titleOpinions).where(and(answer, sourceWritten));
@@ -117,15 +117,15 @@ export function removeViewer(titleId: string, viewerId: number, instead: Answere
       .returning();
 
     const undo: Undo = () =>
-      getDb().transaction(async (tx) => {
+      db.transaction(async (tx) => {
         const gone = !!mark?.outsideSourceId && !(await holdSource(tx, mark.outsideSourceId));
         await lockTitle(tx, titleId);
         // An audience given since stays
-        if (taken && (await decidedAt(titleId, tx)) === written) await replaceAudience(titleId, before, tx);
+        if (taken && (await decidedAt(tx, titleId)) === written) await replaceAudience(titleId, before, tx);
         if (alone) await tx.delete(titleOpinions).where(and(answer, eq(titleOpinions.updatedAt, at)));
         // An answer given since is newer, and stays. What a source wrote does not come back once the source is removed
         if (opinion && bySource) await restoreAnswer(tx, opinion, under);
-        else if (opinion) await loadOpinion(opinion, tx);
+        else if (opinion) await loadOpinion(tx, opinion);
         if (mark && !gone) await tx.insert(externalWatches).values(mark).onConflictDoNothing();
         return true;
       });

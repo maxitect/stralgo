@@ -8,6 +8,7 @@ import { hasWatchedBit } from '../engine/watched.js';
 import { isImdbId, type LibraryRow } from './library-row.js';
 import { hasProgress, withoutOwnMarks, withoutRewrites } from './own-marks.js';
 import type { Replaced } from './send-likes.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Decision = typeof stremioDecisions.$inferSelect;
 type Wanted = Decision['wanted'];
@@ -88,9 +89,9 @@ const times = (said: readonly { at: Date }[]) => said.map(({ at }) => at.getTime
  * What the household's answers ask of Stremio, by title (SPEC §4.4). A title is seen while anybody has seen it: by an
  * answer, or by being marked as seen or named in the audience without having answered since that they have not.
  */
-export async function householdWishes() {
-  const { answers, named, marked, active, nobody } = await readHouseholdAnswers();
-  const stored = await readStoredItems([...new Set(answers.map(({ titleId }) => titleId))]);
+export async function householdWishes(db: HouseholdDb) {
+  const { answers, named, marked, active, nobody } = await readHouseholdAnswers(db);
+  const stored = await readStoredItems(db, [...new Set(answers.map(({ titleId }) => titleId))]);
   const namedOf = Map.groupBy(named, ({ titleId }) => titleId);
   const markedOf = Map.groupBy(marked, ({ titleId }) => titleId);
 
@@ -136,6 +137,7 @@ export async function householdWishes() {
  * and the likes.
  */
 export async function planReplacement(
+  db: HouseholdDb,
   kinds: { marks: boolean; likes: boolean },
   decisions: readonly Decision[],
   now: Date,
@@ -151,7 +153,7 @@ export async function planReplacement(
     return !done || done.wanted !== wanted || answeredAt > done.answeredAt;
   };
 
-  for (const { titleId, name, type, mark, like, unsure, answeredAt, item } of await householdWishes()) {
+  for (const { titleId, name, type, mark, like, unsure, answeredAt, item } of await householdWishes(db)) {
     if (!isImdbId(titleId)) continue;
     if (kinds.marks && mark && open('mark', titleId, mark.wanted, answeredAt)) {
       (item && staysInStremio(item, mark, now) ? waiting : marks).push({ titleId, name, ...mark, answeredAt });

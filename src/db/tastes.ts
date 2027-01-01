@@ -23,7 +23,7 @@ import { isWikidataGenre, isWikipediaCategory, wikiMarks } from '../engine/wiki-
 import { params } from '../engine/params.js';
 import { readCorrections, readJudged } from './categories.js';
 import { readWikidataGenres, readWikipediaCategories } from './wiki.js';
-import { getDb } from './index.js';
+import { getDb, type HouseholdDb } from './index.js';
 import {
   companies,
   currentModel,
@@ -52,8 +52,8 @@ import {
   viewers,
 } from './schema/index.js';
 
-type PersonTaste = typeof personTastes.$inferSelect;
-type ConceptTaste = typeof conceptTastes.$inferSelect;
+type PersonTaste = Omit<typeof personTastes.$inferSelect, 'householdId'>;
+type ConceptTaste = Omit<typeof conceptTastes.$inferSelect, 'householdId'>;
 
 type Taste = PersonTaste['answer'];
 
@@ -100,8 +100,8 @@ const previousOf = (table: TasteTable) => ({
 });
 
 /** Stores a viewer's answer about a person. Returns what it wrote over, or nothing when a newer one stands. */
-export async function writePersonTaste(taste: Written<PersonTaste>): Promise<Previous> {
-  const [previous] = await getDb()
+export async function writePersonTaste(db: HouseholdDb, taste: Written<PersonTaste>): Promise<Previous> {
+  const [previous] = await db
     .insert(personTastes)
     .values({ ...taste, confirmedAt: confirmed(taste) })
     .onConflictDoUpdate({ target: [personTastes.viewerId, personTastes.personId], ...replacing(personTastes) })
@@ -110,10 +110,9 @@ export async function writePersonTaste(taste: Written<PersonTaste>): Promise<Pre
 }
 
 /** `concept` is the slug of a concept or universe, or the key of a studio, channel or keyword. */
-export async function writeConceptTaste({ concept, ...given }: Written<ConceptTaste>): Promise<Previous> {
+export async function writeConceptTaste(db: HouseholdDb, { concept, ...given }: Written<ConceptTaste>): Promise<Previous> {
   const entity = parseEntityKey(concept);
   const taste = { ...given, confirmedAt: confirmed(given) };
-  const db = getDb();
   if (!entity) {
     const [previous] = await db
       .insert(conceptTastes)
@@ -167,20 +166,20 @@ function conceptTasteBy({ viewerId, concept }: Pick<ConceptTaste, 'viewerId' | '
 }
 
 /** Whether the viewer has said something of the person or subject themselves, so that no one else may. */
-export async function hasOwnTaste(key: Pick<PersonTaste, 'viewerId' | 'personId'> | Pick<ConceptTaste, 'viewerId' | 'concept'>) {
+export async function hasOwnTaste(db: HouseholdDb, key: Pick<PersonTaste, 'viewerId' | 'personId'> | Pick<ConceptTaste, 'viewerId' | 'concept'>) {
   const { table, where } = 'personId' in key ? personTasteBy(key) : conceptTasteBy(key);
-  return (await getDb().$count(table, and(where, own(table)))) > 0;
+  return (await db.$count(table, and(where, own(table)))) > 0;
 }
 
 /** Takes an answer back, unless a later one has replaced it. `givenBy`: someone else is taking it back. */
-export async function deletePersonTaste(key: Pick<PersonTaste, 'viewerId' | 'personId'>, at: Date, givenBy: string | null = null) {
+export async function deletePersonTaste(db: HouseholdDb, key: Pick<PersonTaste, 'viewerId' | 'personId'>, at: Date, givenBy: string | null = null) {
   const { table, where } = personTasteBy(key, at);
-  await getDb().delete(table).where(and(where, givenBy ? not(own(table)) : undefined));
+  await db.delete(table).where(and(where, givenBy ? not(own(table)) : undefined));
 }
 
-export async function deleteConceptTaste(key: Pick<ConceptTaste, 'viewerId' | 'concept'>, at: Date, givenBy: string | null = null) {
+export async function deleteConceptTaste(db: HouseholdDb, key: Pick<ConceptTaste, 'viewerId' | 'concept'>, at: Date, givenBy: string | null = null) {
   const { table, where } = conceptTasteBy(key, at);
-  await getDb().delete(table).where(and(where, givenBy ? not(own(table)) : undefined));
+  await db.delete(table).where(and(where, givenBy ? not(own(table)) : undefined));
 }
 
 /** A look at an old answer leaves its date before the look, where one given since has a date of its own. */
@@ -188,21 +187,23 @@ const lookedAt = (table: TasteTable) => gt(table.confirmedAt, table.answeredAt);
 
 /** Puts back an answer that was asked about again, as if it had not been. One given since stays. */
 export async function restorePersonTaste(
+  db: HouseholdDb,
   { answer, ...key }: Pick<PersonTaste, 'viewerId' | 'personId' | 'answer'>,
   at: Date,
   givenBy: string | null = null,
 ) {
   const { table, where } = personTasteBy(key, at);
-  await getDb().update(table).set({ answer, confirmedAt: null }).where(and(where, lookedAt(table), givenBy ? not(own(table)) : undefined));
+  await db.update(table).set({ answer, confirmedAt: null }).where(and(where, lookedAt(table), givenBy ? not(own(table)) : undefined));
 }
 
 export async function restoreConceptTaste(
+  db: HouseholdDb,
   { answer, ...key }: Pick<ConceptTaste, 'viewerId' | 'concept' | 'answer'>,
   at: Date,
   givenBy: string | null = null,
 ) {
   const { table, where } = conceptTasteBy(key, at);
-  await getDb().update(table).set({ answer, confirmedAt: null }).where(and(where, lookedAt(table), givenBy ? not(own(table)) : undefined));
+  await db.update(table).set({ answer, confirmedAt: null }).where(and(where, lookedAt(table), givenBy ? not(own(table)) : undefined));
 }
 
 const namesOf = { studio: companies, channel: networks, keyword: keywords };
@@ -212,16 +213,15 @@ export async function isKnownEntity({ kind, id }: NonNullable<ReturnType<typeof 
   return (await getDb().$count(table, eq(table.id, id))) > 0;
 }
 
-export async function countTastes(viewerId: number): Promise<number> {
-  const db = getDb();
+export async function countTastes(db: HouseholdDb, viewerId: number): Promise<number> {
   const counts = await Promise.all(
     [personTastes, conceptTastes, companyTastes, networkTastes, keywordTastes].map((table) => db.$count(table, eq(table.viewerId, viewerId))),
   );
   return counts.reduce((total, one) => total + one, 0);
 }
 
-export const readViewerPersonTastes = (viewerId: number) =>
-  getDb()
+export const readViewerPersonTastes = (db: HouseholdDb, viewerId: number) =>
+  db
     .select()
     .from(personTastes)
     .where(eq(personTastes.viewerId, viewerId))
@@ -231,8 +231,7 @@ export const readViewerPersonTastes = (viewerId: number) =>
  * Every answer about a concept, universe, studio, channel or keyword in the one shape, with its name, of the viewers `where`
  * picks. A concept or universe that has left its list is named no more, and left out. The latest first.
  */
-async function readSubjectTastes(where: { viewerId: number } | { stated: true }) {
-  const db = getDb();
+async function readSubjectTastes(db: HouseholdDb, where: { viewerId: number } | { stated: true }) {
   const picked = (table: SubjectTable) =>
     'viewerId' in where
       ? eq(table.viewerId, where.viewerId)
@@ -278,26 +277,26 @@ async function readSubjectTastes(where: { viewerId: number } | { stated: true })
   ].sort((a, b) => b.answeredAt.getTime() - a.answeredAt.getTime() || a.concept.localeCompare(b.concept));
 }
 
-export const readViewerConceptTastes = (viewerId: number) => readSubjectTastes({ viewerId });
+export const readViewerConceptTastes = (db: HouseholdDb, viewerId: number) => readSubjectTastes(db, { viewerId });
 
 /**
  * The viewer's answers from before the present levels that they have not looked at again, by card id, the latest first.
  * One about a concept that has left its list is not among them.
  */
-export async function readTastesToLookAt(viewerId: number) {
+export async function readTastesToLookAt(db: HouseholdDb, viewerId: number) {
   const waits = ({ answer, confirmedAt }: Pick<PersonTaste, 'answer' | 'confirmedAt'>) =>
     !confirmedAt && tastesAskedAgain.some((one) => one === answer);
   return [
-    ...(await readViewerPersonTastes(viewerId)).filter(waits).map((one) => ({ id: `p${one.personId}`, ...one })),
-    ...(await readViewerConceptTastes(viewerId)).filter(waits).map((one) => ({ id: `c:${one.concept}`, ...one })),
+    ...(await readViewerPersonTastes(db, viewerId)).filter(waits).map((one) => ({ id: `p${one.personId}`, ...one })),
+    ...(await readViewerConceptTastes(db, viewerId)).filter(waits).map((one) => ({ id: `c:${one.concept}`, ...one })),
   ].map(({ id, answer }) => ({ id, answer }));
 }
 
 const retiredSlugs = retired.flatMap(({ from }) => Object.keys(from));
 
 /** The viewer's answers about concepts that have left the list, and about those that came in their place. */
-export const readRetiredTastes = (viewerId: number) =>
-  getDb()
+export const readRetiredTastes = (db: HouseholdDb, viewerId: number) =>
+  db
     .select({ concept: conceptTastes.concept, answer: conceptTastes.answer })
     .from(conceptTastes)
     .where(
@@ -305,18 +304,18 @@ export const readRetiredTastes = (viewerId: number) =>
     );
 
 /** Drops answers about concepts that have left the list, which do nothing. */
-export async function deleteRetiredTastes(viewerId: number, slugs: string[]) {
+export async function deleteRetiredTastes(db: HouseholdDb, viewerId: number, slugs: string[]) {
   const gone = retiredSlugs.filter((slug) => slugs.includes(slug));
   if (!gone.length) return;
-  await getDb()
+  await db
     .delete(conceptTastes)
     .where(and(eq(conceptTastes.viewerId, viewerId), inArray(conceptTastes.concept, gone)));
 }
 
 /** The answers of the active viewers that act beyond their own page: every one but `fine` and `skip`. */
-export async function readStatedTastes() {
+export async function readStatedTastes(db: HouseholdDb) {
   return {
-    people: await getDb()
+    people: await db
       .select({
         viewerId: personTastes.viewerId,
         personId: personTastes.personId,
@@ -330,7 +329,7 @@ export async function readStatedTastes() {
       .innerJoin(viewers, eq(viewers.id, personTastes.viewerId))
       .where(and(eq(viewers.active, true), inArray(personTastes.answer, [...STATED])))
       .orderBy(desc(personTastes.answeredAt), asc(people.name), asc(people.id)),
-    concepts: await readSubjectTastes({ stated: true }),
+    concepts: await readSubjectTastes(db, { stated: true }),
   };
 }
 
@@ -338,9 +337,9 @@ export async function readStatedTastes() {
  * The active viewers' `fine` answers about categories that are narrower than others. They lift and hold back nothing,
  * but they go before what was said of the wider ones (SPEC §8.3).
  */
-export async function readNarrowFine() {
+export async function readNarrowFine(db: HouseholdDb) {
   const { viewerId, concept, answer } = conceptTastes;
-  const found = await getDb()
+  const found = await db
     .select({ viewerId, concept, answer })
     .from(conceptTastes)
     .innerJoin(viewers, eq(viewers.id, viewerId))
@@ -439,15 +438,15 @@ export async function readConceptTags(named: readonly (typeof listed)[number][],
 }
 
 /** All that says whether the titles, or those `among` them, are in the categories. */
-async function readSayers(named: readonly (typeof listed)[number][], among?: string[]) {
-  const judged = await readJudged(named.map(({ slug }) => slug), among);
+async function readSayers(db: HouseholdDb, named: readonly (typeof listed)[number][], among?: string[]) {
+  const judged = await readJudged(db, named.map(({ slug }) => slug), among);
   const tags = await readConceptTags(named, among);
   return { tags, byRules: conceptTitles(named, tags), byImdb: imdbTitles(tags.imdbGenres), judged };
 }
 
-async function readJudgedTitles(named: readonly (typeof listed)[number][], uncorrected: boolean) {
+async function readJudgedTitles(db: HouseholdDb, named: readonly (typeof listed)[number][], uncorrected: boolean) {
   if (!named.length) return new Map<string, Set<string>>();
-  const { byRules, byImdb, judged } = await readSayers(named);
+  const { byRules, byImdb, judged } = await readSayers(db, named);
   return categoryTitles(byRules, byImdb, uncorrected ? { ...judged, corrections: [] } : judged);
 }
 
@@ -478,13 +477,13 @@ async function readPlacedTags(country: Placed['country'], among: ReadonlySet<str
 }
 
 /** Worked out from the wider categories as they stand, corrections included. */
-async function readPlacedTitles(named: readonly Placed[], uncorrected: boolean) {
+async function readPlacedTitles(db: HouseholdDb, named: readonly Placed[], uncorrected: boolean) {
   const found = new Map<string, Set<string>>();
   if (!named.length) return found;
   const of = new Set(named.flatMap((one) => one.of));
-  const wider = await readJudgedTitles(listed.filter(({ slug }) => of.has(slug)), false);
+  const wider = await readJudgedTitles(db, listed.filter(({ slug }) => of.has(slug)), false);
   const own = new Set(named.map(({ slug }) => slug));
-  const corrections = (await readCorrections([...of, ...own])).filter(({ category }) => !uncorrected || !own.has(category));
+  const corrections = (await readCorrections(db, [...of, ...own])).filter(({ category }) => !uncorrected || !own.has(category));
   const among = new Set([...wider.values()].flatMap((titleIds) => [...titleIds]));
   for (const [country, ofCountry] of Map.groupBy(named, (one) => one.country)) {
     for (const [slug, titleIds] of placedTitles(ofCountry, wider, await readPlacedTags(country, among), corrections)) {
@@ -509,10 +508,10 @@ async function readSpoken(where: SQL | undefined): Promise<SpokenTitle[]> {
   return found.map((one) => ({ ...one, countries: countries.get(one.titleId)?.map(({ countryCode }) => countryCode) ?? [] }));
 }
 
-async function readSpokenTitles(named: readonly Spoken[], uncorrected: boolean) {
+async function readSpokenTitles(db: HouseholdDb, named: readonly Spoken[], uncorrected: boolean) {
   if (!named.length) return new Map<string, Set<string>>();
   const spoken = await readSpoken(inArray(titles.originalLanguage, [...new Set(named.flatMap(({ languages }) => languages))]));
-  return spokenTitles(named, spoken, uncorrected ? [] : await readCorrections(named.map(({ slug }) => slug)));
+  return spokenTitles(named, spoken, uncorrected ? [] : await readCorrections(db, named.map(({ slug }) => slug)));
 }
 
 type Category = (typeof listed)[number] | (typeof placed)[number];
@@ -530,14 +529,15 @@ const sortedOut = (named: readonly Category[]) => ({
  * people put right in the very ones that are `named`.
  */
 export async function readListedTitles(
+  db: HouseholdDb,
   named: readonly Category[],
   uncorrected = false,
 ): Promise<Map<string, Set<string>>> {
   const { judged, ofCountry, ofLanguage } = sortedOut(named);
   return new Map([
-    ...(await readJudgedTitles(judged, uncorrected)),
-    ...(await readPlacedTitles(ofCountry, uncorrected)),
-    ...(await readSpokenTitles(ofLanguage, uncorrected)),
+    ...(await readJudgedTitles(db, judged, uncorrected)),
+    ...(await readPlacedTitles(db, ofCountry, uncorrected)),
+    ...(await readSpokenTitles(db, ofLanguage, uncorrected)),
   ]);
 }
 
@@ -546,14 +546,14 @@ export async function readListedTitles(
  * others, by which of its halves (SPEC §8.3), or what the title is, for one that goes by its language. `byName`: the
  * rules find it by a name of Wikidata or Wikipedia alone.
  */
-export async function readWhoSays(named: readonly Category[], titleIds: string[]) {
+export async function readWhoSays(db: HouseholdDb, named: readonly Category[], titleIds: string[]) {
   const { ofCountry: workedOut, ofLanguage } = sortedOut(named);
   const slugs = new Set([...named.map(({ slug }) => slug), ...workedOut.flatMap((one) => one.of)]);
   const judging = listed.filter(({ slug }) => slugs.has(slug));
-  const { tags, byRules, byImdb, judged } = await readSayers(judging, titleIds);
+  const { tags, byRules, byImdb, judged } = await readSayers(db, judging, titleIds);
   const unnamed = conceptTitles(judging, { ...tags, wikidataGenres: [], wikipediaCategories: [] });
   const says = whoSays(byRules, byImdb, judged);
-  const corrections = [...judged.corrections, ...(await readCorrections([...workedOut, ...ofLanguage].map(({ slug }) => slug)))];
+  const corrections = [...judged.corrections, ...(await readCorrections(db, [...workedOut, ...ofLanguage].map(({ slug }) => slug)))];
   const corrected = new Map(corrections.map((one) => [`${one.titleId} ${one.category}`, one.belongs]));
   const wider = workedOut.length ? categoryTitles(byRules, byImdb, judged) : new Map<string, Set<string>>();
   const halvesOf = new Map<Placed['country'], ReturnType<typeof placedHalves>>();
@@ -579,11 +579,10 @@ export async function readWhoSays(named: readonly Category[], titleIds: string[]
 }
 
 /** The titles known so far of each concept, universe, studio, channel and keyword among `keys`. */
-export async function readSubjectTitles(keys: ReadonlySet<string>): Promise<Map<string, Set<string>>> {
-  const found = await readListedTitles([...listed, ...placed].filter(({ slug }) => keys.has(slug)));
+export async function readSubjectTitles(db: HouseholdDb, keys: ReadonlySet<string>): Promise<Map<string, Set<string>>> {
+  const found = await readListedTitles(db, [...listed, ...placed].filter(({ slug }) => keys.has(slug)));
   const entities = [...keys].flatMap((key) => parseEntityKey(key) ?? []);
   const idsOf = (kind: EntityKind) => entities.flatMap((one) => (one.kind === kind ? [one.id] : []));
-  const db = getDb();
   const links = [
     ...(await db
       .select({ titleId: titleCompanies.titleId, id: titleCompanies.companyId })
@@ -608,18 +607,17 @@ export async function readSubjectTitles(keys: ReadonlySet<string>): Promise<Map<
 }
 
 /** One viewer's `never` answers, each with its name and the titles it keeps out, as the rows leave them out (SPEC §6.1). */
-export async function readNevers(viewerId: number) {
-  const db = getDb();
+export async function readNevers(db: HouseholdDb, viewerId: number) {
   const ofPeople = await db
     .select({ viewerId: personTastes.viewerId, personId: people.id, name: people.name, since: personTastes.answeredAt })
     .from(personTastes)
     .innerJoin(people, eq(people.id, personTastes.personId))
     .where(and(eq(personTastes.viewerId, viewerId), eq(personTastes.answer, 'never')));
-  const answers = (await readViewerConceptTastes(viewerId)).filter(({ answer }) => answer !== 'skip');
+  const answers = (await readViewerConceptTastes(db, viewerId)).filter(({ answer }) => answer !== 'skip');
   const refused = answers.filter(({ answer }) => answer === 'never');
   if (!ofPeople.length && !refused.length) return [];
   const acting = [...refused, ...answers.filter(({ concept }) => narrowSlugs.includes(concept))];
-  const byConcept = await readSubjectTitles(new Set(acting.map(({ concept }) => concept)));
+  const byConcept = await readSubjectTitles(db, new Set(acting.map(({ concept }) => concept)));
   const credits = await db
     .select()
     .from(titlePeople)
@@ -632,8 +630,8 @@ export async function readNevers(viewerId: number) {
   return groups.map(({ key, titleIds }) => ({ key, titleIds, ...said.get(key)! }));
 }
 
-export async function readNeverTitles(viewerId: number): Promise<ReadonlySet<string>> {
-  return new Set((await readNevers(viewerId)).flatMap(({ titleIds }) => [...titleIds]));
+export async function readNeverTitles(db: HouseholdDb, viewerId: number): Promise<ReadonlySet<string>> {
+  return new Set((await readNevers(db, viewerId)).flatMap(({ titleIds }) => [...titleIds]));
 }
 
 /**
@@ -767,15 +765,15 @@ function isAbout(key: string) {
 }
 
 /** What the viewer was offered about their tastes, the latest first. */
-export async function readTasteOffers(viewerId: number) {
-  const found = await getDb().select().from(tasteOffers).where(eq(tasteOffers.viewerId, viewerId)).orderBy(desc(tasteOffers.offeredOn));
+export async function readTasteOffers(db: HouseholdDb, viewerId: number) {
+  const found = await db.select().from(tasteOffers).where(eq(tasteOffers.viewerId, viewerId)).orderBy(desc(tasteOffers.offeredOn));
   return found.map(({ offeredOn, kind, rateAt, tastesAt, keptAt, ...subject }) => ({ viewerId, offeredOn, kind, concept: keyOf(subject), rateAt, tastesAt, keptAt }));
 }
 
 /** One page showed the day's offer. Of two in one day, the first stands. */
-export async function showTasteOffer({ viewerId, offeredOn, kind = 'refused', concept }: OfferKey, page: 'rate' | 'tastes', at: Date) {
+export async function showTasteOffer(db: HouseholdDb, { viewerId, offeredOn, kind = 'refused', concept }: OfferKey, page: 'rate' | 'tastes', at: Date) {
   const shown = page === 'rate' ? { rateAt: at } : { tastesAt: at };
-  await getDb()
+  await db
     .insert(tasteOffers)
     .values({ viewerId, offeredOn, kind, ...subjectOf(concept), ...shown })
     .onConflictDoUpdate({
@@ -786,17 +784,17 @@ export async function showTasteOffer({ viewerId, offeredOn, kind = 'refused', co
 }
 
 /** The viewer left what was offered as it is: they go on being asked, or it is still a `never`. */
-export async function keepTasteOffer({ viewerId, offeredOn, kind = 'refused', concept }: OfferKey, keptAt: Date) {
+export async function keepTasteOffer(db: HouseholdDb, { viewerId, offeredOn, kind = 'refused', concept }: OfferKey, keptAt: Date) {
   const kept = { kind, ...subjectOf(concept), keptAt };
-  await getDb()
+  await db
     .insert(tasteOffers)
     .values({ viewerId, offeredOn, ...kept })
     .onConflictDoUpdate({ target: [tasteOffers.viewerId, tasteOffers.offeredOn], set: kept });
 }
 
 /** Takes that back, where they said it that day or the one before, since midnight may lie between, and not after `at`. */
-export async function unkeepTasteOffer({ viewerId, offeredOn, kind = 'refused', concept }: OfferKey, at: Date) {
-  await getDb()
+export async function unkeepTasteOffer(db: HouseholdDb, { viewerId, offeredOn, kind = 'refused', concept }: OfferKey, at: Date) {
+  await db
     .update(tasteOffers)
     .set({ keptAt: null })
     .where(
@@ -813,35 +811,35 @@ export async function unkeepTasteOffer({ viewerId, offeredOn, kind = 'refused', 
 type TitleCheck = Pick<typeof neverChecks.$inferSelect, 'viewerId' | 'titleId'>;
 
 /** The titles the viewer was asked about behind a `never`, the latest first. */
-export async function readNeverChecks(viewerId: number) {
-  const found = await getDb().select().from(neverChecks).where(eq(neverChecks.viewerId, viewerId)).orderBy(desc(neverChecks.checkedAt));
+export async function readNeverChecks(db: HouseholdDb, viewerId: number) {
+  const found = await db.select().from(neverChecks).where(eq(neverChecks.viewerId, viewerId)).orderBy(desc(neverChecks.checkedAt));
   return found.map(({ titleId, checkedAt, stillAt, ...subject }) => ({ titleId, checkedAt, stillAt, key: keyOf(subject) }));
 }
 
 /** A page asked about the title behind the `never` of that key. */
-export async function showNeverCheck({ key, ...check }: TitleCheck & { key: string }, checkedAt: Date) {
-  await getDb()
+export async function showNeverCheck(db: HouseholdDb, { key, ...check }: TitleCheck & { key: string }, checkedAt: Date) {
+  await db
     .insert(neverChecks)
     .values({ ...check, ...subjectOf(key), checkedAt })
     .onConflictDoUpdate({ target: [neverChecks.viewerId, neverChecks.titleId], set: { checkedAt }, setWhere: isNull(neverChecks.stillAt) });
 }
 
 /** The viewer said "Still never" to it, or (null) takes that back. */
-export async function markNeverCheck({ viewerId, titleId }: TitleCheck, stillAt: Date | null) {
-  const { rowCount } = await getDb()
+export async function markNeverCheck(db: HouseholdDb, { viewerId, titleId }: TitleCheck, stillAt: Date | null) {
+  const { rowCount } = await db
     .update(neverChecks)
     .set({ stillAt })
     .where(and(eq(neverChecks.viewerId, viewerId), eq(neverChecks.titleId, titleId)));
   return !!rowCount;
 }
 
-export async function readNeverCandidates(viewerId: number) {
-  const found = await getDb().select().from(neverCandidates).where(eq(neverCandidates.viewerId, viewerId)).orderBy(asc(neverCandidates.titleId));
+export async function readNeverCandidates(db: HouseholdDb, viewerId: number) {
+  const found = await db.select().from(neverCandidates).where(eq(neverCandidates.viewerId, viewerId)).orderBy(asc(neverCandidates.titleId));
   return found.map(({ titleId }) => titleId);
 }
 
 /** Leaves these as the candidates of every viewer, and writes nothing where they are the same. */
-export async function writeNeverCandidates(tx: Pick<ReturnType<typeof getDb>, 'delete' | 'insert'>, found: (typeof neverCandidates.$inferInsert)[]) {
+export async function writeNeverCandidates(tx: HouseholdDb, found: (typeof neverCandidates.$inferInsert)[]) {
   const same = found.map(({ viewerId, titleId }) => and(eq(neverCandidates.viewerId, viewerId), eq(neverCandidates.titleId, titleId))!);
   await tx.delete(neverCandidates).where(same.length ? not(or(...same)!) : undefined);
   if (found.length) await tx.insert(neverCandidates).values(found).onConflictDoNothing();
@@ -851,23 +849,23 @@ export async function writeNeverCandidates(tx: Pick<ReturnType<typeof getDb>, 'd
  * Puts _less_ in the place of a viewer's `never`, or (null) takes it back. Returns what undoes that, date and all, so
  * that the `never` is not one given anew. Nothing where there is no such `never`.
  */
-export async function changeNever(viewerId: number, key: string, answer: 'less' | null, at: Date, givenBy: string | null): Promise<Undo | undefined> {
+export async function changeNever(db: HouseholdDb, viewerId: number, key: string, answer: 'less' | null, at: Date, givenBy: string | null): Promise<Undo | undefined> {
   const personId = personOf(key);
   const { table, where } = personId === undefined ? conceptTasteBy({ viewerId, concept: key }) : personTasteBy({ viewerId, personId });
-  const [never] = await getDb()
+  const [never] = await db
     .select({ answer: table.answer, answeredAt: table.answeredAt, confirmedAt: table.confirmedAt, givenBy: table.givenBy })
     .from(table)
     .where(and(where, eq(table.answer, 'never'), lte(table.answeredAt, at)));
   if (!never) return undefined;
   const write = (given: Omit<Written<ConceptTaste>, 'viewerId' | 'concept'>) =>
-    personId === undefined ? writeConceptTaste({ viewerId, concept: key, ...given }) : writePersonTaste({ viewerId, personId, ...given });
+    personId === undefined ? writeConceptTaste(db, { viewerId, concept: key, ...given }) : writePersonTaste(db, { viewerId, personId, ...given });
   if (answer) {
     if (!(await write({ answer, answeredAt: at, givenBy }))) return undefined;
     return async () => {
-      const { rowCount } = await getDb().update(table).set(never).where(and(where, eq(table.answer, answer), eq(table.answeredAt, at)));
+      const { rowCount } = await db.update(table).set(never).where(and(where, eq(table.answer, answer), eq(table.answeredAt, at)));
       return !!rowCount;
     };
   }
-  await getDb().delete(table).where(and(where, eq(table.answer, 'never'), eq(table.answeredAt, never.answeredAt)));
+  await db.delete(table).where(and(where, eq(table.answer, 'never'), eq(table.answeredAt, never.answeredAt)));
   return async () => !!(await write(never));
 }

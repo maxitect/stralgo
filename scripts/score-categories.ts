@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { disputed, type Label, labelsForToday, meanOverCategories, type Named, namedForLabels, score, scoreByCategory } from '../src/backtest/categories.js';
-import { closeDb, getDb } from '../src/db/index.js';
+import { closeDb, FIRST_HOUSEHOLD, householdDb, type HouseholdDb } from '../src/db/index.js';
 import { readFacts, readJudged } from '../src/db/categories.js';
 import { titleCategories, titleJudgements } from '../src/db/schema/index.js';
 import { conceptNames, concepts, listed } from '../src/engine/concepts.js';
@@ -95,9 +95,8 @@ function table(title: string, labels: readonly Label[], named: Named) {
   }
 }
 
-async function report() {
-  const db = getDb();
-  const { covers, named: rows } = await readJudged([...known]);
+async function report(db: HouseholdDb) {
+  const { covers, named: rows } = await readJudged(db, [...known]);
   const byTitle = Map.groupBy(rows, ({ titleId }) => titleId);
   const judged = await db.select({ titleId: titleJudgements.titleId }).from(titleJudgements);
   const named = namedForLabels(
@@ -143,7 +142,7 @@ async function report() {
   }
 }
 
-const commands: Record<string, () => unknown> = { ids, score: report };
+const commands: Record<string, () => unknown> = { ids, score: () => report(householdDb(FIRST_HOUSEHOLD)) };
 try {
   const command = commands[positionals[0] ?? ''];
   if (!command) throw new Error('Which command? ids or score');

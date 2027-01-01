@@ -18,20 +18,20 @@ const row = async () => (await db.select().from(stremioConnection))[0]!;
 
 describe('the stored key', () => {
   it('is encrypted, under a fresh nonce each time', async () => {
-    await saveConnection(key);
+    await saveConnection(db, key);
     const first = await row();
     for (const value of [first.nonce, first.ciphertext, first.authTag]) {
       expect(value.toString('latin1')).not.toContain(key);
     }
-    await saveConnection(key);
+    await saveConnection(db, key);
     const second = await row();
     expect(second.nonce).not.toEqual(first.nonce);
     expect(second.ciphertext).not.toEqual(first.ciphertext);
-    expect((await readConnection())!.key).toBe(key);
+    expect((await readConnection(db))!.key).toBe(key);
   });
 
   it('is not readable with AUTH_SECRET itself, another secret, none, or once changed', async () => {
-    await saveConnection(key);
+    await saveConnection(db, key);
     const { nonce, ciphertext, authTag } = await row();
     const raw = createDecipheriv('aes-256-gcm', Buffer.from(authSecret).subarray(0, 32), nonce);
     raw.setAuthTag(authTag);
@@ -39,14 +39,14 @@ describe('the stored key', () => {
 
     for (const other of ['another-secret-for-tests-0123456789abcdef', undefined]) {
       vi.stubEnv('AUTH_SECRET', other);
-      expect((await readConnection())!.key).toBeNull();
-      expect(await stremioKey()).toEqual({ key: null, unreadable: true });
+      expect((await readConnection(db))!.key).toBeNull();
+      expect(await stremioKey(db)).toEqual({ key: null, unreadable: true });
     }
     vi.stubEnv('AUTH_SECRET', authSecret);
     const changed = Buffer.from(ciphertext);
     changed[0]! ^= 1;
     await db.update(stremioConnection).set({ ciphertext: changed });
-    expect((await readConnection())!.key).toBeNull();
+    expect((await readConnection(db))!.key).toBeNull();
   });
 
   it('is one row, of a nonce, a value and a tag of the right lengths', async () => {

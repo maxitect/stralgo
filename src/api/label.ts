@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
 import type { AccessEnv } from '../auth/access.js';
-import type { configSchema } from '../config.js';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { activeViewers, isLibraryTitle, readLabels, writeLabel } from '../db/labels.js';
 import { readRatings } from '../db/title-facts.js';
@@ -12,14 +11,14 @@ import { type Answered, NOBODY } from '../db/audiences.js';
 import { seenRaters } from '../db/opinions.js';
 
 /** The Label page's data (SPEC §4.5, §8.3), under `/api/label`. */
-export function labelApi(config: z.infer<typeof configSchema>) {
-  const date = () => new Intl.DateTimeFormat(config.language, { dateStyle: 'medium', timeZone: config.timezone });
-  const form = labelSchema(config.viewers.map(({ slug }) => slug));
+export function labelApi() {
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
-      const { viewers, unlabelled, labelled } = await labelEntries(new Date());
+      const { language, timezone } = c.var.config;
+      const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: timezone });
+      const { viewers, unlabelled, labelled } = await labelEntries(c.var.db, new Date());
       const ratings = await readRatings([...unlabelled, ...labelled].map(({ titleId }) => titleId));
-      const raters = await seenRaters();
+      const raters = await seenRaters(c.var.db);
       const shown = ({ titleId, name, type, year, engagement, lastWatched, audience, seen, unplayed }: (typeof labelled)[number]) => ({
         titleId,
         name,
@@ -28,7 +27,7 @@ export function labelApi(config: z.infer<typeof configSchema>) {
         rating: ratings.get(titleId),
         poster: posterUrl(titleId),
         engagement,
-        lastWatched: lastWatched ? date().format(lastWatched) : null,
+        lastWatched: lastWatched ? date.format(lastWatched) : null,
         audience: viewers.filter(({ id }) => audience.includes(id)).map(({ slug }) => slug),
         seen,
         unplayed,
@@ -41,19 +40,20 @@ export function labelApi(config: z.infer<typeof configSchema>) {
       } satisfies z.infer<typeof labelPageSchema>);
     })
     .post('/', async (c) => {
+      const form = labelSchema(c.var.config.viewers.map(({ slug }) => slug));
       const parsed = form.safeParse(await c.req.json().catch(() => null));
-      if (!parsed.success || !(await isLibraryTitle(parsed.data.title))) return c.body(null, 400);
+      if (!parsed.success || !(await isLibraryTitle(c.var.db, parsed.data.title))) return c.body(null, 400);
       const { title, viewers: slugs, seen } = parsed.data;
       let answered: Answered | undefined;
       if (slugs === NOBODY) answered = NOBODY;
-      else if (slugs) answered = (await activeViewers()).filter(({ slug }) => slugs.includes(slug)).map(({ id }) => id);
+      else if (slugs) answered = (await activeViewers(c.var.db)).filter(({ slug }) => slugs.includes(slug)).map(({ id }) => id);
       else {
-        const stored = (await readLabels([title])).get(title)?.viewerIds;
+        const stored = (await readLabels(c.var.db, [title])).get(title)?.viewerIds;
         answered = stored && (stored.length ? stored : NOBODY);
       }
       if (!answered) return c.body(null, 400);
-      await writeLabel(title, answered, seen && answered !== NOBODY ? answered : []);
-      await rebuildAfterAnswers();
+      await writeLabel(c.var.db, title, answered, seen && answered !== NOBODY ? answered : []);
+      await rebuildAfterAnswers(c.var.db);
       return c.body(null, 204);
     });
 }

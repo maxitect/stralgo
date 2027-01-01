@@ -1,11 +1,11 @@
-import { eq, sql } from 'drizzle-orm';
+import { asc, eq, ne, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { categoriesRuntimes, type configSchema, loadConfig, runtimes } from '../config.js';
+import { categoriesRuntimes, configSchema, loadConfig, runtimes } from '../config.js';
 import { sameDayOrMoved } from '../day.js';
 import { params } from '../engine/params.js';
 import { traktKeys } from '../env.js';
 import * as field from '../settings-fields.js';
-import { getDb } from './index.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb } from './index.js';
 import { isListedTimeZone } from './time-zone.js';
 import {
   aiChoices,
@@ -13,6 +13,10 @@ import {
   aiProvider,
   chainHead,
   householdSettings,
+  instanceAiChoices,
+  instanceChains,
+  instanceJobTimes,
+  instanceSettings,
   jobTimes,
   learnerChoices,
   releaseRegions,
@@ -67,24 +71,31 @@ const storedSchema = z.object({
   ),
 });
 
-type Db = Pick<ReturnType<typeof getDb>, 'select' | 'execute'>;
-
 // The list of zones changes only with the version of PostgreSQL, and is slow to read
 const listed = new Map<string, boolean>();
-async function isListed(zone: string, db: Db): Promise<boolean> {
+async function isListed(zone: string, db: HouseholdDb): Promise<boolean> {
   if (!listed.has(zone)) listed.set(zone, await isListedTimeZone(zone, db));
   return listed.get(zone)!;
 }
 
-/** What the admin saved in the app, in one query, since the catalog reads it at each request. */
-async function readStored(db: Db = getDb()) {
+/**
+ * What the admin saved in the app, in one query, since the catalog reads it at each request. The language, the
+ * categories and the times of the shared chains are the instance's, whatever household asks (SPEC §10.3).
+ */
+async function readStored(db: HouseholdDb) {
   const [found] = await db
     .select({
-      household: sql<unknown>`(select to_json(h) from ${householdSettings} h)`,
+      household: sql<unknown>`(select to_jsonb(h) || coalesce(
+        (select to_jsonb(i) from ${instanceSettings} i),
+        '{"language": null, "category_run_usd": null, "category_month_usd": null}') from ${householdSettings} h)`,
       regions: sql<unknown>`(select coalesce(json_agg(r.region order by r.position), '[]') from ${releaseRegions} r)`,
-      times: sql<unknown>`(select coalesce(json_agg(t), '[]') from ${jobTimes} t)`,
+      times: sql<unknown>`(select coalesce(json_agg(t), '[]') from (
+        select job, at, chosen_at from ${jobTimes} where ${notInArray(jobTimes.job, [...instanceChains])}
+        union all select job, at, chosen_at from ${instanceJobTimes}) t)`,
       names: sql<unknown>`(select coalesce(json_agg(v), '[]') from ${viewers} v where v.name_chosen)`,
-      choices: sql<unknown>`(select coalesce(json_agg(c), '[]') from ${aiChoices} c)`,
+      choices: sql<unknown>`(select coalesce(json_agg(c), '[]') from (
+        select feature, enabled, provider from ${aiChoices} where ${ne(aiChoices.feature, 'categories')}
+        union all select feature, enabled, provider from ${instanceAiChoices}) c)`,
     })
     .from(sql`(select 1) as one`);
   const stored = storedSchema.parse(found);
@@ -142,15 +153,39 @@ function overlay(config: Partial<Config>, { household, regions, times, names, ch
 }
 
 /**
- * The settings that hold now: `config.json`'s, with what the admin saved in the app in their place (SPEC §10.8). For a
- * request or a running process, which have read the file already.
+ * What a household that has no file starts from: its own viewers, region and time zone, and the defaults. Of the file,
+ * which is the first household's, only what is the whole instance's counts (SPEC §10.8).
  */
-export async function currentSettings<Given extends Partial<Config>>(config: Given, db?: Db): Promise<Given> {
-  return { ...config, ...overlay(config, await readStored(db)) };
+async function withoutFile(db: HouseholdDb, file: Partial<Config>, { household, regions }: Stored): Promise<Config> {
+  const people = await db
+    .select({ slug: viewers.slug, name: viewers.name })
+    .from(viewers)
+    .where(eq(viewers.active, true))
+    .orderBy(asc(viewers.position), asc(viewers.id));
+  const times = Object.entries(file.schedule ?? {}).filter(([job]) => instanceChains.some((one) => one === job));
+  return configSchema.parse({
+    viewers: people,
+    region: household?.region ?? undefined,
+    releaseRegions: regions.length ? regions : undefined,
+    language: file.language,
+    addon: file.addon,
+    categories: file.categories,
+    schedule: Object.fromEntries(times),
+  });
+}
+
+/**
+ * The household's settings that hold now: those of `file`, `config.json`, with what was saved in the app in their place
+ * (SPEC §10.8). For a request or a running process, which have read the file already.
+ */
+export async function currentSettings<Given extends Partial<Config>>(db: HouseholdDb, file: Given): Promise<Given> {
+  const stored = await readStored(db);
+  const base = db.household === FIRST_HOUSEHOLD ? file : { ...file, ...(await withoutFile(db, file, stored)) };
+  return { ...base, ...overlay(base, stored) };
 }
 
 /** The settings that hold now, for a job. Read them when the job starts: a later change is for the next run. */
-export const loadSettings = () => currentSettings(loadConfig());
+export const loadSettings = (db: HouseholdDb) => currentSettings(db, loadConfig());
 
 type Switch = { on: boolean; by: 'app' | 'file' | 'default' };
 const switchOf = (app: boolean | null | undefined, file: boolean | undefined, byDefault: boolean): Switch =>
@@ -160,8 +195,8 @@ const switchOf = (app: boolean | null | undefined, file: boolean | undefined, by
  * What stralgo may write to the account, and who said so (SPEC §4.4). Marks are on unless somebody says no. Likes are
  * off unless somebody says yes, as it is not known who else sees them.
  */
-export async function stremioSwitches({ stremioMarks, stremioLikes }: Pick<Config, 'stremioMarks' | 'stremioLikes'>) {
-  const { household } = await readStored();
+export async function stremioSwitches(db: HouseholdDb, { stremioMarks, stremioLikes }: Pick<Config, 'stremioMarks' | 'stremioLikes'>) {
+  const { household } = await readStored(db);
   return {
     marks: switchOf(household?.stremio_marks, stremioMarks.enabled, true),
     likes: switchOf(household?.stremio_likes, stremioLikes.enabled, false),
@@ -169,14 +204,15 @@ export async function stremioSwitches({ stremioMarks, stremioLikes }: Pick<Confi
 }
 
 /** The household's application at Trakt: the client id saved in the app, else the environment's (SPEC §10.8). */
-export async function traktApplication(db?: Db) {
+export async function traktApplication(db: HouseholdDb) {
   const { household } = await readStored(db);
-  return traktKeys(process.env, household?.trakt_client_id);
+  // The environment's is the first household's
+  return traktKeys(db.household === FIRST_HOUSEHOLD ? process.env : {}, household?.trakt_client_id);
 }
 
 /** When the time zone and the times of the chains were last changed in the app. */
-export async function clockChanges() {
-  const { household, times } = await readStored();
+export async function clockChanges(db: HouseholdDb) {
+  const { household, times } = await readStored(db);
   return {
     timezone: household?.timezone_chosen_at ?? undefined,
     times: new Map<string, Date>(times.map(({ job, chosen_at }) => [job, chosen_at])),
@@ -184,14 +220,14 @@ export async function clockChanges() {
 }
 
 /** Whether what was done at `then` was done on the day of `now`, for what may be done once a day (SPEC §10.4). */
-export async function dayTaken(timeZone: string) {
-  const { timezone } = await clockChanges();
+export async function dayTaken(db: HouseholdDb, timeZone: string) {
+  const { timezone } = await clockChanges(db);
   return (then: Date, now: Date) => sameDayOrMoved(timeZone, then, now, timezone, params.moved_daily_gap_hours);
 }
 
 /** The settings saved here, by the names the page gives them: for these `config.json` no longer counts. */
-export async function savedSettings(): Promise<string[]> {
-  const { household, regions, times, names } = await readStored();
+export async function savedSettings(db: HouseholdDb): Promise<string[]> {
+  const { household, regions, times, names } = await readStored(db);
   const columns = {
     'stremio.marks': household?.stremio_marks,
     'stremio.likes': household?.stremio_likes,
@@ -235,10 +271,10 @@ export type Change = {
  * are read here, one save after another, so that two at once cannot mix. `times` are the times of the chains that
  * neither the file nor the app moved.
  */
-export const saveSettings = (change: Change, config: Config, times: Record<string, string>, now = new Date()): Promise<void> =>
-  getDb().transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('stralgo.settings'))`);
-    const held = await currentSettings(config, tx);
+export const saveSettings = (db: HouseholdDb, change: Change, config: Config, times: Record<string, string>, now = new Date()): Promise<void> =>
+  db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`stralgo.settings.${db.household}`}))`);
+    const held = await currentSettings(tx, config);
     const differs = <Value>(value: Value | undefined, holds: Value) => (value === undefined || value === holds ? undefined : value);
     const values = {
       region: differs(change.region, held.region),
@@ -253,7 +289,7 @@ export const saveSettings = (change: Change, config: Config, times: Record<strin
       categoryRunUsd: differs(change.limits?.maxPerRunUsd, held.categories.maxPerRunUsd),
       categoryMonthUsd: differs(change.limits?.maxPerMonthUsd, held.categories.maxPerMonthUsd),
     };
-    const switches = change.stremio && (await stremioSwitches(config));
+    const switches = change.stremio && (await stremioSwitches(tx, config));
     const trakt = change.traktClientId === undefined ? undefined : ((await traktApplication(tx))?.clientId ?? '');
     const columns = {
       ...values,
@@ -263,7 +299,7 @@ export const saveSettings = (change: Change, config: Config, times: Record<strin
       stremioLikes: differs(change.stremio?.likes, switches?.likes.on),
     };
     if (Object.values(columns).some((value) => value !== undefined)) {
-      await tx.insert(householdSettings).values(columns).onConflictDoUpdate({ target: householdSettings.id, set: columns });
+      await tx.insert(householdSettings).values(columns).onConflictDoUpdate({ target: householdSettings.householdId, set: columns });
     }
     // Release regions that are the region alone, as they are by default, go with it
     const follow = values.region && held.releaseRegions.join() === held.region ? [values.region] : undefined;
@@ -278,7 +314,7 @@ export const saveSettings = (change: Change, config: Config, times: Record<strin
       await tx
         .insert(jobTimes)
         .values({ job, at, chosenAt: now })
-        .onConflictDoUpdate({ target: jobTimes.job, set: { at, chosenAt: now } });
+        .onConflictDoUpdate({ target: [jobTimes.householdId, jobTimes.job], set: { at, chosenAt: now } });
     }
     for (const { slug, name } of change.viewers ?? []) {
       if (name === held.viewers.find((viewer) => viewer.slug === slug)?.name) continue;
@@ -289,12 +325,12 @@ export const saveSettings = (change: Change, config: Config, times: Record<strin
 type LearnerChoice = typeof learnerChoices.$inferSelect;
 
 /** The learners the admin has a choice stored for. One without is not asked about (SPEC §9.7). */
-export const readLearnerChoices = async (): Promise<Map<LearnerChoice['learner'], LearnerChoice>> =>
-  new Map((await getDb().select().from(learnerChoices)).map((choice) => [choice.learner, choice]));
+export const readLearnerChoices = async (db: HouseholdDb): Promise<Map<LearnerChoice['learner'], LearnerChoice>> =>
+  new Map((await db.select().from(learnerChoices)).map((choice) => [choice.learner, choice]));
 
-export async function saveLearnerChoice(learner: LearnerChoice['learner'], asking: boolean, chosenAt = new Date()): Promise<void> {
-  await getDb()
+export async function saveLearnerChoice(db: HouseholdDb, learner: LearnerChoice['learner'], asking: boolean, chosenAt = new Date()): Promise<void> {
+  await db
     .insert(learnerChoices)
     .values({ learner, asking, chosenAt })
-    .onConflictDoUpdate({ target: learnerChoices.learner, set: { asking, chosenAt } });
+    .onConflictDoUpdate({ target: [learnerChoices.householdId, learnerChoices.learner], set: { asking, chosenAt } });
 }

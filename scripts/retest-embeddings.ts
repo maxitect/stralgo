@@ -27,11 +27,14 @@ import {
 import { loadFullData } from '../src/backtest/load.js';
 import { type Phase, phaseData, withVectors } from '../src/backtest/splits.js';
 import { loadConfig } from '../src/config.js';
-import { closeDb, getDb } from '../src/db/index.js';
+import { closeDb, FIRST_HOUSEHOLD, getDb, householdDb } from '../src/db/index.js';
 import { currentModel, titleEmbeddings } from '../src/db/schema/index.js';
 import { ensureViewers } from '../src/db/viewers.js';
 import { readDocuments } from '../src/jobs/embed.js';
 import { embedDocuments } from '../src/sources/embeddings.js';
+
+// What these measure is the first household's
+const db = householdDb(FIRST_HOUSEHOLD);
 
 const POOL_SIZE = 6000;
 const CATALOGUE = 28_010;
@@ -127,8 +130,8 @@ const cacheOf = (candidate: Candidate) =>
 // ---------------------------------------------------------------- the pool
 
 async function loadPool() {
-  await ensureViewers(loadConfig());
-  const data = await loadFullData();
+  await ensureViewers(db, loadConfig());
+  const data = await loadFullData(db);
   const named = data.inputs.titles.map((title) => title.titleId).filter((titleId) => data.vectors.has(titleId));
   const taken = new Set(named);
   const others = [...data.vectors.keys()]

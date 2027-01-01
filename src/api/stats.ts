@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import { PICKED_ROW } from '../addon/rows.js';
 import type { AccessEnv } from '../auth/access.js';
-import type { configSchema } from '../config.js';
 import { readBoard } from '../db/home-rows.js';
 import { conversionStats, reachesTarget, type Tally } from './conversions.js';
 import type { statsPageSchema } from './schema/stats.js';
@@ -10,14 +9,14 @@ import type { statsPageSchema } from './schema/stats.js';
 const tally = ({ started, shownFirst }: Tally) => ({ started, shownFirst, reached: reachesTarget({ started, shownFirst }) });
 
 /** The live measure and the conversions for the Stats page (SPEC §8.3), under `/api/stats`. */
-export function statsApi(config: z.infer<typeof configSchema>) {
+export function statsApi() {
   return new Hono<AccessEnv>().get('/', async (c) => {
     // A week is a calendar day, so it is formatted as the UTC day it was parsed as
-    const date = new Intl.DateTimeFormat(config.language, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    const date = new Intl.DateTimeFormat(c.var.config.language, { day: 'numeric', month: 'short', timeZone: 'UTC' });
     // The household's own row is no recommendation: it is not measured
-    const served = (await readBoard(config)).filter((row) => row.id !== PICKED_ROW);
+    const served = (await readBoard(c.var.db, c.var.config)).filter((row) => row.id !== PICKED_ROW);
     // The two rows of a pair share a name, so the type tells them apart
-    const { weeks, byRow, measure, trailing } = await conversionStats(config.timezone, new Date());
+    const { weeks, byRow, measure, trailing } = await conversionStats(c.var.db, c.var.config.timezone, new Date());
     // A favourite's row that was never on has no figures to give
     const counted = served.filter((row) => !row.favourite || row.on || byRow.some((one) => one.rowId === row.id));
     const rows = counted.map(({ id, name, type }) => ({

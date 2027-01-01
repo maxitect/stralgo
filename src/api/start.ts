@@ -18,6 +18,7 @@ import { params } from '../engine/params.js';
 import { rebuildHold, scheduleWith } from '../schedule.js';
 import { putAwaySchema, type startSchema } from './schema/start.js';
 import { lastSyncProblem } from './status-jobs.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Config = z.infer<typeof configSchema>;
 type Start = z.infer<typeof startSchema>;
@@ -37,8 +38,8 @@ const JOBS = [
   { name: 'Make the rows', jobs: ['rebuild'], help: 'It needs prepared and rated titles: see the steps above.' },
 ];
 
-async function jobStates(isAdmin: boolean): Promise<Start['jobs']> {
-  const runs = await latestJobRuns(JOBS.flatMap((group) => group.jobs));
+async function jobStates(db: HouseholdDb, isAdmin: boolean): Promise<Start['jobs']> {
+  const runs = await latestJobRuns(db, JOBS.flatMap((group) => group.jobs));
   const who = isAdmin ? 'The scheduler’s log says why.' : 'Ask whoever runs this to look.';
   return JOBS.map(({ name, jobs, help }) => {
     const found = jobs.map((job) => runs.find((run) => run.jobName === job)?.outcome);
@@ -54,9 +55,9 @@ async function jobStates(isAdmin: boolean): Promise<Start['jobs']> {
 }
 
 /** What stralgo writes to Stremio as the switches stand, said before anything is written (SPEC §4.4). */
-async function whatIsWritten(config: Config, now: Date): Promise<string> {
-  const { marks, likes } = await stremioSwitches(config);
-  const announced = await readAnnouncement();
+async function whatIsWritten(db: HouseholdDb, config: Config, now: Date): Promise<string> {
+  const { marks, likes } = await stremioSwitches(db, config);
+  const announced = await readAnnouncement(db);
   // Marks that a person switched on in the app are not announced, and wait only for a day that runs already
   const waits = marks.on && (announced ? startsAt(announced) > now : marks.by !== 'app');
   const day = 'from a day after your notifications say so';
@@ -73,8 +74,8 @@ async function whatIsWritten(config: Config, now: Date): Promise<string> {
   return `It also writes there: ${[said, liked].filter(Boolean).join(' ')} The switches are under More, Settings.`;
 }
 
-async function householdSteps(config: Config, principal: Principal): Promise<Step[]> {
-  const viewers = await activeViewers();
+async function householdSteps(db: HouseholdDb, config: Config, principal: Principal): Promise<Step[]> {
+  const viewers = await activeViewers(db);
   const names = new Intl.ListFormat('en-GB').format(viewers.map(({ name }) => name));
   const step = (id: string, name: string, why: string, state: Step['state'], href: string | null = null) => ({
     id,
@@ -91,18 +92,18 @@ async function householdSteps(config: Config, principal: Principal): Promise<Ste
     '/accounts',
   );
   const household = step('household', 'Your household', `${names}, in ${config.region}`, 'done');
-  const connected = (await stremioKey()).key !== null && (await lastSyncProblem()) !== 'key';
+  const connected = (await stremioKey(db)).key !== null && (await lastSyncProblem(db)) !== 'key';
   const stremio = step(
     'stremio',
     'Connect Stremio',
-    `So that it sees what is watched. ${await whatIsWritten(config, new Date())}`,
+    `So that it sees what is watched. ${await whatIsWritten(db, config, new Date())}`,
     connected ? 'done' : 'todo',
     '/status',
   );
   // SPEC §4.5: one viewer has nobody to invite or to tell apart
   if (viewers.length < 2) return [account, stremio, household];
-  const claimed = await claimedViewerIds();
-  const { library, manual, queued } = await libraryCounts();
+  const claimed = await claimedViewerIds(db);
+  const { library, manual, queued } = await libraryCounts(db);
   const labelled = queued === 0 || manual >= params.setup_labels_enough;
   return [
     account,
@@ -125,18 +126,18 @@ async function householdSteps(config: Config, principal: Principal): Promise<Ste
   ];
 }
 
-async function viewerSteps(principal: Principal): Promise<Start['viewers']> {
-  const mine = new Set((await viewersFor(principal)).map(({ id }) => id));
-  const active = await activeViewers();
+async function viewerSteps(db: HouseholdDb, principal: Principal): Promise<Start['viewers']> {
+  const mine = new Set((await viewersFor(db, principal)).map(({ id }) => id));
+  const active = await activeViewers(db);
   const shown = principal.isAdmin ? active : active.filter(({ id }) => mine.has(id));
-  const written = new Set((await readDossiers()).map(({ viewerId }) => viewerId));
+  const written = new Set((await readDossiers(db)).map(({ viewerId }) => viewerId));
   const ready = await hasEmbeddedTitles();
   return Promise.all(
     dossierSubjects(shown)
       .flatMap(({ viewerId }) => shown.filter(({ id }) => id === viewerId))
       .map(async ({ id, slug, name }) => {
         const own = mine.has(id);
-        const rated = await countRatings(id);
+        const rated = await countRatings(db, id);
         const enough = rated >= params.setup_ratings_enough;
         const step = (stepId: string, title: string, why: string, state: Step['state'], href: string) => ({
           id: `${stepId}:${slug}`,
@@ -157,7 +158,7 @@ async function viewerSteps(principal: Principal): Promise<Start['viewers']> {
             'tastes',
             'Set your tastes',
             '“Never” keeps a genre out of your rows',
-            (await countTastes(id)) ? 'done' : 'todo',
+            (await countTastes(db, id)) ? 'done' : 'todo',
             `/tastes/${slug}`,
           ),
           step(
@@ -174,57 +175,57 @@ async function viewerSteps(principal: Principal): Promise<Start['viewers']> {
 }
 
 /** Asks for the first jobs again, one after another, so that they are claimed in this order. */
-export async function requestFirstJobs(): Promise<void> {
+export async function requestFirstJobs(db: HouseholdDb): Promise<void> {
   for (const job of JOBS.flatMap((group) => group.jobs)) {
     const [name, argument] = job.split(' ');
-    await requestJob(name!, argument);
+    await requestJob(db, name!, argument);
   }
 }
 
 /** The data of the setup flow (SPEC §8.3), under `/api/start`. */
-export function startApi(config: Config) {
+export function startApi() {
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
       const { principal } = c.var;
-      const chains = scheduleWith(config.schedule, config);
-      const jobs = await jobStates(principal.isAdmin);
+      const chains = scheduleWith(c.var.config.schedule, c.var.config);
+      const jobs = await jobStates(c.var.db, principal.isAdmin);
       // A favourite's row may repeat a title
-      const titles = new Set((await latestRunItems())?.items.map(({ titleId }) => titleId)).size;
+      const titles = new Set((await latestRunItems(c.var.db))?.items.map(({ titleId }) => titleId)).size;
       // One that waits for the answers to stop leaves Apply now to bring it forward
-      const waiting = (await waitingRequests('rebuild')).some((request) => !request.notBefore);
+      const waiting = (await waitingRequests(c.var.db, 'rebuild')).some((request) => !request.notBefore);
       return c.json({
-        putAway: await isPutAway(principal.userId),
+        putAway: await isPutAway(c.var.db, principal.userId),
         jobs,
         retry: principal.isAdmin && !titles && !waiting && jobs.some((job) => job.state === 'failed'),
         titles,
         apply: {
           waiting,
           running: jobs.at(-1)!.state === 'running',
-          held: rebuildHold(chains, config.timezone, new Date()) === 'all',
+          held: rebuildHold(chains, c.var.config.timezone, new Date()) === 'all',
         },
-        household: principal.isAdmin ? await householdSteps(config, principal) : [],
-        viewers: await viewerSteps(principal),
+        household: principal.isAdmin ? await householdSteps(c.var.db, c.var.config, principal) : [],
+        viewers: await viewerSteps(c.var.db, principal),
       } satisfies Start);
     })
     .post('/put-away', async (c) => {
       const parsed = putAwaySchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      await setPutAway(c.var.principal.userId, parsed.data.away);
+      await setPutAway(c.var.db, c.var.principal.userId, parsed.data.away);
       return c.body(null, 204);
     })
     .post('/apply', async (c) => {
       // Anyone signed in may ask, so nobody can keep the scheduler busy. A failed run may be asked for again at once
-      const made = (await latestSucceededRun())?.createdAt;
+      const made = (await latestSucceededRun(c.var.db))?.createdAt;
       if (made && Date.now() - made.getTime() < params.apply_gap_minutes * 60_000) {
         return c.json({ error: 'The rows have just been made. Try again in a few minutes.' }, 409);
       }
-      await requestJob('rebuild');
+      await requestJob(c.var.db, 'rebuild');
       return c.body(null, 204);
     })
     .post('/retry', async (c) => {
       // Only while there is nothing to show: afterwards the daily chain is the retry
-      if (await latestRunItems()) return c.body(null, 409);
-      await requestFirstJobs();
+      if (await latestRunItems(c.var.db)) return c.body(null, 409);
+      await requestFirstJobs(c.var.db);
       return c.body(null, 204);
     });
 }

@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { latestPicks } from '../db/curator.js';
 import { activeViewers } from '../db/labels.js';
 import { latestRun } from '../db/latest-run.js';
@@ -17,9 +17,8 @@ const NOT_OUT = 'Not out at home yet, so it is not recommended for now.';
 const UNDER_FLOOR = 'Under the quality floor (IMDb rating or too few votes), so it is not recommended.';
 
 /** Why a title cannot reach the viewer's rows (SPEC §6.1), for those that cannot. `today` is the household's day. */
-export async function whyNot(titleIds: string[], viewerId: number, today: Date): Promise<Map<string, string>> {
+export async function whyNot(db: HouseholdDb, titleIds: string[], viewerId: number, today: Date): Promise<Map<string, string>> {
   if (!titleIds.length) return new Map();
-  const db = getDb();
   const found = await db
     .select({
       titleId: titles.imdbId,
@@ -32,18 +31,18 @@ export async function whyNot(titleIds: string[], viewerId: number, today: Date):
     .from(titles)
     .leftJoin(imdbRatings, eq(imdbRatings.imdbId, titles.imdbId))
     .where(inArray(titles.imdbId, titleIds));
-  const watches = await readWatches(titleIds);
+  const watches = await readWatches(db, titleIds);
   const means = await poolMeans();
   const known = {
-    viewers: await activeViewers(),
+    viewers: await activeViewers(db),
     titles: [...watches].map(([titleId, watch]) => ({ titleId, ...watch })),
   };
   const shared = lovedByOne(known);
   // And the curator's one title to show another, while its row is on and holds it
   const off = await db.$count(homeRows, and(eq(homeRows.rowId, 'picks'), eq(homeRows.shown, false)));
-  const placed = new Set(off ? [] : (await latestRun('picks')).map(({ titleId }) => titleId));
+  const placed = new Set(off ? [] : (await latestRun(db, 'picks')).map(({ titleId }) => titleId));
   const fits = worthShowing(known);
-  for (const { titleId, forOther } of await latestPicks()) {
+  for (const { titleId, forOther } of await latestPicks(db)) {
     if (forOther && placed.has(titleId!) && fits.has(titleId!)) shared.set(titleId!, fits.get(titleId!)!);
   }
   return new Map(

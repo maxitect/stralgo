@@ -52,7 +52,7 @@ type Card = { id: string; name: string; check?: { id: string; name: string }; do
 
 async function pages(household = [alex, sam]) {
   const config = configSchema.parse({ viewers: household, region: 'GB', timezone: 'Europe/London' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const app = signedInApp({ token: 'e'.repeat(64), config });
   const get = async (path: string) => (await app.request(`/api/${path}`)).json();
   const post = async (path: string, body: unknown) =>
@@ -92,7 +92,7 @@ const likes = (titleIds: string[], viewerId = 1) =>
 
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  await ensureViewers({ viewers: [alex, sam] });
+  await ensureViewers(db, { viewers: [alex, sam] });
   const all = [...held, ...others];
   await db.insert(titles).values(all.map((imdbId) => ({ imdbId, name: `Film ${imdbId}`, type: 'movie' as const })));
   await db.insert(imdbRatings).values(all.map((imdbId, i) => ({ imdbId, averageRating: 8, voteCount: 90_000 - i })));
@@ -187,7 +187,7 @@ describe('a title behind a never, on Discover', () => {
     expect(await asked()).toEqual([candidate]);
     await rate(candidate, 'interested');
     expect(await asked()).toEqual([]);
-    expect(await readNeverTitles(1)).toContain(candidate);
+    expect(await readNeverTitles(db, 1)).toContain(candidate);
     await rate(candidate, null);
     expect(await asked()).toEqual([candidate]);
   });
@@ -293,7 +293,7 @@ describe('a never that the answers speak against', () => {
       const jobs = await db.$count(jobRequests);
       expect(await say(answer)).toBe(204);
       expect(await stored()).toMatchObject([...left]);
-      expect((await readNeverTitles(1)).size).toBe(answer === 'still' ? held.length : 0);
+      expect((await readNeverTitles(db, 1)).size).toBe(answer === 'still' ? held.length : 0);
       expect((await offered())?.doubt).toBeUndefined();
       if (answer === 'still') expect(await db.$count(jobRequests)).toBe(jobs);
       else expect(await say('still')).toBe(409);

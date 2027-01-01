@@ -19,7 +19,7 @@ const ids = ['tt9900001', 'tt9900002', 'tt9900003', 'tt9900004'];
 
 async function app(configured: (typeof alex)[]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const hono = signedInApp({ token, config });
   return async (path: string) => {
     const response = await hono.request(path);
@@ -31,7 +31,7 @@ async function app(configured: (typeof alex)[]) {
 
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  await ensureViewers({ viewers: [alex, sam] });
+  await ensureViewers(db, { viewers: [alex, sam] });
   await db.insert(titles).values(ids.map((imdbId) => ({ imdbId, name: imdbId, type: 'movie' as const })));
   await db.insert(librarySnapshots).values(
     ids.map((titleId) => ({
@@ -49,10 +49,10 @@ beforeEach(async () => {
       flaggedWatched: 0,
     })),
   );
-  const viewerIds = (await activeViewers()).map(({ id }) => id);
-  await writeManualAudience(ids[0]!, viewerIds);
-  await proposeAudience(ids[1]!, viewerIds, 'guess');
-  await proposeAudience(ids[2]!, viewerIds, 'auto', 0.9);
+  const viewerIds = (await activeViewers(db)).map(({ id }) => id);
+  await writeManualAudience(db, ids[0]!, viewerIds);
+  await proposeAudience(db, ids[1]!, viewerIds, 'guess');
+  await proposeAudience(db, ids[2]!, viewerIds, 'auto', 0.9);
 });
 
 describe('the home page’s data', () => {
@@ -75,11 +75,11 @@ describe('the home page’s data', () => {
     const get = await app([alex, sam]);
     expect(summarySchema.parse(await get('/api/summary/alex'))).toEqual({ rated: 0, tastes: 0, tastesToAnswer: 0, dossier: null });
 
-    const [viewer] = await activeViewers();
-    await writeOpinion({ titleId: ids[0]!, viewerId: viewer!.id, opinion: 'liked', updatedAt: new Date() });
+    const [viewer] = await activeViewers(db);
+    await writeOpinion(db, { titleId: ids[0]!, viewerId: viewer!.id, opinion: 'liked', updatedAt: new Date() });
     // A skip is no rating, here as on the setup page
-    await writeOpinion({ titleId: ids[1]!, viewerId: viewer!.id, opinion: 'skip', updatedAt: new Date() });
-    await addDossierVersion({ viewerId: viewer!.id, body: 'Likes films.', note: '', source: 'manual' });
+    await writeOpinion(db, { titleId: ids[1]!, viewerId: viewer!.id, opinion: 'skip', updatedAt: new Date() });
+    await addDossierVersion(db, { viewerId: viewer!.id, body: 'Likes films.', note: '', source: 'manual' });
     const found = summarySchema.parse(await get('/api/summary/alex'));
     expect(found).toMatchObject({ rated: 1, tastes: 0 });
     expect(found.dossier).toEqual(expect.any(String));

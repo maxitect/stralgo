@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { check, date, index, integer, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { check, date, index, integer, pgTable, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import { titles } from './titles.js';
+import { householdId, ofHousehold } from './households.js';
 
 // SPEC §6.6. Append-only: a trigger rejects UPDATE and DELETE
 export const impressions = pgTable(
@@ -15,10 +16,13 @@ export const impressions = pgTable(
     /** The day in the configured timezone (SPEC §10.8). */
     shownOn: date('shown_on').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.titleId, table.rowId, table.shownOn] }),
     index().on(table.shownOn),
     check('impressions_position_check', sql`${table.position} >= 1`),
+    ofHousehold(),
+    unique('impressions_household_title_id_row_id_shown_on_unique').on(table.householdId, table.titleId, table.rowId, table.shownOn),
   ],
 );

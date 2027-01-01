@@ -4,6 +4,7 @@ import { entityKey, listed } from '../engine/concepts.js';
 import { placed, placedTitles, spokenTitles } from '../engine/placed.js';
 import { conceptTitles, neverTitles } from '../engine/tastes.js';
 import type { Checked } from './curator-check.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Details = NonNullable<Checked['details']>;
 
@@ -52,9 +53,9 @@ function subjectsOf(found: readonly { titleId: string; type: Checked['pick']['ty
  * The picks, each valid one that a viewer's `never` keeps out of the shared row marked (SPEC §7.2 step 4). With one
  * viewer no row is shared, and none is.
  */
-export async function withNevers(checked: Checked[]): Promise<Checked[]> {
-  if ((await activeViewers()).length < 2) return checked;
-  const { never, byConcept, concepts } = await loadTastes();
+export async function withNevers(db: HouseholdDb, checked: Checked[]): Promise<Checked[]> {
+  if ((await activeViewers(db)).length < 2) return checked;
+  const { never, byConcept, concepts } = await loadTastes(db);
   const unheld = checked.flatMap(({ outcome, found, pick: { type }, details }) =>
     outcome === 'valid' && details ? [{ titleId: found!.imdbId, type, details }] : [],
   );

@@ -1,28 +1,28 @@
 import { and, asc, desc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
-import { getDb } from './index.js';
-import type { Tx } from './opinions.js';
+import type { HouseholdDb } from './index.js';
 import { titles, versionRuns, versionTitles, versionVerdicts } from './schema/index.js';
 
 /** Writes one comparison with its titles. */
 export async function addVersionRun(
+  db: HouseholdDb,
   version: (typeof versionRuns.$inferInsert)['version'],
   found: Omit<typeof versionTitles.$inferInsert, 'versionRunId'>[],
 ): Promise<void> {
-  await getDb().transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     const [run] = await tx.insert(versionRuns).values({ version }).returning();
     if (found.length) await tx.insert(versionTitles).values(found.map((one) => ({ ...one, versionRunId: run!.id })));
   });
 }
 
 /** The comparison whose titles are asked about: the latest, whichever version it compares. */
-export async function latestVersionRun(): Promise<typeof versionRuns.$inferSelect | undefined> {
-  const [run] = await getDb().select().from(versionRuns).orderBy(desc(versionRuns.id)).limit(1);
+export async function latestVersionRun(db: HouseholdDb): Promise<typeof versionRuns.$inferSelect | undefined> {
+  const [run] = await db.select().from(versionRuns).orderBy(desc(versionRuns.id)).limit(1);
   return run;
 }
 
 /** The comparison's titles for a viewer, with what a card shows of each. It does not read which side held one. */
-export const readVersionCards = (versionRunId: number, viewerId: number) =>
-  getDb()
+export const readVersionCards = (db: HouseholdDb, versionRunId: number, viewerId: number) =>
+  db
     .select({
       titleId: versionTitles.titleId,
       name: titles.name,
@@ -33,8 +33,8 @@ export const readVersionCards = (versionRunId: number, viewerId: number) =>
     .innerJoin(titles, eq(titles.imdbId, versionTitles.titleId))
     .where(and(eq(versionTitles.versionRunId, versionRunId), eq(versionTitles.viewerId, viewerId)));
 
-export async function isVersionTitle(versionRunId: number, viewerId: number, titleId: string): Promise<boolean> {
-  const found = await getDb()
+export async function isVersionTitle(db: HouseholdDb, versionRunId: number, viewerId: number, titleId: string): Promise<boolean> {
+  const found = await db
     .select({ titleId: versionTitles.titleId })
     .from(versionTitles)
     .where(
@@ -49,8 +49,8 @@ export async function isVersionTitle(versionRunId: number, viewerId: number, tit
 
 /** Adds one verdict, or its undoing. The same one sent again adds nothing. */
 export async function addVersionVerdict(
+  db: HouseholdDb,
   row: typeof versionVerdicts.$inferInsert,
-  db: Pick<Tx, 'insert'> = getDb(),
 ): Promise<boolean> {
   const written = await db.insert(versionVerdicts).values(row).onConflictDoNothing().returning({ id: versionVerdicts.id });
   return written.length > 0;
@@ -62,7 +62,7 @@ export async function lastVersionVerdict(
     typeof versionVerdicts.$inferSelect,
     'viewerId' | 'titleId' | 'versionRunId' | 'givenBy' | 'answeredAt'
   >,
-  db: Pick<Tx, 'select'>,
+  db: HouseholdDb,
 ) {
   const [last] = await db
     .select({ verdict: versionVerdicts.verdict })
@@ -93,9 +93,9 @@ const standsAsOwn = sql`(${versionVerdicts.givenBy} is null and ${versionVerdict
  * Of each viewer, version and title, the verdict tapped last, with the side that held the title in the comparison it
  * was given in. One that was taken back is left out.
  */
-export async function readVersionAnswers(viewerIds: number[]) {
+export async function readVersionAnswers(db: HouseholdDb, viewerIds: number[]) {
   const key = [versionVerdicts.viewerId, versionRuns.version, versionVerdicts.titleId] as const;
-  const rows = await getDb()
+  const rows = await db
     .selectDistinctOn([...key], {
       viewerId: versionVerdicts.viewerId,
       version: versionRuns.version,
@@ -125,5 +125,5 @@ export async function readVersionAnswers(viewerIds: number[]) {
 }
 
 /** The comparisons of a version, the latest first. */
-export const versionRunsOf = (version: (typeof versionRuns.$inferSelect)['version']) =>
-  getDb().select().from(versionRuns).where(eq(versionRuns.version, version)).orderBy(desc(versionRuns.id)).limit(1);
+export const versionRunsOf = (db: HouseholdDb, version: (typeof versionRuns.$inferSelect)['version']) =>
+  db.select().from(versionRuns).where(eq(versionRuns.version, version)).orderBy(desc(versionRuns.id)).limit(1);

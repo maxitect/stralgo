@@ -29,7 +29,7 @@ beforeEach(async () => {
 // Every answer also asks for `mark-watched`, much sooner: `jobs/send-likes.test.ts` tries that
 const requests = async () => (await db.select().from(jobRequests)).filter(({ jobName }) => jobName !== 'mark-watched');
 async function answered(now?: Date) {
-  await rebuildAfterAnswers(now);
+  await rebuildAfterAnswers(db, now);
   await db.delete(jobRequests).where(eq(jobRequests.jobName, 'mark-watched'));
 }
 
@@ -64,7 +64,7 @@ describe('the hours a requested rebuild is held', () => {
   it('keeps a held rebuild waiting, without holding up another job', async () => {
     const now = new Date();
     await answered(new Date(now.getTime() - 2 * wait));
-    await requestJob('dossier-draft', 'alex');
+    await requestJob(db, 'dossier-draft', 'alex');
 
     expect((await claimRequest(now, 'answers'))?.jobName).toBe('dossier-draft');
     expect(await claimRequest(now, 'answers')).toBeUndefined();
@@ -85,20 +85,20 @@ describe('a run of answers', () => {
   });
 
   it('does not put off a rebuild that was asked for with Apply now, which in turn takes the answers with it', async () => {
-    await requestJob('rebuild');
+    await requestJob(db, 'rebuild');
     await answered();
     expect(await claimRequest()).toBeDefined();
     expect(await claimRequest(new Date(Date.now() + 2 * wait))).toBeUndefined();
 
     await answered();
-    await requestJob('rebuild');
+    await requestJob(db, 'rebuild');
     expect(await claimRequest()).toBeDefined();
     expect(await claimRequest(new Date(Date.now() + 2 * wait))).toBeUndefined();
   });
 
   const config = configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }], region: 'GB' });
   const app = async () => {
-    await ensureViewers(config);
+    await ensureViewers(db, config);
     await db.insert(librarySnapshots).values({
       titleId: film,
       name: film,
@@ -180,7 +180,7 @@ describe('the scheduler and a requested rebuild', () => {
         await rebuild();
       },
     };
-    const scheduler = await startScheduler(far, jobs, new Date(), 5);
+    const scheduler = await startScheduler(db, far, jobs, new Date(), 5);
     await scheduler.caughtUp;
     ran.length = 0;
     return { ran, stop: scheduler.stop };
@@ -203,10 +203,10 @@ describe('the scheduler and a requested rebuild', () => {
     });
     // The catch-up at the start ran one of its own
     order.length = 0;
-    await requestJob('dossier-refresh', 'alex');
+    await requestJob(db, 'dossier-refresh', 'alex');
     await vi.waitFor(async () => expect((await requests())[0]!.startedAt).not.toBeNull(), patient);
-    await requestJob('rebuild');
-    await requestJob('rebuild');
+    await requestJob(db, 'rebuild');
+    await requestJob(db, 'rebuild');
     await pause();
     expect(order).toEqual([]);
     release();
@@ -226,15 +226,15 @@ describe('the scheduler and a requested rebuild', () => {
   it('records a run that fails, and leaves the last good rows the latest', async () => {
     const [good] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' }).returning();
     const scheduler = await scheduled(() =>
-      withJobRun('rebuild', async () => {
+      withJobRun(db, 'rebuild', async () => {
         throw new Error('no title to place');
       }),
     );
-    await requestJob('rebuild');
+    await requestJob(db, 'rebuild');
     await finished(1);
     scheduler.stop();
 
     expect((await db.select().from(jobRuns)).filter((run) => run.jobName === 'rebuild').at(-1)?.outcome).toBe('failed');
-    expect((await latestSucceededRun())?.id).toBe(good!.id);
+    expect((await latestSucceededRun(db))?.id).toBe(good!.id);
   });
 });

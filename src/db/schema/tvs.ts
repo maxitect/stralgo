@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, inet, integer, macaddr, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, check, inet, integer, macaddr, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import { bytea } from './bytea.js';
+import { householdId, ofHousehold } from './households.js';
 
 // SPEC §8.3, "Open on the TV": the TVs that were paired, each with its key, encrypted as Stremio's is (SPEC §10.5)
 export const tvs = pgTable(
@@ -20,6 +21,7 @@ export const tvs = pgTable(
     // What the admin saw at a trial: whether Stremio showed the title, or only itself. Null: not tried
     opensTitles: boolean('opens_titles'),
     pairedAt: timestamp('paired_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+    householdId: householdId(),
   },
   (table) => [
     check('tvs_name', sql`length(${table.name}) between 1 and 60`),
@@ -32,5 +34,7 @@ export const tvs = pgTable(
       'tvs_encrypted',
       sql`octet_length(${table.nonce}) = 12 and octet_length(${table.authTag}) = 16 and octet_length(${table.ciphertext}) > 0`,
     ),
+    ofHousehold(),
+    unique('tvs_household_address_unique').on(table.householdId, table.address),
   ],
 );

@@ -1,7 +1,7 @@
 import { asc } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema } from '../config.js';
-import { getWriteDb } from '../db/index.js';
+import { householdWriteDb } from '../db/index.js';
 import { impressions, recommendationItems, recommendationRuns, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { params } from '../engine/params.js';
@@ -60,7 +60,7 @@ const logged = () =>
 const patient = { timeout: 10_000 };
 const writesDone = () =>
   vi.waitFor(() => {
-    const { totalCount, idleCount, waitingCount } = getWriteDb().$client;
+    const { totalCount, idleCount, waitingCount } = householdWriteDb(db.household).$client;
     expect(totalCount - idleCount + waitingCount).toBe(0);
   }, patient);
 
@@ -137,7 +137,7 @@ describe('impressions', () => {
   ])('serves the catalog when the insert %s', async (_, failure) => {
     await seedRun();
     vi.stubEnv('ADDON_TOKEN', token);
-    vi.spyOn(getWriteDb(), 'insert').mockImplementation(failure as never);
+    vi.spyOn(householdWriteDb(db.household), 'insert').mockImplementation(failure as never);
     const response = await app.request(`${row}.json`);
     expect(response.status).toBe(200);
     expect(((await response.json()) as { metas: unknown[] }).metas).toHaveLength(size);
@@ -146,7 +146,7 @@ describe('impressions', () => {
 
   it('does not hold the response for a write that never ends', async () => {
     await seedRun();
-    vi.spyOn(getWriteDb(), 'insert').mockImplementation(writing(() => new Promise(() => {})) as never);
+    vi.spyOn(householdWriteDb(db.household), 'insert').mockImplementation(writing(() => new Promise(() => {})) as never);
     expect((await app.request(`${row}.json`)).status).toBe(200);
   });
 
@@ -178,7 +178,7 @@ describe('impressions', () => {
     const slow = new Promise<void>((resolve) => (answer = resolve));
     const query = db.$client.query.bind(db.$client) as (...args: unknown[]) => Promise<unknown>;
     const spy = vi.spyOn(db.$client, 'query').mockImplementation((...args: unknown[]) => slow.then(() => query(...args)));
-    const write = vi.spyOn(getWriteDb(), 'insert');
+    const write = vi.spyOn(householdWriteDb(db.household), 'insert');
     const reads = vi.spyOn(db, 'select');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const pending = app.request(`${row}.json`);

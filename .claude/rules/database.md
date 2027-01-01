@@ -23,6 +23,16 @@ The model is in `docs/SPEC.md` §10.3. These rules bind every migration.
   - Stremio's `video_id` and `watched`, the upstream values, decoded in code;
   - the score breakdown and `reason` on `recommendation_items`, a record of what was shown.
 
+## Households
+
+Every table is shared, the instance's, or belongs to one household (`docs/SPEC.md` §10.3). A new one goes into the audit of `docs/research/households.md` §2, and one that belongs to a household has:
+
+- `householdId: householdId()` and `ofHousehold()` from `src/db/schema/households.ts`, the column and its policy;
+- a composite `foreignKey` for each reference to another table of a household, `(household_id, viewer_id)` to `viewers (household_id, id)`, with `ON DELETE SET NULL ("column")` naming its column in the migration;
+- unique keys that start with `household_id`, unless they start with a viewer, an account or a run.
+
+`src/db/households.test.ts` fails on a table that lacks one of these, and on a view that is not `security_invoker`.
+
 ## Relationships and domains
 
 - **No polymorphic references.** A foreign key targets one table. Never add a pair such as `target_type` and `target_id`.

@@ -4,7 +4,7 @@ import { and, count, eq, gt, isNotNull, lt, sql, type SQL } from 'drizzle-orm';
 import { params } from '../engine/params.js';
 import { isImdbId } from '../jobs/library-row.js';
 import { plain, readFacts, said } from './description-facts.js';
-import { getDb } from './index.js';
+import { getDb, type HouseholdDb } from './index.js';
 import {
   currentModel,
   descriptionSearches,
@@ -19,9 +19,6 @@ import { categoryMembers } from './title-search.js';
 /** Turns the words into a vector of `currentModel`, or throws. */
 export type Embed = (words: string) => Promise<number[]>;
 
-export const pruneDescriptionSearches = () =>
-  getDb().delete(descriptionSearches).where(lt(descriptionSearches.requestedAt, sql`now() - interval '1 day'`));
-
 type Refusal = 'limited' | 'limited_day';
 type Asked = number[] | Refusal;
 type Claim = { vector: number[] } | { refusal: Refusal } | { id: number };
@@ -29,8 +26,8 @@ type Claim = { vector: number[] } | { refusal: Refusal } | { id: number };
 // One process serves the pages, so a second tap on the way to the service waits for the first
 const onTheWay = new Map<string, Promise<Asked>>();
 
-async function ask(userId: string, hash: string, words: string, embed: Embed): Promise<Asked> {
-  const claimed = await getDb().transaction(async (tx): Promise<Claim> => {
+async function ask(db: HouseholdDb, userId: string, hash: string, words: string, embed: Embed): Promise<Asked> {
+  const claimed = await db.transaction(async (tx): Promise<Claim> => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`stralgo.describe.${userId}`}))`);
     await tx.delete(descriptionSearches).where(lt(descriptionSearches.requestedAt, sql`now() - interval '1 day'`));
     const mine = eq(descriptionSearches.userId, userId);
@@ -59,8 +56,8 @@ async function ask(userId: string, hash: string, words: string, embed: Embed): P
   if ('vector' in claimed) return claimed.vector;
   if ('refusal' in claimed) return claimed.refusal;
   const vector = await embed(words);
-  await getDb().insert(embeddingModels).values(currentModel).onConflictDoNothing();
-  await getDb()
+  await db.insert(embeddingModels).values(currentModel).onConflictDoNothing();
+  await db
     .update(descriptionSearches)
     .set({ embedding: vector, modelId: currentModel.id })
     .where(eq(descriptionSearches.id, claimed.id));
@@ -100,9 +97,9 @@ async function namedPeople(words: string[]): Promise<{ titleIds: string[]; refus
 const among = (ids: Iterable<string>) => sql`${titles.imdbId} = any(${sql.param([...ids])}::text[])`;
 
 /** The titles that hold what the words say plainly, the nearest in meaning first. */
-export async function nearest(words: string, vector: number[]): Promise<string[]> {
+export async function nearest(db: HouseholdDb, words: string, vector: number[]): Promise<string[]> {
   const { type, years, categories, excluded } = readFacts(words);
-  const members = await categoryMembers([...categories, ...excluded]);
+  const members = await categoryMembers(db, [...categories, ...excluded]);
   const distance = sql`${titleEmbeddings.embedding} <=> ${JSON.stringify(vector)}::vector`;
   const wanted: (SQL | undefined)[] = [
     eq(titleEmbeddings.modelId, currentModel.id),
@@ -114,7 +111,7 @@ export async function nearest(words: string, vector: number[]): Promise<string[]
     ...excluded.map((slug) => sql`not ${among(members.get(slug)!)}`),
     ...(await namedPeople(plain(words).split(' '))).map(({ titleIds, refused }) => (refused ? sql`not ${among(titleIds)}` : among(titleIds))),
   ];
-  const rows = await getDb()
+  const rows = await db
     .select({ id: titles.imdbId })
     .from(titleEmbeddings)
     .innerJoin(titles, eq(titles.imdbId, titleEmbeddings.titleId))
@@ -126,7 +123,7 @@ export async function nearest(words: string, vector: number[]): Promise<string[]
 }
 
 /** The titles nearest to the words, or why the service was not asked. Throws where it did not answer. */
-export async function describedTitles(userId: string, words: string, embed: Embed) {
+export async function describedTitles(db: HouseholdDb, userId: string, words: string, embed: Embed) {
   const fold = plain(words);
   // Signs alone say nothing, and would all count as the same words
   if (!fold) return [];
@@ -134,9 +131,9 @@ export async function describedTitles(userId: string, words: string, embed: Embe
   const key = `${userId} ${hash}`;
   let vector = onTheWay.get(key);
   if (!vector) {
-    vector = ask(userId, hash, words, embed).finally(() => onTheWay.delete(key));
+    vector = ask(db, userId, hash, words, embed).finally(() => onTheWay.delete(key));
     onTheWay.set(key, vector);
   }
   const found = await vector;
-  return typeof found === 'string' ? found : nearest(words, found);
+  return typeof found === 'string' ? found : nearest(db, words, found);
 }

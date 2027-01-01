@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, pgEnum, pgTable, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, check, pgEnum, pgTable, timestamp, unique } from 'drizzle-orm/pg-core';
+import { householdId, ofHousehold } from './households.js';
 
 // SPEC §8.3, "AI features": the three that use a language model, and who may run them
 export const aiFeature = pgEnum('ai_feature', ['curator', 'dossier_refresh', 'categories']);
@@ -18,9 +19,14 @@ export const aiChoices = pgTable(
     provider: aiProvider('provider').notNull(),
     // No run that was due before this is made up for
     chosenAt: time('chosen_at'),
+    householdId: householdId(),
   },
   // As text: a value cannot be used in the transaction that adds it to the enum
-  (table) => [check('ai_choices_jev_check', sql`${table.provider}::text <> 'jev' or ${table.feature} = 'categories'`)],
+  (table) => [
+    check('ai_choices_jev_check', sql`${table.provider}::text <> 'jev' or ${table.feature} = 'categories'`),
+    ofHousehold(),
+    unique('ai_choices_household_feature_unique').on(table.householdId, table.feature),
+  ],
 );
 
 // When the server's script last asked whether a feature has work for it, whatever the answer was

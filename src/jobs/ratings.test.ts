@@ -16,7 +16,7 @@ const fixture = (name?: string) => () => Promise.resolve<Readable>(createReadStr
 const rowsOf = (name?: string) => gunzipSync(readFileSync(file(name))).toString().trimEnd().split('\n').slice(1);
 const FIXTURE_ROWS = rowsOf().length;
 
-const run = (source = fixture()) => withJobRun('ratings', () => ratings(source));
+const run = (source = fixture()) => withJobRun(db, 'ratings', () => ratings(source));
 const held = () => db.select().from(imdbRatings).orderBy(asc(imdbRatings.imdbId));
 const lastRun = async () => {
   const [last] = await db.select().from(jobRuns).orderBy(desc(jobRuns.id)).limit(1);

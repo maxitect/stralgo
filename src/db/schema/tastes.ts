@@ -1,19 +1,18 @@
 import { sql } from 'drizzle-orm';
-import { type AnyPgColumn, check, date, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { type AnyPgColumn, check, date, integer, pgEnum, pgTable, primaryKey, text, timestamp, foreignKey } from 'drizzle-orm/pg-core';
 import { givenBy } from './given.js';
 import { companies, keywords, networks, people } from './metadata.js';
 import { titles } from './titles.js';
 import { viewers } from './viewers.js';
+import { householdId, ofHousehold } from './households.js';
+import { users } from './auth.js';
 
 export const taste = pgEnum('taste', ['favourite', 'love', 'fine', 'less', 'never', 'skip']);
 
 /** The answers from before the present levels that are asked about again (SPEC §8.3): they said less than one can now. */
 export const tastesAskedAgain = ['love', 'fine'] as const satisfies readonly (typeof taste.enumValues)[number][];
 
-const viewerId = () =>
-  integer('viewer_id')
-    .notNull()
-    .references(() => viewers.id);
+const viewerId = () => integer('viewer_id').notNull();
 // Milliseconds, so that a time survives the trip through JavaScript
 const answeredAt = () => timestamp('answered_at', { withTimezone: true, precision: 3 }).notNull().defaultNow();
 // When it was given or kept with every present level on offer. Null for one from before, which is asked again
@@ -32,10 +31,22 @@ export const personTastes = pgTable(
     answeredAt: answeredAt(),
     confirmedAt: confirmedAt(),
     givenBy: givenBy(),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.viewerId, table.personId] }),
     check('person_tastes_confirmed_check', sql`${table.confirmedAt} >= ${table.answeredAt}`),
+    ofHousehold(),
+    foreignKey({
+      name: 'person_tastes_given_by_household_fk',
+      columns: [table.householdId, table.givenBy],
+      foreignColumns: [users.householdId, users.id],
+    }),
+    foreignKey({
+      name: 'person_tastes_viewer_id_household_fk',
+      columns: [table.householdId, table.viewerId],
+      foreignColumns: [viewers.householdId, viewers.id],
+    }),
   ],
 );
 
@@ -51,10 +62,22 @@ export const companyTastes = pgTable(
     answeredAt: answeredAt(),
     confirmedAt: confirmedAt(),
     givenBy: givenBy(),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.viewerId, table.companyId] }),
     check('company_tastes_confirmed_check', sql`${table.confirmedAt} >= ${table.answeredAt}`),
+    ofHousehold(),
+    foreignKey({
+      name: 'company_tastes_given_by_household_fk',
+      columns: [table.householdId, table.givenBy],
+      foreignColumns: [users.householdId, users.id],
+    }),
+    foreignKey({
+      name: 'company_tastes_viewer_id_household_fk',
+      columns: [table.householdId, table.viewerId],
+      foreignColumns: [viewers.householdId, viewers.id],
+    }),
   ],
 );
 
@@ -69,10 +92,22 @@ export const networkTastes = pgTable(
     answeredAt: answeredAt(),
     confirmedAt: confirmedAt(),
     givenBy: givenBy(),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.viewerId, table.networkId] }),
     check('network_tastes_confirmed_check', sql`${table.confirmedAt} >= ${table.answeredAt}`),
+    ofHousehold(),
+    foreignKey({
+      name: 'network_tastes_given_by_household_fk',
+      columns: [table.householdId, table.givenBy],
+      foreignColumns: [users.householdId, users.id],
+    }),
+    foreignKey({
+      name: 'network_tastes_viewer_id_household_fk',
+      columns: [table.householdId, table.viewerId],
+      foreignColumns: [viewers.householdId, viewers.id],
+    }),
   ],
 );
 
@@ -88,10 +123,22 @@ export const keywordTastes = pgTable(
     answeredAt: answeredAt(),
     confirmedAt: confirmedAt(),
     givenBy: givenBy(),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.viewerId, table.keywordId] }),
     check('keyword_tastes_confirmed_check', sql`${table.confirmedAt} >= ${table.answeredAt}`),
+    ofHousehold(),
+    foreignKey({
+      name: 'keyword_tastes_given_by_household_fk',
+      columns: [table.householdId, table.givenBy],
+      foreignColumns: [users.householdId, users.id],
+    }),
+    foreignKey({
+      name: 'keyword_tastes_viewer_id_household_fk',
+      columns: [table.householdId, table.viewerId],
+      foreignColumns: [viewers.householdId, viewers.id],
+    }),
   ],
 );
 
@@ -105,11 +152,23 @@ export const conceptTastes = pgTable(
     answeredAt: answeredAt(),
     confirmedAt: confirmedAt(),
     givenBy: givenBy(),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.viewerId, table.concept] }),
     check('concept_tastes_concept_slug', sql`${table.concept} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
     check('concept_tastes_confirmed_check', sql`${table.confirmedAt} >= ${table.answeredAt}`),
+    ofHousehold(),
+    foreignKey({
+      name: 'concept_tastes_given_by_household_fk',
+      columns: [table.householdId, table.givenBy],
+      foreignColumns: [users.householdId, users.id],
+    }),
+    foreignKey({
+      name: 'concept_tastes_viewer_id_household_fk',
+      columns: [table.householdId, table.viewerId],
+      foreignColumns: [viewers.householdId, viewers.id],
+    }),
   ],
 );
 
@@ -140,11 +199,18 @@ export const tasteOffers = pgTable(
     rateAt: timestamp('rate_at', { withTimezone: true, precision: 3 }),
     tastesAt: timestamp('tastes_at', { withTimezone: true, precision: 3 }),
     keptAt: timestamp('kept_at', { withTimezone: true, precision: 3 }),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.viewerId, table.offeredOn] }),
     check('taste_offers_subject', oneSubject(table)),
     check('taste_offers_concept_slug', sql`${table.concept} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
+    ofHousehold(),
+    foreignKey({
+      name: 'taste_offers_viewer_id_household_fk',
+      columns: [table.householdId, table.viewerId],
+      foreignColumns: [viewers.householdId, viewers.id],
+    }),
   ],
 );
 
@@ -162,12 +228,19 @@ export const neverChecks = pgTable(
     checkedAt: timestamp('checked_at', { withTimezone: true, precision: 3 }).notNull(),
     // They said "Still never", which leaves the title unanswered
     stillAt: timestamp('still_at', { withTimezone: true, precision: 3 }),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.viewerId, table.titleId] }),
     check('never_checks_subject', oneSubject(table)),
     check('never_checks_concept_slug', sql`${table.concept} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
     check('never_checks_still_check', sql`${table.stillAt} >= ${table.checkedAt}`),
+    ofHousehold(),
+    foreignKey({
+      name: 'never_checks_viewer_id_household_fk',
+      columns: [table.householdId, table.viewerId],
+      foreignColumns: [viewers.householdId, viewers.id],
+    }),
   ],
 );
 
@@ -179,6 +252,15 @@ export const neverCandidates = pgTable(
     titleId: text('title_id')
       .notNull()
       .references(() => titles.imdbId),
+    householdId: householdId(),
   },
-  (table) => [primaryKey({ columns: [table.viewerId, table.titleId] })],
+  (table) => [
+    primaryKey({ columns: [table.viewerId, table.titleId] }),
+    ofHousehold(),
+    foreignKey({
+      name: 'never_candidates_viewer_id_household_fk',
+      columns: [table.householdId, table.viewerId],
+      foreignColumns: [viewers.householdId, viewers.id],
+    }),
+  ],
 );

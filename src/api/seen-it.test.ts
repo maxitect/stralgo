@@ -29,7 +29,7 @@ const TAPPED = NOW.getTime() - 500;
 
 async function app(configured = [alex, sam]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB', timezone: 'UTC' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const hono = signedInApp({ token, config });
   const send = (slug: string, body: Record<string, unknown>) =>
     hono.request(`/api/verdicts/${slug}`, {
@@ -133,7 +133,7 @@ describe('undoing a title seen', () => {
     await hono.seen('alex', card, 'liked');
     expect(await opinions()).toMatchObject([{ opinion: 'liked' }]);
     await hono.send('alex', { card, verdict: null, at: TAPPED + 100 });
-    expect(await opinions()).toEqual([earlier]);
+    expect(await opinions()).toEqual([{ ...earlier, householdId: 1 }]);
   });
 
   it('leaves a rating given since', async () => {
@@ -243,7 +243,7 @@ describe('a title seen, in a comparison', () => {
     await run([1, 2]);
     const alexId = await viewerId('alex');
     const compare = (version: 'standard' | 'chance') =>
-      addVersionRun(version, [{ viewerId: alexId, titleId: id(11), side: 'present' }, { viewerId: alexId, titleId: id(12), side: 'version' }]);
+      addVersionRun(db, version, [{ viewerId: alexId, titleId: id(11), side: 'present' }, { viewerId: alexId, titleId: id(12), side: 'version' }]);
     await compare('standard');
     const card = (await hono.cards('alex')).find((one) => one.id.endsWith(id(11)))!;
     const reply = await hono.seen('alex', card.id, 'fine');

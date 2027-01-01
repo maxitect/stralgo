@@ -104,28 +104,28 @@ let alex: number;
 let sam: number;
 let clock = 0;
 
-type Opinion = Parameters<typeof writeOpinion>[0]['opinion'];
+type Opinion = Parameters<typeof writeOpinion>[1]['opinion'];
 
 /** Each answer is later than the one before. */
 async function answer(id: string, opinion: Opinion, viewerId = alex, at?: Date) {
   await db.insert(titles).values({ imdbId: id, name: `Title ${id}`, type: id.startsWith('tt88') ? 'series' : 'movie' }).onConflictDoNothing();
   clock += 1000;
-  await writeOpinion({ titleId: id, viewerId, opinion, updatedAt: at ?? new Date(NOW.getTime() - DAY + clock) });
+  await writeOpinion(db, { titleId: id, viewerId, opinion, updatedAt: at ?? new Date(NOW.getTime() - DAY + clock) });
 }
 
 const both: Switches = async () => ({ marks: { on: true, by: 'app' }, likes: { on: true, by: 'app' } });
-const run = (at = NOW, switches = both, options: Parameters<typeof markWatched>[1] = {}) =>
-  markWatched(switches, options, undefined, () => at);
+const run = (at = NOW, switches = both, options: Parameters<typeof markWatched>[2] = {}) =>
+  markWatched(db, switches, options, undefined, () => at);
 /** Twice, as a mark that is taken back leaves the rest to the next run. */
 const settle = async (at = NOW) => {
   await run(at);
   await run(at);
 };
 
-const sayYes = (at = NOW) => confirmReplacement(at, at, new Date(at.getTime() - 60_000));
+const sayYes = (at = NOW) => confirmReplacement(db, at, at, new Date(at.getTime() - 60_000));
 
 async function switchOn(at = NOW) {
-  await askReplacement(at);
+  await askReplacement(db, at);
   await run(at, both, { count: true });
   expect(await sayYes(at)).toBe(true);
 }
@@ -134,7 +134,7 @@ const rewrites = () => db.select().from(stremioRewrites).orderBy(asc(stremioRewr
 const snapshots = () => db.select().from(librarySnapshots).orderBy(asc(librarySnapshots.id));
 
 async function household(...slugs: string[]) {
-  await ensureViewers(configSchema.parse({ viewers: slugs.map((slug) => ({ slug, name: slug })), region: 'GB' }));
+  await ensureViewers(db, configSchema.parse({ viewers: slugs.map((slug) => ({ slug, name: slug })), region: 'GB' }));
   [alex, sam] = (await db.select().from(viewers).orderBy(asc(viewers.id))).map(({ id }) => id) as [number, number];
 }
 
@@ -163,7 +163,7 @@ describe('the answer here wins (AC1)', () => {
       const id = 'tt9900001';
       // Marked and loved by hand
       const account = stremio([item(id, { timesWatched: 1 })], { [id]: 'loved' });
-      await sync();
+      await sync(db);
       await switchOn();
       await answer(id, from);
       await settle();
@@ -185,7 +185,7 @@ describe('the answer here wins (AC1)', () => {
       tt9900001: 'loved',
       tt9900002: 'liked',
     });
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'not_interested');
     await answer('tt9900002', 'disliked');
     await settle();
@@ -198,7 +198,7 @@ describe('the answer here wins (AC1)', () => {
       tt9900001: 'loved',
       tt9900002: 'liked',
     });
-    await sync();
+    await sync(db);
     await answer('tt9900002', 'skip');
     await switchOn();
     await settle();
@@ -212,7 +212,7 @@ describe('nothing that was played is lost (AC2)', () => {
   it('marks a film left part way, and changes its count and position alone', async () => {
     const film = unknown(item('tt9900001', leftPartWay));
     const account = stremio([film]);
-    await sync();
+    await sync(db);
     const stored = await snapshots();
     await answer('tt9900001', 'disliked');
     await switchOn();
@@ -223,14 +223,14 @@ describe('nothing that was played is lost (AC2)', () => {
       _mtime: NOW.toISOString(),
       state: { ...film.state, timesWatched: 1, timeOffset: 0 },
     });
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual(stored);
   });
 
   it('marks a film that was only looked at', async () => {
     const look = { duration: 6_000_000, timeWatched: 60_000, overallTimeWatched: 60_000, timeOffset: 60_000 };
     const account = stremio([item('tt9900001', look, { removed: true })]);
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'loved');
     await run(NOW, both);
     expect(account.puts).toEqual([]);
@@ -245,7 +245,7 @@ describe('nothing that was played is lost (AC2)', () => {
       item('tt8800001', { ...leftPartWay, timesWatched: 1, watched: 'tt8800001:1:2:2:eJxjBgAAA', flaggedWatched: 1 }, { type: 'series' }),
     );
     const account = stremio([film, series], { tt9900001: 'liked', tt8800001: 'loved' });
-    await sync();
+    await sync(db);
     const stored = await snapshots();
     await answer('tt9900001', 'not_interested');
     await answer('tt9900001', 'interested', sam);
@@ -261,7 +261,7 @@ describe('nothing that was played is lost (AC2)', () => {
       ['tt9900001', null],
     ]);
     // What the household did is what stays stored
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual(stored);
   });
 
@@ -271,13 +271,13 @@ describe('nothing that was played is lost (AC2)', () => {
     );
     const marked = unknown(item('tt9900002', { timesWatched: 1 }, { type: 'series' }));
     const account = stremio([series, marked]);
-    await sync();
+    await sync(db);
     // TMDB's type wins over Stremio's
     await db.update(titles).set({ type: 'movie' });
     await answer('tt9900001', 'loved');
     await answer('tt9900002', 'not_interested');
     await switchOn();
-    expect(await readReplacement()).toMatchObject({ marksAdded: 0, marksRemoved: 0 });
+    expect(await readReplacement(db)).toMatchObject({ marksAdded: 0, marksRemoved: 0 });
     await settle();
     expect(account.puts).toEqual([]);
   });
@@ -285,7 +285,7 @@ describe('nothing that was played is lost (AC2)', () => {
   it('keeps a count with play time where the duration is not known', async () => {
     await db.update(viewers).set({ active: false }).where(eq(viewers.id, sam));
     const account = stremio([item('tt9900001', { timesWatched: 1, timeWatched: 3_600_000, overallTimeWatched: 3_600_000 })]);
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'not_interested');
     await switchOn();
     await settle();
@@ -294,7 +294,7 @@ describe('nothing that was played is lost (AC2)', () => {
 
   it('takes back its own count from a film with a play flag', async () => {
     const account = stremio([item('tt9900001', { ...leftPartWay, flaggedWatched: 1 })]);
-    await sync();
+    await sync(db);
     const stored = await snapshots();
     await switchOn();
     await answer('tt9900001', 'fine');
@@ -303,14 +303,14 @@ describe('nothing that was played is lost (AC2)', () => {
     await answer('tt9900001', 'interested');
     await settle();
     expect(account.state('tt9900001').timesWatched).toBe(0);
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual(stored);
   });
 
   it('never takes a count away that a play stands behind', async () => {
     const finished = { duration: 6_000_000, timeWatched: 5_900_000, overallTimeWatched: 5_900_000, timesWatched: 1 };
     const account = stremio([item('tt9900001', { ...finished, flaggedWatched: 1 }), item('tt9900002', finished)]);
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'not_interested');
     await answer('tt9900002', 'interested');
     await switchOn();
@@ -327,7 +327,7 @@ describe('nothing that was played is lost (AC2)', () => {
       item('tt9900001', { ...leftPartWay, lastWatched }),
       item('tt9900002', { ...leftPartWay, timesWatched: 1, lastWatched }),
     ]);
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'liked', alex, answeredAt);
     await answer('tt9900002', 'not_interested', alex, answeredAt);
     await switchOn();
@@ -337,7 +337,7 @@ describe('nothing that was played is lost (AC2)', () => {
 
   it('keeps what a device changed after the library was read', async () => {
     const account = stremio([item('tt9900001', leftPartWay), item('tt9900002', leftPartWay)]);
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'liked');
     await answer('tt9900002', 'liked');
     await switchOn();
@@ -355,24 +355,24 @@ describe('nothing that was played is lost (AC2)', () => {
 
   it('reads a play after a replaced mark as the household’s own, without the mark', async () => {
     const account = stremio([item('tt9900001', leftPartWay)]);
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'liked');
     await switchOn();
     await run();
     account.change('tt9900001', { lastWatched: '2099-01-03T10:00:00.000Z', timeOffset: 2_000_000, timeWatched: 2_000_000 });
-    await sync();
+    await sync(db);
     expect((await snapshots()).at(-1)).toMatchObject({ timesWatched: 0, timeOffset: 2_000_000, timeWatched: 2_000_000 });
   });
 
   it('reads nothing back after a mark is replaced, unmarked and marked again, even where a write did not arrive', async () => {
     const account = stremio([item('tt9900001', leftPartWay)]);
-    await sync();
+    await sync(db);
     const stored = await snapshots();
     await switchOn();
     for (const opinion of ['liked', 'not_interested', 'fine', 'interested'] as const) {
       await answer('tt9900001', opinion);
       await settle();
-      await sync();
+      await sync(db);
       expect(await snapshots()).toEqual(stored);
     }
     expect(account.state('tt9900001')).toMatchObject({ timesWatched: 0, timeOffset: 0, timeWatched: 1_200_000 });
@@ -382,35 +382,35 @@ describe('nothing that was played is lost (AC2)', () => {
     await db
       .insert(stremioRewrites)
       .values({ titleId, itemCtime, lastWatched, timesWatched: 1, timeOffset: 0, ownTimesWatched: 0, ownTimeOffset: 1_200_000 });
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual(stored);
   });
 
   it('keeps a hand mark that it took away in what `sync` stores', async () => {
     const account = stremio([item('tt9900001', { timesWatched: 1 })]);
-    await sync();
+    await sync(db);
     const stored = await snapshots();
     await answer('tt9900001', 'not_interested');
     await switchOn();
     await run();
     expect(account.state('tt9900001').timesWatched).toBe(0);
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual(stored);
   });
 
   it('takes back its own mark from a film that was played part way since', async () => {
     const account = stremio([item('tt9900001')]);
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'liked');
     await switchOn();
     await run();
     account.change('tt9900001', { ...leftPartWay, lastWatched: '2099-01-03T10:00:00.000Z' });
-    await sync();
+    await sync(db);
     const stored = await snapshots();
     await answer('tt9900001', 'not_interested', alex, new Date('2099-01-04T10:00:00.000Z'));
     await settle(new Date('2099-02-01T10:00:00.000Z'));
     expect(account.state('tt9900001')).toMatchObject({ timesWatched: 0, timeOffset: 1_200_000 });
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual(stored);
   });
 });
@@ -420,7 +420,7 @@ describe('a slip mended', () => {
 
   it('takes the like with the mark, and only once', async () => {
     const account = stremio([item(id)]);
-    await sync();
+    await sync(db);
     await switchOn();
     await answer(id, 'liked');
     await settle();
@@ -435,7 +435,7 @@ describe('a slip mended', () => {
 
   it('takes the mark and nothing else when a rating becomes a wish, and only once', async () => {
     const account = stremio([item(id)]);
-    await sync();
+    await sync(db);
     await switchOn();
     await answer(id, 'disliked');
     await settle();
@@ -452,14 +452,14 @@ describe('a slip mended', () => {
     await household(...slugs);
     const look = { duration: 6_000_000, timeWatched: 60_000, overallTimeWatched: 60_000, timeOffset: 60_000 };
     const account = stremio([item(id, look)]);
-    await sync();
-    await writeManualAudience(id, [alex]);
+    await sync(db);
+    await writeManualAudience(db, id, [alex]);
     await switchOn();
     await answer(id, 'disliked');
     await settle();
     expect(account.state(id).timesWatched).toBe(1);
-    await sync();
-    const watch = (await readWatches([id])).get(id)!;
+    await sync(db);
+    const watch = (await readWatches(db, [id])).get(id)!;
     expect(knownToHaveSeen(watch, alex)).toBe(false);
   });
 });
@@ -470,10 +470,10 @@ describe('a title that nobody watched', () => {
 
   it('gets no mark and no like, and keeps what a real play left', async () => {
     const account = stremio([item(id, playedThrough), item('tt9900002', leftPartWay)]);
-    await sync();
+    await sync(db);
     for (const titleId of [id, 'tt9900002']) {
       await db.insert(titles).values({ imdbId: titleId, name: titleId, type: 'movie' }).onConflictDoNothing();
-      await writeManualAudience(titleId, 'nobody');
+      await writeManualAudience(db, titleId, 'nobody');
     }
     await switchOn();
     await settle();
@@ -487,9 +487,9 @@ describe('a title that nobody watched', () => {
 
   it('is seen by the household where a viewer rated it as seen', async () => {
     const account = stremio([item(id, leftPartWay)]);
-    await sync();
+    await sync(db);
     await db.insert(titles).values({ imdbId: id, name: id, type: 'movie' }).onConflictDoNothing();
-    await writeManualAudience(id, 'nobody');
+    await writeManualAudience(db, id, 'nobody');
     await switchOn();
     await answer(id, 'liked', sam);
     await settle();
@@ -498,22 +498,22 @@ describe('a title that nobody watched', () => {
 
   it('is not asked about again, nor counted as watched, by a mark of ours read back, and loses it where another would watch it', async () => {
     const account = stremio([item(id, leftPartWay)]);
-    await sync();
+    await sync(db);
     await db.insert(titles).values({ imdbId: id, name: id, type: 'movie' }).onConflictDoNothing();
-    await writeManualAudience(id, [alex]);
+    await writeManualAudience(db, id, [alex]);
     await switchOn();
     await answer(id, 'interested', sam);
     await settle();
     expect(account.state(id)).toMatchObject({ timesWatched: 1, timeOffset: 0 });
 
     const standing = async () => {
-      await sync();
-      const watch = (await readWatches([id])).get(id)!;
+      await sync(db);
+      const watch = (await readWatches(db, [id])).get(id)!;
       expect(watch.audience).toEqual({ viewerIds: [], source: 'manual' });
       expect([isPlayed(watch), hasSeen(watch, alex), hasSeen(watch, sam)]).toEqual([false, false, false]);
       expect(watch.item).toMatchObject({ ...leftPartWay, timesWatched: 0 });
     };
-    await writeManualAudience(id, 'nobody');
+    await writeManualAudience(db, id, 'nobody');
     await standing();
     await settle();
     expect(account.state(id)).toMatchObject({ timesWatched: 0, timeWatched: 1_200_000, overallTimeWatched: 1_200_000 });
@@ -522,16 +522,16 @@ describe('a title that nobody watched', () => {
 
   it('keeps a mark of ours where no answer is left, which is no later watch, and asks again after a real one', async () => {
     const account = stremio([item(id, leftPartWay)]);
-    await sync();
+    await sync(db);
     await switchOn();
     await answer(id, 'liked');
     await settle();
     expect(account.state(id).timesWatched).toBe(1);
-    await removeViewer(id, alex, 'nobody', NOW);
+    await removeViewer(db, id, alex, 'nobody', NOW);
     await settle();
-    await sync();
+    await sync(db);
     expect(account.state(id).timesWatched).toBe(1);
-    expect((await readWatches([id])).get(id)!.audience).toEqual({ viewerIds: [], source: 'manual' });
+    expect((await readWatches(db, [id])).get(id)!.audience).toEqual({ viewerIds: [], source: 'manual' });
 
     account.change(id, {
       lastWatched: new Date(NOW.getTime() + DAY).toISOString(),
@@ -540,15 +540,15 @@ describe('a title that nobody watched', () => {
       timesWatched: 2,
       flaggedWatched: 1,
     });
-    await sync();
-    expect((await readWatches([id])).get(id)!.audience).toBeUndefined();
+    await sync(db);
+    expect((await readWatches(db, [id])).get(id)!.audience).toBeUndefined();
   });
 
   it('takes a like away on a wish alone, as no silent viewer’s play stands behind it', async () => {
     const account = stremio([item(id, leftPartWay)], { [id]: 'liked' });
-    await sync();
+    await sync(db);
     await db.insert(titles).values({ imdbId: id, name: id, type: 'movie' }).onConflictDoNothing();
-    await writeManualAudience(id, 'nobody');
+    await writeManualAudience(db, id, 'nobody');
     await switchOn();
     await answer(id, 'not_interested');
     await settle();
@@ -562,7 +562,7 @@ describe('the other viewer counts (AC3)', () => {
 
   it('keeps what one has seen when the other says they have not', async () => {
     const account = marked();
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'liked', alex);
     await answer('tt9900001', 'interested', sam);
     await switchOn();
@@ -574,11 +574,11 @@ describe('the other viewer counts (AC3)', () => {
   });
 
   it.each([
-    ['named in the audience', () => writeManualAudience('tt9900001', [alex])],
+    ['named in the audience', () => writeManualAudience(db, 'tt9900001', [alex])],
     ['marked as seen', () => db.insert(externalWatches).values({ titleId: 'tt9900001', viewerId: alex })],
   ])('counts a viewer %s, unless they answer that they have not', async (_, say) => {
     const account = marked();
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'interested', sam);
     await say();
     await switchOn();
@@ -592,17 +592,17 @@ describe('the other viewer counts (AC3)', () => {
   });
 
   it.each([
-    ['named in the audience', () => writeManualAudience('tt9900001', [sam])],
+    ['named in the audience', () => writeManualAudience(db, 'tt9900001', [sam])],
     ['marked as seen', () => db.insert(externalWatches).values({ titleId: 'tt9900001', viewerId: sam })],
   ])('counts a viewer %s after they said that they had not', async (_, say) => {
     const account = marked();
-    await sync();
+    await sync(db);
     // What is said without a date is said now, by the clock of the machine
     await answer('tt9900001', 'interested', sam, new Date('2026-08-01T12:00:00.000Z'));
     await say();
     await answer('tt9900001', 'not_interested', alex);
     await switchOn();
-    expect(await readReplacement()).toMatchObject({ marksRemoved: 0, likesRemoved: 0 });
+    expect(await readReplacement(db)).toMatchObject({ marksRemoved: 0, likesRemoved: 0 });
     await settle();
     expect([account.puts, account.sent]).toEqual([[], []]);
   });
@@ -610,10 +610,10 @@ describe('the other viewer counts (AC3)', () => {
   it('takes no guess of the admin over what was said of the viewer', async () => {
     await db.insert(users).values({ id: 'admin', name: 'Admin', email: 'admin@example.com', username: 'admin' });
     const account = marked();
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'interested', alex);
     await db.insert(externalWatches).values({ titleId: 'tt9900001', viewerId: sam, createdAt: new Date(NOW.getTime() - 2 * DAY) });
-    await writeOpinion({ titleId: 'tt9900001', viewerId: sam, opinion: 'not_interested', updatedAt: new Date(NOW.getTime() - 1000), givenBy: 'admin' });
+    await writeOpinion(db, { titleId: 'tt9900001', viewerId: sam, opinion: 'not_interested', updatedAt: new Date(NOW.getTime() - 1000), givenBy: 'admin' });
     await switchOn();
     await settle();
     expect([account.puts, account.sent]).toEqual([[], []]);
@@ -621,9 +621,9 @@ describe('the other viewer counts (AC3)', () => {
 
   it('keeps what a viewer who is gone has seen, and takes nothing away on their word', async () => {
     const account = stremio([item('tt9900001', { timesWatched: 1 }), item('tt9900002', { timesWatched: 1 })], { tt9900001: 'liked', tt9900002: 'liked' });
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'interested', alex);
-    await writeManualAudience('tt9900001', [sam]);
+    await writeManualAudience(db, 'tt9900001', [sam]);
     await answer('tt9900002', 'interested', sam);
     await db.update(viewers).set({ active: false }).where(eq(viewers.id, sam));
     await switchOn();
@@ -636,11 +636,11 @@ describe('the other viewer counts (AC3)', () => {
       [item('tt9900001', { ...leftPartWay, timesWatched: 1 }), item('tt8800001', leftPartWay, { type: 'series' })],
       { tt9900001: 'liked', tt8800001: 'loved' },
     );
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'interested', alex);
     await answer('tt8800001', 'not_interested', alex);
     await switchOn();
-    expect(await readReplacement()).toMatchObject({ marksRemoved: 0, likesRemoved: 0 });
+    expect(await readReplacement(db)).toMatchObject({ marksRemoved: 0, likesRemoved: 0 });
     await settle();
     expect([account.puts, account.sent]).toEqual([[], []]);
 
@@ -656,7 +656,7 @@ describe('the other viewer counts (AC3)', () => {
 
   it('leaves the like of a title that was played only since the last `sync`', async () => {
     const account = stremio([item('tt8800001', {}, { type: 'series' })], { tt8800001: 'loved' });
-    await sync();
+    await sync(db);
     await answer('tt8800001', 'interested', alex);
     account.change('tt8800001', { ...leftPartWay, lastWatched: NOW.toISOString() });
     await switchOn();
@@ -669,7 +669,7 @@ describe('the other viewer counts (AC3)', () => {
     ['unmarks nothing where one said so before the play', 'not_interested', 1],
   ] as const)('%s, whatever the other answers after it', async (_, first, timesWatched) => {
     const account = stremio([item('tt9900001', { ...leftPartWay, timesWatched })]);
-    await sync();
+    await sync(db);
     await answer('tt9900001', first, alex, new Date('2026-05-15T12:00:00.000Z'));
     await answer('tt9900001', 'interested', sam);
     await switchOn();
@@ -680,7 +680,7 @@ describe('the other viewer counts (AC3)', () => {
   it('takes away from a household of one what that one says they have not seen', async () => {
     await db.update(viewers).set({ active: false }).where(eq(viewers.id, sam));
     const account = marked();
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'interested');
     await switchOn();
     await settle();
@@ -705,14 +705,14 @@ describe('it asks first, and does not fight (AC4)', () => {
 
   it('counts what it would change without writing, and then changes that much', async () => {
     const account = library();
-    await sync();
+    await sync(db);
     await answers();
-    await askReplacement(NOW);
+    await askReplacement(db, NOW);
     await run(NOW, both, { count: true });
     expect([account.puts, account.sent]).toEqual([[], []]);
     expect(await db.select().from(stremioLikes)).toEqual([]);
     expect(await db.select().from(stremioMarks)).toEqual([]);
-    expect(await readReplacement()).toMatchObject({ marks: true, likes: true, marksAdded: 1, marksRemoved: 1, likesSet: 1, likesRemoved: 1 });
+    expect(await readReplacement(db)).toMatchObject({ marks: true, likes: true, marksAdded: 1, marksRemoved: 1, likesSet: 1, likesRemoved: 1 });
 
     // Without the yes, a run writes what it wrote before there was a switch
     await run();
@@ -738,7 +738,7 @@ describe('it asks first, and does not fight (AC4)', () => {
 
   it('leaves what is changed in Stremio afterwards until the answer changes', async () => {
     const account = library();
-    await sync();
+    await sync(db);
     await answers();
     await switchOn();
     await settle();
@@ -750,7 +750,7 @@ describe('it asks first, and does not fight (AC4)', () => {
     account.puts.length = 0;
     account.sent.length = 0;
     await settle();
-    await sync();
+    await sync(db);
     await settle();
     expect([account.puts, account.sent]).toEqual([[], []]);
 
@@ -769,14 +769,14 @@ describe('it asks first, and does not fight (AC4)', () => {
       [item('tt9900001', { timesWatched: 1 }), item('tt9900002'), item('tt9900003', { timesWatched: 1 }), item('tt9900005', leftPartWay)],
       { tt9900001: 'loved', tt9900003: 'liked' },
     );
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'loved');
     await answer('tt9900002', 'interested');
     await answer('tt9900003', 'not_interested');
     await answer('tt9900005', 'fine');
-    await askReplacement(NOW);
+    await askReplacement(db, NOW);
     await run(NOW, both, { count: true });
-    expect(await readReplacement()).toMatchObject({ marksAdded: 1, marksRemoved: 1, likesSet: 0, likesRemoved: 1 });
+    expect(await readReplacement(db)).toMatchObject({ marksAdded: 1, marksRemoved: 1, likesSet: 0, likesRemoved: 1 });
 
     // Before the yes, and before the first run after it
     account.statuses.set('tt9900001', 'liked');
@@ -800,11 +800,11 @@ describe('it asks first, and does not fight (AC4)', () => {
   it('lets a film that was played lately be, also later, as the numbers do not name it', async () => {
     const lately = { ...leftPartWay, timesWatched: 1, lastWatched: new Date(NOW.getTime() - 3 * DAY).toISOString() };
     const account = stremio([item('tt9900001', lately)]);
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'interested', alex);
     await answer('tt9900001', 'interested', sam);
     await switchOn();
-    expect(await readReplacement()).toMatchObject({ marksRemoved: 0 });
+    expect(await readReplacement(db)).toMatchObject({ marksRemoved: 0 });
     const later = new Date(NOW.getTime() + 30 * DAY);
     await settle(later);
     expect(account.puts).toEqual([]);
@@ -819,7 +819,7 @@ describe('it asks first, and does not fight (AC4)', () => {
 
   it('takes an answer that was undone for no new word', async () => {
     const account = stremio([item('tt9900001', { timesWatched: 1 })], { tt9900001: 'liked' });
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'loved', alex);
     await switchOn();
     await settle();
@@ -829,46 +829,46 @@ describe('it asks first, and does not fight (AC4)', () => {
     account.change('tt9900001', { timesWatched: 0 });
     account.puts.length = 0;
     account.sent.length = 0;
-    await deleteOpinion({ titleId: 'tt9900001', viewerId: sam }, NOW);
+    await deleteOpinion(db, { titleId: 'tt9900001', viewerId: sam }, NOW);
     await settle();
     expect([account.puts, account.sent]).toEqual([[], []]);
   });
 
   it('leaves a mark that was set by hand after the answer', async () => {
     const account = stremio([item('tt9900001', { timesWatched: 1, lastWatched: '2026-08-01T12:00:00.000Z' })]);
-    await sync();
+    await sync(db);
     await answer('tt9900001', 'interested', alex, new Date('2026-07-01T12:00:00.000Z'));
     await switchOn();
-    expect(await readReplacement()).toMatchObject({ marksRemoved: 0 });
+    expect(await readReplacement(db)).toMatchObject({ marksRemoved: 0 });
     await settle();
     expect(account.puts).toEqual([]);
   });
 
   it('takes a yes only to the numbers that were counted last, and says when a count fails', async () => {
     library();
-    await sync();
+    await sync(db);
     await answers();
     await switchOn();
     await db.delete(stremioReplacement);
     const later = new Date(NOW.getTime() + 60_000);
-    await askReplacement(NOW);
+    await askReplacement(db, NOW);
     await run(NOW, both, { count: true });
-    await askReplacement(later);
+    await askReplacement(db, later);
     await run(later, both, { count: true });
-    expect(await confirmReplacement(later, NOW, new Date(0))).toBe(false);
+    expect(await confirmReplacement(db, later, NOW, new Date(0))).toBe(false);
 
-    await askReplacement(later);
+    await askReplacement(db, later);
     vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }));
     await expect(run(later, both, { count: true })).rejects.toThrow('did not answer');
-    expect(await readReplacement()).toMatchObject({ countedAt: null, failedAt: later });
+    expect(await readReplacement(db)).toMatchObject({ countedAt: null, failedAt: later });
   });
 
   it('replaces only the kinds that were counted', async () => {
     const account = library();
-    await sync();
+    await sync(db);
     await answers();
     const marksOnly: Switches = async () => ({ marks: { on: true, by: 'app' }, likes: { on: false, by: 'app' } });
-    await askReplacement(NOW);
+    await askReplacement(db, NOW);
     await run(NOW, marksOnly, { count: true });
     await sayYes();
     // Likes are switched on only now: what stands there stays, as it was never counted
@@ -880,19 +880,19 @@ describe('it asks first, and does not fight (AC4)', () => {
 
   it('starts afresh with a second yes: what was changed in Stremio since is counted again', async () => {
     const account = library();
-    await sync();
+    await sync(db);
     await answers();
     await switchOn();
     await settle();
-    await endReplacement();
+    await endReplacement(db);
     account.statuses.set('tt9900003', 'liked');
     account.change('tt9900002', { timesWatched: 1 });
     await settle();
     account.puts.length = 0;
     account.sent.length = 0;
-    await askReplacement(NOW);
+    await askReplacement(db, NOW);
     await run(NOW, both, { count: true });
-    expect(await readReplacement()).toMatchObject({ marksAdded: 0, marksRemoved: 1, likesSet: 1, likesRemoved: 0 });
+    expect(await readReplacement(db)).toMatchObject({ marksAdded: 0, marksRemoved: 1, likesSet: 1, likesRemoved: 0 });
     await sayYes();
     await settle();
     expect(account.puts.map((one) => one._id)).toEqual(['tt9900002']);

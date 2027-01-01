@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import { wasWatched } from '../engine/engagement.js';
 import { readAudiences } from './audiences.js';
-import { getDb } from './index.js';
+import type { HouseholdDb } from './index.js';
 import { lockTitle, writeOpinion } from './opinions.js';
 import { dismissals, externalWatches, libraryItems, opinionDismissals, titleOpinions, viewers } from './schema/index.js';
 
@@ -27,8 +27,8 @@ export const replaceable = (answer: Answer) => answer === 'skip' || answer === '
  * "Not for {viewer}" (SPEC §8.3): answers _didn't like_ for a played library title of theirs or of nobody's,
  * _don't want to_ otherwise, and keeps what that wrote over.
  */
-export async function dismissForViewer(key: Key, at: Date, givenBy: string | null = null) {
-  await getDb().transaction(async (tx) => {
+export async function dismissForViewer(db: HouseholdDb, key: Key, at: Date, givenBy: string | null = null) {
+  await db.transaction(async (tx) => {
     await lockTitle(tx, key.titleId);
     // Locked, so that the Rate page cannot change it before it is written over
     const [stored] = await tx
@@ -38,11 +38,11 @@ export async function dismissForViewer(key: Key, at: Date, givenBy: string | nul
       .for('update');
     if (stored && !replaceable(stored.opinion)) return;
     const [item] = await tx.select().from(libraryItems).where(eq(libraryItems.titleId, key.titleId));
-    const audience = (await readAudiences([key.titleId], tx)).get(key.titleId);
+    const audience = (await readAudiences(tx, [key.titleId])).get(key.titleId);
     // SPEC §5.3: a guess is not a label
     const theirs = !audience || audience.source === 'guess' || audience.viewerIds.includes(key.viewerId);
     const opinion = item && wasWatched(item) && theirs ? 'disliked' : 'not_interested';
-    const previous = await writeOpinion({ ...key, opinion, updatedAt: at, givenBy }, tx);
+    const previous = await writeOpinion(tx, { ...key, opinion, updatedAt: at, givenBy });
     if (!previous) return;
     const record = {
       createdAt: at,
@@ -58,8 +58,8 @@ export async function dismissForViewer(key: Key, at: Date, givenBy: string | nul
 }
 
 /** Puts back the answer of before, or none. An answer given since stays. */
-export async function undoForViewer(key: Key, at: Date) {
-  await getDb().transaction(async (tx) => {
+export async function undoForViewer(db: HouseholdDb, key: Key, at: Date) {
+  await db.transaction(async (tx) => {
     await lockTitle(tx, key.titleId);
     const [record] = await tx
       .delete(opinionDismissals)
@@ -77,20 +77,20 @@ export async function undoForViewer(key: Key, at: Date) {
   });
 }
 
-export async function dismissForUs(titleId: string, at: Date) {
-  await getDb().insert(dismissals).values({ titleId, createdAt: at }).onConflictDoNothing();
+export async function dismissForUs(db: HouseholdDb, titleId: string, at: Date) {
+  await db.insert(dismissals).values({ titleId, createdAt: at }).onConflictDoNothing();
 }
 
-export async function undoForUs(titleId: string, at: Date) {
-  await getDb().delete(dismissals).where(and(eq(dismissals.titleId, titleId), eq(dismissals.createdAt, at)));
+export async function undoForUs(db: HouseholdDb, titleId: string, at: Date) {
+  await db.delete(dismissals).where(and(eq(dismissals.titleId, titleId), eq(dismissals.createdAt, at)));
 }
 
 /**
  * "Seen elsewhere": a viewer already marked keeps their mark, which the undo then leaves alone. One that a source wrote
  * is a person's from then on, and stays when the source is removed.
  */
-export async function markSeenElsewhere(titleId: string, viewerIds: number[], at: Date) {
-  await getDb()
+export async function markSeenElsewhere(db: HouseholdDb, titleId: string, viewerIds: number[], at: Date) {
+  await db
     .insert(externalWatches)
     .values(viewerIds.map((viewerId) => ({ titleId, viewerId, createdAt: at, fromDismiss: true })))
     .onConflictDoUpdate({
@@ -100,8 +100,8 @@ export async function markSeenElsewhere(titleId: string, viewerIds: number[], at
     });
 }
 
-export async function undoSeenElsewhere(titleId: string, at: Date) {
-  await getDb()
+export async function undoSeenElsewhere(db: HouseholdDb, titleId: string, at: Date) {
+  await db
     .delete(externalWatches)
     .where(and(eq(externalWatches.titleId, titleId), eq(externalWatches.createdAt, at), eq(externalWatches.fromDismiss, true)));
 }
@@ -110,8 +110,8 @@ export async function undoSeenElsewhere(titleId: string, at: Date) {
  * The "not for us" dismissals, oldest first: of the given titles, or all. None names a viewer, so each holds only for
  * what serves the viewers together (SPEC §6.1).
  */
-export async function readDismissals(titleIds?: string[]) {
-  const rows = await getDb()
+export async function readDismissals(db: HouseholdDb, titleIds?: string[]) {
+  const rows = await db
     .select()
     .from(dismissals)
     .where(titleIds && inArray(dismissals.titleId, titleIds))
@@ -120,8 +120,7 @@ export async function readDismissals(titleIds?: string[]) {
 }
 
 /** What can still be undone, the latest first. */
-export async function recentActions(limit: number) {
-  const db = getDb();
+export async function recentActions(db: HouseholdDb, limit: number) {
   const forViewer = await db
     .select({ titleId: opinionDismissals.titleId, viewerId: opinionDismissals.viewerId, at: opinionDismissals.createdAt })
     .from(opinionDismissals)
@@ -154,13 +153,12 @@ export async function recentActions(limit: number) {
 }
 
 /** What the household has already said about each title. */
-export async function readDismissState(titleIds: string[]) {
-  const db = getDb();
+export async function readDismissState(db: HouseholdDb, titleIds: string[]) {
   const answers = await db
     .select()
     .from(titleOpinions)
     .where(and(inArray(titleOpinions.titleId, titleIds), ne(titleOpinions.opinion, 'skip')));
-  const forUs = await readDismissals(titleIds);
+  const forUs = await readDismissals(db, titleIds);
   const seen = await db.select().from(externalWatches).where(inArray(externalWatches.titleId, titleIds));
   return { answers, forUs: new Set(forUs.map(({ titleId }) => titleId)), seen };
 }

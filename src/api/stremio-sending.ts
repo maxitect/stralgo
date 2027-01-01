@@ -8,9 +8,10 @@ import { params } from '../engine/params.js';
 import { planMarks } from '../jobs/mark-watched.js';
 import { planLikes } from '../jobs/send-likes.js';
 import { lastSyncProblem } from './status-jobs.js';
+import type { HouseholdDb } from '../db/index.js';
 
-async function replaceState(now: Date) {
-  const row = await readReplacement();
+async function replaceState(db: HouseholdDb, now: Date) {
+  const row = await readReplacement(db);
   const fresh = (at: Date) => now.getTime() - at.getTime() <= params.stremio_count_valid_minutes * 60_000;
   // Numbers that are too old to be agreed to are not shown: the switch is off until it is tapped again
   const counted = row?.countedAt && (fresh(row.countedAt) ? 'counted' : 'off');
@@ -34,25 +35,25 @@ async function replaceState(now: Date) {
  * look at, also while the switch is off, so that it can be weighed before it is turned on. `startsAt` is null where the
  * day after the announcement holds nothing (SPEC §4.4).
  */
-export async function stremioState(config: Pick<z.infer<typeof configSchema>, 'stremioMarks' | 'stremioLikes'>, now: Date) {
-  const { marks, likes } = await stremioSwitches(config);
-  const announced = await readAnnouncement();
-  const work = await planMarks(await readMarkSwitch(), true);
+export async function stremioState(db: HouseholdDb, config: Pick<z.infer<typeof configSchema>, 'stremioMarks' | 'stremioLikes'>, now: Date) {
+  const { marks, likes } = await stremioSwitches(db, config);
+  const announced = await readAnnouncement(db);
+  const work = await planMarks(db, await readMarkSwitch(db), true);
   const starts = announced && marks.on ? startsAt(announced) : null;
-  const problem = await lastSyncProblem();
+  const problem = await lastSyncProblem(db);
   return {
     marks: {
       on: marks.on,
-      sent: (await readStandingMarks()).filter(({ sentAt }) => sentAt).length,
+      sent: (await readStandingMarks(db)).filter(({ sentAt }) => sentAt).length,
       waiting: work.send.length + work.takeBack.length,
     },
     likes: {
       on: likes.on,
-      sent: (await readStandingLikes()).filter(({ like }) => like.sentStatus).length,
+      sent: (await readStandingLikes(db)).filter(({ like }) => like.sentStatus).length,
       // One that was left and is no longer asked for is closed without a word to Stremio
-      waiting: (await planLikes()).filter(({ wanted, row }) => wanted || !row?.leftAt).length,
+      waiting: (await planLikes(db)).filter(({ wanted, row }) => wanted || !row?.leftAt).length,
     },
-    replace: await replaceState(now),
+    replace: await replaceState(db, now),
     startsAt: starts && starts > now ? starts : null,
     problem: problem === 'no key' || problem === 'key' || problem === 'unreadable' ? (problem as 'no key' | 'key' | 'unreadable') : null,
   };

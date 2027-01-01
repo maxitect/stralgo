@@ -1,6 +1,6 @@
 import { asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
-import { getDb } from './index.js';
+import { getDb, type HouseholdDb } from './index.js';
 import {
   genres,
   keywords,
@@ -16,8 +16,6 @@ import {
 
 type Version = typeof tasteDossiers.$inferSelect;
 /** The pool, or a transaction to join. */
-type Db = Pick<ReturnType<typeof getDb>, 'transaction'>;
-
 /** Who has a dossier: each active viewer, and with two or more the household, whose id is null (SPEC §7.4). */
 export function dossierSubjects(viewers: Pick<typeof viewersTable.$inferSelect, 'id' | 'slug' | 'name'>[]) {
   const each = viewers.map(({ id, slug, name }) => ({ viewerId: id as number | null, slug, name }));
@@ -27,13 +25,13 @@ export function dossierSubjects(viewers: Pick<typeof viewersTable.$inferSelect, 
 }
 
 /** Every version of every subject, the newest of each first. */
-export const readDossiers = () =>
-  getDb().select().from(tasteDossiers).orderBy(asc(tasteDossiers.viewerId), desc(tasteDossiers.version));
+export const readDossiers = (db: HouseholdDb) =>
+  db.select().from(tasteDossiers).orderBy(asc(tasteDossiers.viewerId), desc(tasteDossiers.version));
 
 /** Makes writers to one subject take turns until the transaction ends. */
-export const lockDossier = (tx: Pick<ReturnType<typeof getDb>, 'execute'>, viewerId: Version['viewerId']) =>
+export const lockDossier = (tx: HouseholdDb, viewerId: Version['viewerId']) =>
   // The shared dossier has no row to lock. Viewer ids start at 1, so 0 is its key
-  tx.execute(sql`select pg_advisory_xact_lock(hashtext('taste_dossiers'), ${viewerId ?? 0})`);
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${viewerId === null ? `taste_dossiers.${tx.household}` : 'taste_dossiers'}), ${viewerId ?? 0})`);
 
 /**
  * Appends a version and returns its number. Writers to one subject take turns, so two at once get two numbers.
@@ -42,6 +40,7 @@ export const lockDossier = (tx: Pick<ReturnType<typeof getDb>, 'execute'>, viewe
  * latest, such as a second tap on Save, nor when `base` is given and is no longer the latest version.
  */
 export async function addDossierVersion(
+  db: HouseholdDb,
   {
     viewerId,
     body,
@@ -52,7 +51,6 @@ export async function addDossierVersion(
     base,
   }: Pick<Version, 'viewerId' | 'note' | 'source'> &
     Partial<Pick<Version, 'body' | 'householdNotes' | 'curatorRunId'>> & { base?: Version['version'] },
-  db: Db = getDb(),
 ): Promise<number | undefined> {
   if (body !== undefined && (!body || body.length > params.dossier_max_chars)) {
     throw new Error(`A dossier holds 1 to ${params.dossier_max_chars} characters`);

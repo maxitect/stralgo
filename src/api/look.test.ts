@@ -64,7 +64,7 @@ const finished = (titleId: string, days = 0) =>
 
 async function household(configured = [alex, sam]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB', timezone: 'UTC' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const ids = new Map((await db.select().from(viewers)).map((one) => [one.slug, one.id]));
   const cookies = new Map<string, string>();
   for (const { slug } of configured) {
@@ -108,7 +108,7 @@ async function pushed() {
     .insert(pushSubscriptions)
     .values({ sessionId: found[0]!.sessionId, endpoint: 'https://fcm.googleapis.com/fcm/send/alex', p256dh: 'p', auth: 'a' })
     .onConflictDoNothing();
-  await push('UTC', { publicKey: 'public', privateKey: 'private' }, undefined);
+  await push(db, 'UTC', { publicKey: 'public', privateKey: 'private' }, undefined);
   return vi.mocked(sendNotification).mock.calls.length;
 }
 
@@ -137,8 +137,8 @@ describe('a look (SPEC §5.1, §5.4)', () => {
     expect(await page.home()).toEqual([]);
     expect(await page.bell()).toEqual([]);
     expect(await page.rateList()).toEqual([]);
-    expect((await labelEntries(new Date())).unlabelled).toEqual([]);
-    expect((await libraryCounts()).queued).toBe(0);
+    expect((await labelEntries(db, new Date())).unlabelled).toEqual([]);
+    expect((await libraryCounts(db)).queued).toBe(0);
     expect(await pushed()).toBe(0);
   });
 
@@ -200,7 +200,7 @@ describe('a look (SPEC §5.1, §5.4)', () => {
     const key = { titleId: film, viewerId: page.ids.get('alex')! };
     const then = ago(2);
     // From a page that did not offer every answer, so it is asked about again
-    await writeOpinion({ ...key, opinion: 'liked', updatedAt: then, confirmedAt: null });
+    await writeOpinion(db, { ...key, opinion: 'liked', updatedAt: then, confirmedAt: null });
     await finished(film, 1);
     await page.skip(film);
     expect(await db.select().from(titleOpinions)).toMatchObject([{ opinion: 'skip', updatedAt: then }]);
@@ -223,7 +223,7 @@ describe('a look (SPEC §5.1, §5.4)', () => {
     const page = await household([alex]);
     await finished(film, 20);
     expect(await page.home()).toEqual([`how:${film}`]);
-    await writeOpinion({ titleId: film, viewerId: page.ids.get('alex')!, opinion: 'skip', updatedAt: ago(19) });
+    await writeOpinion(db, { titleId: film, viewerId: page.ids.get('alex')!, opinion: 'skip', updatedAt: ago(19) });
     await seen(film, 119, 0, { timeOffset: MINUTE, timesWatched: 1 });
     expect(await page.home()).toEqual([]);
     expect(await page.bell()).toEqual([]);

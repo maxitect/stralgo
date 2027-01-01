@@ -1,3 +1,4 @@
+export * from './households.js';
 export * from './audiences.js';
 export * from './curator.js';
 export * from './dismissals.js';

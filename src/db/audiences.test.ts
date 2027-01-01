@@ -21,22 +21,22 @@ const stored = () =>
     .from(titleAudiences)
     .innerJoin(titleAudienceViewers, eq(titleAudienceViewers.titleId, titleAudiences.titleId))
     .orderBy(titleAudienceViewers.viewerId);
-const audience = async () => (await readAudiences([title])).get(title);
+const audience = async () => (await readAudiences(db, [title])).get(title);
 
 let alexId: number;
 let samId: number;
 
 beforeEach(async () => {
-  await ensureViewers({ viewers: [alex, sam] });
+  await ensureViewers(db, { viewers: [alex, sam] });
   [alexId, samId] = (await db.select().from(viewers).orderBy(viewers.position)).map(({ id }) => id) as [number, number];
   await db.insert(titles).values({ imdbId: title, name: 'First Film', type: 'movie' });
 });
 
 describe('writes', () => {
   it.each(['guess', 'auto', 'manual'] as const)('replaces a %s audience with a manual one', async (source) => {
-    if (source === 'manual') await writeManualAudience(title, [alexId]);
-    else await proposeAudience(title, [alexId], source, 0.5);
-    await writeManualAudience(title, [alexId, samId, samId]);
+    if (source === 'manual') await writeManualAudience(db, title, [alexId]);
+    else await proposeAudience(db, title, [alexId], source, 0.5);
+    await writeManualAudience(db, title, [alexId, samId, samId]);
     expect(await stored()).toEqual([
       { viewerId: alexId, source: 'manual', confidence: null },
       { viewerId: samId, source: 'manual', confidence: null },
@@ -44,18 +44,18 @@ describe('writes', () => {
   });
 
   it('rejects an empty audience and changes nothing', async () => {
-    await writeManualAudience(title, [alexId]);
+    await writeManualAudience(db, title, [alexId]);
     const before = await stored();
-    await expect(writeManualAudience(title, [])).rejects.toThrow('at least one viewer');
+    await expect(writeManualAudience(db, title, [])).rejects.toThrow('at least one viewer');
     expect(await stored()).toEqual(before);
   });
 
   it('rejects an unknown or deactivated viewer and changes nothing', async () => {
-    await ensureViewers({ viewers: [alex, kit] });
-    await writeManualAudience(title, [alexId]);
+    await ensureViewers(db, { viewers: [alex, kit] });
+    await writeManualAudience(db, title, [alexId]);
     const before = await stored();
     for (const viewerIds of [[samId], [alexId, samId], [alexId, 999]]) {
-      await expect(writeManualAudience(title, viewerIds)).rejects.toThrow('active viewers only');
+      await expect(writeManualAudience(db, title, viewerIds)).rejects.toThrow('active viewers only');
     }
     expect(await stored()).toEqual(before);
   });
@@ -63,11 +63,11 @@ describe('writes', () => {
 
 describe('a wider transaction', () => {
   it('takes a manual audience with it when it rolls back', async () => {
-    await writeManualAudience(title, [alexId]);
+    await writeManualAudience(db, title, [alexId]);
     const before = await stored();
     await expect(
       db.transaction(async (tx) => {
-        await writeManualAudience(title, [samId], tx);
+        await writeManualAudience(tx, title, [samId]);
         throw new Error('later step failed');
       }),
     ).rejects.toThrow('later step failed');
@@ -77,7 +77,7 @@ describe('a wider transaction', () => {
 
 describe('reads', () => {
   it('returns the set of viewers and their source', async () => {
-    await writeManualAudience(title, [samId, alexId]);
+    await writeManualAudience(db, title, [samId, alexId]);
     expect(await audience()).toEqual({ viewerIds: [alexId, samId], source: 'manual' });
   });
 
@@ -86,23 +86,23 @@ describe('reads', () => {
   });
 
   it('leaves out a deactivated viewer', async () => {
-    await ensureViewers({ viewers: [alex, sam, kit] });
-    await writeManualAudience(title, [alexId, samId]);
-    await ensureViewers({ viewers: [alex, kit] });
+    await ensureViewers(db, { viewers: [alex, sam, kit] });
+    await writeManualAudience(db, title, [alexId, samId]);
+    await ensureViewers(db, { viewers: [alex, kit] });
     expect(await audience()).toEqual({ viewerIds: [alexId], source: 'manual' });
   });
 
   it('has no entry while every viewer in the audience is deactivated', async () => {
-    await writeManualAudience(title, [samId]);
-    await ensureViewers({ viewers: [alex, kit] });
+    await writeManualAudience(db, title, [samId]);
+    await ensureViewers(db, { viewers: [alex, kit] });
     expect(await audience()).toBeUndefined();
-    await ensureViewers({ viewers: [alex, sam] });
+    await ensureViewers(db, { viewers: [alex, sam] });
     expect(await audience()).toEqual({ viewerIds: [samId], source: 'manual' });
   });
 
   it('gives a lone viewer every title, without reading or writing the table', async () => {
-    await ensureViewers({ viewers: [alex] });
-    await writeManualAudience(title, [alexId]);
+    await ensureViewers(db, { viewers: [alex] });
+    await writeManualAudience(db, title, [alexId]);
     expect(await stored()).toEqual([]);
     expect(await audience()).toEqual({ viewerIds: [alexId], source: null });
   });
@@ -184,11 +184,11 @@ describe('constraints', () => {
     });
 
     it('takes the place of an audience and gives way to one', async () => {
-      await writeManualAudience(title, [alexId]);
-      await writeManualAudience(title, 'nobody');
+      await writeManualAudience(db, title, [alexId]);
+      await writeManualAudience(db, title, 'nobody');
       expect(await stored()).toEqual([]);
       expect(await audience()).toEqual({ viewerIds: [], source: 'manual' });
-      await writeManualAudience(title, [samId]);
+      await writeManualAudience(db, title, [samId]);
       expect(await audience()).toEqual({ viewerIds: [samId], source: 'manual' });
     });
   });

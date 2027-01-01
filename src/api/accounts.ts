@@ -8,9 +8,12 @@ import { type AccessEnv, appendCookies, clientIp, isSecure, safeNext, sessionHea
 import { type AuthFor, CLIENT_IP_HEADER } from '../auth/auth.js';
 import { MAX_SIGNING_IN, MIN_PASSWORD } from '../auth/limits.js';
 import {
+  claimedViewerIds,
   closedViewerIds,
   dropInvite,
   hasAccounts,
+  isAccountOf,
+  isUsernameTaken,
   listAccounts,
   pendingInvites,
   restoreInvite,
@@ -32,6 +35,7 @@ import {
   signInSchema,
   viewerChoiceSchema,
 } from './schema/accounts.js';
+import { FIRST_HOUSEHOLD, householdDb, type HouseholdDb } from '../db/index.js';
 
 const INVITE_DAYS = 7;
 
@@ -50,10 +54,16 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
   const library = (c: Context) => authFor(isSecure(c)).auth;
   let signingIn = 0;
 
-  const createUser = (c: Context, { username, password }: z.infer<typeof newUserSchema>, role: 'admin' | 'user', viewerId?: number) =>
+  const createUser = (
+    c: Context,
+    { username, password }: z.infer<typeof newUserSchema>,
+    role: 'admin' | 'user',
+    householdId: number,
+    viewerId?: number,
+  ) =>
     library(c).api.createUser({
       // The library wants an address. Nothing is ever sent to it
-      body: { email: `${username}@stralgo.invalid`, password, name: username, role, data: { username, viewerId } },
+      body: { email: `${username}@stralgo.invalid`, password, name: username, role, data: { username, viewerId, householdId } },
     });
 
   const startSession = async (c: Context, { username, password }: z.infer<typeof newUserSchema>) => {
@@ -61,12 +71,10 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
     appendCookies(c, headers);
   };
 
-  const taken = async (username: string) => (await listAccounts()).some((account) => account.username === username);
-
   /** An active viewer with no account, by slug. */
-  const freeViewer = async (slug: unknown) => {
-    const claimed = new Set((await listAccounts()).map(({ viewerId }) => viewerId));
-    return (await activeViewers()).find((viewer) => viewer.slug === slug && !claimed.has(viewer.id));
+  const freeViewer = async (db: HouseholdDb, slug: unknown) => {
+    const claimed = new Set((await listAccounts(db)).map(({ viewerId }) => viewerId));
+    return (await activeViewers(db)).find((viewer) => viewer.slug === slug && !claimed.has(viewer.id));
   };
 
   const refuse = (c: Context, error: string, status: ContentfulStatusCode = 400) => c.json({ error } satisfies z.infer<typeof errorSchema>, status);
@@ -83,7 +91,7 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
       const user = setupSchema.safeParse(sent);
       if (!user.success) return refuse(c, RULES);
       try {
-        await createUser(c, user.data, 'admin');
+        await createUser(c, user.data, 'admin', FIRST_HOUSEHOLD);
       } catch (error) {
         // Of two at once, the database lets one be the admin
         if (await hasAccounts()) return c.body(null, 404);
@@ -124,16 +132,16 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
       const invite = await takeInvite(hashed(user.data.code), new Date());
       if (!invite) return gone();
       // Only for the holder of a live invite: nobody else learns which user names exist
-      if (await taken(user.data.username)) {
+      if (await isUsernameTaken(user.data.username)) {
         await restoreInvite(invite);
         return refuse(c, 'That user name is taken.');
       }
       try {
-        await createUser(c, user.data, 'user', invite.viewerId);
+        await createUser(c, user.data, 'user', invite.householdId, invite.viewerId);
       } catch (error) {
         await restoreInvite(invite);
         // The user name or the viewer went to another account meanwhile
-        if (error instanceof APIError || (await listAccounts()).some(({ viewerId }) => viewerId === invite.viewerId)) {
+        if (error instanceof APIError || (await claimedViewerIds(householdDb(invite.householdId))).has(invite.viewerId)) {
           return gone();
         }
         throw error;
@@ -153,10 +161,10 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
       return go(c, '/sign-in');
     })
     .get('/accounts', async (c) => {
-      const accounts = await listAccounts();
-      const viewers = await activeViewers();
-      const invited = new Set((await pendingInvites(new Date())).map(({ viewerId }) => viewerId));
-      const closed = await closedViewerIds();
+      const accounts = await listAccounts(c.var.db);
+      const viewers = await activeViewers(c.var.db);
+      const invited = new Set((await pendingInvites(c.var.db, new Date())).map(({ viewerId }) => viewerId));
+      const closed = await closedViewerIds(c.var.db);
       const slugOf = (viewerId: number | null) => viewers.find((viewer) => viewer.id === viewerId)?.slug ?? null;
       return c.json({
         accounts: accounts.map((account) => ({
@@ -180,18 +188,18 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
       const sent = await body(c);
       const user = newUserSchema.safeParse(sent);
       if (!user.success) return refuse(c, RULES);
-      const viewer = await freeViewer(viewerChoiceSchema.safeParse(sent).data?.viewer);
+      const viewer = await freeViewer(c.var.db, viewerChoiceSchema.safeParse(sent).data?.viewer);
       if (!viewer) return refuse(c, 'That viewer has an account.');
-      if (await taken(user.data.username)) return refuse(c, 'That user name is taken.');
-      await createUser(c, user.data, 'user', viewer.id);
-      await dropInvite(viewer.id);
+      if (await isUsernameTaken(user.data.username)) return refuse(c, 'That user name is taken.');
+      await createUser(c, user.data, 'user', c.var.db.household, viewer.id);
+      await dropInvite(c.var.db, viewer.id);
       return done(c);
     })
     .post('/accounts/invite', async (c) => {
-      const viewer = await freeViewer(viewerChoiceSchema.safeParse(await body(c)).data?.viewer);
+      const viewer = await freeViewer(c.var.db, viewerChoiceSchema.safeParse(await body(c)).data?.viewer);
       if (!viewer) return refuse(c, 'That viewer has an account.');
       const code = randomBytes(32).toString('base64url');
-      await saveInvite(hashed(code), viewer.id, new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000));
+      await saveInvite(c.var.db, hashed(code), viewer.id, new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000));
       // The address the admin is on is the one the link is for
       const origin = URL.parse(c.req.header('origin') ?? '')?.origin ?? new URL(c.req.url).origin;
       return c.json({ viewer: viewer.name, url: `${origin}/invite#${code}` } satisfies z.infer<typeof inviteLinkSchema>);
@@ -201,6 +209,8 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
       // The admin's own is changed by a command on the server
       if (!parsed.success || parsed.data.id === c.var.principal.userId) return refuse(c, RULES);
       const { id: userId, password } = parsed.data;
+      // The library knows no household
+      if (!(await isAccountOf(c.var.db, userId))) return refuse(c, 'There is no such account.');
       const headers = sessionHeaders(c);
       await library(c).api.setUserPassword({ body: { userId, newPassword: password }, headers });
       await library(c).api.revokeUserSessions({ body: { userId }, headers });
@@ -208,20 +218,22 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
     })
     .post('/accounts/remove', async (c) => {
       const parsed = removeAccountSchema.safeParse(await body(c));
-      if (!parsed.success || parsed.data.id === c.var.principal.userId) return refuse(c, 'That account cannot be removed.');
+      if (!parsed.success || parsed.data.id === c.var.principal.userId || !(await isAccountOf(c.var.db, parsed.data.id))) {
+        return refuse(c, 'That account cannot be removed.');
+      }
       await library(c).api.removeUser({ body: { userId: parsed.data.id }, headers: sessionHeaders(c) });
       return done(c);
     })
     .post('/accounts/viewer', async (c) => {
       const slug = viewerChoiceSchema.safeParse(await body(c)).data?.viewer;
-      const viewer = (await activeViewers()).find((one) => one.slug === slug);
+      const viewer = (await activeViewers(c.var.db)).find((one) => one.slug === slug);
       if (slug !== '' && !viewer) return refuse(c, 'No such viewer.');
       const { userId, viewerId } = c.var.principal;
-      if (viewer && viewer.id !== viewerId && !(await setAccountViewer(userId, viewer.id))) {
+      if (viewer && viewer.id !== viewerId && !(await setAccountViewer(c.var.db, userId, viewer.id))) {
         return refuse(c, 'That viewer has an account.');
       }
-      if (viewer) await dropInvite(viewer.id);
-      else await setAccountViewer(userId, null);
+      if (viewer) await dropInvite(c.var.db, viewer.id);
+      else await setAccountViewer(c.var.db, userId, null);
       return done(c);
     });
 }

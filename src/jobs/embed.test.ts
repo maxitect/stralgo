@@ -40,7 +40,7 @@ const seed = (count: number) =>
 
 const stored = () => db.select().from(titleEmbeddings).orderBy(asc(titleEmbeddings.titleId));
 const sentDocuments = (client: ReturnType<typeof fakeClient>) => client.mock.calls.flatMap(([documents]) => documents);
-const run = (client: typeof embedDocuments) => withJobRun('embed', () => embed(client));
+const run = (client: typeof embedDocuments) => withJobRun(db, 'embed', () => embed(client));
 const lastRun = async () => (await db.select().from(jobRuns).orderBy(asc(jobRuns.id))).at(-1)!;
 const counters = async (jobRunId: number) =>
   Object.fromEntries(

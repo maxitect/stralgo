@@ -1,8 +1,8 @@
 import { and, asc, count, eq, gt, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
 import { DatabaseError } from 'pg';
 import { params } from '../engine/params.js';
-import { getDb } from './index.js';
-import { loadOpinion, lockTitle, type Tx } from './opinions.js';
+import type { HouseholdDb } from './index.js';
+import { loadOpinion, lockTitle } from './opinions.js';
 import { correctAnswer, followRating, recordReplaced, undoRatings } from './replaced-opinions.js';
 import {
   externalWatches,
@@ -43,7 +43,7 @@ const identity = ({ imdbId, tmdbId, name, year, type }: ReadItem) =>
  * earlier date is an older log of the title, and is left out. An error says nothing of what was read: PostgreSQL's own
  * message can repeat a value, and errors are logged.
  */
-export async function addItems(tx: Tx, sourceId: number, read: ReadItem[]): Promise<void> {
+export async function addItems(tx: HouseholdDb, sourceId: number, read: ReadItem[]): Promise<void> {
   try {
     await storeItems(tx, sourceId, read);
   } catch (error) {
@@ -53,7 +53,7 @@ export async function addItems(tx: Tx, sourceId: number, read: ReadItem[]): Prom
   }
 }
 
-async function storeItems(tx: Tx, sourceId: number, read: ReadItem[]): Promise<void> {
+async function storeItems(tx: HouseholdDb, sourceId: number, read: ReadItem[]): Promise<void> {
   for (const rows of chunked(read)) {
     await tx
       .insert(outsideItems)
@@ -88,16 +88,16 @@ async function storeItems(tx: Tx, sourceId: number, read: ReadItem[]): Promise<v
 }
 
 /** A new source with its items, whole or not at all. */
-export const addSource = (source: typeof outsideSources.$inferInsert, read: ReadItem[]) =>
-  getDb().transaction(async (tx) => {
+export const addSource = (db: HouseholdDb, source: typeof outsideSources.$inferInsert, read: ReadItem[]) =>
+  db.transaction(async (tx) => {
     const [added] = await tx.insert(outsideSources).values(source).returning({ id: outsideSources.id });
     await addItems(tx, added!.id, read);
     return added!.id;
   });
 
 /** A new feed of a member, read by the job. False where the viewer has that member's already. */
-export async function addFeed(source: Omit<typeof outsideSources.$inferInsert, 'kind'>): Promise<boolean> {
-  const added = await getDb()
+export async function addFeed(db: HouseholdDb, source: Omit<typeof outsideSources.$inferInsert, 'kind'>): Promise<boolean> {
+  const added = await db
     .insert(outsideSources)
     .values({ ...source, kind: 'letterboxd_feed' })
     .onConflictDoNothing()
@@ -106,8 +106,8 @@ export async function addFeed(source: Omit<typeof outsideSources.$inferInsert, '
 }
 
 /** Stores what a source was read to say, unless it is removed meanwhile. */
-export const storeRead = (sourceId: number, read: ReadItem[], at: Date) =>
-  getDb().transaction(async (tx) => {
+export const storeRead = (db: HouseholdDb, sourceId: number, read: ReadItem[], at: Date) =>
+  db.transaction(async (tx) => {
     const [held] = await tx
       .update(outsideSources)
       .set({ readAt: at, refusedStatus: null, refusedSince: null, refusedAt: null })
@@ -117,8 +117,8 @@ export const storeRead = (sourceId: number, read: ReadItem[], at: Date) =>
   });
 
 /** Notes that a source was not read: since when it has answered with this status, and when it last did. */
-export async function noteRefusal(sourceId: number, status: number, at: Date): Promise<void> {
-  await getDb()
+export async function noteRefusal(db: HouseholdDb, sourceId: number, status: number, at: Date): Promise<void> {
+  await db
     .update(outsideSources)
     .set({
       refusedStatus: status,
@@ -129,14 +129,14 @@ export async function noteRefusal(sourceId: number, status: number, at: Date): P
     .where(eq(outsideSources.id, sourceId));
 }
 
-export const readSources = () => getDb().select().from(outsideSources).orderBy(asc(outsideSources.id));
+export const readSources = (db: HouseholdDb) => db.select().from(outsideSources).orderBy(asc(outsideSources.id));
 
-export const readWaitingItems = () =>
-  getDb().select().from(outsideItems).where(eq(outsideItems.outcome, 'waiting')).orderBy(asc(outsideItems.id));
+export const readWaitingItems = (db: HouseholdDb) =>
+  db.select().from(outsideItems).where(eq(outsideItems.outcome, 'waiting')).orderBy(asc(outsideItems.id));
 
 /** The item's title, or with nothing that it has none. */
-export async function settleItem(itemId: number, titleId: string | null): Promise<void> {
-  await getDb()
+export async function settleItem(db: HouseholdDb, itemId: number, titleId: string | null): Promise<void> {
+  await db
     .update(outsideItems)
     .set({ titleId, outcome: titleId ? 'matched' : 'unmatched' })
     .where(eq(outsideItems.id, itemId));
@@ -150,7 +150,7 @@ const sameElsewhere = (viewerId: number, titleId: string, itemId: number) =>
  * Takes the title's turn for what a source says of it. False once the source is removed: what it says is written no
  * more. The source is locked before the title, as `removeSource` does.
  */
-async function takeTurn(tx: Tx, sourceId: number, titleId: string): Promise<boolean> {
+async function takeTurn(tx: HouseholdDb, sourceId: number, titleId: string): Promise<boolean> {
   const held = await tx.select({ id: outsideSources.id }).from(outsideSources).where(eq(outsideSources.id, sourceId)).for('key share');
   if (!held.length) return false;
   await lockTitle(tx, titleId);
@@ -158,8 +158,8 @@ async function takeTurn(tx: Tx, sourceId: number, titleId: string): Promise<bool
 }
 
 /** A later play of what a source still owns moves the date of its mark. */
-async function moveMarks(): Promise<number> {
-  const moved = await getDb().execute(sql`
+async function moveMarks(db: HouseholdDb): Promise<number> {
+  const moved = await db.execute(sql`
     update ${externalWatches} set created_at = latest.at
     from (
       select i.title_id, s.id as source_id, s.viewer_id, max(p.watched_at) as at
@@ -178,8 +178,7 @@ async function moveMarks(): Promise<number> {
  * Writes the mark of each item that counts as seen and never had one (SPEC §4.7): a film with a play, a series with
  * plays of enough different episodes. A mark that is there stays as it is. Returns the marks written or moved.
  */
-export async function applyMarks(): Promise<number> {
-  const db = getDb();
+export async function applyMarks(db: HouseholdDb): Promise<number> {
   const pending = await db
     .select({
       itemId: outsideItems.id,
@@ -202,7 +201,7 @@ export async function applyMarks(): Promise<number> {
   let written = 0;
   for (const { itemId, titleId, type, viewerId, sourceId, latest, episodes } of pending) {
     if (type === 'series' && episodes < params.outside_series_min_episodes) continue;
-    written += await getDb().transaction(async (tx) => {
+    written += await db.transaction(async (tx) => {
       if (!(await takeTurn(tx, sourceId, titleId))) return 0;
       const recorded = await tx.insert(outsideMarks).values({ itemId }).onConflictDoNothing().returning();
       if (!recorded.length) return 0;
@@ -227,7 +226,7 @@ export async function applyMarks(): Promise<number> {
       return made.length;
     });
   }
-  return written + (await moveMarks());
+  return written + (await moveMarks(db));
 }
 
 // SPEC §4.7, a rating out of ten as an answer. Never `favourite`, which doubles a title's weight (SPEC §5.3)
@@ -239,8 +238,8 @@ export const answerOf = (rating: number) =>
  * theirs stands, and the rating is not tried again until it changes. A new value of the same date changes only the answer
  * this source wrote. Returns the answers written.
  */
-export async function applyRatings(): Promise<number> {
-  const pending = await getDb()
+export async function applyRatings(db: HouseholdDb): Promise<number> {
+  const pending = await db
     .select({
       itemId: outsideItems.id,
       titleId: titles.imdbId,
@@ -264,7 +263,7 @@ export async function applyRatings(): Promise<number> {
 
   let written = 0;
   for (const { itemId, titleId, viewerId, sourceId, rating, ratedAt, appliedAt } of pending) {
-    written += await getDb().transaction(async (tx) => {
+    written += await db.transaction(async (tx) => {
       if (!(await takeTurn(tx, sourceId, titleId))) return 0;
       // Locked, so that the answer recorded as replaced is the one written over
       const [standing] = await tx
@@ -293,7 +292,7 @@ export async function applyRatings(): Promise<number> {
       const stored =
         !before &&
         (await loadOpinion(
-          {
+          tx, {
             titleId,
             viewerId,
             opinion: answerOf(rating),
@@ -302,7 +301,6 @@ export async function applyRatings(): Promise<number> {
             confirmedAt: ratedAt,
             givenBy: null,
           },
-          tx,
         ));
       if (stored) await recordReplaced(tx, { itemId, sourceId, titleId, viewerId }, standing);
       await followRating(tx, itemId, answerOf(rating), ratedAt);
@@ -331,14 +329,13 @@ export const sourceWritten = sql<boolean>`(
 )`;
 
 /** The titles with an answer that a source wrote: what stralgo sent for one is neither changed nor taken back by it. */
-export async function readSourceTitles(): Promise<Set<string>> {
-  const rows = await getDb().selectDistinct({ titleId: titleOpinions.titleId }).from(titleOpinions).where(sourceWritten);
+export async function readSourceTitles(db: HouseholdDb): Promise<Set<string>> {
+  const rows = await db.selectDistinct({ titleId: titleOpinions.titleId }).from(titleOpinions).where(sourceWritten);
   return new Set(rows.map(({ titleId }) => titleId));
 }
 
 /** Each source of the viewer, the latest first, with what became of its items. */
-export async function listSources(viewerId: number) {
-  const db = getDb();
+export async function listSources(db: HouseholdDb, viewerId: number) {
   const sources = await db
     .select()
     .from(outsideSources)
@@ -390,8 +387,8 @@ export async function listSources(viewerId: number) {
   });
 }
 
-export const readUnmatched = (viewerId: number) =>
-  getDb()
+export const readUnmatched = (db: HouseholdDb, viewerId: number) =>
+  db
     .selectDistinct({ name: outsideItems.name, year: outsideItems.year })
     .from(outsideItems)
     .innerJoin(outsideSources, eq(outsideSources.id, outsideItems.sourceId))
@@ -404,8 +401,8 @@ export const readUnmatched = (viewerId: number) =>
  * source of theirs has the plays for is that one's to write, with the next run of the job. Returns false where the viewer
  * has no such source.
  */
-export const removeSource = (viewerId: number, sourceId: number) =>
-  getDb().transaction(async (tx) => {
+export const removeSource = (db: HouseholdDb, viewerId: number, sourceId: number) =>
+  db.transaction(async (tx) => {
     const source = and(eq(outsideSources.id, sourceId), eq(outsideSources.viewerId, viewerId));
     const [found] = await tx.select({ id: outsideSources.id }).from(outsideSources).where(source).for('update');
     if (!found) return false;

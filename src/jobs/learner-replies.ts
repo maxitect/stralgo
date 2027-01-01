@@ -9,6 +9,7 @@ import { learnedWith } from '../engine/learned.js';
 import { params } from '../engine/params.js';
 import { learnerVersion, type Version } from '../engine/scales.js';
 import type { LearnerHealth } from '../sources/learner.js';
+import type { HouseholdDb } from '../db/index.js';
 
 // SPEC §10.5: the replies hold what a viewer is likely to want. They stay in the instance's own volume, for as long as
 // what asked for them runs
@@ -61,7 +62,7 @@ export async function withAskingLearner<T>(
 }
 
 /** Removes the replies of every test that has ended, and where nothing can be asking, those of a comparison cut off. */
-export async function sweepReplies({ comparisons = false } = {}): Promise<void> {
+export async function sweepReplies(db: HouseholdDb, { comparisons = false } = {}): Promise<void> {
   let names: string[];
   try {
     names = readdirSync(root());
@@ -70,7 +71,7 @@ export async function sweepReplies({ comparisons = false } = {}): Promise<void> 
   }
   for (const name of names) {
     if (name.startsWith(TEST)) {
-      const test = await findTest(Number(name.slice(TEST.length)));
+      const test = await findTest(db, Number(name.slice(TEST.length)));
       if (test && !test.finishedAt) continue;
     } else if (!(comparisons && name.startsWith(ASK))) continue;
     rmSync(join(root(), name), { recursive: true, force: true });

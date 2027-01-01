@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
-import type { configSchema } from '../config.js';
 import { readTraceSearches } from '../db/curator-traces.js';
 import { costOf, scoredTraces } from '../jobs/curator-score.js';
 import type { curatorTraceSchema, curatorTracesSchema } from './schema/curator-traces.js';
@@ -31,16 +30,16 @@ function summary({ id, runtime, promptVersion, status, failureReason, calls, sco
 }
 
 /** What each run of the curator did, for the admin alone (SPEC §7.5), under `/api/curator-traces`. */
-export const curatorTracesApi = (config: Pick<z.infer<typeof configSchema>, 'timezone'>) =>
+export const curatorTracesApi = () =>
   new Hono<AccessEnv>()
     .get('/', async (c) =>
-      c.json({ traces: (await scoredTraces({ limit: LISTED }, config.timezone)).map(summary) } satisfies z.infer<typeof curatorTracesSchema>),
+      c.json({ traces: (await scoredTraces(c.var.db, { limit: LISTED }, c.var.config.timezone)).map(summary) } satisfies z.infer<typeof curatorTracesSchema>),
     )
     .get('/:id', async (c) => {
       const id = idSchema.safeParse(c.req.param('id'));
-      const [trace] = id.success ? await scoredTraces({ id: id.data }, config.timezone) : [];
+      const [trace] = id.success ? await scoredTraces(c.var.db, { id: id.data }, c.var.config.timezone) : [];
       if (!trace) return c.body(null, 404);
-      const searches = await readTraceSearches(trace.id);
+      const searches = await readTraceSearches(c.var.db, trace.id);
       return c.json({
         ...summary(trace),
         brief: trace.brief,

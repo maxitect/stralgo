@@ -3,7 +3,7 @@
 // Stats page something to count. Running it again changes nothing.
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { closeDb, getDb } from '../src/db/index.js';
+import { closeDb, FIRST_HOUSEHOLD, householdDb } from '../src/db/index.js';
 import {
   currentModel,
   embeddingModels,
@@ -23,6 +23,9 @@ import { toEpisodeRows } from '../src/jobs/episode-rows.js';
 import { isImdbId, toLibraryRow } from '../src/jobs/library-row.js';
 import { libraryItemSchema } from '../src/sources/stremio.js';
 import { seasonSchema } from '../src/sources/tmdb.js';
+
+// The synthetic library is the first household's
+const db = householdDb(FIRST_HOUSEHOLD);
 
 const fixture = new URL('../fixtures/stremio/library.json', import.meta.url);
 const items = z
@@ -94,7 +97,7 @@ const shown = (
   createdAt: new Date(`${shownOn}T12:00:00Z`),
 }));
 
-await getDb().transaction(async (tx) => {
+await db.transaction(async (tx) => {
   await tx
     .insert(titles)
     .values(items.map((item) => ({ imdbId: item._id, name: item.name, type: z.enum(titleType.enumValues).parse(item.type) })))

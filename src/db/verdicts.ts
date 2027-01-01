@@ -1,10 +1,9 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
-import { getDb } from './index.js';
-import type { Tx } from './opinions.js';
+import type { HouseholdDb } from './index.js';
 import { favouriteRowItems, recommendationItems, titles, verdicts } from './schema/index.js';
 
 /** Adds one verdict, or its undoing. The same one sent again adds nothing. */
-export async function addVerdict(row: typeof verdicts.$inferInsert, db: Pick<Tx, 'insert'> = getDb()): Promise<boolean> {
+export async function addVerdict(db: HouseholdDb, row: typeof verdicts.$inferInsert): Promise<boolean> {
   const written = await db.insert(verdicts).values(row).onConflictDoNothing().returning({ id: verdicts.id });
   return written.length > 0;
 }
@@ -12,7 +11,7 @@ export async function addVerdict(row: typeof verdicts.$inferInsert, db: Pick<Tx,
 /** What the same person last said of the card up to the time: null where they took it back. */
 export async function lastVerdict(
   { viewerId, titleId, runId, givenBy, answeredAt }: Pick<typeof verdicts.$inferSelect, 'viewerId' | 'titleId' | 'givenBy' | 'answeredAt'> & { runId: number },
-  db: Pick<Tx, 'select'>,
+  db: HouseholdDb,
 ) {
   const [last] = await db
     .select({ verdict: verdicts.verdict })
@@ -41,8 +40,8 @@ const latestKey = [verdicts.viewerId, verdicts.titleId, verdicts.runAt] as const
 const latestFirst = [...latestKey.map((column) => asc(column)), desc(standsAsOwn), desc(verdicts.answeredAt), desc(verdicts.id)];
 
 /** The viewer's standing verdicts, or undoings, of the run or tapped since the time. */
-export const readRecentVerdicts = (viewerId: number, runId: number, since: Date) =>
-  getDb()
+export const readRecentVerdicts = (db: HouseholdDb, viewerId: number, runId: number, since: Date) =>
+  db
     .selectDistinctOn([...latestKey], {
       titleId: verdicts.titleId,
       runId: verdicts.runId,
@@ -54,8 +53,8 @@ export const readRecentVerdicts = (viewerId: number, runId: number, since: Date)
     .orderBy(...latestFirst);
 
 /** The titles the viewer has a standing verdict `seen` on, which they are not asked about again (SPEC §9.5). */
-export async function readSeenTitles(viewerId: number): Promise<string[]> {
-  const rows = await getDb()
+export async function readSeenTitles(db: HouseholdDb, viewerId: number): Promise<string[]> {
+  const rows = await db
     .selectDistinctOn([...latestKey], { titleId: verdicts.titleId, verdict: verdicts.verdict })
     .from(verdicts)
     .where(eq(verdicts.viewerId, viewerId))
@@ -67,11 +66,11 @@ export async function readSeenTitles(viewerId: number): Promise<string[]> {
 const ITEMS = [recommendationItems, favouriteRowItems] as const;
 
 /** The run's items in the given rows, with what a card shows of each, the main rows' first. */
-export const readRunCards = async (runId: number, rowIds: string[]) =>
+export const readRunCards = async (db: HouseholdDb, runId: number, rowIds: string[]) =>
   (
     await Promise.all(
       ITEMS.map((items) =>
-        getDb()
+        db
           .select({
             titleId: items.titleId,
             rowId: items.rowId,
@@ -89,11 +88,11 @@ export const readRunCards = async (runId: number, rowIds: string[]) =>
   ).flat();
 
 /** Those of the given rows that hold the title in the run, the main ones first. */
-export const readRowsOf = async (runId: number, titleId: string, rowIds: string[]) =>
+export const readRowsOf = async (db: HouseholdDb, runId: number, titleId: string, rowIds: string[]) =>
   (
     await Promise.all(
       ITEMS.map((items) =>
-        getDb()
+        db
           .select({ rowId: items.rowId })
           .from(items)
           .where(and(eq(items.runId, runId), eq(items.titleId, titleId), inArray(items.rowId, rowIds)))
@@ -105,12 +104,12 @@ export const readRowsOf = async (runId: number, titleId: string, rowIds: string[
     .map(({ rowId }) => rowId);
 
 /** Every row of the history, for the export. */
-export const readVerdictHistory = () =>
-  getDb().select().from(verdicts).orderBy(asc(verdicts.answeredAt), asc(verdicts.id));
+export const readVerdictHistory = (db: HouseholdDb) =>
+  db.select().from(verdicts).orderBy(asc(verdicts.answeredAt), asc(verdicts.id));
 
 /** Each viewer's verdict on each title and run that was not taken back. */
-export async function readStandingVerdicts() {
-  const rows = await getDb()
+export async function readStandingVerdicts(db: HouseholdDb) {
+  const rows = await db
     .selectDistinctOn([...latestKey])
     .from(verdicts)
     .orderBy(...latestFirst);
@@ -118,8 +117,8 @@ export async function readStandingVerdicts() {
 }
 
 /** Per week of the run and per row, the standing verdicts of everyone, from the Monday given on (SPEC §9.5). */
-export async function weeklyVerdicts(timeZone: string, since: string) {
-  const { rows } = await getDb().execute<{ week: string; row_id: string; verdicts: number; yes: number; unknown: number; seen: number }>(sql`
+export async function weeklyVerdicts(db: HouseholdDb, timeZone: string, since: string) {
+  const { rows } = await db.execute<{ week: string; row_id: string; verdicts: number; yes: number; unknown: number; seen: number }>(sql`
     select date_trunc('week', run_at at time zone ${timeZone})::date::text as week, row_id,
       count(*)::int as verdicts,
       count(*) filter (where verdict = 'yes')::int as yes,

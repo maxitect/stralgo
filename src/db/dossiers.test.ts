@@ -12,7 +12,7 @@ let alex: number;
 
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  await ensureViewers({ viewers: [{ slug: 'alex', name: 'Alex' }] });
+  await ensureViewers(db, { viewers: [{ slug: 'alex', name: 'Alex' }] });
   alex = (await db.select().from(viewers))[0]!.id;
 });
 
@@ -74,20 +74,20 @@ describe('addDossierVersion', () => {
   ])('numbers writes to %s that arrive at once', async (_, subject) => {
     const edit = { viewerId: subject(), note: '', source: 'manual' as const };
     const versions = await Promise.all(
-      Array.from({ length: 8 }, (_, n) => addDossierVersion({ ...edit, body: `Edit ${n}` })),
+      Array.from({ length: 8 }, (_, n) => addDossierVersion(db, { ...edit, body: `Edit ${n}` })),
     );
 
     expect(versions.toSorted()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(await readDossiers()).toHaveLength(8);
+    expect(await readDossiers(db)).toHaveLength(8);
   });
 
   it('refuses an empty body and one over the cap', async () => {
     const edit = { viewerId: alex, note: '', source: 'manual' as const };
 
-    await expect(addDossierVersion({ ...edit, body: '' })).rejects.toThrow('characters');
-    await expect(addDossierVersion({ ...edit, body: 'x'.repeat(params.dossier_max_chars + 1) })).rejects.toThrow(
+    await expect(addDossierVersion(db, { ...edit, body: '' })).rejects.toThrow('characters');
+    await expect(addDossierVersion(db, { ...edit, body: 'x'.repeat(params.dossier_max_chars + 1) })).rejects.toThrow(
       'characters',
     );
-    expect(await addDossierVersion({ ...edit, body: 'x'.repeat(params.dossier_max_chars) })).toBe(1);
+    expect(await addDossierVersion(db, { ...edit, body: 'x'.repeat(params.dossier_max_chars) })).toBe(1);
   });
 });

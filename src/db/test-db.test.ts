@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { describe, expect, inject, it, vi } from 'vitest';
-import { getDb } from './index.js';
+import { FIRST_HOUSEHOLD, householdDb } from './index.js';
 import { testDatabaseUrl, useTestDb } from './test-db.js';
 
 describe('testDatabaseUrl', () => {
@@ -22,7 +22,7 @@ describe('useTestDb', () => {
     const name = `${new URL(inject('databaseUrl')!).pathname.slice(1)}_test_${process.env.VITEST_POOL_ID}`;
     const { rows } = await db.execute(sql`select current_database() as name`);
     expect(rows).toEqual([{ name }]);
-    expect(getDb()).toBe(db);
+    expect(householdDb(FIRST_HOUSEHOLD)).toBe(db);
     expect(new URL(process.env.DATABASE_URL!).pathname).toBe(`/${name}`);
   });
 

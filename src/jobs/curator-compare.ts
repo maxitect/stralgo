@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { loadSettings } from '../db/settings.js';
 import { dayIn } from '../day.js';
 import { readTraces } from '../db/curator-traces.js';
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { titles } from '../db/schema/index.js';
 import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
@@ -48,14 +48,14 @@ export function parseCompareArgs(args: string[]) {
 const usd = (amount: number) => `$${amount.toFixed(2)}`;
 
 /** What the score needs of a trial, asked of the database and TMDB and written nowhere. */
-async function judge(calls: readonly CuratorCall[], client: typeof tmdb, now: Date): Promise<Scored> {
-  const day = dayIn((await loadSettings()).timezone, now);
+async function judge(db: HouseholdDb, calls: readonly CuratorCall[], client: typeof tmdb, now: Date): Promise<Scored> {
+  const day = dayIn((await loadSettings(db)).timezone, now);
   const searches = calls.flatMap((call) => call.searches).filter(({ error }) => error === null).length;
   try {
-    const { checked } = await checkReplies(repliesOf(calls), client, now);
+    const { checked } = await checkReplies(db, repliesOf(calls), client, now);
     const ids = checked.flatMap(({ found }) => (found ? [found.imdbId] : []));
     const held = new Set(
-      (await getDb().select({ imdbId: titles.imdbId }).from(titles).where(inArray(titles.imdbId, ids))).map(({ imdbId }) => imdbId),
+      (await db.select({ imdbId: titles.imdbId }).from(titles).where(inArray(titles.imdbId, ids))).map(({ imdbId }) => imdbId),
     );
     const picks = checked.map(({ pick, found, outcome, dates, against }) => ({
       outcome,
@@ -87,6 +87,7 @@ const apiAgent = (prompt: string): CuratorAgent => {
  * could pass the limit. The calls are kept in `out`, one file a run: started again on the same day, it pays for none twice.
  */
 export async function curatorCompare(
+  db: HouseholdDb,
   { prompt: paths, brief: briefPaths, runs, limit, out }: ReturnType<typeof parseCompareArgs>,
   agentFor = apiAgent,
   client = tmdb,
@@ -99,13 +100,13 @@ export async function curatorCompare(
   if (prompts[0]!.version === prompts[1]!.version) throw new Error('The two prompts are the same');
   const briefs = briefPaths.map((path) => readFileSync(path, 'utf8'));
   if (!briefs.length) {
-    const [latest] = await readTraces({ limit: 1 });
+    const [latest] = await readTraces(db, { limit: 1 });
     if (!latest) throw new Error(`No trace holds a brief: give one. ${usage}`);
     briefs.push(latest.brief);
   }
   mkdirSync(out, { recursive: true, mode: 0o700 });
 
-  const { timezone } = await loadSettings();
+  const { timezone } = await loadSettings(db);
   const trials = Array.from({ length: runs }, (_, index) => index + 1).flatMap((run) =>
     briefs.flatMap((brief) =>
       prompts.map((prompt) => {
@@ -141,7 +142,7 @@ export async function curatorCompare(
       calls = await runRounds(prompt.agent, brief, async (first) => {
         // Paid for, whatever comes next
         keep(partial, [first]);
-        return correctionFor(first, client, now());
+        return correctionFor(db, first, client, now());
       });
       made += 1;
       // A call that was cut off may have cost all it could
@@ -155,7 +156,7 @@ export async function curatorCompare(
       }
       console.log(`run ${made}: prompt ${prompt.version}, ${calls.length} round${calls.length === 1 ? '' : 's'}, ${usd(cost)}${calls[0]!.error ? `, failed: ${calls[0]!.error}` : ''}`);
     }
-    prompt.judged.push(await judge(calls, client, now()));
+    prompt.judged.push(await judge(db, calls, client, now()));
     prompt.costs.push(...calls);
   }
 

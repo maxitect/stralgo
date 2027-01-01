@@ -7,6 +7,7 @@ import { dayTaken } from '../db/settings.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import { type PushKeys, sendPush } from '../sources/push.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Listed = Awaited<ReturnType<typeof notificationItems>>['items'][number];
 // The announcement about Stremio is not notified: it waits in the centre (SPEC §4.4)
@@ -53,17 +54,17 @@ function toldRightAfter(item: Item, told: Told[]) {
  * Notifies one account of what is new for it, on all its devices: the morning at most once a day, right after a viewing
  * each time there is something (SPEC §8.3). Returns what failed.
  */
-async function notify(devices: Device[], keys: PushKeys, timeZone: string, now: Date, found?: string[]): Promise<string[]> {
+async function notify(db: HouseholdDb, devices: Device[], keys: PushKeys, timeZone: string, now: Date, found?: string[]): Promise<string[]> {
   const { userId, viewerId } = devices[0]!;
-  const { items } = await notificationItems({ userId, viewerId }, now);
+  const { items } = await notificationItems(db, { userId, viewerId }, now);
   const unread = items.filter((item): item is Item => {
     if ('announced' in item || item.read) return false;
     const { notice } = item;
     return !found || (notice.kind === 'title' && found.includes(notice.titleId));
   });
   if (!unread.length) return [];
-  const taken = await dayTaken(timeZone);
-  const fresh = await claimPushes(userId, { sentAt: now, afterViewing: !!found }, (told) => {
+  const taken = await dayTaken(db, timeZone);
+  const fresh = await claimPushes(db, userId, { sentAt: now, afterViewing: !!found }, (told) => {
     if (!found && told.some(({ sentAt, afterViewing }) => !afterViewing && taken(sentAt, now))) return [];
     const before = new Set(told.map(noticeId));
     return unread.filter((item) => !before.has(item.id) && (!!found || !toldRightAfter(item, told)));
@@ -79,7 +80,7 @@ async function notify(devices: Device[], keys: PushKeys, timeZone: string, now: 
         // Checked again as it is read: what the server requests is never taken on trust
         const address = pushAddressSchema.safeParse(device.endpoint);
         const outcome = address.success ? await sendPush({ ...device, endpoint: address.data }, message, keys) : 'gone';
-        if (outcome === 'gone') await forgetPushAddress(device.endpoint);
+        if (outcome === 'gone') await forgetPushAddress(db, device.endpoint);
         else reached = true;
       } catch (error) {
         failed.push(errorMessage(error));
@@ -87,7 +88,7 @@ async function notify(devices: Device[], keys: PushKeys, timeZone: string, now: 
     }),
   );
   // With no device reached the next run tries again
-  if (!reached) await releasePushes(userId, fresh.map(({ notice }) => notice));
+  if (!reached) await releasePushes(db, userId, fresh.map(({ notice }) => notice));
   return failed;
 }
 
@@ -96,14 +97,14 @@ async function notify(devices: Device[], keys: PushKeys, timeZone: string, now: 
  * all that is new. With `found`, the titles a player told of and the library now shows, it is the run right after a
  * viewing, for those who chose that. Without keys or a device, nothing is called and nothing recorded.
  */
-export async function push(timeZone: string, keys: PushKeys | undefined, found?: string[], now = new Date()) {
+export async function push(db: HouseholdDb, timeZone: string, keys: PushKeys | undefined, found?: string[], now = new Date()) {
   if (!keys) return;
-  const devices = (await pushDevices(now)).filter(({ when }) => !found || when === 'right_after');
+  const devices = (await pushDevices(db, now)).filter(({ when }) => !found || when === 'right_after');
   if (!devices.length) return;
-  await withJobRun(found ? 'push right after' : 'push', async () => {
+  await withJobRun(db, found ? 'push right after' : 'push', async () => {
     const failed: string[] = [];
     for (const own of Map.groupBy(devices, ({ userId }) => userId).values()) {
-      failed.push(...(await notify(own, keys, timeZone, now, found)));
+      failed.push(...(await notify(db, own, keys, timeZone, now, found)));
     }
     if (failed.length) throw new Error(`${failed.length} of the devices not reached: ${[...new Set(failed)].join(', ')}`);
   });

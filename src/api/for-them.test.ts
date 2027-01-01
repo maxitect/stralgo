@@ -37,9 +37,9 @@ const [film, other] = ['tt9900001', 'tt9900002'] as const;
 /** Alex and Sam have accounts, and Sam lets the admin answer for them. */
 async function household(viewers = [alex, sam]) {
   const config = configSchema.parse({ viewers, region: 'GB' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const app = createApp({ token, config, authSecret });
-  const ids = new Map((await activeViewers()).map(({ slug, id }) => [slug, id]));
+  const ids = new Map((await activeViewers(db)).map(({ slug, id }) => [slug, id]));
   const admin = await createAccount('boss', 'admin');
   await createAccount('alex', 'user', ids.get('alex'));
   await createAccount('sam', 'user', ids.get('sam'));
@@ -200,18 +200,18 @@ describe('an answer given for somebody', { timeout: 30_000 }, () => {
 
   it('is sent to Stremio as any other, and so is its undoing', async () => {
     const { rate, allow } = await household();
-    const queued = async () => (await waitingRequests('mark-watched')).length;
-    const wanted = async () => (await readWantedLikes()).map(({ titleId, status }) => [titleId, status]);
+    const queued = async () => (await waitingRequests(db, 'mark-watched')).length;
+    const wanted = async () => (await readWantedLikes(db)).map(({ titleId, status }) => [titleId, status]);
     await rate('boss', 'loved');
     expect([await queued(), await wanted()]).toEqual([1, [[film, 'loved']]]);
-    await takeRequests('mark-watched');
+    await takeRequests(db, 'mark-watched');
     await rate('boss', null);
     expect([await queued(), await wanted()]).toEqual([1, []]);
-    await takeRequests('mark-watched');
+    await takeRequests(db, 'mark-watched');
 
     // One that is refused asks for nothing
     await rate('sam', 'liked');
-    await takeRequests('mark-watched');
+    await takeRequests(db, 'mark-watched');
     await rate('boss', 'loved');
     await allow(false);
     await rate('boss', null);
@@ -269,7 +269,7 @@ describe('an answer given for somebody', { timeout: 30_000 }, () => {
     const { call, admin, ids } = await household();
     const [run] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' }).returning();
     await db.insert(recommendationItems).values({ runId: run!.id, rowId: 'for-sam-movie', rank: 1, titleId: film, reason: 'Reason' });
-    await addVersionRun('chance', [{ viewerId: ids.get('sam')!, titleId: other, side: 'present' }]);
+    await addVersionRun(db, 'chance', [{ viewerId: ids.get('sam')!, titleId: other, side: 'present' }]);
     const version = (await db.execute<{ id: number }>(sql`select id from version_runs`)).rows[0]!.id;
     for (const card of [`${run!.id}:${film}`, `v${version}:${other}`]) {
       expect((await call('boss', '/api/verdicts/sam', { card, verdict: 'yes', at: Date.now() })).status).toBe(200);
@@ -279,12 +279,12 @@ describe('an answer given for somebody', { timeout: 30_000 }, () => {
 
     // Tapped before the other's, and counted all the same
     await call('sam', '/api/verdicts/sam', { card: `${run!.id}:${film}`, verdict: 'no', at: Date.now() - 60_000 });
-    const standing = async () => (await readStandingVerdicts()).map(({ verdict, givenBy }) => [verdict, givenBy]);
+    const standing = async () => (await readStandingVerdicts(db)).map(({ verdict, givenBy }) => [verdict, givenBy]);
     expect(await standing()).toEqual([['no', null]]);
 
     // Taken back, theirs says nothing, and one given after it counts
     const version_ = `v${version}:${other}`;
-    const answers = async () => (await readVersionAnswers([ids.get('sam')!])).map(({ verdict }) => verdict);
+    const answers = async () => (await readVersionAnswers(db, [ids.get('sam')!])).map(({ verdict }) => verdict);
     const now = Date.now();
     await call('sam', '/api/verdicts/sam', { card: version_, verdict: 'no', at: now - 60_000 });
     expect(await answers()).toEqual(['no']);
@@ -300,7 +300,7 @@ describe('an answer given for somebody', { timeout: 30_000 }, () => {
 
   it('keeps their dossier from the admin, leave or not', async () => {
     const { call, ids } = await household();
-    await addDossierVersion({ viewerId: ids.get('sam')!, body: 'Likes films.', note: '', source: 'manual' });
+    await addDossierVersion(db, { viewerId: ids.get('sam')!, body: 'Likes films.', note: '', source: 'manual' });
     const summary = async (who: string) => ((await (await call(who, '/api/summary/sam')).json()) as { dossier: string | null }).dossier;
     expect(await summary('boss')).toBeNull();
     expect(await summary('sam')).not.toBeNull();
@@ -324,7 +324,7 @@ describe('an answer given for somebody', { timeout: 30_000 }, () => {
     }
     // An admin who is a viewer is not told of themselves
     await db.delete(users).where(eq(users.username, 'alex'));
-    await setAccountViewer((await db.select().from(users).where(eq(users.username, 'boss')))[0]!.id, ids.get('alex')!);
+    await setAccountViewer(db, (await db.select().from(users).where(eq(users.username, 'boss')))[0]!.id, ids.get('alex')!);
     expect((await session('boss')).closed).toEqual(['Sam']);
   });
 
@@ -333,9 +333,9 @@ describe('an answer given for somebody', { timeout: 30_000 }, () => {
     await rate('boss', 'liked');
     const sams = (await db.select().from(users).where(eq(users.username, 'sam')))[0]!.id;
     await db.update(users).set({ viewerId: null }).where(eq(users.id, sams));
-    expect(await setAccountViewer(admin, ids.get('sam')!)).toBe(true);
+    expect(await setAccountViewer(db, admin, ids.get('sam')!)).toBe(true);
     expect(await stored()).toEqual([['liked', null]]);
-    await setAccountViewer(sams, null);
+    await setAccountViewer(db, sams, null);
     expect((await db.select().from(users).where(eq(users.id, sams)))[0]!.adminMayAnswer).toBe(false);
   });
 });
@@ -352,8 +352,8 @@ describe('answers from before there was a giver', () => {
 
   it('read as given by the admin where the viewer had no account, and else as their own', async () => {
     const config = configSchema.parse({ viewers: [alex, sam], region: 'GB' });
-    await ensureViewers(config);
-    const ids = new Map((await activeViewers()).map(({ slug, id }) => [slug, id]));
+    await ensureViewers(db, config);
+    const ids = new Map((await activeViewers(db)).map(({ slug, id }) => [slug, id]));
     const admin = await createAccount('boss', 'admin');
     await createAccount('alex', 'user', ids.get('alex'));
     for (const viewerId of ids.values()) {
@@ -373,8 +373,8 @@ describe('answers from before there was a giver', () => {
   });
 
   it('read as the admin’s from between the two accounts, where the viewer got one later', async () => {
-    await ensureViewers(configSchema.parse({ viewers: [alex, sam], region: 'GB' }));
-    const ids = new Map((await activeViewers()).map(({ slug, id }) => [slug, id]));
+    await ensureViewers(db, configSchema.parse({ viewers: [alex, sam], region: 'GB' }));
+    const ids = new Map((await activeViewers(db)).map(({ slug, id }) => [slug, id]));
     const day = (n: number) => new Date(Date.UTC(2026, 0, n));
     const admin = await createAccount('boss', 'admin', ids.get('alex'));
     await createAccount('sam', 'user', ids.get('sam'));

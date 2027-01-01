@@ -27,7 +27,7 @@ async function app() {
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   forgetCategoryMembers();
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   await db.insert(titles).values(films.map((imdbId, at) => ({ imdbId, name: `Invented Film ${at}`, type: 'movie' as const })));
   await db.insert(people).values({ id: 1, name: 'Ottoline Brask' });
   await db.insert(titlePeople).values(films.map((titleId) => ({ titleId, personId: 1, role: 'director' as const })));

@@ -18,6 +18,7 @@ import {
 import { aiProvider } from './ai.js';
 import { users } from './auth.js';
 import { titles } from './titles.js';
+import { householdId, ofHousehold } from './households.js';
 
 // SPEC §8.3: which concepts and universes a model put each title in, what it was asked and what it cost
 
@@ -78,7 +79,11 @@ export const categoryRuns = pgTable(
     finishedAt: time('finished_at'),
   },
   // Two at once would pay for the same titles
-  (table) => [uniqueIndex('category_runs_open_unique').on(table.kind).where(sql`${table.finishedAt} is null`)],
+  (table) => [
+    uniqueIndex('category_runs_open_unique')
+      .on(table.kind)
+      .where(sql`${table.finishedAt} is null`),
+  ],
 );
 
 // One order placed with the API: a batch, or a single request. The most it can cost is booked before it is sent, and
@@ -127,7 +132,9 @@ export const categoryCallTitles = pgTable(
     unique().on(table.callId, table.request, table.number),
     index('category_call_titles_title_index').on(table.titleId),
     // A title on its way is in no second call, whatever becomes of the job's lock
-    uniqueIndex('category_call_titles_open_unique').on(table.titleId).where(sql`${table.outcome} is null`),
+    uniqueIndex('category_call_titles_open_unique')
+      .on(table.titleId)
+      .where(sql`${table.outcome} is null`),
   ],
 );
 
@@ -187,12 +194,20 @@ export const categoryCorrections = pgTable(
     category: category(),
     belongs: boolean('belongs').notNull(),
     // Null once the account is gone. The correction stands
-    userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+    userId: text('user_id'),
     correctedAt: time('corrected_at').notNull().defaultNow(),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.titleId, table.category] }),
     check('category_corrections_category_slug', sql`${table.category} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
+    ofHousehold(),
+    unique('category_corrections_household_title_id_category_unique').on(table.householdId, table.titleId, table.category),
+    foreignKey({
+      name: 'category_corrections_user_id_household_fk',
+      columns: [table.householdId, table.userId],
+      foreignColumns: [users.householdId, users.id],
+    }).onDelete('set null'),
   ],
 );
 

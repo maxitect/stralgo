@@ -10,12 +10,14 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
 } from 'drizzle-orm/pg-core';
 import { users } from './auth.js';
 import { opinion } from './opinions.js';
 import { taste } from './tastes.js';
 import { titles, titleType } from './titles.js';
 import { viewers } from './viewers.js';
+import { householdId, ofHousehold } from './households.js';
 
 // SPEC §8.3: what a page asked TMDB for, and what came of it. Working data, dropped after a day
 
@@ -30,12 +32,8 @@ export const lookups = pgTable(
   {
     id: id(),
     // Who asked, for the limit, and whose pages they asked on
-    userId: text('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    viewerId: integer('viewer_id')
-      .notNull()
-      .references(() => viewers.id),
+    userId: text('user_id').notNull(),
+    viewerId: integer('viewer_id').notNull(),
     subject: lookupSubject('subject').notNull(),
     // The search words. They are never logged
     query: text('query').notNull(),
@@ -43,16 +41,29 @@ export const lookups = pgTable(
     startedAt: time('started_at'),
     finishedAt: time('finished_at'),
     failed: boolean('failed').notNull().default(false),
+    householdId: householdId(),
   },
-  (table) => [check('lookups_failed_check', sql`not ${table.failed} or ${table.finishedAt} is not null`)],
+  (table) => [
+    check('lookups_failed_check', sql`not ${table.failed} or ${table.finishedAt} is not null`),
+    ofHousehold(),
+    unique('lookups_household_id_unique').on(table.householdId, table.id),
+    foreignKey({
+      name: 'lookups_user_id_household_fk',
+      columns: [table.householdId, table.userId],
+      foreignColumns: [users.householdId, users.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'lookups_viewer_id_household_fk',
+      columns: [table.householdId, table.viewerId],
+      foreignColumns: [viewers.householdId, viewers.id],
+    }),
+  ],
 );
 
 export const lookupResults = pgTable(
   'lookup_results',
   {
-    lookupId: integer('lookup_id')
-      .notNull()
-      .references(() => lookups.id, { onDelete: 'cascade' }),
+    lookupId: integer('lookup_id').notNull(),
     position: integer('position').notNull(),
     tmdbId: integer('tmdb_id').notNull(),
     // A title's. A person has none
@@ -64,8 +75,18 @@ export const lookupResults = pgTable(
     // TMDB's poster or photo
     imagePath: text('image_path'),
     popularity: doublePrecision('popularity').notNull(),
+    householdId: householdId(),
   },
-  (table) => [primaryKey({ columns: [table.lookupId, table.position] })],
+  (table) => [
+    primaryKey({ columns: [table.lookupId, table.position] }),
+    ofHousehold(),
+    unique('lookup_results_household_lookup_id_position_unique').on(table.householdId, table.lookupId, table.position),
+    foreignKey({
+      name: 'lookup_results_lookup_id_household_fk',
+      columns: [table.householdId, table.lookupId],
+      foreignColumns: [lookups.householdId, lookups.id],
+    }).onDelete('cascade'),
+  ],
 );
 
 // The titles TMDB says a person is known for
@@ -77,14 +98,16 @@ export const lookupResultTitles = pgTable(
     rank: integer('rank').notNull(),
     name: text('name').notNull(),
     year: integer('year'),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.lookupId, table.position, table.rank] }),
     foreignKey({
       name: 'lookup_result_titles_result_fk',
-      columns: [table.lookupId, table.position],
-      foreignColumns: [lookupResults.lookupId, lookupResults.position],
+      columns: [table.householdId, table.lookupId, table.position],
+      foreignColumns: [lookupResults.householdId, lookupResults.lookupId, lookupResults.position],
     }).onDelete('cascade'),
+    ofHousehold(),
   ],
 );
 
@@ -104,14 +127,16 @@ export const additions = pgTable(
     outcome: additionOutcome('outcome'),
     // The title it became. A person is known by the result's TMDB id
     titleId: text('title_id').references(() => titles.imdbId),
+    householdId: householdId(),
   },
   (table) => [
     foreignKey({
       name: 'additions_result_fk',
-      columns: [table.lookupId, table.position],
-      foreignColumns: [lookupResults.lookupId, lookupResults.position],
+      columns: [table.householdId, table.lookupId, table.position],
+      foreignColumns: [lookupResults.householdId, lookupResults.lookupId, lookupResults.position],
     }).onDelete('cascade'),
     check('additions_one_answer_check', sql`num_nonnulls(${table.opinion}, ${table.taste}) = 1`),
     check('additions_outcome_check', sql`(${table.outcome} is null) = (${table.finishedAt} is null)`),
+    ofHousehold(),
   ],
 );

@@ -1,4 +1,4 @@
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { libraryItems, stremioMarks, stremioRewrites } from '../db/schema/index.js';
 import type { fetchLibrary } from '../sources/stremio.js';
 import { isImdbId, toLibraryRow } from './library-row.js';
@@ -9,11 +9,11 @@ import { withoutOwnMarks } from './own-marks.js';
  * share, while they may well share popular titles. `sync` counts its items the same way: without those that exist for a
  * mark of stralgo's alone, which could hide a library cut short.
  */
-export async function compareWithStored(fetched: Awaited<ReturnType<typeof fetchLibrary>>) {
-  const stored = await getDb().select({ titleId: libraryItems.titleId, ctime: libraryItems.ctime }).from(libraryItems);
+export async function compareWithStored(db: HouseholdDb, fetched: Awaited<ReturnType<typeof fetchLibrary>>) {
+  const stored = await db.select({ titleId: libraryItems.titleId, ctime: libraryItems.ctime }).from(libraryItems);
   const known = new Set(stored.map(({ titleId }) => titleId));
-  const marks = Map.groupBy(await getDb().select().from(stremioMarks), (mark) => mark.titleId);
-  const rewrites = Map.groupBy(await getDb().select().from(stremioRewrites), (rewrite) => rewrite.titleId);
+  const marks = Map.groupBy(await db.select().from(stremioMarks), (mark) => mark.titleId);
+  const rewrites = Map.groupBy(await db.select().from(stremioRewrites), (rewrite) => rewrite.titleId);
   const items = fetched
     .filter((item) => isImdbId(item._id) && (item.type === 'movie' || item.type === 'series'))
     .map(toLibraryRow)

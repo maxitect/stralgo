@@ -30,7 +30,7 @@ type Stats = { weeks: { week: string; rows: Row[] }[] };
 
 async function app(configured = [alex, sam], timezone = 'UTC') {
   const config = configSchema.parse({ viewers: configured, region: 'GB', timezone });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const hono = signedInApp({ token, config });
   return {
     request: (path: string) => hono.request(path),
@@ -294,6 +294,7 @@ describe('the cards of a comparison of versions', () => {
     const alexId = await viewerId('alex');
     const other = first === 'present' ? 'version' : 'present';
     await addVersionRun(
+      db,
       version,
       version === 'engine' ? [] : [11, 12, 13, 14].map((n) => ({ viewerId: alexId, titleId: id(n), side: n < 13 ? first : other })),
     );

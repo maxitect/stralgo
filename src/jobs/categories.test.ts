@@ -58,10 +58,10 @@ async function films(from: number, to: number, seen = new Date('2026-12-01T00:00
 
 const sport = () => [{ category: 'sport' }];
 const run = (command: 'daily' | 'next' | 'all', api: ReturnType<typeof standIn>, now = NOW) =>
-  categories({ command }, { client: api.client, now, retryMs: [] });
+  categories(db, { command }, { client: api.client, now, retryMs: [] });
 const judged = async () => (await db.select().from(titleJudgements).orderBy(asc(titleJudgements.titleId))).map((one) => one.titleId);
 const calls = () => db.select().from(categoryCalls).orderBy(asc(categoryCalls.id));
-const membersOf = async (slug: string) => [...(await readListedTitles(listed.filter((one) => one.slug === slug))).get(slug)!].sort();
+const membersOf = async (slug: string) => [...(await readListedTitles(db, listed.filter((one) => one.slug === slug))).get(slug)!].sort();
 /** A catalogue already judged, as every day after the first run finds it. */
 async function afterFirstRun(api: ReturnType<typeof standIn>) {
   await run('all', api, later(-1440));
@@ -92,8 +92,8 @@ describe('nothing is paid by accident', () => {
   it.each(['', '--all'])('is off by default: "categories %s" sends and records nothing', async (flag) => {
     configure({ enabled: undefined });
     await films(1, 3);
-    await jobs.categories!(flag ? [flag] : []);
-    await jobs[NEXT_JOB]!([]);
+    await jobs.categories!(flag ? [flag] : [], db);
+    await jobs[NEXT_JOB]!([], db);
     expect(await db.$count(categoryRuns)).toBe(0);
     expect(await db.$count(jobRuns)).toBe(0);
     expect(await db.$count(jobRequests)).toBe(0);
@@ -102,7 +102,7 @@ describe('nothing is paid by accident', () => {
 
   it('sends nothing without a key', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', undefined);
-    await jobs.categories!(['--all']);
+    await jobs.categories!(['--all'], db);
     expect(await db.$count(categoryRuns)).toBe(0);
     expect(printed.join()).toContain('ANTHROPIC_API_KEY is not set');
   });
@@ -503,7 +503,7 @@ describe('new titles', () => {
     await afterFirstRun(api);
     await films(2, 2, NOW);
     api.trouble.push({ path: 'message', kind: 529, times: 1 });
-    await categories({ command: 'daily' }, { client: api.client, now: NOW, retryMs: [0] });
+    await categories(db, { command: 'daily' }, { client: api.client, now: NOW, retryMs: [0] });
     expect(await judged()).toHaveLength(2);
     expect(await calls()).toHaveLength(2);
   });
@@ -548,7 +548,7 @@ describe('a title is judged again', () => {
     expect(await membersOf('sport')).toEqual([id(1), id(2)]);
     for (const command of ['daily', 'all', 'next'] as const) await run(command, api, later(10));
     expect(api.calls).toEqual([]);
-    await categoriesStatus(NOW);
+    await categoriesStatus(db, NOW);
     expect(printed.join('\n')).toContain('2 titles can reach a row: 2 judged, 0 not yet');
     expect(printed.join()).not.toContain('earlier definitions');
     expect(await stored()).toEqual(before);
@@ -559,7 +559,7 @@ describe('a title is judged again', () => {
     await films(1, 100);
     await afterFirstRun(api);
     expect(await judged()).toHaveLength(100);
-    for (let n = 1; n <= 100; n++) await writeCorrection({ titleId: id(n), category: n % 2 ? 'sport' : 'drama', belongs: n % 2 === 0, userId: null });
+    for (let n = 1; n <= 100; n++) await writeCorrection(db, { titleId: id(n), category: n % 2 ? 'sport' : 'drama', belongs: n % 2 === 0, userId: null });
     for (const command of ['daily', 'next', 'all', 'next'] as const) await run(command, api);
     expect(api.calls).toEqual([]);
     expect(await membersOf('drama')).toHaveLength(50);
@@ -603,13 +603,26 @@ describe('what a run is checked by', () => {
     expect(await db.select().from(categoryRunChanges)).toMatchObject([{ category: 'sport', joined: true }]);
   });
 
+  it('records for everybody what the models said, whatever this household had put right', async () => {
+    const api = standIn(sport);
+    await films(1, 2);
+    await writeCorrection(db, { titleId: id(1), category: 'sport', belongs: false, userId: null });
+    await afterFirstRun(api);
+    expect(await db.select().from(categoryRunChanges).orderBy(categoryRunChanges.titleId)).toMatchObject([
+      { titleId: id(1), category: 'sport', joined: true },
+      { titleId: id(2), category: 'sport', joined: true },
+    ]);
+    // Which stands for the household all the same
+    expect(await membersOf('sport')).toEqual([id(2)]);
+  });
+
   it('names every judgement that goes against a named case or a correction, which stands', async () => {
     const [snatch] = namedCases;
     const api = standIn(sport);
     await films(1, 1);
     await db.insert(titles).values({ imdbId: snatch!.titleId, name: snatch!.name, type: 'movie', enrichedAt: NOW });
     await db.insert(imdbRatings).values({ imdbId: snatch!.titleId, averageRating: 8, voteCount: 900_000 });
-    await writeCorrection({ titleId: id(1), category: 'sport', belongs: false, userId: null });
+    await writeCorrection(db, { titleId: id(1), category: 'sport', belongs: false, userId: null });
     await afterFirstRun(api);
     const said = printed.filter((line) => line.includes('against a named case'));
     expect(said).toEqual([
@@ -624,8 +637,8 @@ describe('what a run is checked by', () => {
 
 describe('the scheduler', () => {
   it('starts no judging close before a chain, and asks for it once however often it is wanted', async () => {
-    await judgeSoon();
-    await judgeSoon();
+    await judgeSoon(db);
+    await judgeSoon(db);
     expect(await db.$count(jobRequests)).toBe(1);
     expect(await hasWaitingRequest(new Date(), 'all', 'queue')).toBe(false);
     expect(await claimRequest(new Date(), 'answers', 'queue')).toMatchObject({ jobName: NEXT_JOB });
@@ -633,7 +646,7 @@ describe('the scheduler', () => {
 
   it('is asked for nothing while it is off', async () => {
     configure({ enabled: false });
-    await judgeSoon();
+    await judgeSoon(db);
     expect(await db.$count(jobRequests)).toBe(0);
   });
 });
@@ -646,7 +659,7 @@ it('carries judgements to another database, where they are not paid for again', 
   const home = process.cwd();
   process.chdir(folder);
   try {
-    await jobs.categories!(['--export']);
+    await jobs.categories!(['--export'], db);
   } finally {
     process.chdir(home);
   }
@@ -660,8 +673,8 @@ it('carries judgements to another database, where they are not paid for again', 
   await db.delete(categoryRunChanges);
   await db.delete(categoryRuns);
   await db.update(titles).set({ overview: 'Changed since.' }).where(eq(titles.imdbId, id(4)));
-  await jobs.categories!(['--import', file]);
-  await jobs.categories!(['--import', file]);
+  await jobs.categories!(['--import', file], db);
+  await jobs.categories!(['--import', file], db);
   expect(await judged()).toEqual([id(1), id(2), id(3)]);
   expect(await db.select().from(titleCategories).orderBy(asc(titleCategories.titleId), asc(titleCategories.category))).toEqual(before.slice(0, 6));
   await run('all', api);
@@ -672,7 +685,7 @@ it('judges a list of titles by hand, whatever their rating', async () => {
   const api = standIn(sport);
   await films(1, 3);
   await db.delete(imdbRatings);
-  await categories({ command: 'titles', titleIds: [id(2)] }, { client: api.client, now: NOW });
+  await categories(db, { command: 'titles', titleIds: [id(2)] }, { client: api.client, now: NOW });
   api.end();
   await run('next', api, later(10));
   expect(await judged()).toEqual([id(2)]);
@@ -681,7 +694,7 @@ it('judges a list of titles by hand, whatever their rating', async () => {
 
 it('says what is judged, what waits and what it costs, and sends nothing', async () => {
   await films(1, 20);
-  await categoriesStatus(NOW);
+  await categoriesStatus(db, NOW);
   expect(printed.join('\n')).toMatch(/20 titles can reach a row: 0 judged, 20 not yet\n.*about \$0\.05, at most \$0\.1\d\n.*this month \$0\.00 of \$50\.00/);
 });
 
@@ -692,7 +705,7 @@ it('shows the run over the catalogue that is under way beside a small one that c
   await films(21, 22, later(1));
   await run('daily', api, later(2));
   printed.length = 0;
-  await categoriesStatus(later(3));
+  await categoriesStatus(db, later(3));
   const shown = printed.filter((line) => line.startsWith('categories: run '));
   expect(shown).toHaveLength(2);
   expect(shown[0]).toMatch(/run 1 \(all\) .*under way: 0 titles judged.*20 titles with the API since .*, at most \$0\.1\d/);

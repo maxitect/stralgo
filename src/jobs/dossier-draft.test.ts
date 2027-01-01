@@ -273,52 +273,52 @@ describe('dossierDraft', () => {
   });
 
   it('writes version 1 once for each viewer and the household', async () => {
-    await ensureViewers({ viewers: [alex, sam] });
+    await ensureViewers(db, { viewers: [alex, sam] });
     const ids = (await db.select().from(viewers)).map((viewer) => viewer.id);
-    await writeManualAudience(names[0]!, ids);
+    await writeManualAudience(db, names[0]!, ids);
     expect(await rows()).toHaveLength(0);
 
-    expect(await dossierDraft(today)).toEqual({ rowsRead: 2, rowsWritten: 3, rowsSkipped: 0 });
+    expect(await dossierDraft(db, today)).toEqual({ rowsRead: 2, rowsWritten: 3, rowsSkipped: 0 });
     const first = await rows();
     expect(first.map(({ version, source }) => [version, source])).toEqual(Array(3).fill([1, 'draft']));
     expect(first.at(-1)!.viewerId).toBeNull();
     expect(first.at(-1)!.body).toContain(`Liked most: Name ${names[0]}.`);
 
-    expect(await dossierDraft(today)).toEqual({ rowsRead: 2, rowsWritten: 0, rowsSkipped: 3 });
+    expect(await dossierDraft(db, today)).toEqual({ rowsRead: 2, rowsWritten: 0, rowsSkipped: 3 });
     expect(await rows()).toEqual(first);
   });
 
   it('writes one, and no shared one, for one viewer', async () => {
-    await ensureViewers({ viewers: [alex] });
-    await dossierDraft(today);
-    await dossierDraft(today);
+    await ensureViewers(db, { viewers: [alex] });
+    await dossierDraft(db, today);
+    await dossierDraft(db, today);
 
     expect(await rows()).toMatchObject([{ version: 1 }]);
     expect((await rows())[0]!.viewerId).not.toBeNull();
   });
 
   it('drafts the viewer added later, and the household, and leaves the others', async () => {
-    await ensureViewers({ viewers: [alex] });
-    await dossierDraft(today);
+    await ensureViewers(db, { viewers: [alex] });
+    await dossierDraft(db, today);
     const [alexes] = await rows();
-    await ensureViewers({ viewers: [alex, sam] });
-    expect(await dossierDraft(today)).toMatchObject({ rowsWritten: 2, rowsSkipped: 1 });
+    await ensureViewers(db, { viewers: [alex, sam] });
+    expect(await dossierDraft(db, today)).toMatchObject({ rowsWritten: 2, rowsSkipped: 1 });
 
-    expect((await readDossiers()).filter((row) => row.viewerId === alexes!.viewerId)).toEqual([alexes]);
+    expect((await readDossiers(db)).filter((row) => row.viewerId === alexes!.viewerId)).toEqual([alexes]);
   });
 
   describe('asked for again', () => {
     const only = async () => {
-      await ensureViewers({ viewers: [alex] });
+      await ensureViewers(db, { viewers: [alex] });
       return (await db.select().from(viewers))[0]!.id;
     };
 
     it('writes a new draft over a draft once the answers say something else, and none when they do not', async () => {
       const viewerId = await only();
-      await dossierDraft(today, 'alex');
-      expect(await dossierDraft(today, 'alex')).toMatchObject({ rowsWritten: 0 });
+      await dossierDraft(db, today, 'alex');
+      expect(await dossierDraft(db, today, 'alex')).toMatchObject({ rowsWritten: 0 });
       await db.insert(titleOpinions).values({ titleId: names[0]!, viewerId, opinion: 'disliked', updatedAt: daysAgo(1) });
-      expect(await dossierDraft(today, 'alex')).toMatchObject({ rowsWritten: 1 });
+      expect(await dossierDraft(db, today, 'alex')).toMatchObject({ rowsWritten: 1 });
 
       const written = await rows();
       expect(written.map(({ version, source }) => [version, source])).toEqual([[1, 'draft'], [2, 'draft']]);
@@ -327,29 +327,29 @@ describe('dossierDraft', () => {
 
     it.each(['manual', 'curator', 'refresh'] as const)('never replaces a %s version', async (source) => {
       const viewerId = await only();
-      await dossierDraft(today, 'alex');
+      await dossierDraft(db, today, 'alex');
       const [run] = await db.insert(curatorRuns).values({ status: 'succeeded', raw: '{}', startedAt: today, finishedAt: today }).returning();
       const curatorRunId = source === 'curator' ? run!.id : null;
-      await addDossierVersion({ viewerId, body: 'Not a draft', note: 'changed', source, curatorRunId });
+      await addDossierVersion(db, { viewerId, body: 'Not a draft', note: 'changed', source, curatorRunId });
       await db.insert(titleOpinions).values({ titleId: names[0]!, viewerId, opinion: 'disliked', updatedAt: daysAgo(1) });
 
-      expect(await dossierDraft(today, 'alex')).toMatchObject({ rowsWritten: 0 });
+      expect(await dossierDraft(db, today, 'alex')).toMatchObject({ rowsWritten: 0 });
       expect((await rows()).map((row) => row.source)).toEqual(['draft', source]);
     });
 
     it('refuses a subject that is not one', async () => {
       await only();
-      await expect(dossierDraft(today, 'us')).rejects.toThrow('no such viewer');
+      await expect(dossierDraft(db, today, 'us')).rejects.toThrow('no such viewer');
     });
   });
 
   it('does not add a draft to a subject that has a version', async () => {
-    await ensureViewers({ viewers: [alex] });
+    await ensureViewers(db, { viewers: [alex] });
     const [viewer] = await db.select().from(viewers);
     const edit = { viewerId: viewer!.id, body: 'By hand', note: '', source: 'manual' as const };
-    await addDossierVersion(edit);
+    await addDossierVersion(db, edit);
 
-    expect(await addDossierVersion({ ...edit, source: 'draft' })).toBeUndefined();
+    expect(await addDossierVersion(db, { ...edit, source: 'draft' })).toBeUndefined();
     expect(await rows()).toHaveLength(1);
   });
 });

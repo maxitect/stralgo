@@ -5,7 +5,7 @@ import { localDate } from '../day.js';
 import { latestPicks, picksSince } from '../db/curator.js';
 import { readDismissals } from '../db/dismissals.js';
 import { readPackedVectors } from '../db/embeddings.js';
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { readCredits, readNames } from '../db/people.js';
 import { standingPicks } from '../db/picks.js';
 import { loadRowsInputs } from '../db/rows-inputs.js';
@@ -26,7 +26,7 @@ import { checkCandidates } from '../engine/still-never.js';
 import { neverGroups, neverTitles, viewerConcepts } from '../engine/tastes.js';
 
 /** The current run's picks and those still in the window, dated by the day in the time zone. None without a curator. */
-async function readPicks(enabled: boolean, timezone: string, today: Date) {
+async function readPicks(db: HouseholdDb, enabled: boolean, timezone: string, today: Date) {
   if (!enabled) return { picks: [], recentPicks: [] };
   const dated = ({ titleId, viewerId, reason, pickedAt, forOther }: Awaited<ReturnType<typeof latestPicks>>[number]) => ({
     // A valid pick always has its title
@@ -38,8 +38,8 @@ async function readPicks(enabled: boolean, timezone: string, today: Date) {
   });
   const since = new Date(today.getTime() - params.curator_window_weeks * 7 * 86_400_000);
   return {
-    picks: (await latestPicks()).map(dated),
-    recentPicks: (await picksSince(since)).map(dated),
+    picks: (await latestPicks(db)).map(dated),
+    recentPicks: (await picksSince(db, since)).map(dated),
   };
 }
 
@@ -116,11 +116,11 @@ export function household(
 type Options = { now?: Date; timezone?: string; curator?: ReturnType<typeof loadConfig>['curator'] };
 
 /** What the rows of a day are assembled from, read once, so that two versions of the engine can share it. */
-export async function loadDay(today: Date, timezone: string, curator: NonNullable<Options['curator']>) {
-  const { inputs, catalogue, poolMeans, favourites, tastes, impressions } = await loadRowsInputs();
+export async function loadDay(db: HouseholdDb, today: Date, timezone: string, curator: NonNullable<Options['curator']>) {
+  const { inputs, catalogue, poolMeans, favourites, tastes, impressions } = await loadRowsInputs(db);
   if (!inputs.viewers.length) throw new Error('No active viewer: nothing to rank for');
 
-  const stored = await readPicks(curator.enabled, timezone, today);
+  const stored = await readPicks(db, curator.enabled, timezone, today);
   // Asked again each day: an answer given since the run takes the title out
   const fits = worthShowing(inputs);
   const showing = new Map(
@@ -136,7 +136,7 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
         item ? [[title.titleId, titleEngagement({ ...title, item }, today).kind] as const] : [],
       ),
     ),
-    dismissals: await readDismissals(),
+    dismissals: await readDismissals(db),
     never: neverTitles(...refused),
     seenElsewhere: inputs.titles.filter((title) => title.seen.length),
     wanted: wantedUnseen(inputs),
@@ -144,7 +144,7 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
     opinions: inputs.titles.flatMap(({ titleId, opinions }) => (opinions ?? []).map((one) => ({ ...one, titleId }))),
     ...stored,
     showing,
-    picked: await standingPicks(),
+    picked: await standingPicks(db),
     poolMeans,
   };
   const { exempt, sentences } = curatorSets(context, today);
@@ -196,7 +196,7 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
           return vector && match(vector, titleId).taste;
         },
         poolMeans,
-        taken: new Set([...library, ...answered, ...(await readNeverChecks(viewerId)).map(({ titleId }) => titleId)]),
+        taken: new Set([...library, ...answered, ...(await readNeverChecks(db, viewerId)).map(({ titleId }) => titleId)]),
       });
       found.push(...titleIds.map((titleId) => ({ viewerId, titleId })));
     }
@@ -209,12 +209,12 @@ export async function loadDay(today: Date, timezone: string, curator: NonNullabl
 const INSERT_ROWS = 1000;
 
 /** Writes a new recommendation run holding the rows of the day in the configured time zone (SPEC §2.3). */
-export async function rebuild({ now = new Date(), timezone: zone, curator: given }: Options = {}) {
+export async function rebuild(db: HouseholdDb, { now = new Date(), timezone: zone, curator: given }: Options = {}) {
   // Both given, nothing is read: a caller with no configuration file has them
-  const settings = zone && given ? undefined : await loadSettings();
+  const settings = zone && given ? undefined : await loadSettings(db);
   const timezone = zone ?? settings!.timezone;
   const curator = given ?? settings!.curator;
-  const { viewers, catalogue, candidates, tastes, sentences, know, assemble, neverCandidates } = await loadDay(localDate(timezone, now), timezone, curator);
+  const { viewers, catalogue, candidates, tastes, sentences, know, assemble, neverCandidates } = await loadDay(db, localDate(timezone, now), timezone, curator);
   const known = know();
   const rows = assemble(undefined, known);
   const toCheck = await neverCandidates(known);
@@ -238,7 +238,6 @@ export async function rebuild({ now = new Date(), timezone: zone, curator: given
   if (!placed.some((item) => !isShelfRow(item.rowId))) throw new Error('rebuild: no title to place. Are the ratings and the embeddings loaded?');
 
   const offTaste = rows.flatMap((row) => row.offTaste ?? []);
-  const db = getDb();
   await db.transaction(async (tx) => {
     const [run] = await tx.insert(recommendationRuns).values({ engine: 'hybrid' }).returning();
     const ofRun = placed.map((item) => ({ ...item, runId: run!.id }));

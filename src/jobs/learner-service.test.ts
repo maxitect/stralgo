@@ -28,6 +28,7 @@ import { rebuild } from './rebuild.js';
 import { learnerTest, parseLearnerTestArgs } from './learner-test.js';
 import { jobs } from './registry.js';
 import { compareVersions } from './versions.js';
+import { instanceDb } from '../db/index.js';
 
 const db = useTestDb();
 quicklyFitted();
@@ -91,12 +92,12 @@ afterEach(() => {
 });
 
 const passes = async () => {
-  await lookAtLearner();
-  await checkLearner();
+  await lookAtLearner(db);
+  await checkLearner(db);
 };
 const create = () => ({ command: 'new' as const, learner: 'tabpfn' as const, kind: 'test' as const, asOf: date });
-const last = async () => (await readTests())[0]!;
-const figuresOf = async (testId: number) => (await readFigures([testId])).map((one) => ({ ...one, testId: 0 }));
+const last = async () => (await readTests(db))[0]!;
+const figuresOf = async (testId: number) => (await readFigures(db, [testId])).map((one) => ({ ...one, testId: 0 }));
 const kept = () => readdirSync(replies, { recursive: true }).map(String);
 
 describe('the check of the machine', () => {
@@ -141,46 +142,46 @@ describe('the check of the machine', () => {
   });
 
   it('asks for a check when the service first answers and when its machine changes, and not otherwise', async () => {
-    await lookAtLearner();
-    expect(await waitingRequests('learner-check')).toHaveLength(1);
+    await lookAtLearner(db);
+    expect(await waitingRequests(db, 'learner-check')).toHaveLength(1);
     await db.execute(sql`delete from job_requests`);
-    await checkLearner();
-    await lookAtLearner();
-    expect(await waitingRequests('learner-check')).toHaveLength(0);
+    await checkLearner(db);
+    await lookAtLearner(db);
+    expect(await waitingRequests(db, 'learner-check')).toHaveLength(0);
     service.machine.processors = 1;
-    await lookAtLearner();
-    expect(await waitingRequests('learner-check')).toHaveLength(1);
+    await lookAtLearner(db);
+    expect(await waitingRequests(db, 'learner-check')).toHaveLength(1);
   });
 
   it('switches the asking off where the machine no longer passes, and forgets a service that is gone', async () => {
     await seedHousehold();
     await passes();
-    await saveLearnerChoice('tabpfn', true);
-    await compareVersions('tabpfn', { now: date, timezone: 'UTC', curator: { enabled: false, runtime: 'api' } });
-    expect((await latestVersionRun())?.version).toBe('tabpfn');
+    await saveLearnerChoice(db, 'tabpfn', true);
+    await compareVersions(db, 'tabpfn', { now: date, timezone: 'UTC', curator: { enabled: false, runtime: 'api' } });
+    expect((await latestVersionRun(db))?.version).toBe('tabpfn');
     service.machine.memory_bytes = 4 * GB;
     service.machine.trial = null;
-    await checkLearner();
+    await checkLearner(db);
     expect((await db.select().from(learnerChoices))[0]).toMatchObject({ asking: false });
-    expect((await latestVersionRun())?.version).toBe('engine');
+    expect((await latestVersionRun(db))?.version).toBe('engine');
 
     // An instance that no longer runs the service has nothing left to ask, and its page no switch to say so
-    await saveLearnerChoice('tabpfn', true);
+    await saveLearnerChoice(db, 'tabpfn', true);
     vi.stubEnv('LEARNER_URL', undefined);
-    await lookAtLearner();
+    await lookAtLearner(db);
     expect(await readService('tabpfn')).toBeUndefined();
     expect((await db.select().from(learnerChoices))[0]).toMatchObject({ asking: false });
   });
 
   it('leaves the asking on where the service is away or its trial broke off', async () => {
     await passes();
-    await saveLearnerChoice('tabpfn', true);
+    await saveLearnerChoice(db, 'tabpfn', true);
     service.machine.trial = null;
     service.machine.error = 'RuntimeError';
-    await checkLearner();
+    await checkLearner(db);
     expect((await tabpfnVerdict()).state).toBe('failed');
     vi.stubEnv('LEARNER_URL', 'http://127.0.0.1:1');
-    await expect(checkLearner()).rejects.toThrow('did not answer');
+    await expect(checkLearner(db)).rejects.toThrow('did not answer');
     expect((await tabpfnVerdict()).state).toBe('down');
     expect((await db.select().from(learnerChoices))[0]).toMatchObject({ asking: true });
   });
@@ -189,19 +190,19 @@ describe('the check of the machine', () => {
     service.machine.trial = { fit_seconds: 1, block_seconds: 2 };
     let answer = () => {};
     service.holdCheck = new Promise<void>((resolve) => (answer = resolve));
-    const running = checkLearner();
-    await lookAtLearner();
-    expect(await waitingRequests('learner-check')).toHaveLength(0);
+    const running = checkLearner(db);
+    await lookAtLearner(db);
+    expect(await waitingRequests(db, 'learner-check')).toHaveLength(0);
     answer();
     await running;
 
-    await db.execute(sql`truncate learner_service`);
+    await instanceDb().execute(sql`truncate learner_service`);
     await db.insert(jobRuns).values(Array.from({ length: 3 }, () => ({ jobName: 'learner-check', outcome: 'failed' as const, finishedAt: new Date(), error: 'x' })));
-    await lookAtLearner();
-    expect(await waitingRequests('learner-check')).toHaveLength(0);
+    await lookAtLearner(db);
+    expect(await waitingRequests(db, 'learner-check')).toHaveLength(0);
     await db.execute(sql`update job_runs set started_at = now() - interval '25 hours'`);
-    await lookAtLearner();
-    expect(await waitingRequests('learner-check')).toHaveLength(1);
+    await lookAtLearner(db);
+    expect(await waitingRequests(db, 'learner-check')).toHaveLength(1);
   });
 });
 
@@ -212,7 +213,7 @@ describe.each([[[alex]], [[alex, sam]]])('a test of TabPFN for %j', { timeout: 1
   });
 
   it('asks each call once, stores the figures and keeps no reply', async () => {
-    await learnerTest(create(), { due: never });
+    await learnerTest(db, create(), { due: never });
     const test = await last();
     expect(test).toMatchObject({ state: 'done', device: 'cpu', serviceVersion: 'v1', fetched: service.asked.length });
     expect(new Set(service.asked).size).toBe(service.asked.length);
@@ -228,10 +229,10 @@ describe('a test of TabPFN', { timeout: 120_000 }, () => {
   });
 
   const inOneGo = async () => {
-    await learnerTest(create(), { due: never });
+    await learnerTest(db, create(), { due: never });
     const found = { figures: await figuresOf((await last()).id), asked: service.asked };
-    await db.execute(sql`truncate learner_tests cascade`);
-    await db.execute(sql`truncate learner_read_answers`);
+    await instanceDb().execute(sql`truncate learner_tests cascade`);
+    await instanceDb().execute(sql`truncate learner_read_answers`);
     service.asked = [];
     return found;
   };
@@ -247,14 +248,14 @@ describe('a test of TabPFN', { timeout: 120_000 }, () => {
   it('goes on where it was after giving way to a chain and after a restart', async () => {
     const whole = await inOneGo();
     let steps = 0;
-    await learnerTest(create(), { due: async () => ++steps === 40 });
+    await learnerTest(db, create(), { due: async () => ++steps === 40 });
     const test = await last();
     expect(test.state).toBe('paused');
     expect(service.asked.length).toBeGreaterThan(0);
     expect(kept().length).toBeGreaterThan(0);
     // As a killed process leaves it
-    await updateTest(test.id, { state: 'running' });
-    await learnerTest({ command: 'run', id: test.id }, { due: never });
+    await updateTest(db, test.id, { state: 'running' });
+    await learnerTest(db, { command: 'run', id: test.id }, { due: never });
     await sameAs(whole);
   });
 
@@ -263,32 +264,32 @@ describe('a test of TabPFN', { timeout: 120_000 }, () => {
     writeFileSync(process.env.CONFIG_PATH!, JSON.stringify({ viewers: [alex, sam], region: 'GB', timezone: 'UTC' }));
     vi.useFakeTimers({ toFake: ['Date'], now: new Date().setUTCHours(8, 10, 0, 0) });
     onTestFinished(() => void vi.useRealTimers());
-    await learnerTest(create());
+    await learnerTest(db, create());
     expect((await last()).state).toBe('paused');
     expect(service.asked).toEqual([]);
-    const [waiting] = await waitingRequests('learner-test');
+    const [waiting] = await waitingRequests(db, 'learner-test');
     expect(waiting!.notBefore!.getTime()).toBeGreaterThanOrEqual(new Date().setUTCHours(8, 40, 0, 0));
   });
 
   it('waits where the service goes away, and goes on where it was', async () => {
     const whole = await inOneGo();
     service.breakAfter = 3;
-    await learnerTest(create(), { due: never });
+    await learnerTest(db, create(), { due: never });
     const test = await last();
     expect(test).toMatchObject({ state: 'paused', fetched: 3 });
     expect((await readService('tabpfn'))!.answering).toBe(false);
-    expect((await waitingRequests('learner-test'))[0]!.notBefore!.getTime()).toBeGreaterThan(Date.now());
+    expect((await waitingRequests(db, 'learner-test'))[0]!.notBefore!.getTime()).toBeGreaterThan(Date.now());
     service.breakAfter = Infinity;
-    await lookAtLearner();
-    await learnerTest({ command: 'run', id: test.id }, { due: never });
+    await lookAtLearner(db);
+    await learnerTest(db, { command: 'run', id: test.id }, { due: never });
     await sameAs(whole);
   });
 
   it('keeps no reply of a test that is stopped', async () => {
     let steps = 0;
-    await learnerTest(create(), {
+    await learnerTest(db, create(), {
       due: async () => {
-        if (++steps === 40) await stopTest('tabpfn');
+        if (++steps === 40) await stopTest(db, 'tabpfn');
         return false;
       },
     });
@@ -300,7 +301,7 @@ describe('a test of TabPFN', { timeout: 120_000 }, () => {
 
   it('stops at its first call where the whole would take longer than the limit, and says why', async () => {
     live.learner_test_max_hours = 1e-9;
-    await expect(learnerTest(create(), { due: never })).rejects.toThrow(/A test would take about .* more than the limit/);
+    await expect(learnerTest(db, create(), { due: never })).rejects.toThrow(/A test would take about .* more than the limit/);
     expect(await last()).toMatchObject({ state: 'failed', error: expect.stringContaining('more than the limit') });
     expect(service.asked).toHaveLength(1);
     expect(await db.select().from(learnerTestFigures)).toEqual([]);
@@ -309,17 +310,17 @@ describe('a test of TabPFN', { timeout: 120_000 }, () => {
 
   it('mixes no two devices, neither in one test nor in a kept reply', async () => {
     let steps = 0;
-    await learnerTest(create(), { due: async () => ++steps === 40 });
+    await learnerTest(db, create(), { due: async () => ++steps === 40 });
     const test = await last();
     const dir = join(replies, `test-${test.id}`);
     expect(existsSync(dir)).toBe(true);
     service.machine.device = 'cuda';
     service.machine.gpu = { name: 'x', free_bytes: 8 * GB };
     await passes();
-    await expect(learnerTest({ command: 'run', id: test.id }, { due: never })).rejects.toThrow('changed since the test began');
-    expect(await findTest(test.id)).toMatchObject({ state: 'failed', device: 'cpu' });
+    await expect(learnerTest(db, { command: 'run', id: test.id }, { due: never })).rejects.toThrow('changed since the test began');
+    expect(await findTest(db, test.id)).toMatchObject({ state: 'failed', device: 'cpu' });
 
-    await learnerTest(create(), { due: never });
+    await learnerTest(db, create(), { due: never });
     expect(await last()).toMatchObject({ state: 'done', device: 'cuda' });
   });
 
@@ -340,9 +341,9 @@ describe('a test of TabPFN', { timeout: 120_000 }, () => {
 
   it('refuses a test by hand that the last check does not allow', async () => {
     service.machine.memory_bytes = 4 * GB;
-    await checkLearner();
-    await expect(learnerTest(parseLearnerTestArgs(['tabpfn']), { due: never })).rejects.toThrow('needs 7 GB');
-    expect(await readTests()).toEqual([]);
+    await checkLearner(db);
+    await expect(learnerTest(db, parseLearnerTestArgs(['tabpfn']), { due: never })).rejects.toThrow('needs 7 GB');
+    expect(await readTests(db)).toEqual([]);
   });
 });
 
@@ -354,20 +355,20 @@ describe('asking about the picks of TabPFN', { timeout: 120_000 }, () => {
   });
 
   it('makes no call while a chain is close, and is asked for again', async () => {
-    await saveLearnerChoice('tabpfn', true);
+    await saveLearnerChoice(db, 'tabpfn', true);
     const settings = { now: date, timezone: 'UTC', curator: { enabled: false, runtime: 'api' as const } };
-    await askAbout('tabpfn', { ...settings, due: async () => true });
+    await askAbout(db, 'tabpfn', { ...settings, due: async () => true });
     expect(service.asked).toEqual([]);
-    expect(await latestVersionRun()).toBeUndefined();
-    expect(await waitingRequests('experiments')).toHaveLength(1);
+    expect(await latestVersionRun(db)).toBeUndefined();
+    expect(await waitingRequests(db, 'experiments')).toHaveLength(1);
     expect(kept()).toEqual([]);
   });
 
   it('switches the asking off where the catalogue outgrew the machine', async () => {
-    await saveLearnerChoice('tabpfn', true);
+    await saveLearnerChoice(db, 'tabpfn', true);
     await db.execute(sql`update learner_service set block_seconds = 2000`);
     const settings = { now: date, timezone: 'UTC', curator: { enabled: false, runtime: 'api' as const } };
-    await expect(askAbout('tabpfn', settings)).rejects.toThrow('Too slow');
+    await expect(askAbout(db, 'tabpfn', settings)).rejects.toThrow('Too slow');
     expect((await db.select().from(learnerChoices))[0]).toMatchObject({ asking: false });
   });
 
@@ -377,11 +378,11 @@ describe('asking about the picks of TabPFN', { timeout: 120_000 }, () => {
     // No chain is close to noon, whenever this runs
     vi.useFakeTimers({ toFake: ['Date'], now: new Date().setUTCHours(12, 0, 0, 0) });
     onTestFinished(() => void vi.useRealTimers());
-    await saveLearnerChoice('tabpfn', true);
-    await rebuild({ timezone: 'UTC', now: date, curator: { enabled: false, runtime: 'api' } });
+    await saveLearnerChoice(db, 'tabpfn', true);
+    await rebuild(db, { timezone: 'UTC', now: date, curator: { enabled: false, runtime: 'api' } });
     const runs = await db.select().from(recommendationRuns);
-    await jobs.experiments!([]);
-    expect((await latestVersionRun())?.version).toBe('tabpfn');
+    await jobs.experiments!([], db);
+    expect((await latestVersionRun(db))?.version).toBe('tabpfn');
     expect((await db.select().from(versionTitles)).length).toBeGreaterThan(0);
     expect(params.w_learned).toBe(0);
     expect(kept()).toEqual([]);
@@ -396,7 +397,7 @@ describe('asking about the picks of TabPFN', { timeout: 120_000 }, () => {
     expect((JSON.parse(reply) as { questions: unknown[] }).questions.length).toBeGreaterThan(0);
 
     service.breakAfter = 0;
-    await expect(jobs.experiments!([])).resolves.toBeUndefined();
+    await expect(jobs.experiments!([], db)).resolves.toBeUndefined();
     const recorded = await db.select().from(jobRuns);
     expect(recorded.at(-1)).toMatchObject({ jobName: 'experiments', outcome: 'failed' });
     expect(kept()).toEqual([]);
@@ -408,7 +409,7 @@ describe('asking about the picks of TabPFN', { timeout: 120_000 }, () => {
       body: JSON.stringify({ learner: 'tabpfn', asking: false }),
     });
     expect(off.status).toBe(204);
-    expect((await latestVersionRun())?.version).toBe('engine');
+    expect((await latestVersionRun(db))?.version).toBe('engine');
   });
 });
 
@@ -442,7 +443,7 @@ describe('the page for TabPFN', { timeout: 120_000 }, () => {
     expect((await post('stop', { learner: 'tabpfn' })).status).toBe(204);
     expect((await tabpfn()).ended).toContain('stopped');
     expect((await post('check', { learner: 'tabpfn' })).status).toBe(204);
-    expect(await waitingRequests('learner-check')).toHaveLength(1);
+    expect(await waitingRequests(db, 'learner-check')).toHaveLength(1);
   });
 
   it('says of a finished test which device it ran on', async () => {
@@ -451,7 +452,7 @@ describe('the page for TabPFN', { timeout: 120_000 }, () => {
     service.machine.gpu = { name: 'x', free_bytes: 8 * GB };
     await passes();
     expect((await tabpfn()).machine!.said).toContain('untried');
-    await learnerTest(create(), { due: never });
+    await learnerTest(db, create(), { due: never });
     expect((await tabpfn()).results[0]!.said).toContain('It ran on the graphics card.');
   });
 
@@ -467,7 +468,7 @@ describe('the page for TabPFN', { timeout: 120_000 }, () => {
       expect(response.status).toBe(409);
       expect(((await response.json()) as { error: string }).error).toMatch(said);
     }
-    expect(await readTests()).toEqual([]);
+    expect(await readTests(db)).toEqual([]);
     expect((await tabpfnVerdict()).state).not.toBe('can run');
   });
 });

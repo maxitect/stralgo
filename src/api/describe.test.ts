@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import { signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
-import { pruneLookups } from '../db/lookups.js';
+import { pruneLookups } from '../db/prune.js';
 import {
   currentModel,
   descriptionSearches,
@@ -61,7 +61,7 @@ beforeEach(async () => {
   service = vi.fn<typeof fetch>(async () => answer());
   vi.stubGlobal('fetch', service);
   forgetCategoryMembers();
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   await db.insert(titles).values(catalogue.map(({ imdbId, name, type, releaseDate }) => ({ imdbId, name, type, releaseDate })));
   await db.insert(embeddingModels).values(currentModel).onConflictDoNothing();
   await db.insert(titleEmbeddings).values(

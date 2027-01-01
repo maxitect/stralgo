@@ -25,6 +25,7 @@ import { rebuild } from '../jobs/rebuild.js';
 import { compareVersions } from '../jobs/versions.js';
 import type { z } from 'zod';
 import type { experimentsPageSchema } from './schema/experiments.js';
+import { instanceDb } from '../db/index.js';
 
 const db = useTestDb();
 quicklyFitted();
@@ -55,9 +56,9 @@ async function setUp(household: (typeof alex)[], size?: number) {
 }
 
 const passEveryPoint = async () => {
-  await db.execute(sql`alter table learner_test_points disable trigger all`);
+  await instanceDb().execute(sql`alter table learner_test_points disable trigger all`);
   await db.execute(sql`update learner_test_points set passed = true`);
-  await db.execute(sql`alter table learner_test_points enable trigger all`);
+  await instanceDb().execute(sql`alter table learner_test_points enable trigger all`);
 };
 
 describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeout: 120_000 }, (household) => {
@@ -72,10 +73,10 @@ describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeou
     expect((await post('test', { learner: 'linear' })).status).toBe(204);
     expect((await post('test', { learner: 'linear' })).status).toBe(204);
     expect(await db.select().from(learnerTests)).toHaveLength(1);
-    const [asked] = await waitingRequests('learner-test');
+    const [asked] = await waitingRequests(db, 'learner-test');
     expect((await linear()).current).toMatchObject({ state: 'waiting', done: 0, of: 3 * household.length + 4 });
 
-    await learnerTest({ command: 'run', id: Number(asked!.argument) }, { due: never });
+    await learnerTest(db, { command: 'run', id: Number(asked!.argument) }, { due: never });
     const after = await linear();
     expect(after.current).toBeNull();
     expect(after.results).toHaveLength(1);
@@ -98,24 +99,24 @@ describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeou
 
   it('stops a test whose run is gone', async () => {
     const { post, linear } = await setUp(household);
-    const { id } = (await addTest('linear', 'test'))!;
-    await updateTest(id, { state: 'running' });
+    const { id } = (await addTest(db, 'linear', 'test'))!;
+    await updateTest(db, id, { state: 'running' });
     await post('stop', { learner: 'linear' });
     expect((await linear()).current).toMatchObject({ stopping: true });
-    const [asked] = await waitingRequests('learner-test');
-    await learnerTest({ command: 'run', id: Number(asked!.argument) }, { due: never });
+    const [asked] = await waitingRequests(db, 'learner-test');
+    await learnerTest(db, { command: 'run', id: Number(asked!.argument) }, { due: never });
     expect(await linear()).toMatchObject({ current: null, results: [] });
   });
 
   it('asks about the picks without saying whose they are, and stops asking at once', async () => {
     const { app, post, linear } = await setUp(household, 300);
-    await rebuild(options);
+    await rebuild(db, options);
     const runs = await db.select().from(recommendationRuns);
     expect((await post('asking', { learner: 'linear', asking: true })).status).toBe(204);
-    expect(await waitingRequests('experiments')).toHaveLength(1);
+    expect(await waitingRequests(db, 'experiments')).toHaveLength(1);
     expect((await linear()).asking).toBe(true);
 
-    await compareVersions('linear', options);
+    await compareVersions(db, 'linear', options);
     expect(params.w_learned).toBe(0);
     const asked = await db.select().from(versionTitles);
     expect(new Set(asked.map((one) => one.side))).toEqual(new Set(['present', 'version']));
@@ -157,7 +158,7 @@ describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeou
 
   it('offers a confirmation only after a test that passed, for the viewers with enough pairs', async () => {
     const { post, linear } = await setUp(household);
-    await learnerTest({ command: 'new', learner: 'linear', kind: 'test' }, { due: never });
+    await learnerTest(db, { command: 'new', learner: 'linear', kind: 'test' }, { due: never });
     expect((await linear()).confirmation).toBeNull();
     expect((await post('test', { learner: 'linear', kind: 'confirmation' })).status).toBe(409);
     await passEveryPoint();
@@ -175,8 +176,8 @@ describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeou
     try {
       expect((await linear()).confirmation).toBe(1);
       expect((await post('test', { learner: 'linear', kind: 'confirmation' })).status).toBe(204);
-      const [asked] = await waitingRequests('learner-test');
-      await learnerTest({ command: 'run', id: Number(asked!.argument) }, { due: never });
+      const [asked] = await waitingRequests(db, 'learner-test');
+      await learnerTest(db, { command: 'run', id: Number(asked!.argument) }, { due: never });
       const after = await linear();
       expect(after.results.map((one) => [one.kind, one.number])).toEqual([
         ['confirmation', 1],
@@ -200,7 +201,7 @@ describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeou
       (await db.select().from(learnerChoices)).length,
     ];
     const before = await count();
-    await jobs.experiments!([]);
+    await jobs.experiments!([], db);
     expect(await count()).toEqual(before);
   });
 });
@@ -210,5 +211,5 @@ it('takes no test or switch for a learner that is not here', async () => {
   // A server that runs no service for it refuses
   expect((await post('test', { learner: 'tabpfn' })).status).toBe(409);
   expect((await post('asking', { learner: 'tabpfn', asking: true })).status).toBe(409);
-  expect(await addTest('linear', 'test')).toBeDefined();
+  expect(await addTest(db, 'linear', 'test')).toBeDefined();
 });

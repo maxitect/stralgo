@@ -49,7 +49,7 @@ const snapshot = (titleId: string, over: Partial<typeof librarySnapshots.$inferI
 
 async function app(configured: (typeof alex)[]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const hono = signedInApp({ token, config });
   return {
     get: () => hono.request('/api/label'),
@@ -97,7 +97,7 @@ async function embed(vectors: Record<string, number[]>) {
 
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  await ensureViewers({ viewers: [alex, sam] });
+  await ensureViewers(db, { viewers: [alex, sam] });
   await db.insert(titles).values([
     { imdbId: watched, name: 'First Film', type: 'movie', releaseDate: '2001-02-03' },
     { imdbId: added, name: 'Second Series', type: 'series' },
@@ -116,7 +116,7 @@ beforeEach(async () => {
 describe('label page', () => {
   it('lists every library title with an IMDb id and no manual audience, strongest engagement first', async () => {
     const viewerIds = (await db.select().from(viewers)).map(({ id }) => id);
-    await proposeAudience(watched, viewerIds, 'auto', 0.9);
+    await proposeAudience(db, watched, viewerIds, 'auto', 0.9);
     const response = await (await app([alex, sam])).get();
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
@@ -162,7 +162,7 @@ describe('label page', () => {
 
   it('words a removed title that was never played', async () => {
     await db.insert(librarySnapshots).values(snapshot(added, { stremioType: 'series', removed: true }));
-    const { unlabelled } = await labelEntries(today);
+    const { unlabelled } = await labelEntries(db, today);
     expect(unlabelled.find((entry) => entry.titleId === added)).toMatchObject({
       engagement: 'Added then removed, never played',
       lastWatched: null,
@@ -173,7 +173,7 @@ describe('label page', () => {
     const [first, second] = await db.select().from(viewers).orderBy(viewers.position);
     await (await app([alex, sam])).post({ title: watched, viewers: ['sam'] });
     await embed({ [watched]: [1, 0], [added]: [1, 0.1] });
-    const { unlabelled } = await labelEntries(today);
+    const { unlabelled } = await labelEntries(db, today);
     expect(unlabelled.map(({ titleId, audience }) => [titleId, audience])).toEqual([
       [sampled, [first!.id, second!.id]],
       [added, [second!.id]],

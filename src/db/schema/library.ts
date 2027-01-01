@@ -1,6 +1,7 @@
 import { desc, getTableColumns } from 'drizzle-orm';
 import { bigint, boolean, index, integer, pgTable, pgView, text, timestamp } from 'drizzle-orm/pg-core';
 import { titles } from './titles.js';
+import { householdId, ofHousehold } from './households.js';
 
 const time = (name: string) => timestamp(name, { withTimezone: true });
 const milliseconds = (name: string) => bigint(name, { mode: 'number' }).notNull();
@@ -30,17 +31,28 @@ export const librarySnapshots = pgTable(
     videoId: text('video_id'),
     watched: text('watched'),
     capturedAt: time('captured_at').notNull().defaultNow(),
+    householdId: householdId(),
   },
-  (table) => [index().on(table.titleId, table.capturedAt.desc().nullsFirst(), table.id.desc().nullsFirst())],
+  (table) => [
+    index('library_snapshots_latest_index').on(
+      table.householdId,
+      table.titleId,
+      table.capturedAt.desc().nullsFirst(),
+      table.id.desc().nullsFirst(),
+    ),
+    ofHousehold(),
+  ],
 );
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- the view holds every column but these two
-const { id, capturedAt, ...itemColumns } = getTableColumns(librarySnapshots);
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- the view holds every column but these
+const { id, capturedAt, householdId: household, ...itemColumns } = getTableColumns(librarySnapshots);
 
 /** The current state of each item: its latest snapshot, by time and then by insertion (SPEC §4.4). */
-export const libraryItems = pgView('library_items').as((qb) =>
-  qb
-    .selectDistinctOn([librarySnapshots.titleId], itemColumns)
-    .from(librarySnapshots)
-    .orderBy(librarySnapshots.titleId, desc(librarySnapshots.capturedAt), desc(librarySnapshots.id)),
-);
+export const libraryItems = pgView('library_items')
+  .with({ securityInvoker: true })
+  .as((qb) =>
+    qb
+      .selectDistinctOn([librarySnapshots.householdId, librarySnapshots.titleId], itemColumns)
+      .from(librarySnapshots)
+      .orderBy(librarySnapshots.householdId, librarySnapshots.titleId, desc(librarySnapshots.capturedAt), desc(librarySnapshots.id)),
+  );

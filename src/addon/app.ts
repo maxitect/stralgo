@@ -11,7 +11,7 @@ import { createAuth } from '../auth/auth.js';
 import { MAX_BODY } from '../auth/limits.js';
 import type { configSchema } from '../config.js';
 import { readBoard, servedType } from '../db/home-rows.js';
-import { getDb, getWriteDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD, householdDb, householdWriteDb } from '../db/index.js';
 import { currentSettings } from '../db/settings.js';
 import { PICKED_ROW } from './rows.js';
 import { errorMessage } from '../error-message.js';
@@ -38,46 +38,41 @@ const stremioHeaders: MiddlewareHandler = async (c, next) => {
 // Without the length, Node sends an empty body chunked
 const emptyNotFound = (c: Context) => c.body(null, 404, { 'Content-Length': '0' });
 
-type Refresh = (db?: ReturnType<typeof getDb>) => Promise<unknown>;
-
-/** Routes under the secret segment. `refresh` brings `config` up to what was saved in the app. */
-function addonRoutes(config: z.infer<typeof configSchema>, refresh: Refresh) {
+/** Routes under the secret segment, for the household whose token it is. `file` is `config.json`. */
+function addonRoutes(file: z.infer<typeof configSchema>) {
   // Read anew each time: the admin renames rows, and switches the curator's, in the app (SPEC §8.3)
   // A row that is off is empty, so that a client that still asks for it shows nothing
-  const rowType = async (id: string) => {
-    await refresh();
-    return servedType(config, id);
-  };
-  const metas = async (c: Context, type: string, id: string, skip: number) => {
-    const found = (await rowType(id)) === type ? await catalogMetas(id, skip) : [];
+  const metas = async (c: Context<AccessEnv>, type: string, id: string, skip: number) => {
+    const config = await currentSettings(c.var.db, file);
+    const found = (await servedType(c.var.db, config, id)) === type ? await catalogMetas(c.var.db, id, skip) : [];
     // An empty row is one that is waiting for a run, so no client may keep it
     if (!found.length) c.header('Cache-Control', 'no-store');
     // A title is put on the TV to be seen there now, so the client asks again each time (SPEC §8.1)
     else if (id === PICKED_ROW) c.header('Cache-Control', 'no-cache');
-    return found;
+    return { found, timezone: config.timezone };
   };
 
-  return new Hono()
+  return new Hono<AccessEnv>()
     .get('/manifest.json', stremioHeaders, async (c) => {
-      await refresh();
-      const on = (await readBoard(config)).filter((row) => row.on);
+      const config = await currentSettings(c.var.db, file);
+      const on = (await readBoard(c.var.db, config)).filter((row) => row.on);
       // Whoever installs the addon again after a change must get the rows as they are now
       c.header('Cache-Control', 'no-store');
       return c.json(buildManifest(config, on));
     })
     .get('/catalog/:type/:file{[^/]+\\.json}', stremioHeaders, async (c) => {
-      const { type, file } = c.req.param();
-      const rowId = file.slice(0, -'.json'.length);
-      const served = await metas(c, type, rowId, 0);
+      const { type, file: name } = c.req.param();
+      const rowId = name.slice(0, -'.json'.length);
+      const { found: served, timezone } = await metas(c, type, rowId, 0);
       // Not awaited: the catalog must not wait for a write.
       // A request that has timed out is finalised already, and served nothing
       // The household's own choice is no recommendation: it rests no title and counts as none shown (SPEC §9.3)
-      if (!c.finalized && rowId !== PICKED_ROW) void recordImpressions(rowId, served.map((meta) => meta.id), config.timezone);
+      if (!c.finalized && rowId !== PICKED_ROW) void recordImpressions(c.var.db, rowId, served.map((meta) => meta.id), timezone);
       return c.json({ metas: served });
     })
     .get('/catalog/:type/:id/:extra{skip=\\d+\\.json}', stremioHeaders, async (c) => {
       const { type, id, extra } = c.req.param();
-      return c.json({ metas: await metas(c, type, id, Number(extra.slice('skip='.length, -'.json'.length))) });
+      return c.json({ metas: (await metas(c, type, id, Number(extra.slice('skip='.length, -'.json'.length)))).found });
     })
     .get('/player/:type/:id/:extra{[^/]+\\.json}', stremioHeaders, (c) => {
       const { type, id, extra } = c.req.param();
@@ -85,9 +80,13 @@ function addonRoutes(config: z.infer<typeof configSchema>, refresh: Refresh) {
       if (!event) return emptyNotFound(c);
       // Not awaited: Stremio does not use the reply, and no write may hold up a request
       // Through the pool of its write, so that a flood of events takes no connection from the rows
-      void refresh(getWriteDb())
-        .catch((error: unknown) => console.error(`Cannot read the settings: ${errorMessage(error)}`))
-        .then(() => recordPlayerEvent(event, config.timezone));
+      const { db } = c.var;
+      void currentSettings(householdWriteDb(db.household), file)
+        .catch((error: unknown) => {
+          console.error(`Cannot read the settings: ${errorMessage(error)}`);
+          return file;
+        })
+        .then(({ timezone }) => recordPlayerEvent(db, event, timezone));
       c.header('Cache-Control', 'no-store');
       return c.json({ success: true });
     });
@@ -119,12 +118,8 @@ type Options = {
   pushKey?: string;
 };
 
-export function createApp({ token, config: file, authSecret, setupCode, pushKey }: Options) {
+export function createApp({ token, config, authSecret, setupCode, pushKey }: Options) {
   const authFor = createAuth(authSecret);
-  // The one object every route reads, brought up to date before each request that depends on it: what the admin saves
-  // in the app holds with no restart (SPEC §10.8)
-  const config = { ...file };
-  const refresh: Refresh = async (db) => Object.assign(config, await currentSettings(file, db));
   return (
     new Hono<AccessEnv>()
       .use(requestLog(token))
@@ -139,20 +134,23 @@ export function createApp({ token, config: file, authSecret, setupCode, pushKey 
         return c.json(await health());
       })
       .route('/', pageRoutes(config))
-      // Signing in needs none, and must not wait for the pool the rows are read from
+      // Read anew for each request: what the admin saves in the app holds with no restart (SPEC §10.8). Signing in needs
+      // none, and must not wait for the pool the rows are read from
       .use('/api/*', async (c, next) => {
-        if (c.var.principal) await refresh();
+        if (c.var.principal) c.set('config', await currentSettings(c.var.db, config));
         await next();
       })
-      .route('/api', apiRoutes(config, authFor, setupCode, pushKey))
+      .route('/api', apiRoutes(authFor, setupCode, pushKey))
       .get('/:old/admin', oldPageAddress(token))
       .get('/:old/admin/*', oldPageAddress(token))
       // Everything registered from here on needs the token as its first path segment
       .use(async (c, next) => {
         if (!matchesToken(rawSegments(c.req.url)[0] ?? '', token)) return emptyNotFound(c);
+        // `ADDON_TOKEN` is the first household's
+        c.set('db', householdDb(FIRST_HOUSEHOLD));
         await next();
       })
-      .route('/:token', addonRoutes(config, refresh))
+      .route('/:token', addonRoutes(config))
       .notFound(emptyNotFound)
       .onError((error, c) => {
         console.error(`Request failed: ${errorMessage(error)}`);

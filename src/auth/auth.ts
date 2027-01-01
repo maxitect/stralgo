@@ -30,7 +30,7 @@ function build(db: ReturnType<typeof getAuthDb>, secret: string, secure: boolean
       minPasswordLength: MIN_PASSWORD,
       maxPasswordLength: MAX_PASSWORD,
     },
-    user: { additionalFields: { viewerId: { type: 'number', required: false, input: false } } },
+    user: { additionalFields: { viewerId: { type: 'number', required: false, input: false }, householdId: { type: 'number', required: true, input: false } } },
     // A phone stays signed in while it is used
     session: { expiresIn: 90 * DAY, updateAge: DAY },
     rateLimit: {

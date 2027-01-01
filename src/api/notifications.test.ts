@@ -64,7 +64,7 @@ const played = (id: string, days: number, state: Partial<Item['state']> = {}, ty
 /** Accounts made `since` days ago, so that what was watched after counts. */
 async function household(configured = [alex, sam], accounts: [string, 'admin' | 'user', string?][] = [['boss', 'admin', 'alex'], ['sam', 'user', 'sam']], since = 60, settings: object = {}) {
   const config = configSchema.parse({ viewers: configured, region: 'GB', ...settings });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const ids = new Map((await db.select().from(viewers)).map((one) => [one.slug, one.id]));
   for (const [name, role, viewer] of accounts) await createAccount(name, role, viewer === undefined ? undefined : ids.get(viewer));
   await db.update(users).set({ notificationsFrom: ago(since) });
@@ -132,18 +132,18 @@ describe('a newly watched title', () => {
   it('is one item for each person, and a second sync adds none', async () => {
     const home = await household();
     const library = async () => [played(film, 0.1)];
-    await sync(library);
+    await sync(db, library);
     for (const who of ['boss', 'sam']) {
       expect(await home.items(who)).toMatchObject([{ id: `who:${film}`, read: false, kind: 'question', question: { name: 'First Film', ask: 'who' } }]);
     }
-    await sync(library);
+    await sync(db, library);
     for (const who of ['boss', 'sam']) expect(await home.list(who)).toEqual([`who:${film}`]);
     expect(await db.$count(titleNotices)).toBe(0);
   });
 
   it('is settled by one answer, and then only those who watched are asked how it was', async () => {
     const home = await household();
-    await sync(async () => [played(film, 0.1)]);
+    await sync(db, async () => [played(film, 0.1)]);
     await home.answer('boss', film, ['sam']);
     expect(await home.list('boss')).toEqual([]);
     expect(await home.items('sam')).toMatchObject([{ id: `how:${film}`, read: false, question: { ask: 'how' } }]);
@@ -155,28 +155,28 @@ describe('a newly watched title', () => {
 
   it('from before the account’s centre is not there, though the home page asks about it', async () => {
     const home = await household(undefined, undefined, 3);
-    await sync(async () => [played(film, 4)]);
+    await sync(db, async () => [played(film, 4)]);
     expect(await home.list('sam')).toEqual([]);
     expect(await home.asked('sam', 'sam')).toEqual([`who:${film}`]);
   });
 
   it('is not one half watched', async () => {
     const home = await household();
-    await sync(async () => [played(film, 0.1, { timeOffset: 500, timesWatched: 0, flaggedWatched: 0 })]);
+    await sync(db, async () => [played(film, 0.1, { timeOffset: 500, timesWatched: 0, flaggedWatched: 0 })]);
     expect(await home.list('sam')).toEqual([]);
     expect(await home.asked('sam', 'sam')).toEqual([]);
   });
 
   it('with one viewer asks how it was, and never who', async () => {
     const home = await household([alex], [['boss', 'admin', 'alex']]);
-    await sync(async () => [played(film, 0.1), upTo(2, 0.1)]);
+    await sync(db, async () => [played(film, 0.1), upTo(2, 0.1)]);
     await episodes();
     expect(await home.list('boss')).toEqual([`how:${film}`]);
   });
 
   it('is asked about of an admin who is no viewer, as anyone may say who watched', async () => {
     const home = await household(undefined, [['boss', 'admin'], ['sam', 'user', 'sam']]);
-    await sync(async () => [played(film, 0.1)]);
+    await sync(db, async () => [played(film, 0.1)]);
     expect(await home.list('boss')).toEqual([`who:${film}`]);
     await home.answer('boss', film, ['alex', 'sam']);
     expect(await home.list('boss')).toEqual([]);
@@ -184,8 +184,8 @@ describe('a newly watched title', () => {
 
   it('of a viewer who has left is still nobody’s rating to give', async () => {
     const home = await household();
-    await ensureViewers({ viewers: [alex] });
-    await sync(async () => [played(film, 0.1)]);
+    await ensureViewers(db, { viewers: [alex] });
+    await sync(db, async () => [played(film, 0.1)]);
     expect(await home.list('sam')).toEqual([]);
     expect(await home.list('boss')).toEqual([`how:${film}`]);
   });
@@ -195,15 +195,15 @@ describe('a series', () => {
   it('is asked about once as it is started, not while it is followed, and rated once at the end, here and on Home', async () => {
     const home = await household();
     await episodes();
-    await sync(async () => [upTo(1, 0.3)]);
+    await sync(db, async () => [upTo(1, 0.3)]);
     expect(await home.list('sam')).toEqual([`who:${series}`]);
     await home.answer('boss', series, ['alex', 'sam']);
     for (const episode of [1, 2, 5]) {
-      await sync(async () => [upTo(episode, 0.2 - episode / 100)]);
+      await sync(db, async () => [upTo(episode, 0.2 - episode / 100)]);
       expect(await home.list('sam')).toEqual([]);
       expect(await home.asked('sam', 'sam')).toEqual([]);
     }
-    await sync(async () => [upTo(10, 0.1)]);
+    await sync(db, async () => [upTo(10, 0.1)]);
     expect(await home.list('sam')).toEqual([`how:${series}`]);
     expect(await home.asked('sam', 'sam')).toEqual([`how:${series}`]);
     await home.rate('sam', 'sam', series);
@@ -214,7 +214,7 @@ describe('a series', () => {
   it('is rated too when it seems dropped', async () => {
     const home = await household();
     await episodes();
-    await sync(async () => [upTo(2, 30)]);
+    await sync(db, async () => [upTo(2, 30)]);
     await home.answer('boss', series, ['sam']);
     expect(await home.list('sam')).toEqual([`how:${series}`]);
     // 30 days since the last play, but 9 since it was given up
@@ -257,7 +257,7 @@ describe('This Week’s Picks', () => {
 describe('what a person read or cleared', () => {
   it('is theirs alone, and an unknown item is nobody’s', async () => {
     const home = await household();
-    await sync(async () => [played(film, 0.1)]);
+    await sync(db, async () => [played(film, 0.1)]);
     const who = `who:${film}`;
     expect([await home.unread('boss'), await home.unread('sam')]).toEqual([1, 1]);
     expect((await home.read('boss', [who, 'who:tt9999999', 'picks:7', 'how:nonsense'])).status).toBe(204);
@@ -343,7 +343,7 @@ describe('a title marked as watched by hand', () => {
   const unmarked = { ...byHand, timesWatched: 0 };
   const film1 = (state: Partial<Item['state']> = byHand) => played(film, 0.1, state);
   const wholeSeries = () => played(series, 0.1, byHand, 'series');
-  const marks = () => sync(async () => [film1(), wholeSeries()]);
+  const marks = () => sync(db, async () => [film1(), wholeSeries()]);
 
   it('is one item each, film or series: who, then how for each person named, and a second sync adds none', async () => {
     const home = await household();
@@ -372,17 +372,17 @@ describe('a title marked as watched by hand', () => {
   it('is asked about though the series was part watched before the mark', async () => {
     const home = await household();
     await episodes();
-    await sync(async () => [upTo(2, 0.3)]);
+    await sync(db, async () => [upTo(2, 0.3)]);
     await home.answer('boss', series, ['sam']);
     expect(await home.list('sam')).toEqual([]);
-    await sync(async () => [played(series, 0.1, { timeWatched: 1000, overallTimeWatched: 1000, timeOffset: 0, flaggedWatched: 0, video_id: `${series}:1:2`, watched: `${series}:1:2:2:${deflateSync(Buffer.from([3])).toString('base64')}` }, 'series')]);
+    await sync(db, async () => [played(series, 0.1, { timeWatched: 1000, overallTimeWatched: 1000, timeOffset: 0, flaggedWatched: 0, video_id: `${series}:1:2`, watched: `${series}:1:2:2:${deflateSync(Buffer.from([3])).toString('base64')}` }, 'series')]);
     expect(await home.list('sam')).toEqual([`how:${series}`]);
     expect(await home.asked('sam', 'sam')).toEqual([`how:${series}`]);
   });
 
   it('is not in the bell from before the account’s centre, and Home stops asking how it was in time', async () => {
     const home = await household();
-    await sync(async () => [film1()]);
+    await sync(db, async () => [film1()]);
     await home.answer('boss', film, ['sam']);
     await db.update(users).set({ notificationsFrom: new Date(Date.now() + DAY) });
     expect(await home.list('sam')).toEqual([]);
@@ -398,7 +398,7 @@ describe('a title marked as watched by hand', () => {
 
   it('asks nothing of whoever has rated or skipped it, however often it is marked', async () => {
     const home = await household();
-    await sync(async () => [film1(unmarked), played(series, 0.1, unmarked, 'series')]);
+    await sync(db, async () => [film1(unmarked), played(series, 0.1, unmarked, 'series')]);
     await home.rate('sam', 'sam', film);
     await home.request('sam', '/api/rate/sam', { title: series, opinion: 'skip', at: Date.now() });
     await marks();
@@ -406,14 +406,14 @@ describe('a title marked as watched by hand', () => {
     expect(await home.asked('sam', 'sam')).toEqual([]);
     expect((await home.list('boss')).sort()).toEqual([`who:${film}`, `who:${series}`]);
     await home.answer('boss', film, ['alex', 'sam']);
-    await sync(async () => [film1({ ...byHand, timesWatched: 2 }), wholeSeries()]);
+    await sync(db, async () => [film1({ ...byHand, timesWatched: 2 }), wholeSeries()]);
     expect(await home.list('sam')).toEqual([]);
     expect(await home.asked('sam', 'sam')).toEqual([]);
   });
 
   it('is no news when it was made before the account’s centre, though the first sync only shows it now', async () => {
     const home = await household([alex], [['boss', 'admin', 'alex']], 10);
-    await sync(async () => [played(film, 400, byHand), played(series, 5, byHand, 'series')]);
+    await sync(db, async () => [played(film, 400, byHand), played(series, 5, byHand, 'series')]);
     expect(await home.list('boss')).toEqual([`how:${series}`]);
     expect(await home.asked('boss', 'alex')).toEqual([`how:${series}`]);
     // It still leads Rate, which has no such limit
@@ -424,17 +424,17 @@ describe('a title marked as watched by hand', () => {
   it('gives no day of a play, though it was played, unmarked and marked again', async () => {
     const home = await household();
     const counters = { timeOffset: 0, timeWatched: 950, overallTimeWatched: 950, flaggedWatched: 1 };
-    await sync(async () => [played(film, 20)]);
-    await sync(async () => [played(film, 10, { ...counters, timesWatched: 0 })]);
-    await sync(async () => [played(film, 0.1, { ...counters, timesWatched: 1 })]);
+    await sync(db, async () => [played(film, 20)]);
+    await sync(db, async () => [played(film, 10, { ...counters, timesWatched: 0 })]);
+    await sync(db, async () => [played(film, 0.1, { ...counters, timesWatched: 1 })]);
     expect(await home.items('sam')).toMatchObject([{ id: `who:${film}`, question: { marked: true, played: null } }]);
   });
 
   it('leaves the bell and the home page once unmarked', async () => {
     const home = await household();
-    await sync(async () => [film1()]);
+    await sync(db, async () => [film1()]);
     expect(await home.list('sam')).toEqual([`who:${film}`]);
-    await sync(async () => [film1(unmarked)]);
+    await sync(db, async () => [film1(unmarked)]);
     expect(await home.list('sam')).toEqual([]);
     expect(await home.asked('sam', 'sam')).toEqual([]);
   });
@@ -447,8 +447,8 @@ describe('that ratings go to Stremio (SPEC §4.4)', () => {
       { titleId: film, viewerId: home.ids.get('alex')!, opinion: 'loved' },
       { titleId: series, viewerId: home.ids.get('alex')!, opinion: 'liked' },
     ]);
-    await announce(new Date());
-    await announce(new Date());
+    await announce(db, new Date());
+    await announce(db, new Date());
 
     expect((await home.items('boss')).filter(({ kind }) => kind === 'stremio')).toEqual([
       { id: 'stremio', read: false, kind: 'stremio', films: 1, marksOn: true, likes: 2, likesOn: false, startsAt: expect.any(String), newAtOnce: false },
@@ -471,7 +471,7 @@ describe('that ratings go to Stremio (SPEC §4.4)', () => {
   ])('says what waits where the configuration says %s of the marks, with likes off and on', async (_said, marks, expected) => {
     for (const likes of [false, true]) {
       const home = await household(undefined, undefined, undefined, { stremioMarks: { enabled: marks }, stremioLikes: { enabled: likes } });
-      await announce(new Date());
+      await announce(db, new Date());
       expect((await home.items('boss')).find(({ id }) => id === 'stremio')).toMatchObject({ ...expected, likesOn: likes });
       await db.delete(users);
     }

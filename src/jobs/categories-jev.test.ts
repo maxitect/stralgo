@@ -62,21 +62,21 @@ async function films(from: number, to: number, seen = new Date('2026-12-01T00:00
 
 type Jev = ReturnType<typeof standInJev>;
 const run = (command: 'daily' | 'next' | 'all', jev: Jev, now = NOW, claude = standIn()) =>
-  categories({ command }, { client: claude.client, jev: jev.client, now, retryMs: [] });
-const membersOf = async (slug: string) => [...(await readListedTitles(listed.filter((one) => one.slug === slug))).get(slug)!].sort();
+  categories(db, { command }, { client: claude.client, jev: jev.client, now, retryMs: [] });
+const membersOf = async (slug: string) => [...(await readListedTitles(db, listed.filter((one) => one.slug === slug))).get(slug)!].sort();
 const judged = async () => (await db.select().from(titleJudgements).orderBy(asc(titleJudgements.titleId))).map((one) => one.titleId);
 const calls = () => db.select().from(categoryCalls).orderBy(asc(categoryCalls.id));
 const sport = () => ({ sport: 0.9 });
 
 /** Films 1 to `to`, sorted by Claude in the run over the catalogue. */
 async function sortedByClaude(to: number) {
-  await saveChoice({ feature: 'categories', enabled: true, provider: 'api' });
+  await saveChoice(db, { feature: 'categories', enabled: true, provider: 'api' });
   await films(1, to);
   const claude = standIn(() => [{ category: 'drama' }, { category: 'horror', verdict: 'unsure' }]);
-  await categories({ command: 'all' }, { client: claude.client, now: later(-1440) });
+  await categories(db, { command: 'all' }, { client: claude.client, now: later(-1440) });
   claude.end();
-  await categories({ command: 'next' }, { client: claude.client, now: later(-1430) });
-  await saveChoice({ feature: 'categories', enabled: true, provider: 'jev' });
+  await categories(db, { command: 'next' }, { client: claude.client, now: later(-1430) });
+  await saveChoice(db, { feature: 'categories', enabled: true, provider: 'jev' });
   claude.calls.length = claude.titles.length = 0;
   return claude;
 }
@@ -93,7 +93,7 @@ beforeEach(async () => {
   vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
   vi.stubEnv('TYPESAFE_API_KEY', 'jev-test-key');
   configure();
-  await ensureViewers({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }] });
+  await ensureViewers(db, { viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }] });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -168,7 +168,7 @@ describe('a new title', () => {
     await sortedByClaude(1);
     await films(2, 2, NOW);
     await db.insert(titleImdbGenres).values({ titleId: id(2), genre: 'Horror' });
-    await writeCorrection({ titleId: id(2), category: 'sport', belongs: false, userId: null });
+    await writeCorrection(db, { titleId: id(2), category: 'sport', belongs: false, userId: null });
     await run('daily', standInJev(() => ({ sport: 0.99, horror: 0.1 })));
     expect(await membersOf('horror')).toEqual([id(2)]);
     expect(await membersOf('sport')).toEqual([]);
@@ -187,7 +187,7 @@ describe('a new cut', () => {
     expect(await membersOf('thriller')).toEqual([id(2)]);
     settings.jev_cut = 0.95;
     // Also once Claude is chosen again
-    await saveChoice({ feature: 'categories', enabled: true, provider: 'api' });
+    await saveChoice(db, { feature: 'categories', enabled: true, provider: 'api' });
     await run('daily', jev, later(20));
     expect(await membersOf('sport')).toEqual([]);
     expect(await membersOf('comedy')).toEqual([id(2)]);
@@ -204,7 +204,7 @@ describe('a switch', () => {
 
   it('to Jev and back changes no judgement of Claude and no correction, whatever has changed since', async () => {
     const claude = await sortedByClaude(3);
-    await writeCorrection({ titleId: id(1), category: 'sport', belongs: true, userId: null });
+    await writeCorrection(db, { titleId: id(1), category: 'sport', belongs: true, userId: null });
     // Both would have Claude judge again
     await db.update(titles).set({ overview: 'Another.' }).where(eq(titles.imdbId, id(1)));
     await db.update(categoryVersions).set({ hash: 'earlier' });
@@ -218,7 +218,7 @@ describe('a switch', () => {
     expect({ ...during, judgements: [] }).toEqual({ ...before, judgements: [] });
     expect(printed.join()).not.toContain('earlier definitions');
 
-    await saveChoice({ feature: 'categories', enabled: true, provider: 'api' });
+    await saveChoice(db, { feature: 'categories', enabled: true, provider: 'api' });
     await db.update(titles).set({ overview: 'About 1.' }).where(eq(titles.imdbId, id(1)));
     await run('daily', jev, later(50), claude);
     expect(claude.calls).toEqual([]);
@@ -230,7 +230,7 @@ describe('a switch', () => {
     const claude = await sortedByClaude(1);
     await films(2, 2, NOW);
     await run('daily', standInJev(sport));
-    await saveChoice({ feature: 'categories', enabled: true, provider: 'api' });
+    await saveChoice(db, { feature: 'categories', enabled: true, provider: 'api' });
     for (const command of ['daily', 'all', 'next'] as const) await run(command, standInJev(), later(10), claude);
     expect(claude.calls).toEqual([]);
     // One that changed is Claude's to judge from then on, and Jev's answers go
@@ -242,11 +242,11 @@ describe('a switch', () => {
   });
 
   it('during a batch leaves it to Claude, whose answers are taken in, and Jev takes what is new', async () => {
-    await saveChoice({ feature: 'categories', enabled: true, provider: 'api' });
+    await saveChoice(db, { feature: 'categories', enabled: true, provider: 'api' });
     await films(1, 2);
     const claude = standIn();
     await run('all', standInJev(), later(-60), claude);
-    await saveChoice({ feature: 'categories', enabled: true, provider: 'jev' });
+    await saveChoice(db, { feature: 'categories', enabled: true, provider: 'jev' });
     await films(3, 3, NOW);
     const jev = standInJev(sport);
     // Its key is gone meanwhile: that does not hold up Jev
@@ -285,7 +285,7 @@ describe('the run over the catalogue', () => {
     await run('all', jev);
     await run('next', jev, later(10));
     expect(jev.requests).toHaveLength(100);
-    for (let n = 1; n <= 100; n++) await writeCorrection({ titleId: id(n), category: 'sport', belongs: false, userId: null });
+    for (let n = 1; n <= 100; n++) await writeCorrection(db, { titleId: id(n), category: 'sport', belongs: false, userId: null });
     for (const command of ['daily', 'all', 'next'] as const) await run(command, jev, later(20));
     expect(jev.requests).toHaveLength(100);
     expect(await membersOf('sport')).toEqual([]);
@@ -357,7 +357,7 @@ describe('the run over the catalogue', () => {
     await films(1, 2);
     await run('all', jev);
     settings.category_new_minutes = 8;
-    await saveChoice({ feature: 'categories', enabled: true, provider: 'api' });
+    await saveChoice(db, { feature: 'categories', enabled: true, provider: 'api' });
     await run('next', jev, later(10), claude);
     expect(jev.requests).toHaveLength(2);
     expect(claude.calls).toEqual([]);
@@ -367,7 +367,7 @@ describe('the run over the catalogue', () => {
     const jev = standInJev(sport);
     await films(1, 3);
     await db.delete(imdbRatings);
-    await categories({ command: 'titles', titleIds: [id(2)] }, { jev: jev.client, now: NOW });
+    await categories(db, { command: 'titles', titleIds: [id(2)] }, { jev: jev.client, now: NOW });
     expect(await judged()).toEqual([id(2)]);
     expect(await db.$count(categoryRuns, isNull(categoryRuns.finishedAt))).toBe(0);
   });
@@ -377,8 +377,8 @@ describe('nothing is paid by accident', () => {
   it.each(['', '--all'])('without its key "categories %s" sends and records nothing, though Claude’s is there', async (flag) => {
     vi.stubEnv('TYPESAFE_API_KEY', undefined);
     await films(1, 2);
-    await jobs.categories!(flag ? [flag] : []);
-    await jobs[NEXT_JOB]!([]);
+    await jobs.categories!(flag ? [flag] : [], db);
+    await jobs[NEXT_JOB]!([], db);
     expect(await db.$count(categoryRuns)).toBe(0);
     expect(await db.$count(jobRuns)).toBe(0);
     expect(printed.join()).toContain('TYPESAFE_API_KEY is not set');
@@ -409,7 +409,7 @@ describe('nothing is paid by accident', () => {
 
   it('says what a run would cost at the standard price, and sends nothing', async () => {
     await films(1, 100);
-    await categoriesStatus(NOW);
+    await categoriesStatus(db, NOW);
     expect(printed.join('\n')).toMatch(/switched on\n.*100 titles can reach a row: 0 judged, 100 not yet\n.*about \$0\.04, at most \$0\.27/);
   });
 });
@@ -418,7 +418,7 @@ it('sends nothing about the household, and never logs the key', async () => {
   const jev = standInJev(sport);
   await films(1, 2);
   await db.insert(titleSources).values({ titleId: id(1), source: 'library' });
-  await writeCorrection({ titleId: id(1), category: 'sport', belongs: false, userId: null });
+  await writeCorrection(db, { titleId: id(1), category: 'sport', belongs: false, userId: null });
   jev.trouble.push({ kind: 401, times: 1 });
   await run('all', jev).catch(() => {});
   await run('all', jev, later(10));

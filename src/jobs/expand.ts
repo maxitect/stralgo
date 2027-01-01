@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadSettings } from '../db/settings.js';
-import { getDb } from '../db/index.js';
+import { getDb, type HouseholdDb } from '../db/index.js';
 import { notLatelyGone } from '../db/tmdb-data.js';
 import { readCredits, readFavourites } from '../db/people.js';
 import { jobRuns, libraryItems, titlePeople, titleRelated, titles, titleSources } from '../db/schema/index.js';
@@ -92,9 +92,9 @@ const shows = (results: z.infer<typeof seriesPageSchema>['results']): Candidate[
   results.map(({ id, name, popularity }) => ({ type: 'series', tmdbId: id, name, popularity }));
 
 /** Watched library titles not expanded since this job first ran. One without a TMDB id waits for `enrich`. */
-async function selectSeeds() {
+async function selectSeeds(db: HouseholdDb) {
   const firstRun = sql`(select min(${jobRuns.startedAt}) from ${jobRuns} where ${jobRuns.jobName} like 'expand %tmdb_related%')`;
-  const rows = await getDb()
+  const rows = await db
     .select({
       // Drizzle cannot nest a whole view in a selection, so the fields `isWatched` reads are named
       item: {
@@ -115,7 +115,7 @@ async function selectSeeds() {
     .innerJoin(titles, eq(titles.imdbId, libraryItems.titleId))
     .where(and(or(isNull(titles.expandedAt), lt(titles.expandedAt, firstRun)), isNotNull(titles.tmdbId)))
     .orderBy(titles.imdbId);
-  const audiences = await readAudiences(rows.map(({ imdbId }) => imdbId));
+  const audiences = await readAudiences(db, rows.map(({ imdbId }) => imdbId));
   return rows.flatMap(({ item, tmdbId, ...seed }) =>
     isWatched(item) && !nobodyWatched({ audience: audiences.get(seed.imdbId) }) && tmdbId !== null ? [{ ...seed, tmdbId }] : [],
   );
@@ -137,9 +137,9 @@ async function selectSeedsToRefresh(now: Date) {
 }
 
 /** The directors and creators of the best-engaged titles, each with the best title that names them. */
-async function selectPeople() {
-  const library = await getDb().select().from(libraryItems);
-  const audiences = await readAudiences(library.map((item) => item.titleId));
+async function selectPeople(db: HouseholdDb) {
+  const library = await db.select().from(libraryItems);
+  const audiences = await readAudiences(db, library.map((item) => item.titleId));
   const best = library
     .filter((item) => isWatched(item) && !nobodyWatched({ audience: audiences.get(item.titleId) }))
     .sort(
@@ -150,7 +150,7 @@ async function selectPeople() {
     )
     .slice(0, BEST_ENGAGED_TITLES)
     .map((item) => item.titleId);
-  const credits = await getDb()
+  const credits = await db
     .select({ titleId: titlePeople.titleId, personId: titlePeople.personId })
     .from(titlePeople)
     .where(and(inArray(titlePeople.titleId, best), inArray(titlePeople.role, ['director', 'creator'])));
@@ -162,9 +162,9 @@ async function selectPeople() {
 }
 
 /** The named favourites and each viewer's strongest learned people, actors included. */
-async function selectFavouredPeople(today: Date) {
-  const named = await readFavourites();
-  const learned = await loadLearnedPeople(today);
+async function selectFavouredPeople(db: HouseholdDb, today: Date) {
+  const named = await readFavourites(db);
+  const learned = await loadLearnedPeople(db, today);
   return new Set([
     ...named.map(({ personId }) => personId),
     ...learned.flatMap(({ people }) => people.slice(0, LEARNED_PEOPLE).map(({ personId }) => personId)),
@@ -195,6 +195,7 @@ function bestKnownWork({ cast, crew }: z.infer<typeof personCreditsSchema>) {
  * `only`, the `people` source reads those people alone, as favourites, for one a viewer has just named.
  */
 export async function expand(
+  db: HouseholdDb,
   wanted: Source[] = parseSources([]),
   client: typeof tmdb = tmdb,
   now = new Date(),
@@ -202,7 +203,7 @@ export async function expand(
 ) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the expand job needs it to read titles');
-  const { language, region, releaseRegions } = await loadSettings();
+  const { language, region, releaseRegions } = await loadSettings(db);
   const request = { apiKey, language };
 
   const limit = retrying(tmdbTurn);
@@ -221,7 +222,7 @@ export async function expand(
     fetchTrendingSeries: limit(client.fetchTrendingSeries),
   };
 
-  const stored = await getDb()
+  const stored = await db
     .select({ imdbId: titles.imdbId, tmdbId: titles.tmdbId, type: titles.type })
     .from(titles);
   const storedIds = new Set(stored.map((title) => title.imdbId));
@@ -248,7 +249,7 @@ export async function expand(
     const details = await fetchDetails(type, tmdbId, api, request, releaseRegions).catch(notFound);
     if (!details) return { added: false };
     if (accepts && !accepts(details.people)) return { added: false, refused: true };
-    const added = await getDb().transaction(async (tx) => {
+    const added = await db.transaction(async (tx) => {
       const inserted = await tx
         .insert(titles)
         .values({ imdbId, tmdbId, type, name, popularity })
@@ -340,7 +341,7 @@ export async function expand(
           const before = tally.get(key)!;
           if (before !== 'added' && before !== 'known') tally.set(key, refused ? 'refused' : found.outcome);
           if (!imdbId || imdbId === seedTitleId || refused) return;
-          await getDb().insert(titleSources).values({ titleId: imdbId, source }).onConflictDoNothing();
+          await db.insert(titleSources).values({ titleId: imdbId, source }).onConflictDoNothing();
           held.push(imdbId);
         });
       }),
@@ -377,7 +378,7 @@ export async function expand(
 
   const run: Record<Source, () => Promise<void>> = {
     async tmdb_related() {
-      const seeds = await selectSeeds();
+      const seeds = await selectSeeds(db);
       const chosen = new Set(seeds.map(({ imdbId }) => imdbId));
       const again = (await selectSeedsToRefresh(now)).filter(({ imdbId }) => !chosen.has(imdbId));
       for (const { imdbId, tmdbId, type } of [...seeds, ...again]) {
@@ -396,7 +397,7 @@ export async function expand(
           const linked = await collect('tmdb_related', related, imdbId);
           await collect('tmdb_related', similar, imdbId);
           if (failures.length > before) return;
-          await getDb().transaction(async (tx) => {
+          await db.transaction(async (tx) => {
             await tx.delete(titleRelated).where(eq(titleRelated.seedTitleId, imdbId));
             if (linked.length) {
               await tx
@@ -445,13 +446,13 @@ export async function expand(
     },
 
     async people() {
-      for (const [personId, seedTitleId] of only ? [] : await selectPeople()) {
+      for (const [personId, seedTitleId] of only ? [] : await selectPeople(db)) {
         await attempt(`person ${personId}`, async () => {
           const { crew } = await api.fetchPersonCredits(personId, request);
           await collect('people', crew.filter(directs).map(work), seedTitleId);
         });
       }
-      for (const personId of only ?? (await selectFavouredPeople(now))) {
+      for (const personId of only ?? (await selectFavouredPeople(db, now))) {
         await attempt(`person ${personId}`, async () => {
           const credits = await api.fetchPersonCredits(personId, request);
           const known = bestKnownWork(credits).slice(0, PERSON_LOOKUPS);

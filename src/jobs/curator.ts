@@ -1,6 +1,6 @@
 import { loadSettings } from '../db/settings.js';
 import { saveTrace } from '../db/curator-traces.js';
-import { getDb } from '../db/index.js';
+import { householdDb, type HouseholdDb } from '../db/index.js';
 import { withJobRun } from '../db/job-run.js';
 import { params } from '../engine/params.js';
 import { loadEnv } from '../env.js';
@@ -22,10 +22,10 @@ export type CuratorSteps = {
 };
 
 /** The brief, recorded as a `curator-brief` run. It stays in memory: the scheduler's standard output is its log. */
-export async function briefStep(): Promise<string> {
+export async function briefStep(db: HouseholdDb): Promise<string> {
   let brief = '';
-  await withJobRun('curator-brief', async () => {
-    const { markdown, rowsRead } = await loadBrief();
+  await withJobRun(db, 'curator-brief', async () => {
+    const { markdown, rowsRead } = await loadBrief(db);
     brief = markdown;
     return { rowsRead };
   });
@@ -33,11 +33,11 @@ export async function briefStep(): Promise<string> {
 }
 
 /** The ingest, recorded as a `curator-ingest` run. It throws when the run fails. */
-export async function ingestStep(calls: readonly CuratorCall[], clients?: Parameters<typeof curatorIngest>[1]): Promise<void> {
-  await withJobRun('curator-ingest', () => curatorIngest(calls, clients));
+export async function ingestStep(db: HouseholdDb, calls: readonly CuratorCall[], clients?: Parameters<typeof curatorIngest>[2]): Promise<void> {
+  await withJobRun(db, 'curator-ingest', () => curatorIngest(db, calls, clients));
 }
 
-export const traceStep = (calls: readonly CuratorCall[], failureReason: string) => saveTrace(calls, { failureReason });
+export const traceStep = (db: HouseholdDb, calls: readonly CuratorCall[], failureReason: string) => saveTrace(db, calls, { failureReason });
 
 /** The paid agent. The ingest's keys are checked first: without them the reply would be paid for and then lost. */
 function apiAgent(): CuratorAgent {
@@ -114,8 +114,8 @@ export async function runRounds(
 }
 
 /** A run costs money, so it is refused unless the curator is on and this runtime is chosen for it. */
-export async function assertCuratorApi(): Promise<void> {
-  const { enabled, runtime } = (await loadSettings()).curator;
+export async function assertCuratorApi(db: HouseholdDb): Promise<void> {
+  const { enabled, runtime } = (await loadSettings(db)).curator;
   if (!enabled || runtime !== 'api') {
     throw new Error('The curator job needs curator.enabled true and curator.runtime "api", in the configuration or as chosen in the app');
   }
@@ -125,12 +125,14 @@ export async function assertCuratorApi(): Promise<void> {
  * One run at a time, across processes: a second one must not pay for the same week. The lock lasts as long as its
  * connection, so `assertHeld` fails once the connection is gone.
  */
-async function withLock(run: (assertHeld: () => Promise<void>) => Promise<void>): Promise<void> {
-  const connection = await getDb().$client.connect();
+async function withLock(db: HouseholdDb, run: (assertHeld: () => Promise<void>) => Promise<void>): Promise<void> {
+  const lock = `stralgo.curator.${db.household}`;
+  const connection = await householdDb(db.household).$client.connect();
   let broken = false;
   try {
     const { rows } = await connection.query<{ locked: boolean }>(
-      "select pg_try_advisory_lock(hashtext('stralgo.curator')) as locked",
+      'select pg_try_advisory_lock(hashtext($1)) as locked',
+      [lock],
     );
     if (!rows[0]!.locked) throw new Error('Another curator run is in progress');
     try {
@@ -141,7 +143,7 @@ async function withLock(run: (assertHeld: () => Promise<void>) => Promise<void>)
       });
     } finally {
       // A failed unlock must not fail a run that has ended: closing the connection frees the lock
-      await connection.query("select pg_advisory_unlock(hashtext('stralgo.curator'))").catch((error: unknown) => {
+      await connection.query('select pg_advisory_unlock(hashtext($1))', [lock]).catch((error: unknown) => {
         broken = true;
         console.error(`curator: cannot release the lock: ${errorMessage(error)}`);
       });
@@ -153,11 +155,12 @@ async function withLock(run: (assertHeld: () => Promise<void>) => Promise<void>)
 
 /** Brief, agent with one correction, ingest, rebuild (SPEC §7.2). A failure at any step ends the run. */
 export async function curator(
+  db: HouseholdDb,
   steps: CuratorSteps,
   agent: CuratorAgent = apiAgent(),
   timeoutMs = params.curator_timeout_minutes * 60_000,
 ): Promise<void> {
-  await withLock(async (assertHeld) => {
+  await withLock(db, async (assertHeld) => {
     const brief = await steps.brief();
     const calls: CuratorCall[] = [];
     try {

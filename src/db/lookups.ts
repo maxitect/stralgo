@@ -1,7 +1,6 @@
-import { and, asc, count, eq, gt, inArray, isNull, lt, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, isNull, notExists, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
-import { pruneDescriptionSearches } from './description-searches.js';
-import { getDb } from './index.js';
+import { getDb, type HouseholdDb } from './index.js';
 import {
   additions,
   currentModel,
@@ -17,36 +16,13 @@ import {
 } from './schema/index.js';
 
 type Lookup = typeof lookups.$inferSelect;
-type Result = typeof lookupResults.$inferSelect;
+type Result = Omit<typeof lookupResults.$inferSelect, 'householdId'>;
 type KnownTitle = typeof lookupResultTitles.$inferSelect;
 type Addition = typeof additions.$inferSelect;
 export type Found = Omit<Result, 'lookupId' | 'position'> & { known: Pick<KnownTitle, 'name' | 'year'>[] };
 
-type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
-
-/** Working data: what was asked more than a day ago goes, unless an addition still waits for the scheduler. */
-export async function pruneLookups() {
-  const db = getDb();
-  const { rowCount } = await db.delete(lookups).where(
-    or(
-      lt(lookups.requestedAt, sql`now() - interval '7 days'`),
-      and(
-        lt(lookups.requestedAt, sql`now() - interval '1 day'`),
-        notExists(
-          db
-            .select({ id: additions.id })
-            .from(additions)
-            .where(and(eq(additions.lookupId, lookups.id), isNull(additions.finishedAt))),
-        ),
-      ),
-    ),
-  );
-  const { rowCount: described } = await pruneDescriptionSearches();
-  return { rowsWritten: (rowCount ?? 0) + (described ?? 0) };
-}
-
 /** How many searches and additions the account has asked for in the last minute or day. */
-async function asked(tx: Tx, userId: string, span: 'minute' | 'day') {
+async function asked(tx: HouseholdDb, userId: string, span: 'minute' | 'day') {
   const since = sql`now() - ${`1 ${span}`}::interval`;
   const [searches] = await tx
     .select({ count: count() })
@@ -61,23 +37,22 @@ async function asked(tx: Tx, userId: string, span: 'minute' | 'day') {
 }
 
 /** Runs `write` unless the account is at its limit, one request of it at a time so that none slips past. */
-const limited = <T>(userId: string, write: (tx: Tx) => Promise<T>) =>
-  getDb().transaction(async (tx) => {
+const limited = <T>(db: HouseholdDb, userId: string, write: (tx: HouseholdDb) => Promise<T>) =>
+  db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`stralgo.lookup.${userId}`}))`);
     if ((await asked(tx, userId, 'minute')) >= params.lookups_per_minute) return 'limited' as const;
     if ((await asked(tx, userId, 'day')) >= params.lookups_per_day) return 'limited_day' as const;
     return write(tx);
   });
 
-export const createLookup = (search: Pick<Lookup, 'userId' | 'viewerId' | 'subject' | 'query'>) =>
-  limited(search.userId, async (tx) => {
+export const createLookup = (db: HouseholdDb, search: Pick<Lookup, 'userId' | 'viewerId' | 'subject' | 'query'>) =>
+  limited(db, search.userId, async (tx) => {
     const [row] = await tx.insert(lookups).values(search).returning({ id: lookups.id });
     return row!.id;
   });
 
 /** A lookup of this viewer's pages, or nothing. */
-export async function readLookup(id: number, viewerId: number) {
-  const db = getDb();
+export async function readLookup(db: HouseholdDb, id: number, viewerId: number) {
   const [lookup] = await db
     .select()
     .from(lookups)
@@ -96,8 +71,8 @@ export async function readLookup(id: number, viewerId: number) {
 }
 
 /** Takes a search to run, or nothing when it is gone or done. */
-export async function startLookup(id: number) {
-  const [lookup] = await getDb()
+export async function startLookup(db: HouseholdDb, id: number) {
+  const [lookup] = await db
     .update(lookups)
     .set({ startedAt: sql`now()` })
     .where(and(eq(lookups.id, id), isNull(lookups.finishedAt)))
@@ -106,8 +81,8 @@ export async function startLookup(id: number) {
 }
 
 /** Stores what was found, all at once with the end of the search. */
-export async function finishLookup(id: number, found: Found[]) {
-  await getDb().transaction(async (tx) => {
+export async function finishLookup(db: HouseholdDb, id: number, found: Found[]) {
+  await db.transaction(async (tx) => {
     if (found.length) {
       await tx.insert(lookupResults).values(found.map((result, position) => ({ ...result, lookupId: id, position })));
     }
@@ -119,17 +94,18 @@ export async function finishLookup(id: number, found: Found[]) {
   });
 }
 
-export async function failLookup(id: number) {
-  await getDb().update(lookups).set({ finishedAt: sql`now()`, failed: true }).where(eq(lookups.id, id));
+export async function failLookup(db: HouseholdDb, id: number) {
+  await db.update(lookups).set({ finishedAt: sql`now()`, failed: true }).where(eq(lookups.id, id));
 }
 
 /** Keeps a result picked and answered. `unknown` when this viewer's pages hold no such result. */
 export const createAddition = (
+  db: HouseholdDb,
   userId: string,
   viewerId: number,
   { answer, ...pick }: Pick<Addition, 'lookupId' | 'position' | 'answeredAt'> & { answer: string },
 ) =>
-  limited(userId, async (tx) => {
+  limited(db, userId, async (tx) => {
     const [result] = await tx
       .select({ subject: lookups.subject })
       .from(lookupResults)
@@ -154,32 +130,32 @@ export const createAddition = (
 
 const additionColumns = { addition: additions, result: lookupResults, viewerId: lookups.viewerId, userId: lookups.userId };
 
-const selectAddition = () =>
-  getDb()
+const selectAddition = (db: HouseholdDb) =>
+  db
     .select(additionColumns)
     .from(additions)
     .innerJoin(lookupResults, and(eq(lookupResults.lookupId, additions.lookupId), eq(lookupResults.position, additions.position)))
     .innerJoin(lookups, eq(lookups.id, additions.lookupId));
 
-export async function readAddition(id: number, viewerId: number) {
-  const [found] = await selectAddition().where(and(eq(additions.id, id), eq(lookups.viewerId, viewerId)));
+export async function readAddition(db: HouseholdDb, id: number, viewerId: number) {
+  const [found] = await selectAddition(db).where(and(eq(additions.id, id), eq(lookups.viewerId, viewerId)));
   return found;
 }
 
 /** Takes an addition to run, or nothing when it is gone or done. */
-export async function startAddition(id: number) {
-  const [taken] = await getDb()
+export async function startAddition(db: HouseholdDb, id: number) {
+  const [taken] = await db
     .update(additions)
     .set({ startedAt: sql`now()` })
     .where(and(eq(additions.id, id), isNull(additions.finishedAt)))
     .returning({ id: additions.id });
   if (!taken) return undefined;
-  const [found] = await selectAddition().where(eq(additions.id, id));
+  const [found] = await selectAddition(db).where(eq(additions.id, id));
   return found;
 }
 
-export async function finishAddition(id: number, outcome: NonNullable<Addition['outcome']>, titleId: string | null = null) {
-  await getDb().update(additions).set({ finishedAt: sql`now()`, outcome, titleId }).where(eq(additions.id, id));
+export async function finishAddition(db: HouseholdDb, id: number, outcome: NonNullable<Addition['outcome']>, titleId: string | null = null) {
+  await db.update(additions).set({ finishedAt: sql`now()`, outcome, titleId }).where(eq(additions.id, id));
 }
 
 /** The title holding the TMDB id. Films and series are numbered apart, so the type is part of it. */

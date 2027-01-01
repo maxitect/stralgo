@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import { getDb } from '../db/index.js';
+import { getDb, type Queries } from '../db/index.js';
 import {
   currentModel,
   embeddingModels,
@@ -30,8 +30,6 @@ const MAX_FAILED_SHARE = 0.1;
 type Pending = { titleId: string; document: string; documentHash: string; stored: boolean };
 type Named = { titleId: string; name: string };
 /** The pool, or a transaction to join. */
-type Db = Pick<ReturnType<typeof getDb>, 'select' | 'insert'>;
-
 const hashOf = (document: string) => createHash('sha256').update(document).digest('hex');
 
 const namesByTitle = (rows: Named[]) => {
@@ -41,7 +39,7 @@ const namesByTitle = (rows: Named[]) => {
 };
 
 /** The document of each given title (SPEC §4.6). */
-export async function readDocuments(ids: string[], db: Db = getDb()) {
+export async function readDocuments(ids: string[], db: Queries = getDb()) {
   const rows = await db
     .select({
       imdbId: titles.imdbId,
@@ -104,7 +102,7 @@ export async function readDocuments(ids: string[], db: Db = getDb()) {
   }));
 }
 
-async function storedHashes(ids: string[], db: Db = getDb()) {
+async function storedHashes(ids: string[], db: Queries = getDb()) {
   const rows = await db
     .select({ titleId: titleEmbeddings.titleId, documentHash: titleEmbeddings.documentHash })
     .from(titleEmbeddings)
@@ -113,7 +111,7 @@ async function storedHashes(ids: string[], db: Db = getDb()) {
 }
 
 /** One statement a batch, so that what has been paid for is kept when a later batch or the process fails. */
-async function save(batch: Pending[], vectors: number[][], db: Db = getDb()) {
+async function save(batch: Pending[], vectors: number[][], db: Queries = getDb()) {
   await db
     .insert(titleEmbeddings)
     .values(
@@ -135,7 +133,7 @@ async function save(batch: Pending[], vectors: number[][], db: Db = getDb()) {
 }
 
 /** The documents of these titles that have no vector yet, or one made from another document. */
-export async function pendingDocuments(db: Db, ids: string[]): Promise<Pending[]> {
+export async function pendingDocuments(db: Queries, ids: string[]): Promise<Pending[]> {
   const hashes = await storedHashes(ids, db);
   return (await readDocuments(ids, db))
     .map(({ titleId, document }) => ({ titleId, document, documentHash: hashOf(document), stored: hashes.has(titleId) }))
@@ -143,7 +141,7 @@ export async function pendingDocuments(db: Db, ids: string[]): Promise<Pending[]
 }
 
 /** Stores vectors fetched for `pending` through `db`, so that they commit or roll back with their titles. */
-export async function saveVectors(db: Db, pending: Pending[], vectors: number[][]) {
+export async function saveVectors(db: Queries, pending: Pending[], vectors: number[][]) {
   if (!pending.length) return;
   await db.insert(embeddingModels).values(currentModel).onConflictDoNothing();
   await save(pending, vectors, db);

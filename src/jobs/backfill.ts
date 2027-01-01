@@ -2,7 +2,7 @@ import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { readAsked, readUnasked, writePersonFacts } from '../db/people.js';
 import { loadSettings } from '../db/settings.js';
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { imdbRatings, libraryItems, titles } from '../db/schema/index.js';
 import { dropUnusedNames, forgetGonePeople, pruneVocabulary } from '../db/tmdb-data.js';
 import { params } from '../engine/params.js';
@@ -23,8 +23,8 @@ const tmdb = { fetchMovieProduction, fetchSeriesProduction, fetchPerson };
  * The enriched titles not yet asked about, those most likely to be shown first: the library, then the titles over the
  * rows' rating and vote floors, each by votes.
  */
-const selectDue = (limit: number) => {
-  const query = getDb()
+const selectDue = (db: HouseholdDb, limit: number) => {
+  const query = db
     .select({ imdbId: titles.imdbId, tmdbId: titles.tmdbId, type: titles.type })
     .from(titles)
     .leftJoin(imdbRatings, eq(imdbRatings.imdbId, titles.imdbId))
@@ -91,17 +91,17 @@ async function askEach<T, Found>(
  * enriched before they were kept, then the photo, IMDb id and roles of people not asked about yet. Then reads the day's
  * share of the other people again.
  */
-export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATCH) {
+export async function backfill(db: HouseholdDb, client: typeof tmdb = tmdb, limit = BACKFILL_BATCH) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the backfill job needs it to read title details');
-  const { language } = await loadSettings();
+  const { language } = await loadSettings(db);
   const request = { apiKey, language };
   const limited = retrying(tmdbTurn);
   const movie = limited(client.fetchMovieProduction);
   const series = limited(client.fetchSeriesProduction);
   const person = limited(client.fetchPerson);
 
-  const due = await selectDue(limit);
+  const due = await selectDue(db, limit);
   const counts = await askEach(
     due,
     ({ imdbId }) => imdbId,
@@ -110,13 +110,13 @@ export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATC
         ? movie(tmdbId!, request).then((one) => ({ collection: one.belongs_to_collection, companies: one.production_companies }))
         : series(tmdbId!, request).then((one) => ({ collection: null, companies: one.production_companies })),
     ({ imdbId }, found) =>
-      getDb().transaction(async (tx) => {
+      db.transaction(async (tx) => {
         if (found) await writeProduction(tx, imdbId, found);
         // A title TMDB no longer has is not asked about again
         else await tx.update(titles).set({ productionFetchedAt: sql`now()` }).where(eq(titles.imdbId, imdbId));
       }),
   );
-  const left = await getDb().$count(
+  const left = await db.$count(
     titles,
     and(isNull(titles.productionFetchedAt), isNotNull(titles.enrichedAt), isNotNull(titles.tmdbId)),
   );
@@ -126,7 +126,7 @@ export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATC
   );
 
   // One request brings a person's photo, IMDb id, department and credits
-  const unasked = await readUnasked(limit);
+  const unasked = await readUnasked(db, limit);
   const again = dueForRefresh(await readAsked(), params.tmdb_refresh_days, new Date()).map(({ personId }) => personId);
   const people = [...unasked, ...again];
   const asked = await askEach(

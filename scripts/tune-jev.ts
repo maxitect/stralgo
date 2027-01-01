@@ -15,12 +15,15 @@ import { parseArgs } from 'node:util';
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { readCorrections, readFacts } from '../src/db/categories.js';
-import { closeDb } from '../src/db/index.js';
+import { closeDb, FIRST_HOUSEHOLD, householdDb } from '../src/db/index.js';
 import { conceptNames } from '../src/engine/concepts.js';
 import { params } from '../src/engine/params.js';
 import { categoryModel, costUsd, RefusedError } from '../src/sources/category-api.js';
 import { jevClient, mostJevUsd } from '../src/sources/jev.js';
 import { type JevQuestion, jevQuestions } from '../src/sources/jev-questions.js';
+
+// What these measure is the first household's
+const db = householdDb(FIRST_HOUSEHOLD);
 
 const { values: args } = parseArgs({
   options: {
@@ -50,7 +53,7 @@ const partOf = (title: string): Part => {
 };
 
 const given = lines(args.labels, z.object({ title: z.string(), category: z.string(), belongs: z.boolean() }));
-const byHand = (await readCorrections(Object.keys(jevQuestions))).map(({ titleId, category, belongs }) => ({ title: titleId, category, belongs }));
+const byHand = (await readCorrections(db, Object.keys(jevQuestions))).map(({ titleId, category, belongs }) => ({ title: titleId, category, belongs }));
 const labels = [...new Map([...given, ...byHand].map((one) => [`${one.title} ${one.category}`, one])).values()];
 const facts = await readFacts([...new Set(labels.map(({ title }) => title))]);
 await closeDb();

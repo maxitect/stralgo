@@ -4,7 +4,7 @@ import { and, countDistinct, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { conceptNames, entityKey, imdbCounterparts, listed } from '../engine/concepts.js';
 import { params } from '../engine/params.js';
 import { placed } from '../engine/placed.js';
-import { getDb } from './index.js';
+import { getDb, type HouseholdDb, type Queries } from './index.js';
 import { readPeopleFacts } from './people.js';
 import {
   categoryCorrections,
@@ -138,13 +138,11 @@ const folding = (name: NameColumn, pattern: string) =>
 // Written out, since drizzle leaves the tables' names out of a query of one table
 const votes = sql<number>`coalesce((select r.vote_count from imdb_ratings r where r.imdb_id = titles.imdb_id), 0)`.mapWith(Number);
 
-type Reader = Pick<ReturnType<typeof getDb>, 'select'>;
-
 /**
  * Reads names by their indexes. PostgreSQL takes a word with many forms ("john", "johnny", ...) to be in nearly every
  * name, and would then fold and split them all, which takes seconds
  */
-const byIndex = <Row>(read: (db: Reader) => PromiseLike<Row[]>): Promise<Row[]> =>
+const byIndex = <Row>(read: (db: Queries) => PromiseLike<Row[]>): Promise<Row[]> =>
   getDb().transaction(async (tx) => {
     await tx.execute(sql`set local enable_seqscan = off`);
     return read(tx);
@@ -152,7 +150,7 @@ const byIndex = <Row>(read: (db: Reader) => PromiseLike<Row[]>): Promise<Row[]> 
 
 /** Titles whose name answers, those of most votes first among equals. */
 async function matchTitles(asked: Asked) {
-  const read = (db: Reader, where: SQL) =>
+  const read = (db: Queries, where: SQL) =>
     db
       .select({ id: titles.imdbId, ...spelled(titles), size: votes })
       .from(titles)
@@ -268,23 +266,25 @@ export async function searchCategories(text: string): Promise<string[]> {
 const KEPT_MS = 10 * 60_000;
 // The best known first, so that they are not put in order anew for each letter
 type Members = { stamp: string; at: number; members: Promise<ReadonlySet<string>> };
+// By household too: the corrections are its own
 const kept = new Map<string, Members>();
+const keptKey = (db: HouseholdDb, slug: string) => `${db.household} ${slug}`;
 
-const readMembers = (slug: string, stamp: string) => {
-  const members = readListedTitles([...listed, ...placed].filter((one) => one.slug === slug)).then(async (read) => {
+const readMembers = (db: HouseholdDb, slug: string, stamp: string) => {
+  const members = readListedTitles(db, [...listed, ...placed].filter((one) => one.slug === slug)).then(async (read) => {
     const ids = [...(read.get(slug) ?? [])];
     return new Set(mostKnown(ids, await readSizes(ids)));
   });
   const entry = { stamp, at: Date.now(), members };
   // One that failed is read again
-  members.catch(() => kept.get(slug) === entry && kept.delete(slug));
+  members.catch(() => kept.get(keptKey(db, slug)) === entry && kept.delete(keptKey(db, slug)));
   return entry;
 };
 
-export async function categoryMembers(slugs: string[]) {
+export async function categoryMembers(db: HouseholdDb, slugs: string[]) {
   const found = new Map<string, ReadonlySet<string>>();
   if (!slugs.length) return found;
-  const { rows } = await getDb().execute<{ stamp: string }>(sql`
+  const { rows } = await db.execute<{ stamp: string }>(sql`
     select concat_ws(' ',
       (select count(*) from ${titleJudgements}),
       (select md5(coalesce(string_agg(concat_ws(' ', ${categoryCorrections.titleId}, ${categoryCorrections.category},
@@ -293,13 +293,13 @@ export async function categoryMembers(slugs: string[]) {
     ) as stamp`);
   const { stamp } = rows[0]!;
   for (const slug of slugs) {
-    let entry = kept.get(slug);
-    if (!entry || entry.stamp !== stamp) kept.set(slug, (entry = readMembers(slug, stamp)));
+    let entry = kept.get(keptKey(db, slug));
+    if (!entry || entry.stamp !== stamp) kept.set(keptKey(db, slug), (entry = readMembers(db, slug, stamp)));
     else if (Date.now() - entry.at > KEPT_MS) {
       // Asked for once, and the old one answers until it is there
       entry.at = Date.now();
-      const next = readMembers(slug, stamp);
-      next.members.then(() => kept.set(slug, next), () => {});
+      const next = readMembers(db, slug, stamp);
+      next.members.then(() => kept.set(keptKey(db, slug), next), () => {});
     }
     found.set(slug, await entry.members);
   }
@@ -307,8 +307,8 @@ export async function categoryMembers(slugs: string[]) {
 }
 
 /** Read ahead at start, one after the other, so that nobody's first search for a category waits for it. */
-export async function readCategoriesAhead() {
-  for (const { slug } of categories) await categoryMembers([slug]);
+export async function readCategoriesAhead(db: HouseholdDb) {
+  for (const { slug } of categories) await categoryMembers(db, [slug]);
 }
 
 /** For tests, which change the tables under it. */
@@ -405,10 +405,10 @@ async function readTitleNames(titleIds: string[]) {
   return new Map(found.map(({ titleId, name }) => [titleId, name]));
 }
 
-async function categoryGroups(found: Named<string>[]): Promise<Found[]> {
+async function categoryGroups(db: HouseholdDb, found: Named<string>[]): Promise<Found[]> {
   // "art" is a part of "Martial arts" and names no category
   const chosen = found.filter((one) => one.rank !== rank.inside).slice(0, params.search_category_groups);
-  const members = await categoryMembers(chosen.map(({ id }) => id));
+  const members = await categoryMembers(db, chosen.map(({ id }) => id));
   return chosen.map(({ id, rank: at }) => ({
     key: `c.${id}`,
     kind: 'category' as const,
@@ -472,7 +472,7 @@ const MIXES = 3;
  * Words of more than one kind, such as a person and a category, or a person and a year: the titles that fit them all
  * (SPEC §8.3).
  */
-async function mixedGroups({ query, variants }: Asked): Promise<Found[]> {
+async function mixedGroups(db: HouseholdDb, { query, variants }: Asked): Promise<Found[]> {
   const { words } = query;
   if (words.length < 2 || words.length > MIX_WORDS) return [];
   const telling = needed(words).filter((place) => !isYear(words[place]!));
@@ -516,7 +516,7 @@ async function mixedGroups({ query, variants }: Asked): Promise<Found[]> {
   // Everything the ways may need is read once: a few first names can be put together in thousands of ways
   const ways = cuts(words.length).map((parts) => parts.map(units));
   const all = [...read.values()].flat();
-  const held = await readHeld(all);
+  const held = await readHeld(db, all);
   for (const said of ways) {
     const found: Found[] = [];
     for (const { way, ids } of fitting(said, held)) {
@@ -535,12 +535,12 @@ type Held = {
 };
 
 /** The titles of every person and category among the units. */
-async function readHeld(units: Unit[]): Promise<Held> {
+async function readHeld(db: HouseholdDb, units: Unit[]): Promise<Held> {
   const personIds = [...new Set(units.flatMap((one) => (one.kind === 'person' ? [one.id] : [])))];
   const slugs = [...new Set(units.flatMap((one) => (one.kind === 'category' ? [one.slug] : [])))];
   const credits = Map.groupBy(await readCredits(personIds), ({ personId }) => personId);
   const byPerson = new Map([...credits].map(([id, theirs]) => [id, new Set(theirs.map(({ titleId }) => titleId))]));
-  const members = await categoryMembers(slugs);
+  const members = await categoryMembers(db, slugs);
   return {
     credits,
     titles: (unit) => (unit.kind === 'person' ? byPerson.get(unit.id) : unit.kind === 'category' ? members.get(unit.slug) : undefined),
@@ -609,7 +609,7 @@ const titleGroups = (found: Named<string>[]): Found[] =>
  * Everything that answers `text`, in groups: what holds it as typed before what is only close, titles by their names
  * before people, and people before categories.
  */
-export async function search(text: string): Promise<Found[]> {
+export async function search(db: HouseholdDb, text: string): Promise<Found[]> {
   const asked = await ask(text);
   if (!asked) return [];
   const byTitle = await matchTitles(asked);
@@ -619,9 +619,9 @@ export async function search(text: string): Promise<Found[]> {
   const whole = byPerson.length > 0 || byCategory.some((one) => one.rank !== rank.inside);
   const groups = [
     ...titleGroups(byTitle),
-    ...(whole ? [] : await mixedGroups(asked)),
+    ...(whole ? [] : await mixedGroups(db, asked)),
     ...(await personGroups(byPerson)),
-    ...(await categoryGroups(byCategory)),
+    ...(await categoryGroups(db, byCategory)),
     ...(await entityGroups('studio', await matchEntities('studio', asked))),
     ...(await entityGroups('channel', await matchEntities('channel', asked))),
   ].filter((one) => one.titleIds.length);

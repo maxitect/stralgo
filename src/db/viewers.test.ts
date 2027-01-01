@@ -17,13 +17,13 @@ const versions = async () => (await db.execute(sql`select id, xmin::text from vi
 
 describe('ensureViewers', () => {
   it('fills an empty table from a one-viewer configuration', async () => {
-    await ensureViewers(alone);
+    await ensureViewers(db, alone);
     expect(await rows()).toMatchObject([{ slug: 'alex', name: 'Alex', active: true, position: 0 }]);
   });
 
   it('adds a viewer in configuration order', async () => {
-    await ensureViewers(alone);
-    await ensureViewers(both);
+    await ensureViewers(db, alone);
+    await ensureViewers(db, both);
     expect(await rows()).toMatchObject([
       { slug: 'alex', active: true, position: 0 },
       { slug: 'sam', active: true, position: 1 },
@@ -31,23 +31,23 @@ describe('ensureViewers', () => {
   });
 
   it('deactivates a removed viewer and reactivates the same row', async () => {
-    await ensureViewers(both);
+    await ensureViewers(db, both);
     const [, sam] = await rows();
 
-    await ensureViewers(alone);
+    await ensureViewers(db, alone);
     expect(await rows()).toMatchObject([
       { slug: 'alex', active: true },
       { id: sam!.id, slug: 'sam', active: false },
     ]);
 
-    await ensureViewers(both);
+    await ensureViewers(db, both);
     expect(await rows()).toMatchObject([{ slug: 'alex' }, { id: sam!.id, slug: 'sam', active: true }]);
   });
 
   it('keeps the id of a renamed or reordered viewer', async () => {
-    await ensureViewers(both);
+    await ensureViewers(db, both);
     const [alex, sam] = await rows();
-    await ensureViewers({ viewers: [{ slug: 'sam', name: 'Samantha' }, { slug: 'alex', name: 'Alex' }] });
+    await ensureViewers(db, { viewers: [{ slug: 'sam', name: 'Samantha' }, { slug: 'alex', name: 'Alex' }] });
     expect(await rows()).toMatchObject([
       { id: alex!.id, position: 1 },
       { id: sam!.id, name: 'Samantha', position: 0 },
@@ -55,10 +55,10 @@ describe('ensureViewers', () => {
   });
 
   it('writes nothing the second time', async () => {
-    await ensureViewers(both);
-    await ensureViewers(alone);
+    await ensureViewers(db, both);
+    await ensureViewers(db, alone);
     const before = await versions();
-    await ensureViewers(alone);
+    await ensureViewers(db, alone);
     expect(await versions()).toEqual(before);
   });
 });

@@ -1,6 +1,6 @@
 import { and, eq, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
-import { getDb } from './index.js';
+import { instanceDb } from './index.js';
 import {
   collections,
   companies,
@@ -52,7 +52,7 @@ const latelyGone = (goneAt: Parameters<typeof notLatelyGone>[0]) => gte(goneAt, 
  * request without an answer.
  */
 export async function forgetGoneTitles(): Promise<number> {
-  const db = getDb();
+  const db = instanceDb();
   const gone = await db
     .select({ imdbId: titles.imdbId })
     .from(titles)
@@ -65,7 +65,7 @@ export async function forgetGoneTitles(): Promise<number> {
     );
   for (const { imdbId } of gone) {
     await db.transaction(async (tx) => {
-      const [item] = await tx.select().from(libraryItems).where(eq(libraryItems.titleId, imdbId));
+      const [item] = await tx.select().from(libraryItems).where(eq(libraryItems.titleId, imdbId)).limit(1);
       const [outside] = await tx.select().from(outsideItems).where(eq(outsideItems.titleId, imdbId)).limit(1);
       const [pick] = await tx.select().from(curatorPicks).where(eq(curatorPicks.titleId, imdbId)).limit(1);
       const type = titleType.enumValues.find((one) => one === item?.stremioType);
@@ -103,7 +103,7 @@ export async function forgetGoneTitles(): Promise<number> {
 
 /** The same for people. The name stays as long as a title or an answer names the person. */
 export async function forgetGonePeople(): Promise<number> {
-  return getDb().transaction(async (tx) => {
+  return instanceDb().transaction(async (tx) => {
     const gone = await tx
       .update(people)
       .set({ profilePath: null, profileFetchedAt: null, imdbId: null, knownFor: null, factsFetchedAt: null })
@@ -116,7 +116,7 @@ export async function forgetGonePeople(): Promise<number> {
 
 /** Drops the episodes that the lists of their series, read since, no longer hold. */
 export async function forgetDroppedEpisodes(): Promise<number> {
-  const { rowCount } = await getDb()
+  const { rowCount } = await instanceDb()
     .delete(seriesEpisodes)
     .where(
       and(
@@ -173,7 +173,7 @@ export async function dropUnusedNames(): Promise<number> {
   ];
   let dropped = 0;
   for (const [table, conditions] of unused) {
-    dropped += await getDb().transaction(async (tx) => {
+    dropped += await instanceDb().transaction(async (tx) => {
       // Held first and looked at again, since a title may have taken the name up in between
       const held = await tx
         .select({ id: table.id })
@@ -192,7 +192,7 @@ export async function dropUnusedNames(): Promise<number> {
 
 /** Makes the words that a search forgives typos by those of the names there are (SPEC §10.3). */
 export async function pruneVocabulary(): Promise<number> {
-  const { rowCount } = await getDb().execute(sql`
+  const { rowCount } = await instanceDb().execute(sql`
     with held as materialized (
       select unnest(public.search_terms(name)) as word from titles
       union select unnest(public.search_terms(name)) from people
@@ -208,7 +208,7 @@ export async function pruneVocabulary(): Promise<number> {
  * the links from its recommendations and its episodes, and a name without a day is read with each title that names it.
  */
 export async function oldestTmdbRead(): Promise<Date | undefined> {
-  const { rows } = await getDb().execute<{ oldest: Date | null }>(sql`
+  const { rows } = await instanceDb().execute<{ oldest: Date | null }>(sql`
     select least(
       (select min(${titleReadAt}) from ${titles} where ${titles.tmdbId} is not null),
       (select min(${titles.expandedAt}) from ${titles}),

@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { activeViewers } from '../db/labels.js';
 import { titles, verdict, verdicts } from '../db/schema/index.js';
 import { readVerdictHistory } from '../db/verdicts.js';
@@ -19,9 +19,9 @@ const directory = '.private/labels';
 const header = 'imdb_id,viewer,run_at,row_id,verdict,answered_at';
 
 /** Writes every active viewer's verdict history as CSV, one line per verdict or undoing. */
-export async function exportVerdicts(): Promise<void> {
-  const slugs = new Map((await activeViewers()).map(({ id, slug }) => [id, slug]));
-  const lines = (await readVerdictHistory()).flatMap((row) => {
+export async function exportVerdicts(db: HouseholdDb): Promise<void> {
+  const slugs = new Map((await activeViewers(db)).map(({ id, slug }) => [id, slug]));
+  const lines = (await readVerdictHistory(db)).flatMap((row) => {
     const slug = slugs.get(row.viewerId);
     if (!slug) return [];
     return [[row.titleId, slug, row.runAt.toISOString(), row.rowId, row.verdict ?? '', row.answeredAt.toISOString()].join()];
@@ -60,12 +60,11 @@ function parseVerdicts(text: string, slugs: string[]) {
  * Loads an exported CSV. An invalid line stops it before anything is written, and a verdict already held adds
  * nothing. An imported verdict belongs to no run of this database: it keeps its run's time and its row.
  */
-export async function importVerdicts([path]: string[]): Promise<void> {
+export async function importVerdicts(db: HouseholdDb, [path]: string[]): Promise<void> {
   if (!path) throw new Error('Usage: verdicts:import <file>');
-  const ids = new Map((await activeViewers()).map(({ slug, id }) => [slug, id]));
+  const ids = new Map((await activeViewers(db)).map(({ slug, id }) => [slug, id]));
   const rows = parseVerdicts(await readFile(path, 'utf8'), [...ids.keys()]);
 
-  const db = getDb();
   const found = await db
     .select({ titleId: titles.imdbId })
     .from(titles)

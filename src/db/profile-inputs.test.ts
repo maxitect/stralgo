@@ -48,14 +48,14 @@ beforeEach(async () => {
 });
 
 const configure = async (configured: (typeof alex)[]) => {
-  await ensureViewers({ viewers: configured });
+  await ensureViewers(db, { viewers: configured });
   return db.select().from(viewers).orderBy(viewers.position);
 };
 
 describe('loadProfileInputs', () => {
   it('returns the current item, its history, the marks and the audiences for two viewers', async () => {
     const [first, second] = await configure([alex, sam]);
-    await writeManualAudience(inLibrary, [second!.id]);
+    await writeManualAudience(db, inLibrary, [second!.id]);
     await db.insert(externalWatches).values({ titleId: elsewhere, viewerId: first!.id, createdAt: today });
     const vector = Array.from({ length: currentModel.dimension }, (_, i) => (i ? 0 : 1));
     await db.insert(embeddingModels).values(currentModel);
@@ -63,7 +63,7 @@ describe('loadProfileInputs', () => {
       .insert(titleEmbeddings)
       .values({ titleId: inLibrary, modelId: currentModel.id, embedding: vector, documentHash: 'hash' });
 
-    const inputs = await loadProfileInputs();
+    const inputs = await loadProfileInputs(db);
 
     expect(inputs.viewers.map(({ slug }) => slug)).toEqual(['alex', 'sam']);
     expect(inputs.titles).toMatchObject([
@@ -85,7 +85,7 @@ describe('loadProfileInputs', () => {
       { titleId: elsewhere, viewerId: first!.id, opinion: 'favourite', updatedAt: today },
     ]);
 
-    const inputs = await loadProfileInputs();
+    const inputs = await loadProfileInputs(db);
 
     expect(inputs.titles).toMatchObject([
       { titleId: inLibrary, opinions: [] },
@@ -106,7 +106,7 @@ describe('loadProfileInputs', () => {
     await db.insert(titleOpinions).values({ titleId: elsewhere, viewerId: second!.id, opinion: 'liked' });
     await configure([alex]);
 
-    const inputs = await loadProfileInputs();
+    const inputs = await loadProfileInputs(db);
 
     expect(inputs.titles.map(({ titleId }) => titleId)).toEqual([inLibrary]);
     expect(buildProfile(inputs.viewers[0]!, inputs, today).exemplars.map((e) => e.titleId)).toEqual([inLibrary]);

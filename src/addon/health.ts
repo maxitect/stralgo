@@ -1,12 +1,13 @@
 import { desc } from 'drizzle-orm';
-import { getDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD, householdDb } from '../db/index.js';
 import { latestSucceededRun } from '../db/latest-run.js';
 import { jobRuns } from '../db/schema/index.js';
 
 /** Public: job names, outcomes and times only. Never an error message, a title or a viewer (SPEC §8.1). */
 export async function health() {
-  const run = await latestSucceededRun();
-  const jobs = await getDb()
+  const db = householdDb(FIRST_HOUSEHOLD);
+  const run = await latestSucceededRun(db);
+  const jobs = await db
     .selectDistinctOn([jobRuns.jobName], {
       name: jobRuns.jobName,
       outcome: jobRuns.outcome,

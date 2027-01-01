@@ -6,6 +6,7 @@ import { isImdbId } from './library-row.js';
 import { limitedClient, tmdb, tmdbRequestSettings } from './lookup.js';
 import { type Candidate, matchName } from './match-name.js';
 import { findWhole, type splitClient } from './split-series.js';
+import type { HouseholdDb } from '../db/index.js';
 
 export const SAMPLE = 50;
 const SEED = 132;
@@ -43,9 +44,9 @@ const MISSES = {
  * How well a viewing activity file matches (SPEC §4.7), by the rule of the job `outside` and with nothing written to
  * the database. `figures` names no title. `sample` names them, so it goes under `.private/` alone.
  */
-export async function checkNetflix(text: string, client: Client = limitedClient(tmdb), now = new Date()) {
+export async function checkNetflix(db: HouseholdDb, text: string, client: Client = limitedClient(tmdb), now = new Date()) {
   const { items, lines, leftOut, form } = parseNetflixViewing(text, now);
-  const { request } = await tmdbRequestSettings();
+  const { request } = await tmdbRequestSettings(db);
   const outcomes: Outcome[] = [];
   let inARow = 0;
   for (const { name, type, plays } of items) {

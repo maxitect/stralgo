@@ -13,9 +13,9 @@ it('counts the events of a day by kind, and gives the last days that had any, th
     ['2026-06-02', 'stop'],
     ['2026-06-15', 'pause'],
   ] as const) {
-    await countPlayerEvent({ day, action });
+    await countPlayerEvent(db, { day, action });
   }
-  expect(await playerEventDays('2026-06-15', 14)).toEqual([
+  expect(await playerEventDays(db, '2026-06-15', 14)).toEqual([
     { day: '2026-06-15', start: 0, pause: 1, stop: 0 },
     { day: '2026-06-02', start: 2, pause: 0, stop: 1 },
   ]);

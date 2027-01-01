@@ -99,7 +99,7 @@ beforeEach(async () => {
     vi.spyOn(console, method).mockImplementation((...line) => void logged.push(...line));
   }
   Object.assign(stremio, { link: 'waiting', data: 'library', items: library(1, 4), codes: 0, reads: 0, libraryReads: [] });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   await createAccount('boss', 'admin');
   admin = await sessionCookie('boss');
   app = createApp({ token, config, authSecret });
@@ -151,7 +151,7 @@ describe('connecting with a code', () => {
     expect((await check()).json).toEqual({ state: 'connected' });
 
     expect(await read()).toMatchObject({ attempt: null, unreadable: false, connected: expect.any(String) });
-    expect((await readConnection())!.key).toBe(KEY);
+    expect((await readConnection(db))!.key).toBe(KEY);
     // Tried before it was stored
     expect(stremio.libraryReads).toEqual([KEY]);
     // No rows yet, so every first job is asked for again, `sync` first
@@ -232,7 +232,7 @@ describe('connecting with a code', () => {
 
 describe('who may connect', () => {
   it('is the admin, with the password again', async () => {
-    await createAccount('alex', 'user', (await activeViewers())[0]!.id);
+    await createAccount('alex', 'user', (await activeViewers(db))[0]!.id);
     const member = await sessionCookie('alex');
     for (const path of ['connect', 'check', 'confirm', 'cancel', 'disconnect']) {
       expect((await send(`/api/stremio/${path}`, { password }, member)).status).toBe(403);
@@ -270,8 +270,8 @@ describe('who may connect', () => {
 
 describe('another account', () => {
   beforeEach(async () => {
-    await saveConnection('the-key-of-the-first-account');
-    await sync();
+    await saveConnection(db, 'the-key-of-the-first-account');
+    await sync(db);
     await db.delete(stremioConnection);
     stremio.libraryReads = [];
   });
@@ -287,7 +287,7 @@ describe('another account', () => {
     expect(await asked()).toEqual([]);
 
     expect((await send('/api/stremio/confirm', {})).status).toBe(204);
-    expect((await readConnection())!.key).toBe(KEY);
+    expect((await readConnection(db))!.key).toBe(KEY);
     expect((await read()).attempt).toBeNull();
   });
 
@@ -327,7 +327,7 @@ describe('another account', () => {
 
 describe('the key that is used', () => {
   const lastSync = async () => (await db.select().from(jobRuns).orderBy(asc(jobRuns.id))).at(-1)!;
-  const run = () => withJobRun('sync', () => sync()).catch(() => {});
+  const run = () => withJobRun(db, 'sync', () => sync(db)).catch(() => {});
 
   it('is the one of the server until one is connected here, and again once it is forgotten', async () => {
     vi.stubEnv('STREMIO_AUTH_KEY', 'key-from-the-server');
@@ -372,14 +372,14 @@ describe('the key that is used', () => {
   });
 
   it('writes nothing that was read with a key replaced or forgotten meanwhile', async () => {
-    await saveConnection('the-key-of-the-first-account');
+    await saveConnection(db, 'the-key-of-the-first-account');
     const reading = (change: () => Promise<void>) =>
-      sync(async () => {
+      sync(db, async () => {
         await change();
         return library(1, 4).map((one) => libraryItemSchema.parse(one));
       });
-    await expect(reading(() => saveConnection(KEY))).rejects.toThrow('nothing written');
-    await expect(reading(forgetConnection)).rejects.toThrow('nothing written');
+    await expect(reading(() => saveConnection(db, KEY))).rejects.toThrow('nothing written');
+    await expect(reading(() => forgetConnection(db))).rejects.toThrow('nothing written');
     expect(await db.$count(librarySnapshots)).toBe(0);
   });
 

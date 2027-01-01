@@ -46,7 +46,7 @@ const [film, series, finished, listed] = ['tt9900001', 'tt9900002', 'tt9900003',
 
 async function app(configured = [alex, sam]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const hono = signedInApp({ token, config });
   const base = `/api/rate`;
   return {
@@ -72,7 +72,7 @@ const answer = (title: string, opinion: string | null, at = Date.now()) => ({ ti
 
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  await ensureViewers({ viewers: [alex, sam] });
+  await ensureViewers(db, { viewers: [alex, sam] });
   await db.insert(titles).values([
     { imdbId: film, name: 'First <Film>', type: 'movie', releaseDate: '2001-02-03' },
     { imdbId: series, name: 'Second Series', type: 'series' },
@@ -213,7 +213,7 @@ describe('rate page', () => {
 
   it('asks about the library titles of the viewer, the finished first, leaving out held and answered ones', async () => {
     const [first, second] = (await db.select().from(viewers).orderBy(asc(viewers.position))).map((viewer) => viewer.id);
-    await writeManualAudience(listed, [second!]);
+    await writeManualAudience(db, listed, [second!]);
     const { get, post } = await app();
     const ids = async (path: string) => (await questions(await get(path))).questions.map((card) => `${card.id} ${card.played}`);
     expect(first).toBeDefined();
@@ -447,11 +447,11 @@ describe('a title marked as watched by hand, on Rate', () => {
     for (const list of ['discover', 'library']) {
       expect((await questions(await get(`sam/questions?list=${list}`))).questions.filter((card) => card.marked)).toEqual([]);
     }
-    await writeManualAudience(series, [first]);
+    await writeManualAudience(db, series, [first]);
     await mark(listed, 0);
     expect((await questions(await get('alex/questions?list=library'))).questions.filter((card) => card.marked).map((card) => card.id))
       .toEqual([series]);
-    await writeManualAudience(series, [(await db.select().from(viewers).orderBy(asc(viewers.position)))[1]!.id]);
+    await writeManualAudience(db, series, [(await db.select().from(viewers).orderBy(asc(viewers.position)))[1]!.id]);
     expect((await questions(await get('alex/questions?list=library'))).questions.filter((card) => card.marked)).toEqual([]);
   });
 
@@ -479,7 +479,7 @@ describe('a title somebody else watched, on Rate', () => {
 
   it.each([[[alex, sam]], [[alex, sam, kim]]])('offers every answer to who did not watch, in a household of %j', async (household) => {
     const hono = await app(household);
-    await writeManualAudience(finished, [await id('sam')]);
+    await writeManualAudience(db, finished, [await id('sam')]);
     for (const { slug } of household) {
       const { seen, watchedBy, played, note } = (await shown(hono, slug)).search;
       expect({ seen, watchedBy, played }).toEqual(
@@ -512,13 +512,13 @@ describe('a title somebody else watched, on Rate', () => {
       titleId: finished, viewerId: await id('alex'), opinion: 'interested', createdAt: new Date(1000), updatedAt: new Date(1000), confirmedAt: new Date(1000),
     });
     expect((await shown(hono, 'alex')).search.note).toContain('until somebody says who watched');
-    await writeManualAudience(finished, [await id('sam')]);
+    await writeManualAudience(db, finished, [await id('sam')]);
     expect((await shown(hono, 'alex')).search.note ?? '').not.toContain('watch');
   });
 
   it('does not take a viewer’s own rating for a sight of it, and does take their mark', async () => {
     const hono = await app();
-    await writeManualAudience(finished, [await id('sam')]);
+    await writeManualAudience(db, finished, [await id('sam')]);
     await hono.post('alex', { ...answer(finished, 'loved'), everyLevel: true });
     expect((await shown(hono, 'alex')).answers).toMatchObject({ seen: false });
     await db.delete(titleOpinions);
@@ -542,7 +542,7 @@ describe('a title somebody else watched, on Rate', () => {
 
     it.each(['favourite', 'liked', 'disliked'] as const)('is asked about once, and stays until then: %s', async (opinion) => {
       const hono = await app();
-      await writeManualAudience(finished, [await id('sam')]);
+      await writeManualAudience(db, finished, [await id('sam')]);
       await old(opinion);
       expect(await again(hono.get)).toMatchObject([{ id: finished, seen: false, earlier: opinion, watchedBy: ['Sam'] }]);
       expect(await again(hono.get)).toHaveLength(1);
@@ -559,7 +559,7 @@ describe('a title somebody else watched, on Rate', () => {
 
     it('is mended by any answer, and an undo brings it back', async () => {
       const hono = await app();
-      await writeManualAudience(finished, [await id('sam')]);
+      await writeManualAudience(db, finished, [await id('sam')]);
       await old('liked');
       await hono.post('alex', look('not_interested', 9000, 'liked'));
       expect(await again(hono.get)).toEqual([]);
@@ -573,7 +573,7 @@ describe('a title somebody else watched, on Rate', () => {
       await old('liked');
       expect(await again(hono.get)).toEqual([]);
       await db.delete(titleOpinions);
-      await writeManualAudience(finished, [await id('sam')]);
+      await writeManualAudience(db, finished, [await id('sam')]);
       const at = Date.now();
       await hono.post('alex', look('loved', at));
       expect(await again(hono.get)).toEqual([]);
@@ -587,7 +587,7 @@ describe('a title somebody else watched, on Rate', () => {
 
     it('is asked about where a page from before gave it, and not with one viewer', async () => {
       const hono = await app();
-      await writeManualAudience(finished, [await id('sam')]);
+      await writeManualAudience(db, finished, [await id('sam')]);
       await hono.post('alex', answer(finished, 'loved', Date.now()));
       expect(await again(hono.get)).toMatchObject([{ id: finished, earlier: 'loved' }]);
       const alone = await app([alex]);
@@ -626,7 +626,7 @@ describe('a rating given by mistake, on Rate', () => {
   it.each(households)('offers every answer to what nothing else says was seen, in a household of %j', async (household) => {
     const hono = await app(household);
     await look();
-    await writeManualAudience(series, [await id('alex')]);
+    await writeManualAudience(db, series, [await id('alex')]);
     // Outside the library, never played, and only looked at
     for (const [titleId, query] of [[film, 'First'], [listed, 'Fourth'], [series, 'Second']] as const) {
       await rated(titleId);
@@ -636,7 +636,7 @@ describe('a rating given by mistake, on Rate', () => {
 
   it.each(households.slice(1))('offers the seen answers alone to who watched it or marked it, in a household of %j', async (household) => {
     const hono = await app(household);
-    await writeManualAudience(finished, [await id('alex')]);
+    await writeManualAudience(db, finished, [await id('alex')]);
     await db.insert(externalWatches).values({ titleId: film, viewerId: await id('alex') });
     for (const [titleId, query] of [[finished, 'Third'], [film, 'First']] as const) {
       expect((await card(hono, `alex/title/${titleId}`, titleId))!.seen).toBe(true);
@@ -664,7 +664,7 @@ describe('a rating given by mistake, on Rate', () => {
 
   it.each(households.slice(1))('offers every answer once they did not watch it, and gives it back with the undo, in %j', async (household) => {
     const hono = await app(household);
-    await writeManualAudience(finished, [await id('alex'), await id('sam')]);
+    await writeManualAudience(db, finished, [await id('alex'), await id('sam')]);
     await rated(finished);
     const post = (path: string, body: unknown) => hono.post(`alex/${path}`, body);
     expect((await post('not-watched', { title: finished })).status).toBe(200);

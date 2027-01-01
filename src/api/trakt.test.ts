@@ -8,7 +8,6 @@ import type { z } from 'zod';
 import { createApp } from '../addon/app.js';
 import { authSecret, createAccount, sessionCookie, signedInApp } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
-import { getDb } from '../db/index.js';
 import { activeViewers } from '../db/labels.js';
 import { loadOpinion } from '../db/opinions.js';
 import { traktApplication } from '../db/settings.js';
@@ -19,6 +18,7 @@ import { outside } from '../jobs/outside.js';
 import { SECRETS, standInTrakt } from '../sources/test-trakt.js';
 import type { outsidePageSchema } from './schema/outside.js';
 import type { settingsPageSchema } from './schema/settings.js';
+import { instanceDb } from '../db/index.js';
 
 const db = useTestDb();
 
@@ -42,7 +42,7 @@ beforeEach(async () => {
   vi.stubEnv('TRAKT_CLIENT_SECRET', SECRETS.clientSecret);
   trakt = standInTrakt();
   vi.stubGlobal('fetch', trakt.fetch);
-  await ensureViewers({ viewers });
+  await ensureViewers(db, { viewers });
 });
 
 function app() {
@@ -159,11 +159,11 @@ describe('connecting Trakt', () => {
 
     vi.stubGlobal('fetch', trakt.fetch);
     trakt.device = 'done';
-    await db.execute(sql`alter table trakt_connections add constraint refuses_all check (false)`);
+    await instanceDb().execute(sql`alter table trakt_connections add constraint refuses_all check (false)`);
     try {
       expect((await send('check'))[0]).toBe(500);
     } finally {
-      await db.execute(sql`alter table trakt_connections drop constraint refuses_all`);
+      await instanceDb().execute(sql`alter table trakt_connections drop constraint refuses_all`);
     }
     expect(said.join('\n')).toMatch('refuses_all');
     expect(await stored()).toEqual([0, 0]);
@@ -213,11 +213,11 @@ describe('connecting Trakt', () => {
 
   it('brings back on disconnecting the answer a Trakt rating replaced', async () => {
     const titleId = 'tt9900001';
-    const viewerId = (await activeViewers())[0]!.id;
+    const viewerId = (await activeViewers(db))[0]!.id;
     await db.insert(titles).values({ imdbId: titleId, name: 'A Film', type: 'movie' });
     const at = new Date('2024-05-01T00:00:00Z');
-    await getDb().transaction((tx) =>
-      loadOpinion({ titleId, viewerId, opinion: 'disliked', createdAt: at, updatedAt: at, confirmedAt: at, givenBy: null }, tx),
+    await db.transaction((tx) =>
+      loadOpinion(tx, { titleId, viewerId, opinion: 'disliked', createdAt: at, updatedAt: at, confirmedAt: at, givenBy: null }),
     );
     const movie = { title: 'A Film', ids: { imdb: titleId } };
     const held = trakt.accounts.get('alex-at-trakt')!;
@@ -227,13 +227,13 @@ describe('connecting Trakt', () => {
     await send('connect');
     await send('check');
     const answer = async () => (await db.select().from(titleOpinions)).map(({ opinion, updatedAt }) => [opinion, updatedAt]);
-    await outside();
+    await outside(db);
     expect(await answer()).toEqual([['loved', new Date('2025-01-06T20:00:00Z')]]);
 
     // The same date with another value changes the answer this account wrote, and what it replaced stays kept
     held.movieRatings[0] = { ...held.movieRatings[0]!, rating: 7 };
     held.activity = new Date(Date.now() + 1000).toISOString();
-    await outside();
+    await outside(db);
     expect(await answer()).toEqual([['liked', new Date('2025-01-06T20:00:00Z')]]);
 
     expect(await send('disconnect')).toEqual([204, null]);
@@ -288,14 +288,14 @@ describe('connecting Trakt by redirect', () => {
 
     // The renewal names the address the sign-in used, and a sign-in by code takes it away again
     await db.update(traktConnections).set({ expiresAt: new Date() });
-    await outside();
+    await outside(db);
     expect(trakt.exchanges.at(-1)).toMatchObject({ grant_type: 'refresh_token', redirect_uri: `${ORIGIN}/trakt/return` });
     await db.update(traktConnections).set({ signInAgainSince: new Date() });
     trakt.device = 'done';
     await hono.send('connect');
     await hono.send('check');
     await db.update(traktConnections).set({ expiresAt: new Date() });
-    await outside();
+    await outside(db);
     expect(trakt.exchanges.at(-1)).toMatchObject({ redirect_uri: 'urn:ietf:wg:oauth:2.0:oob' });
   });
 
@@ -330,7 +330,7 @@ describe('connecting Trakt by redirect', () => {
     expect(await hono.back({ ...sam, viewer: 'alex', slug: 'alex' })).toEqual([200, { slug: 'sam' }]);
     expect(await hono.back(alex)).toEqual([200, { slug: 'alex' }]);
     const sources = await db.select().from(outsideSources);
-    const ids = new Map((await activeViewers()).map(({ id, slug }) => [id, slug]));
+    const ids = new Map((await activeViewers(db)).map(({ id, slug }) => [id, slug]));
     expect(sources.map(({ viewerId, name }) => `${ids.get(viewerId)} ${name}`).sort()).toEqual(['alex alex-at-trakt', 'sam sam-at-trakt']);
   });
 
@@ -342,7 +342,7 @@ describe('connecting Trakt by redirect', () => {
       const response = await server.request(path, { method: 'POST', headers, body: JSON.stringify(body) });
       return [response.status, await response.json().catch(() => null)] as [number, { url: string }];
     };
-    const sam = (await activeViewers()).find(({ slug }) => slug === 'sam')!;
+    const sam = (await activeViewers(db)).find(({ slug }) => slug === 'sam')!;
     await createAccount('boss', 'admin');
     await createAccount('sam', 'user', sam.id);
     const mayAnswer = (allowed: boolean) => db.update(users).set({ adminMayAnswer: allowed }).where(eq(users.username, 'sam'));
@@ -429,12 +429,12 @@ describe('the client id saved on Settings', () => {
     expect(new URL(url).searchParams.get('client_id')).toBe(saved);
     await hono.send('connect');
     expect(trakt.calls.at(-1)!.pathname).toBe('/oauth/device/code');
-    expect(await traktApplication()).toEqual({ clientId: saved, clientSecret: undefined });
+    expect(await traktApplication(db)).toEqual({ clientId: saved, clientSecret: undefined });
     expect((await hono.held()).trakt).toEqual({ clientId: saved, connected: 0 });
     expect((await hono.held()).saved).toContain('trakt.clientId');
 
     expect((await settings(hono, ''))[0]).toBe(204);
-    expect(await traktApplication()).toEqual({ clientId: 'client-id', clientSecret: SECRETS.clientSecret });
+    expect(await traktApplication(db)).toEqual({ clientId: 'client-id', clientSecret: SECRETS.clientSecret });
     expect((await hono.held()).saved).not.toContain('trakt.clientId');
   });
 

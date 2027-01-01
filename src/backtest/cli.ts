@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import { loadConfig } from '../config.js';
-import { closeDb } from '../db/index.js';
+import { closeDb, FIRST_HOUSEHOLD, householdDb, type HouseholdDb } from '../db/index.js';
 import { readStandingVerdicts } from '../db/verdicts.js';
 import { ensureViewers } from '../db/viewers.js';
 import { errorMessage } from '../error-message.js';
@@ -12,18 +12,21 @@ import { FOLDS } from './opinion-order.js';
 import { backtest } from './run.js';
 import { verdictReport } from './verdict-order.js';
 
+// What these measure is the first household's
+const db = householdDb(FIRST_HOUSEHOLD);
+
 function parseFold(value: string): number {
   const fold = Number(value);
   if (!Number.isInteger(fold) || fold < 0 || fold >= FOLDS) throw new Error(`A fold is 0 to ${FOLDS - 1}`);
   return fold;
 }
 
-async function full(named: string[] | undefined, sealed: boolean, date: Date): Promise<void> {
+async function full(db: HouseholdDb, named: string[] | undefined, sealed: boolean, date: Date): Promise<void> {
   if (Number.isNaN(date.getTime())) throw new Error('--date needs a date, as 2026-12-25');
   const sections = named ? SECTIONS.filter((section) => named.includes(section)) : SECTIONS;
   if (named && sections.length !== named.length) throw new Error(`A section is one of ${SECTIONS.join(', ')}`);
   const phase = sealed ? 'sealed' : 'open';
-  console.log(fullReport(phaseData(await loadFullData(), phase), { phase, date, sections }));
+  console.log(fullReport(phaseData(await loadFullData(db), phase), { phase, date, sections }));
 }
 
 async function main(): Promise<void> {
@@ -58,16 +61,16 @@ async function main(): Promise<void> {
         { name: 'with answers', answers: true },
       ];
 
-  await ensureViewers(loadConfig());
-  if (values.full) return full(values.section, values.sealed, values.date ? new Date(values.date) : new Date());
-  const data = await loadBacktestData();
+  await ensureViewers(db, loadConfig());
+  if (values.full) return full(db, values.section, values.sealed, values.date ? new Date(values.date) : new Date());
+  const data = await loadBacktestData(db);
   const date = new Date();
   if (!settings) {
     console.log(
       backtest(data, { anonymise: values.anonymise, detailDir: values.detail ? '.private/backtest' : undefined, date }),
     );
     console.log();
-    console.log(verdictReport(data, await readStandingVerdicts(), { anonymise: values.anonymise, date }));
+    console.log(verdictReport(data, await readStandingVerdicts(db), { anonymise: values.anonymise, date }));
     console.log();
   }
   console.log(comparisonReport(data, { sides, folds, seal }, { anonymise: values.anonymise, date }));

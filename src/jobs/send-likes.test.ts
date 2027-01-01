@@ -70,19 +70,19 @@ let alex: number;
 let sam: number;
 let logged: string[];
 
-type Opinion = Parameters<typeof writeOpinion>[0]['opinion'];
+type Opinion = Parameters<typeof writeOpinion>[1]['opinion'];
 async function answer(id: string, opinion: Opinion = 'liked', viewerId = alex, at = AT, type: 'movie' | 'series' = 'movie') {
   await title(id, type);
-  await writeOpinion({ titleId: id, viewerId, opinion, updatedAt: at });
+  await writeOpinion(db, { titleId: id, viewerId, opinion, updatedAt: at });
 }
-const undo = (id: string, viewerId = alex) => deleteOpinion({ titleId: id, viewerId }, later(1000));
+const undo = (id: string, viewerId = alex) => deleteOpinion(db, { titleId: id, viewerId }, later(1000));
 
 const said = (likes: boolean, marks = false, by: 'app' | 'file' | 'default' = 'file'): Switches => async () => ({
   marks: { on: marks, by },
   likes: { on: likes, by: 'app' },
 });
-const run = (at = AT, switches = said(true), options: Parameters<typeof markWatched>[1] = {}) =>
-  markWatched(switches, options, undefined, () => at);
+const run = (at = AT, switches = said(true), options: Parameters<typeof markWatched>[2] = {}) =>
+  markWatched(db, switches, options, undefined, () => at);
 
 const likes = () => db.select().from(stremioLikes).orderBy(asc(stremioLikes.id));
 const requests = () => db.select().from(jobRequests).orderBy(asc(jobRequests.id));
@@ -95,7 +95,7 @@ beforeEach(async () => {
   for (const level of ['log', 'warn', 'error'] as const) {
     vi.spyOn(console, level).mockImplementation((...args) => void logged.push(args.join(' ')));
   }
-  await ensureViewers(configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }], region: 'GB' }));
+  await ensureViewers(db, configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }], region: 'GB' }));
   [alex, sam] = (await db.select().from(viewers).orderBy(asc(viewers.id))).map(({ id }) => id) as [number, number];
 });
 afterEach(() => {
@@ -282,7 +282,7 @@ describe('what was set in Stremio stays (AC3)', () => {
     const account = stremio();
     await answer('tt9900001');
     await run();
-    await releaseLikes(later(1));
+    await releaseLikes(db, later(1));
     account.statuses.set('tt9900001', 'liked');
     await undo('tt9900001');
     await run();
@@ -301,7 +301,7 @@ describe('what was set in Stremio stays (AC3)', () => {
     ['loved', 'liked', 'liked', { do: 'send', status: 'loved', previousWatched: false }],
   ] as const)('with %s wanted, %s sent and %s there, decides', (wanted, sent, current, decision) => {
     const row = sent
-      ? { id: 1, titleId: 'tt9900001', status: sent, sentStatus: sent, previousWatched: false, leftAt: null, takenBackAt: null }
+      ? { id: 1, titleId: 'tt9900001', status: sent, sentStatus: sent, previousWatched: false, leftAt: null, takenBackAt: null, householdId: 1 }
       : undefined;
     expect(decide({ wanted, row }, current)).toEqual(decision);
   });
@@ -354,7 +354,7 @@ describe('off, and the key (AC4)', () => {
   it('writes nothing once the key was replaced', async () => {
     const account = stremio();
     for (const id of ['tt9900001', 'tt9900002']) await answer(id);
-    account.faults.onSend = () => saveConnection('key-of-somebody-else');
+    account.faults.onSend = () => saveConnection(db, 'key-of-somebody-else');
     await expect(run()).rejects.toThrow('could not be written');
     expect(account.sent).toHaveLength(1);
   });
@@ -386,7 +386,7 @@ describe('at once, and catching up (AC2)', () => {
     const account = stremio();
     for (let n = 0; n < 10; n += 1) {
       await answer(`tt99000${10 + n}`);
-      await rebuildAfterAnswers(seconds(n));
+      await rebuildAfterAnswers(db, seconds(n));
     }
     const asked = (await requests()).filter(({ jobName }) => jobName === 'mark-watched');
     expect(asked).toEqual([expect.objectContaining({ argument: '', notBefore: seconds(9 + params.stremio_answer_wait_seconds) })]);
@@ -400,9 +400,9 @@ describe('at once, and catching up (AC2)', () => {
   it('sends nothing for an answer undone in that time', async () => {
     const account = stremio();
     await answer('tt9900001');
-    await rebuildAfterAnswers(AT);
+    await rebuildAfterAnswers(db, AT);
     await undo('tt9900001');
-    await rebuildAfterAnswers(seconds(20));
+    await rebuildAfterAnswers(db, seconds(20));
     await drain(seconds(120));
     expect([account.sent, account.read, await likes()]).toEqual([[], [], []]);
   });
@@ -442,14 +442,14 @@ describe('at once, and catching up (AC2)', () => {
     stremio();
     for (let n = 0; n < 101; n += 1) await answer(`tt${9_920_000 + n}`);
     await run();
-    await rebuildAfterAnswers(AT);
+    await rebuildAfterAnswers(db, AT);
     expect((await requests()).filter(({ jobName }) => jobName === 'mark-watched').map(({ argument }) => argument)).toEqual(['--later', '']);
   }, 60_000);
 });
 
 describe('nobody is surprised (AC6)', () => {
   const byDefault = () =>
-    stremioSwitches(configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB' }));
+    stremioSwitches(db, configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB' }));
   const announced = () => db.select().from(stremioAnnouncement);
   const marks = () => db.select().from(stremioMarks);
 
@@ -458,7 +458,7 @@ describe('nobody is surprised (AC6)', () => {
     await answer('tt9900001', 'liked', alex, later(-500));
     await run(AT, byDefault);
     await run(later(params.stremio_start_wait_hours - 1), byDefault);
-    expect(await announced()).toEqual([{ id: 1, announcedAt: AT, startedAt: null }]);
+    expect(await announced()).toEqual([{ id: 1, announcedAt: AT, startedAt: null, householdId: 1 }]);
     expect(await marks()).toEqual([]);
     expect(await likes()).toEqual([]);
     // The day's run is asked for, so nothing but the scheduler is needed
@@ -507,10 +507,10 @@ describe('nobody is surprised (AC6)', () => {
     stremio();
     await answer('tt9900001', 'liked', alex, later(-500));
     await run(AT, byDefault);
-    await startSending(later(1));
+    await startSending(db, later(1));
     await run(later(1), byDefault);
     expect(await marks()).toHaveLength(1);
-    expect(await announced()).toEqual([{ id: 1, announcedAt: AT, startedAt: later(1) }]);
+    expect(await announced()).toEqual([{ id: 1, announcedAt: AT, startedAt: later(1), householdId: 1 }]);
   });
 
   it('obeys a config.json that says true, holding only what is new to it: the earlier answers', async () => {

@@ -2,7 +2,7 @@ import { desc, eq, inArray, isNull, sql, TransactionRollbackError } from 'drizzl
 import { loadSettings } from '../db/settings.js';
 import { saveTrace } from '../db/curator-traces.js';
 import { addDossierVersion, lockDossier } from '../db/dossiers.js';
-import { getDb } from '../db/index.js';
+import { getDb, type HouseholdDb } from '../db/index.js';
 import {
   curatorPicks,
   curatorPickSources,
@@ -71,11 +71,10 @@ async function fetchMissing(
   return details;
 }
 
-type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 type Run = Pick<typeof curatorRuns.$inferInsert, 'startedAt' | 'finishedAt' | 'raw' | 'status' | 'failureReason'>;
 
 /** Writes a run that has ended, with its picks and their sources. */
-async function record(tx: Transaction, run: Run, checked: Checked[]) {
+async function record(tx: HouseholdDb, run: Run, checked: Checked[]) {
   const ids = checked.flatMap(({ found }) => (found ? [found.imdbId] : []));
   const held = new Set(
     (await tx.select({ imdbId: titles.imdbId }).from(titles).where(inArray(titles.imdbId, ids))).map(
@@ -110,7 +109,7 @@ async function record(tx: Transaction, run: Run, checked: Checked[]) {
  * others was left out.
  */
 async function reviseDossiers(
-  tx: Transaction,
+  tx: HouseholdDb,
   updates: NonNullable<Awaited<ReturnType<typeof checkReplies>>['updates']>,
   runId: number,
   lastSucceeded: Date | undefined,
@@ -132,18 +131,18 @@ async function reviseDossiers(
     else if (current.source === 'manual' && (!lastSucceeded || current.createdAt > lastSucceeded)) {
       skipped.push('a dossier edited by hand since the last successful run');
     } else if (current.body === body) skipped.push('a dossier left as it was');
-    else await addDossierVersion({ viewerId, body, note, source: 'curator', curatorRunId: runId }, tx);
+    else await addDossierVersion(tx, { viewerId, body, note, source: 'curator', curatorRunId: runId });
   }
   return skipped;
 }
 
 /** A job that adds titles takes the shared genres and people in another order. Postgres then stops one of the two. */
-async function retryDeadlock<T>(work: (tx: Transaction) => Promise<T>) {
+async function retryDeadlock<T>(db: HouseholdDb, work: (tx: HouseholdDb) => Promise<T>) {
   try {
-    return await getDb().transaction(work);
+    return await db.transaction(work);
   } catch (error) {
     if (!errorMessage(error).includes('deadlock detected')) throw error;
-    return getDb().transaction(work);
+    return db.transaction(work);
   }
 }
 
@@ -154,6 +153,7 @@ async function retryDeadlock<T>(work: (tx: Transaction) => Promise<T>) {
  * while it answers.
  */
 async function store(
+  db: HouseholdDb,
   run: () => Run,
   checked: Checked[],
   details: Awaited<ReturnType<typeof fetchMissing>>,
@@ -164,15 +164,15 @@ async function store(
   const ids = valid.map(({ found }) => found!.imdbId);
   const { GEMINI_API_KEY: apiKey } = envSchema.pick({ GEMINI_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('GEMINI_API_KEY is not set: the curator-ingest job needs it to embed picks');
-  const [last] = await getDb()
+  const [last] = await db
     .select({ finishedAt: curatorRuns.finishedAt })
     .from(curatorRuns)
     .where(eq(curatorRuns.status, 'succeeded'))
     .orderBy(desc(curatorRuns.startedAt), desc(curatorRuns.id))
     .limit(1);
 
-  const refresh = refreshState(await loadSettings());
-  const write = async (tx: Transaction) => {
+  const refresh = refreshState(await loadSettings(db));
+  const write = async (tx: HouseholdDb) => {
     for (const { pick, found } of valid) {
       const { imdbId, tmdbId, name, popularity } = found!;
       const fetched = details.get(imdbId);
@@ -191,15 +191,15 @@ async function store(
   };
 
   let pending: Awaited<ReturnType<typeof pendingDocuments>> = [];
-  await retryDeadlock(async (tx) => {
+  await retryDeadlock(db, async (tx) => {
     await write(tx);
     pending = await pendingDocuments(tx, ids);
-    tx.rollback();
+    throw new TransactionRollbackError();
   }).catch((error: unknown) => {
     if (!(error instanceof TransactionRollbackError)) throw error;
   });
   const vectors = pending.length ? (await embed(pending.map(({ document }) => document), { apiKey })).vectors : [];
-  const { runId, skipped } = await retryDeadlock(async (tx) => {
+  const { runId, skipped } = await retryDeadlock(db, async (tx) => {
     const written = await write(tx);
     await saveVectors(tx, pending, vectors);
     return written;
@@ -212,7 +212,7 @@ async function store(
  * SPEC §7.2 steps 3 to 5: parses the curator's output, checks every pick and stores the survivors. A failed run is
  * recorded with its picks and their outcomes, changes nothing else, and throws. `ended` is told the run's id either way.
  */
-async function ingest(replies: readonly string[], clients: Clients, now: Date, ended: (runId: number) => void) {
+async function ingest(db: HouseholdDb, replies: readonly string[], clients: Clients, now: Date, ended: (runId: number) => void) {
   const begun = performance.now();
   const input = replies.join('\n');
   // Postgres holds no NUL in a text
@@ -227,15 +227,15 @@ async function ingest(replies: readonly string[], clients: Clients, now: Date, e
   let day = '';
   try {
     if (input.length > MAX_INPUT_CHARS) throw new Error(`The input is over ${MAX_INPUT_CHARS} characters`);
-    const found = await checkReplies(replies, clients.tmdb, now);
+    const found = await checkReplies(db, replies, clients.tmdb, now);
     ({ checked, day } = found);
     requireEnoughPicks(checked);
     const details = await fetchMissing(checked, found.access);
     requireEnoughPicks(checked);
-    ended(await store(() => endedAs({ status: 'succeeded' }), checked, details, found.updates, clients.embed));
+    ended(await store(db, () => endedAs({ status: 'succeeded' }), checked, details, found.updates, clients.embed));
   } catch (error) {
     const failed = endedAs({ status: 'failed', failureReason: errorMessage(error) || 'The run failed' });
-    const save = (picks: Checked[]) => getDb().transaction((tx) => record(tx, failed, picks));
+    const save = (picks: Checked[]) => db.transaction((tx) => record(tx, failed, picks));
     await save(checked)
       // The run itself is worth more than its picks
       .catch(() => save([]))
@@ -278,6 +278,7 @@ export function repliesOf(calls: readonly CuratorCall[]): string[] {
  * would each take the picks the other has not yet written.
  */
 export async function curatorIngest(
+  db: HouseholdDb,
   input: string | readonly CuratorCall[],
   clients: Clients = { tmdb, embed: embedDocuments },
   now = new Date(),
@@ -286,24 +287,24 @@ export async function curatorIngest(
   let runId: number | undefined;
   try {
     // The lock lasts as long as this transaction, which writes nothing itself
-    const counts = await getDb().transaction(async (tx) => {
-      const { rows } = await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext('stralgo.curator-ingest')) as locked`);
+    const counts = await db.transaction(async (tx) => {
+      const { rows } = await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext(${`stralgo.curator-ingest.${db.household}`})) as locked`);
       if (!rows[0]?.locked) throw new Error('Another curator-ingest is running');
-      return ingest(calls ? repliesOf(calls) : [input as string], clients, now, (id) => (runId = id));
+      return ingest(db, calls ? repliesOf(calls) : [input as string], clients, now, (id) => (runId = id));
     });
-    if (calls) await saveTrace(calls, { runId: runId! });
+    if (calls) await saveTrace(db, calls, { runId: runId! });
     return counts;
   } catch (error) {
-    if (calls) await saveTrace(calls, runId === undefined ? { failureReason: errorMessage(error) } : { runId });
+    if (calls) await saveTrace(db, calls, runId === undefined ? { failureReason: errorMessage(error) } : { runId });
     throw error;
   }
 }
 
 /** The job of the host's script for a run whose agent failed: nothing is taken in, and its trace is kept. */
-export async function curatorTraceFromStdin(): Promise<void> {
+export async function curatorTraceFromStdin(db: HouseholdDb): Promise<void> {
   const calls = readCalls(await readInput(process.stdin));
   if (!calls) throw new Error('The input holds no call of the agent');
-  await saveTrace(calls, { failureReason: calls.find(({ error }) => error)?.error ?? 'The run ended before its picks were taken in' });
+  await saveTrace(db, calls, { failureReason: calls.find(({ error }) => error)?.error ?? 'The run ended before its picks were taken in' });
 }
 
 /** The start of the stream, up to just past the most an ingest takes. */
@@ -317,4 +318,4 @@ export async function readInput(stream: NodeJS.ReadableStream, most = MAX_INPUT_
 }
 
 /** The job: the calls of the run, or another agent's JSON, on standard input. */
-export const curatorIngestFromStdin = async () => curatorIngest(await readInput(process.stdin));
+export const curatorIngestFromStdin = async (db: HouseholdDb) => curatorIngest(db, await readInput(process.stdin));

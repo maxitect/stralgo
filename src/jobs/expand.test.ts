@@ -90,7 +90,7 @@ const recordedClient = () => ({
   fetchPersonCredits: vi.fn(async () => credits),
 });
 
-const related = (client = fakeClient()) => expand(['tmdb_related'], client);
+const related = (client = fakeClient()) => expand(db, ['tmdb_related'], client);
 
 const item = (titleId: string, stremioType: string, flaggedWatched: number) => ({
   titleId,
@@ -169,7 +169,7 @@ describe('expand tmdb_related', () => {
     await db.update(titles).set({ expandedAt: new Date('2026-01-01') }).where(eq(titles.imdbId, FILM));
     const run = async () => {
       const client = fakeClient();
-      await withJobRun('expand tmdb_related', () => related(client));
+      await withJobRun(db, 'expand tmdb_related', () => related(client));
       return client;
     };
     expect((await run()).fetchSimilarMovies).toHaveBeenCalledOnce();
@@ -247,7 +247,7 @@ describe('expand with all sources', () => {
     client.fetchTrendingMovies.mockResolvedValue(
       moviePageSchema.parse(page([...trendingFilms.results, film(501)])),
     );
-    await expand(ALL, client);
+    await expand(db, ALL, client);
 
     const { titles: stored, sources } = await contents();
     expect(idsOf('tmdb_related', sources)).toEqual([NEW_FILM, NEW_SERIES, UNWATCHED].sort());
@@ -266,7 +266,7 @@ describe('expand with all sources', () => {
   });
 
   it('counts each source', async () => {
-    await expand(ALL, recordedClient());
+    await expand(db, ALL, recordedClient());
     const lines = vi.mocked(console.log).mock.calls.map(([line]) => String(line));
     expect(lines).toContain('expand tmdb_related: 4 found, 2 added, 1 already known, 1 skipped, 0 failed');
     expect(lines).toContain('expand tmdb_discover: 6 found, 6 added, 0 already known, 0 skipped, 0 failed');
@@ -274,10 +274,10 @@ describe('expand with all sources', () => {
   });
 
   it('leaves the same rows and asks for no details the second time', async () => {
-    await expand(ALL, recordedClient());
+    await expand(db, ALL, recordedClient());
     const before = await contents();
     const client = recordedClient();
-    await expect(expand(ALL, client)).resolves.toMatchObject({ rowsWritten: 0 });
+    await expect(expand(db, ALL, client)).resolves.toMatchObject({ rowsWritten: 0 });
     expect(client.fetchMovie).not.toHaveBeenCalled();
     expect(client.fetchSeries).not.toHaveBeenCalled();
     expect(await contents()).toEqual(before);
@@ -291,7 +291,7 @@ describe('expand with all sources', () => {
       if (++calls > 2) throw new Error(`TMDB /movie/${id} returned HTTP 500`);
       return { ...recordedFilm, id, title: `Film ${id}` };
     });
-    await expect(withJobRun('expand tmdb_discover', () => expand(['tmdb_discover'], client))).rejects.toThrow(
+    await expect(withJobRun(db, 'expand tmdb_discover', () => expand(db, ['tmdb_discover'], client))).rejects.toThrow(
       'titles and lists failed',
     );
     expect(await db.select().from(jobRuns)).toMatchObject([{ outcome: 'failed' }]);
@@ -301,7 +301,7 @@ describe('expand with all sources', () => {
 
     const healthy = fakeClient();
     healthy.discoverMovies.mockResolvedValue(films(1, 2, 3, 4));
-    await expect(expand(['tmdb_discover'], healthy)).resolves.toMatchObject({ rowsWritten: 2 });
+    await expect(expand(db, ['tmdb_discover'], healthy)).resolves.toMatchObject({ rowsWritten: 2 });
     expect(healthy.fetchMovie).toHaveBeenCalledTimes(2);
   });
 
@@ -311,7 +311,7 @@ describe('expand with all sources', () => {
       if (page > 1) throw new Error('TMDB /discover/movie returned HTTP 429');
       return { ...films(1), total_pages: 500 };
     });
-    await expect(expand(['tmdb_discover'], client)).rejects.toThrow('HTTP 429');
+    await expect(expand(db, ['tmdb_discover'], client)).rejects.toThrow('HTTP 429');
     expect(client.discoverMovies).toHaveBeenCalledTimes(51);
     expect(client.discoverSeries).not.toHaveBeenCalled();
     expect((await contents()).titles.some((title) => title.tmdbId === 1 && title.enrichedAt)).toBe(true);
@@ -321,7 +321,7 @@ describe('expand with all sources', () => {
     const client = fakeClient();
     client.discoverMovies.mockResolvedValue(films(1));
     client.fetchExternalIds.mockRejectedValueOnce(new Error('TMDB /movie/1/external_ids returned HTTP 429'));
-    await expect(expand(['tmdb_discover'], client)).resolves.toEqual({ rowsRead: 1, rowsWritten: 1, rowsSkipped: 0 });
+    await expect(expand(db, ['tmdb_discover'], client)).resolves.toEqual({ rowsRead: 1, rowsWritten: 1, rowsSkipped: 0 });
   });
 
   it.each(['FR', 'GB'])('asks every discover list for the configured region, %s', async (region) => {
@@ -329,7 +329,7 @@ describe('expand with all sources', () => {
     writeFileSync(path, JSON.stringify({ viewers: [{ slug: 'alex', name: 'Alex' }], region }));
     vi.stubEnv('CONFIG_PATH', path);
     const client = fakeClient();
-    await expand(['tmdb_discover'], client);
+    await expand(db, ['tmdb_discover'], client);
     const asked = [...client.discoverMovies.mock.calls, ...client.discoverSeries.mock.calls].map(([first]) => first);
     expect(asked).toEqual(Array(6).fill(region));
   });
@@ -371,14 +371,14 @@ describe('expand people, a named or learned actor', () => {
   });
 
   const expectTheirWork = async () => {
-    await expand(['people'], actorClient());
+    await expand(db, ['people'], actorClient());
     expect(await added()).toEqual([imdbId('movie', 901)]);
     const stored = (await db.select().from(titles)).map((title) => title.tmdbId);
     expect(stored).not.toContain(902);
     expect(stored).not.toContain(903);
 
     const before = await contents();
-    await expect(expand(['people'], actorClient())).resolves.toMatchObject({ rowsWritten: 0 });
+    await expect(expand(db, ['people'], actorClient())).resolves.toMatchObject({ rowsWritten: 0 });
     expect(await contents()).toEqual(before);
   };
 
@@ -414,7 +414,7 @@ describe('expand people, a named or learned actor', () => {
       id,
       credits: { cast: [{ id: ACTOR, name: 'An Actor', order: id < 1040 ? 600 : 0 }], crew: [] },
     }));
-    await expand(['people'], client);
+    await expand(db, ['people'], client);
 
     expect(await added()).toEqual(ids.slice(40, 60).map((id) => imdbId('movie', id)).sort());
     expect(client.fetchExternalIds).toHaveBeenCalledTimes(60);
@@ -433,7 +433,7 @@ describe('expand people, a named or learned actor', () => {
         crew: [],
       }),
     );
-    await expand(['people'], client);
+    await expand(db, ['people'], client);
     expect(await added()).toHaveLength(30);
     expect(client.fetchExternalIds).toHaveBeenCalledTimes(30);
   });
@@ -449,7 +449,7 @@ describe('expand people, a named or learned actor', () => {
       { titleId: held[0], personId: ACTOR, role: 'cast', billingOrder: 2 },
       { titleId: held[1], personId: ACTOR, role: 'cast', billingOrder: 600 },
     ]);
-    await expand(['people'], actorClient());
+    await expand(db, ['people'], actorClient());
     expect(await added()).toEqual([held[0]]);
   });
 });

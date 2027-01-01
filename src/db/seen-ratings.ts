@@ -1,7 +1,7 @@
 import { and, eq, lte, not, sql } from 'drizzle-orm';
 import { ownWord } from './given.js';
-import { getDb } from './index.js';
-import { loadOpinion, lockTitle, type Tx, type writeOpinion } from './opinions.js';
+import type { HouseholdDb } from './index.js';
+import { loadOpinion, lockTitle, type writeOpinion } from './opinions.js';
 import { seenRatings, titleOpinions } from './schema/index.js';
 
 type Key = { titleId: string; viewerId: number };
@@ -15,11 +15,12 @@ const saidAt = sql`coalesce(${titleOpinions.confirmedAt}, ${titleOpinions.update
  * before, and its rating with it. Returns whether the rating changed anything.
  */
 export const addSeenRating = (
+  db: HouseholdDb,
   key: Key,
-  addVerdict: (tx: Tx) => Promise<boolean>,
-  rate: (tx: Tx) => ReturnType<typeof writeOpinion>,
+  addVerdict: (tx: HouseholdDb) => Promise<boolean>,
+  rate: (tx: HouseholdDb) => ReturnType<typeof writeOpinion>,
 ): Promise<boolean> =>
-  getDb().transaction(async (tx) => {
+  db.transaction(async (tx) => {
     await lockTitle(tx, key.titleId);
     if (!(await addVerdict(tx))) return false;
     const [before] = await tx.select().from(titleOpinions).where(answerOf(key)).for('update');
@@ -48,13 +49,14 @@ export const addSeenRating = (
  * back the answer it wrote over. A rating changed since stays. Returns whether an answer changed.
  */
 export const takeBackSeenRating = (
+  db: HouseholdDb,
   key: Key,
   undoneAt: Date,
   givenBy: string | null,
-  undoes: (tx: Tx) => Promise<string | null | undefined>,
-  addUndo: (tx: Tx) => Promise<unknown>,
+  undoes: (tx: HouseholdDb) => Promise<string | null | undefined>,
+  addUndo: (tx: HouseholdDb) => Promise<unknown>,
 ): Promise<boolean> =>
-  getDb().transaction(async (tx) => {
+  db.transaction(async (tx) => {
     await lockTitle(tx, key.titleId);
     const undone = await undoes(tx);
     await addUndo(tx);
@@ -71,7 +73,7 @@ export const takeBackSeenRating = (
     const { previousOpinion, previousCreatedAt, previousUpdatedAt, previousConfirmedAt, previousGivenBy } = record;
     if (previousOpinion) {
       await loadOpinion(
-        {
+        tx, {
           ...key,
           opinion: previousOpinion,
           createdAt: previousCreatedAt!,
@@ -79,7 +81,6 @@ export const takeBackSeenRating = (
           confirmedAt: previousConfirmedAt,
           givenBy: previousGivenBy,
         },
-        tx,
       );
     }
     return true;

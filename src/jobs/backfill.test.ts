@@ -45,7 +45,7 @@ const fakeClient = () => ({
   fetchPerson: vi.fn(async (id: number) => answer(id)),
 });
 
-const run = (client = fakeClient(), limit?: number) => withJobRun('backfill', () => backfill(client, limit));
+const run = (client = fakeClient(), limit?: number) => withJobRun(db, 'backfill', () => backfill(db, client, limit));
 
 /** An enriched title stored before film series and companies were kept. */
 const add = (imdbId: string, tmdbId: number, type: 'movie' | 'series' = 'movie', values: Partial<typeof titles.$inferInsert> = {}) =>
@@ -222,7 +222,7 @@ describe('backfill', () => {
       await actor(5, params.taste_photo_min_titles, params.guest_billing_order);
       // Answered about, in no title
       await db.insert(people).values({ id: 6, name: 'Person 6' });
-      await ensureViewers(configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB' }));
+      await ensureViewers(db, configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB' }));
       const [viewer] = await db.select().from(viewers);
       await db.insert(personTastes).values({ viewerId: viewer!.id, personId: 6, answer: 'love' });
       const client = fakeClient();

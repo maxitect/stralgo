@@ -11,21 +11,16 @@ import {
   text,
   timestamp,
   uniqueIndex,
+  unique,
 } from 'drizzle-orm/pg-core';
 import { titles, titleType } from './titles.js';
 import { viewers } from './viewers.js';
+import { householdId, ofHousehold } from './households.js';
 
 export const curatorStatus = pgEnum('curator_status', ['succeeded', 'failed']);
 
 // SPEC §7.2 step 4
-export const pickOutcome = pgEnum('pick_outcome', [
-  'valid',
-  'unresolved',
-  'engaged',
-  'repeated',
-  'dismissed',
-  'duplicate',
-]);
+export const pickOutcome = pgEnum('pick_outcome', ['valid', 'unresolved', 'engaged', 'repeated', 'dismissed', 'duplicate']);
 
 const time = (name: string) => timestamp(name, { withTimezone: true }).notNull();
 
@@ -40,43 +35,59 @@ export const curatorRuns = pgTable(
     failureReason: text('failure_reason'),
     // What the agent printed. No code reads it
     raw: text('raw').notNull(),
+    householdId: householdId(),
   },
   (table) => [
     check('curator_runs_failure_reason_check', sql`(${table.status} = 'failed') = (${table.failureReason} is not null)`),
     check('curator_runs_failure_reason_text_check', sql`${table.failureReason} <> ''`),
     check('curator_runs_finished_at_check', sql`${table.finishedAt} >= ${table.startedAt}`),
+    ofHousehold(),
+    unique('curator_runs_household_id_unique').on(table.householdId, table.id),
   ],
 );
 
 export const curatorPicks = pgTable(
   'curator_picks',
   {
-    runId: integer('run_id')
-      .notNull()
-      .references(() => curatorRuns.id),
+    runId: integer('run_id').notNull(),
     position: integer('position').notNull(),
     // As the agent gave them
     title: text('title').notNull(),
     year: integer('year').notNull(),
     type: titleType('type').notNull(),
     // Null for the shared audience
-    viewerId: integer('viewer_id').references(() => viewers.id),
+    viewerId: integer('viewer_id'),
     reason: text('reason').notNull(),
     // Null when the pick resolved to nothing, or to a title a failed run did not add
     titleId: text('title_id').references(() => titles.imdbId),
     outcome: pickOutcome('outcome').notNull(),
     // One viewer loves it and another has not seen it: it was on the brief's list of those (SPEC §7.2)
     forOther: boolean('for_other').notNull().default(false),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.runId, table.position] }),
     uniqueIndex('curator_picks_valid_title_unique')
       .on(table.runId, table.titleId)
       .where(sql`${table.outcome} = 'valid'`),
-    uniqueIndex('curator_picks_one_for_other').on(table.runId).where(sql`${table.forOther} and ${table.outcome} = 'valid'`),
+    uniqueIndex('curator_picks_one_for_other')
+      .on(table.runId)
+      .where(sql`${table.forOther} and ${table.outcome} = 'valid'`),
     check('curator_picks_for_other_check', sql`not ${table.forOther} or ${table.viewerId} is null`),
     check('curator_picks_position_check', sql`${table.position} > 0`),
     check('curator_picks_unresolved_check', sql`${table.outcome} <> 'unresolved' or ${table.titleId} is null`),
+    ofHousehold(),
+    unique('curator_picks_household_run_id_position_unique').on(table.householdId, table.runId, table.position),
+    foreignKey({
+      name: 'curator_picks_run_id_household_fk',
+      columns: [table.householdId, table.runId],
+      foreignColumns: [curatorRuns.householdId, curatorRuns.id],
+    }),
+    foreignKey({
+      name: 'curator_picks_viewer_id_household_fk',
+      columns: [table.householdId, table.viewerId],
+      foreignColumns: [viewers.householdId, viewers.id],
+    }),
   ],
 );
 
@@ -86,15 +97,17 @@ export const curatorPickSources = pgTable(
     runId: integer('run_id').notNull(),
     position: integer('position').notNull(),
     url: text('url').notNull(),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.runId, table.position, table.url] }),
     foreignKey({
       // The generated name would pass Postgres's 63 characters
       name: 'curator_pick_sources_pick_fk',
-      columns: [table.runId, table.position],
-      foreignColumns: [curatorPicks.runId, curatorPicks.position],
+      columns: [table.householdId, table.runId, table.position],
+      foreignColumns: [curatorPicks.householdId, curatorPicks.runId, curatorPicks.position],
     }),
+    ofHousehold(),
   ],
 );
 
@@ -111,14 +124,20 @@ export const curatorTraces = pgTable(
     promptVersion: text('prompt_version').notNull(),
     brief: text('brief').notNull(),
     // How it ended: in a run, whose status says the rest, or before one for the reason given
-    runId: integer('run_id')
-      .unique()
-      .references(() => curatorRuns.id),
+    runId: integer('run_id').unique(),
     failureReason: text('failure_reason'),
+    householdId: householdId(),
   },
   (table) => [
     check('curator_traces_end_check', sql`(${table.runId} is null) = (${table.failureReason} is not null)`),
     check('curator_traces_failure_reason_check', sql`${table.failureReason} <> ''`),
+    ofHousehold(),
+    unique('curator_traces_household_id_unique').on(table.householdId, table.id),
+    foreignKey({
+      name: 'curator_traces_run_id_household_fk',
+      columns: [table.householdId, table.runId],
+      foreignColumns: [curatorRuns.householdId, curatorRuns.id],
+    }),
   ],
 );
 
@@ -126,9 +145,7 @@ export const curatorTraces = pgTable(
 export const curatorTraceCalls = pgTable(
   'curator_trace_calls',
   {
-    traceId: integer('trace_id')
-      .notNull()
-      .references(() => curatorTraces.id),
+    traceId: integer('trace_id').notNull(),
     round: integer('round').notNull(),
     // What followed the brief in the correction round
     sentBack: text('sent_back'),
@@ -143,6 +160,7 @@ export const curatorTraceCalls = pgTable(
     outputTokens: integer('output_tokens').notNull(),
     // Null when it is not known: a request was cut off
     costUsd: numeric('cost_usd', { precision: 10, scale: 6, mode: 'number' }),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.traceId, table.round] }),
@@ -150,6 +168,13 @@ export const curatorTraceCalls = pgTable(
     check('curator_trace_calls_sent_back_check', sql`(${table.round} = 1) = (${table.sentBack} is null)`),
     check('curator_trace_calls_finished_at_check', sql`${table.finishedAt} >= ${table.startedAt}`),
     check('curator_trace_calls_usage_check', sql`${table.inputTokens} >= 0 and ${table.outputTokens} >= 0 and ${table.costUsd} >= 0`),
+    ofHousehold(),
+    unique('curator_trace_calls_household_trace_id_round_unique').on(table.householdId, table.traceId, table.round),
+    foreignKey({
+      name: 'curator_trace_calls_trace_id_household_fk',
+      columns: [table.householdId, table.traceId],
+      foreignColumns: [curatorTraces.householdId, curatorTraces.id],
+    }),
   ],
 );
 
@@ -162,15 +187,23 @@ export const curatorTraceSearches = pgTable(
     query: text('query').notNull(),
     // A search that was refused or failed, which does not count as used
     error: text('error'),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.traceId, table.round, table.position] }),
     foreignKey({
       name: 'curator_trace_searches_call_fk',
-      columns: [table.traceId, table.round],
-      foreignColumns: [curatorTraceCalls.traceId, curatorTraceCalls.round],
+      columns: [table.householdId, table.traceId, table.round],
+      foreignColumns: [curatorTraceCalls.householdId, curatorTraceCalls.traceId, curatorTraceCalls.round],
     }),
     check('curator_trace_searches_position_check', sql`${table.position} > 0`),
+    ofHousehold(),
+    unique('curator_trace_searches_household_trace_id_round_position_unique').on(
+      table.householdId,
+      table.traceId,
+      table.round,
+      table.position,
+    ),
   ],
 );
 
@@ -183,14 +216,21 @@ export const curatorTraceResults = pgTable(
     position: integer('position').notNull(),
     url: text('url').notNull(),
     title: text('title').notNull(),
+    householdId: householdId(),
   },
   (table) => [
     primaryKey({ columns: [table.traceId, table.round, table.search, table.position] }),
     foreignKey({
       name: 'curator_trace_results_search_fk',
-      columns: [table.traceId, table.round, table.search],
-      foreignColumns: [curatorTraceSearches.traceId, curatorTraceSearches.round, curatorTraceSearches.position],
+      columns: [table.householdId, table.traceId, table.round, table.search],
+      foreignColumns: [
+        curatorTraceSearches.householdId,
+        curatorTraceSearches.traceId,
+        curatorTraceSearches.round,
+        curatorTraceSearches.position,
+      ],
     }),
     check('curator_trace_results_position_check', sql`${table.position} > 0`),
+    ofHousehold(),
   ],
 );

@@ -38,7 +38,7 @@ import {
   unfinishedRuns,
   versionId,
 } from '../db/categories.js';
-import { getDb } from '../db/index.js';
+import { getDb, type HouseholdDb } from '../db/index.js';
 import { requestJob } from '../db/job-requests.js';
 import { poolMeans } from '../db/pool-means.js';
 import { categoryVerdict } from '../db/schema/index.js';
@@ -102,9 +102,9 @@ const jevKey = () => envSchema.pick({ TYPESAFE_API_KEY: true }).parse(process.en
  * Asks for the titles that have come in to be judged, before the next rebuild. Nothing while it is switched off, or the
  * server's script comes for them.
  */
-export async function judgeSoon() {
-  const { enabled, runtime } = (await loadSettings()).categories;
-  if (enabled && runtime !== 'host') await requestJob(NEXT_JOB);
+export async function judgeSoon(db: HouseholdDb) {
+  const { enabled, runtime } = (await loadSettings(db)).categories;
+  if (enabled && runtime !== 'host') await requestJob(db, NEXT_JOB);
 }
 
 type Options = { client?: CategoryClient; jev?: JevClient; now?: Date };
@@ -163,6 +163,7 @@ type Probabilities = ReadonlyMap<string, readonly Probability[]>;
 
 /** Closes a call, and records what its judgements bring into a category and take out of it. */
 async function settle(
+  db: HouseholdDb,
   call: Call,
   run: Run,
   {
@@ -181,7 +182,8 @@ async function settle(
     const among = (members: typeof byRules) =>
       new Map([...members].map(([slug, ids]) => [slug, new Set(titleIds.filter((id) => ids.has(id)))]));
     const [ruled, given] = [among(byRules), among(byImdb)];
-    const was = await readJudged(slugs, titleIds);
+    // A run's changes are for every household, so no household's corrections count
+    const was = { ...(await readJudged(db, slugs, titleIds)), corrections: [] };
     const covers = new Set(await categoriesOfVersion(run.versionId));
     const named = [
       ...[...judged].flatMap(([titleId, all]) => all.map((one) => ({ titleId, ...one }))),
@@ -202,14 +204,14 @@ async function settle(
 }
 
 /** Closes a call that brought nothing. `failed` counts as a try, so that what may have been paid for has an end. */
-async function giveUp(call: Call, cost: number, outcome: 'failed' | 'unanswered', rules: Rules, now: Date) {
+async function giveUp(db: HouseholdDb, call: Call, cost: number, outcome: 'failed' | 'unanswered', rules: Rules, now: Date) {
   const rows = await readCallTitles(call.id);
   const outcomes = new Map(rows.map(({ titleId }) => [titleId, outcome]));
-  await settle(call, await readRun(call.runId), { cost, outcomes, judged: new Map() }, rules, now);
+  await settle(db, call, await readRun(call.runId), { cost, outcomes, judged: new Map() }, rules, now);
 }
 
 /** Stores the answers to a call. A request without one is as if it was never sent. */
-async function store(call: Call, answers: ReadonlyMap<number, Answer>, rules: Rules, now: Date) {
+async function store(db: HouseholdDb, call: Call, answers: ReadonlyMap<number, Answer>, rules: Rules, now: Date) {
   const run = await readRun(call.runId);
   const outcomes = new Map<string, 'judged' | 'failed' | 'unanswered'>();
   const judged = new Map<string, NonNullable<ReturnType<Judgements['get']>>>();
@@ -228,16 +230,16 @@ async function store(call: Call, answers: ReadonlyMap<number, Answer>, rules: Ru
       outcomes.set(titleId, about || given ? 'judged' : !answer || answer.unanswered ? 'unanswered' : 'failed');
     }
   }
-  await settle(call, run, { cost, outcomes, judged, probabilities }, rules, now);
+  await settle(db, call, run, { cost, outcomes, judged, probabilities }, rules, now);
   return judged.size + probabilities.size;
 }
 
 /** Ends a run, and says what it changed: by category, and by name where it goes against a named case or a person. */
-async function finish(run: Run, now: Date) {
+async function finish(db: HouseholdDb, run: Run, now: Date) {
   await endRun(run.id, now);
   const { judged, failed, paid } = await runProgress(run.id);
   log(`run ${run.id} is over: ${judged} titles judged, ${failed} answers of no use, ${usd(paid)}`);
-  const members = await readListedTitles(listed);
+  const members = await readListedTitles(db, listed, true);
   const large = (await runChanges(run.id)).filter(({ category, joined, left }) => {
     const before = (members.get(category)?.size ?? 0) - joined + left;
     return joined + left >= params.category_warn_min_titles && joined + left > before * params.category_warn_share;
@@ -246,7 +248,7 @@ async function finish(run: Run, now: Date) {
     const shown = large.map(({ category, joined, left }) => `${category} +${joined} -${left}`).join(', ');
     console.warn(`categories: changed by more than a fifth: ${shown}`);
   }
-  const wrong = disagreements(await readJudged(slugs), [...expectedOfNamed, ...(await correctionsByName())]);
+  const wrong = disagreements(await readJudged(db, slugs), [...expectedOfNamed, ...(await correctionsByName(db))]);
   for (const line of wrong) console.warn(`categories: against a named case or a correction: ${line}`);
 }
 
@@ -276,12 +278,12 @@ async function lostBatch(call: Call, client: CategoryClient, now: Date): Promise
 }
 
 /** Takes in every batch that has ended. */
-async function collect({ client, rules, now }: Work): Promise<number> {
+async function collect(db: HouseholdDb, { client, rules, now }: Work): Promise<number> {
   let judged = 0;
   for (const call of await openCalls()) {
     if (!call.batched) {
       // Its process died with it: it may have been paid for, so what was booked stays booked
-      await giveUp(call, call.reservedUsd, 'failed', rules, now);
+      await giveUp(db, call, call.reservedUsd, 'failed', rules, now);
       continue;
     }
     let batchId = call.batchId;
@@ -290,7 +292,7 @@ async function collect({ client, rules, now }: Work): Promise<number> {
       if (found === 'wait') continue;
       if (!found) {
         log(`call ${call.id} never reached the API, its titles wait for the next one`);
-        await giveUp(call, 0, 'unanswered', rules, now);
+        await giveUp(db, call, 0, 'unanswered', rules, now);
         continue;
       }
       batchId = found;
@@ -303,31 +305,31 @@ async function collect({ client, rules, now }: Work): Promise<number> {
       }
       const answers = await client().results(batchId, call.key, await askedIn(call));
       if (!answers) throw new Error(`Batch of call ${call.id} holds the answers of something else`);
-      const count = await store(call, answers, rules, now);
+      const count = await store(db, call, answers, rules, now);
       log(`a batch came back: ${count} titles judged`);
       judged += count;
       // Whatever stopped it all would stop the next one too
-      if (!count) await finish(await readRun(call.runId), now);
+      if (!count) await finish(db, await readRun(call.runId), now);
     } catch (error) {
       if (!(error instanceof RefusedError && error.gone)) throw error;
       // Also what a key of another workspace is told. It was paid for, so only a person sends its titles again
-      await giveUp(call, call.reservedUsd, 'unanswered', rules, now);
-      await finish(await readRun(call.runId), now);
+      await giveUp(db, call, call.reservedUsd, 'unanswered', rules, now);
+      await finish(db, await readRun(call.runId), now);
       throw new Error(`The API knows no batch of call ${call.id} (was the key changed?). "categories --all" pays for its titles again`, { cause: error });
     }
   }
   const open = new Set((await openCalls()).map((call) => call.runId));
-  for (const run of await leftOpenRuns()) if (!open.has(run.id)) await finish(run, now);
+  for (const run of await leftOpenRuns()) if (!open.has(run.id)) await finish(db, run, now);
   return judged;
 }
 
 /** What is left of a run over many titles, most voted first, or nothing when it is over. */
-async function leftOf(run: Run, wanted: (state: State) => boolean, now: Date): Promise<State[]> {
+async function leftOf(db: HouseholdDb, run: Run, wanted: (state: State) => boolean, now: Date): Promise<State[]> {
   const asker = run.provider === 'jev' ? 'jev' : 'api';
   const version = await currentVersion(asker);
   if (run.versionId !== version) {
     log('the definitions have changed since the run started: start another');
-    await finish(run, now);
+    await finish(db, run, now);
     return [];
   }
   const current = await currentVersions();
@@ -340,13 +342,13 @@ async function leftOf(run: Run, wanted: (state: State) => boolean, now: Date): P
         (b.voteCount ?? 0) - (a.voteCount ?? 0) ||
         a.titleId.localeCompare(b.titleId),
     );
-  if (!states.length) await finish(run, now);
+  if (!states.length) await finish(db, run, now);
   return states;
 }
 
 /** Hands over as many of the run's titles as fit in one batch and in the limits, or ends the run when none is left. */
-async function handOver(run: Run, wanted: (state: State) => boolean, { settings, timezone, client, now }: Work) {
-  const states = await leftOf(run, wanted, now);
+async function handOver(db: HouseholdDb, run: Run, wanted: (state: State) => boolean, { settings, timezone, client, now }: Work) {
+  const states = await leftOf(db, run, wanted, now);
   if (!states.length) return;
 
   const limits = limitsOf(settings);
@@ -367,7 +369,7 @@ async function handOver(run: Run, wanted: (state: State) => boolean, { settings,
     : undefined;
   if (!call) {
     log(`stopped at a limit (${usd(so.run)} in this run, ${usd(so.month)} this month): ${states.length} titles wait`);
-    return finish(run, now);
+    return finish(db, run, now);
   }
   try {
     const batchId = await client().send(call.key, requests.map((group) => group.map(({ titleId }) => facts.get(titleId)!)));
@@ -375,8 +377,8 @@ async function handOver(run: Run, wanted: (state: State) => boolean, { settings,
   } catch (error) {
     // Without a refusal the batch may have been made: it is looked for the next time
     if (error instanceof RefusedError) {
-      await giveUp(call, 0, 'unanswered', rulesOnce(), now);
-      if (!error.passing) await finish(run, now);
+      await giveUp(db, call, 0, 'unanswered', rulesOnce(), now);
+      if (!error.passing) await finish(db, run, now);
     }
     throw error;
   }
@@ -433,6 +435,7 @@ function wayOf(asker: Asker, { client, jev }: Work) {
  * the error, before all were asked about.
  */
 async function askNow(
+  db: HouseholdDb,
   run: Run,
   states: readonly State[],
   way: ReturnType<typeof wayOf>,
@@ -460,7 +463,7 @@ async function askNow(
     for (let attempt = 0; ; attempt++) {
       try {
         // Read after the wait: several requests add to it at once
-        const stored = await store(call, new Map([[0, await way.ask(about)]]), rules, now);
+        const stored = await store(db, call, new Map([[0, await way.ask(about)]]), rules, now);
         judged += stored;
         return;
       } catch (error) {
@@ -471,7 +474,7 @@ async function askNow(
           continue;
         }
         // The connection went after the request did: it may have been paid for
-        await giveUp(call, refused ? 0 : reservedUsd, refused ? 'unanswered' : way.lost, rules, now);
+        await giveUp(db, call, refused ? 0 : reservedUsd, refused ? 'unanswered' : way.lost, rules, now);
         stopped ??= { error };
         return;
       }
@@ -489,7 +492,7 @@ async function askNow(
 }
 
 /** Judges what has come in or changed. */
-async function judgeNew(work: Work, retryMs: readonly number[]): Promise<number> {
+async function judgeNew(db: HouseholdDb, work: Work, retryMs: readonly number[]): Promise<number> {
   const { settings, now } = work;
   if (!(await catalogueRunStarted())) {
     log('no run over the catalogue yet, so nothing is sent: start it with "categories --all"');
@@ -505,8 +508,8 @@ async function judgeNew(work: Work, retryMs: readonly number[]): Promise<number>
 
   const way = wayOf(asker, work);
   const run = await startRun({ kind: 'new', versionId: version, model: modelOf[asker], provider: asker, startedAt: now });
-  const { judged, stopped } = await askNow(run, fresh, way, work, retryMs);
-  await finish(run, now);
+  const { judged, stopped } = await askNow(db, run, fresh, way, work, retryMs);
+  await finish(db, run, now);
   if (stopped?.error) throw stopped.error;
   return judged;
 }
@@ -515,17 +518,17 @@ async function judgeNew(work: Work, retryMs: readonly number[]): Promise<number>
  * Goes on with a run of Jev's over the catalogue or a list, which it answers at once: as many titles as the job has time
  * for, and the scheduler comes back for the rest. A list has the one turn.
  */
-async function goOn(run: Run, wanted: (state: State) => boolean, work: Work, retryMs: readonly number[]): Promise<number> {
+async function goOn(db: HouseholdDb, run: Run, wanted: (state: State) => boolean, work: Work, retryMs: readonly number[]): Promise<number> {
   const { now } = work;
-  const states = await leftOf(run, wanted, now);
+  const states = await leftOf(db, run, wanted, now);
   if (!states.length) return 0;
-  const { judged, asked, stopped } = await askNow(run, states, wayOf('jev', work), work, retryMs);
+  const { judged, asked, stopped } = await askNow(db, run, states, wayOf('jev', work), work, retryMs);
   log(`${judged} of ${states.length} titles judged by Jev`);
   // Replies of which none was of use would go on so, and each is paid for
   const forGood = stopped
     ? !stopped.error || (stopped.error instanceof RefusedError && !stopped.error.passing)
     : asked > 0 && !judged;
-  if (run.kind === 'listed' || forGood) await finish(run, now);
+  if (run.kind === 'listed' || forGood) await finish(db, run, now);
   if (stopped?.error) throw stopped.error;
   return judged;
 }
@@ -546,10 +549,10 @@ const locked = <T>(run: () => Promise<T>) =>
   });
 
 /** Gives up what the server's script never brought back, as if it was never asked. */
-async function releaseHost(now: Date) {
+async function releaseHost(db: HouseholdDb, now: Date) {
   const before = now.getTime() - minutes(params.host_answer_hours * 60);
   for (const call of await openCalls(true)) {
-    if (call.openedAt.getTime() <= before) await giveUp(call, 0, 'unanswered', rulesOnce(), now);
+    if (call.openedAt.getTime() <= before) await giveUp(db, call, 0, 'unanswered', rulesOnce(), now);
   }
   await endHostRuns((run) => endRun(run.id, now));
 }
@@ -563,11 +566,11 @@ async function endHostRuns(end: (run: Run) => Promise<unknown>) {
  * The day's new titles for the server's script: the requests the API would get, booked in the same way at no cost
  * (SPEC §10.4). Nothing before the run over the catalogue, which stays with the API, nor while the API has titles.
  */
-export async function askHost(now = new Date()): Promise<HostAsk[]> {
+export async function askHost(db: HouseholdDb, now = new Date()): Promise<HostAsk[]> {
   // The job's standard output is what the script reads
   const say = (text: string) => console.error(`categories: ${text}`);
   const given = await locked(async () => {
-    await releaseHost(now);
+    await releaseHost(db, now);
     if (!(await catalogueRunStarted())) return say('no run over the catalogue yet, so nothing is given out');
     if ((await unfinishedRuns()).length) return say('a run is under way, so nothing is given out');
     const { version, fresh } = await newTitles(now, say);
@@ -594,7 +597,7 @@ export async function askHost(now = new Date()): Promise<HostAsk[]> {
 }
 
 /** Takes in what the server's script brought back, through the checks a reply of the API passes. */
-export async function takeFromHost(input: string, now = new Date()) {
+export async function takeFromHost(db: HouseholdDb, input: string, now = new Date()) {
   const work = readHostWork(input);
   return lockedInTurn(async () => {
     const calls = new Map((await openCalls(true)).map((call) => [call.key, call]));
@@ -608,20 +611,20 @@ export async function takeFromHost(input: string, now = new Date()) {
         continue;
       }
       if (!answer || answer.error) {
-        await giveUp(call, 0, 'unanswered', rules, now);
+        await giveUp(db, call, 0, 'unanswered', rules, now);
         failures.push(answer?.error ?? 'Claude Code gave no answer');
         continue;
       }
       const { categories: asked, sizes } = await askedIn(call);
       try {
-        judged += await store(call, new Map([[0, hostAnswer(answer.reply, asked, sizes[0]!)]]), rules, now);
+        judged += await store(db, call, new Map([[0, hostAnswer(answer.reply, asked, sizes[0]!)]]), rules, now);
       } catch (error) {
         // The other answers are not lost with it
         log(`an answer could not be stored: ${errorMessage(error)}`);
-        await giveUp(call, 0, 'failed', rules, now);
+        await giveUp(db, call, 0, 'failed', rules, now);
       }
     }
-    await endHostRuns((run) => finish(run, now));
+    await endHostRuns((run) => finish(db, run, now));
     if (failures.length) throw new Error(`${failures.length} of ${work.length} requests came back empty: ${[...new Set(failures)].join('; ')}`);
     return { rowsWritten: judged };
   });
@@ -644,10 +647,11 @@ type Order = { command: 'daily' | 'next' | 'all' } | { command: 'titles'; titleI
  * A run over the catalogue goes on with whom it began. Beside it, while the server's script is chosen, no work is done.
  */
 export async function categories(
+  db: HouseholdDb,
   order: Order,
   { client, jev, now = new Date(), retryMs = RETRY_MS }: Options & { retryMs?: readonly number[] } = {},
 ) {
-  const { timezone, categories: settings } = await loadSettings();
+  const { timezone, categories: settings } = await loadSettings(db);
   const hosted = settings.enabled && settings.runtime === 'host';
   if (hosted && (order.command === 'titles' || (order.command === 'all' && !(await openRun('all'))))) {
     throw new Error('A run over the catalogue or a list stays with the Claude API or Jev: choose one of them for the categories under "AI features" first');
@@ -670,16 +674,16 @@ export async function categories(
     });
 
   // Asked for in the database and before anything is done, so that a process that dies forgets nothing
-  const nextLook = () => requestJob(NEXT_JOB, '', new Date(now.getTime() + minutes(params.category_poll_minutes)));
+  const nextLook = () => requestJob(db, NEXT_JOB, '', new Date(now.getTime() + minutes(params.category_poll_minutes)));
   const underWay = async () => (await openCalls()).length > 0 || (settings.enabled && (await openRun('all')) !== undefined);
   if ((settings.enabled && (order.command === 'all' || order.command === 'titles')) || (await underWay())) await nextLook();
 
   const result = await locked(async () => {
-    await releaseHost(now);
-    let judged = (await attempt(() => collect(work))) ?? 0;
+    await releaseHost(db, now);
+    let judged = (await attempt(() => collect(db, work))) ?? 0;
     if (!settings.enabled) {
       const run = await openRun('all');
-      if (run && !(await openCalls()).length) await finish(run, now);
+      if (run && !(await openCalls()).length) await finish(db, run, now);
       return judged;
     }
     // What stopped the look at a batch would stop a request too, or have it paid for and lost. Not one to the other API
@@ -690,7 +694,7 @@ export async function categories(
       startRun({ kind, versionId: await currentVersion(asker), model: modelOf[asker], provider: asker, startedAt: now });
     // A run stays with whoever began it
     const send = (run: Run, wanted: (state: State) => boolean) =>
-      attempt(() => (run.provider === 'jev' ? goOn(run, wanted, work, retryMs) : handOver(run, wanted, work).then(() => 0)));
+      attempt(() => (run.provider === 'jev' ? goOn(db, run, wanted, work, retryMs) : handOver(db, run, wanted, work).then(() => 0)));
     const busy = async (run: Run) => (await openCalls()).some((call) => call.runId === run.id);
     if (order.command === 'titles') {
       if (await openRun('listed')) throw new Error('Titles from a list are being judged already');
@@ -705,7 +709,7 @@ export async function categories(
       if (sent === undefined) return judged;
       judged += sent;
     }
-    if (order.command !== 'all' && !hosted) judged += (await attempt(() => judgeNew(work, retryMs))) ?? 0;
+    if (order.command !== 'all' && !hosted) judged += (await attempt(() => judgeNew(db, work, retryMs))) ?? 0;
     return judged;
   });
 
@@ -722,8 +726,8 @@ export const readTitleList = async (file: string) =>
   z.array(z.string().refine(isImdbId, { error: 'must be an IMDb id' })).min(1).parse((await readFile(file, 'utf8')).split(/\s+/).filter(Boolean));
 
 /** What is judged, what waits and what it costs. It sends nothing. */
-export async function categoriesStatus(now = new Date()) {
-  const config = await loadSettings();
+export async function categoriesStatus(db: HouseholdDb, now = new Date()) {
+  const config = await loadSettings(db);
   const { timezone, categories: settings } = config;
   const asker = settings.runtime === 'jev' ? 'jev' : 'api';
   const current = await currentVersions();
@@ -780,7 +784,7 @@ export async function exportCategories() {
 }
 
 /** Loads an exported file. A title judged here already, or that has changed since, is left out. */
-export async function importCategories(file: string, now = new Date()) {
+export async function importCategories(db: HouseholdDb, file: string, now = new Date()) {
   const lines = (await readFile(file, 'utf8')).split('\n').filter(Boolean).map((line, index) => {
     const parsed = lineSchema.safeParse(JSON.parse(line));
     if (!parsed.success) throw new Error(`Invalid line ${index + 1}:\n${z.prettifyError(parsed.error)}`);
@@ -806,8 +810,8 @@ export async function importCategories(file: string, now = new Date()) {
       const call = await openCall({ runId: run.id, batched: false, reservedUsd: 0 }, [group], { perRun: 0, perMonth: Infinity }, 'UTC', now);
       const judged = new Map(some.map((line) => [line.imdb_id, line.categories]));
       const outcomes = new Map(some.map((line) => [line.imdb_id, 'judged' as const]));
-      await settle(call!, run, { cost: 0, outcomes, judged }, rulesOnce(), now);
-      await finish(run, now);
+      await settle(db, call!, run, { cost: 0, outcomes, judged }, rulesOnce(), now);
+      await finish(db, run, now);
     }
     log(`${lines.length} judgements read, ${usable.size} stored, the others were known, have changed or are not in this database`);
   });

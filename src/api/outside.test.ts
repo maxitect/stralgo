@@ -31,7 +31,7 @@ async function app(configured = [alex, sam]) {
   const path = join(await mkdtemp(join(tmpdir(), 'stralgo-outside-')), 'config.json');
   writeFileSync(path, JSON.stringify({ viewers: configured, region: 'GB' }));
   vi.stubEnv('CONFIG_PATH', path);
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const hono = signedInApp({ token, config });
   const post = (path: string, body?: FormData | string) => hono.request(path, { method: 'POST', body });
   return {
@@ -146,8 +146,8 @@ describe.each([
     const { add, page, post } = await app(configured);
     await db.insert(titles).values({ imdbId: 'tt9900001', name: 'A Film', type: 'movie' });
     await add(GOOD);
-    for (const item of await readWaitingItems()) await settleItem(item.id, item.imdbId === 'tt9900001' ? item.imdbId : null);
-    await applyRatings();
+    for (const item of await readWaitingItems(db)) await settleItem(db, item.id, item.imdbId === 'tt9900001' ? item.imdbId : null);
+    await applyRatings(db);
 
     const found = await page();
     expect(found.sources).toMatchObject([{ matched: 1, unmatched: 1, waiting: 0, marks: 0, ratingsTaken: 1 }]);
@@ -222,11 +222,11 @@ describe('a source’s mark on a title’s page (SPEC §5.4)', () => {
       { imdbId: FILM, name: 'A Film', type: 'movie' },
       { imdbId: 'tt9900002', name: 'Another Film', type: 'movie' },
     ]);
-    for (const { id } of await activeViewers()) {
-      await addSource({ kind: 'netflix_file', viewerId: id, name: 'f' }, [{ name: 'A Film', imdbId: FILM, plays: [{ watchedAt: new Date(0) }] }]);
+    for (const { id } of await activeViewers(db)) {
+      await addSource(db, { kind: 'netflix_file', viewerId: id, name: 'f' }, [{ name: 'A Film', imdbId: FILM, plays: [{ watchedAt: new Date(0) }] }]);
     }
-    for (const item of await readWaitingItems()) await settleItem(item.id, item.imdbId);
-    await applyMarks();
+    for (const item of await readWaitingItems(db)) await settleItem(db, item.id, item.imdbId);
+    await applyMarks(db);
     const card = async (slug = 'alex') =>
       ((await (await get(`/api/rate/${slug}/title/${FILM}`)).json()) as z.infer<typeof rateTitleSchema>).card;
     const notWatched = (title = FILM, undo = '') => post(`/api/rate/alex/not-watched${undo}`, JSON.stringify({ title }));
@@ -245,8 +245,8 @@ describe('a source’s mark on a title’s page (SPEC §5.4)', () => {
     const after = await card();
     expect([after.seen, after.sourceMarked]).toEqual([false, undefined]);
     expect(await db.$count(externalWatches)).toBe(configured.length - 1);
-    await outside();
-    await outside();
+    await outside(db);
+    await outside(db);
     expect(await db.$count(externalWatches)).toBe(configured.length - 1);
     expect(await db.$count(titleOpinions)).toBe(0);
     if (configured.length > 1) expect(await card('sam')).toMatchObject({ sourceMarked: true });

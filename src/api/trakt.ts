@@ -6,6 +6,7 @@ import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { removeSource } from '../db/outside.js';
 import { connectTrakt, traktSource } from '../db/trakt.js';
 import { traktApplication } from '../db/settings.js';
+import type { HouseholdDb } from '../db/index.js';
 import { errorMessage } from '../error-message.js';
 import { accountName, authorizeUrl, exchangeCode, pollDevice, startDevice, type Tokens, type TraktKeys } from '../sources/trakt.js';
 import type { errorSchema } from './schema/accounts.js';
@@ -68,7 +69,7 @@ type Attempt = {
  * Connecting Trakt, by redirect or with a code (SPEC §8.3), under `/api/outside/:viewer/trakt` and
  * `/api/outside/trakt/return`. With Stremio's routes, the only requests that call another service's sign-in.
  */
-export function traktConnect(askForJob: () => Promise<unknown>) {
+export function traktConnect(askForJob: (db: HouseholdDb) => Promise<unknown>) {
   // One for each session and viewer: the code one person sees is no other's to complete
   const attempts = new Map<string, Attempt>();
   const redirects = new Map<string, Redirect>();
@@ -118,21 +119,21 @@ export function traktConnect(askForJob: () => Promise<unknown>) {
     }
     // Cancelled or replaced while Trakt answered
     if (attempts.get(keyOf(c)) !== one) return { error: RUN_OUT };
-    if (!(await connectTrakt({ viewerId: c.var.viewer.id, name, addedBy: c.var.givenBy }, one.tokens))) {
+    if (!(await connectTrakt(c.var.db, { viewerId: c.var.viewer.id, name, addedBy: c.var.givenBy }, one.tokens))) {
       forget(keyOf(c), one);
       return { error: ANOTHER };
     }
     one.done = true;
     delete one.tokens;
-    await askForJob();
+    await askForJob(c.var.db);
     return { state: 'connected' };
   }
 
   const routes = new Hono<AccessEnv>()
     .post('/:viewer/trakt/connect', async (c) => {
-      const keys = await traktApplication();
+      const keys = await traktApplication(c.var.db);
       if (!keys) return c.body(null, 404);
-      const source = await traktSource(c.var.viewer.id);
+      const source = await traktSource(c.var.db, c.var.viewer.id);
       if (source && !source.signInAgain) return refuse(c, ALREADY);
       // Asked for twice, the same session gets the same code: the phone may be reading the first
       let one = mine(c);
@@ -155,9 +156,9 @@ export function traktConnect(askForJob: () => Promise<unknown>) {
       }
     })
     .post('/:viewer/trakt/authorize', async (c) => {
-      const keys = await traktApplication();
+      const keys = await traktApplication(c.var.db);
       if (!keys) return c.body(null, 404);
-      const source = await traktSource(c.var.viewer.id);
+      const source = await traktSource(c.var.db, c.var.viewer.id);
       if (source && !source.signInAgain) return refuse(c, ALREADY);
       const redirectUri = returnAddress(c);
       if (!redirectUri) return refuse(c, 'Trakt cannot send you back to this address. Use a code instead.');
@@ -190,10 +191,10 @@ export function traktConnect(askForJob: () => Promise<unknown>) {
       // Good once, also when sent twice at once
       redirects.delete(state);
       // A leave to answer for somebody may have been taken back since
-      const viewer = (await answerableBy(c.var.principal)).find(({ id }) => id === one.viewerId);
+      const viewer = (await answerableBy(c.var.db, c.var.principal)).find(({ id }) => id === one.viewerId);
       if (!viewer) return no(SIGN_IN_GONE);
       if (!code) return no('Trakt was told no. Nothing was connected.', viewer.slug);
-      const keys = await traktApplication();
+      const keys = await traktApplication(c.var.db);
       if (keys?.clientId !== one.clientId) return no(SIGN_IN_GONE, viewer.slug);
       let tokens: Tokens;
       let name: string;
@@ -204,14 +205,14 @@ export function traktConnect(askForJob: () => Promise<unknown>) {
         console.warn(`trakt: not signed in: ${errorMessage(error)}`);
         return no('Trakt did not finish the sign-in. Nothing was connected.', viewer.slug);
       }
-      if (!(await connectTrakt({ viewerId: viewer.id, name, addedBy: one.givenBy }, tokens, one.redirectUri))) {
+      if (!(await connectTrakt(c.var.db, { viewerId: viewer.id, name, addedBy: one.givenBy }, tokens, one.redirectUri))) {
         return no(ANOTHER, viewer.slug);
       }
-      await askForJob();
+      await askForJob(c.var.db);
       return c.json({ slug: viewer.slug } satisfies z.infer<typeof traktConnectedSchema>);
     })
     .post('/:viewer/trakt/check', async (c) => {
-      const keys = await traktApplication();
+      const keys = await traktApplication(c.var.db);
       if (!keys) return c.body(null, 404);
       const one = mine(c);
       if (!one) return refuse(c, RUN_OUT);
@@ -226,19 +227,19 @@ export function traktConnect(askForJob: () => Promise<unknown>) {
     })
     // _Remove_ under another name: what the account brought goes with it (SPEC §4.7)
     .post('/:viewer/trakt/disconnect', async (c) => {
-      const source = await traktSource(c.var.viewer.id);
-      if (!source || !(await removeSource(c.var.viewer.id, source.id))) return c.body(null, 404);
+      const source = await traktSource(c.var.db, c.var.viewer.id);
+      if (!source || !(await removeSource(c.var.db, c.var.viewer.id, source.id))) return c.body(null, 404);
       attempts.delete(keyOf(c));
       forgetRedirects(c.var.principal.sessionId, c.var.viewer.id);
-      await askForJob();
-      await rebuildAfterAnswers();
+      await askForJob(c.var.db);
+      await rebuildAfterAnswers(c.var.db);
       return c.body(null, 204);
     });
 
   /** What the page shows of Trakt. */
   async function state(c: Context<AccessEnv>): Promise<z.infer<typeof traktSchema>> {
-    const setUp = !!(await traktApplication());
-    const source = await traktSource(c.var.viewer.id);
+    const setUp = !!(await traktApplication(c.var.db));
+    const source = await traktSource(c.var.db, c.var.viewer.id);
     const one = mine(c);
     // The request that began it says when Trakt gave no code
     const attempt = setUp && one && !one.done ? await codeOf(one).catch(() => null) : null;

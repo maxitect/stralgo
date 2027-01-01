@@ -28,7 +28,7 @@ const file = async (...lines: string[]) => {
 const exported = async () => {
   const home = process.cwd();
   process.chdir(directory);
-  await exportOpinions().finally(() => process.chdir(home));
+  await exportOpinions(db).finally(() => process.chdir(home));
   const out = join(directory, '.private/labels');
   const [name] = (await readdir(out)).sort().slice(-1);
   return join(out, name!);
@@ -37,7 +37,7 @@ const exported = async () => {
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   directory = await mkdtemp(join(tmpdir(), 'opinions-'));
-  await ensureViewers({ viewers: [alex, sam] });
+  await ensureViewers(db, { viewers: [alex, sam] });
   await db.insert(titles).values([first, second].map((imdbId) => ({ imdbId, name: imdbId, type: 'movie' as const })));
 });
 
@@ -54,9 +54,9 @@ describe('opinions export and import', () => {
     const path = await exported();
     expect(await readFile(path, 'utf8')).toContain(`${first},alex,favourite,${early},${late}`);
     await db.delete(titleOpinions);
-    await importOpinions([path]);
+    await importOpinions(db, [path]);
     expect(await rows()).toEqual(held);
-    await importOpinions([path]);
+    await importOpinions(db, [path]);
     expect(await rows()).toEqual(held);
     expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining('3 answers read, 0 written'));
   });
@@ -77,25 +77,25 @@ describe('opinions export and import', () => {
     const held = await rows();
     const path = await exported();
     await db.delete(titleOpinions);
-    await importOpinions([path]);
+    await importOpinions(db, [path]);
     expect(await rows()).toEqual(held);
   });
 
   it('takes a file from before the present levels, whose answers wait to be looked at again', async () => {
-    await importOpinions([await file(before, `${first},alex,liked,${early},${late}`)]);
+    await importOpinions(db, [await file(before, `${first},alex,liked,${early},${late}`)]);
     expect(await rows()).toMatchObject([{ opinion: 'liked', createdAt: new Date(early), updatedAt: new Date(late), confirmedAt: null }]);
   });
 
   it('keeps an answer that was looked at again after the file was written', async () => {
     const looked = { ...answers[0]!, opinion: 'loved' as const, confirmedAt: new Date('2026-04-04T00:00:00Z') };
     await db.insert(titleOpinions).values(looked);
-    await importOpinions([await file(before, `${first},alex,liked,${early},2026-03-03T00:00:00.000Z`)]);
+    await importOpinions(db, [await file(before, `${first},alex,liked,${early},2026-03-03T00:00:00.000Z`)]);
     expect(await rows()).toMatchObject([looked]);
   });
 
   it('keeps a newer answer and replaces an older one', async () => {
     await db.insert(titleOpinions).values(answers);
-    await importOpinions([await file(before, `${first},alex,disliked,${early},${early}`, `${second},alex,liked,${early},2026-03-03T00:00:00.000Z`)]);
+    await importOpinions(db, [await file(before, `${first},alex,disliked,${early},${early}`, `${second},alex,liked,${early},2026-03-03T00:00:00.000Z`)]);
     expect((await rows()).map((row) => row.opinion)).toEqual(['favourite', 'skip', 'liked']);
   });
 
@@ -107,12 +107,12 @@ describe('opinions export and import', () => {
     ['a repeated title and viewer', `${first},alex,liked,${early},${early},`],
   ])('writes nothing for %s', async (_, line) => {
     const path = await file(header, `${first},alex,liked,${early},${early},`, line);
-    await expect(importOpinions([path])).rejects.toThrow(/line 3/i);
+    await expect(importOpinions(db, [path])).rejects.toThrow(/line 3/i);
     expect(await rows()).toEqual([]);
   });
 
   it('leaves out a title this database does not hold', async () => {
-    await importOpinions([await file(before, `tt9999999,alex,liked,${early},${early}`, `${first},sam,liked,${early},${early}`)]);
+    await importOpinions(db, [await file(before, `tt9999999,alex,liked,${early},${early}`, `${first},sam,liked,${early},${early}`)]);
     expect(await rows()).toHaveLength(1);
     expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining('1 written, 1 for titles not in this database'));
   });

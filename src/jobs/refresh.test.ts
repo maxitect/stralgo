@@ -107,7 +107,7 @@ beforeEach(async () => {
   vi.stubEnv('TMDB_API_KEY', 'dummy-key');
   vi.stubEnv('CONFIG_PATH', 'config.example.json');
   for (const method of ['log', 'warn'] as const) vi.spyOn(console, method).mockImplementation(() => {});
-  await ensureViewers(configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }], region: 'GB' }));
+  await ensureViewers(db, configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }], region: 'GB' }));
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -128,7 +128,7 @@ async function household() {
     timeWatched: 0, timeOffset: 0, duration: 6_000_000, overallTimeWatched: 6_000_000, timesWatched: 1, flaggedWatched: 1,
   });
   await db.insert(titleSources).values([{ titleId: OWNED, source: 'library' }, { titleId: OTHER, source: 'tmdb_related' }]);
-  await enrich(client());
+  await enrich(db, client());
   await db.insert(titleRelated).values({ seedTitleId: OWNED, titleId: OTHER });
   await db.insert(imdbRatings).values([OWNED, OTHER].map((imdbId) => ({ imdbId, averageRating: 8, voteCount: 50_000 })));
   await db.insert(titleImdbGenres).values([OWNED, OTHER].map((titleId) => ({ titleId, genre: 'Drama' })));
@@ -136,13 +136,13 @@ async function household() {
   const embedding = Array.from({ length: currentModel.dimension }, (_, index) => Number(index === 0));
   await db.insert(titleEmbeddings).values([OWNED, OTHER].map((titleId) => ({ titleId, modelId: currentModel.id, documentHash: titleId, embedding })));
   for (const titleId of [OWNED, OTHER]) {
-    await writeOpinion({ titleId, viewerId, opinion: titleId === OWNED ? 'liked' : 'interested', updatedAt: ago(100), givenBy: null });
+    await writeOpinion(db, { titleId, viewerId, opinion: titleId === OWNED ? 'liked' : 'interested', updatedAt: ago(100), givenBy: null });
   }
-  await writeManualAudience(OWNED, [viewerId]);
+  await writeManualAudience(db, OWNED, [viewerId]);
   const [director] = await db.select().from(titlePeople).where(eq(titlePeople.role, 'director'));
   await db.insert(personTastes).values({ viewerId, personId: director!.personId, answer: 'love' });
   await db.insert(users).values({ id: 'u1', name: 'alex', username: 'alex', email: 'alex@example.invalid', emailVerified: false, createdAt: ago(1), updatedAt: ago(1) });
-  await writeCorrection({ titleId: OTHER, category: 'heist', belongs: false, userId: 'u1' });
+  await writeCorrection(db, { titleId: OTHER, category: 'heist', belongs: false, userId: 'u1' });
 
   const states = await readStates(0);
   const run = await startRun({ kind: 'all', versionId: await versionId('one', { heist: 'About a heist.' }), model: 'a-model', startedAt: ago(1) });
@@ -172,7 +172,7 @@ describe('a title read again', () => {
     const all = [titles, people, ...LINKS, titleRelated, titleEmbeddings, categoryCallTitles, ...JUDGED, ...SAID];
     const before = await contents(all, days);
     const again = client();
-    await enrich(again);
+    await enrich(db, again);
 
     expect(again.fetchMovie.mock.calls.map(([id]) => id).sort()).toEqual([1, 2]);
     expect(again.findByImdbId).not.toHaveBeenCalled();
@@ -180,7 +180,7 @@ describe('a title read again', () => {
     expect((await title(OWNED)).enrichedAt!.getTime()).toBeGreaterThan(ago(1).getTime());
     expect(await toJudge()).toEqual([]);
 
-    await enrich(again);
+    await enrich(db, again);
     expect(again.fetchMovie).toHaveBeenCalledTimes(2);
   });
 
@@ -190,7 +190,7 @@ describe('a title read again', () => {
     const before = await contents([...SAID, ...JUDGED]);
     const again = client();
     again.fetchMovie.mockImplementation(async (id) => ({ ...film(id), title: `Renamed ${id}`, overview: 'Another description.', popularity: 99 }));
-    await enrich(again);
+    await enrich(db, again);
 
     expect(await title(OTHER)).toMatchObject({ name: 'Renamed 2', overview: 'Another description.', popularity: 99 });
     expect(await contents([...SAID, ...JUDGED])).toEqual(before);
@@ -198,7 +198,7 @@ describe('a title read again', () => {
 
     await age(PERIOD + 1);
     again.fetchMovie.mockImplementation(async (id) => ({ ...film(id), overview: 'A third.', genres: [{ id: 35, name: 'Comedy' }] }));
-    await enrich(again);
+    await enrich(db, again);
     expect(await contents([...SAID, ...JUDGED])).toEqual(before);
     expect((await toJudge()).sort()).toEqual([OWNED, OTHER]);
   });
@@ -211,7 +211,7 @@ describe('a title read again', () => {
       findSchema.parse({ movie_results: imdbId === OTHER ? [{ id: 22 }] : [], tv_results: [], tv_episode_results: [] }),
     );
     moved.fetchMovie.mockImplementation(async (id) => (id === 22 ? film(22) : Promise.reject(gone(`/movie/${id}`))));
-    await enrich(moved);
+    await enrich(db, moved);
     expect(await title(OTHER)).toMatchObject({ tmdbId: 22, name: 'Film 22', enrichFailedAt: null });
     expect(await title(OWNED)).toMatchObject({ tmdbId: 1, name: 'Film 1', enrichFailedAt: expect.any(Date) });
   });
@@ -233,10 +233,10 @@ describe('the categories of a title read again', () => {
     await db.insert(titles).values([{ imdbId: OWNED, tmdbId: 1, name: 'Film 1', type: 'movie' }, { imdbId: OTHER, tmdbId: 2, name: 'Film 2', type: 'movie' }]);
     await db.insert(imdbRatings).values([OWNED, OTHER].map((imdbId) => ({ imdbId, averageRating: 8, voteCount: 50_000 })));
     await db.insert(titleSources).values([OWNED, OTHER].map((titleId) => ({ titleId, source: 'library' as const })));
-    await enrich(client());
+    await enrich(db, client());
     const claude = standIn(() => [{ category: 'sport' }]);
     const jev = standInJev(() => ({ sport: 0.9 }));
-    const run = (command: 'all' | 'next' | 'daily', now: Date) => categories({ command }, { client: claude.client, jev: jev.client, now, retryMs: [] });
+    const run = (command: 'all' | 'next' | 'daily', now: Date) => categories(db, { command }, { client: claude.client, jev: jev.client, now, retryMs: [] });
     await run('all', NOW);
     claude.end();
     await run('next', later(10));
@@ -247,14 +247,14 @@ describe('the categories of a title read again', () => {
     await age(PERIOD + 1);
     const again = client();
     again.fetchMovie.mockImplementation(async (id) => ({ ...film(id), overview: 'Another description.' }));
-    await enrich(again);
+    await enrich(db, again);
     expect((await title(OWNED)).overview).toBe('Another description.');
     for (const command of ['daily', 'next', 'all'] as const) await run(command, later(20));
     expect({ calls: await paid(), judged: await contents(JUDGED) }).toEqual(before);
 
     await age(PERIOD + 1);
     again.fetchMovie.mockImplementation(async (id) => ({ ...film(id), overview: 'A third.', genres: id === 1 ? [{ id: 35, name: 'Comedy' }] : film(id).genres }));
-    await enrich(again);
+    await enrich(db, again);
     for (let times = 0; times < 2; times++) await run('daily', later(30 + times));
     expect(await paid()).toBe(before.calls + 1);
   });
@@ -271,8 +271,8 @@ describe('a title TMDB no longer has', () => {
     await db.insert(titleEmbeddings).values(more.map(({ imdbId }) => ({ titleId: imdbId, modelId: currentModel.id, documentHash: imdbId, embedding })));
   };
   const placed = async () => {
-    await rebuild(options);
-    const last = (await latestSucceededRun())!.id;
+    await rebuild(db, options);
+    const last = (await latestSucceededRun(db))!.id;
     const of = (table: typeof recommendationItems | typeof favouriteRowItems) => db.select({ id: table.titleId }).from(table).where(eq(table.runId, last));
     return new Set([...(await of(recommendationItems)), ...(await of(favouriteRowItems))].map(({ id }) => id));
   };
@@ -284,14 +284,14 @@ describe('a title TMDB no longer has', () => {
     expect(await placed()).toContain(OTHER);
 
     await db.update(titles).set({ enrichedAt: ago(PERIOD + 1) }).where(sql`${titles.tmdbId} < 100`);
-    await enrich(everythingGone());
+    await enrich(db, everythingGone());
     expect(await title(OTHER)).toMatchObject({ tmdbId: 2, name: 'Film 2', enrichFailedAt: expect.any(Date) });
     expect(await placed()).toContain(OTHER);
 
     // Not asked again within the week, and emptied all the same
     await db.update(titles).set({ enrichedAt: ago(LIMIT + 1) }).where(sql`${titles.tmdbId} < 100`);
     const later = everythingGone();
-    await enrich(later);
+    await enrich(db, later);
     expect(later.fetchMovie).not.toHaveBeenCalled();
     const nothing = {
       tmdbId: null, originalLanguage: null, releaseDate: null, runtime: null, overview: null, tagline: null, tmdbVoteAverage: null,
@@ -312,14 +312,14 @@ describe('a title TMDB no longer has', () => {
   it('comes back when TMDB has it again', async () => {
     await household();
     await age(LIMIT + 1);
-    await enrich(everythingGone());
+    await enrich(db, everythingGone());
     expect((await title(OWNED)).tmdbId).toBeNull();
     await db.update(titles).set({ enrichFailedAt: ago(8) });
     const back = client();
     back.findByImdbId.mockImplementation(async (imdbId) =>
       findSchema.parse({ movie_results: [{ id: imdbId === OWNED ? 1 : 2 }], tv_results: [], tv_episode_results: [] }),
     );
-    await enrich(back);
+    await enrich(db, back);
     expect(await title(OWNED)).toMatchObject({ tmdbId: 1, name: 'Film 1', enrichFailedAt: null, enrichedAt: expect.any(Date) });
   });
 });
@@ -332,7 +332,7 @@ describe('an outage', () => {
     for (const error of ['fetch failed', 'TMDB /movie/1 returned HTTP 503']) {
       const down = client();
       down.fetchMovie.mockRejectedValue(new Error(error));
-      await expect(enrich(down)).rejects.toThrow(error);
+      await expect(enrich(db, down)).rejects.toThrow(error);
       expect(down.fetchMovie.mock.calls.length).toBeLessThan(many.length);
       expect(await contents([titles])).toEqual(before);
     }
@@ -344,7 +344,7 @@ describe('an outage', () => {
     const before = await contents([titles, ...LINKS, titleEmbeddings]);
     const down = client();
     down.fetchMovie.mockRejectedValue(new Error(`TMDB /movie/1 returned HTTP ${status}`));
-    await enrich(down).catch(() => {});
+    await enrich(db, down).catch(() => {});
     expect(await contents([titles, ...LINKS, titleEmbeddings])).toEqual(before);
   });
 
@@ -355,12 +355,12 @@ describe('an outage', () => {
     const before = await contents([titles, ...LINKS, titleEmbeddings]);
     const down = client();
     down.fetchMovie.mockRejectedValue(new Error('fetch failed'));
-    await enrich(down);
+    await enrich(db, down);
     expect(await contents([titles, ...LINKS, titleEmbeddings])).toEqual(before);
 
     const back = client();
     back.fetchMovie.mockImplementation(async (id) => (id === 1 ? film(1) : Promise.reject(gone(`/movie/${id}`))));
-    await enrich(back);
+    await enrich(db, back);
     expect(await title(OWNED)).toMatchObject({ tmdbId: 1, overview: film(1).overview, enrichFailedAt: null });
     expect(await title(OTHER)).toMatchObject({ tmdbId: null, overview: null });
   });
@@ -374,7 +374,7 @@ describe('an outage', () => {
       if (id === 1) throw new Error('fetch failed');
       return movieSchema.parse({ id });
     });
-    await enrich(broken);
+    await enrich(db, broken);
     expect(await contents([titles, ...LINKS, titleEmbeddings])).toEqual(before);
   });
 });
@@ -402,26 +402,26 @@ describe('people read again', () => {
   it('take what TMDB says now, once they are due', async () => {
     await seed(PERIOD - 1);
     const early = asking(async (id) => answer(id));
-    await backfill(early);
+    await backfill(db, early);
     expect(early.fetchPerson).not.toHaveBeenCalled();
     await db.update(people).set({ factsFetchedAt: ago(PERIOD + 1) });
-    await backfill(early);
+    await backfill(db, early);
     expect(await person(1)).toMatchObject({ name: 'New name 1', profilePath: '/new1.jpg', imdbId: 'nm0000001', knownFor: null, goneAt: null });
     expect(await db.$count(personRoleTallies)).toBe(0);
     // Nothing names the third any more
     expect(await person(3)).toBeUndefined();
-    await backfill(early);
+    await backfill(db, early);
     expect(early.fetchPerson.mock.calls.filter(([id]) => id === 1)).toHaveLength(1);
   });
 
   it('keep what is stored of one TMDB no longer has until it is too old, and the answer with the name after that', async () => {
     await seed(PERIOD + 1);
     const none = asking(async (id) => Promise.reject(gone(`/person/${id}`)));
-    await backfill(none);
+    await backfill(db, none);
     expect(await person(1)).toMatchObject({ profilePath: '/1.jpg', imdbId: 'nm9000001', goneAt: expect.any(Date) });
     await db.update(people).set({ factsFetchedAt: ago(LIMIT + 1), profileFetchedAt: ago(LIMIT + 1) });
     none.fetchPerson.mockClear();
-    await backfill(none);
+    await backfill(db, none);
     expect(none.fetchPerson).not.toHaveBeenCalled();
     expect(await person(1)).toMatchObject({ name: 'Person 1', profilePath: null, profileFetchedAt: null, imdbId: null, knownFor: null, factsFetchedAt: null });
     expect(await db.$count(personRoleTallies)).toBe(0);
@@ -433,13 +433,13 @@ describe('people read again', () => {
     await db.delete(personRoleTallies).where(eq(personRoleTallies.personId, 3));
     await db.delete(people).where(eq(people.id, 3));
     const before = await contents([people, personRoleTallies]);
-    await backfill(asking(async () => Promise.reject(new Error('TMDB /person/1 returned HTTP 403'))));
+    await backfill(db, asking(async () => Promise.reject(new Error('TMDB /person/1 returned HTTP 403'))));
     expect(await contents([people, personRoleTallies])).toEqual(before);
 
     // Nor by what TMDB said months ago
     await db.update(people).set({ goneAt: ago(205) });
     const marked = await contents([people, personRoleTallies]);
-    await backfill(asking(async () => Promise.reject(new Error('fetch failed'))));
+    await backfill(db, asking(async () => Promise.reject(new Error('fetch failed'))));
     expect(await contents([people, personRoleTallies])).toEqual(marked);
   });
 });
@@ -456,9 +456,9 @@ describe('the recommendations of a seed', () => {
       moviePageSchema.parse({ page: 1, total_pages: 1, total_results: ids.length, results: ids.map((id) => ({ id, title: 'A Film', popularity: 1 })) });
     const fetchMovieRecommendations = vi.fn(async () => page(3));
     const api = { ...client(), fetchMovieRecommendations, fetchSimilarMovies: vi.fn(async () => page()) };
-    await expand(['tmdb_related'], api as unknown as Parameters<typeof expand>[1]);
+    await expand(db, ['tmdb_related'], api as unknown as Parameters<typeof expand>[2]);
     expect(await db.select().from(titleRelated)).toEqual([{ seedTitleId: OWNED, titleId: 'tt9900003' }]);
-    await expand(['tmdb_related'], api as unknown as Parameters<typeof expand>[1]);
+    await expand(db, ['tmdb_related'], api as unknown as Parameters<typeof expand>[2]);
     expect(fetchMovieRecommendations).toHaveBeenCalledOnce();
   });
 });
@@ -470,7 +470,7 @@ it('reads the episodes of a series with a list again, whether or not it is in th
   const again = client();
   again.fetchSeasonList.mockResolvedValue({ seasons: [{ season_number: 1 }] });
   again.fetchSeasons.mockResolvedValue([{ episodes: [{ season_number: 1, episode_number: 1, air_date: '2020-01-01' }] }] as never);
-  await enrich(again);
+  await enrich(db, again);
   const [read] = await db.select().from(seriesEpisodes);
   expect(read!.readAt.getTime()).toBeGreaterThan(ago(1).getTime());
 });

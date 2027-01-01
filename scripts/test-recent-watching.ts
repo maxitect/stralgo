@@ -14,8 +14,11 @@ import { candidates, mechanism, placesOfRecent, watchFigures } from '../src/back
 import { eligibility, eligibilityContext, rankerInput } from '../src/backtest/run.js';
 import { windows } from '../src/backtest/splits.js';
 import { engine, FIFTEENS, FIVES, label, orderLines, ranksOf, watchLines } from '../src/backtest/trial.js';
-import { closeDb } from '../src/db/index.js';
+import { closeDb, FIRST_HOUSEHOLD, householdDb } from '../src/db/index.js';
 import { answer, buildProfile } from '../src/engine/profile.js';
+
+// What these measure is the first household's
+const db = householdDb(FIRST_HOUSEHOLD);
 
 const { values: args } = parseArgs({
   options: {
@@ -90,7 +93,7 @@ function chosen(): Variant {
 async function main() {
   if (!args['sealed-ids']) throw new Error('--sealed-ids needs the list of the sealed answers');
   if (Number.isNaN(date.getTime())) throw new Error('--date needs a date');
-  const { all, data, isSealed, count } = await loadSealedData(args['sealed-ids']);
+  const { all, data, isSealed, count } = await loadSealedData(db, args['sealed-ids']);
 
   const sections: Record<string, () => string[]> = {
     splits: () => splits(data),

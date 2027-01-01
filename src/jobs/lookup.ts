@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadSettings } from '../db/settings.js';
-import { getDb } from '../db/index.js';
+import { getDb, type HouseholdDb, type Queries } from '../db/index.js';
 import { bringAfterLove, rebuildAfterAnswers, requestJob } from '../db/job-requests.js';
 import {
   failLookup,
@@ -61,10 +61,10 @@ export const parseId = (args: string[]) => z.tuple([z.coerce.number().int().posi
 export const parseTitleIds = (args: string[]) =>
   z.tuple([z.string().transform((ids) => ids.split(',')).pipe(z.array(z.string().refine(isImdbId)))]).parse(args)[0];
 
-export async function tmdbRequestSettings() {
+export async function tmdbRequestSettings(db: HouseholdDb) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: a lookup needs it');
-  const { language, region, releaseRegions } = await loadSettings();
+  const { language, region, releaseRegions } = await loadSettings(db);
   return { releaseRegions, request: { apiKey, language, region } };
 }
 
@@ -123,31 +123,31 @@ const findPeople = async (query: string, client: typeof tmdb, tmdbRequest: Param
   );
 
 /** Searches TMDB for a page (SPEC §8.3). The search words are read from the lookup and appear in no log. */
-export async function lookup(id: number, client: typeof tmdb = tmdb) {
-  const search = await startLookup(id);
+export async function lookup(db: HouseholdDb, id: number, client: typeof tmdb = tmdb) {
+  const search = await startLookup(db, id);
   if (!search) return;
   try {
-    const { request: tmdbRequest } = await tmdbRequestSettings();
+    const { request: tmdbRequest } = await tmdbRequestSettings(db);
     const find = search.subject === 'person' ? findPeople : findTitles;
-    await finishLookup(id, (await find(search.query, limitedClient(client), tmdbRequest)).slice(0, RESULTS));
+    await finishLookup(db, id, (await find(search.query, limitedClient(client), tmdbRequest)).slice(0, RESULTS));
   } catch (error) {
     console.warn(`lookup ${id} failed: ${errorMessage(error)}`);
-    await failLookup(id);
+    await failLookup(db, id);
   }
 }
 
 /** Asks for vectors, categories and new rows after titles were stored for a page. */
-async function prepare(titleIds: string[]) {
-  if (titleIds.length) await requestJob('embed-added', titleIds.join());
-  await judgeSoon();
-  await rebuildAfterAnswers();
+async function prepare(db: HouseholdDb, titleIds: string[]) {
+  if (titleIds.length) await requestJob(db, 'embed-added', titleIds.join());
+  await judgeSoon(db);
+  await rebuildAfterAnswers(db);
 }
 
 type Picked = NonNullable<Awaited<ReturnType<typeof startAddition>>>;
 
 type TitleSource = (typeof titleSources.$inferSelect)['source'];
 
-const recordSource = (db: Pick<ReturnType<typeof getDb>, 'insert'>, titleId: string, source: TitleSource) =>
+const recordSource = (db: Queries, titleId: string, source: TitleSource) =>
   db.insert(titleSources).values({ titleId, source }).onConflictDoNothing();
 
 /** What was picked, or what another service names: that one has no popularity yet. */
@@ -156,12 +156,12 @@ type Wanted = Pick<Found, 'tmdbId' | 'type' | 'name' | 'year' | 'department' | '
 type Stored = { outcome: 'gone' | 'no_imdb_id' } | { outcome: 'added'; titleId: string; covered?: true };
 
 /** Stores the picked title whole, in one write, unless the catalogue holds it already (SPEC §4.2). */
-export async function storeTitle({ result }: { result: Wanted }, client: typeof tmdb, source: TitleSource = 'added'): Promise<Stored> {
+export async function storeTitle(db: HouseholdDb, { result }: { result: Wanted }, client: typeof tmdb, source: TitleSource = 'added'): Promise<Stored> {
   const { tmdbId, type, name, popularity } = result;
   const titleType = type!;
   let titleId = await titleByTmdbId(titleType, tmdbId);
   if (!titleId) {
-    const { releaseRegions, request: tmdbRequest } = await tmdbRequestSettings();
+    const { releaseRegions, request: tmdbRequest } = await tmdbRequestSettings(db);
     const gone = (error: unknown) => {
       if (isHttpStatus(error, 404)) return undefined;
       throw error;
@@ -170,11 +170,11 @@ export async function storeTitle({ result }: { result: Wanted }, client: typeof 
     if (!external) return { outcome: 'gone' };
     const imdbId = external.imdb_id;
     if (!imdbId || !isImdbId(imdbId)) {
-      return titleType === 'series' ? storeCovering(result, client, tmdbRequest, source) : { outcome: 'no_imdb_id' };
+      return titleType === 'series' ? storeCovering(db, result, client, tmdbRequest, source) : { outcome: 'no_imdb_id' };
     }
     const details = await fetchDetails(titleType, tmdbId, client, tmdbRequest, releaseRegions).catch(gone);
     if (!details) return { outcome: 'gone' };
-    await getDb().transaction(async (tx) => {
+    await db.transaction(async (tx) => {
       // Waits for another that stores the same title, then finds it there
       const inserted = await tx
         .insert(titles)
@@ -191,80 +191,80 @@ export async function storeTitle({ result }: { result: Wanted }, client: typeof 
     });
     titleId = (await titleByTmdbId(titleType, tmdbId)) ?? imdbId;
   }
-  await recordSource(getDb(), titleId, source);
+  await recordSource(db, titleId, source);
   return { outcome: 'added', titleId };
 }
 
 /** For a series with no IMDb id of its own: the title that covers it, with all its seasons (SPEC §4.1). */
-async function storeCovering(result: Wanted, client: typeof tmdb, request: Parameters<typeof findWhole>[1], source: TitleSource): Promise<Stored> {
+async function storeCovering(db: HouseholdDb, result: Wanted, client: typeof tmdb, request: Parameters<typeof findWhole>[1], source: TitleSource): Promise<Stored> {
   const whole = await findWhole(result, request, client);
   if (!whole) return { outcome: 'no_imdb_id' };
   const { tmdbId, name, popularity, years, episodes } = whole;
-  const stored = await storeTitle({ result: { ...result, tmdbId, name, popularity } }, client, source);
+  const stored = await storeTitle(db, { result: { ...result, tmdbId, name, popularity } }, client, source);
   if (stored.outcome !== 'added') return stored;
   await saveEpisodes(episodes.map((episode) => ({ ...episode, titleId: stored.titleId })));
   // IMDb's own years take their place at the next `imdb-genres`
-  if (years) await getDb().insert(titleYears).values({ ...years, titleId: stored.titleId }).onConflictDoNothing();
+  if (years) await db.insert(titleYears).values({ ...years, titleId: stored.titleId }).onConflictDoNothing();
   return { ...stored, covered: true };
 }
 
-async function addTitle(pick: Picked, client: typeof tmdb) {
-  const stored = await storeTitle(pick, client);
+async function addTitle(db: HouseholdDb, pick: Picked, client: typeof tmdb) {
+  const stored = await storeTitle(db, pick, client);
   if (stored.outcome !== 'added') return stored;
   const { opinion, answeredAt } = pick.addition;
   // The title that covers the pick may have been answered already: that answer is not written over unseen
   const answered =
     stored.covered &&
-    (await readViewerOpinions(pick.viewerId)).some((one) => one.titleId === stored.titleId && one.opinion !== 'skip');
+    (await readViewerOpinions(db, pick.viewerId)).some((one) => one.titleId === stored.titleId && one.opinion !== 'skip');
   if (!answered) {
-    await writeOpinion({
+    await writeOpinion(db, {
       titleId: stored.titleId,
       viewerId: pick.viewerId,
       opinion: opinion!,
       updatedAt: answeredAt,
-      givenBy: await giverOf(pick.userId, pick.viewerId),
+      givenBy: await giverOf(db, pick.userId, pick.viewerId),
     });
   }
-  await prepare(await withoutVector([stored.titleId]));
+  await prepare(db, await withoutVector([stored.titleId]));
   return stored;
 }
 
-async function addPerson({ addition, result, viewerId, userId }: Picked) {
+async function addPerson(db: HouseholdDb, { addition, result, viewerId, userId }: Picked) {
   const { tmdbId: personId, name } = result;
   await insertPerson({ id: personId, name, profilePath: result.imagePath, profileFetchedAt: new Date() });
-  await writePersonTaste({
+  await writePersonTaste(db, {
     viewerId,
     personId,
     answer: addition.taste!,
     answeredAt: addition.answeredAt,
-    givenBy: await giverOf(userId, viewerId),
+    givenBy: await giverOf(db, userId, viewerId),
   });
-  if (addition.taste === 'favourite' || addition.taste === 'love') await bringAfterLove(personId);
-  if (addition.taste !== 'skip') await rebuildAfterAnswers();
+  if (addition.taste === 'favourite' || addition.taste === 'love') await bringAfterLove(db, personId);
+  if (addition.taste !== 'skip') await rebuildAfterAnswers(db);
   return { outcome: 'added' as const, titleId: null };
 }
 
 /** Adds what a viewer picked from a lookup, and keeps their answer (SPEC §8.3). */
-export async function add(id: number, client: typeof tmdb = tmdb) {
-  const pick = await startAddition(id);
+export async function add(db: HouseholdDb, id: number, client: typeof tmdb = tmdb) {
+  const pick = await startAddition(db, id);
   if (!pick) return;
   try {
-    const done = pick.result.type ? await addTitle(pick, limitedClient(client)) : await addPerson(pick);
-    await finishAddition(id, done.outcome, 'titleId' in done ? done.titleId : null);
+    const done = pick.result.type ? await addTitle(db, pick, limitedClient(client)) : await addPerson(db, pick);
+    await finishAddition(db, id, done.outcome, 'titleId' in done ? done.titleId : null);
   } catch (error) {
     console.warn(`add ${id} failed: ${errorMessage(error)}`);
-    await finishAddition(id, 'failed');
+    await finishAddition(db, id, 'failed');
   }
 }
 
 /** Brings in a loved person's films and series, by the rules and limits of the `people` source (SPEC §4.2). */
-export async function bring(personId: number, client?: Parameters<typeof expand>[1]) {
+export async function bring(db: HouseholdDb, personId: number, client?: Parameters<typeof expand>[2]) {
   try {
-    await expand(['people'], client, new Date(), [personId]);
+    await expand(db, ['people'], client, new Date(), [personId]);
   } finally {
     // What was stored before a failure still counts
     const stored = await personTitlesWithoutVector(personId);
-    if (stored.length) await prepare(stored);
+    if (stored.length) await prepare(db, stored);
   }
 }
 

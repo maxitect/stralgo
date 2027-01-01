@@ -67,7 +67,7 @@ const finished = (days: number, times = 1) => seen(118 * times, days, { timesWat
 
 async function household(configured = [alex, sam]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB', timezone: 'UTC' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const ids = new Map((await db.select().from(viewers)).map((one) => [one.slug, one.id]));
   const cookies = new Map<string, string>();
   for (const { slug } of configured) {
@@ -103,9 +103,9 @@ async function household(configured = [alex, sam]) {
   };
 }
 
-const audience = async () => (await readAudiences([film])).get(film);
+const audience = async () => (await readAudiences(db, [film])).get(film);
 const nobody = { viewerIds: [], source: 'manual' };
-const rate = (viewerId: number) => writeOpinion({ titleId: film, viewerId, opinion: 'liked', updatedAt: new Date() });
+const rate = (viewerId: number) => writeOpinion(db, { titleId: film, viewerId, opinion: 'liked', updatedAt: new Date() });
 
 async function pushed() {
   const [found] = await db
@@ -118,8 +118,8 @@ async function pushed() {
     .values({ sessionId: found!.sessionId, endpoint: 'https://fcm.googleapis.com/fcm/send/alex', p256dh: 'p', auth: 'a' })
     .onConflictDoNothing();
   // Right after a viewing, which the morning's one a day does not hold back
-  await setPushWhen(found!.userId, 'right_after');
-  await push('UTC', { publicKey: 'public', privateKey: 'private' }, [film]);
+  await setPushWhen(db, found!.userId, 'right_after');
+  await push(db, 'UTC', { publicKey: 'public', privateKey: 'private' }, [film]);
   return vi.mocked(sendNotification).mock.calls.length;
 }
 
@@ -145,7 +145,7 @@ describe.each([
       expect(await page.bell()).toEqual([]);
       expect(await page.rateList()).toEqual([]);
       expect(await audience()).toEqual(nobody);
-      expect((await libraryCounts()).queued).toBe(0);
+      expect((await libraryCounts(db)).queued).toBe(0);
     };
     await quiet();
     // Two minutes of it later on are a look
@@ -157,7 +157,7 @@ describe.each([
     expect(await page.home()).toEqual([`who:${film}`]);
     expect(await page.rateList()).toEqual([film]);
     expect(await page.bell()).toMatchObject([{ id: `who:${film}`, read: false }]);
-    expect((await labelEntries(new Date())).unlabelled.map(({ titleId }) => titleId)).toEqual([film]);
+    expect((await labelEntries(db, new Date())).unlabelled.map(({ titleId }) => titleId)).toEqual([film]);
     // It is told of as for a new title
     expect(await pushed()).toBe(2);
 
@@ -184,7 +184,7 @@ describe.each([
     expect(await page.card('alex')).toMatchObject({ played: false, seen: false });
     expect((await page.card('alex')).watchedBy).toBeUndefined();
     expect(await db.select().from(titleOpinions)).toHaveLength(1);
-    const inputs = await loadProfileInputs();
+    const inputs = await loadProfileInputs(db);
     for (const viewer of inputs.viewers) {
       const titlesOf = buildProfile(viewer, inputs, new Date()).exemplars.map(({ titleId }) => titleId);
       expect(titlesOf).toEqual(viewer.slug === 'sam' ? [film] : []);

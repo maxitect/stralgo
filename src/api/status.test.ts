@@ -41,7 +41,7 @@ beforeEach(async () => {
   vi.stubEnv('ANTHROPIC_API_KEY', 'dummy-key');
   vi.stubEnv('STREMIO_AUTH_KEY', 'dummy-stremio-key');
   for (const method of ['log', 'warn', 'error'] as const) vi.spyOn(console, method).mockImplementation(() => {});
-  await ensureViewers(config);
+  await ensureViewers(db, config);
 });
 
 afterEach(async () => {
@@ -100,7 +100,7 @@ describe('a failed job', () => {
     // Under way it says nothing yet: the line stays until a run succeeds
     await db.insert(jobRuns).values({ jobName: 'ratings' });
     expect((await alert(admin)).failed).toEqual(['Fetch ratings']);
-    await withJobRun('ratings', async () => {});
+    await withJobRun(db, 'ratings', async () => {});
     expect((await alert(admin)).failed).toEqual([]);
     expect((await run(admin, 'ratings')).status).toBe(409);
   });
@@ -112,7 +112,7 @@ describe('a failed job', () => {
     const admin = app();
     await failRun(id, 1000);
     expect((await alert(admin)).failed).toEqual([name]);
-    await withJobRun(daily, async () => {});
+    await withJobRun(db, daily, async () => {});
     expect((await alert(admin)).failed).toEqual([]);
   });
 
@@ -129,7 +129,7 @@ describe('a failed job', () => {
   it('is not said to be asked for by a rebuild that waits for the answers to stop', async () => {
     const admin = app();
     await failRun('rebuild');
-    await rebuildAfterAnswers();
+    await rebuildAfterAnswers(db);
     const asked = async () => (await read(admin)).jobs.find(({ id }) => id === 'rebuild')!.asked;
     expect(await asked()).toBe(false);
     expect((await run(admin, 'rebuild')).status).toBe(204);
@@ -148,7 +148,7 @@ describe('the Stremio connection', () => {
   const syncAgainst = async (reply: () => Response | Promise<Response>) => {
     await db.delete(jobRuns);
     vi.stubGlobal('fetch', async () => reply());
-    await expect(withJobRun('sync', () => sync())).rejects.toThrow();
+    await expect(withJobRun(db, 'sync', () => sync(db))).rejects.toThrow();
     vi.unstubAllGlobals();
   };
 
@@ -178,7 +178,7 @@ describe('what the players tell', () => {
     const admin = app();
     expect((await read(admin)).playerEvents).toEqual([]);
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: config.timezone }).format(new Date());
-    for (const action of ['start', 'start', 'stop'] as const) await countPlayerEvent({ day, action });
+    for (const action of ['start', 'start', 'stop'] as const) await countPlayerEvent(db, { day, action });
     expect((await read(admin)).playerEvents).toEqual([{ day: expect.any(String), start: 2, pause: 0, stop: 1 }]);
   });
 });
@@ -230,7 +230,7 @@ describe('a paid job', () => {
 
   it('asks for no second dossier in a day', async () => {
     await failRun('dossier-refresh');
-    const [alex] = await activeViewers();
+    const [alex] = await activeViewers(db);
     await db.insert(dossierRefreshes).values({ viewerId: alex!.id });
     expect((await run(app(), 'dossier-refresh', true)).status).toBe(409);
     expect(await requests()).toEqual([]);
@@ -282,7 +282,7 @@ describe('a backup', () => {
     await writeFile(join(directory, name), 'the newest dump');
     const application = createApp({ token, config, authSecret });
     await createAccount('boss', 'admin');
-    await createAccount('member', 'user', (await activeViewers())[0]!.id);
+    await createAccount('member', 'user', (await activeViewers(db))[0]!.id);
     const download = async (username: string | undefined, secret: string) =>
       application.request('/api/status/download', {
         method: 'POST',
@@ -323,7 +323,7 @@ describe('a backup', () => {
 
     // One was made, and not where this process looks: an override moved the directory for the scheduler alone
     await rm(join(directory, name));
-    await withJobRun('backup', async () => {});
+    await withJobRun(db, 'backup', async () => {});
     expect((await read(admin)).backups).toEqual({ visible: false, last: null });
 
     vi.stubEnv('BACKUP_DIR', join(directory, 'absent'));

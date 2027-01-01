@@ -1,16 +1,22 @@
 import { and, desc, eq, gte, inArray, ne, type SQL, sql } from 'drizzle-orm';
 import { errorMessage } from '../error-message.js';
-import { getDb } from './index.js';
+import type { HouseholdDb } from './index.js';
 import { jobRunCounter, jobRunCounts, jobRuns } from './schema/index.js';
 
 type JobCounts = Pick<typeof jobRuns.$inferSelect, 'rowsRead' | 'rowsWritten' | 'rowsSkipped'> & {
   counters: Partial<Record<(typeof jobRunCounts.$inferSelect)['counter'], number>>;
 };
 
+// SPEC §10.4: what the instance runs once, whatever the number of households
+const OF_INSTANCE =
+  /^(ratings|imdb-genres|wiki-genres|backup|prune-lookups|backfill|learner-check|categories(-next|:ask)?|expand tmdb_discover tmdb_trending people)( |$)/;
+
+/** Whose a run or a request is: the household's it was for, or nobody's. */
+export const householdOf = (db: HouseholdDb, jobName: string): number | null => (OF_INSTANCE.test(jobName) ? null : db.household);
+
 /** Runs a job and records it in `job_runs`. A row count the job does not return stays 0, and a counter has no row. */
-export async function withJobRun(name: string, fn: () => Promise<Partial<JobCounts> | void>): Promise<void> {
-  const db = getDb();
-  const [run] = await db.insert(jobRuns).values({ jobName: name }).returning({ id: jobRuns.id });
+export async function withJobRun(db: HouseholdDb, name: string, fn: () => Promise<Partial<JobCounts> | void>): Promise<void> {
+  const [run] = await db.insert(jobRuns).values({ jobName: name, householdId: householdOf(db, name) }).returning({ id: jobRuns.id });
   const finish = (values: Partial<typeof jobRuns.$inferInsert>, on: Pick<typeof db, 'update'> = db) =>
     on
       .update(jobRuns)
@@ -43,11 +49,12 @@ export async function withJobRun(name: string, fn: () => Promise<Partial<JobCoun
  * `running` by a killed process does not count, unless `startedCounts`: for a chain that must not be repeated.
  */
 export async function chainRanSince(
+  db: HouseholdDb,
   jobNames: readonly string[],
   since: Date,
   startedCounts = false,
 ): Promise<boolean> {
-  const runs = await getDb()
+  const runs = await db
     .select({ jobName: jobRuns.jobName, outcome: jobRuns.outcome })
     .from(jobRuns)
     .where(
@@ -66,8 +73,8 @@ export async function chainRanSince(
 }
 
 /** The latest run of each of the jobs that has run at all. */
-export const latestJobRuns = (jobNames: string[]) =>
-  getDb()
+export const latestJobRuns = (db: HouseholdDb, jobNames: string[]) =>
+  db
     .selectDistinctOn([jobRuns.jobName], { jobName: jobRuns.jobName, outcome: jobRuns.outcome })
     .from(jobRuns)
     .where(inArray(jobRuns.jobName, jobNames))
@@ -77,7 +84,7 @@ export const latestJobRuns = (jobNames: string[]) =>
  * The latest run of every job that has run, and its latest run that ended: a run under way says nothing yet of whether
  * the job works.
  */
-export async function jobHistory() {
+export async function jobHistory(db: HouseholdDb) {
   const columns = {
     jobName: jobRuns.jobName,
     outcome: jobRuns.outcome,
@@ -87,7 +94,7 @@ export async function jobHistory() {
     rowsRead: jobRuns.rowsRead,
   };
   const latest = (where?: SQL) =>
-    getDb()
+    db
       .selectDistinctOn([jobRuns.jobName], columns)
       .from(jobRuns)
       .where(where)
@@ -96,20 +103,20 @@ export async function jobHistory() {
 }
 
 /** How often the job started in the last day, whoever asked for it. */
-export const runsInLastDay = (jobName: string) =>
-  getDb().$count(jobRuns, and(eq(jobRuns.jobName, jobName), gte(jobRuns.startedAt, sql`now() - interval '1 day'`)));
+export const runsInLastDay = (db: HouseholdDb, jobName: string) =>
+  db.$count(jobRuns, and(eq(jobRuns.jobName, jobName), gte(jobRuns.startedAt, sql`now() - interval '1 day'`)));
 
 /** The runs of the job since the time that never ended: one under way, and those that a killed process left. */
-export const unendedRuns = (jobName: string, since: Date) =>
-  getDb().$count(jobRuns, and(eq(jobRuns.jobName, jobName), eq(jobRuns.outcome, 'running'), gte(jobRuns.startedAt, since)));
+export const unendedRuns = (db: HouseholdDb, jobName: string, since: Date) =>
+  db.$count(jobRuns, and(eq(jobRuns.jobName, jobName), eq(jobRuns.outcome, 'running'), gte(jobRuns.startedAt, since)));
 
 /** The runs of the job since the time that did not succeed, one under way among them. */
-export const unsuccessfulRuns = (jobName: string, since: Date) =>
-  getDb().$count(jobRuns, and(eq(jobRuns.jobName, jobName), ne(jobRuns.outcome, 'succeeded'), gte(jobRuns.startedAt, since)));
+export const unsuccessfulRuns = (db: HouseholdDb, jobName: string, since: Date) =>
+  db.$count(jobRuns, and(eq(jobRuns.jobName, jobName), ne(jobRuns.outcome, 'succeeded'), gte(jobRuns.startedAt, since)));
 
 /** When the job last succeeded. */
-export async function lastSuccess(jobName: string): Promise<Date | undefined> {
-  const [found] = await getDb()
+export async function lastSuccess(db: HouseholdDb, jobName: string): Promise<Date | undefined> {
+  const [found] = await db
     .select({ finishedAt: jobRuns.finishedAt })
     .from(jobRuns)
     .where(and(eq(jobRuns.jobName, jobName), eq(jobRuns.outcome, 'succeeded')))
@@ -119,8 +126,8 @@ export async function lastSuccess(jobName: string): Promise<Date | undefined> {
 }
 
 /** When a run of any of the jobs last started, however it ended. */
-export async function lastStart(jobNames: string[]): Promise<Date | undefined> {
-  const [found] = await getDb()
+export async function lastStart(db: HouseholdDb, jobNames: string[]): Promise<Date | undefined> {
+  const [found] = await db
     .select({ startedAt: jobRuns.startedAt })
     .from(jobRuns)
     .where(inArray(jobRuns.jobName, jobNames))

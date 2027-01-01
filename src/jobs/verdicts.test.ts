@@ -8,6 +8,7 @@ import { useTestDb } from '../db/test-db.js';
 import { readVerdictHistory } from '../db/verdicts.js';
 import { ensureViewers } from '../db/viewers.js';
 import { exportVerdicts, importVerdicts } from './verdicts.js';
+import { instanceDb } from '../db/index.js';
 
 const db = useTestDb();
 
@@ -25,14 +26,14 @@ const file = async (...lines: string[]) => {
 const exported = async () => {
   const home = process.cwd();
   process.chdir(directory);
-  await exportVerdicts().finally(() => process.chdir(home));
+  await exportVerdicts(db).finally(() => process.chdir(home));
   const out = join(directory, '.private/labels');
   const [name] = (await readdir(out)).sort().slice(-1);
   return join(out, name!);
 };
 // As another database: its runs and verdicts are its own
-const elsewhere = () => db.execute(sql`truncate verdicts, recommendation_items, recommendation_runs restart identity cascade`);
-const shown = async () => (await readVerdictHistory()).map(({ titleId, viewerId, runAt, rowId, verdict, answeredAt }) => ({
+const elsewhere = () => instanceDb().execute(sql`truncate verdicts, recommendation_items, recommendation_runs restart identity cascade`);
+const shown = async () => (await readVerdictHistory(db)).map(({ titleId, viewerId, runAt, rowId, verdict, answeredAt }) => ({
     titleId,
     viewerId,
     runAt,
@@ -44,7 +45,7 @@ const shown = async () => (await readVerdictHistory()).map(({ titleId, viewerId,
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   directory = await mkdtemp(join(tmpdir(), 'verdicts-'));
-  await ensureViewers({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }] });
+  await ensureViewers(db, { viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }] });
   await db.insert(titles).values({ imdbId: film, name: 'Film', type: 'movie' });
 });
 
@@ -65,10 +66,10 @@ describe('verdicts export and import', () => {
     );
 
     await elsewhere();
-    await importVerdicts([path]);
+    await importVerdicts(db, [path]);
     expect(await shown()).toEqual(before);
-    expect((await readVerdictHistory()).map((row) => row.runId)).toEqual([null, null]);
-    await importVerdicts([path]);
+    expect((await readVerdictHistory(db)).map((row) => row.runId)).toEqual([null, null]);
+    await importVerdicts(db, [path]);
     expect(await shown()).toEqual(before);
     expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining('2 lines read, 0 written'));
   });
@@ -79,12 +80,12 @@ describe('verdicts export and import', () => {
     await db.insert(recommendationItems).values({ runId: run!.id, rowId: 'picks', rank: 1, titleId: film, reason: 'Because' });
     const [viewer] = await db.select().from(viewers);
     await db.insert(verdicts).values({ viewerId: viewer!.id, titleId: film, runId: run!.id, verdict: 'yes', answeredAt: new Date(first) });
-    await importVerdicts([await exported()]);
-    expect(await readVerdictHistory()).toMatchObject([{ runId: run!.id }]);
+    await importVerdicts(db, [await exported()]);
+    expect(await readVerdictHistory(db)).toMatchObject([{ runId: run!.id }]);
   });
 
   it('skips a title this database does not hold, with a count', async () => {
-    await importVerdicts([await file(header, `tt9999999,sam,${runAt},because,no,${first}`)]);
+    await importVerdicts(db, [await file(header, `tt9999999,sam,${runAt},because,no,${first}`)]);
     expect(console.log).toHaveBeenLastCalledWith(expect.stringContaining('0 written, 1 for titles not in this database'));
   });
 
@@ -95,11 +96,11 @@ describe('verdicts export and import', () => {
     ['a time in the future', `${film},alex,${runAt},picks,yes,2999-01-01T00:00:00.000Z`],
     ['a missing column', `${film},alex,${runAt},picks,yes`],
   ])('writes nothing where a line has %s', async (_, line) => {
-    await expect(importVerdicts([await file(header, `${film},alex,${runAt},picks,yes,${first}`, line)])).rejects.toThrow('line 3');
-    expect(await readVerdictHistory()).toEqual([]);
+    await expect(importVerdicts(db, [await file(header, `${film},alex,${runAt},picks,yes,${first}`, line)])).rejects.toThrow('line 3');
+    expect(await readVerdictHistory(db)).toEqual([]);
   });
 
   it('refuses another file', async () => {
-    await expect(importVerdicts([await file('imdb_id,viewer,opinion')])).rejects.toThrow('Line 1');
+    await expect(importVerdicts(db, [await file('imdb_id,viewer,opinion')])).rejects.toThrow('Line 1');
   });
 });

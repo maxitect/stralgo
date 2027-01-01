@@ -2,7 +2,6 @@ import { type Context, Hono } from 'hono';
 import type { z } from 'zod';
 import { PICKED_ROW } from '../addon/rows.js';
 import type { AccessEnv } from '../auth/access.js';
-import type { configSchema } from '../config.js';
 import { servedType } from '../db/home-rows.js';
 import { addPick } from '../db/picks.js';
 import { readTvTitle, wellKnownFilm } from '../db/tv-titles.js';
@@ -23,6 +22,7 @@ import {
   tvSchema,
   type tvsSchema,
 } from './schema/tv.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Pairing = z.infer<typeof pairingSchema>['state'];
 type Launched = Pick<z.infer<typeof triedSchema>, 'state' | 'app' | 'said'>;
@@ -76,7 +76,7 @@ async function launch(tv: StoredTv, title: TvTitle | undefined): Promise<Launche
 }
 
 /** Opening a title on a TV of the household (SPEC §8.3), under `/api/tv`. The one place a request calls a TV. */
-export function tvApi(config: z.infer<typeof configSchema>) {
+export function tvApi() {
   const mayOpen = limiter(params.tv_opens);
   const mayPair = limiter(params.tv_pairings);
   /** The one pairing under way, or how it ended, for the session that began it. */
@@ -100,13 +100,13 @@ export function tvApi(config: z.infer<typeof configSchema>) {
   };
 
   /** Reaches the address, and gives once the TV asks, or once it is known that nothing does. */
-  async function pair(one: NonNullable<typeof pairing>, address: string, name: string): Promise<void> {
+  async function pair(db: HouseholdDb, one: NonNullable<typeof pairing>, address: string, name: string): Promise<void> {
     // Nothing there, something else there and nobody answering take the same time, so that the page is no tool for
     // looking around the network
     const both = new Promise((resolve) => setTimeout(resolve, 2 * REACH_MS));
     let connection: Awaited<ReturnType<typeof reachTv>>;
     try {
-      connection = await reachTv(address, REACH_MS, await hasCertificate(address));
+      connection = await reachTv(address, REACH_MS, await hasCertificate(db, address));
     } catch {
       await both;
       one.state = 'unreached';
@@ -124,7 +124,7 @@ export function tvApi(config: z.infer<typeof configSchema>) {
           connection.keepUntil(Date.now() + 2 * REACH_MS);
           // Only what waking it needs
           const macs = await connection.macs().catch(() => ({ wiredMac: null, wifiMac: null }));
-          await saveTv(name, { address, certificate: connection.certificate, key, ...macs });
+          await saveTv(db, name, { address, certificate: connection.certificate, key, ...macs });
           one.state = 'paired';
         } catch (error) {
           if (!(error instanceof TvError)) console.error(`Cannot store the TV: ${errorMessage(error)}`);
@@ -146,7 +146,7 @@ export function tvApi(config: z.infer<typeof configSchema>) {
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
       const { isAdmin } = c.var.principal;
-      const found = await listTvs();
+      const found = await listTvs(c.var.db);
       return c.json({
         tvs: found.map(({ id, name, ...rest }) => ({ id, name, ...(isAdmin && rest) })),
       } satisfies z.infer<typeof tvsSchema>);
@@ -163,7 +163,7 @@ export function tvApi(config: z.infer<typeof configSchema>) {
       if (!mayPair(userId)) return tooMany(c);
       const one = { sessionId, state: 'asking' as Pairing };
       pairing = one;
-      await pair(one, address, name);
+      await pair(c.var.db, one, address, name);
       return c.json({ state: one.state } satisfies z.infer<typeof pairingSchema>);
     })
     .post('/pair/check', (c) => {
@@ -173,18 +173,18 @@ export function tvApi(config: z.infer<typeof configSchema>) {
     .post('/rename', async (c) => {
       const parsed = renameSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return refuse(c, 'Give the TV a name of up to 60 characters.', 400);
-      return c.body(null, (await renameTv(parsed.data.tv, parsed.data.name)) ? 204 : 404);
+      return c.body(null, (await renameTv(c.var.db, parsed.data.tv, parsed.data.name)) ? 204 : 404);
     })
     .post('/remove', async (c) => {
       const parsed = tvSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      await removeTv(parsed.data.tv);
+      await removeTv(c.var.db, parsed.data.tv);
       return c.body(null, 204);
     })
     .post('/try', async (c) => {
       const parsed = tvSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      const tv = await readTv(parsed.data.tv);
+      const tv = await readTv(c.var.db, parsed.data.tv);
       if (!tv) return c.body(null, 404);
       const film = await wellKnownFilm();
       if (!film) return refuse(c, 'There is no film to try it with yet. Run the first jobs.', 409);
@@ -196,13 +196,13 @@ export function tvApi(config: z.infer<typeof configSchema>) {
     .post('/saw', async (c) => {
       const parsed = sawSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      return c.body(null, (await setOpensTitles(parsed.data.tv, parsed.data.title)) ? 204 : 404);
+      return c.body(null, (await setOpensTitles(c.var.db, parsed.data.tv, parsed.data.title)) ? 204 : 404);
     })
     .post('/open', async (c) => {
       const parsed = openSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
       const { userId } = c.var.principal;
-      const [tv, title] = await Promise.all([readTv(parsed.data.tv), readTvTitle(parsed.data.title)]);
+      const [tv, title] = await Promise.all([readTv(c.var.db, parsed.data.tv), readTvTitle(parsed.data.title)]);
       if (!tv || !title) return c.body(null, 404);
       if (busy.has(tv.id)) return inUse(c);
       if (!mayOpen(userId)) return tooMany(c);
@@ -210,9 +210,9 @@ export function tvApi(config: z.infer<typeof configSchema>) {
       const sure = !!tv.opensTitles;
       // Stremio is open, and may show its home: there the title is the first thing (SPEC §8.3)
       let row: string | undefined;
-      if ((state === 'app' || (state === 'title' && !sure)) && (await servedType(config, PICKED_ROW))) {
-        await addPick(title.id, userId);
-        row = config.rows.picked;
+      if ((state === 'app' || (state === 'title' && !sure)) && (await servedType(c.var.db, c.var.config, PICKED_ROW))) {
+        await addPick(c.var.db, title.id, userId);
+        row = c.var.config.rows.picked;
       }
       return c.json({ state, sure, row } satisfies z.infer<typeof openedSchema>);
     });

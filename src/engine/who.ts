@@ -45,7 +45,7 @@ export function likeliestAudience(
   return { viewerIds: commonestAudience(alike.map((one) => one.viewerIds), viewerIds)!, when };
 }
 
-type Snapshot = typeof librarySnapshots.$inferSelect;
+type Snapshot = Omit<typeof librarySnapshots.$inferSelect, 'householdId'>;
 
 /** Whether the title was played between two snapshots, or before its first. A mark by hand adds no play. */
 const wasPlayedSince = (previous: Snapshot | undefined, now: Snapshot) =>

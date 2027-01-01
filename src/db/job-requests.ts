@@ -1,7 +1,9 @@
 import { and, asc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
-import { getDb, getWriteDb } from './index.js';
+import { type HouseholdDb, householdWriteDb, instanceDb } from './index.js';
+import { inTurn } from './in-turn.js';
+import { householdOf } from './job-run.js';
 import { jobRequests } from './schema/index.js';
 
 type Request = typeof jobRequests.$inferSelect;
@@ -35,36 +37,38 @@ export type Lane = 'queue' | 'page';
  * it waits until then, and asking again moves the time and its turn; one asked for without it is never put off.
  */
 export async function requestJob(
+  db: HouseholdDb,
   jobName: Request['jobName'],
   argument: Request['argument'] = '',
   notBefore: Request['notBefore'] = null,
-  db: Pick<ReturnType<typeof getDb>, 'insert'> = getDb(),
 ): Promise<void> {
-  await db
-    .insert(jobRequests)
-    .values({ jobName, argument, notBefore })
-    .onConflictDoUpdate({
-      target: [jobRequests.jobName, jobRequests.argument],
-      targetWhere: isNull(jobRequests.startedAt),
-      set: {
-        notBefore: sql`case when ${jobRequests.notBefore} is null then null else excluded.not_before end`,
-        requestedAt: sql`case when ${jobRequests.notBefore} is null then ${jobRequests.requestedAt} else excluded.requested_at end`,
-      },
-    });
+  await inTurn(db, `request.${jobName}`, (tx) =>
+    tx
+      .insert(jobRequests)
+      .values({ jobName, argument, notBefore, householdId: householdOf(db, `${jobName} ${argument}`.trim()) })
+      .onConflictDoUpdate({
+        target: [jobRequests.householdId, jobRequests.jobName, jobRequests.argument],
+        targetWhere: isNull(jobRequests.startedAt),
+        set: {
+          notBefore: sql`case when ${jobRequests.notBefore} is null then null else excluded.not_before end`,
+          requestedAt: sql`case when ${jobRequests.notBefore} is null then ${jobRequests.requestedAt} else excluded.requested_at end`,
+        },
+      }),
+  );
 }
 
 /**
  * Asks for the rows to be rebuilt once the answers stop (SPEC §10.4). The answer is stored by then, so a failure here
  * is only logged: the next daily rebuild takes it up.
  */
-export async function rebuildAfterAnswers(now = new Date()): Promise<void> {
+export async function rebuildAfterAnswers(db: HouseholdDb, now = new Date()): Promise<void> {
   const notBefore = new Date(now.getTime() + params.answers_rebuild_wait_minutes * 60_000);
-  await requestJob('rebuild', '', notBefore).catch((error: unknown) =>
+  await requestJob(db, 'rebuild', '', notBefore).catch((error: unknown) =>
     console.error(`Cannot ask for a rebuild: ${errorMessage(error)}`),
   );
   // Stremio is told sooner: after long enough for _Undo_, and once for many answers in a row (SPEC §4.4)
   const soon = new Date(now.getTime() + params.stremio_answer_wait_seconds * 1000);
-  await requestJob('mark-watched', '', soon).catch((error: unknown) =>
+  await requestJob(db, 'mark-watched', '', soon).catch((error: unknown) =>
     console.error(`Cannot ask for Stremio to be told: ${errorMessage(error)}`),
   );
 }
@@ -74,23 +78,23 @@ export async function rebuildAfterAnswers(now = new Date()): Promise<void> {
  * request path's writes: a player's event may not take a connection from the rows. That pool has one connection, so
  * no two events count the waiting titles at once, and a flood of made-up ones stops at the limit.
  */
-export const syncAfterFinish = (titleId: string, now: Date): Promise<void> =>
-  getWriteDb().transaction(async (tx) => {
+export const syncAfterFinish = (db: HouseholdDb, titleId: string, now: Date): Promise<void> =>
+  householdWriteDb(db.household).transaction(async (tx) => {
     const others = await tx.$count(
       jobRequests,
       and(eq(jobRequests.jobName, SYNC_FINISHED), isNull(jobRequests.startedAt), ne(jobRequests.argument, titleId)),
     );
     if (others >= params.finished_titles_waiting) return;
     const notBefore = new Date(now.getTime() + params.finished_sync_wait_minutes * 60_000);
-    await requestJob(SYNC_FINISHED, titleId, notBefore, tx);
+    await requestJob(tx, SYNC_FINISHED, titleId, notBefore);
   });
 
 /**
  * Every title that waits for the look, and when it was asked for: one reading of the library serves them all. The
  * requests are deleted, so that no record is kept of when a title was finished (SPEC §10.5).
  */
-export const takeFinished = (jobName: typeof SYNC_FINISHED | typeof SYNC_AGAIN) =>
-  getDb()
+export const takeFinished = (db: HouseholdDb, jobName: typeof SYNC_FINISHED | typeof SYNC_AGAIN) =>
+  db
     .delete(jobRequests)
     .where(eq(jobRequests.jobName, jobName))
     .returning({ titleId: jobRequests.argument, toldAt: jobRequests.requestedAt });
@@ -99,10 +103,10 @@ export const takeFinished = (jobName: typeof SYNC_FINISHED | typeof SYNC_AGAIN) 
  * A loved person's films and series are brought in soon, not only at the weekly run (SPEC §4.2). That run takes those
  * past the limit of a day, and one asked for lately is not asked for again.
  */
-export async function bringAfterLove(personId: number): Promise<void> {
+export async function bringAfterLove(db: HouseholdDb, personId: number): Promise<void> {
   const argument = String(personId);
   try {
-    const lately = await getDb()
+    const lately = await db
       .select({
         argument: jobRequests.argument,
         today: sql<boolean>`${jobRequests.requestedAt} > now() - interval '1 day'`,
@@ -116,22 +120,22 @@ export async function bringAfterLove(personId: number): Promise<void> {
       );
     const asked = lately.some((request) => request.argument === argument);
     if (asked || lately.filter(({ today }) => today).length >= params.brings_per_day) return;
-    await requestJob('bring', argument);
+    await requestJob(db, 'bring', argument);
   } catch (error) {
     console.error(`Cannot ask for a person's titles: ${errorMessage(error)}`);
   }
 }
 
 /** The requests of a job that no run has taken yet. */
-export const waitingRequests = (jobName: Request['jobName']) =>
-  getDb()
+export const waitingRequests = (db: HouseholdDb, jobName: Request['jobName']) =>
+  db
     .select()
     .from(jobRequests)
     .where(and(eq(jobRequests.jobName, jobName), isNull(jobRequests.startedAt)));
 
 /** Takes every waiting request of a job at once, for a run that is not the scheduler's. */
-export const takeRequests = (jobName: Request['jobName']) =>
-  getDb()
+export const takeRequests = (db: HouseholdDb, jobName: Request['jobName']) =>
+  db
     .update(jobRequests)
     .set({ startedAt: sql`now()`, finishedAt: sql`now()` })
     .where(and(eq(jobRequests.jobName, jobName), isNull(jobRequests.startedAt)))
@@ -148,23 +152,23 @@ const due = (now: Date, hold: RebuildHold, lane?: Lane) =>
   );
 
 /** Every job asked for that starts as soon as its turn comes: not a rebuild that waits for the answers to stop. */
-export const askedRequests = () => getDb().select().from(jobRequests).where(due(new Date(), 'none'));
+export const askedRequests = (db: HouseholdDb) => db.select().from(jobRequests).where(due(new Date(), 'none'));
 
 export async function hasWaitingRequest(now = new Date(), hold: RebuildHold = 'none', lane?: Lane): Promise<boolean> {
-  const found = await getDb().select({ id: jobRequests.id }).from(jobRequests).where(due(now, hold, lane)).limit(1);
+  const found = await instanceDb().select({ id: jobRequests.id }).from(jobRequests).where(due(now, hold, lane)).limit(1);
   return found.length > 0;
 }
 
 /**
- * Takes the oldest request that is due, a loved person's titles after what someone is looking at the page for. It is
- * never handed out twice, so a run that dies is not repeated.
+ * Takes the oldest request that is due, of any household or of none, a loved person's titles after what someone is
+ * looking at the page for. It is never handed out twice, so a run that dies is not repeated.
  */
 export async function claimRequest(
   now = new Date(),
   hold: RebuildHold = 'none',
   lane?: Lane,
 ): Promise<Request | undefined> {
-  const db = getDb();
+  const db = instanceDb();
   const [claimed] = await db
     .update(jobRequests)
     .set({ startedAt: sql`now()` })
@@ -185,5 +189,5 @@ export async function claimRequest(
 }
 
 export async function finishRequest(id: Request['id']): Promise<void> {
-  await getDb().update(jobRequests).set({ finishedAt: sql`now()` }).where(eq(jobRequests.id, id));
+  await instanceDb().update(jobRequests).set({ finishedAt: sql`now()` }).where(eq(jobRequests.id, id));
 }

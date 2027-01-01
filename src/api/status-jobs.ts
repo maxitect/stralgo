@@ -14,6 +14,7 @@ import { nextStart, scheduleWith } from '../schedule.js';
 import { readConnection, stremioKey, UNREADABLE_KEY } from '../db/stremio-connection.js';
 import { KEY_REFUSED, NO_ANSWER } from '../sources/stremio.js';
 import type { statusJobSchema, stremioProblemSchema } from './schema/status.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Config = z.infer<typeof configSchema>;
 type Job = z.infer<typeof statusJobSchema>;
@@ -109,8 +110,8 @@ const recordedAs = (id: string, name: string) =>
 const NOT_BROUGHT_BACK = 'Taken by the script on the server and not brought back';
 
 /** The latest runs. Work the server's script took is under way until it brings it back, and has failed after a while. */
-export async function latestRuns(now: Date) {
-  const { runs, ended } = await jobHistory();
+export async function latestRuns(db: HouseholdDb, now: Date) {
+  const { runs, ended } = await jobHistory(db);
   const taken = (run: Run): Run => {
     if (!run.jobName.endsWith(':ask') || !run.rowsRead || run.outcome !== 'succeeded') return run;
     const late = now.getTime() - run.startedAt.getTime() > params.host_answer_hours * 60 * 60_000;
@@ -131,11 +132,11 @@ export function stremioProblem(error: string | null): z.infer<typeof stremioProb
 }
 
 /** Why the library is not read, as things stand: an account connected since the last read has not failed yet. */
-export async function lastSyncProblem() {
-  const held = await stremioKey();
+export async function lastSyncProblem(db: HouseholdDb) {
+  const held = await stremioKey(db);
   if (held.key === null) return held.unreadable ? 'unreadable' : 'no key';
-  const connection = await readConnection();
-  const sync = (await jobHistory()).ended.find(({ jobName }) => jobName === 'sync');
+  const connection = await readConnection(db);
+  const sync = (await jobHistory(db)).ended.find(({ jobName }) => jobName === 'sync');
   if (connection && sync && connection.connectedAt > sync.startedAt) return null;
   const problem = stremioProblem(sync?.error ?? null);
   // There is a key now, and it can be read
@@ -169,11 +170,11 @@ export const dateFormat = ({ language, timezone }: Pick<Config, 'language' | 'ti
 // What may be spent, and why a paid run may not be asked for now: its own limits and once-only rules (SPEC §10.4)
 export const embeddingCost = 'A few cents for new titles, about $1 if every title has to be done again.';
 const embedding = async () => ({ cost: embeddingCost, blocked: null });
-const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Job['run']>>> = {
+const paid: Record<string, (db: HouseholdDb, config: Config, now: Date) => Promise<NonNullable<Job['run']>>> = {
   embed: embedding,
   // It is `embed` that is asked for
   'embed added': embedding,
-  categories: async (config, now) => {
+  categories: async (_db, config, now) => {
     const { maxPerRunUsd, maxPerMonthUsd } = config.categories;
     const { month } = await spent(0, config.timezone, now);
     return {
@@ -189,10 +190,10 @@ const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Jo
   // SPEC §10.4: one run for each due time, whatever became of it. One that has not started yet starts by itself, so
   // asking for another would pay twice
   curator: async () => ({ cost: 'About $1.50 a run.', blocked: 'One paid run a week, and it starts by itself.' }),
-  'dossier-refresh': async (config, now) => {
-    const taken = await dayTaken(config.timezone);
+  'dossier-refresh': async (db, config, now) => {
+    const taken = await dayTaken(db, config.timezone);
     const attempts = await Promise.all(
-      dossierSubjects(await activeViewers()).map(({ viewerId }) => latestAttempt(viewerId)),
+      dossierSubjects(await activeViewers(db)).map(({ viewerId }) => latestAttempt(db, viewerId)),
     );
     return {
       cost: 'Under $1 for each dossier it rewrites.',
@@ -207,11 +208,11 @@ const paid: Record<string, (config: Config, now: Date) => Promise<NonNullable<Jo
 };
 
 /** The jobs of this household, each with how it last ended, when it is due and what a page may ask of it. */
-export async function statusJobs(config: Config, now = new Date()): Promise<Job[]> {
+export async function statusJobs(db: HouseholdDb, config: Config, now = new Date()): Promise<Job[]> {
   const chains = scheduleWith(config.schedule, config);
   const date = dateFormat(config);
-  const { runs, ended } = await latestRuns(now);
-  const requests = await askedRequests();
+  const { runs, ended } = await latestRuns(db, now);
+  const requests = await askedRequests(db);
   const byHost = ({ enabled, runtime }: { enabled: boolean; runtime: string }) => enabled && runtime === 'host';
   const hosted = byHost(config.curator);
   // What the server's script comes for, by the job whose time it has
@@ -229,7 +230,7 @@ export async function statusJobs(config: Config, now = new Date()): Promise<Job[
     // A household with no device notified records no run
     push: !latestOf(runs, 'push'),
     'dossier-refresh': !config.dossierRefresh.enabled,
-    'mark-watched': !Object.values(await stremioSwitches(config)).some(({ on }) => on),
+    'mark-watched': !Object.values(await stremioSwitches(db, config)).some(({ on }) => on),
   };
 
   // The daily run takes in what the one for a few titles could not
@@ -245,13 +246,13 @@ export async function statusJobs(config: Config, now = new Date()): Promise<Job[
     const last = latestOf(runs, id);
     if (off[id] || (!own.length && !last)) continue;
     const end = latestOf(ended, id);
-    const next = await Promise.all(own.map((head) => nextStart(head, config.schedule, config.timezone, now)));
+    const next = await Promise.all(own.map((head) => nextStart(db, head, config.schedule, config.timezone, now)));
     const due = next.sort((a, b) => a.getTime() - b.getTime())[0];
     const [jobName, argument = ''] = request ?? [];
     let run: Job['run'] = null;
     if (request) {
       if (heads[id]) run = { cost: null, blocked: 'Claude Code on the server runs it, and comes for the work by itself.' };
-      else run = costs ? await paid[id]!(config, now) : { cost: null, blocked: null };
+      else run = costs ? await paid[id]!(db, config, now) : { cost: null, blocked: null };
       if (costs && last?.outcome === 'running') run.blocked ??= 'It is running now.';
     }
     jobs.push({

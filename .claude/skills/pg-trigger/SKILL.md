@@ -5,7 +5,7 @@ description: Write PostgreSQL trigger functions, constraint triggers and custom 
 
 # Triggers in this repository
 
-Plain PostgreSQL 19 in Docker, locally and in production. There are no Supabase roles and no row-level security. The app connects as the database owner.
+Plain PostgreSQL 19 in Docker, locally and in production. There are no Supabase roles. Row-level security keeps households apart (`docs/SPEC.md` §10.3): the app's connections take on the role `stralgo_app`, and migrations run as the database's owner, whom the policies do not hold for. So a trigger that looks a row up by something two households can share, such as a title, names the household in its condition.
 
 A trigger exists for one of three reasons:
 

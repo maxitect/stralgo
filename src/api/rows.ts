@@ -14,6 +14,7 @@ import type { rowsPageSchema, titlePlaceSchema } from './schema/rows.js';
 import { servingRows } from './serving-rows.js';
 import { dateFormat } from './status-jobs.js';
 import { isShelfRow, isTooShort } from '../engine/shelves.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Item = NonNullable<Awaited<ReturnType<typeof latestRunItems>>>['items'][number];
 
@@ -22,7 +23,7 @@ const TYPE_NAMES = { movie: 'films', series: 'series' };
 const servingOwn = (slug: string) => titleType.enumValues.map((type) => splitRowId(`for-${slug}`, type));
 
 // What places an item and names it. Its other figures are the parts of its score
-const NOT_PARTS = new Set(['runId', 'rank', 'score']);
+const NOT_PARTS = new Set(['runId', 'rank', 'score', 'householdId']);
 
 /** Every other figure of an item is a part of its score, so that a new part is shown without new code. */
 const parts = (item: Item) =>
@@ -59,9 +60,9 @@ function rowTitle(id: string, rows: BoardRow[]) {
 }
 
 /** Whose rows the caller sees: the admin all of them, a member those that serve them. */
-async function shownTo({ isAdmin, viewerId }: Principal) {
+async function shownTo(db: HouseholdDb, { isAdmin, viewerId }: Principal) {
   if (isAdmin) return undefined;
-  return (await activeViewers()).find(({ id }) => id === viewerId)?.slug ?? '';
+  return (await activeViewers(db)).find(({ id }) => id === viewerId)?.slug ?? '';
 }
 
 /**
@@ -89,43 +90,43 @@ function viewerOf(rowId: string, rows: BoardRow[], config: z.infer<typeof config
 }
 
 /** The household's row as `Watch` shows it, which needs no run. Nothing where it is off or empty. */
-async function pickedRow(rows: BoardRow[]) {
+async function pickedRow(db: HouseholdDb, rows: BoardRow[]) {
   const row = rows.find((one) => one.id === PICKED_ROW);
   if (!row?.on) return null;
-  const items = (await readPicked()).map(({ titleId, name }) => ({ titleId, name, poster: posterUrl(titleId) }));
+  const items = (await readPicked(db)).map(({ titleId, name }) => ({ titleId, name, poster: posterUrl(titleId) }));
   return items.length ? { id: row.id, title: row.name, items } : null;
 }
 
 /** What stands in the household's row stands in no other (SPEC §8.3). */
-async function unpicked(items: Item[]) {
-  const picked = await standingPicks();
+async function unpicked(db: HouseholdDb, items: Item[]) {
+  const picked = await standingPicks(db);
   return items.filter((item) => !picked.has(item.titleId));
 }
 
 /** The latest run for the Watch page and a title's own (SPEC §8.3), under `/api/rows`. */
-export function rowsApi(config: z.infer<typeof configSchema>) {
-  const page = async (slug: string | undefined, offTaste: boolean) => {
-    const rows = await readBoard(config);
-    const run = await latestRunItems();
+export function rowsApi() {
+  const page = async (db: HouseholdDb, config: z.infer<typeof configSchema>, slug: string | undefined, offTaste: boolean) => {
+    const rows = await readBoard(db, config);
+    const run = await latestRunItems(db);
     return {
-      picked: await pickedRow(rows),
+      picked: await pickedRow(db, rows),
       run: run
         ? {
             when: dateFormat(config).format(run.run.createdAt),
-            rows: sections(await unpicked(seenItems(slug, rows, run.items)), rows),
+            rows: sections(await unpicked(db, seenItems(slug, rows, run.items)), rows),
             offTaste: offTaste ? run.offTaste.map(({ name }) => name) : [],
           }
         : null,
     } satisfies z.infer<typeof rowsPageSchema>;
   };
   return new Hono<AccessEnv>()
-    .get('/', async (c) => c.json(await page(await shownTo(c.var.principal), c.var.principal.isAdmin)))
+    .get('/', async (c) => c.json(await page(c.var.db, c.var.config, await shownTo(c.var.db, c.var.principal), c.var.principal.isAdmin)))
     // As the viewer has it, for who answers for them
-    .get('/:viewer', async (c) => c.json(await page(c.var.viewer.slug, false)))
+    .get('/:viewer', async (c) => c.json(await page(c.var.db, c.var.config, c.var.viewer.slug, false)))
     .get('/title/:id', async (c) => {
-      const rows = await readBoard(config);
-      const run = await latestRunItems();
-      const items = run ? await unpicked(seenItems(await shownTo(c.var.principal), rows, run.items)) : [];
+      const rows = await readBoard(c.var.db, c.var.config);
+      const run = await latestRunItems(c.var.db);
+      const items = run ? await unpicked(c.var.db, seenItems(await shownTo(c.var.db, c.var.principal), rows, run.items)) : [];
       const held = items.filter(({ titleId }) => titleId === c.req.param('id'));
       // A favourite's row may hold what another holds too: the one it was opened from is explained
       const item = held.find(({ rowId }) => rowId === c.req.query('row')) ?? held[0];
@@ -135,7 +136,7 @@ export function rowsApi(config: z.infer<typeof configSchema>) {
       return c.json({
         place: {
           row: rowTitle(item.rowId, rows),
-          viewer: viewerOf(item.rowId, rows, config),
+          viewer: viewerOf(item.rowId, rows, c.var.config),
           rank: item.rank,
           reason: item.reason,
           ...(c.var.principal.isAdmin && {

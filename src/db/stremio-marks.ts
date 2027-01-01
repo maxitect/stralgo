@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, not, sql } from 'drizzle-orm';
 import { SEEN_ANSWERS } from '../engine/seen.js';
-import { getDb } from './index.js';
+import type { HouseholdDb } from './index.js';
 import { sourceWritten } from './outside.js';
 import { libraryItems, stremioMarking, stremioMarks, titleOpinions, titles } from './schema/index.js';
 
@@ -8,8 +8,7 @@ import { libraryItems, stremioMarking, stremioMarks, titleOpinions, titles } fro
  * Notes since when marking is on, and forgets it while off, so that the answers given before it is turned on stay for
  * the command. Returns that moment.
  */
-export async function noteMarkSwitch(enabled: boolean, now = new Date()): Promise<Date | undefined> {
-  const db = getDb();
+export async function noteMarkSwitch(db: HouseholdDb, enabled: boolean, now = new Date()): Promise<Date | undefined> {
   if (!enabled) {
     await db.delete(stremioMarking);
     return undefined;
@@ -19,11 +18,11 @@ export async function noteMarkSwitch(enabled: boolean, now = new Date()): Promis
   return row!.since;
 }
 
-export const readMarkSwitch = async () => (await getDb().select().from(stremioMarking))[0]?.since;
+export const readMarkSwitch = async (db: HouseholdDb) => (await db.select().from(stremioMarking))[0]?.since;
 
 /** Every film somebody answered as seen, with its latest such answer's date. What a source wrote does not count. */
-export const readSeenFilms = () =>
-  getDb()
+export const readSeenFilms = (db: HouseholdDb) =>
+  db
     .select({
       titleId: titleOpinions.titleId,
       name: titles.name,
@@ -36,22 +35,22 @@ export const readSeenFilms = () =>
     .orderBy(titleOpinions.titleId);
 
 /** Every mark, also those taken back. */
-export const readTitleMarks = () => getDb().select().from(stremioMarks);
+export const readTitleMarks = (db: HouseholdDb) => db.select().from(stremioMarks);
 
 /** The marks not taken back: one a title at most. */
-export const readStandingMarks = () =>
-  getDb().select().from(stremioMarks).where(isNull(stremioMarks.takenBackAt)).orderBy(stremioMarks.titleId);
+export const readStandingMarks = (db: HouseholdDb) =>
+  db.select().from(stremioMarks).where(isNull(stremioMarks.takenBackAt)).orderBy(stremioMarks.titleId);
 
 /** The stored library items of the titles, by id. */
-export const readStoredItems = async (titleIds: string[]) =>
-  new Map((await getDb().select().from(libraryItems).where(inArray(libraryItems.titleId, titleIds))).map((item) => [item.titleId, item]));
+export const readStoredItems = async (db: HouseholdDb, titleIds: string[]) =>
+  new Map((await db.select().from(libraryItems).where(inArray(libraryItems.titleId, titleIds))).map((item) => [item.titleId, item]));
 
 /** Stored before the item is written (SPEC §4.4). */
-export async function insertMark(mark: typeof stremioMarks.$inferInsert) {
-  const [row] = await getDb().insert(stremioMarks).values(mark).returning();
+export async function insertMark(db: HouseholdDb, mark: typeof stremioMarks.$inferInsert) {
+  const [row] = await db.insert(stremioMarks).values(mark).returning();
   return row!;
 }
 
-export async function updateMark(id: number, values: Partial<typeof stremioMarks.$inferInsert>) {
-  await getDb().update(stremioMarks).set(values).where(eq(stremioMarks.id, id));
+export async function updateMark(db: HouseholdDb, id: number, values: Partial<typeof stremioMarks.$inferInsert>) {
+  await db.update(stremioMarks).set(values).where(eq(stremioMarks.id, id));
 }

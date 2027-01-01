@@ -27,7 +27,7 @@ const FEATURES = ['curator', 'dossier_refresh', 'categories'] as const;
 beforeEach(async () => {
   for (const key of ['ANTHROPIC_API_KEY', 'TMDB_API_KEY', 'GEMINI_API_KEY', 'TYPESAFE_API_KEY']) vi.stubEnv(key, `secret-${key.toLowerCase()}`);
   for (const method of ['log', 'warn', 'error'] as const) vi.spyOn(console, method).mockImplementation(() => {});
-  await ensureViewers({ viewers: [alex, sam] });
+  await ensureViewers(db, { viewers: [alex, sam] });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -58,7 +58,7 @@ describe('a choice', () => {
     expect(await one(app, feature)).toMatchObject({ on: false, provider: 'api', due: null });
 
     expect(await choose(app, { feature, on: true, provider: 'api' })).toMatchObject({ status: 409, error: expect.stringContaining('Agree') });
-    expect(await readChoices()).toEqual(new Map());
+    expect(await readChoices(db)).toEqual(new Map());
     expect((await choose(app, { feature, on: true, provider: 'api', agreed: true })).status).toBe(204);
     expect(await one(app, feature)).toMatchObject({ on: true, provider: 'api', due: expect.any(String) });
 
@@ -75,15 +75,15 @@ describe('a choice', () => {
 
   it('leaves the other features as they are, and is dated only when it changes something', async () => {
     const app = appOf({ curator: { enabled: true } });
-    await saveChoice({ feature: 'curator', enabled: true, provider: 'api' }, new Date('2026-12-01T00:00:00Z'));
+    await saveChoice(db, { feature: 'curator', enabled: true, provider: 'api' }, new Date('2026-12-01T00:00:00Z'));
     expect((await choose(app, { feature: 'curator', on: true, provider: 'api' })).status).toBe(204);
-    expect((await readChoices()).get('curator')!.chosenAt).toEqual(new Date('2026-12-01T00:00:00Z'));
-    expect([...(await readChoices()).keys()]).toEqual(['curator']);
+    expect((await readChoices(db)).get('curator')!.chosenAt).toEqual(new Date('2026-12-01T00:00:00Z'));
+    expect([...(await readChoices(db)).keys()]).toEqual(['curator']);
   });
 
   it('drops a refresh that waits', async () => {
     const app = appOf({ dossierRefresh: { enabled: true } });
-    await requestJob('dossier-refresh', 'alex');
+    await requestJob(db, 'dossier-refresh', 'alex');
     await reportHost('dossier_refresh');
     await choose(app, { feature: 'dossier_refresh', on: true, provider: 'host' });
     expect(await db.select().from(jobRequests)).toMatchObject([{ finishedAt: expect.any(Date) }]);
@@ -98,7 +98,7 @@ describe('a choice', () => {
     const body = JSON.stringify({ feature: 'curator', on: true, provider: 'api', agreed: true });
     expect((await app.request('/api/ai', { method: 'POST', headers, body })).status).toBe(403);
     expect((await app.request('/api/ai', { headers })).status).toBe(403);
-    expect(await readChoices()).toEqual(new Map());
+    expect(await readChoices(db)).toEqual(new Map());
   });
 
   it.each([{}, { feature: 'embeddings', on: true, provider: 'api' }, { feature: 'curator', on: true, provider: 'jev' }])('%j is not one', async (body) => {
@@ -172,7 +172,7 @@ describe('Jev', () => {
     vi.stubEnv('TYPESAFE_API_KEY', undefined);
     expect(await choose(app, { ...choice, agreed: true })).toEqual({ status: 409, error: 'TYPESAFE_API_KEY is not set in deploy/.env.' });
     expect(await choose(app, { ...choice, on: false })).toMatchObject({ status: 409 });
-    expect(await readChoices()).toEqual(new Map());
+    expect(await readChoices(db)).toEqual(new Map());
   });
 
   it('is told apart from Claude by cost, speed and what it gives, and neither is called better', async () => {
@@ -247,9 +247,9 @@ describe('an instance that is updated', () => {
       categories: { enabled: categories, maxPerRunUsd: 60, maxPerMonthUsd: 70 },
     });
     // The migration stores no choice
-    expect(await readChoices()).toEqual(new Map());
-    expect(await currentSettings(config)).toEqual(config);
-    const heads = scheduleWith({}, await currentSettings(config)).map(({ jobs }) => jobs[0]);
+    expect(await readChoices(db)).toEqual(new Map());
+    expect(await currentSettings(db, config)).toEqual(config);
+    const heads = scheduleWith({}, await currentSettings(db, config)).map(({ jobs }) => jobs[0]);
     expect(heads.includes('curator')).toBe(curator.on && curator.runtime === 'api');
     expect(heads.includes('dossier-refresh')).toBe(refresh);
     expect(heads.includes('categories')).toBe(categories);

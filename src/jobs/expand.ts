@@ -2,6 +2,7 @@ import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadSettings } from '../db/settings.js';
 import { getDb } from '../db/index.js';
+import { notLatelyGone } from '../db/tmdb-data.js';
 import { readCredits, readFavourites } from '../db/people.js';
 import { jobRuns, libraryItems, titlePeople, titleRelated, titles, titleSources } from '../db/schema/index.js';
 import { isWatched } from '../engine/naive.js';
@@ -36,6 +37,8 @@ import {
 import { loadLearnedPeople } from './learned-people.js';
 import { isImdbId } from './library-row.js';
 import { nobodyWatched } from '../engine/seen.js';
+import { params } from '../engine/params.js';
+import { dueForRefresh } from './tmdb-refresh.js';
 import { readAudiences } from '../db/audiences.js';
 
 // SPEC §4.2. A list page holds 20 titles, and TMDB serves at most 500 pages of a list
@@ -116,6 +119,21 @@ async function selectSeeds() {
   return rows.flatMap(({ item, tmdbId, ...seed }) =>
     isWatched(item) && !nobodyWatched({ audience: audiences.get(seed.imdbId) }) && tmdbId !== null ? [{ ...seed, tmdbId }] : [],
   );
+}
+
+/** Today's share of the titles expanded before, whose links are read again, watched still or not (SPEC §4.1). */
+async function selectSeedsToRefresh(now: Date) {
+  const read = await getDb()
+    .select({
+      imdbId: titles.imdbId,
+      tmdbId: sql`${titles.tmdbId}`.mapWith(titles.tmdbId),
+      type: titles.type,
+      readAt: sql`${titles.expandedAt}`.mapWith(titles.expandedAt),
+    })
+    .from(titles)
+    .where(and(isNotNull(titles.expandedAt), isNotNull(titles.tmdbId), notLatelyGone(titles.enrichFailedAt)))
+    .orderBy(titles.imdbId);
+  return dueForRefresh(read, params.tmdb_refresh_days, now);
 }
 
 /** The directors and creators of the best-engaged titles, each with the best title that names them. */
@@ -359,7 +377,10 @@ export async function expand(
 
   const run: Record<Source, () => Promise<void>> = {
     async tmdb_related() {
-      for (const { imdbId, tmdbId, type } of await selectSeeds()) {
+      const seeds = await selectSeeds();
+      const chosen = new Set(seeds.map(({ imdbId }) => imdbId));
+      const again = (await selectSeedsToRefresh(now)).filter(({ imdbId }) => !chosen.has(imdbId));
+      for (const { imdbId, tmdbId, type } of [...seeds, ...again]) {
         const before = failures.length;
         await attempt(imdbId, async () => {
           // TMDB relates films to films and series to series
@@ -376,6 +397,7 @@ export async function expand(
           await collect('tmdb_related', similar, imdbId);
           if (failures.length > before) return;
           await getDb().transaction(async (tx) => {
+            await tx.delete(titleRelated).where(eq(titleRelated.seedTitleId, imdbId));
             if (linked.length) {
               await tx
                 .insert(titleRelated)

@@ -31,7 +31,7 @@ type Known = {
 // In the order they run. The id is the name the runs are recorded under
 const KNOWN: Known[] = [
   { id: 'sync', name: 'Read the watch history', about: 'Copies what was watched from the Stremio library.', request: ['sync'] },
-  { id: 'enrich', name: 'Look up titles', about: 'Fetches the details of new titles from TMDB.', request: ['enrich'] },
+  { id: 'enrich', name: 'Look up titles', about: 'Fetches the details of new titles from TMDB, and reads a part of the others again.', request: ['enrich'] },
   {
     id: 'expand tmdb_related',
     name: 'Find related titles',
@@ -91,7 +91,7 @@ const KNOWN: Known[] = [
   { id: 'push', name: 'Notify the phones', about: 'Tells each device that something waits in Notifications.' },
   { id: 'push right after', name: 'Notify right after', about: 'The same, once a finished title is found.' },
   { id: 'prune-lookups', name: 'Tidy old searches', about: 'Drops searches over a day old.', request: ['prune-lookups'] },
-  { id: 'backfill', name: 'Fill in older titles', about: 'Fetches what titles stored earlier lack.', request: ['backfill'] },
+  { id: 'backfill', name: 'Fill in older titles', about: 'Fetches what titles and people stored earlier lack, and reads a part of the people again.', request: ['backfill'] },
 ];
 
 /** What the scheduler is asked to run for a job: one that waits with the same words stands for both. */

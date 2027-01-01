@@ -22,7 +22,7 @@ const DAY_MS = 86_400_000;
 export const splitClient = { searchSeries, fetchExternalIds, fetchSeasonList, fetchSeasons, fetchSeriesMeta };
 type Client = typeof splitClient;
 type Request = Parameters<typeof searchSeries>[1];
-type Episode = Omit<typeof seriesEpisodes.$inferSelect, 'titleId'>;
+type Episode = Omit<typeof seriesEpisodes.$inferSelect, 'titleId' | 'readAt'>;
 type Entry = { tmdbId: number; name: string };
 
 /** The other series TMDB lists under the same name, each with its IMDb id or none. */

@@ -340,6 +340,14 @@ export const params = {
   // SPEC §4.1: how long the daily reading of Wikidata and Wikipedia goes on, and after how long a title is read again
   wiki_minutes: 5,
   wiki_refresh_days: 90,
+  // SPEC §4.1: the age that nothing of TMDB's may reach, the one at which a title or person is read again, that of a title
+  // released in the last year or not out yet, and the days a backlog is spread over, which also is the margin for a
+  // week without runs. A backlog of no more than the last is read at once
+  tmdb_max_age_days: 150,
+  tmdb_refresh_days: 110,
+  tmdb_recent_refresh_days: 30,
+  tmdb_catch_up_days: 7,
+  tmdb_refresh_at_once: 50,
   // SPEC §8.3, "AI features": how lately the server's script must have asked for work to be chosen for a feature, and how
   // long it may keep work before that counts as never asked
   host_report_days: 8,

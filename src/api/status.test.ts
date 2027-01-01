@@ -11,6 +11,7 @@ import { withJobRun } from '../db/job-run.js';
 import { countPlayerEvent } from '../db/player-events.js';
 import { categoryCallTitles, dossierRefreshes, jobRequests, jobRuns, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
+import { params } from '../engine/params.js';
 import { activeViewers } from '../db/labels.js';
 import { ensureViewers } from '../db/viewers.js';
 import { sync } from '../jobs/sync.js';
@@ -67,11 +68,26 @@ const post = (client: ReturnType<typeof app>, path: string, body: unknown) =>
   });
 const run = (client: ReturnType<typeof app>, job: string, paid?: boolean) => post(client, 'run', { job, paid });
 
+describe('the age of TMDB’s data', () => {
+  it('is shown, and called out to the admin once it reaches the limit', async () => {
+    const admin = app();
+    expect((await read(admin)).tmdb).toBeNull();
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000);
+    const film = { imdbId: 'tt9900001', tmdbId: 1, name: 'A Film', type: 'movie' as const };
+    await db.insert(titles).values({ ...film, enrichedAt: at(params.tmdb_max_age_days - 1) });
+    expect((await read(admin)).tmdb).toMatchObject({ days: params.tmdb_max_age_days - 1, limit: params.tmdb_max_age_days, late: false });
+    expect((await alert(admin)).tmdbLate).toBe(false);
+    await db.update(titles).set({ enrichedAt: at(params.tmdb_max_age_days) });
+    expect((await read(admin)).tmdb).toMatchObject({ late: true });
+    expect((await alert(admin)).tmdbLate).toBe(true);
+  });
+});
+
 describe('a failed job', () => {
   it('is named to the admin, runs again and is no longer named once it succeeds', async () => {
     const admin = app();
     await failRun('ratings');
-    expect(await alert(admin)).toEqual({ failed: ['Fetch ratings'], stremio: null });
+    expect(await alert(admin)).toEqual({ failed: ['Fetch ratings'], stremio: null, tmdbLate: false });
     const job = (await read(admin)).jobs.find(({ id }) => id === 'ratings')!;
     expect(job).toMatchObject({ failed: true, asked: false, last: { outcome: 'failed' }, run: { cost: null, blocked: null } });
     // The error's own text stays on the server

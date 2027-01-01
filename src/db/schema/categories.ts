@@ -116,7 +116,8 @@ export const categoryCallTitles = pgTable(
     // Where the title stands in the call, which is all that a reply names it by
     request: integer('request').notNull(),
     number: integer('number').notNull(),
-    // SHA-256 of what a change of calls for a new judgement: the overview and the TMDB genres
+    // SHA-256 of the overview and the TMDB genres. A change of the genres calls for a new judgement. One of the overview
+    // alone does not: the hash then becomes that of the new one (SPEC §4.1)
     inputHash: text('input_hash').notNull(),
     // Null while the call is open
     outcome: categoryOutcome('outcome'),

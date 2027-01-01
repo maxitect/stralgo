@@ -140,7 +140,8 @@ describe('expand tmdb_related', () => {
       tmdbId: 501,
       type: 'movie',
       name: 'Film 501',
-      popularity: 5.01,
+      // That of the details, read after the list's
+      popularity: recordedFilm.popularity,
       releaseDate: recordedFilm.release_date,
       enrichedAt: expect.any(Date),
     });

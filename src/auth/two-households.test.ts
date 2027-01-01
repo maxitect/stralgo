@@ -1,22 +1,30 @@
 // SPEC §10.3: two households on one instance. Every route and every job, run for one, tells and changes nothing of the
 // other. The one test that goes over all of them: a new route or job fails here until it is in its table
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../addon/app.js';
 import { configSchema } from '../config.js';
-import { householdDb, instanceDb } from '../db/index.js';
+import { householdDb, type HouseholdDb, instanceDb } from '../db/index.js';
+import { requestJob, SYNC_FINISHED } from '../db/job-requests.js';
+import { createAddition, createLookup } from '../db/lookups.js';
+import { writeOpinion } from '../db/opinions.js';
+import { addFeed } from '../db/outside.js';
 import * as schema from '../db/schema/index.js';
-import { loadSettings } from '../db/settings.js';
+import { loadSettings, saveLearnerChoice } from '../db/settings.js';
 import { saveConnection } from '../db/stremio-connection.js';
 import { databaseName, withDatabase } from '../db/test-databases.js';
 import { useTestDb } from '../db/test-db.js';
 import { dropOldKeys, everythingOf, first, second, seedEverything, seedShared, SHARED_TITLES } from '../db/test-households.js';
+import { curatorIngest } from '../jobs/curator-ingest.js';
+import { dossierRefresh } from '../jobs/dossier-refresh.js';
+import { push } from '../jobs/push.js';
 import { jobs } from '../jobs/registry.js';
 import { sync } from '../jobs/sync.js';
 import { libraryItemSchema } from '../sources/stremio.js';
+import { externalIdsSchema, moviePageSchema, movieSchema, seriesPageSchema, seriesSchema } from '../sources/tmdb.js';
 import { rules } from './access.js';
 import { authSecret, password, sessionCookie } from './test-session.js';
 
@@ -64,6 +72,72 @@ async function seedCatalogue() {
     .insert(schema.titleEmbeddings)
     .values(all.map((titleId, i) => ({ titleId, modelId: schema.currentModel.id, documentHash: titleId, embedding: vectorAt(i / 50) })));
 }
+
+const recorded = (name: string): unknown => JSON.parse(readFileSync(`fixtures/${name}.json`, 'utf8'));
+const FILM = movieSchema.parse(recorded('tmdb/movie-116149'));
+
+/** Services that answer: an account at Stremio for each key, TMDB with one film, and a feed of Letterboxd. */
+function services() {
+  const accounts = new Map<string, Map<string, { _id: string }>>();
+  const wrote: string[] = [];
+  const page = (results: unknown[]) => Response.json({ page: 1, total_pages: 1, total_results: results.length, results });
+  vi.stubGlobal('fetch', async (input: string | URL | Request, init?: { body?: string }) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const method = url.pathname.split('/').at(-1)!;
+    if (method.startsWith('datastore')) {
+      const body = JSON.parse(init!.body!) as { authKey: string; all?: boolean; ids?: string[]; changes?: { _id: string }[] };
+      const items = accounts.get(body.authKey);
+      if (!items) return Response.json({ error: { message: 'Session does not exist' } });
+      if (method === 'datastoreGet') return Response.json({ result: [...items.values()].filter(({ _id }) => body.all || body.ids!.includes(_id)) });
+      for (const item of body.changes!) {
+        items.set(item._id, item);
+        wrote.push(body.authKey);
+      }
+      return Response.json({ result: { success: true } });
+    }
+    if (url.hostname === 'letterboxd.com') return new Response(readFileSync('fixtures/letterboxd/feed.xml'));
+    if (method === 'external_ids') return Response.json({ id: FILM.id, imdb_id: FILM.external_ids.imdb_id });
+    if (url.pathname.endsWith('/search/movie')) return Response.json(recorded('tmdb/search-movie'));
+    if (url.pathname.includes('/search/')) return page([]);
+    if (/\/movie\/\d+$/.test(url.pathname)) return Response.json(recorded('tmdb/movie-116149'));
+    return new Response('no', { status: 404 });
+  });
+  return { accounts, wrote };
+}
+
+/** TMDB and the vectors for the curator's made-up picks, each with an id of its own. */
+function curatorClients(picks: string) {
+  const names = [...picks.matchAll(/"title": "([^"]+)"/g)].map(([, name]) => name!);
+  const page = (results: object[]) => ({ page: 1, total_pages: 1, total_results: results.length, results });
+  const series = seriesSchema.parse(recorded('tmdb/tv-68595'));
+  const idOf = (name: string) => 7000 + names.indexOf(name);
+  const clients: Parameters<typeof curatorIngest>[2] = {
+    tmdb: {
+      searchMovies: async (title) => moviePageSchema.parse(page([{ id: idOf(title), title, release_date: '2025-03-01', popularity: 1 }])),
+      searchSeries: async (name) => seriesPageSchema.parse(page([{ id: idOf(name), name, first_air_date: '2025-03-01', popularity: 1 }])),
+      fetchExternalIds: async (_, id) => externalIdsSchema.parse({ id, imdb_id: `tt990${id}` }),
+      fetchMovie: async (id) => ({ ...FILM, id, title: names[id - 7000]! }),
+      fetchSeries: async (id) => ({ ...series, id, name: names[id - 7000]! }),
+      fetchSeasonList: async () => ({ seasons: [] }),
+      fetchSeasons: async () => [],
+      fetchSeriesMeta: async () => ({ videos: [] }),
+    },
+    embed: async (documents) => ({
+      vectors: documents.map(() => Array.from({ length: schema.currentModel.dimension }, (_, i) => (i ? 0 : 1))),
+      tokens: documents.length,
+    }),
+  };
+  return clients;
+}
+
+/** A film watched to its end, as Stremio tells of it. */
+const watchedFilm = (id: string, at: string) => ({
+  _id: id, name: id, type: 'movie', removed: false, temp: false, _ctime: at, _mtime: at,
+  state: { lastWatched: at, timeWatched: 950, timeOffset: 950, overallTimeWatched: 950, timesWatched: 1, flaggedWatched: 1, duration: 1000, video_id: id, watched: null },
+});
+
+/** How many rows the household has in each of the tables. */
+const rowsIn = async (db: HouseholdDb, tables: Parameters<HouseholdDb['$count']>[0][]) => Promise.all(tables.map((table) => db.$count(table)));
 
 beforeEach(() => {
   mute();
@@ -335,6 +409,67 @@ describe.each([
     );
     expect(await db.$count(schema.libraryItems)).toBe(6);
     expect(await everythingOf(other + 1)).toEqual(before);
+  });
+
+  // The test above runs with a network that answers nothing, where most jobs end before they write
+  it('the jobs whose services answer write for their own household alone, and do write', { timeout: 60_000 }, async () => {
+    const { seeded } = await seed(people);
+    await seedCatalogue();
+    for (const key of ['TMDB_API_KEY', 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY']) vi.stubEnv(key, 'a-key');
+    vi.stubEnv('AUTH_SECRET', authSecret);
+    const me = seeded[asked]!;
+    const [db, otherDb] = [householdDb(asked + 1), householdDb(other + 1)];
+    const [slug] = me.slugs;
+    const now = new Date().toISOString();
+    const { accounts, wrote } = services();
+    // Both are connected, and work of both waits
+    for (const [on, name] of [[db, mine], [otherDb, theirs]] as const) {
+      await saveConnection(on, `${name} key`);
+      accounts.set(`${name} key`, new Map(SHARED_TITLES.slice(0, 3).map((id) => [id, watchedFilm(id, now)])));
+      await saveLearnerChoice(on, 'linear', true);
+    }
+    await requestJob(otherDb, SYNC_FINISHED, 'tt8900001');
+    const before = await everythingOf(other + 1);
+
+    const idle: string[] = [];
+    /** Runs the job, and notes which of the tables it wrote nothing in. */
+    const run = async (name: string, tables: Parameters<typeof rowsIn>[1], job: () => Promise<unknown>) => {
+      const counts = await rowsIn(db, tables);
+      await job();
+      (await rowsIn(db, tables)).forEach((count, i) => count > counts[i]! || idle.push(`${name}: table ${i}`));
+      expect([name, await everythingOf(other + 1)]).toEqual([name, before]);
+    };
+
+    await requestJob(db, SYNC_FINISHED, PLACED);
+    await run('sync-finished', [schema.librarySnapshots], () => jobs[SYNC_FINISHED]!([], db));
+    expect(await db.$count(schema.jobRequests, eq(schema.jobRequests.jobName, SYNC_FINISHED))).toBe(0);
+
+    for (const titleId of ['tt8700001', 'tt8700003', 'tt8700005']) {
+      await writeOpinion(db, { titleId, viewerId: me.viewerId, opinion: 'liked', updatedAt: new Date() });
+    }
+    await run('mark-watched', [schema.stremioMarks], () => jobs['mark-watched']!(['--earlier'], db));
+    expect(new Set(wrote)).toEqual(new Set([`${mine} key`]));
+
+    const searched = (await createLookup(db, { userId: me.userId, viewerId: me.viewerId, subject: 'title', query: 'a film' })) as number;
+    await run('lookup', [schema.lookupResults], () => jobs.lookup!([String(searched)], db));
+    const added = (await createAddition(db, me.userId, me.viewerId, { lookupId: searched, position: 1, answeredAt: new Date(), answer: 'liked' })) as number;
+    await run('add', [schema.titleOpinions], () => jobs.add!([String(added)], db));
+
+    await addFeed(db, { viewerId: me.viewerId, name: 'somebody' });
+    await run('outside', [schema.outsideItems, schema.outsidePlays], () => jobs.outside!([], db));
+
+    const picks = readFileSync('fixtures/curator/output-valid.json', 'utf8').replaceAll(/"(alex|sam)"/g, `"${slug}"`).replaceAll('"us"', me.slugs.length > 1 ? '"us"' : `"${slug}"`);
+    await run('curator-ingest', [schema.curatorRuns, schema.curatorPicks, schema.curatorPickSources], () => curatorIngest(db, picks, curatorClients(picks)));
+
+    const agent = async () =>
+      JSON.stringify({ basis: 'A handful of answers.', works: [{ point: 'Slow stories', titles: ['t1', 't2'] }], fails: [], exceptions: [], guesses: [], change: 'Written anew.' });
+    await run('dossier-refresh', [schema.tasteDossiers, schema.dossierRefreshes], () => dossierRefresh(db, slug, { agent }));
+
+    await run('experiments', [schema.versionRuns], () => jobs.experiments!([], db));
+    await run('rebuild', [schema.recommendationRuns, schema.recommendationItems], () => jobs.rebuild!([], db));
+    await run('push', [schema.jobRuns], () => push(db, 'UTC', { publicKey: 'public', privateKey: 'private' }));
+    expect(idle).toEqual([]);
+    expect(said()).not.toContain(theirs);
   });
 });
 

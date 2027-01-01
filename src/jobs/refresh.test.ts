@@ -46,7 +46,7 @@ import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
 import { fetchSeriesMeta } from '../sources/stremio.js';
-import { externalIdsSchema, findSchema, moviePageSchema, movieSchema, personSchema, releaseDatesSchema, type searchSeries, seasonListSchema, seriesPageSchema, seriesSchema } from '../sources/tmdb.js';
+import { externalIdsSchema, type findByImdbId, findSchema, moviePageSchema, movieSchema, personSchema, releaseDatesSchema, type searchSeries, seasonListSchema, seriesPageSchema, seriesSchema } from '../sources/tmdb.js';
 import { standIn } from '../sources/test-category-api.js';
 import { standInJev } from '../sources/test-jev.js';
 import { backfill } from './backfill.js';
@@ -70,7 +70,7 @@ const { tmdb_max_age_days: LIMIT, tmdb_refresh_days: PERIOD } = params;
 
 const gone = (path: string) => new Error(`TMDB ${path} returned HTTP 404`);
 const client = () => ({
-  findByImdbId: vi.fn(async (_imdbId: string) => findSchema.parse({ movie_results: [], tv_results: [], tv_episode_results: [] })),
+  findByImdbId: vi.fn<typeof findByImdbId>(async () => findSchema.parse({ movie_results: [], tv_results: [], tv_episode_results: [] })),
   fetchMovie: vi.fn(async (id: number) => film(id)),
   fetchSeries: vi.fn(async (id: number) => series(id)),
   fetchReleaseDates: vi.fn(async () => releaseDatesSchema.parse({ results: [] })),

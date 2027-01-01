@@ -193,6 +193,7 @@ Decided by the maintainer on 31 December 2026 (`SPEC §11` D83), as a trial of w
 3. **A second household that works** (T144): its token, its jobs, its limit, made by a command.
 4. **The system admin** (T149): an account in no household, with the jobs, costs, limits, backups and keys of the instance, and how well each strategy did for each household.
 5. **An invitation** (T145): a household sets itself up, runs itself, and can leave.
+6. **Another country** (T150): release dates by country. It can be built any time after T144, holds up nothing above, and comes before a household in another country is invited.
 
 **Exit criteria:**
 
@@ -284,7 +285,7 @@ Several steps cannot be automated: choosing the hostname, creating API keys, ins
 | **E8 Feedback** | M5 | Dismiss and seen elsewhere. Conversions and stats. Tuning on real use |
 | **E9 Operations** | M5 | Job monitoring. Backups and a restore rehearsal. Runbook. Open-source readiness |
 | **E10 Interface** | M6 | Design. Front end. Guided setup |
-| **E11 Households** | M7 | The model. Households in the database. A second household. The system admin. Invitations |
+| **E11 Households** | M7 | The model. Households in the database. A second household. The system admin. Invitations. Another country |
 
 **Ticket template:** context (with a link to the spec section), scope (in and out), notes, acceptance criteria (each with a verification method). See `tickets/_TEMPLATE.md`.
 

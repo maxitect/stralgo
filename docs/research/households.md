@@ -1,18 +1,18 @@
 # Several households on one instance
 
-Research of 31 December 2026, behind tickets T142 to T145 and T149 and decision D83. The maintainer answered its seven questions on 1 January 2027, and two answers changed: a system admin has an account of its own (section 5), and it sees how well the strategies do for each household (section 8). It asks what a second household on the same instance shares with the first, how the two are kept apart, who sees what, and what it costs. Where this document and `docs/SPEC.md` disagree, the spec is right.
+Research of 31 December 2026, behind tickets T142 to T145, T149 and T150 and decision D83. The maintainer answered its seven questions on 1 January 2027, and two answers changed: a system admin has an account of its own (section 5), and it sees how well the strategies do for each household (section 8). It asks what a second household on the same instance shares with the first, how the two are kept apart, who sees what, and what it costs. Where this document and `docs/SPEC.md` disagree, the spec is right.
 
 The schema audited is that of `main` at commit `0a92876b` (migration 0080). Figures marked _measured_ come from a copy of a real library on a laptop; the others are estimates and say so. Nobody has measured the production server for this.
 
 ## 1. The seven answers
 
-1. **What is shared.** Facts about titles, their vectors and their categories are kept once. A title that was sorted for one household is never sorted or paid for again because another has it too. Everything a person did, answered or chose belongs to a household. Language, region and release regions hold for the whole instance. _Still open: whether the second household is in the same country and language. Both are assumed, and T144 asks before it starts._
+1. **What is shared.** Facts about titles, their vectors and their categories are kept once. A title that was sorted for one household is never sorted or paid for again because another has it too. Everything a person did, answered or chose belongs to a household. The language holds for the whole instance; the region, the release regions and the time zone are a household's. The second household has the same country and language as the first. A household in another country needs T150 first.
 2. **How it is kept apart.** Row-level security in PostgreSQL, with a `household_id` on every household table and composite foreign keys. A query that forgets the household gets that household's rows alone, or an error.
 3. **Who is who.** Each household has one admin, the maintainer's own like any other. A **system admin** runs the instance from a separate account, which belongs to no household, has no rows or answers, and sees no title, answer, dossier or viewer's name of any household.
 4. **Money.** The maintainer pays, and sets a monthly limit for each invited household, $25 unless changed. At the limit no paid call starts until the next month, and everything unpaid goes on.
 5. **Learning across households.** No answer, watch or weight of one household reaches another's rows, model or brief. What the system admin gets is how well each strategy did on a household's own answers, as counts and scores, to decide what everybody is offered. A household is told so first and can say no.
-6. **A public service.** None is meant: this is for friends, by invitation, and no money is taken. IMDb's, TMDB's and Stremio's terms and data protection stand against more. One of TMDB's terms, on machine learning and AI, is a question for an instance with a single household too.
-7. **Self-hosted first.** An instance with one household upgrades with no action, needs no system admin and shows no word about households.
+6. **A public service.** None is meant: this is for friends, by invitation, and no money is taken. Two households during the trial; a third comes after it. IMDb's, TMDB's and Stremio's terms and data protection stand against a public one. One of TMDB's terms, on machine learning and AI, is a question for an instance with a single household too.
+7. **Self-hosted first.** An instance with one household upgrades with no action, needs no system admin and shows no word about households. Whoever wants a second household runs one command on the server, which makes the system admin; every invitation, the first included, is made on that account's pages.
 
 The rest of this document gives the reasons.
 
@@ -56,14 +56,14 @@ A judgement hangs on the title alone: `title_judgements` has the title as its ke
 
 - **A title judged once is not judged again for a second household**, and nobody pays for it twice. On an instance that has sorted its catalogue, an invited household finds its titles sorted.
 - **What is judged for it** is what was never judged: titles new to the catalogue, and titles that were there but that no row could hold until somebody had them in a library (too few votes or too low a rating). At $5.20 for 1,000 titles at once, that is about $5 at most for a household, once.
-- **What does judge a title again** has nothing to do with households: its overview or TMDB genres changed, or a person runs `categories --all` after the definitions changed. T147, which refreshes titles, may bring some of the first. One whose answer could not be used is asked about again, three times in all.
+- **What does judge a title again** has nothing to do with households: its overview or TMDB genres changed, or a person runs `categories --all` after the definitions changed. T147, which refreshes titles, is to keep a judgement where only the description changed. One whose answer could not be used is asked about again, three times in all.
 - **Corrections stay a household's.** One household's _this is no comedy_ changes nothing for the other, and costs nothing.
 
 ### What is not plain
 
 1. **`title_sources`** says that somebody's library, curator or lookup brought a title in. Outside the jobs only the score of the curator's runs reads it, to tell whether the catalogue already held a title. It stays shared, with no household in it: with two households, naming one would tell exactly what the other watches. `title_related` and `titles.expanded_at` hint at the same and are read by jobs alone. **What stays:** the search finds every title of the catalogue. An obscure one that no list of TMDB's would bring in is there because somebody on the instance has it or looked it up, and a person who knows that can guess who. No page says so. Hiding it would mean asking where each result came from.
 2. **`series_episodes` leaks today.** The catalogue holds episodes for library series only, and a title's card counts its seasons from them (`src/db/title-facts.ts`). A second household would see _4 seasons_ on exactly the series that the first has in its library. The card must count them only for the caller's own library.
-3. **A title's language and home release date are stored once.** `titles.name` and `overview` are in the configured language, the vectors are made from them, and `home_release_date` is the earliest date in the configured regions. Two households with different regions would each overwrite the other's. So language, region and release regions are the instance's. A household in another country would first need a table of release dates by region; one in another language, names and vectors by language as well.
+3. **A title's language and home release date are stored once.** `titles.name` and `overview` are in the configured language and the vectors are made from them, so the language is the instance's. The region and the release regions are a household's, in tables that are its own already. What is not ready for two different ones is `titles.home_release_date`: one date a title, the earliest in one set of release regions, so each household would overwrite the other's. T150 stores the dates by country. TMDB's reply about a film lists the countries beside each other and `homeReleaseDate` picks among them as they come, so this takes no further request. Until T150 every household has the region and release regions of the first, and another is refused. Only recent films are touched: a film counts as watchable 120 days after its first release anywhere, which is TMDB's one date (780 of 28,010 titles here are newer films than that).
 4. **A shared pool moves everybody's rows a little.** Taste is a percentile among the titles a viewer's rows may hold (SPEC §6.2). When one household's library brings in titles, the other's pool grows. A title may therefore enter the other's rows on its own merits, with nothing that says where it came from. "Nothing of one household reaches the other" means no answer, watch or weight; it cannot mean that the rows are the same as with no neighbour.
 5. **`category_corrections`** are a household's word about a public fact, and say something about what it knows. They stay with it, and the shared judgement stays as the model gave it. `category_run_changes`, which is shared, must be worked out without them.
 6. **TVs.** A call to a TV goes from the server into the network the server stands in. An invited household lives elsewhere, and its admin could use _Pair_ to knock on addresses in the home where the server stands. So TVs are the first household's alone, refused by a check in the database as well as by the route.
@@ -171,17 +171,17 @@ The version before goes on serving while T143 migrates, as the superuser, so the
 | | Member | Admin of a household | System admin |
 |---|---|---|---|
 | Their own answers, rows, dossier | ✔ | ✔ | has none |
-| The rest of their household: rows, labels, names, time zone, accounts, Stremio, curator, dossiers, its own tests | | ✔ | |
+| The rest of their household: rows, labels, names, region, time zone, accounts, Stremio, curator, dossiers, its own tests | | ✔ | |
 | Each household's name, limit and dollars spent | | its own | ✔ |
 | Each household's jobs: name, outcome, times | | its own | ✔ |
 | Any household's titles, answers, dossiers, viewers' names, job counts, error texts | | its own | |
 | Results of strategies (section 8) | | its own, in full | counts and scores |
-| Language, regions, categories, state of the keys, backups, shared jobs, invitations | | while there is no system admin: the first household's | ✔ |
+| Language, categories, state of the keys, backups, shared jobs, invitations | | while there is no system admin: the first household's | ✔ |
 
 **The system admin is an account apart.** It belongs to no household and no viewer, and the first household is to it as any other. The maintainer has two accounts: an ordinary household admin's, and this one.
 
 - **How it is made.** `job system-admin` on the server prints a link, as an invitation does: once, 7 days, the code after `#`, its hash alone stored. Whoever opens it chooses a user name and a password. There is one such account at most. Run again, the command sets a new password, as `admin-password` does for an admin. With `--remove` it takes the account away, while one household is left.
-- **What moves to it.** From then on the first household's admin has what every household's admin has. What moves: language, region and release regions; the categories, their provider and limits; the times of the shared jobs and _Run again_ for them; the state of the keys; backups, made and downloaded; the check of the learner service; households, limits and invitations. Where such a thing was, the household's page says that it is set for the whole server. Without the account, and after it is removed, all of it is the first household's admin's, as today.
+- **What moves to it.** From then on the first household's admin has what every household's admin has. What moves: the language; the categories, their provider and limits; the times of the shared jobs and _Run again_ for them; the state of the keys; backups, made and downloaded; the check of the learner service; households, limits and invitations. Where such a thing was, the household's page says that it is set for the whole server. Without the account, and after it is removed, all of it is the first household's admin's, as today.
 - **What does not move**: `config.json` and the environment go on giving the first household its viewers, token and Stremio key, and the instance its first values.
 - **Kept by the database too.** The pages of the system admin read through the role `stralgo_system`. It has no right to any table of a household, a viewer or an account; it reads views that hold a household's name, its jobs by name, outcome and time, its dollars by month, and the results of section 8. A mistake in a route therefore gives an error and never a title. Removing a household and making a backup are requested jobs and go past the policies.
 - **What a job tells** leaves out its counts (rows read is the size of a library) and its error's text, which stays in the log.
@@ -309,11 +309,11 @@ A public service would hold working keys to many people's accounts, on an API th
 | A sign-up, email, abuse limits, support, a privacy notice | Out of scope |
 | A household for each transaction, and more than one worker for the jobs | Up to six households, one job at a time |
 
-**Is a free instance for a few households near a limit?** In load, no: IMDb's files are downloaded once whatever the number, and TMDB sees one paced client. In terms, it stands where the words "personal" and "individual" stop being clear, and each household moves it further. The maintainer has settled the rest: it is for friends, and no money is taken. Two households during the trial, and room for about six after it.
+**Is a free instance for a few households near a limit?** In load, no: IMDb's files are downloaded once whatever the number, and TMDB sees one paced client. In terms, it stands where the words "personal" and "individual" stop being clear, and each household moves it further. The maintainer has settled the rest: it is for friends, and no money is taken. Two households during the trial. A third comes after it, and there is room for about six.
 
 ## 10. One household stays the first case
 
 - The migration makes the first household and gives it everything. No name is asked for, and nothing in `config.json` or `.env` changes. The addon keeps its address.
 - With one household, no page, text or link speaks of households, to a member or an admin.
-- It needs no system admin. `job system-admin` on the server makes one, and that is the first step for whoever wants a second household. Invitations are made on that account's pages, so no page of a household ever speaks of another.
+- It needs no system admin. `job system-admin` on the server makes one, and that is the first step for whoever wants a second household. Every invitation, the first included, is made on that account's pages with no command, so no page of a household ever speaks of another.
 - `deploy/README.md` describes it in a section that somebody with one household can leave out.

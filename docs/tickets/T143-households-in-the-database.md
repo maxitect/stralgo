@@ -48,8 +48,9 @@ The model is SPEC §10.3 and D83, and the audit with its reasons `docs/research/
 8. **In code**: `householdDb(id)`, a small pool for each household whose connections carry the role and the household, with no default for the id, handed down from the route or the job. `getDb()` has the role and no household. `instanceDb()` goes past the policies, and a lint rule names the files that may import it. Pools of 5, and one connection for a request's writes: count them against PostgreSQL's 100. The engine stays as it is: it is given one household's rows.
 9. **What is held in memory** and the advisory locks: the table in research §3, line by line.
 10. **`ensureViewers`** deactivates viewers of the first household alone.
-11. **`category_run_changes`** is worked out without corrections, since it is shared.
-12. **Triggers** that look a row up by its title, those of `title_audiences` and `title_audience_viewers`, look within the household. The policies do not hold on the connections that go past them (tried, research §4).
+11. **Region, release regions and time zone are a household's** (`household_settings`, `release_regions`), each with the one household's values today. Read them through the household wherever they are read, and nowhere as the instance's: the language alone is that. `titles.home_release_date` stays one date a title, worked out for the first household's, until T150.
+12. **`category_run_changes`** is worked out without corrections, since it is shared.
+13. **Triggers** that look a row up by its title, those of `title_audiences` and `title_audience_viewers`, look within the household. The policies do not hold on the connections that go past them (tried, research §4).
 
 ## Acceptance criteria
 

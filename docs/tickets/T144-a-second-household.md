@@ -27,7 +27,7 @@ The model is SPEC §8.1, §8.3, §10.3 to §10.5 and D83, and its reasons are in
 
 - An addon address for each household, with a token of its own.
 - The jobs for each household, and those of the catalogue once.
-- `pnpm job household add`, run on the server: a name, its viewers and its time zone. Language, region and release regions are the instance's (SPEC §10.8).
+- `pnpm job household add`, run on the server, for tests and as a fallback only (households are invited on the system admin's dashboard, T145): a name, its viewers and its time zone. The region and release regions are stored as the household's own and are those of the first, whose country and language it shares; another region is refused, with T150 named. The language is the instance's (SPEC §10.8).
 - The old unique keys, the checks on `id = 1` and the default of 1 that T143 left, dropped before a second household can exist. An instance that takes T143 and this in one update has the old version's writes fail until the new one is up (research §4). That is accepted, and the pull request says so.
 - What each household costs, and its limit, set by a command until T149 has the page.
 
@@ -35,12 +35,8 @@ The model is SPEC §8.1, §8.3, §10.3 to §10.5 and D83, and its reasons are in
 
 - The system admin and its pages: T149. Invitations: T145.
 - The host's scripts for Claude Code (`curator/host/`): a second household uses the API, or has those features off.
-- Release dates by region, and names and vectors by language: needed only for a household in another country or language (research §2).
+- A household in another country: T150. Until then a change of region or release regions on _Settings_ is refused while there are several households, with a plain sentence. Names and vectors in another language: no ticket.
 - TVs for a second household: the server would call into the home it stands in.
-
-## Open question
-
-**Is the second household in the same country, and does it want titles in the same language?** The maintainer has not said. Both are assumed here. Ask before starting: another country needs a table of release dates by region, and another language names, overviews and vectors by language (research §2, point 3). Either changes this ticket's size.
 
 ## How it is built
 

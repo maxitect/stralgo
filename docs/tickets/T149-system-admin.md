@@ -33,13 +33,13 @@ The model is SPEC §8.3 (_Households_), §9.8, §10.3 and D83, and its reasons a
 
 **Out**
 
-- Invitations, the setup of an invited household, its leaving: T145.
+- Invitations, which T145 adds to _Households_ on this dashboard, the setup of an invited household, its leaving.
 - Serving a learner in any row, or any change of `w_learned` (D77).
 - Rows, titles or answers for this account. More than one such account.
 
 ## How it is built
 
-1. **The account.** `users.household_id` may be empty for it alone: a check ties that to its role, to an empty `viewer_id`, and to one such row at most. `job system-admin` prints a link (once, 7 days, the code after `#`, its hash stored) where there is none, sets a new password where there is one, and with `--remove` takes it away while one household is left.
+1. **The account.** `users.household_id` may be empty for it alone: a check ties that to its role, to an empty `viewer_id`, and to one such row at most. `job system-admin` prints a link (once, 7 days, the code after `#`, its hash stored) where there is none, sets a new password where there is one, and with `--remove` takes it away while one household is left. It is the one command of all this: everything after it, invitations included, is done on the pages.
 2. **Two sign-ins on one phone.** A cookie of another name (`src/auth/auth.ts` has a prefix for it), read for `/system` and `/api/system` alone; the household's is read for everything else. Each sign-in refuses the other kind in the words for a wrong password, and they share the limit on attempts. 30 days.
 3. **Access.** A rule `system` in `src/auth/access.ts`, and a line for each route in its test. The system admin gets 404 on every address of a household, and everybody else on every address of `/system`, with no session too, but for its sign-in and the page of the link. While no such account exists, those two answer 404 as well.
 4. **The role `stralgo_system`** in the database, made and given its rights by `migrate` as `stralgo_app` is. It reads the instance's tables and a few views: a household's name, its jobs by name, outcome and time, its dollars by month, the results. It has no right to a household's table, nor to `job_runs.error`, `job_run_counts` or `job_requests.argument`. The pages write through it only what is the instance's: a name, a limit, the settings below, what is offered. Jobs, backups and removals are asked for through `job_requests`.
@@ -47,7 +47,7 @@ The model is SPEC §8.3 (_Households_), §9.8, §10.3 and D83, and its reasons a
 6. **The pages**: one dashboard, in the design of `docs/design/`, headed _System_, with no tabs and no viewer's colour, usable at 390×844.
    - _What needs you_ first: a job that failed, a household at its limit, a key that is missing, a backup older than 8 days.
    - _Households_: name, dollars this month of its limit, its last rows, its failed jobs by name.
-   - _Shared jobs_, _Backups_ (make one, download with the password again, and the sentence that it holds every household), _Keys_ (set or not, by name), _Settings_ (language, regions, categories and their limits, times of the shared jobs).
+   - _Shared jobs_, _Backups_ (make one, download with the password again, and the sentence that it holds every household), _Keys_ (set or not, by name), _Settings_ (language, categories and their limits, times of the shared jobs).
    - _What works_: below.
 7. **Results.** Tables `strategy_results` and `strategy_result_figures`, and `strategy_offers` for what is offered; the instance's in the audit. A household's role may add a result and not read one.
    - Written by the job as a learner's test, a confirmation or a comparison ends, where a system admin exists and the household shares. `pnpm backtest --share --household <id>` hands in its figures.

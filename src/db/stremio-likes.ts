@@ -17,7 +17,7 @@ export async function startSending(db: HouseholdDb, now = new Date()) {
     .insert(stremioAnnouncement)
     .values({ announcedAt: now, startedAt: now })
     .onConflictDoUpdate({
-      target: stremioAnnouncement.id,
+      target: stremioAnnouncement.householdId,
       set: { startedAt: sql`coalesce(${stremioAnnouncement.startedAt}, greatest(excluded.started_at, ${stremioAnnouncement.announcedAt}))` },
     });
 }

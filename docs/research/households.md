@@ -31,7 +31,7 @@ Five owners. An _account's_ row is a household's through the account, as a _view
 | **A household's**: people, settings, corrections, TVs | `viewers`, `users`, `invites`, `household_settings`, `release_regions`, `job_times`, `ai_choices`, `category_corrections`, `tvs` |
 | **A viewer's** | `title_audience_viewers`, `external_watches`, `title_opinions`, `opinion_dismissals`, `person_tastes`, `favourite_people` (view), `concept_tastes`, `company_tastes`, `network_tastes`, `verdicts`, `version_titles`, `version_verdicts`, `learner_read_answers`, `keyword_tastes`, `taste_offers`, `never_candidates`, `never_checks`, `seen_ratings`, `outside_sources`, `outside_items`, `outside_plays`, `outside_ratings`, `outside_marks`, `outside_replaced_opinions`, `trakt_connections`, `lookups`, `lookup_results`, `lookup_result_titles`, `additions` |
 | **An account's** | `sessions`, `credentials`, `setup_put_away`, `description_searches`, `title_notices`, `picks_notices`, `taste_notices`, `stremio_notices`, `push_subscriptions`, `title_pushes`, `picks_pushes`, `taste_pushes` |
-| **The instance's** | `job_runs`, `job_run_counts`, `job_requests`, `ai_host_reports`, `learner_service`, `verifications` |
+| **The instance's** | `households`, `job_runs`, `job_run_counts`, `job_requests`, `ai_host_reports`, `learner_service`, `verifications`, and the views `instance_settings`, `instance_ai_choices` and `instance_job_times` |
 
 <!-- /audit:tables -->
 

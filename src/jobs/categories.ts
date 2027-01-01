@@ -182,7 +182,8 @@ async function settle(
     const among = (members: typeof byRules) =>
       new Map([...members].map(([slug, ids]) => [slug, new Set(titleIds.filter((id) => ids.has(id)))]));
     const [ruled, given] = [among(byRules), among(byImdb)];
-    const was = await readJudged(db, slugs, titleIds);
+    // A run's changes are for every household, so no household's corrections count
+    const was = { ...(await readJudged(db, slugs, titleIds)), corrections: [] };
     const covers = new Set(await categoriesOfVersion(run.versionId));
     const named = [
       ...[...judged].flatMap(([titleId, all]) => all.map((one) => ({ titleId, ...one }))),
@@ -238,7 +239,7 @@ async function finish(db: HouseholdDb, run: Run, now: Date) {
   await endRun(run.id, now);
   const { judged, failed, paid } = await runProgress(run.id);
   log(`run ${run.id} is over: ${judged} titles judged, ${failed} answers of no use, ${usd(paid)}`);
-  const members = await readListedTitles(db, listed);
+  const members = await readListedTitles(db, listed, true);
   const large = (await runChanges(run.id)).filter(({ category, joined, left }) => {
     const before = (members.get(category)?.size ?? 0) - joined + left;
     return joined + left >= params.category_warn_min_titles && joined + left > before * params.category_warn_share;

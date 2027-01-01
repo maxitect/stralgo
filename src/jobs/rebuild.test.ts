@@ -264,12 +264,12 @@ describe('rebuild', () => {
     const [first] = await db.select().from(viewers).orderBy(viewers.position);
     const found = async () => {
       await rebuild(db, options);
-      return db.select().from(neverCandidates).orderBy(neverCandidates.titleId);
+      return db.select({ viewerId: neverCandidates.viewerId, titleId: neverCandidates.titleId }).from(neverCandidates).orderBy(neverCandidates.titleId);
     };
     await db.insert(titleKeywords).values([...best, ...pool.slice(0, 5).map(({ imdbId }) => imdbId)].map((titleId) => ({ titleId, keywordId: 7 })));
     expect(await found()).toEqual([]);
     await writeConceptTaste(db, { viewerId: first!.id, concept: 'keyword-7', answer: 'never', answeredAt: new Date() });
-    expect(await found()).toEqual([{ viewerId: first!.id, titleId: best[4], householdId: 1 }]);
+    expect(await found()).toEqual([{ viewerId: first!.id, titleId: best[4] }]);
     const run = async () => (await latestRunItems(db))!.items.map(({ rowId, titleId, rank, score }) => ({ rowId, titleId, rank, score }));
     const rows = await run();
     expect(rows.filter(({ rowId, titleId }) => best.includes(titleId) && !rowId.startsWith('for-sam-'))).toEqual([]);

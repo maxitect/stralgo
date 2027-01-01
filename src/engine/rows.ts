@@ -496,12 +496,16 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
     const { ranked, offTaste } = judge(input.picks.filter(({ titleId }) => !refused(titleId)));
     const newFirst = (picks: typeof ranked) => [picks.filter(({ fresh }) => fresh), picks.filter(({ fresh }) => !fresh)];
     // Made for one viewer, and another never wants it. Its own viewer's `never` fails it as any pick
-    const moved = newFirst(judge(input.picks.filter(({ titleId, viewerId }) => viewerId !== null && refused(titleId))).ranked).flat();
+    const anothers = input.picks.filter(({ titleId, viewerId }) => viewerId !== null && refused(titleId) && !placed.has(titleId));
+    const moved = newFirst(judge(anothers).ranked).flat();
     // SPEC §6.8 step 2: the picks of the weeks before take the places these leave, the latest run's first
     const current = new Set(input.picks.map(({ titleId }) => titleId));
     const earlier = moved.length
-      ? judge(input.recentPicks.filter(({ titleId, forOther }) => !forOther && !current.has(titleId) && !refused(titleId))).ranked
-          .sort((a, b) => b.pickedAt.getTime() - a.pickedAt.getTime())
+      ? judge(
+          input.recentPicks.filter(
+            ({ titleId, forOther }) => !forOther && curator.fresh.has(titleId) && !current.has(titleId) && !refused(titleId),
+          ),
+        ).ranked.sort((a, b) => b.pickedAt.getTime() - a.pickedAt.getTime())
       : [];
     const itemsOf = (picks: typeof ranked) => picks.map(({ item }) => item);
     const groups = newFirst(ranked).map(itemsOf);
@@ -532,7 +536,8 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
       return { ...item, total: total - breakdown.decay, breakdown: { ...breakdown, decay: 0 } };
     };
     const ranked = (serves.length ? candidates : [])
-      .filter((candidate) => titleIds.has(candidate.imdbId) && may(candidate, { serves }, rested))
+      .filter(({ imdbId }) => titleIds.has(imdbId) && !isAnothers(imdbId, serves))
+      .filter((candidate) => may(candidate, { serves }, rested))
       .map(({ imdbId }) => (serves.length > 1 ? shared(serves.map((viewer) => own(viewer, imdbId))) : own(serves[0]!, imdbId)))
       .sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
     // What the main rows show at the front does not open this one too

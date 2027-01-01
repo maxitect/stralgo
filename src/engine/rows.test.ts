@@ -593,6 +593,19 @@ describe('curator picks', () => {
       // As far as there are any that nobody refuses
       const few = ids(assembleRows({ ...withEarlier(...before(1, 31, 32)), ...never(1, 2, 3, 31) }, today), 'picks');
       expect(few).toHaveLength(10);
+      // One as old as the window has lost its exemption and its sentence
+      const old = ids(assembleRows({ ...withEarlier(...before(params.curator_window_weeks, 41), ...before(1, 31)), ...never(1, 2) }, today), 'picks');
+      expect(old.slice(10)).toEqual([id(31)]);
+      // One that the household put in its own row has left no place here
+      const held = assembleRows({ ...full, ...never(1), picked: new Set([id(1)]) }, today);
+      expect(ids(held, 'picks')).toHaveLength(11);
+    });
+
+    it('is in no favourite’s row of a third viewer, and in that of its own', () => {
+      const shelf = (viewerId: number) => ({ rowId: `because-${viewerId}`, viewerIds: [viewerId], titleIds: new Set([id(1), id(2)]) });
+      const rows = assembleRows(given([pick(1, 1), pick(2)], { ...never(1), shelves: [1, 2, 3].map(shelf) }), today);
+      expect([1, 2, 3].map((n) => ids(rows, `because-${n}`).includes(id(1)))).toEqual([true, false, false]);
+      expect(ids(rows, 'because-3')).toContain(id(2));
     });
 
     it('changes nothing where no pick of the run is refused, with one viewer and with two', () => {

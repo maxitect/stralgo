@@ -34,6 +34,7 @@ import {
   searchMovies,
   searchSeries,
 } from '../sources/tmdb.js';
+import { withNevers } from './curator-nevers.js';
 import { readShareable } from './curator-share.js';
 import { fetchDetails, isHttpStatus, retrying, tmdbTurn } from './enrich.js';
 import { isImdbId } from './library-row.js';
@@ -44,7 +45,7 @@ import { readAudiences } from '../db/audiences.js';
 // Whether the agent's picks can be taken in, and what it is told when some cannot. Nothing here writes
 
 const DAY_MS = 86_400_000;
-// Enough for 18 picks and three dossiers, so that a longer reply is no use to correct
+// Enough for every pick and three dossiers, so that a longer reply is no use to correct
 const MAX_QUOTED_CHARS = 60_000;
 
 export const tmdb = {
@@ -94,6 +95,8 @@ export type Checked = {
   outcome: Outcome;
   /** The one title of the run that somebody has seen, chosen to show to another. */
   forOther?: true;
+  /** Of a valid pick: a viewer never wants what it is, so the shared row cannot hold it. */
+  against?: true;
   /** What the agent is told in place of the outcome's usual words. */
   why?: string;
   /** TMDB did not answer for it, which says nothing about the pick. */
@@ -275,6 +278,16 @@ async function validate(
 
 const rejectedOf = (checked: readonly Checked[]) => checked.filter(({ outcome }) => outcome !== 'valid');
 
+/** The valid picks that the shared row can hold, which alone count towards what a run needs (SPEC §7.2). */
+export const countedOf = <T extends Pick<Checked, 'outcome' | 'against'>>(checked: readonly T[]) =>
+  checked.filter(({ outcome, against }) => outcome === 'valid' && !against);
+
+/** How many picks the run is short of the least the agent is asked for, once each rejected one is replaced. */
+const missingOf = (checked: readonly Checked[]) =>
+  checked.some(({ against }) => against)
+    ? Math.max(0, params.curator_correction_below - countedOf(checked).length - rejectedOf(checked).length)
+    : 0;
+
 /** The picks, each valid one with the dates it is new or old by: the catalogue's, or TMDB's for a title it does not hold. */
 async function withDates(checked: Checked[], { api, request, releaseRegions }: Access): Promise<Checked[]> {
   const ids = checked.flatMap(({ found, outcome }) => (outcome === 'valid' ? [found!.imdbId] : []));
@@ -317,22 +330,28 @@ function tooOld(checked: readonly Checked[], day: string): Checked[] {
 
 /**
  * The first round's picks with the replacements the correction asked for (SPEC §7.2 step 2): one for each rejected
- * pick, and beyond those only new ones, each in the place of an older pick, for the same audience where there is one.
+ * pick and each that was missing, and beyond those only new ones, each in the place of an older pick, for the same
+ * audience where there is one. One against a viewer's `never` takes no place of a pick that stands.
  */
 function withReplacements(checked: readonly Checked[], replacements: readonly Checked[], day: string): Checked[] {
   const old = tooOld(checked, day);
-  let room = rejectedOf(checked).length;
+  let room = rejectedOf(checked).length + missingOf(checked);
   const asked = replacements.slice(0, room + old.length);
   const valid = asked.filter(({ outcome }) => outcome === 'valid');
   // The older replacements first, for a new one can also take an older pick's place
-  const inOrder = [...valid.filter((one) => !isNewPick(one, day)), ...valid.filter((one) => isNewPick(one, day))];
+  const counted = countedOf(valid);
+  const inOrder = [
+    ...counted.filter((one) => !isNewPick(one, day)),
+    ...counted.filter((one) => isNewPick(one, day)),
+    ...valid.filter(({ against }) => against),
+  ];
   const left = new Set<Checked>();
   for (const one of inOrder) {
     if (room > 0) {
       room -= 1;
       continue;
     }
-    const place = isNewPick(one, day) && (old.findLast(({ viewerId }) => viewerId === one.viewerId) ?? old.at(-1));
+    const place = !one.against && isNewPick(one, day) && (old.findLast(({ viewerId }) => viewerId === one.viewerId) ?? old.at(-1));
     if (place) old.splice(old.indexOf(place), 1);
     left.add(place || one);
   }
@@ -349,13 +368,14 @@ export async function checkReplies(replies: readonly string[], client: typeof tm
   const access = await tmdbAccess(client);
   const seen = new Set<string>();
   const offer = { titles: new Set((await readShareable(now)).map(({ titleId }) => titleId)), taken: false };
-  let checked = await withDates(await validate(output.picks, await resolvePicks(output.picks, access), now, seen, offer), access);
+  const known = async (picks: Checked[]) => withNevers(await withDates(picks, access));
+  let checked = await known(await validate(output.picks, await resolvePicks(output.picks, access), now, seen, offer));
   const day = dayIn(timezone, now);
   if (replacements.length) {
     const found = await resolvePicks(replacements, access, checked.length);
     // A title of the first round given again is no replacement
     const added = (await validate(replacements, found, now, seen, offer)).filter(({ outcome }) => outcome !== 'duplicate');
-    checked = withReplacements(checked, await withDates(added, access), day);
+    checked = withReplacements(checked, await known(added), day);
   }
   return { checked, updates: output.dossier_updates, access, day };
 }
@@ -386,7 +406,7 @@ Your earlier reply: ${JSON.stringify(reply.slice(0, MAX_QUOTED_CHARS))}
 Return the whole JSON object again, as the output rules say, with these faults put right. Keep the picks that were sound, and search only for what is missing.
 `;
 
-/** Asks for replacements alone: of the rejected picks, and of older ones where too few are new. */
+/** Asks for replacements alone: of the rejected picks, of older ones where too few are new, and for those missing. */
 function askForReplacements(checked: readonly Checked[], rejected: readonly Checked[], old: readonly Checked[], day: string) {
   const picks = (count: number) => `${count} new pick${count === 1 ? '' : 's'}`;
   const lines = checked.map((one, index) => {
@@ -396,31 +416,40 @@ function askForReplacements(checked: readonly Checked[], rejected: readonly Chec
       ? `REPLACE: ${one.why ?? WHY[one.outcome as Exclude<Outcome, 'valid'>]}`
       : old.includes(one)
         ? `OLD: ${!since ? 'no date is known on which it became watchable at home' : since > day ? `it is not watchable at home before ${since}` : `it has been watchable at home since ${since}`}`
-        : 'stands';
+        : one.against
+          ? "stands, and does not count: it goes against a viewer's `never`"
+          : 'stands';
     return `${index + 1}. ${JSON.stringify(title)} (${year}, ${type}, ${audience}): ${verdict}`;
   });
   const valid = checked.filter(({ outcome }) => outcome === 'valid');
+  const missing = missingOf(checked);
   const wanted = [
     ...(rejected.length ? [`exactly ${picks(rejected.length)}, one for each marked REPLACE and for the same audience`] : []),
     ...(old.length ? [`up to ${picks(old.length)}, each to take the place of one marked OLD and for the same audience`] : []),
+    ...(missing ? [`${missing} more pick${missing === 1 ? '' : 's'}, in place of those that do not count`] : []),
   ];
   const tooFew = old.length
     ? `
 Too few of your picks are new: ${valid.filter((one) => isNewPick(one, day)).length} of ${valid.length}. Every pick that takes the place of one marked OLD must have become watchable at home in the last ${params.curator_new_days} days, by the rule for a new title, and so should those for REPLACE where one fits. Spend the searches on finding them. A pick marked OLD is sound and stands if you find nothing new that suits the viewer as well: then give fewer, or return {"picks":[]}.
 `
     : '';
+  const short = checked.some(({ against }) => against)
+    ? `
+Only ${countedOf(checked).length} of your picks count towards the 12 to 18. No pick you give now may go against any viewer's \`never\`.
+`
+    : '';
   return `${HEADER}
 Your earlier picks, and what became of each:
 
 ${lines.join('\n')}
-${tooFew}
+${tooFew}${short}
 Return only {"picks":[…]} with ${wanted.join(', and ')}. Every rule for a pick holds. Do not give the picks that stand again, offer no title of this list, and send no dossier_updates.
 `;
 }
 
 /**
  * What to tell the agent after its first round, to be added to the brief, or nothing when its reply stands (SPEC §7.2
- * step 2). A reply that cannot be read is always sent back. Rejected picks are when they leave the row short or too few
+ * step 2). A reply that cannot be read is always sent back. Rejected picks are when the shared row is left short or too few
  * of the others are new, and a search is left to replace them with. With no time, request or money left, nothing is.
  */
 export async function correctionFor(call: CuratorCall, client = tmdb, now = new Date()): Promise<string | undefined> {
@@ -436,9 +465,9 @@ export async function correctionFor(call: CuratorCall, client = tmdb, now = new 
   if (searches < 1) return undefined;
   const { checked, day } = await checkReplies([json], client, now);
   const old = tooOld(checked, day);
-  if (!old.length && checked.length - rejectedOf(checked).length >= params.curator_correction_below) return undefined;
+  if (!old.length && countedOf(checked).length >= params.curator_correction_below) return undefined;
   const rejected = rejectedOf(checked).filter(({ requestFailed }) => !requestFailed);
-  return rejected.length || old.length ? askForReplacements(checked, rejected, old, day) : undefined;
+  return rejected.length || old.length || missingOf(checked) ? askForReplacements(checked, rejected, old, day) : undefined;
 }
 
 /**

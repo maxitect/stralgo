@@ -17,7 +17,7 @@ import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { extractJson } from '../sources/agent-output.js';
 import { type CuratorCall, readCalls } from '../sources/curator-call.js';
-import { type Checked, checkReplies, isNewPick, tmdb } from './curator-check.js';
+import { type Checked, checkReplies, countedOf, isNewPick, tmdb } from './curator-check.js';
 import { refreshState } from './dossier-state.js';
 import { embedDocuments } from '../sources/embeddings.js';
 import { pendingDocuments, saveVectors } from './embed.js';
@@ -28,13 +28,17 @@ export const MAX_INPUT_CHARS = 1_000_000;
 
 type Clients = { tmdb: typeof tmdb; embed: typeof embedDocuments };
 
+const againstNever = (checked: readonly Checked[]) => checked.filter(({ against }) => against).length;
+
 /** An outage must not read as bad picks, so the reason names the requests that failed. */
 function requireEnoughPicks(checked: Checked[]) {
   const failed = checked.flatMap(({ requestFailed }, index) => (requestFailed ? [index + 1] : []));
-  const valid = checked.filter((pick) => pick.outcome === 'valid').length;
+  const valid = countedOf(checked).length;
   if (valid < params.curator_min_picks) {
+    const against = againstNever(checked);
+    const apart = against ? `, without ${against} that the shared row cannot hold` : '';
     const requests = failed.length ? `; TMDB requests failed for picks ${failed.join(', ')}` : '';
-    throw new Error(`${valid} valid picks, fewer than curator_min_picks (${params.curator_min_picks})${requests}`);
+    throw new Error(`${valid} valid picks, fewer than curator_min_picks (${params.curator_min_picks})${apart}${requests}`);
   }
 }
 
@@ -247,7 +251,8 @@ async function ingest(replies: readonly string[], clients: Clients, now: Date, e
   const fresh = checked.filter((pick) => isNewPick(pick, day)).length;
   console.log(
     `curator-ingest: ${checked.length} picks, ${counts}. New at home within ${params.curator_new_days} days: ` +
-      `${fresh} of ${valid} valid${fresh < valid * params.curator_new_share ? ', fewer than the share asked for' : ''}`,
+      `${fresh} of ${valid} valid${fresh < valid * params.curator_new_share ? ', fewer than the share asked for' : ''}` +
+      (againstNever(checked) ? `. ${againstNever(checked)} go against a viewer's never, and stand in no shared row` : ''),
   );
   return { rowsRead: checked.length, rowsWritten: valid, rowsSkipped: checked.length - valid };
 }

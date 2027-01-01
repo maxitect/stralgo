@@ -25,8 +25,9 @@ describe('curatorOutputSchema', () => {
     expect(accepts(fixture('output-valid-single'), single)).toBe(true);
   });
 
-  it('takes 12 to 18 picks', () => {
-    expect([11, 12, 18, 19].map((count) => accepts(picks(count)))).toEqual([false, true, true, false]);
+  it('takes 12 to 18 picks, and beside them the most that may go against another viewer’s `never`', () => {
+    const most = 18 + 2 * params.own_row_picks;
+    expect([11, 12, 18, most, most + 1].map((count) => accepts(picks(count)))).toEqual([false, true, true, true, false]);
   });
 
   it('takes a reason of one line and at most 140 characters', () => {
@@ -106,5 +107,12 @@ describe('the prompt', () => {
     expect(params.curator_new_share).toBe(2 / 3);
     expect(prompt).toContain('At least two thirds of the picks are new titles');
     expect(prompt).toContain(`in the last ${params.curator_new_days} days before the date in the brief`);
+  });
+
+  it('allows as many picks against another’s `never` as one viewer’s two rows take, beside the others', () => {
+    const prompt = readFileSync('curator/prompt.md', 'utf8');
+    expect(prompt).toContain(`there are never more than ${2 * params.own_row_picks}`);
+    expect(prompt).toContain('**does not count towards the 12 to 18**');
+    expect(params.curator_correction_below).toBe(12);
   });
 });

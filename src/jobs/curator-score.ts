@@ -11,6 +11,8 @@ type Pick_ = Pick<typeof curatorPicks.$inferSelect, 'outcome' | 'type'> &
   Pick<typeof titles.$inferSelect, 'releaseDate' | 'homeReleaseDate'> & {
     /** The catalogue held the title before the run, so the engine could have found it. */
     known: boolean;
+    /** Whether a viewer's `never` keeps it out of the shared row. Asked on the day alone, so a stored trace has none. */
+    against?: boolean;
   };
 
 /** What a run is scored on. A run that ended before its picks were checked has none. */
@@ -31,6 +33,8 @@ export function score(runs: readonly Scored[]) {
     fresh: valid.filter(({ fresh }) => fresh).length,
     /** Of the valid picks. */
     known: valid.filter(({ known }) => known).length,
+    /** Of the valid picks, where it was asked. */
+    against: valid.some(({ against }) => against !== undefined) ? valid.filter(({ against }) => against).length : undefined,
     rejected,
     searches: runs.reduce((total, { searches }) => total + searches, 0),
   };
@@ -47,6 +51,7 @@ export const scoreLines = (one: Score): string[] => [
   `rejected: ${Object.entries(one.rejected).map(([outcome, count]) => `${count} ${outcome}`).join(', ') || 'none'}`,
   `new at home within ${params.curator_new_days} days, of the valid: ${share(one.fresh, one.valid)}`,
   `already in the catalogue, of the valid: ${share(one.known, one.valid)}`,
+  ...(one.against === undefined ? [] : [`against a viewer's never, of the valid: ${share(one.against, one.valid)}`]),
   `searches: ${one.searches}`,
 ];
 

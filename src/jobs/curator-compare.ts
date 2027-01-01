@@ -13,7 +13,7 @@ import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { claudeAgent, type CuratorAgent, mostUsd, versionOf } from '../sources/anthropic.js';
 import { type CuratorCall, readCalls } from '../sources/curator-call.js';
-import { checkReplies, correctionFor, tmdb } from './curator-check.js';
+import { checkReplies, correctionFor, countedOf, tmdb } from './curator-check.js';
 import { repliesOf } from './curator-ingest.js';
 import { runRounds } from './curator.js';
 import { costOf, score, type Scored, scoreLines } from './curator-score.js';
@@ -57,15 +57,16 @@ async function judge(calls: readonly CuratorCall[], client: typeof tmdb, now: Da
     const held = new Set(
       (await getDb().select({ imdbId: titles.imdbId }).from(titles).where(inArray(titles.imdbId, ids))).map(({ imdbId }) => imdbId),
     );
-    const picks = checked.map(({ pick, found, outcome, dates }) => ({
+    const picks = checked.map(({ pick, found, outcome, dates, against }) => ({
       outcome,
+      against: against ?? false,
       type: pick.type,
       releaseDate: dates?.releaseDate ?? null,
       homeReleaseDate: dates?.homeReleaseDate ?? null,
       known: found !== undefined && held.has(found.imdbId),
     }));
     // As the ingest would have it
-    const failed = picks.filter(({ outcome }) => outcome === 'valid').length < params.curator_min_picks;
+    const failed = countedOf(checked).length < params.curator_min_picks;
     return { picks, searches, day, failed };
   } catch (error) {
     console.warn(`curator-compare: a run cannot be scored: ${errorMessage(error)}`);

@@ -184,7 +184,9 @@ export const params = {
   // SPEC §7.2: the titles one viewer loves that the brief lists for another, and how long a chosen one stays off the list
   curator_share_listed: 10,
   curator_share_again_weeks: 52,
-  // SPEC §7.2: a curator run with fewer valid picks fails
+  // SPEC §6.8: the places in a viewer's film or series row for their picks that another never wants
+  own_row_picks: 2,
+  // SPEC §7.2: a curator run with fewer valid picks that the shared row can hold fails
   curator_min_picks: 8,
   // SPEC §7.2 step 2, the limits of one curator run
   curator_max_searches: 15,
@@ -192,7 +194,7 @@ export const params = {
   curator_max_continuations: 5,
   curator_timeout_minutes: 20,
   // SPEC §7.2 step 2, the correction round: the searches kept back for it out of `curator_max_searches`, the valid picks
-  // from which a few rejected ones are not worth it, and the time that must be left
+  // for the shared row from which a few rejected ones are not worth it, and the time that must be left
   curator_correction_searches: 3,
   curator_correction_below: 12,
   curator_correction_min_minutes: 2,

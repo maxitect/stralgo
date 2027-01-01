@@ -4,7 +4,8 @@ import { params } from '../engine/params.js';
 
 const MAX_TITLE_CHARS = 300;
 const MAX_SOURCES = 10;
-const MAX_PICKS = 18;
+// 18 for the shared row, and beside them as many as one viewer's two rows take (SPEC §7.2 step 3)
+const MAX_PICKS = 18 + 2 * params.own_row_picks;
 // Postgres refuses an index entry near 2,700 bytes, and a URL is part of its row's key
 const MAX_URL_BYTES = 2000;
 

@@ -45,6 +45,7 @@ export type BriefInput = {
 
 // What the curator hears, the binding answer first
 const HEARD = ['never', 'favourite', 'love', 'less'] as const;
+const ABOUT = ['genres and themes', 'universes, studios and channels', 'people'] as const;
 
 const DAY_MS = 86_400_000;
 
@@ -162,15 +163,24 @@ export function composeBrief(input: BriefInput, today: Date) {
   // The latest of each list. A `never` is binding, so those lists are cut last
   const tastes = (nevers: number) =>
     viewers.flatMap(({ id, slug }) => {
-      const lines = HEARD.flatMap((answer) =>
-        (['genres and themes', 'universes, studios and channels', 'people'] as const).flatMap((about) => {
-          const said = input.tastes.filter((one) => one.viewerId === id && one.answer === answer && one.about === about);
-          const listed = said.slice(0, answer === 'never' ? nevers : params.curator_brief_tastes);
-          const more = said.length - listed.length;
-          const names = listed.map(({ name }) => oneLine(name)).join('; ');
-          return said.length ? [`- ${kindLabels[answer] ?? answer}, ${about}: ${names}${more ? ` (and ${more} more)` : ''}`] : [];
-        }),
-      );
+      const list = (label: string, most: number, holds: (one: BriefInput['tastes'][number]) => boolean) =>
+        ABOUT.flatMap((about) => {
+          const said = [...new Set(input.tastes.filter((one) => one.about === about && holds(one)).map(({ name }) => oneLine(name)))];
+          const more = said.length - most;
+          const names = said.slice(0, most).join('; ');
+          return said.length ? [`- ${label}, ${about}: ${names}${more > 0 ? ` (and ${more} more)` : ''}`] : [];
+        });
+      const lines = [
+        ...HEARD.flatMap((answer) =>
+          list(
+            kindLabels[answer] ?? answer,
+            answer === 'never' ? nevers : params.curator_brief_tastes,
+            (one) => one.viewerId === id && one.answer === answer,
+          ),
+        ),
+        // What sends a pick for this viewer to their own row alone (SPEC §7.2)
+        ...list('never, of the others', nevers, (one) => one.viewerId !== id && one.answer === 'never'),
+      ];
       return lines.length ? [[`### ${slug}`, ...lines].join('\n')] : [];
     });
 

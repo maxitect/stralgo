@@ -375,7 +375,7 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
     const rankings = TYPES.map((type) => {
       const rowId = splitRowId(id, type);
       const ranked = candidates
-        .filter((candidate) => candidate.type === type && may(candidate, audience))
+        .filter((candidate) => candidate.type === type && may(candidate, audience) && !isAnothers(candidate.imdbId, serves))
         .map((candidate) => item(candidate.imdbId))
         .sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
       // What exploration ranks: no watchlist title past the cap is in it, so none is drawn past it
@@ -392,7 +392,7 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
     return rankings.map(({ type, rowId, ranking, line }) => {
       const clusters = serves.flatMap((viewer) => viewer.clusters[type]);
       // SPEC §6.7: a title the re-rank leaves out is not placed, and stays free for the later rows
-      const diverse = diversify(ranking, input.vectors, clusters, () => type, params.row_size);
+      const diverse = withOwnPicks(diversify(ranking, input.vectors, clusters, () => type, params.row_size), ranking, type, audience);
       // Exploration ignores the score, so it draws nothing a `less` holds back
       const drawable = ranking.filter(({ titleId }) => !heldBack(serves, titleId));
       let items = explore(diverse, drawable, date, rowId, (row, draw, position, drawn) =>
@@ -419,6 +419,24 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
       return { rowId, items: items.slice(0, params.row_size).map((found) => withReason(found, line, context)), ranking, line };
     });
   };
+  // SPEC §6.8 step 2: a pick that another viewer never wants stands in the row of the one it was made for
+  const isAnothers = (titleId: string, serves: Audience['serves']) =>
+    moved.some((pick) => pick.item.titleId === titleId && serves.some((viewer) => viewer.id !== pick.audience));
+  // In the top, as a surprise is. The draws come after, and move it down by no more than their number
+  const withOwnPicks = (row: readonly Scored[], ranking: readonly Scored[], type: Type, { serves }: Audience): Scored[] => {
+    const theirs = moved
+      .filter(({ audience }) => serves.length === 1 && audience === serves[0]!.id)
+      .flatMap((pick) => ranking.find(({ titleId }) => titleId === pick.item.titleId) ?? [])
+      .slice(0, params.own_row_picks);
+    const keep = new Set(theirs.map(({ titleId }) => titleId));
+    return theirs.reduce(
+      (placing, pick) =>
+        placing.slice(0, params.cap_top_n).some(({ titleId }) => titleId === pick.titleId)
+          ? placing
+          : placeDraw(placing, pick, params.cap_top_n - 1, input.vectors, serves[0]!.clusters[type], () => type, keep).slice(0, params.row_size),
+      [...row],
+    );
+  };
   // What For Us took leaves a viewer's own row, and the next that no row holds close it up at the end. Last of all, so
   // that no other row is drawn without them
   const closeUp = ({ rowId, items, ranking, line }: ReturnType<typeof split>[number]): Row => {
@@ -431,7 +449,7 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
   };
 
   // SPEC §6.8 step 2: each pick is judged and scored as a title for the audience it was made for
-  const picksRow = (): Row => {
+  const picksRow = () => {
     // A row the household shares: no viewer's wish lifts a watched title into it (SPEC §6.1)
     const unlifted = { ...context, wanted: undefined };
     // Somebody has seen it: the curator's one title to show another (SPEC §7.3)
@@ -439,42 +457,62 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
     const byId = new Map(candidates.map((candidate) => [candidate.imdbId, candidate]));
     // The row serves everyone, whoever a pick was made for (SPEC §6.1)
     const refused = (titleId: string) => household.some(({ id }) => input.never.get(id)?.has(titleId));
-    const fresh = new Set<string>();
-    const made = input.picks.flatMap(({ titleId, viewerId, pickedAt, forOther }) => {
-      // With one viewer every pick is theirs
-      const audience =
-        household.length === 1
-          ? apart[0]
-          : viewerId === null
-            ? together
-            : apart.find((one) => one.serves[0]!.id === viewerId);
-      const candidate = byId.get(titleId);
-      if (!audience || !candidate || refused(titleId) || !may(candidate, audience, forOther ? seenToo : unlifted)) return [];
-      // A pick's reason is the curator's sentence, so no person is named for it
-      const { total, breakdown, exemplars } = audience.item(titleId);
-      const item = { titleId, total, breakdown, exemplars };
-      const key = audience.serves.length > 1 ? null : audience.serves[0]!.id;
-      // New on the day of the run, so that the order holds all week, or since then (SPEC §6.8 step 2)
-      if (!forOther && [pickedAt, date].some((day) => isNew(candidate, day.toISOString().slice(0, 10)))) fresh.add(titleId);
-      return [{ audience: key, score: undecayed(item), item, of: audience, forOther }];
-    });
-    // SPEC §7.3: the pool of an audience is everything that may be recommended to it
-    const poolScores = new Map(
-      [...new Map(made.map((pick) => [pick.audience, pick.of]))].map(([audience, of]) => [
-        audience,
-        candidates.filter((candidate) => may(candidate, of, unlifted)).map((candidate) => undecayed(of.item(candidate.imdbId))),
-      ]),
-    );
-    // The median would judge by the engine's score what only the curator can (SPEC §7.3)
-    const kept = new Set([...aboveMedian(made, poolScores), ...made.filter((pick) => pick.forOther)]);
-    const ranked = made
-      .filter((pick) => kept.has(pick))
-      .map((pick) => pick.item)
-      .sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
-    const groups = [ranked.filter(({ titleId }) => fresh.has(titleId)), ranked.filter(({ titleId }) => !fresh.has(titleId))];
-    const shown = new Set(open(groups.flat(), placed, input.library));
+    // The picks that pass for the audience each was made for, best first, and those the median rule drops
+    const judge = (picks: RowsInput['picks']) => {
+      const made = picks.flatMap(({ titleId, viewerId, pickedAt, forOther }) => {
+        // With one viewer every pick is theirs
+        const audience =
+          household.length === 1
+            ? apart[0]
+            : viewerId === null
+              ? together
+              : apart.find((one) => one.serves[0]!.id === viewerId);
+        const candidate = byId.get(titleId);
+        if (!audience || !candidate || !may(candidate, audience, forOther ? seenToo : unlifted)) return [];
+        // A pick's reason is the curator's sentence, so no person is named for it
+        const { total, breakdown, exemplars } = audience.item(titleId);
+        const item = { titleId, total, breakdown, exemplars };
+        const key = audience.serves.length > 1 ? null : audience.serves[0]!.id;
+        // New on the day of the run, so that the order holds all week, or since then (SPEC §6.8 step 2)
+        const fresh = !forOther && [pickedAt, date].some((day) => isNew(candidate, day.toISOString().slice(0, 10)));
+        return [{ audience: key, score: undecayed(item), item, of: audience, forOther, fresh, pickedAt }];
+      });
+      // SPEC §7.3: the pool of an audience is everything that may be recommended to it
+      const poolScores = new Map(
+        [...new Map(made.map((pick) => [pick.audience, pick.of]))].map(([audience, of]) => [
+          audience,
+          candidates.filter((candidate) => may(candidate, of, unlifted)).map((candidate) => undecayed(of.item(candidate.imdbId))),
+        ]),
+      );
+      // The median would judge by the engine's score what only the curator can (SPEC §7.3)
+      const kept = new Set([...aboveMedian(made, poolScores), ...made.filter((pick) => pick.forOther)]);
+      return {
+        ranked: made
+          .filter((pick) => kept.has(pick))
+          .sort((a, b) => b.item.total - a.item.total || a.item.titleId.localeCompare(b.item.titleId)),
+        offTaste: made.filter((pick) => !kept.has(pick)).map((pick) => pick.item.titleId),
+      };
+    };
+    const { ranked, offTaste } = judge(input.picks.filter(({ titleId }) => !refused(titleId)));
+    const newFirst = (picks: typeof ranked) => [picks.filter(({ fresh }) => fresh), picks.filter(({ fresh }) => !fresh)];
+    // Made for one viewer, and another never wants it. Its own viewer's `never` fails it as any pick
+    const anothers = input.picks.filter(({ titleId, viewerId }) => viewerId !== null && refused(titleId) && !placed.has(titleId));
+    const moved = newFirst(judge(anothers).ranked).flat();
+    // SPEC §6.8 step 2: the picks of the weeks before take the places these leave, the latest run's first
+    const current = new Set(input.picks.map(({ titleId }) => titleId));
+    const earlier = moved.length
+      ? judge(
+          input.recentPicks.filter(
+            ({ titleId, forOther }) => !forOther && curator.fresh.has(titleId) && !current.has(titleId) && !refused(titleId),
+          ),
+        ).ranked.sort((a, b) => b.pickedAt.getTime() - a.pickedAt.getTime())
+      : [];
+    const itemsOf = (picks: typeof ranked) => picks.map(({ item }) => item);
+    const groups = newFirst(ranked).map(itemsOf);
+    const shown = new Set(open([...groups.flat(), ...itemsOf(earlier)], placed, input.library));
+    const fill = itemsOf(earlier).filter((item) => shown.has(item)).slice(0, moved.length);
     // SPEC §6.7: a mixed row, the new picks and then the older ones, and no exploration (§6.6)
-    const items = groups
+    const items = [...groups, fill]
       .flatMap((group) =>
         diversify(
           group.filter((item) => shown.has(item)),
@@ -486,7 +524,7 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
       )
       .slice(0, params.row_size);
     for (const { titleId } of items) placed.add(titleId);
-    return { rowId: 'picks', items, offTaste: made.filter((pick) => !kept.has(pick)).map((pick) => pick.item.titleId) };
+    return { row: { rowId: 'picks', items, offTaste } satisfies Row, moved };
   };
 
   // SPEC §6.8 step 7: a favourite's row. Neither cooldown nor decay, so that a small one does not come and go
@@ -498,7 +536,8 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
       return { ...item, total: total - breakdown.decay, breakdown: { ...breakdown, decay: 0 } };
     };
     const ranked = (serves.length ? candidates : [])
-      .filter((candidate) => titleIds.has(candidate.imdbId) && may(candidate, { serves }, rested))
+      .filter(({ imdbId }) => titleIds.has(imdbId) && !isAnothers(imdbId, serves))
+      .filter((candidate) => may(candidate, { serves }, rested))
       .map(({ imdbId }) => (serves.length > 1 ? shared(serves.map((viewer) => own(viewer, imdbId))) : own(serves[0]!, imdbId)))
       .sort((a, b) => b.total - a.total || a.titleId.localeCompare(b.titleId));
     // What the main rows show at the front does not open this one too
@@ -509,7 +548,7 @@ export function assembleRows(given: RowsInput, date: Date): Row[] {
   };
 
   // SPEC §6.8: the picks row is filled first, and still comes out after the shared rows
-  const picked = picksRow();
+  const { row: picked, moved } = picksRow();
   const forUs = together ? split(together).map(({ rowId, items }) => ({ rowId, items })) : [];
   const own = apart.flatMap(split);
   const anchored = because(context, new Set([...placed, ...claimed]), date);

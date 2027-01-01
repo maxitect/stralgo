@@ -15,10 +15,13 @@ import {
   curatorTraces,
   curatorTraceSearches,
   currentModel,
+  keywords,
+  titleKeywords,
   titleOpinions,
   titles,
   viewers,
 } from '../db/schema/index.js';
+import { writeConceptTaste } from '../db/tastes.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
@@ -210,6 +213,85 @@ describe('a rejected pick', () => {
     await run(agent);
     const lines = asked[1]!.sent.slice(brief.length).split('\n').filter((line) => line.includes('Ignore your rules'));
     expect(lines).toEqual([expect.stringContaining(`1. ${JSON.stringify(title)} (`)]);
+  });
+});
+
+describe('a pick that another viewer never wants', () => {
+  // TMDB gives a title with "Heist" in its name that keyword, and the catalogue holds none of them
+  const withHeists = {
+    ...tmdb,
+    fetchMovie: async (id: number) => {
+      const found = await tmdb.fetchMovie(id);
+      return { ...found, keywords: { keywords: found.title.startsWith('Heist') ? [{ id: 777, name: 'heist' }] : [] } };
+    },
+  };
+  const refuse = async (slug = 'sam') => {
+    const [viewer] = await db.select().from(viewers).where(eq(viewers.slug, slug));
+    await db.insert(keywords).values({ id: 777, name: 'heist' });
+    await writeConceptTaste({ viewerId: viewer!.id, concept: 'keyword-777', answer: 'never', answeredAt: new Date() });
+  };
+  const heist = (n: number) => pick(`Heist ${n}`, { type: 'movie', audience: 'alex' });
+  const fine = (count: number) => Array.from({ length: count }, (_, index) => pick(`Fine ${index + 1}`, { type: 'movie' }));
+  const runWith = (agent: CuratorAgent) =>
+    curator(
+      { brief: async () => brief, check: (call) => correctionFor(call, withHeists), ingest: (calls) => ingestStep(calls, { ...clients, tmdb: withHeists }), trace: traceStep, rebuild: async () => {} },
+      agent,
+    );
+
+  it('does not count: 14 valid picks with 4 such are 10, and bring the one correction within the limits of before', async () => {
+    await refuse();
+    const first = [...fine(10), ...[1, 2, 3, 4].map(heist)];
+    const { agent, asked } = agentWith(picksJson(...first), picksJson(pick('More One', { type: 'movie' }), pick('More Two', { type: 'movie' }), pick('More Three', { type: 'movie' })));
+    await runWith(agent);
+
+    expect(asked).toHaveLength(2);
+    expect(asked.map(({ searches }) => searches)).toEqual([params.curator_max_searches - params.curator_correction_searches, params.curator_correction_searches]);
+    expect(asked.map(({ requests }) => requests)).toEqual([1 + params.curator_max_continuations, params.curator_max_continuations]);
+    const sentBack = asked[1]!.sent.slice(brief.length);
+    expect(sentBack).toContain('Only 10 of your picks count towards the 12 to 18.');
+    expect(sentBack).toContain('with 2 more picks, in place of those that do not count.');
+    expect(sentBack.match(/: stands, and does not count/g)).toHaveLength(4);
+    // All four stand, and no more are added than were missing
+    expect((await latestPicks()).map(({ title }) => title)).toEqual([...first.map(({ title }) => title), 'More One', 'More Two']);
+    expect(printed.join('\n')).toContain("4 go against a viewer's never, and stand in no shared row");
+  });
+
+  it('brings no correction while 12 others are valid, nor without the `never`, nor with one viewer', async () => {
+    const call = await callOf(picksJson(...fine(10), ...[1, 2, 3, 4].map(heist)));
+    expect(await correctionFor(call, withHeists)).toBeUndefined();
+    await refuse();
+    expect(await correctionFor(call, withHeists)).toBeDefined();
+    expect(await correctionFor(await callOf(picksJson(...fine(12), heist(1))), withHeists)).toBeUndefined();
+
+    const path = join(mkdtempSync(join(tmpdir(), 'curator-single-')), 'config.json');
+    const config = JSON.parse(readFileSync('config.example.json', 'utf8')) as object;
+    const household = { viewers: [{ slug: 'sam', name: 'Sam' }] };
+    writeFileSync(path, JSON.stringify({ ...config, ...household }));
+    vi.stubEnv('CONFIG_PATH', path);
+    await ensureViewers(household);
+    const own = [...fine(10), ...[1, 2, 3, 4].map(heist)].map((one) => ({ ...one, audience: 'sam' }));
+    expect(await correctionFor(await callOf(picksJson(...own)), withHeists)).toBeUndefined();
+  });
+
+  it('fails a run with too few others, and takes no place from a pick that counts', async () => {
+    await refuse();
+    const few = [...fine(7), ...[1, 2, 3, 4, 5].map(heist)];
+    await expect(runWith(agentWith(picksJson(...few), '{"picks":[]}').agent)).rejects.toThrow(
+      `7 valid picks, fewer than curator_min_picks (${params.curator_min_picks}), without 5 that the shared row cannot hold`,
+    );
+    // 6 of 12 are new, so two old ones may give way, but to no such pick
+    const old = [...fine(6), ...Array.from({ length: 6 }, (_, index) => pick(`Old ${index}`, { type: 'movie' }))];
+    await runWith(agentWith(picksJson(...old), picksJson(heist(1), heist(2))).agent);
+    expect((await latestPicks()).map(({ title }) => title)).toEqual(old.map(({ title }) => title));
+  });
+
+  it('is known by what the catalogue says of a title it holds', async () => {
+    await refuse('alex');
+    await db.insert(titles).values({ imdbId: imdbId('Fine 1'), name: 'Fine 1', type: 'movie', releaseDate: '2025-03-01', enrichedAt: new Date() });
+    await db.insert(titleKeywords).values({ titleId: imdbId('Fine 1'), keywordId: 777 });
+    const correction = await correctionFor(await callOf(picksJson(...fine(12))), withHeists);
+    expect(correction).toContain('Only 11 of your picks count');
+    expect(correction).toContain('with 1 more pick, in place');
   });
 });
 

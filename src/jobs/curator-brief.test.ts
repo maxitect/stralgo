@@ -400,6 +400,7 @@ describe('buildBrief, what was said about people and concepts', () => {
         '',
         '### sam',
         '- love, people: Robin Invented',
+        '- never, of the others, genres and themes: Horror; Zombies',
       ].join('\n'),
     );
   });
@@ -410,9 +411,23 @@ describe('buildBrief, what was said about people and concepts', () => {
       said(1, 'never', 'Star Wars', 'universes, studios and channels'),
     ];
     expect(section(buildBrief(input({ tastes }), today))).toBe(
-      '### alex\n- never, universes, studios and channels: Star Wars\n- love, genres and themes: Heists',
+      '### alex\n- never, universes, studios and channels: Star Wars\n- love, genres and themes: Heists\n\n' +
+        '### sam\n- never, of the others, universes, studios and channels: Star Wars',
     );
     expect(buildBrief(input({ tastes: tastes.slice(0, 1) }), today)).not.toContain('universes');
+  });
+
+  it('tells a viewer what the others never want, once for all of them, and a lone viewer nothing', () => {
+    const tastes = [said(1, 'never', 'Horror', 'genres and themes'), said(3, 'never', 'Horror', 'genres and themes'), said(3, 'never', 'Kim Invented')];
+    const { profiles } = input();
+    const three = { ...profiles, viewers: [...profiles.viewers, { id: 3, slug: 'robin', name: 'Robin' }] };
+    const dossiers = [...input().dossiers, { viewerId: 3, body: 'Robin likes maps.' }];
+    const text = section(buildBrief(input({ tastes, profiles: three, dossiers }), today));
+    expect(text.split('### sam\n')[1]!.split('\n\n')[0]).toBe(
+      '- never, of the others, genres and themes: Horror\n- never, of the others, people: Kim Invented',
+    );
+    const alone = { ...profiles, viewers: profiles.viewers.slice(0, 1) };
+    expect(section(buildBrief(input({ tastes: tastes.slice(0, 1), profiles: alone }), today))).toBe('### alex\n- never, genres and themes: Horror');
   });
 
   it('lets no name start a section or a line', () => {

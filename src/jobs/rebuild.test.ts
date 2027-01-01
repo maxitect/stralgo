@@ -43,7 +43,7 @@ import {
   viewers,
 } from '../db/schema/index.js';
 import { readOffer } from '../api/taste-offers.js';
-import { changeNever, keepTasteOffer, showNeverCheck, showTasteOffer, writeConceptTaste } from '../db/tastes.js';
+import { changeNever, deleteConceptTaste, keepTasteOffer, showNeverCheck, showTasteOffer, writeConceptTaste } from '../db/tastes.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
@@ -731,6 +731,30 @@ describe('rebuild', () => {
         expect(item.curator).toBeGreaterThan(0);
       }
       expect((await latestRunItems())!.offTaste).toEqual([{ name: `Name ${offTaste.imdbId}` }]);
+    });
+
+    it('moves a pick to its viewer’s own row at the rebuild after another’s `never`, and back once that is taken back', async () => {
+      const written = async () =>
+        (await latestRunItems())!.items.map(({ rowId, rank, titleId, reason, score }) => ({ rowId, rank, titleId, reason, score }));
+      await curatorRun('2026-06-07T06:30:00Z', 'succeeded', [pool[250]!]);
+      await db.insert(keywords).values({ id: 7, name: 'heist' });
+      await db.insert(titleKeywords).values({ titleId: best.imdbId, keywordId: 7 });
+      await rebuild(enabled);
+      const before = await written();
+      expect(before.find(({ titleId }) => titleId === best.imdbId)!.rowId).toBe('picks');
+
+      const [other] = await db.select().from(viewers).where(sql`${viewers.slug} = 'sam'`);
+      const never = { viewerId: other!.id, concept: 'keyword-7' };
+      await writeConceptTaste({ ...never, answer: 'never', answeredAt: new Date('2026-06-15T10:00:00Z') });
+      await rebuild(enabled);
+      const moved = (await written()).filter(({ titleId }) => titleId === best.imdbId);
+      expect(moved).toMatchObject([{ rowId: `for-alex-${best.type}`, reason: `Sentence ${best.imdbId}` }]);
+      expect(moved[0]!.rank).toBeLessThanOrEqual(params.explore_top_n);
+      expect((await latestRun('picks')).map(({ titleId }) => titleId).toSorted()).toEqual([pool[250]!.imdbId, next.imdbId].toSorted());
+
+      await deleteConceptTaste(never, new Date());
+      await rebuild(enabled);
+      expect(await written()).toEqual(before);
     });
 
     it('keeps the last successful run’s picks after a failed one', async () => {

@@ -33,11 +33,12 @@ The model is SPEC §10.3 and D83, and the audit with its reasons `docs/research/
 **Out**
 
 - A second household in use: T144 and T145.
-- Pages, texts, routes. The operator is the admin of the first household and needs no role or column in `users`.
+- The system admin, its account and its role in the database: T149. Until then `users.household_id` is never empty.
+- Pages, texts, routes.
 
 ## How it is built
 
-1. **Look at the schema again first.** T137 to T141 and T146 add to it after the audit (research §2). Whatever is new gets an owner, in the audit too.
+1. **Look at the schema again first.** The audit is of migration 0080, with T137 to T141 and T146 in it. T147 and whatever came later gets an owner, in the audit too.
 2. **`households`**: an id, a name, when it was made. The first is id 1, made by the migration, and a trigger refuses to delete it.
 3. **The column** goes in by `ADD COLUMN household_id int NOT NULL DEFAULT 1`. That fills the append-only tables without an `UPDATE`, so their triggers stay as they are and do not fire. Then the default becomes the connection's household, or 1 where none is set, for the version that still serves (`.claude/rules/database.md`).
 4. **Keys.** Unique within a household from now on: a viewer's slug, the ids of rows, `release_regions`, `job_times`, `tvs.address`, a dismissal "for us", `title_audiences`, `picked_titles`, `ai_choices`, `learner_choices`, one unfinished learner's test, one admin (`users_one_admin`), and the tables with a check on `id = 1`. **The old keys stay beside the new ones**: the version before needs them for its `ON CONFLICT`. T144 drops them.

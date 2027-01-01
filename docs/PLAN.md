@@ -188,15 +188,17 @@ Decided by the maintainer on 31 December 2026 (`SPEC §11` D83), as a trial of w
 
 **Order:**
 
-1. **The model** (T142): what is shared, how the rest is kept apart, who sees what, and what it costs. The maintainer confirms it before anything is built.
+1. **The model** (T142): what is shared, how the rest is kept apart, who sees what, and what it costs. Confirmed by the maintainer on 1 January 2027, with two changes.
 2. **Households in the database, with one in it** (T143): the column, the composite keys, the policies, and the household handed down in code.
 3. **A second household that works** (T144): its token, its jobs, its limit, made by a command.
-4. **An invitation** (T145): a household sets itself up, runs itself, and can leave.
+4. **The system admin** (T149): an account in no household, with the jobs, costs, limits, backups and keys of the instance, and how well each strategy did for each household.
+5. **An invitation** (T145): a household sets itself up, runs itself, and can leave.
 
 **Exit criteria:**
 
 - The first household's rows are the same, title by title, before and after T143, and its addon is not installed again.
 - With two households, every route and job run for one returns and writes nothing of the other.
+- The system admin runs the instance without seeing a title, an answer or a viewer's name.
 - The invited household gets from a link to filled rows with no command. After two weeks both say whether their rows are worth having.
 
 ---
@@ -282,7 +284,7 @@ Several steps cannot be automated: choosing the hostname, creating API keys, ins
 | **E8 Feedback** | M5 | Dismiss and seen elsewhere. Conversions and stats. Tuning on real use |
 | **E9 Operations** | M5 | Job monitoring. Backups and a restore rehearsal. Runbook. Open-source readiness |
 | **E10 Interface** | M6 | Design. Front end. Guided setup |
-| **E11 Households** | M7 | The model. Households in the database. A second household. Invitations |
+| **E11 Households** | M7 | The model. Households in the database. A second household. The system admin. Invitations |
 
 **Ticket template:** context (with a link to the spec section), scope (in and out), notes, acceptance criteria (each with a verification method). See `tickets/_TEMPLATE.md`.
 
@@ -303,7 +305,7 @@ Several steps cannot be automated: choosing the hostname, creating API keys, ins
 | The host runs short of memory or disk | Medium | Medium | Container memory caps. Hosted embeddings. The IMDb dataset is streamed, not loaded. The weekly dump keeps 8 files |
 | The instance is down in the evening | Low | Low | Rows vanish and Stremio otherwise works. The health monitor alerts. Accepted for a home project |
 | One household sees another's history, by a query that forgot whose it reads | Medium | High | Row-level security holds for every statement, composite keys for every reference, and a test over the schema for every new table (`SPEC §10.3`). T143 builds it while there is one household, so a mistake shows nobody anything |
-| An invited household did not know what the operator can read | Medium | High | A page says so in plain words before anything is connected, and leaving deletes all of it (`SPEC §8.3`) |
+| An invited household did not know what whoever runs the server can read | Medium | High | A page says so in plain words before anything is connected, and leaving deletes all of it (`SPEC §8.3`) |
 | The addon URL leaks | Low | Low–Medium | It exposes recommendations and the admin pages, not streams or the Stremio account. The runbook covers rotating the token |
 | Personal data or a server detail reaches the public repository | Medium | High | Principle 9. `.private/`, `config.json`, `.env` and `deploy/local/` are git-ignored from the first commit. T042 scans the full history before the repository is made public |
 | Generalising to N viewers adds complexity the maintainer's household never exercises | Medium | Low–Medium | Principle 10 limits it: tests for one and two viewers, one three-viewer case, no UI for configuration |

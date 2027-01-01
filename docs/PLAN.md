@@ -22,8 +22,8 @@ Prove the five unknowns first: reading the Stremio library from a server, gettin
 6. **The history is append-only.** Snapshots, impressions, curator runs and dossier versions are never updated or deleted. The knowledge base only grows.
 7. **Vertical slices.** A ticket that adds a signal carries it from the database to a visible effect on a row or a test. Pure engine tickets are the exception and ship with their tests.
 8. **Private by default.** Real watch history stays in `.private/` and the database. Secrets stay in the environment. Other addons' URLs are never read (`SPEC §10.5`).
-9. **Generic in the repository, specific in the overlay.** Nothing committed names a viewer, an account, a hostname or a server (`SPEC §11` D12). A household's particulars are `config.json`, `.env` and `deploy/local/`, all git-ignored. The maintainer's server notes are in `.private/infra/`; anything that changes that server is written there in the same ticket.
-10. **Built for N viewers, tested for one and two.** No code branches on a viewer's name or assumes exactly two. Every engine test that involves viewers runs with one viewer and with two; a three-viewer case covers the shared score and attribution.
+9. **Generic in the repository, specific in the overlay.** Nothing committed names a viewer, an account, a hostname or a server (`SPEC §11` D12). An instance's particulars are `config.json`, `.env` and `deploy/local/`, all git-ignored; those of a household it invited are in its database. The maintainer's server notes are in `.private/infra/`; anything that changes that server is written there in the same ticket.
+10. **Built for N viewers, tested for one and two.** No code branches on a viewer's name or assumes exactly two. Every engine test that involves viewers runs with one viewer and with two; a three-viewer case covers the shared score and attribution. From T143 on, a test that reads or writes a household's data also runs beside a second household, and finds nothing of it.
 11. **No speculative abstraction.** One embedding provider, one metadata source, one default curator runtime (the headless alternative of `SPEC §7.2` ships as example scripts). An interface appears when a second implementation does.
 
 ---
@@ -180,6 +180,25 @@ Decided by the maintainer on 25 December 2026. It replaces the plain admin pages
 
 **Exit criteria:** someone who has not seen the app gets from `docker compose up` to a filled row by following the pages.
 
+### M7: More than one household
+
+Decided by the maintainer on 31 December 2026 (`SPEC §11` D83), as a trial of what several households would take. The reasons and the audit are in `research/households.md`.
+
+**Goal.** A second household on the same instance has its own people, Stremio account, answers and rows, and neither sees anything of the other. An instance with one household notices nothing.
+
+**Order:**
+
+1. **The model** (T142): what is shared, how the rest is kept apart, who sees what, and what it costs. The maintainer confirms it before anything is built.
+2. **Households in the database, with one in it** (T143): the column, the composite keys, the policies, and the household handed down in code.
+3. **A second household that works** (T144): its token, its jobs, its limit, made by a command.
+4. **An invitation** (T145): a household sets itself up, runs itself, and can leave.
+
+**Exit criteria:**
+
+- The first household's rows are the same, title by title, before and after T143, and its addon is not installed again.
+- With two households, every route and job run for one returns and writes nothing of the other.
+- The invited household gets from a link to filled rows with no command. After two weeks both say whether their rows are worth having.
+
 ---
 
 ## 4. Dependency graph
@@ -199,6 +218,8 @@ graph LR
   ENG --> M4[M4 Curator]
   ENG --> M5[M5 Feedback + polish]
   M4 --> M5
+  M5 --> M6[M6 Interface + setup]
+  M6 --> M7[M7 More than one household]
 ```
 
 **Parallelism.** S1 to S5 are independent. In M2, ratings, expansion and episode data are independent of each other; the engagement engine depends only on the library schema and can be built beside them. The labelling pass needs the user, so it should start as early in M2 as the embeddings allow. M4's dossier and brief work can start once the profiles exist, alongside M3.
@@ -261,6 +282,7 @@ Several steps cannot be automated: choosing the hostname, creating API keys, ins
 | **E8 Feedback** | M5 | Dismiss and seen elsewhere. Conversions and stats. Tuning on real use |
 | **E9 Operations** | M5 | Job monitoring. Backups and a restore rehearsal. Runbook. Open-source readiness |
 | **E10 Interface** | M6 | Design. Front end. Guided setup |
+| **E11 Households** | M7 | The model. Households in the database. A second household. Invitations |
 
 **Ticket template:** context (with a link to the spec section), scope (in and out), notes, acceptance criteria (each with a verification method). See `tickets/_TEMPLATE.md`.
 
@@ -280,7 +302,9 @@ Several steps cannot be automated: choosing the hostname, creating API keys, ins
 | The chosen curator runtime does not suit another household (no plan, or no API budget) | Medium | Low | The curator is optional, and its contract is a brief in and JSON out, so another runtime is a script between two jobs |
 | The host runs short of memory or disk | Medium | Medium | Container memory caps. Hosted embeddings. The IMDb dataset is streamed, not loaded. The weekly dump keeps 8 files |
 | The instance is down in the evening | Low | Low | Rows vanish and Stremio otherwise works. The health monitor alerts. Accepted for a home project |
+| One household sees another's history, by a query that forgot whose it reads | Medium | High | Row-level security holds for every statement, composite keys for every reference, and a test over the schema for every new table (`SPEC §10.3`). T143 builds it while there is one household, so a mistake shows nobody anything |
+| An invited household did not know what the operator can read | Medium | High | A page says so in plain words before anything is connected, and leaving deletes all of it (`SPEC §8.3`) |
 | The addon URL leaks | Low | Low–Medium | It exposes recommendations and the admin pages, not streams or the Stremio account. The runbook covers rotating the token |
 | Personal data or a server detail reaches the public repository | Medium | High | Principle 9. `.private/`, `config.json`, `.env` and `deploy/local/` are git-ignored from the first commit. T042 scans the full history before the repository is made public |
 | Generalising to N viewers adds complexity the maintainer's household never exercises | Medium | Low–Medium | Principle 10 limits it: tests for one and two viewers, one three-viewer case, no UI for configuration |
-| IMDb's non-commercial licence, or the unofficial Stremio API, makes the project unwelcome | Low | Medium | No data is redistributed; each instance downloads its own. The README states both dependencies and their terms plainly (`SPEC §10.9`) |
+| IMDb's or TMDB's terms, or the unofficial Stremio API, make the project unwelcome | Low | Medium | No data is redistributed; each instance downloads its own. Households are few, invited and pay nothing. What the terms leave open is in `research/households.md` §9. The README states both dependencies and their terms plainly (`SPEC §10.9`) |

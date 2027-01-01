@@ -106,9 +106,9 @@ The rules for every schema change are in `.claude/rules/database.md`.
 
 ## Generic by construction
 
-The repository is public. One instance serves one household, and the household's particulars never enter the code.
+The repository is public. One instance serves one household or a few (SPEC §10.3, D83; T143 to T145 build the second), and no household's particulars ever enter the code.
 
-- Viewers, region, language, timezone, addon id and row names start as `config.json` has them, read through `src/config.ts`; what the admin saves in the app wins, through `src/db/settings.ts`. Never hard-code a viewer slug or name, a region, a hostname or a row title.
+- The first household's viewers, region, language, timezone, addon id and row names start as `config.json` has them, read through `src/config.ts`; what the admin saves in the app wins, through `src/db/settings.ts`. Never hard-code a viewer slug or name, a region, a hostname or a row title.
 - Code handles one to N viewers. Never branch on a viewer's identity or assume exactly two. Test viewer logic with one viewer and with two.
 - Fixtures, examples, tests and documents use the invented viewers Alex and Sam and synthetic histories.
 - Host-specific deployment settings go in `deploy/local/` (git-ignored). The committed `deploy/` works on any Docker host.

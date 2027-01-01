@@ -19,45 +19,52 @@ skills: [pg-trigger]
 
 The first step of T142's model, and the one that can go wrong unseen. The database learns what a household is, every existing row goes to the first, and every query says whose it reads. Nothing changes on any page or row.
 
-**T142 decides.** Where it differs from this ticket, it counts.
+The model is SPEC §10.3 and D83, and the audit with its reasons `docs/research/households.md`. T142 corrected this ticket to match them.
 
 ## Scope
 
 **In**
 
-- A table `households`, and `household_id` on what T142 calls a household's.
+- A table `households`, and `household_id` on every table the audit gives to a household, a viewer or an account, but for `sessions` and `credentials`.
 - The migration of an existing instance into one household.
 - Every read and write of a household's data takes the household.
-- A guard that catches a query that forgot it.
+- Row-level security, the role it holds for, and the test over the schema.
 
 **Out**
 
 - A second household in use: T144 and T145.
-- Pages, texts, routes, a new role.
+- Pages, texts, routes. The operator is the admin of the first household and needs no role or column in `users`.
 
 ## How it is built
 
-1. **The tables that hold one row** (`household_settings`, `stremio_connection`, `stremio_announcement` and others with a check on `id = 1`) are keyed by the household instead. A check of "one admin" (`users_one_admin`) becomes one for each household.
-2. **Keys that are unique across the instance** and should be so within a household: a viewer's slug, the ids of rows, `release_regions`, `job_times`, `tvs`, a dismissal "for us".
-3. **Composite foreign keys** where a row names both a household and something of one, so that the database refuses a mix.
-4. **In code**, the household is a parameter that has no default, from the route or the job down. A function that reads for all of them says so in its name. The engine stays as it is: it is given one household's rows.
-5. **What is held in memory** by the process (the question pool is shared, `cached` in `look-again.ts` is by viewer, sign-ins under way, undone answers) is checked one by one.
-6. **The guard**: a lint rule, a test over the schema and the queries, or row-level security, as T142 chose.
-7. **In steps.** Add the columns and fill them, then make them required, so that the previous version can still run while the new one starts (`.claude/rules/database.md`). Append-only tables have triggers that refuse an update: the migration has to fill the column in another way, and leave the guard in place.
+1. **Look at the schema again first.** T137 to T141 and T146 add to it after the audit (research §2). Whatever is new gets an owner, in the audit too.
+2. **`households`**: an id, a name, when it was made. The first is id 1, made by the migration, and a trigger refuses to delete it.
+3. **The column** goes in by `ADD COLUMN household_id int NOT NULL DEFAULT 1`. That fills the append-only tables without an `UPDATE`, so their triggers stay as they are and do not fire. Then the default becomes the connection's household, or 1 where none is set, for the version that still serves (`.claude/rules/database.md`).
+4. **Keys.** Unique within a household from now on: a viewer's slug, the ids of rows, `release_regions`, `job_times`, `tvs.address`, a dismissal "for us", `title_audiences`, `picked_titles`, `ai_choices`, `learner_choices`, one unfinished learner's test, one admin (`users_one_admin`), and the tables with a check on `id = 1`. **The old keys stay beside the new ones**: the version before needs them for its `ON CONFLICT`. T144 drops them.
+5. **Composite foreign keys** between any two tables of a household. `ON DELETE SET NULL`, as on `picked_titles.added_by`, has to name its column, or it would null the household too.
+6. **The policy** on each: `household_id = current_setting('stralgo.household')::int`. `sessions` and `credentials` go by `users`. `job_runs` and `job_requests`: the household's own, and those of none; `job_run_counts` go by `job_runs`. `library_items` and `favourite_people` become `security_invoker`: without it a view shows every household's rows (tried, research §4).
+7. **The role** `stralgo_app`, with no login. `migrate` makes it where it is missing and grants its rights at each start, since a dump holds none: select, insert, update and delete, and never `TRUNCATE`, which goes past the policies and the append-only triggers (tried, research §4); where the database's user may not make a role, it stops and says what to run. `serve` and `schedule` refuse to start where `row_security_active` is false.
+8. **In code**: `householdDb(id)`, a small pool for each household whose connections carry the role and the household, with no default for the id, handed down from the route or the job. `getDb()` has the role and no household. `instanceDb()` goes past the policies, and a lint rule names the files that may import it. Pools of 5, and one connection for a request's writes: count them against PostgreSQL's 100. The engine stays as it is: it is given one household's rows.
+9. **What is held in memory** and the advisory locks: the table in research §3, line by line.
+10. **`ensureViewers`** deactivates viewers of the first household alone.
+11. **`category_run_changes`** is worked out without corrections, since it is shared.
+12. **Triggers** that look a row up by its title, those of `title_audiences` and `title_audience_viewers`, look within the household. The policies do not hold on the connections that go past them (tried, research §4).
 
 ## Acceptance criteria
 
 - [ ] **AC1**: Nothing that is served changes.
   - _Verify (db):_ on a copy of the real database, the rows of `rebuild` before and after the migration are the same, title by title.
 - [ ] **AC2**: No row is lost or without a household.
-  - _Verify (db):_ counts of every table before and after, and none empty in the new column.
+  - _Verify (db):_ counts of every table before and after, and none empty in the new column. A write by the version before, against the migrated database, still succeeds.
 - [ ] **AC3**: The database keeps two households apart.
   - _Verify (unit):_ with a second household made in a test, each composite key refuses a row that mixes the two, and accepts one that does not.
 - [ ] **AC4**: No query forgets.
-  - _Verify (unit):_ two made-up households with the same titles and different answers: every route and every job, run for one, returns and writes nothing of the other. A query with its condition taken out makes the guard fail.
+  - _Verify (unit):_ two made-up households with different answers: every route and every job, run for one, returns and writes nothing of the other. The old keys and checks still refuse the second one a title of the first, an admin (`users_one_admin`) and a row in the tables of one row (`id = 1`), so the test first drops them in a database of its own, as T144 will everywhere. The two libraries share some titles. A query with no `where` gives its own household's rows, and with no household set it fails. The test over the schema fails for each of these, tried on purpose: a table with no owner, a table without its policy, a reference that leaves out the household, a view that is not `security_invoker`.
 - [ ] **AC5**: An update needs nobody.
   - _Verify (cli):_ `deploy/update.sh` on an instance of the version before, with data.
 - [ ] **AC6**: It works with one viewer and with two.
   - _Verify (unit):_ in each household.
+- [ ] **AC8**: The guard is in force where the app runs.
+  - _Verify (cli):_ `serve` stops with a message where its role is exempt from the policies. On a database restored from a dump it starts, and the policies hold.
 - [ ] **AC7**: Gates and the PLAN §5.3 definition of done pass.
   - _Verify (cli):_ `gates.sh` prints `GATES PASS` (build, typecheck, lint and test; see INSTRUCTIONS §2).

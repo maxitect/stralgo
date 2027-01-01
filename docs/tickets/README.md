@@ -185,7 +185,7 @@ This index is a map, and holds no status: the skill works status out from branch
 
 ## M7: More than one household
 
-The maintainer decided on 31 December 2026 to build it. T142 works out how. The others are written for its likely answers, and wait for the maintainer's word on those.
+The maintainer decided on 31 December 2026 to build it. T142 works out how (SPEC §11 D83, `docs/research/households.md`), and corrected the others to match. They wait for the maintainer's word on its seven answers.
 
 | ID | Title | Depends on | Mig | Human |
 |---|---|---|---|---|

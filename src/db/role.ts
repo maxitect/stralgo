@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { errorMessage } from '../error-message.js';
-import { APP_ROLE, type createDb, getDb } from './index.js';
+import { APP_ROLE, type createDb, getDb, type Queries } from './index.js';
 
 type Db = ReturnType<typeof createDb>;
 
@@ -61,8 +61,8 @@ export const grantAppRole = (db: Db): Promise<void> =>
   });
 
 /** Stops a process that stays up where the policies would not hold for it (SPEC §10.3). */
-export async function assertHouseholdsApart(): Promise<void> {
-  const { rows } = await getDb().execute<{ user: string; name: string }>(sql`
+export async function assertHouseholdsApart(db: Queries = getDb()): Promise<void> {
+  const { rows } = await db.execute<{ user: string; name: string }>(sql`
     select current_user as user, c.relname as name from pg_class c
     where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not row_security_active(c.oid)
       and (c.relname in ('households', 'sessions', 'credentials', 'job_run_counts')

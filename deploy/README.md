@@ -688,6 +688,8 @@ docker compose -f deploy/compose.yaml up -d
 curl -i http://127.0.0.1:8080/health
 ```
 
+   As it starts, `app` gives the role `stralgo_app` its rights to the restored tables, which a dump does not hold. Everything the app reads and writes goes through that role. On another PostgreSQL whose user may not create a role, it stops and says what to run.
+
 4. A dump holds no title vectors, because they can be recreated from the catalogue. Run the `embed` job once, then `rebuild`. `Unknown job: embed` means your version stores no vectors: carry on with `rebuild`.
 
 ```sh

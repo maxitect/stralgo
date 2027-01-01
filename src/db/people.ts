@@ -1,4 +1,5 @@
 import { and, asc, countDistinct, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
+import { notLatelyGone } from './tmdb-data.js';
 import { params } from '../engine/params.js';
 import { namedRoles, type tallyRoles } from '../engine/roles.js';
 import { getDb } from './index.js';
@@ -64,7 +65,7 @@ export const readPortraits = (personIds: number[]) =>
     .groupBy(people.id);
 
 /**
- * Those TMDB was never asked about, those most likely to be shown first: the ones _Tastes_ can ask about (answered
+ * Those TMDB never told about, those most likely to be shown first: the ones _Tastes_ can ask about (answered
  * about, in the library or in enough titles), then the makers and first of the cast of titles that can reach a row, then
  * the rest. Within each, those of most titles first, guest spots aside.
  */
@@ -79,7 +80,7 @@ export async function readUnasked(limit: number): Promise<number[]> {
     .from(people)
     .leftJoin(titlePeople, and(eq(titlePeople.personId, people.id), asMoreThanGuest))
     .leftJoin(imdbRatings, eq(imdbRatings.imdbId, titlePeople.titleId))
-    .where(isNull(people.factsFetchedAt))
+    .where(and(isNull(people.factsFetchedAt), notLatelyGone(people.goneAt)))
     .groupBy(people.id)
     .orderBy(sql`case when ${onTastes} then 0 when ${onCards} then 1 else 2 end`, desc(countDistinct(titlePeople.titleId)), asc(people.id))
     .$dynamic();
@@ -87,17 +88,26 @@ export async function readUnasked(limit: number): Promise<number[]> {
   return found.map(({ personId }) => personId);
 }
 
-type PersonFacts = Pick<typeof people.$inferInsert, 'profilePath' | 'imdbId' | 'knownFor'> & {
+/** Everybody TMDB told about and did not lately say it no longer has, with the day it told. */
+export const readAsked = () =>
+  getDb()
+    .select({ personId: people.id, readAt: sql`${people.factsFetchedAt}`.mapWith(people.factsFetchedAt) })
+    .from(people)
+    .where(and(isNotNull(people.factsFetchedAt), notLatelyGone(people.goneAt)))
+    .orderBy(asc(people.id));
+
+type PersonFacts = Pick<typeof people.$inferInsert, 'name' | 'profilePath' | 'imdbId' | 'knownFor'> & {
   tallies: ReturnType<typeof tallyRoles>;
 };
 
-/** Stores what TMDB says of a person, or with nothing that it no longer has them, which leaves the photo they had. */
+/** Stores what TMDB says of a person, or with nothing that it no longer has them, which leaves what is stored. */
 export async function writePersonFacts(personId: number, found: PersonFacts | undefined) {
-  const { tallies = [], ...facts } = found ?? {};
+  if (!found) return void (await getDb().update(people).set({ goneAt: sql`now()` }).where(eq(people.id, personId)));
+  const { tallies, ...facts } = found;
   await getDb().transaction(async (tx) => {
     await tx
       .update(people)
-      .set({ ...facts, profileFetchedAt: sql`now()`, factsFetchedAt: sql`now()` })
+      .set({ ...facts, profileFetchedAt: sql`now()`, factsFetchedAt: sql`now()`, goneAt: null })
       .where(eq(people.id, personId));
     await tx.delete(personRoleTallies).where(eq(personRoleTallies.personId, personId));
     if (tallies.length) await tx.insert(personRoleTallies).values(tallies.map((one) => ({ personId, ...one })));

@@ -173,6 +173,21 @@ export const categoriesOfVersion = async (id: number) =>
 export const inputHash = (overview: string | null, genreIds: readonly number[]) =>
   createHash('sha256').update(JSON.stringify([overview, [...genreIds].sort((a, b) => a - b)])).digest('hex');
 
+/**
+ * Keeps what was said of a title whose description is about to change and whose genres are not: it then stands for the
+ * new one, and is not paid for again (SPEC §4.1).
+ */
+export async function keepJudgement(tx: Tx, titleId: string, next: { overview: string | null; genreIds: readonly number[] }) {
+  const [before] = await tx.select({ overview: titles.overview }).from(titles).where(eq(titles.imdbId, titleId));
+  if (!before || before.overview === next.overview) return;
+  const genreIds = (await tx.select().from(titleGenres).where(eq(titleGenres.titleId, titleId))).map(({ genreId }) => genreId);
+  if (inputHash(null, genreIds) !== inputHash(null, next.genreIds)) return;
+  await tx
+    .update(categoryCallTitles)
+    .set({ inputHash: inputHash(next.overview, genreIds) })
+    .where(and(eq(categoryCallTitles.titleId, titleId), eq(categoryCallTitles.inputHash, inputHash(before.overview, genreIds))));
+}
+
 /** Every title, with what decides whether it is judged and when. `askedBy`: the wording whose failed tries count. */
 export async function readStates(askedBy: number) {
   const db = getDb();

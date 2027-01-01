@@ -1,15 +1,17 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { readUnasked, writePersonFacts } from '../db/people.js';
+import { readAsked, readUnasked, writePersonFacts } from '../db/people.js';
 import { loadSettings } from '../db/settings.js';
 import { getDb } from '../db/index.js';
 import { imdbRatings, libraryItems, titles } from '../db/schema/index.js';
+import { dropUnusedNames, forgetGonePeople, pruneVocabulary } from '../db/tmdb-data.js';
 import { params } from '../engine/params.js';
 import { tallyRoles } from '../engine/roles.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { fetchMovieProduction, fetchPerson, fetchSeriesProduction } from '../sources/tmdb.js';
 import { isHttpStatus, OUTAGE_FAILURES, retrying, tmdbTurn, writeProduction } from './enrich.js';
+import { dueForRefresh } from './tmdb-refresh.js';
 
 // SPEC §10.4: a daily run takes a few minutes of a quiet hour
 export const BACKFILL_BATCH = 5000;
@@ -86,7 +88,8 @@ async function askEach<T, Found>(
 
 /**
  * Stores what titles and people stored earlier lack (SPEC §4.1): the film series and production companies of titles
- * enriched before they were kept, then the photo, IMDb id and roles of people not asked about yet.
+ * enriched before they were kept, then the photo, IMDb id and roles of people not asked about yet. Then reads the day's
+ * share of the other people again.
  */
 export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATCH) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
@@ -123,7 +126,9 @@ export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATC
   );
 
   // One request brings a person's photo, IMDb id, department and credits
-  const people = await readUnasked(limit);
+  const unasked = await readUnasked(limit);
+  const again = dueForRefresh(await readAsked(), params.tmdb_refresh_days, new Date()).map(({ personId }) => personId);
+  const people = [...unasked, ...again];
   const asked = await askEach(
     people,
     (personId) => `person ${personId}`,
@@ -132,6 +137,7 @@ export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATC
       writePersonFacts(
         personId,
         found && {
+          name: found.name,
           profilePath: found.profile_path,
           imdbId: found.imdb_id,
           knownFor: found.known_for_department,
@@ -140,9 +146,13 @@ export async function backfill(client: typeof tmdb = tmdb, limit = BACKFILL_BATC
       ),
   );
   console.log(
-    `backfill: ${people.length} people selected, ${asked.written} asked, ${asked.gone} gone from TMDB, ` +
+    `backfill: ${people.length} people selected, ${again.length} of them to refresh, ${asked.written} asked, ${asked.gone} gone from TMDB, ` +
       `${asked.failed} failed`,
   );
+  const forgotten = await forgetGonePeople();
+  const unused = await dropUnusedNames();
+  const words = await pruneVocabulary();
+  console.log(`backfill: ${forgotten} people gone from TMDB emptied, ${unused} unused names and ${words} words dropped`);
   return {
     rowsRead: due.length + people.length,
     rowsWritten: counts.written + asked.written,

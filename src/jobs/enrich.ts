@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { and, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, exists, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { keepJudgement } from '../db/categories.js';
 import { loadSettings } from '../db/settings.js';
 import { getDb } from '../db/index.js';
 import {
@@ -20,6 +21,7 @@ import {
   titlePeople,
   titles,
 } from '../db/schema/index.js';
+import { dropUnusedNames, forgetDroppedEpisodes, forgetGoneTitles, notLatelyGone } from '../db/tmdb-data.js';
 import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
@@ -37,6 +39,7 @@ import {
 } from '../sources/tmdb.js';
 import { toEpisodeRows } from './episode-rows.js';
 import { findRest } from './split-series.js';
+import { dueForRefresh } from './tmdb-refresh.js';
 
 const MAX_TITLES = 2000;
 const CONCURRENCY = 8;
@@ -201,8 +204,7 @@ async function upsertPeople(tx: Transaction, rows: Credited[]) {
         profilePath: sql`case when excluded.profile_fetched_at is null then ${people.profilePath} else excluded.profile_path end`,
         profileFetchedAt: sql`coalesce(excluded.profile_fetched_at, ${people.profileFetchedAt})`,
       },
-      setWhere: sql`${people.name} is distinct from excluded.name or (excluded.profile_fetched_at is not null
-        and (${people.profileFetchedAt} is null or ${people.profilePath} is distinct from excluded.profile_path))`,
+      setWhere: sql`${people.name} is distinct from excluded.name or excluded.profile_fetched_at is not null`,
     });
 }
 
@@ -235,6 +237,7 @@ export async function writeDetails(
   details: Awaited<ReturnType<typeof fetchDetails>>,
 ) {
   const { shared, scalars } = details;
+  await keepJudgement(tx, imdbId, { overview: shared.overview || null, genreIds: byId(shared.genres).map(({ id }) => id) });
   await tx
     .update(titles)
     .set({
@@ -245,6 +248,7 @@ export async function writeDetails(
       overview: shared.overview || null,
       tagline: shared.tagline || null,
       tmdbVoteAverage: shared.vote_count ? shared.vote_average : null,
+      popularity: shared.popularity,
       enrichedAt: sql`now()`,
       enrichFailedAt: null,
     })
@@ -306,14 +310,23 @@ async function enrichTitle(
   request: Request,
   releaseRegions: readonly string[],
 ): Promise<'enriched' | 'unresolved' | 'failed'> {
-  const resolved = await resolve(title, client, request);
-  const details =
-    resolved &&
-    (await fetchDetails(resolved.type, resolved.tmdbId, client, request, releaseRegions).catch((error: unknown) => {
+  const read = async (found: Awaited<ReturnType<typeof resolve>>) =>
+    found &&
+    (await fetchDetails(found.type, found.tmdbId, client, request, releaseRegions).catch((error: unknown) => {
       if (isHttpStatus(error, 404)) return undefined;
       throw error;
     }));
-  if (!details) {
+  let resolved = await resolve(title, client, request);
+  let details = await read(resolved);
+  // TMDB may hold it under another id by now, as when two entries were made one
+  if (!details && title.tmdbId !== null) {
+    const moved = await resolve({ ...title, tmdbId: null }, client, request);
+    if (moved && (moved.tmdbId !== title.tmdbId || moved.type !== title.type)) {
+      resolved = moved;
+      details = await read(moved);
+    }
+  }
+  if (!resolved || !details) {
     await markFailed(title.imdbId);
     return 'unresolved';
   }
@@ -330,26 +343,33 @@ async function enrichTitle(
   return 'enriched';
 }
 
-/** Never enriched, or recently released and enriched over 30 days ago. A failed title is retried weekly. */
+/** Never enriched. A failed title is retried weekly. */
 const selectPending = (limit: number) =>
   getDb()
     .select({ imdbId: titles.imdbId, tmdbId: titles.tmdbId, type: titles.type })
     .from(titles)
-    .where(
-      and(
-        or(isNull(titles.enrichFailedAt), lt(titles.enrichFailedAt, sql`now() - interval '7 days'`)),
-        or(
-          isNull(titles.enrichedAt),
-          and(
-            isNotNull(titles.releaseDate),
-            sql`${titles.releaseDate} >= current_date - interval '1 year'`,
-            lt(titles.enrichedAt, sql`now() - interval '30 days'`),
-          ),
-        ),
-      ),
-    )
-    .orderBy(sql`${titles.enrichedAt} asc nulls first`, titles.imdbId)
+    .where(and(notLatelyGone(titles.enrichFailedAt), isNull(titles.enrichedAt)))
+    .orderBy(titles.imdbId)
     .limit(limit);
+
+/** Today's share of the titles enriched before, those released in the last year or not out yet in rounds of their own. */
+async function selectRefresh(now: Date) {
+  const read = await getDb()
+    .select({
+      imdbId: titles.imdbId,
+      tmdbId: titles.tmdbId,
+      type: titles.type,
+      readAt: sql`${titles.enrichedAt}`.mapWith(titles.enrichedAt),
+      recent: sql<boolean>`coalesce(${titles.releaseDate} >= current_date - interval '1 year', false)`,
+    })
+    .from(titles)
+    .where(and(notLatelyGone(titles.enrichFailedAt), isNotNull(titles.enrichedAt)))
+    .orderBy(titles.imdbId);
+  return [
+    ...dueForRefresh(read.filter(({ recent }) => recent), params.tmdb_recent_refresh_days, now),
+    ...dueForRefresh(read.filter(({ recent }) => !recent), params.tmdb_refresh_days, now),
+  ];
+}
 
 /** Films young enough for their home release to matter: older ones are watchable and no longer fresh (SPEC §6.1). */
 const inBackfillWindow = and(
@@ -418,16 +438,24 @@ async function checkHomeReleases(client: typeof tmdb, request: Request, releaseR
   console.log(`enrich: ${due.length} films due a release date check, ${counts.checked} checked, ${counts.failed} failed`);
 }
 
-/** Every series in the library, removed items included, that TMDB can be asked about. */
-const selectLibrarySeries = () =>
+/** Every series in the library, removed items included, or with episodes stored, that TMDB can be asked about. */
+const selectSeriesWithEpisodes = () =>
   getDb()
     .select({ imdbId: titles.imdbId, tmdbId: titles.tmdbId, name: titles.name })
-    .from(libraryItems)
-    .innerJoin(titles, eq(titles.imdbId, libraryItems.titleId))
-    .where(and(eq(titles.type, 'series'), isNotNull(titles.tmdbId)))
+    .from(titles)
+    .where(
+      and(
+        eq(titles.type, 'series'),
+        isNotNull(titles.tmdbId),
+        or(
+          exists(getDb().select({ one: sql`1` }).from(libraryItems).where(eq(libraryItems.titleId, titles.imdbId))),
+          exists(getDb().select({ one: sql`1` }).from(seriesEpisodes).where(eq(seriesEpisodes.titleId, titles.imdbId))),
+        ),
+      ),
+    )
     .orderBy(titles.imdbId);
 
-/** Adds new episodes and changed air dates. An unchanged episode is not written. */
+/** Adds new episodes and changed air dates. An unchanged episode gets a new day of reading once its own is old. */
 export async function saveEpisodes(rows: (typeof seriesEpisodes.$inferInsert)[]) {
   if (!rows.length) return [];
   return getDb()
@@ -435,24 +463,28 @@ export async function saveEpisodes(rows: (typeof seriesEpisodes.$inferInsert)[])
     .values(rows)
     .onConflictDoUpdate({
       target: [seriesEpisodes.titleId, seriesEpisodes.seasonNumber, seriesEpisodes.episodeNumber],
-      set: { airDate: sql`excluded.air_date` },
-      setWhere: sql`${seriesEpisodes.airDate} is distinct from excluded.air_date`,
+      set: { airDate: sql`excluded.air_date`, readAt: sql`now()` },
+      setWhere: sql`${seriesEpisodes.airDate} is distinct from excluded.air_date
+        or ${seriesEpisodes.readAt} < now() - make_interval(days => ${params.tmdb_recent_refresh_days})`,
     })
-    .returning({ added: sql<boolean>`old.title_id is null` });
+    .returning({
+      added: sql<boolean>`old.title_id is null`,
+      changed: sql<boolean>`old.air_date is distinct from new.air_date`,
+    });
 }
 
 /**
- * Refreshes the episode list of every library series (SPEC §10.4). A failed request or a response that does not parse
+ * Refreshes the episode list of every library series, and of any other that has one (SPEC §10.4). A failed request or a response that does not parse
  * leaves that series as it is for the next run.
  */
 async function refreshEpisodes(client: typeof tmdb, request: Request) {
-  const series = await selectLibrarySeries();
+  const series = await selectSeriesWithEpisodes();
   const counts = { episodesAdded: 0, episodesUpdated: 0 };
   const save = async (rows: Parameters<typeof saveEpisodes>[0]) => {
     const written = await saveEpisodes(rows);
     const added = written.filter((row) => row.added).length;
     counts.episodesAdded += added;
-    counts.episodesUpdated += written.length - added;
+    counts.episodesUpdated += written.filter((row) => !row.added && row.changed).length;
   };
   for (const { imdbId, tmdbId, name } of series) {
     try {
@@ -467,9 +499,10 @@ async function refreshEpisodes(client: typeof tmdb, request: Request) {
       console.warn(`enrich: ${imdbId} episodes failed: ${errorMessage(error)}`);
     }
   }
+  const dropped = await forgetDroppedEpisodes();
   console.log(
-    `enrich: ${series.length} library series, ${counts.episodesAdded} episodes added, ` +
-      `${counts.episodesUpdated} updated`,
+    `enrich: ${series.length} series with episodes, ${counts.episodesAdded} episodes added, ` +
+      `${counts.episodesUpdated} updated, ${dropped} dropped`,
   );
   return counts;
 }
@@ -485,7 +518,10 @@ export function parseEnrichArgs(args: string[]): boolean {
   return z.array(z.literal('--recheck-home-release')).parse(args).length > 0;
 }
 
-/** Adds TMDB's details, genres, keywords and people to titles, home release dates to films, and episodes to library series (SPEC §4.1). */
+/**
+ * Adds TMDB's details, genres, keywords and people to titles, home release dates to films, and episodes to library
+ * series, and reads the day's share of what it holds again (SPEC §4.1).
+ */
 export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES, recheckHomeRelease = false) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the enrich job needs it to read title details');
@@ -506,30 +542,40 @@ export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES,
 
   // Cleared first, so that an interrupted run is finished by the next one
   if (recheckHomeRelease) await getDb().update(titles).set({ homeReleaseCheckedAt: null }).where(inBackfillWindow);
-  const pending = await selectPending(maxTitles);
+  const added = await selectPending(maxTitles);
+  const refreshed = await selectRefresh(new Date());
+  // New titles first
+  const pending = [...added, ...refreshed];
   const counts = { enriched: 0, unresolved: 0, failed: 0 };
   const queue = pending.values();
-  let rejectedKey: unknown;
+  let failedInARow = 0;
+  let fatal: unknown;
   const worker = async () => {
     for (const title of queue) {
-      if (rejectedKey) return;
+      if (fatal) return;
       try {
         counts[await enrichTitle(title, limited, { apiKey, language, region }, releaseRegions)] += 1;
+        failedInARow = 0;
       } catch (error) {
-        // No title can succeed with a rejected key, so the job fails
-        if (isHttpStatus(error, 401)) rejectedKey = error;
+        // A response that does not parse is an answer, so it is no sign of an outage
+        failedInARow = error instanceof z.ZodError ? 0 : failedInARow + 1;
+        // Nothing more can succeed with a rejected key or during an outage, so the job fails
+        if (isHttpStatus(error, 401) || failedInARow >= OUTAGE_FAILURES) fatal ??= error;
         counts.failed += 1;
         console.warn(`enrich: ${title.imdbId} failed: ${errorMessage(error)}`);
       }
     }
   };
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-  if (rejectedKey) throw rejectedKey;
+  if (fatal) throw fatal;
 
   console.log(
-    `enrich: ${pending.length} selected, ${counts.enriched} enriched, ` +
+    `enrich: ${pending.length} selected, ${refreshed.length} of them to refresh, ${counts.enriched} enriched, ` +
       `${counts.unresolved} unresolved, ${counts.failed} failed`,
   );
+  const forgotten = await forgetGoneTitles();
+  const unused = await dropUnusedNames();
+  if (forgotten || unused) console.log(`enrich: ${forgotten} titles gone from TMDB emptied, ${unused} unused names dropped`);
   await checkHomeReleases(limited, { apiKey, language, region }, releaseRegions);
   const episodes = await refreshEpisodes(limited, { apiKey, language, region });
   return {

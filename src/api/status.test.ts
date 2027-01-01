@@ -71,7 +71,7 @@ describe('a failed job', () => {
   it('is named to the admin, runs again and is no longer named once it succeeds', async () => {
     const admin = app();
     await failRun('ratings');
-    expect(await alert(admin)).toEqual({ failed: ['Fetch ratings'], stremio: null });
+    expect(await alert(admin)).toEqual({ failed: ['Fetch ratings'], stremio: null, tmdbLate: false });
     const job = (await read(admin)).jobs.find(({ id }) => id === 'ratings')!;
     expect(job).toMatchObject({ failed: true, asked: false, last: { outcome: 'failed' }, run: { cost: null, blocked: null } });
     // The error's own text stays on the server

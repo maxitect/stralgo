@@ -48,7 +48,7 @@ export const titles = pgTable(
     tmdbVoteAverage: doublePrecision('tmdb_vote_average'),
     enrichedAt: timestamp('enriched_at', { withTimezone: true }),
     enrichFailedAt: timestamp('enrich_failed_at', { withTimezone: true }),
-    // TMDB's popularity as first seen in a list response
+    // TMDB's popularity as it was last read
     popularity: doublePrecision('popularity'),
     // When `expand` fetched this title's related titles
     expandedAt: timestamp('expanded_at', { withTimezone: true }),

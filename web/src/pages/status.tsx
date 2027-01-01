@@ -252,6 +252,32 @@ function Backups({ backups, job, done }: { backups: Data['backups']; job: Job | 
   );
 }
 
+/** How old the oldest of TMDB's data is: its terms let nothing be kept for more than six months. */
+function Tmdb({ tmdb }: { tmdb: Data['tmdb'] }) {
+  return (
+    <section className={PANEL}>
+      <h2>TMDB’s data</h2>
+      {!tmdb ? (
+        <p>Nothing has been read from TMDB yet.</p>
+      ) : (
+        <p>
+          The oldest was read {tmdb.oldest}, {tmdb.days === 1 ? '1 day' : `${tmdb.days} days`} ago.
+        </p>
+      )}
+      {tmdb?.late ? (
+        <Notice bad>
+          TMDB’s terms allow six months, and it should be read again before {tmdb.limit} days. “Look up titles” and “Fill
+          in older titles” do so each day: see whether they work.
+        </Notice>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          A part of it is read again each day{tmdb && `, so that none gets ${tmdb.limit} days old`}.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function StatusPage() {
   const { data, failed, reload } = useLoad<Data>('/api/status');
   const busy = data?.jobs.some((job) => job.asked || job.last?.outcome === 'running');
@@ -271,6 +297,7 @@ export function StatusPage() {
           <div className="flex min-w-0 flex-col gap-5">
             <Stremio stremio={data.stremio} done={done} />
             <Backups backups={data.backups} job={data.jobs.find((job) => job.id === 'backup')} done={done} />
+            <Tmdb tmdb={data.tmdb} />
             <PlayerEvents days={data.playerEvents} />
           </div>
           <section className={PANEL}>

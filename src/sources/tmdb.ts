@@ -25,6 +25,7 @@ export const findSchema = z.object({
 
 // SPEC §4.1: on the details of films and series alike, without an appended request
 const companies = z.array(named);
+const popularity = z.number().nonnegative();
 
 const detailsShape = {
   id,
@@ -35,6 +36,7 @@ const detailsShape = {
   genres: z.array(named),
   vote_average: z.number(),
   vote_count: count,
+  popularity: popularity.optional(),
   production_companies: companies,
   external_ids: z.object({ imdb_id: z.string().nullable() }),
 };
@@ -99,7 +101,6 @@ export const seriesProductionSchema = z.object({ production_companies: companies
 const page = <T extends z.ZodType>(result: T) =>
   z.object({ page: count, total_pages: count, total_results: count, results: z.array(result) });
 
-const popularity = z.number().nonnegative();
 export const moviePageSchema = page(
   z.object({
     id,
@@ -151,6 +152,7 @@ const roleCredit = {
 
 export const personSchema = z.object({
   id,
+  name: z.string(),
   profile_path: z.string().nullable(),
   // TMDB writes none as `null` or `""`
   imdb_id: z

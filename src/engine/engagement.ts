@@ -20,7 +20,7 @@ type Item = Pick<
   | 'watched'
 >;
 type Snapshot = Pick<typeof librarySnapshots.$inferSelect, keyof Item>;
-type Episode = typeof seriesEpisodes.$inferSelect;
+type Episode = Omit<typeof seriesEpisodes.$inferSelect, 'readAt'>;
 
 const DAY_MS = 86_400_000;
 const daysBetween = (from: Date, to: Date) => (to.getTime() - from.getTime()) / DAY_MS;

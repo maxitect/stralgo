@@ -37,7 +37,7 @@ const films: Record<number, ReturnType<typeof movie>> = {
 
 /** What TMDB says of a person: a photo, an id and no credits, unless said otherwise. */
 const answer = (id: number, more: object = {}) =>
-  personSchema.parse({ id, profile_path: `/${id}.jpg`, imdb_id: `nm000000${id}`, combined_credits: { cast: [], crew: [] }, ...more });
+  personSchema.parse({ id, name: `Person ${id}`, profile_path: `/${id}.jpg`, imdb_id: `nm000000${id}`, combined_credits: { cast: [], crew: [] }, ...more });
 
 const fakeClient = () => ({
   fetchMovieProduction: vi.fn(async (id: number) => films[id]!),
@@ -236,14 +236,14 @@ describe('backfill', () => {
       await run(client);
       expect(client.fetchPerson.mock.calls.map(([id]) => id)).toEqual([2, 1, 6, 3, 4, 5]);
       expect(
-        (await portraits()).map((one) => [one.id, one.profilePath, one.imdbId, one.knownFor, one.factsFetchedAt !== null]),
+        (await portraits()).map((one) => [one.id, one.profilePath, one.imdbId, one.knownFor, one.factsFetchedAt !== null, one.goneAt !== null]),
       ).toEqual([
-        [1, '/1.jpg', 'nm0000001', null, true],
-        [2, null, null, 'Directing', true],
-        [3, null, null, null, true],
-        [4, '/4.jpg', 'nm0000004', null, true],
-        [5, '/5.jpg', 'nm0000005', null, true],
-        [6, '/6.jpg', 'nm0000006', null, true],
+        [1, '/1.jpg', 'nm0000001', null, true, false],
+        [2, null, null, 'Directing', true, false],
+        [3, null, null, null, false, true],
+        [4, '/4.jpg', 'nm0000004', null, true, false],
+        [5, '/5.jpg', 'nm0000005', null, true, false],
+        [6, '/6.jpg', 'nm0000006', null, true, false],
       ]);
       expect(await db.select().from(personRoleTallies)).toEqual([{ personId: 2, role: 'director', titles: 1, weight: 900 }]);
 
@@ -275,7 +275,7 @@ describe('backfill', () => {
       const client = fakeClient();
       client.fetchPerson.mockRejectedValue(new Error('TMDB /person/1 returned HTTP 404'));
       await run(client);
-      expect(await portraits()).toMatchObject([{ profilePath: '/1.jpg', imdbId: null, factsFetchedAt: expect.any(Date) }]);
+      expect(await portraits()).toMatchObject([{ profilePath: '/1.jpg', imdbId: null, factsFetchedAt: null, goneAt: expect.any(Date) }]);
     });
 
     it('marks nobody as asked in an outage, and goes on past replies that do not parse', async () => {

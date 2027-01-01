@@ -29,6 +29,8 @@ export const people = pgTable(
     imdbId: text('imdb_id'),
     knownFor: text('known_for'),
     factsFetchedAt: timestamp('facts_fetched_at', { withTimezone: true }),
+    // SPEC §4.1: when TMDB last said that it has no such person. Null as soon as it has
+    goneAt: timestamp('gone_at', { withTimezone: true }),
   },
   (table) => [
     check('people_profile_path_asked', sql`${table.profilePath} is null or ${table.profileFetchedAt} is not null`),
@@ -208,6 +210,8 @@ export const seriesEpisodes = pgTable(
     seasonNumber: integer('season_number').notNull(),
     episodeNumber: integer('episode_number').notNull(),
     airDate: date('air_date'),
+    // SPEC §4.1: when the episode was last in the list, to within `tmdb_recent_refresh_days`
+    readAt: timestamp('read_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [primaryKey({ columns: [table.titleId, table.seasonNumber, table.episodeNumber] })],
 );

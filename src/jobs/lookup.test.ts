@@ -299,7 +299,7 @@ describe('adding a person', () => {
     const { tmdbId } = found.results[1]!;
     const { imagePath } = found.results[1]!;
     expect(await db.select().from(people)).toEqual([
-      { id: tmdbId, name: 'Harrison Ford', profilePath: imagePath, profileFetchedAt: expect.any(Date), imdbId: null, knownFor: null, factsFetchedAt: null },
+      { id: tmdbId, name: 'Harrison Ford', profilePath: imagePath, profileFetchedAt: expect.any(Date), imdbId: null, knownFor: null, factsFetchedAt: null, goneAt: null },
     ]);
     expect(await db.select().from(personTastes)).toMatchObject([{ personId: tmdbId, viewerId: alex, answer: 'love' }]);
     expect(await requests()).toEqual([`bring ${tmdbId}`, 'rebuild', 'mark-watched']);

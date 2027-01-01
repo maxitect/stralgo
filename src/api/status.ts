@@ -12,6 +12,8 @@ import { runProgress, unfinishedRuns } from '../db/categories.js';
 import { requestJob } from '../db/job-requests.js';
 import { lastSuccess } from '../db/job-run.js';
 import { playerEventDays } from '../db/player-events.js';
+import { tmdbAge } from '../db/tmdb-data.js';
+import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { latestDump } from '../jobs/backup.js';
 import type { errorSchema } from './schema/accounts.js';
@@ -66,6 +68,7 @@ export function statusApi(config: z.infer<typeof configSchema>, authFor: AuthFor
     .get('/', async (c) => {
       const date = dateFormat(config);
       const read = await lastSuccess('sync');
+      const tmdb = await tmdbAge();
       const dump = await latestDump(backupDir());
       // None here although one was made: the scheduler writes them to a directory this process does not mount
       const elsewhere = dump === null && (await lastSuccess('backup')) !== undefined;
@@ -76,6 +79,7 @@ export function statusApi(config: z.infer<typeof configSchema>, authFor: AuthFor
           visible: dump !== undefined && !elsewhere,
           last: dump ? { when: date.format(dump.mtime), size: size(dump.size) } : null,
         },
+        tmdb: tmdb ? { ...tmdb, oldest: date.format(tmdb.oldest), limit: params.tmdb_max_age_days } : null,
         playerEvents: await playerEvents(config),
         categoryRuns: await categoryRuns(date),
       } satisfies Status);
@@ -84,6 +88,7 @@ export function statusApi(config: z.infer<typeof configSchema>, authFor: AuthFor
       c.json({
         failed: (await statusJobs(config)).filter((job) => job.failed).map((job) => job.name),
         stremio: await lastSyncProblem(),
+        tmdbLate: (await tmdbAge())?.late ?? false,
       } satisfies z.infer<typeof statusAlertSchema>),
     )
     .post('/run', async (c) => {

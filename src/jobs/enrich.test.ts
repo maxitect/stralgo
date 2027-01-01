@@ -26,6 +26,7 @@ import {
 } from '../db/schema/index.js';
 import { saveSettings } from '../db/settings.js';
 import { useTestDb } from '../db/test-db.js';
+import { params } from '../engine/params.js';
 import { fetchSeriesMeta, libraryItemSchema } from '../sources/stremio.js';
 import { externalIdsSchema, findSchema, movieSchema, releaseDatesSchema, seasonSchema, searchSeries, seriesPageSchema, seriesSchema } from '../sources/tmdb.js';
 import { enrich, OUTAGE_FAILURES, parseEnrichArgs } from './enrich.js';
@@ -262,7 +263,7 @@ describe('enrich', () => {
     expect(await db.$count(titlePeople)).toBe(6);
   });
 
-  it('refreshes only recent titles enriched over 30 days ago', async () => {
+  it('refreshes recent titles enriched over 30 days ago, and the others over `tmdb_refresh_days` ago', async () => {
     const daysAgo = (days: number) => sql`now() - make_interval(days => ${days})`;
     const dateAgo = (days: number) => sql`current_date - ${days}::int`;
     await add(...known);
@@ -275,12 +276,13 @@ describe('enrich', () => {
     await set(OTHER_FILM, -60, 31);
     await set('tt0118799', 400, 31);
     await set(SERIES, 100, 29);
-    await set('tt5491994', 400, 400);
+    await set('tt5491994', 400, params.tmdb_refresh_days + 1);
     const client = fakeClient();
     await run(client);
 
-    expect(await lastRun()).toMatchObject({ rowsRead: 2, rowsWritten: 2 });
+    expect(await lastRun()).toMatchObject({ rowsRead: 3, rowsWritten: 3 });
     expect(client.fetchMovie.mock.calls.map(([id]) => id).sort()).toEqual([289, 426].sort());
+    expect(client.fetchSeries).toHaveBeenCalledOnce();
   });
 
   it('skips an unresolvable title, enriches the rest and retries it a week later', async () => {
@@ -445,7 +447,12 @@ describe('enrich: episodes', () => {
   };
   const stored = () =>
     db
-      .select()
+      .select({
+        titleId: seriesEpisodes.titleId,
+        seasonNumber: seriesEpisodes.seasonNumber,
+        episodeNumber: seriesEpisodes.episodeNumber,
+        airDate: seriesEpisodes.airDate,
+      })
       .from(seriesEpisodes)
       .orderBy(seriesEpisodes.titleId, seriesEpisodes.seasonNumber, seriesEpisodes.episodeNumber);
   const expected = librarySeries

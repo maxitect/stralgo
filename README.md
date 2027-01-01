@@ -1,6 +1,6 @@
 # stralgo
 
-A self-hosted recommendation engine for a household's Stremio account. It reads the watch history, keeps a catalogue of films and series, and shows rows of recommendations on the Stremio home board through a catalog addon. One instance serves one household, and you run it yourself with your own API keys.
+A self-hosted recommendation engine for a household's Stremio account. It reads the watch history, keeps a catalogue of films and series, and shows rows of recommendations on the Stremio home board through a catalog addon. You run it yourself with your own API keys, for your household. An instance is meant to take in a few more by invitation, kept apart from yours; that part is [being built](docs/PLAN.md#m7-more-than-one-household).
 
 **It is being built.** [`docs/SPEC.md`](docs/SPEC.md) describes the whole design; [what works today](#what-works-today) says how much of it you get.
 
@@ -121,7 +121,7 @@ Your history stays in your database and its backups. The addon token in the addr
 
 ## Limits
 
-- One household per instance. No open registration, no hosted version, and none planned.
+- No open registration, no hosted version, and none planned. A second household on an instance is [being built](docs/PLAN.md#m7-more-than-one-household), for people you know: whoever runs the server can read what every household on it keeps there.
 - Reading the library uses Stremio's API, which is not an official public API. It can change or stop working without notice.
 - It recommends; it serves no streams, metadata pages or subtitles.
 - Stremio's clients cache the manifest, so a change of rows means reinstalling the addon.

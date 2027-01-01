@@ -185,11 +185,13 @@ This index is a map, and holds no status: the skill works status out from branch
 
 ## M7: More than one household
 
-The maintainer decided on 31 December 2026 to build it. T142 works out how. The others are written for its likely answers, and wait for the maintainer's word on those.
+The maintainer decided on 31 December 2026 to build it. T142 works out how (SPEC §11 D83, `docs/research/households.md`), and corrected the others to match. The maintainer settled its seven answers on 1 January 2027, and asked for the system admin of T149. The second household has the first's country and language. T150 comes last, before a household in another country is invited.
 
 | ID | Title | Depends on | Mig | Human |
 |---|---|---|---|---|
 | [T142](./T142-several-households.md) | Several households on one instance: what is shared, who sees what, and the plan | | | ✔ |
 | [T143](./T143-households-in-the-database.md) | Households in the database, with one in it | T142 | ✔ | |
 | [T144](./T144-a-second-household.md) | A second household has its own Stremio, its own rows and its own jobs | T143 | ✔ | |
-| [T145](./T145-invite-a-household.md) | Invite a household, and let it run itself | T144 | ✔ | ✔ |
+| [T149](./T149-system-admin.md) | A system admin of its own: jobs, costs, backups, and how well each strategy did | T144 | ✔ | ✔ |
+| [T145](./T145-invite-a-household.md) | Invite a household, and let it run itself | T149 | ✔ | ✔ |
+| [T150](./T150-another-country.md) | A household in another country: release dates by country | T145, T147 | ✔ | |

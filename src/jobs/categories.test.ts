@@ -603,6 +603,19 @@ describe('what a run is checked by', () => {
     expect(await db.select().from(categoryRunChanges)).toMatchObject([{ category: 'sport', joined: true }]);
   });
 
+  it('records for everybody what the models said, whatever this household had put right', async () => {
+    const api = standIn(sport);
+    await films(1, 2);
+    await writeCorrection(db, { titleId: id(1), category: 'sport', belongs: false, userId: null });
+    await afterFirstRun(api);
+    expect(await db.select().from(categoryRunChanges).orderBy(categoryRunChanges.titleId)).toMatchObject([
+      { titleId: id(1), category: 'sport', joined: true },
+      { titleId: id(2), category: 'sport', joined: true },
+    ]);
+    // Which stands for the household all the same
+    expect(await membersOf('sport')).toEqual([id(2)]);
+  });
+
   it('names every judgement that goes against a named case or a correction, which stands', async () => {
     const [snatch] = namedCases;
     const api = standIn(sport);

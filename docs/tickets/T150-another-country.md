@@ -4,7 +4,7 @@ title: "A household in another country: release dates by country"
 type: feat
 milestone: M7
 epic: E11
-depends_on: [T144]
+depends_on: [T145, T147]
 serial: []
 migrations: true
 own_db: true
@@ -19,7 +19,7 @@ skills: [pg-trigger, zod4]
 
 Since T143 a region and its release regions belong to a household, but a film has one release date at home, `titles.home_release_date`, worked out for one set of regions. So every household has the first's, and another is refused (SPEC §8.3, D83).
 
-**This comes before a household in another country is invited.** It holds up neither T149, T145 nor a household in the first one's country. Titles stay in one language.
+**This comes before a household in another country is invited.** It comes after T145, whose refusal it takes away, and after T147, whose inventory it adds to. It holds up no household in the first one's country. Titles stay in one language.
 
 ## Scope
 
@@ -54,7 +54,7 @@ Since T143 a region and its release regions belong to a household, but a film ha
 - [ ] **AC2**: The first household notices nothing.
   - _Verify (db):_ on a copy of the real database, after the re-check, the date for the first household's regions equals `titles.home_release_date` for every film of the last `fresh_zero_days`, but for those TMDB changed since, which are listed; `rebuild` places the same titles where none changed.
 - [ ] **AC3**: It asks TMDB nothing more.
-  - _Verify (unit):_ reading a film makes the same requests as before. Adding a household in another country, and changing release regions, make none.
+  - _Verify (unit):_ reading a film makes the same requests as before. Adding a household in another country, and changing release regions, make none about a film that was read. The weekly lists of step 7 are read once for each region, and once for two households with the same.
 - [ ] **AC4**: The curator works for the household's country.
   - _Verify (unit):_ two briefs on one day name two regions, and a pick is new for the one and not for the other.
 - [ ] **AC5**: A household in another country can be invited.

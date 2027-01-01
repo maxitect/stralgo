@@ -27,7 +27,7 @@ The model is SPEC §8.1, §8.3, §10.3 to §10.5 and D83, and its reasons are in
 
 - An addon address for each household, with a token of its own.
 - The jobs for each household, and those of the catalogue once.
-- `pnpm job household add`, run on the server, for tests and as a fallback only (households are invited on the system admin's dashboard, T145): a name, its viewers and its time zone. The region and release regions are stored as the household's own and are those of the first, whose country and language it shares; another region is refused, with T150 named. The language is the instance's (SPEC §10.8).
+- `pnpm job household add`, run on the server, for tests and as a fallback only (households are invited on the system admin's dashboard, T145): a name, its viewers and its time zone, and its admin's user name and password, typed as `admin-password` takes one, so that somebody can sign in and connect Stremio. The region and release regions are stored as the household's own and are those of the first, whose country and language it shares; another region is refused, with T150 named. The language is the instance's (SPEC §10.8).
 - The old unique keys, the checks on `id = 1` and the default of 1 that T143 left, dropped before a second household can exist. An instance that takes T143 and this in one update has the old version's writes fail until the new one is up (research §4). That is accepted, and the pull request says so.
 - What each household costs, and its limit, set by a command until T149 has the page.
 
@@ -49,12 +49,13 @@ The model is SPEC §8.1, §8.3, §10.3 to §10.5 and D83, and its reasons are in
    - Each household's, at its times in its time zone: the daily chain (`sync`, `enrich`, `expand tmdb_related`, `outside`, `embed`), `rebuild`, `mark-watched`, `curator`, `dossier-refresh`, `push`, `experiments`, `learner-test`, `versions`, and what a page or a player's event asks for. `enrich`, `expand` and `embed` read that household's library and skip what is done.
    - `expand people` reads each household's people in turn.
    - One queue. A failure or a slow run of one household never stops the other's chain, and `job_runs` says whose it was. Whether a chain was missed, when it last ran and whether a change of the clock holds it are asked for each household.
+   - A household's chains start once its Stremio is connected. Before that none is due, missed or failed.
    - A job run by hand takes `--household`, and is the first's without it.
 6. **The catalogue is shared, so it can tell** (research §2). Nothing on a page says where a title came from, or that somebody else added it. Seasons on a title's card are counted only for the household's own library: today they show for any series whose episodes are stored, which are those in somebody's library.
-7. **Money**: `household_month_usd = 25` for each invited household, 0 for none, over its curator and dossiers. A run counts at its most (`mostUsd`) before it starts and at its cost once known. At the limit it is recorded as left out and not as failed. Categories and vectors are the instance's, under the limits there are.
+7. **Money**: `household_month_usd = 25` for each invited household, 0 for none, over its curator and dossiers. A run counts at its most (`mostUsd`) before it starts and at its cost once known. The limit is on `households`, which a household's role may read and not change. At the limit it is recorded as left out and not as failed. Categories and vectors are the instance's, under the limits there are.
    - **A title judged once is never judged for a second household.** `title_judgements` has the title alone as its key and `isDue` asks nothing about a household: leave both so. What a new household adds is the titles never judged, about $5 at most, once. A correction stays its household's and asks for no judgement.
 8. **TVs**: a check on `tvs` and the routes both keep them to the first household.
-9. **`/health`**: the worst last outcome of each job and the oldest latest run, with no count or name.
+9. **`/health`**: the worst last outcome of each job and the oldest latest run, with no count or name. A household without a run yet is left out.
 10. **Room**: measure time and peak memory of `rebuild` for two households one after the other, in a container with the limits of §10.6. On a laptop with no limit, two runs in one process peaked at 486 MB.
 
 ## Acceptance criteria

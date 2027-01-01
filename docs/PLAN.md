@@ -193,14 +193,14 @@ Decided by the maintainer on 31 December 2026 (`SPEC §11` D83), as a trial of w
 3. **A second household that works** (T144): its token, its jobs, its limit, made by a command.
 4. **The system admin** (T149): an account in no household, with the jobs, costs, limits, backups and keys of the instance, and how well each strategy did for each household.
 5. **An invitation** (T145): a household sets itself up, runs itself, and can leave.
-6. **Another country** (T150): release dates by country. It can be built any time after T144, holds up nothing above, and comes before a household in another country is invited.
+6. **Another country** (T150): release dates by country. It comes after T145 and T147, holds up nothing above, and comes before a household in another country is invited.
 
 **Exit criteria:**
 
 - The first household's rows are the same, title by title, before and after T143, and its addon is not installed again.
 - With two households, every route and job run for one returns and writes nothing of the other.
 - The system admin runs the instance without seeing a title, an answer or a viewer's name.
-- The invited household gets from a link to filled rows with no command. After two weeks both say whether their rows are worth having.
+- The invited household gets from a link to filled rows with no command. After two weeks its people say whether their rows are worth having.
 
 ---
 

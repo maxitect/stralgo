@@ -31,11 +31,14 @@ async function main([mode, jobName, ...jobArgs]: string[]): Promise<void> {
   const config = loadConfig();
   // Before anything else: `update.sh` runs `job migrate` while the old version serves, and must stop there
   const authSecret = mode === 'serve' || (mode === 'job' && jobName === 'migrate') ? loadAuthSecret() : undefined;
-  // Only the two processes that stay up: a job run by hand does not check
-  if (mode === 'serve' || mode === 'schedule') await assertTimeZone(config.timezone);
   // `serve` migrates, so that the stack needs no other first step (SPEC §10.6)
   if (mode === 'serve') await migrateDb();
-  if (mode === 'serve' || mode === 'schedule') await assertHouseholdsApart();
+  // Only the two processes that stay up: a job run by hand does not check. Not before the migration, which makes the
+  // role that every connection takes on
+  if (mode === 'serve' || mode === 'schedule') {
+    await assertHouseholdsApart();
+    await assertTimeZone(config.timezone);
+  }
   // `config.json`, the environment and a job run by hand are the first household's
   const db = householdDb(FIRST_HOUSEHOLD);
   // Not before `job migrate`: the table may not exist yet

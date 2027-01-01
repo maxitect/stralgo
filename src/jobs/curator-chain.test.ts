@@ -46,7 +46,7 @@ const page = (title: string, names: object) => ({
 // New at home, so that no pick has to give way to a newer one
 const released = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
 
-const clients: Parameters<typeof ingestStep>[1] = {
+const clients: Parameters<typeof ingestStep>[2] = {
   tmdb: {
     searchMovies: async (title) => moviePageSchema.parse(page(title, { title, release_date: '2025-03-01' })),
     searchSeries: async (name) => seriesPageSchema.parse(page(name, { name, first_air_date: '2025-03-01' })),
@@ -72,12 +72,13 @@ const clients: Parameters<typeof ingestStep>[1] = {
 /** The chain with the real ingest and rebuild. Only the brief and the agent stand in. */
 const chain = (agent: CuratorAgent, timeoutMs?: number) =>
   curator(
+    db,
     {
       brief: async () => brief,
-      check: (call) => correctionFor(call, clients!.tmdb),
-      ingest: (calls) => ingestStep(calls, clients),
-      trace: traceStep,
-      rebuild: () => jobs.rebuild!([]),
+      check: (call) => correctionFor(db, call, clients!.tmdb),
+      ingest: (calls) => ingestStep(db, calls, clients),
+      trace: (calls, why) => traceStep(db, calls, why),
+      rebuild: () => jobs.rebuild!([], db),
     },
     agent,
     timeoutMs,
@@ -101,7 +102,7 @@ beforeEach(async () => {
   vi.stubEnv('CONFIG_PATH', 'config.example.json');
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  await ensureViewers({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }] });
+  await ensureViewers(db, { viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }] });
   await addPlaceable();
 });
 afterEach(() => {
@@ -155,7 +156,7 @@ describe('with the dossier refresh', () => {
     vi.stubEnv('CONFIG_PATH', path);
     vi.stubEnv('ANTHROPIC_API_KEY', 'synthetic-key');
     const [viewer] = await db.select().from(viewers);
-    await addDossierVersion({ viewerId: viewer!.id, body: 'Draft', householdNotes: 'Only together', note: '', source: 'draft' });
+    await addDossierVersion(db, { viewerId: viewer!.id, body: 'Draft', householdNotes: 'Only together', note: '', source: 'draft' });
     const revised = {
       ...(JSON.parse(output) as object),
       dossier_updates: [{ subject: viewer!.slug, body: 'Revised', note: 'Revised.' }],
@@ -164,6 +165,6 @@ describe('with the dossier refresh', () => {
     await chain(async () => JSON.stringify(revised));
 
     expect(await pickCount()).toBeGreaterThan(0);
-    expect((await readDossiers())[0]).toMatchObject({ source, householdNotes: 'Only together' });
+    expect((await readDossiers(db))[0]).toMatchObject({ source, householdNotes: 'Only together' });
   });
 });

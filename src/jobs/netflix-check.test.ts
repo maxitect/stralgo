@@ -37,7 +37,7 @@ const client = () => ({
 
 describe('the check of a viewing activity file', () => {
   it('gives the shares of films and shows, a sample with the names, and writes nothing', async () => {
-    const { figures, sample, drawn } = await checkNetflix(file, client());
+    const { figures, sample, drawn } = await checkNetflix(db, file, client());
     expect(figures).toContain('films: 3 of 5 matched (60.0%)');
     expect(figures).toContain('shows: 1 of 10 matched (10.0%)');
     expect(figures).toContain('all: 4 of 15 matched (26.7%)');
@@ -49,15 +49,15 @@ describe('the check of a viewing activity file', () => {
 
   it('draws the same sample each time', async () => {
     const many = ['Title,Date', ...Array.from({ length: 80 }, (_, n) => `"Orbit ${n}","01/02/2025"`)].join('\n');
-    const first = await checkNetflix(many, client());
+    const first = await checkNetflix(db, many, client());
     expect(first.drawn).toBe(SAMPLE);
     expect(first.sample.trim().split('\n')).toHaveLength(SAMPLE + 2);
-    expect((await checkNetflix(many, client())).sample).toBe(first.sample);
+    expect((await checkNetflix(db, many, client())).sample).toBe(first.sample);
   });
 
   it('gives no figures where TMDB does not answer', async () => {
     const tmdb = client();
     tmdb.searchMovies.mockRejectedValue(new Error('TMDB /search/movie returned HTTP 401'));
-    await expect(checkNetflix(file, tmdb)).rejects.toThrow('there are no figures');
+    await expect(checkNetflix(db, file, tmdb)).rejects.toThrow('there are no figures');
   });
 });

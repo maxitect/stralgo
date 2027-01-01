@@ -6,7 +6,7 @@ import { dayIn, localDate } from '../day.js';
 import { picksSince, turnedDownAnswers } from '../db/curator.js';
 import { readDismissals } from '../db/dismissals.js';
 import { dossierSubjects, readDossiers } from '../db/dossiers.js';
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { latestSucceededRun } from '../db/latest-run.js';
 import { loadProfileInputs } from '../db/profile-inputs.js';
 import { readStatedTastes } from '../db/tastes.js';
@@ -236,38 +236,37 @@ export function parseBriefArgs(args: string[]): string | undefined {
   return date;
 }
 
-async function loadBriefInput(date: string | undefined): Promise<BriefInput> {
-  const db = getDb();
-  const profiles = await loadProfileInputs();
-  const latest = await latestSucceededRun();
+async function loadBriefInput(db: HouseholdDb, date: string | undefined): Promise<BriefInput> {
+  const profiles = await loadProfileInputs(db);
+  const latest = await latestSucceededRun(db);
   const run = latest
     ? await db.select().from(recommendationItems).where(eq(recommendationItems.runId, latest.id))
     : [];
   // Newest first within a subject
-  const versions = Map.groupBy(await readDossiers(), ({ viewerId }) => viewerId);
-  const config = await loadSettings();
+  const versions = Map.groupBy(await readDossiers(db), ({ viewerId }) => viewerId);
+  const config = await loadSettings(db);
   // A day more than the window, since its first day starts before midnight UTC east of Greenwich. The builder cuts
   const since = new Date(date ?? dayIn(config.timezone, new Date()));
   since.setUTCDate(since.getUTCDate() - params.curator_brief_weeks * 7 - 1);
-  const picks = (await picksSince(since)).flatMap(({ titleId, pickedAt }): Dated[] =>
+  const picks = (await picksSince(db, since)).flatMap(({ titleId, pickedAt }): Dated[] =>
     titleId ? [{ titleId, date: pickedAt }] : [],
   );
   // One entry for a title's answers, at the latest, and one for "not for us": the builder chooses between them
   const answered = new Map(
-    (await turnedDownAnswers()).map(({ titleId, answeredAt }) => [titleId, { titleId, date: answeredAt }]),
+    (await turnedDownAnswers(db)).map(({ titleId, answeredAt }) => [titleId, { titleId, date: answeredAt }]),
   );
   const dismissals: Dated[] = [
     ...answered.values(),
-    ...(await readDismissals()).map(({ titleId, dismissedAt }) => ({ titleId, date: dismissedAt, forUs: true })),
+    ...(await readDismissals(db)).map(({ titleId, dismissedAt }) => ({ titleId, date: dismissedAt, forUs: true })),
   ];
 
-  const stated = await readStatedTastes();
+  const stated = await readStatedTastes(db);
   const tastes: BriefInput['tastes'][number][] = [
     ...stated.concepts.map(({ viewerId, concept, answer, name }) => ({ viewerId, answer, name, about: tasteAbout(concept) })),
     ...stated.people.map(({ viewerId, answer, name }) => ({ viewerId, answer, name, about: 'people' as const })),
   ];
 
-  const share = await readShareable(new Date(date ?? Date.now()));
+  const share = await readShareable(db, new Date(date ?? Date.now()));
   const titleIds = [...new Set([...profiles.titles, ...run, ...picks, ...dismissals, ...share].map(({ titleId }) => titleId))];
   return {
     config,
@@ -286,8 +285,8 @@ async function loadBriefInput(date: string | undefined): Promise<BriefInput> {
 }
 
 /** The brief from the database, its counts logged to standard error. The caller decides where the text goes. */
-export async function loadBrief(date?: string) {
-  const input = await loadBriefInput(date);
+export async function loadBrief(db: HouseholdDb, date?: string) {
+  const input = await loadBriefInput(db, date);
   const { markdown, counts } = composeBrief(input, new Date(date ?? dayIn(input.config.timezone, new Date())));
   const listed = Object.entries(counts).map(([name, count]) => `${count} ${name}`);
   console.error(`curator-brief: ${listed.join(', ')}; ${markdown.length} characters, limit ${params.curator_brief_max_chars}`);
@@ -295,8 +294,8 @@ export async function loadBrief(date?: string) {
 }
 
 /** Prints the brief, and nothing else, on standard output (SPEC §10.5). */
-export async function curatorBrief(date?: string) {
-  const { markdown, rowsRead } = await loadBrief(date);
+export async function curatorBrief(db: HouseholdDb, date?: string) {
+  const { markdown, rowsRead } = await loadBrief(db, date);
   process.stdout.write(markdown);
   return { rowsRead };
 }

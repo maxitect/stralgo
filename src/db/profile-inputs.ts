@@ -2,14 +2,14 @@ import { asc, eq } from 'drizzle-orm';
 import type { ProfileInputs } from '../engine/profile.js';
 import { readAudiences } from './audiences.js';
 import { readVectors } from './embeddings.js';
-import { getDb } from './index.js';
+import type { HouseholdDb } from './index.js';
 import { activeViewers, readLibrary } from './labels.js';
 import { externalWatches, titleOpinions, viewers } from './schema/index.js';
 
 /** Everything `buildProfile` reads, for every active viewer: the library, its history, the marks, the answers and the vectors. */
-export async function loadProfileInputs(): Promise<ProfileInputs> {
-  const library = new Map((await readLibrary()).map((entry) => [entry.item.titleId, entry]));
-  const marks = await getDb()
+export async function loadProfileInputs(db: HouseholdDb): Promise<ProfileInputs> {
+  const library = new Map((await readLibrary(db)).map((entry) => [entry.item.titleId, entry]));
+  const marks = await db
     .select({ titleId: externalWatches.titleId, viewerId: externalWatches.viewerId, createdAt: externalWatches.createdAt })
     .from(externalWatches)
     .innerJoin(viewers, eq(viewers.id, externalWatches.viewerId))
@@ -17,7 +17,7 @@ export async function loadProfileInputs(): Promise<ProfileInputs> {
     .orderBy(asc(externalWatches.titleId), asc(viewers.position));
   const seen = Map.groupBy(marks, (mark) => mark.titleId);
 
-  const answers = await getDb()
+  const answers = await db
     .select({
       titleId: titleOpinions.titleId,
       viewerId: titleOpinions.viewerId,
@@ -31,11 +31,11 @@ export async function loadProfileInputs(): Promise<ProfileInputs> {
   const opinions = Map.groupBy(answers, (answer) => answer.titleId);
 
   const titleIds = [...new Set([...library.keys(), ...seen.keys(), ...opinions.keys()])].sort();
-  const audiences = await readAudiences(titleIds);
+  const audiences = await readAudiences(db, titleIds);
   const vectors = await readVectors(titleIds);
 
   return {
-    viewers: await activeViewers(),
+    viewers: await activeViewers(db),
     titles: titleIds.map((titleId) => ({
       titleId,
       item: library.get(titleId)?.item,

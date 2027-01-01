@@ -1,8 +1,6 @@
-import { Hono } from 'hono';
-import type { z } from 'zod';
+import { Hono, type MiddlewareHandler } from 'hono';
 import type { AccessEnv } from '../auth/access.js';
 import type { AuthFor } from '../auth/auth.js';
-import type { configSchema } from '../config.js';
 import { accountsApi } from './accounts.js';
 import { aiApi } from './ai.js';
 import { categoryApi } from './category.js';
@@ -35,40 +33,46 @@ import { verdictsApi, verdictStatsApi } from './verdicts.js';
 import { whoApi } from './who.js';
 import { undoStore } from './who-undo.js';
 
+/** One viewer has nothing to label (SPEC §4.5), and nobody to compare with: for them the routes do not exist. */
+const withSeveralViewers: MiddlewareHandler<AccessEnv> = async (c, next) =>
+  c.var.config.viewers.length > 1 ? next() : c.body(null, 404);
+
 /** The JSON the front end reads and writes. Who may call each route is decided by `access`, which goes in front. */
-export function apiRoutes(config: z.infer<typeof configSchema>, authFor: AuthFor, setupCode: string | undefined, pushKey?: string) {
+export function apiRoutes(authFor: AuthFor, setupCode: string | undefined, pushKey?: string) {
   const save = answerSaver();
   const undos = undoStore();
-  const api = new Hono<AccessEnv>()
-    .route('/', sessionApi(config))
+  return new Hono<AccessEnv>()
+    .route('/', sessionApi())
     .route('/', accountsApi(authFor, setupCode))
-    .route('/rate', rateApi(save, undos, config))
+    .route('/rate', rateApi(save, undos))
     .route('/title', titleApi())
     .route('/category', categoryApi())
-    .route('/search', searchApi(config))
-    .route('/who', whoApi(config, undos))
-    .route('/notifications', notificationsApi(config, pushKey))
-    .route('/tastes', tastesApi(save, undos, config))
-    .route('/start', startApi(config))
-    .route('/lookup', lookupApi(config))
-    .route('/outside', outsideApi(config))
-    .route('/dismiss', dismissApi(config))
-    .route('/dossier', dossierApi(config))
+    .route('/search', searchApi())
+    .route('/who', whoApi(undos))
+    .route('/notifications', notificationsApi(pushKey))
+    .route('/tastes', tastesApi(save, undos))
+    .route('/start', startApi())
+    .route('/lookup', lookupApi())
+    .route('/outside', outsideApi())
+    .route('/dismiss', dismissApi())
+    .route('/dossier', dossierApi())
     .route('/people', peopleApi())
-    .route('/rows', rowsApi(config))
-    .route('/picked', pickedApi(config))
-    .route('/tv', tvApi(config))
-    .route('/home-rows', homeRowsApi(config))
-    .route('/stats', statsApi(config))
-    .route('/curator-traces', curatorTracesApi(config))
-    .route('/status', statusApi(config, authFor))
-    .route('/stremio', stremioApi(config, authFor))
-    .route('/ai', aiApi(config))
-    .route('/settings', settingsApi(config))
-    .route('/experiments', experimentsApi(config))
+    .route('/rows', rowsApi())
+    .route('/picked', pickedApi())
+    .route('/tv', tvApi())
+    .route('/home-rows', homeRowsApi())
+    .route('/stats', statsApi())
+    .route('/curator-traces', curatorTracesApi())
+    .route('/status', statusApi(authFor))
+    .route('/stremio', stremioApi(authFor))
+    .route('/ai', aiApi())
+    .route('/settings', settingsApi())
+    .route('/experiments', experimentsApi())
     .route('/about', aboutApi())
-    .route('/verdicts', verdictsApi(config))
-    .route('/verdict-stats', verdictStatsApi(config));
-  // One viewer has nothing to label (SPEC §4.5), and nobody to compare with: the routes do not exist
-  return config.viewers.length > 1 ? api.route('/label', labelApi(config)).route('/in-common', inCommonApi()) : api;
+    .route('/verdicts', verdictsApi())
+    .route('/verdict-stats', verdictStatsApi())
+    .use('/label/*', withSeveralViewers)
+    .use('/in-common/*', withSeveralViewers)
+    .route('/label', labelApi())
+    .route('/in-common', inCommonApi());
 }

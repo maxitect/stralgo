@@ -1,6 +1,6 @@
 import { and, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { libraryItems, librarySnapshots, stremioMarks, stremioRewrites, titles, titleSources, titleType } from '../db/schema/index.js';
 import { stremioKey, UNREADABLE_KEY } from '../db/stremio-connection.js';
 import { fetchLibrary } from '../sources/stremio.js';
@@ -16,8 +16,8 @@ const isTitleType = (type: string) => titleTypeSchema.safeParse(type).success;
  * Copies the Stremio library into the knowledge base (SPEC §4.4). Reads the account, never writes to it. The marks that
  * stralgo sent are taken out here, so that no reader of the stored library meets one.
  */
-export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
-  const held = await stremioKey();
+export async function sync(db: HouseholdDb, fetchItems: typeof fetchLibrary = fetchLibrary) {
+  const held = await stremioKey(db);
   if (held.key === null) {
     throw new Error(
       held.unreadable
@@ -28,7 +28,7 @@ export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
 
   const fetched = await fetchItems(held.key);
   // The two accounts' histories would be mixed (SPEC §8.3)
-  if ((await stremioKey()).key !== held.key) {
+  if ((await stremioKey(db)).key !== held.key) {
     throw new Error('The Stremio key was changed while the library was read: nothing written');
   }
   const imdbItems = fetched.filter((item) => isImdbId(item._id));
@@ -36,7 +36,7 @@ export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
   const otherTypes = imdbItems.map((item) => item.type).filter((type) => !isTitleType(type));
   const skipped = fetched.length - items.length;
 
-  const { written, added, unchanged, missing } = await getDb().transaction(async (tx) => {
+  const { written, added, unchanged, missing } = await db.transaction(async (tx) => {
     const stored = new Map((await tx.select().from(libraryItems)).map((row) => [row.titleId, row]));
     // Read after the fetch: a mark is stored before it is sent, so every one the library can hold is here
     const marks = Map.groupBy(await tx.select().from(stremioMarks), (mark) => mark.titleId);
@@ -81,7 +81,7 @@ export async function sync(fetchItems: typeof fetchLibrary = fetchLibrary) {
     return { written, added, unchanged: rows.length - written, missing: [...stored.keys()].filter((id) => !returned.has(id)).length };
   });
 
-  await clearWatchedPicks();
+  await clearWatchedPicks(db);
 
   console.log(
     `sync: ${fetched.length} fetched, ${added} new, ${written - added} changed, ` +

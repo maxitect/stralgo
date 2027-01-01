@@ -12,7 +12,7 @@ export const titleApi = () =>
   new Hono<AccessEnv>()
     .get('/:id', async (c) => {
       const id = c.req.param('id');
-      const card = (await readTitleCards([id])).get(id);
+      const card = (await readTitleCards(c.var.db, [id])).get(id);
       if (!card) return c.body(null, 404);
       const facts = (await readTitleFacts([id])).get(id)!;
       return c.json({ id, ...card, poster: posterUrl(id), art: artUrl(id), facts } satisfies z.infer<typeof titleSummarySchema>);
@@ -20,5 +20,5 @@ export const titleApi = () =>
     // For everybody signed in, as a correction is a fact for the household
     .get('/:id/categories', async (c) => {
       const id = c.req.param('id');
-      return (await isKnownTitle(id)) ? c.json(await titleCategories(id, c.var.principal)) : c.body(null, 404);
+      return (await isKnownTitle(id)) ? c.json(await titleCategories(c.var.db, id, c.var.principal)) : c.body(null, 404);
     });

@@ -1,5 +1,5 @@
 import { and, count, desc, eq, gt, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
-import { getDb } from './index.js';
+import type { HouseholdDb } from './index.js';
 import {
   companyTastes,
   conceptTastes,
@@ -19,8 +19,8 @@ const subject = (viewerId: Attempt['viewerId']) =>
   viewerId === null ? isNull(dossierRefreshes.viewerId) : eq(dossierRefreshes.viewerId, viewerId);
 
 /** The latest attempt on one subject. */
-export async function latestAttempt(viewerId: Attempt['viewerId']): Promise<Attempt | undefined> {
-  const [latest] = await getDb()
+export async function latestAttempt(db: HouseholdDb, viewerId: Attempt['viewerId']): Promise<Attempt | undefined> {
+  const [latest] = await db
     .select()
     .from(dossierRefreshes)
     .where(subject(viewerId))
@@ -30,18 +30,18 @@ export async function latestAttempt(viewerId: Attempt['viewerId']): Promise<Atte
 }
 
 /** An attempt whose reply has not come back yet, or nothing. */
-export async function openAttempt(id: Attempt['id']): Promise<Attempt | undefined> {
-  const [found] = await getDb().select().from(dossierRefreshes).where(and(eq(dossierRefreshes.id, id), isNull(dossierRefreshes.finishedAt)));
+export async function openAttempt(db: HouseholdDb, id: Attempt['id']): Promise<Attempt | undefined> {
+  const [found] = await db.select().from(dossierRefreshes).where(and(eq(dossierRefreshes.id, id), isNull(dossierRefreshes.finishedAt)));
   return found;
 }
 
-export async function startAttempt(viewerId: Attempt['viewerId'], startedAt: Date, provider: Attempt['provider'] = 'api'): Promise<number> {
-  const [row] = await getDb().insert(dossierRefreshes).values({ viewerId, startedAt, provider }).returning({ id: dossierRefreshes.id });
+export async function startAttempt(db: HouseholdDb, viewerId: Attempt['viewerId'], startedAt: Date, provider: Attempt['provider'] = 'api'): Promise<number> {
+  const [row] = await db.insert(dossierRefreshes).values({ viewerId, startedAt, provider }).returning({ id: dossierRefreshes.id });
   return row!.id;
 }
 
-export async function finishAttempt(id: number, end: Pick<Attempt, 'error' | 'inputTokens' | 'outputTokens'>) {
-  await getDb()
+export async function finishAttempt(db: HouseholdDb, id: number, end: Pick<Attempt, 'error' | 'inputTokens' | 'outputTokens'>) {
+  await db
     .update(dossierRefreshes)
     .set({ ...end, finishedAt: sql`now()` })
     .where(eq(dossierRefreshes.id, id));
@@ -60,8 +60,7 @@ const tasteSince = (table: Answers, since: Date) =>
  * The answers of these viewers given or changed since the subject's latest version was written: on titles (a skip says
  * nothing), people, genres and themes. An answer taken back is not counted.
  */
-export async function changedAnswers(viewerIds: number[], viewerId: Attempt['viewerId']): Promise<number> {
-  const db = getDb();
+export async function changedAnswers(db: HouseholdDb, viewerIds: number[], viewerId: Attempt['viewerId']): Promise<number> {
   const [latest] = await db
     .select({ createdAt: tasteDossiers.createdAt })
     .from(tasteDossiers)

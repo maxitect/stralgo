@@ -9,6 +9,7 @@ import { isSeenAnswer } from '../engine/seen.js';
 import { likeliestAudience, markedSince, playedAt, wasLookAt } from '../engine/who.js';
 import { isImdbId } from '../jobs/library-row.js';
 import type { Household } from './who.js';
+import type { HouseholdDb } from '../db/index.js';
 
 // More than a visit shows, so that the ones put off can be left out
 const HELD = 30;
@@ -26,12 +27,12 @@ export const endsQuestion = (
 const LEFT = new Set<ReturnType<typeof engagement>['kind']>(['unfinished', 'abandoned', 'sampled']);
 
 /** Every watched library title, the latest first. */
-const playedLibrary = async () =>
-  (await readLibrary())
+const playedLibrary = async (db: HouseholdDb) =>
+  (await readLibrary(db))
     .filter(({ item }) => isImdbId(item.titleId) && wasWatched(item))
     .sort((a, b) => lastPlayed(b.item).getTime() - lastPlayed(a.item).getTime() || a.item.titleId.localeCompare(b.item.titleId));
 
-export const playedTitles = async () => (await playedLibrary()).map(({ item }) => item);
+export const playedTitles = async (db: HouseholdDb) => (await playedLibrary(db)).map(({ item }) => item);
 
 /**
  * What is not answered yet (SPEC §5.4): who watched each title, and, for a viewer, how they liked each one they
@@ -40,13 +41,13 @@ export const playedTitles = async () => (await playedLibrary()).map(({ item }) =
  * asked nothing of it, and it has no `played`, the time of a play. `forThem`: somebody else is asked, for whom a skip
  * that was given for the viewer ends the question too.
  */
-export async function openQuestions(viewerId: number | undefined, today: Date, forThem = false) {
-  const active = await activeViewers();
+export async function openQuestions(db: HouseholdDb, viewerId: number | undefined, today: Date, forThem = false) {
+  const active = await activeViewers(db);
   const ids = active.map(({ id }) => id);
 
-  const played = await playedLibrary();
-  const audiences = await readAudiences(played.map(({ item }) => item.titleId));
-  const answers = Map.groupBy(await readOpinions(), ({ titleId }) => titleId);
+  const played = await playedLibrary(db);
+  const audiences = await readAudiences(db, played.map(({ item }) => item.titleId));
+  const answers = Map.groupBy(await readOpinions(db), ({ titleId }) => titleId);
   // With one viewer every title is theirs, with no source
   const confirmed = (titleId: string) => {
     const found = audiences.get(titleId);
@@ -88,11 +89,11 @@ export const isMarkedSince = ({ item, marked }: Pick<Open['questions'][number], 
   !!marked && marked >= since && lastPlayed(item) >= since;
 
 /** The questions as a page shows them, with the audience to highlight. */
-export async function questionCards({ timezone, language }: Household, { active, labelled }: Omit<Open, 'questions'>, shown: Open['questions']) {
+export async function questionCards(db: HouseholdDb, { timezone, language }: Household, { active, labelled }: Omit<Open, 'questions'>, shown: Open['questions']) {
   const ids = active.map(({ id }) => id);
   const slug = new Map(active.map((viewer) => [viewer.id, viewer.slug]));
   const slugs = (found: number[]) => found.map((id) => slug.get(id)!);
-  const cards = await readTitleCards(shown.map(({ item }) => item.titleId));
+  const cards = await readTitleCards(db, shown.map(({ item }) => item.titleId));
   const facts = await readTitleFacts(shown.map(({ item }) => item.titleId));
   const day = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: timezone });
   return shown.map(({ item, ask, rated, known, over, left, marked, played }) => {
@@ -119,8 +120,8 @@ export async function questionCards({ timezone, language }: Household, { active,
 }
 
 /** What the home page asks: every title nobody has answered for, and how the viewer liked the recent ones. */
-export async function whoQuestions(household: Household, viewerId: number | undefined, today: Date, forThem = false) {
-  const open = await openQuestions(viewerId, today, forThem);
+export async function whoQuestions(db: HouseholdDb, household: Household, viewerId: number | undefined, today: Date, forThem = false) {
+  const open = await openQuestions(db, viewerId, today, forThem);
   const recent = new Date(today.getTime() - params.who_rating_days * 86_400_000);
   const asked = open.questions.filter((question) => {
     const { item, ask, done, marked } = question;
@@ -130,6 +131,6 @@ export async function whoQuestions(household: Household, viewerId: number | unde
   return {
     perVisit: params.who_questions_per_visit,
     viewers: open.active.map((viewer) => ({ slug: viewer.slug, name: viewer.name })),
-    questions: await questionCards(household, open, asked.slice(0, HELD)),
+    questions: await questionCards(db, household, open, asked.slice(0, HELD)),
   };
 }

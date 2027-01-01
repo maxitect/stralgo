@@ -2,14 +2,17 @@ import { isIP } from 'node:net';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context, MiddlewareHandler } from 'hono';
 import { matchedRoutes } from 'hono/route';
+import type { z } from 'zod';
+import type { configSchema } from '../config.js';
 import { claimedViewerIds, closedViewerIds, hasAccounts } from '../db/accounts.js';
 import { activeViewers } from '../db/labels.js';
 import type { viewers } from '../db/schema/index.js';
 import { type AuthFor, CLIENT_IP_HEADER } from './auth.js';
 import { ANSWERED_BY } from './limits.js';
+import { householdDb, type HouseholdDb } from '../db/index.js';
 
 /** Who is signed in. `viewerId` is whose pages are theirs, if anyone's. */
-export type Principal = { userId: string; sessionId: string; username: string; isAdmin: boolean; viewerId: number | null };
+export type Principal = { userId: string; sessionId: string; username: string; isAdmin: boolean; viewerId: number | null; household: number };
 
 type Viewer = typeof viewers.$inferSelect;
 
@@ -17,6 +20,10 @@ export type AccessEnv = {
   Variables: {
     /** Set on every page but a public one. */
     principal: Principal;
+    /** With `principal`: the connection of their household. */
+    db: HouseholdDb;
+    /** With `principal`, under `/api`: their household's settings as they are now. */
+    config: z.infer<typeof configSchema>;
     /** Set on the pages of one viewer. */
     viewer: Viewer;
     /** With `viewer`: who answers for somebody else there, which is stored with each answer. Null on one's own. */
@@ -226,17 +233,17 @@ export const rules: Record<string, Rule> = {
 const canActFor = (principal: Principal, viewerId: number, closed: Set<number>) =>
   principal.viewerId === viewerId || (principal.isAdmin && !closed.has(viewerId));
 
-const among = async (principal: Principal, closed: Set<number>) =>
-  (await activeViewers()).filter(({ id }) => canActFor(principal, id, closed));
+const among = async (db: HouseholdDb, principal: Principal, closed: Set<number>) =>
+  (await activeViewers(db)).filter(({ id }) => canActFor(principal, id, closed));
 
 /** The active viewers who are the caller's to look after, in configuration order: their own, and those with no account. */
-export const viewersFor = async (principal: Principal): Promise<Viewer[]> => among(principal, await claimedViewerIds());
+export const viewersFor = async (db: HouseholdDb, principal: Principal): Promise<Viewer[]> => among(db, principal, await claimedViewerIds(db));
 
 /**
  * The active viewers the caller may answer for, on _Rate_, _Tastes_ and the other pages of one viewer: those of
  * `viewersFor`, and for the admin those whose account allows it (SPEC §8.3).
  */
-export const answerableBy = async (principal: Principal): Promise<Viewer[]> => among(principal, await closedViewerIds());
+export const answerableBy = async (db: HouseholdDb, principal: Principal): Promise<Viewer[]> => among(db, principal, await closedViewerIds(db));
 
 /** A path on this server to go to after signing in: anything else is `/`. */
 export const safeNext = (value: unknown): string =>
@@ -285,8 +292,8 @@ async function readPrincipal(c: Context, authFor: AuthFor): Promise<Principal | 
   // Also the cookie's renewal, or its removal once the session is over
   appendCookies(c, headers);
   if (!response) return undefined;
-  const { id, username, role, viewerId } = response.user;
-  return { userId: id, sessionId: response.session.id, username: username ?? '', isAdmin: role === 'admin', viewerId: viewerId ?? null };
+  const { id, username, role, viewerId, householdId: household } = response.user;
+  return { userId: id, sessionId: response.session.id, username: username ?? '', isAdmin: role === 'admin', viewerId: viewerId ?? null, household };
 }
 
 /** The one place that decides who may call a route. Register it before every route. `refuse` draws a page's refusal. */
@@ -320,16 +327,17 @@ export const access =
       return c.redirect(`/sign-in?${new URLSearchParams({ next: safeNext(`${pathname}${search}`) })}`, 303);
     }
     c.set('principal', principal);
+    c.set('db', householdDb(principal.household));
     if (rule.access === 'admin' && !principal.isAdmin) {
       return rule.data ? c.body(null, 403) : refuse(c, 'Only the admin can open this.', 403);
     }
     if (rule.access === 'viewer') {
       // Not a route parameter yet: no handler of the route has been reached
       const slug = c.req.path.split('/')[route.path.split('/').indexOf(':viewer')];
-      const found = (await activeViewers()).find((one) => one.slug === slug);
+      const found = (await activeViewers(c.var.db)).find((one) => one.slug === slug);
       if (!found) return rule.data ? c.body(null, 404) : refuse(c, 'Nobody here has that page.', 404);
       // Read with each request, so that a leave taken back ends with the next one
-      if (!canActFor(principal, found.id, await closedViewerIds())) {
+      if (!canActFor(principal, found.id, await closedViewerIds(c.var.db))) {
         return rule.data ? c.body(null, 403) : refuse(c, 'These are another viewer’s pages.', 403);
       }
       c.set('viewer', found);

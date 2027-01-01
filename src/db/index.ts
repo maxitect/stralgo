@@ -12,28 +12,94 @@ export function createDb(url: string, options: PoolConfig = {}) {
   return db;
 }
 
+type Db = ReturnType<typeof createDb>;
+
+/** What any connection can do, in a transaction or not. */
+export type Queries = Pick<
+  Db,
+  'select' | 'selectDistinct' | 'selectDistinctOn' | 'insert' | 'update' | 'delete' | 'execute' | '$count' | '$with' | 'with'
+>;
+
+/** A connection of one household, or a transaction on one: it reaches the rows of that household and no other's. */
+export type HouseholdDb = Queries & {
+  readonly household: number;
+  transaction: <T>(run: (tx: HouseholdDb) => Promise<T>, config?: Parameters<Db['transaction']>[1]) => Promise<T>;
+};
+
+/** The household that `config.json`, the environment and the instance's settings belong to (SPEC §10.3). */
+export const FIRST_HOUSEHOLD = 1;
+
+/** The role that the policies hold for. `migrate` makes it (`role.ts`). */
+export const APP_ROLE = 'stralgo_app';
+
 const databaseUrl = () => envSchema.pick({ DATABASE_URL: true }).parse(process.env).DATABASE_URL;
 
-let shared: ReturnType<typeof createDb> | undefined;
-let requestWrites: ReturnType<typeof createDb> | undefined;
-let signIns: ReturnType<typeof createDb> | undefined;
+/** A pool whose connections take on the app's role as they open, and with one the household. */
+function guarded(options: PoolConfig, household?: number): Db {
+  const url = new URL(databaseUrl());
+  // What the address itself asks for would otherwise replace these
+  const asked = url.searchParams.get('options');
+  url.searchParams.delete('options');
+  const settings = [asked, `-c role=${APP_ROLE}`, household === undefined ? null : `-c stralgo.household=${household}`];
+  return createDb(url.href, { ...options, options: settings.filter(Boolean).join(' ') });
+}
 
-/** The process's connection pool, opened on first use. */
-export const getDb = () => (shared ??= createDb(databaseUrl()));
+function ofHousehold(db: Pick<Db, 'transaction'>, household: number): HouseholdDb {
+  const begin = db.transaction.bind(db);
+  const transaction: HouseholdDb['transaction'] = (run, config) => begin((tx) => run(ofHousehold(tx, household)), config);
+  return Object.assign(db as Db, { household, transaction }) as unknown as HouseholdDb;
+}
+
+const REQUEST_WRITES = { max: 1, connectionTimeoutMillis: 5_000, statement_timeout: 5_000 };
+
+let shared: Db | undefined;
+let instance: Db | undefined;
+let signIns: Db | undefined;
+type HouseholdPool = HouseholdDb & Pick<Db, '$client'>;
+const households = new Map<number, HouseholdPool>();
+const requestWrites = new Map<number, HouseholdPool>();
 
 /**
- * One connection for the writes of a request path, so that blocked writes cannot take the connections that reads
- * need. A write gives up rather than wait long for the connection or for a lock.
+ * The pool for what every household shares: titles, their vectors and categories, and the instance's own tables. It is
+ * of no household, so a query on a household's table fails.
  */
-export const getWriteDb = () =>
-  (requestWrites ??= createDb(databaseUrl(), { max: 1, connectionTimeoutMillis: 5_000, statement_timeout: 5_000 }));
+export const getDb = (): Db => (shared ??= guarded({ max: 5 }));
 
-/** A small pool for accounts and sessions, so that sign-in traffic cannot take the connections catalog reads need. */
-export const getAuthDb = () =>
+function poolOf(pools: Map<number, HouseholdPool>, household: number, options: PoolConfig): HouseholdPool {
+  if (!Number.isInteger(household)) throw new Error(`Not a household: ${household}`);
+  const open = pools.get(household);
+  if (open) return open;
+  const pool = ofHousehold(guarded(options, household), household) as HouseholdPool;
+  pools.set(household, pool);
+  return pool;
+}
+
+/** The household's pool. A query on it that names no household reads and writes that household's rows alone. */
+export const householdDb = (household: number) => poolOf(households, household, { max: 5 });
+
+/**
+ * One connection of the household for the writes of a request path, so that blocked writes cannot take the connections
+ * that reads need. A write gives up rather than wait long for the connection or for a lock.
+ */
+export const householdWriteDb = (household: number) => poolOf(requestWrites, household, REQUEST_WRITES);
+
+/**
+ * The database's own user, which goes past the policies and sees every household. For the files that a lint rule names
+ * (`eslint.config.js`), and no other.
+ */
+export const instanceDb = (): Db => (instance ??= createDb(databaseUrl(), { max: 3 }));
+
+/**
+ * The same for finding out who signs in, before any household is known. A small pool, so that sign-in traffic cannot take
+ * the connections catalog reads need.
+ */
+export const getAuthDb = (): Db =>
   (signIns ??= createDb(databaseUrl(), { max: 3, connectionTimeoutMillis: 5_000, statement_timeout: 5_000 }));
 
 export async function closeDb(): Promise<void> {
-  const open = [shared, requestWrites, signIns];
-  shared = requestWrites = signIns = undefined;
+  const open = [shared, instance, signIns, ...households.values(), ...requestWrites.values()];
+  shared = instance = signIns = undefined;
+  households.clear();
+  requestWrites.clear();
   await Promise.all(open.map((db) => db?.$client.end()));
 }

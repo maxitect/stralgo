@@ -49,7 +49,7 @@ const person = `p${ACTOR}`;
 
 async function app(configured = [alex, sam]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB', timezone: 'Europe/London' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const hono = signedInApp({ token, config });
   const base = `/api/tastes`;
   return {
@@ -87,7 +87,7 @@ const answer = (subject: string, value: string | null, at = Date.now()) => ({ su
 
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  await ensureViewers({ viewers: [alex, sam] });
+  await ensureViewers(db, { viewers: [alex, sam] });
   await db.insert(titles).values([
     { imdbId: first, name: 'First <Film>', type: 'movie' },
     { imdbId: second, name: 'Second Series', type: 'series' },
@@ -340,7 +340,7 @@ describe('the answers from before the present levels', () => {
 
   it('do not come back once kept or refined, keep their date, and are put back by an undo', async () => {
     const { get, post } = await app();
-    const mine = async () => (await stored()).filter((row) => row.split(' ')[1] === '1');
+    const mine = async () => (await stored()).filter((row) => row.split(' ')[1] === '1').toSorted();
     const before = await mine();
     for (const [subject, earlier] of [[person, 'love'], ['c:horror', 'fine'], [studio, 'fine'], [channel, 'love']] as const) {
       await post('alex', again(subject, earlier, 8000));
@@ -553,10 +553,10 @@ describe('what a viewer keeps turning down', () => {
     expect(await stored()).toEqual([]);
     expect(await db.select().from(keywordTastes)).toMatchObject([{ viewerId: 1, keywordId: 50, answer: 'never' }]);
     expect(await cards(await get('alex/answers'))).toMatchObject([{ id: PLACE, name: 'invented place', answer: 'never' }]);
-    expect((await readNeverTitles(1)).size).toBe(11);
+    expect((await readNeverTitles(db, 1)).size).toBe(11);
     await post('alex', answer(PLACE, null, at + 1));
     expect(await db.select().from(keywordTastes)).toEqual([]);
-    expect((await readNeverTitles(1)).size).toBe(0);
+    expect((await readNeverTitles(db, 1)).size).toBe(0);
   });
 
   it('is not offered again once they said to keep asking, unless that is undone', async () => {

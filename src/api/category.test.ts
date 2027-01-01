@@ -78,12 +78,12 @@ const put = (who: Who, title: string, belongs: boolean | null, category = 'drama
 /** What the title's own page says of it, by category. */
 const ofTitle = async (who: Who, title: string) =>
   new Map((await read<z.infer<typeof titleCategoriesSchema>>(who, `title/${title}/categories`)).map((one) => [one.key, one.place]));
-const members = async () => [...(await readListedTitles(listed.filter(({ slug }) => slug === 'drama'))).get('drama')!].sort();
+const members = async () => [...(await readListedTitles(db, listed.filter(({ slug }) => slug === 'drama'))).get('drama')!].sort();
 const corrections = () => db.select().from(categoryCorrections);
 
 async function household(viewersOf = people, accounts: ('alex' | 'sam')[] = ['alex', 'sam']) {
   const config = configSchema.parse({ viewers: viewersOf, region: 'GB' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const ids = new Map((await db.select().from(viewers)).map((one) => [one.slug, one.id]));
   await createAccount('boss', 'admin');
   for (const name of accounts) await createAccount(name, 'user', ids.get(name));
@@ -157,7 +157,7 @@ describe('correcting a category', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ belongs: false, by: 'person', says: 'Taken out by you', fixed: false } satisfies z.infer<typeof categoryPlaceSchema>);
     expect(await members()).toEqual([]);
-    expect((await readSubjectTitles(new Set(['drama']))).get('drama')).toEqual(new Set());
+    expect((await readSubjectTitles(db, new Set(['drama']))).get('drama')).toEqual(new Set());
     expect(await db.select().from(jobRequests)).toMatchObject([{ jobName: 'rebuild' }, { jobName: 'mark-watched' }]);
     // It says nothing of anyone's taste
     expect(await db.$count(conceptTastes)).toBe(0);
@@ -290,8 +290,8 @@ describe('correcting a category', () => {
     const abroad = 'tt9900003';
     await db.insert(titles).values({ imdbId: abroad, name: 'A Comedy Abroad', type: 'series' });
     await db.insert(titleGenres).values({ titleId: abroad, genreId: 35 });
-    const british = async () => [...(await readListedTitles(placed)).get('british-comedy')!].sort();
-    const comedies = async () => [...(await readListedTitles(listed.filter(({ slug }) => slug === 'comedy'))).get('comedy')!].sort();
+    const british = async () => [...(await readListedTitles(db, placed)).get('british-comedy')!].sort();
+    const comedies = async () => [...(await readListedTitles(db, listed.filter(({ slug }) => slug === 'comedy'))).get('comedy')!].sort();
     const said = async (title: string) => (await ofTitle('alex', title)).get('british-comedy');
     expect(await british()).toEqual([comedy]);
     expect(await pageOf('alex', 'british-comedy')).toMatchObject({
@@ -409,10 +409,10 @@ describe('answers about concepts that have left the list', () => {
     });
   const centre = async () => notificationsSchema.parse(await (await request('')).json()).items;
   /** What is still to be told: in the notification centre, unless it was cleared there. */
-  const told = async () => [...(await tasteChanges((await db.select().from(viewers).where(eq(viewers.slug, 'alex')))[0]!.id)).values()].flat();
+  const told = async () => [...(await tasteChanges(db, (await db.select().from(viewers).where(eq(viewers.slug, 'alex')))[0]!.id)).values()].flat();
   const shown = async () => (await centre()).flatMap((item) => (item.kind === 'tastes' ? item.changes : []));
   const clear = async () => request('/clear', { ids: (await centre()).map(({ id }) => id) });
-  const acting = async () => (await readStatedTastes()).concepts.map(({ concept, answer }) => `${concept} ${answer}`);
+  const acting = async () => (await readStatedTastes(db)).concepts.map(({ concept, answer }) => `${concept} ${answer}`);
 
   it('go over to the merged one when both were the same, and the viewer is told', async () => {
     await answered({ biography: 'never', 'true-story': 'never' });

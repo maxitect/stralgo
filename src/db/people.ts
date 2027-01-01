@@ -2,13 +2,13 @@ import { and, asc, countDistinct, desc, eq, inArray, isNotNull, isNull, ne, notI
 import { notLatelyGone } from './tmdb-data.js';
 import { params } from '../engine/params.js';
 import { namedRoles, type tallyRoles } from '../engine/roles.js';
-import { getDb } from './index.js';
+import { getDb, type HouseholdDb } from './index.js';
 import { CAST_SHOWN } from './title-facts.js';
 import { imdbRatings, libraryItems, people, personRoleTallies, personTastes, titleGenres, titlePeople, titles, viewers } from './schema/index.js';
 
 /** The people the active viewers love, or name an all-time favourite (SPEC §5.3). */
-export const readFavourites = () =>
-  getDb()
+export const readFavourites = (db: HouseholdDb) =>
+  db
     .select({ viewerId: personTastes.viewerId, personId: personTastes.personId, name: people.name, answer: personTastes.answer })
     .from(personTastes)
     .innerJoin(people, eq(people.id, personTastes.personId))
@@ -69,13 +69,13 @@ export const readPortraits = (personIds: number[]) =>
  * about, in the library or in enough titles), then the makers and first of the cast of titles that can reach a row, then
  * the rest. Within each, those of most titles first, guest spots aside.
  */
-export async function readUnasked(limit: number): Promise<number[]> {
+export async function readUnasked(db: HouseholdDb, limit: number): Promise<number[]> {
   const answered = sql`exists (select 1 from ${personTastes} where ${personTastes.personId} = ${people.id})`;
   const inLibrary = sql`exists (select 1 from ${libraryItems} where ${libraryItems.titleId} = ${titlePeople.titleId})`;
   const onTastes = sql`${answered} or count(distinct ${titlePeople.titleId}) >= ${params.taste_photo_min_titles} or coalesce(bool_or(${inLibrary}), false)`;
   const onCards = sql`coalesce(bool_or(${imdbRatings.averageRating} >= ${params.quality_floor} and ${imdbRatings.voteCount} >= ${params.min_votes}
     and (${titlePeople.role} <> 'cast' or ${titlePeople.billingOrder} < ${CAST_SHOWN})), false)`;
-  const query = getDb()
+  const query = db
     .select({ personId: people.id })
     .from(people)
     .leftJoin(titlePeople, and(eq(titlePeople.personId, people.id), asMoreThanGuest))

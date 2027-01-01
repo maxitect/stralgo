@@ -39,6 +39,7 @@ import { chainPassed, rebuildHold, scheduleWith } from '../schedule.js';
 import { health, type LearnerHealth, LearnerLost } from '../sources/learner.js';
 import { afterChain, chainClose, tabpfnVerdict } from './learner-machine.js';
 import { sweepReplies, testLearner } from './learner-replies.js';
+import type { HouseholdDb } from '../db/index.js';
 
 const usage = `Usage: learner-test ${learnerName.enumValues.join('|')} [confirm] [--date <day>] | --read-until <date>`;
 
@@ -65,8 +66,8 @@ export function parseLearnerTestArgs([first, ...rest]: string[]): Order {
 }
 
 /** The pairs of liked over disliked that each viewer's answers read by no test give. */
-export async function newPairs(viewerIds: number[]): Promise<Map<number, { answers: number; pairs: number }>> {
-  const unread = Map.groupBy(await unreadAnswers(viewerIds), (one) => one.viewerId);
+export async function newPairs(db: HouseholdDb, viewerIds: number[]): Promise<Map<number, { answers: number; pairs: number }>> {
+  const unread = Map.groupBy(await unreadAnswers(db, viewerIds), (one) => one.viewerId);
   return new Map(
     viewerIds.map((id) => {
       const answers = unread.get(id) ?? [];
@@ -77,18 +78,18 @@ export async function newPairs(viewerIds: number[]): Promise<Map<number, { answe
 }
 
 /** Whether the learner's latest finished test passed points 1 to 5, and the viewers a confirmation would score. */
-export async function confirmable(learner: Learner, viewerIds: number[]) {
-  const latest = (await readTests()).find((one) => one.learner === learner && one.kind === 'test' && one.state === 'done');
-  const points = latest ? await readPoints([latest.id]) : [];
-  const pairs = await newPairs(viewerIds);
+export async function confirmable(db: HouseholdDb, learner: Learner, viewerIds: number[]) {
+  const latest = (await readTests(db)).find((one) => one.learner === learner && one.kind === 'test' && one.state === 'done');
+  const points = latest ? await readPoints(db, [latest.id]) : [];
+  const pairs = await newPairs(db, viewerIds);
   const passed = points.length > 0 && points.every((one) => one.passed);
   const scored = viewerIds.filter((id) => pairs.get(id)!.pairs >= params.confirm_min_pairs);
   return { passed, pairs, scored, offered: passed && scored.length > 0 };
 }
 
 /** Whether a chain is close, or one came due since the run began and waits for it: a test gives way to both (SPEC §10.4). */
-async function chainDue(began: Date): Promise<boolean> {
-  const settings = await loadSettings();
+async function chainDue(db: HouseholdDb, began: Date): Promise<boolean> {
+  const settings = await loadSettings(db);
   const chains = scheduleWith(settings.schedule, settings);
   const now = new Date();
   return rebuildHold(chains, settings.timezone, now) === 'all' || chainPassed(chains, settings.timezone, began, now);
@@ -115,13 +116,13 @@ async function assertAllowed(): Promise<void> {
 }
 
 /** The service a test runs on. It stays on the device and the version of it that it began with. */
-async function serviceFor(test: LearnerTest): Promise<LearnerHealth> {
+async function serviceFor(db: HouseholdDb, test: LearnerTest): Promise<LearnerHealth> {
   await assertAllowed();
   const now = await health(learnerEnv().LEARNER_URL!);
   if (test.device && (test.device !== now.device || test.serviceVersion !== now.version)) {
     throw new Error('The learner service changed since the test began. Start it again.');
   }
-  await updateTest(test.id, { device: now.device, serviceVersion: now.version });
+  await updateTest(db, test.id, { device: now.device, serviceVersion: now.version });
   return now;
 }
 
@@ -133,7 +134,7 @@ function tooLong(seconds: number, calls: number): Error | undefined {
   );
 }
 
-async function work(test: LearnerTest, { due, version }: TestOptions) {
+async function work(db: HouseholdDb, test: LearnerTest, { due, version }: TestOptions) {
   const began = new Date();
   let last = began.getTime();
   // A clean point: nothing of a part is stored before it
@@ -141,27 +142,27 @@ async function work(test: LearnerTest, { due, version }: TestOptions) {
     // Lets the timers of the process run, among them the looks for a page's jobs
     await new Promise((resolve) => setImmediate(resolve));
     const now = Date.now();
-    await addSeconds(test.id, (now - last) / 1000);
+    await addSeconds(db, test.id, (now - last) / 1000);
     last = now;
-    const { stopRequested, finishedAt } = (await findTest(test.id))!;
+    const { stopRequested, finishedAt } = (await findTest(db, test.id))!;
     if (stopRequested || finishedAt) throw new Halt('stop');
-    if (await (due ? due() : chainDue(began))) throw new Halt('give way');
+    if (await (due ? due() : chainDue(db, began))) throw new Halt('give way');
   };
   await between();
   // A call takes far longer than a step, so none is begun where one could hold up a chain
   const beforeCall = async () => {
     await between();
-    if (!due && (await chainClose())) throw new Halt('chain close');
+    if (!due && (await chainClose(db))) throw new Halt('chain close');
   };
   // A version given stands for the learner: only TabPFN's own is asked of the service
-  const service = test.learner === 'tabpfn' && !version ? await serviceFor(test) : undefined;
+  const service = test.learner === 'tabpfn' && !version ? await serviceFor(db, test) : undefined;
   const startedAt = test.startedAt ?? new Date();
   const asOf = test.asOf ?? startedAt;
-  await updateTest(test.id, { state: 'running', startedAt, asOf });
+  await updateTest(db, test.id, { state: 'running', startedAt, asOf });
 
-  const viewerIds = (await activeViewers()).map(({ id }) => id);
+  const viewerIds = (await activeViewers(db)).map(({ id }) => id);
   const confirmation = test.kind === 'confirmation';
-  const offer = confirmation ? await confirmable(test.learner, viewerIds) : undefined;
+  const offer = confirmation ? await confirmable(db, test.learner, viewerIds) : undefined;
   if (offer && !offer.offered) {
     throw new Error(
       offer.passed
@@ -171,13 +172,13 @@ async function work(test: LearnerTest, { due, version }: TestOptions) {
   }
 
   // Without a record, half of the answers then given count as read, and are added when the test finishes
-  const started = await hasRecord();
+  const started = await hasRecord(db);
   const read = started
-    ? await readRecord()
-    : (await answersUpTo(startedAt)).filter(({ titleId }) => foldOf(titleId) % 2 === 0);
+    ? await readRecord(db)
+    : (await answersUpTo(db, startedAt)).filter(({ titleId }) => foldOf(titleId) % 2 === 0);
   const isRead = new Set(read.map((one) => `${one.titleId},${one.viewerId}`));
   const sealed = (titleId: string, viewerId: number) => !isRead.has(`${titleId},${viewerId}`);
-  const all = await loadFullData();
+  const all = await loadFullData(db);
   const remote = service && testLearner(test.id, service, all.vectors);
   const reading = remote?.reading ?? version ?? versions[test.learner];
   let calls = 0;
@@ -191,7 +192,7 @@ async function work(test: LearnerTest, { due, version }: TestOptions) {
         await remote.fetch({
           before: beforeCall,
           after: async (seconds) => {
-            const refused = (await addReply(test.id, seconds)) === 1 && tooLong(seconds, calls);
+            const refused = (await addReply(db, test.id, seconds)) === 1 && tooLong(seconds, calls);
             if (refused) throw refused;
           },
         });
@@ -205,7 +206,7 @@ async function work(test: LearnerTest, { due, version }: TestOptions) {
   const prepare = async (parts: (version: Version) => Part[]) => {
     const made = parts(reading);
     calls = made.reduce((sum, part) => sum + part.calls, 0);
-    if (remote) await updateTest(test.id, { calls });
+    if (remote) await updateTest(db, test.id, { calls });
     const recorded = remote && parts(remote.recording);
     return made.map((part, at) => ({ part, recorded: recorded?.[at] }));
   };
@@ -223,23 +224,23 @@ async function work(test: LearnerTest, { due, version }: TestOptions) {
     for (const { part, recorded } of await prepare((one) => confirmationParts(all, scored, sealed, one, asOf))) {
       figures.push(...(await run(part, recorded)));
     }
-    if (!(await finishTest(test.id, confirmationPoints(figures), unread, figures))) throw new Halt('stop');
+    if (!(await finishTest(db, test.id, confirmationPoints(figures), unread, figures))) throw new Halt('stop');
     return figures.length;
   }
 
   const data = { ...all, inputs: sealAnswers(all.inputs, sealed) };
-  const done = new Set((await readParts(test.id)).map((part) => `${part.section},${part.viewerId}`));
+  const done = new Set((await readParts(db, test.id)).map((part) => `${part.section},${part.viewerId}`));
   for (const { part, recorded } of await prepare((one) => testParts(data, one, asOf))) {
-    if (!done.has(`${part.section},${part.viewerId}`)) await savePart(test.id, part, await run(part, recorded));
+    if (!done.has(`${part.section},${part.viewerId}`)) await savePart(db, test.id, part, await run(part, recorded));
   }
-  const figures = await readFigures([test.id]);
-  if (!(await finishTest(test.id, testPoints(figures), started ? [] : read))) throw new Halt('stop');
+  const figures = await readFigures(db, [test.id]);
+  if (!(await finishTest(db, test.id, testPoints(figures), started ? [] : read))) throw new Halt('stop');
   return figures.length;
 }
 
 /** Whether nothing has been kept of the test for longer than the service may be away. */
-async function lostTooLong(id: number): Promise<boolean> {
-  const test = (await findTest(id))!;
+async function lostTooLong(db: HouseholdDb, id: number): Promise<boolean> {
+  const test = (await findTest(db, id))!;
   const since = test.progressedAt ?? test.startedAt ?? test.requestedAt;
   return Date.now() - since.getTime() > params.learner_lost_max_hours * 3_600_000;
 }
@@ -248,75 +249,75 @@ async function lostTooLong(id: number): Promise<boolean> {
  * Runs the test to its end, or to where it gives way, and asks then to be run again. It ends it where it was stopped or
  * failed. A second run beside it does nothing.
  */
-async function runTest(id: number, options: TestOptions) {
+async function runTest(db: HouseholdDb, id: number, options: TestOptions) {
   // Also after a failure, which is thrown on: its replies go with it
-  const outcome = await withTestLock(async () => {
-    const test = await findTest(id);
+  const outcome = await withTestLock(db, async () => {
+    const test = await findTest(db, id);
     if (!test || test.finishedAt) return { rowsWritten: 0 };
     if (test.stopRequested) {
-      await endTest(id, 'stopped');
+      await endTest(db, id, 'stopped');
       return { rowsWritten: 0 };
     }
     try {
-      const rowsWritten = await work(test, options);
+      const rowsWritten = await work(db, test, options);
       console.log(`learner-test ${test.learner}: ${test.kind} finished, ${rowsWritten} figures`);
       return { rowsWritten };
     } catch (error) {
       if (error instanceof Halt && error.why === 'stop') {
-        await endTest(id, 'stopped');
+        await endTest(db, id, 'stopped');
         console.log(`learner-test ${test.learner}: stopped`);
       } else if (error instanceof Halt) {
-        await updateTest(id, { state: 'paused' });
+        await updateTest(db, id, { state: 'paused' });
         console.log(`learner-test ${test.learner}: gives way, and goes on later`);
         return error.why === 'chain close' ? { rowsWritten: 0, after: afterChain() } : { rowsWritten: 0, again: true };
-      } else if (error instanceof LearnerLost && !(await lostTooLong(id))) {
+      } else if (error instanceof LearnerLost && !(await lostTooLong(db, id))) {
         await noteService('tabpfn', { answering: false });
-        await updateTest(id, { state: 'paused' });
+        await updateTest(db, id, { state: 'paused' });
         console.log(`learner-test ${test.learner}: ${error.message}, and goes on later`);
         return { rowsWritten: 0, after: new Date(Date.now() + params.learner_retry_minutes * 60_000) };
       } else {
-        await endTest(id, 'failed', errorMessage(error));
+        await endTest(db, id, 'failed', errorMessage(error));
         throw error;
       }
       return { rowsWritten: 0 };
     }
-  }).finally(() => sweepReplies());
+  }).finally(() => sweepReplies(db));
   if (outcome === 'locked') {
     console.log('learner-test: another run is working on a test');
     return { rowsWritten: 0 };
   }
   // Once the lock is free, or the scheduler could find this run still at it
-  if ('again' in outcome) await requestJob(LEARNER_TEST, String(id));
-  if ('after' in outcome) await requestJob(LEARNER_TEST, String(id), outcome.after);
+  if ('again' in outcome) await requestJob(db, LEARNER_TEST, String(id));
+  if ('after' in outcome) await requestJob(db, LEARNER_TEST, String(id), outcome.after);
   return { rowsWritten: outcome.rowsWritten };
 }
 
-export async function learnerTest(order: Order, options: TestOptions = {}) {
+export async function learnerTest(db: HouseholdDb, order: Order, options: TestOptions = {}) {
   if (order.command === 'read-until') {
     // A test that has begun has sealed by its own half
-    if (await unfinishedTest()) throw new Error('learner-test: stop the waiting or running test first');
-    const added = await startRecord(order.until);
+    if (await unfinishedTest(db)) throw new Error('learner-test: stop the waiting or running test first');
+    const added = await startRecord(db, order.until);
     console.log(`learner-test: ${added} answers count as read`);
     return { rowsWritten: added };
   }
-  if (order.command === 'run') return runTest(order.id, options);
+  if (order.command === 'run') return runTest(db, order.id, options);
   if (order.learner === 'tabpfn' && !options.version) await assertAllowed();
-  const made = await addTest(order.learner, order.kind);
+  const made = await addTest(db, order.learner, order.kind);
   if (!made) throw new Error('learner-test: a test is already waiting or running');
-  if (order.asOf) await updateTest(made.id, { asOf: order.asOf });
-  return runTest(made.id, options);
+  if (order.asOf) await updateTest(db, made.id, { asOf: order.asOf });
+  return runTest(db, made.id, options);
 }
 
 /**
  * A test that a restart cut off, or whose request was lost, is asked for again. One that was cut off too often with
  * nothing kept in between fails: it may be what brings the scheduler down.
  */
-export async function resumeLearnerTest(): Promise<void> {
-  await sweepReplies({ comparisons: true });
-  const test = await unfinishedTest();
+export async function resumeLearnerTest(db: HouseholdDb): Promise<void> {
+  await sweepReplies(db, { comparisons: true });
+  const test = await unfinishedTest(db);
   if (!test) return;
-  if ((await unendedRuns('learner-test', test.progressedAt ?? test.requestedAt)) >= params.learner_test_cuts) {
-    return endTest(test.id, 'failed', `the scheduler stopped ${params.learner_test_cuts} times while it ran`);
+  if ((await unendedRuns(db, 'learner-test', test.progressedAt ?? test.requestedAt)) >= params.learner_test_cuts) {
+    return endTest(db, test.id, 'failed', `the scheduler stopped ${params.learner_test_cuts} times while it ran`);
   }
-  await requestJob(LEARNER_TEST, String(test.id));
+  await requestJob(db, LEARNER_TEST, String(test.id));
 }

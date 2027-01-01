@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { type AccessEnv, answerableBy } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { hasAccounts } from '../db/accounts.js';
+import { currentSettings } from '../db/settings.js';
 import { serviceWorker } from './service-worker.js';
 import { appIcons, builtAssets, shell, webManifest } from './shell.js';
 
@@ -12,12 +13,16 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
   // A viewer's pages under `/rate`, `/tastes`, `/verdicts` and `/outside`: their own, or the only other the caller may open. With
   // several, the page lists them
   const ownPages = (base: 'rate' | 'tastes' | 'verdicts' | 'outside') => async (c: Context<AccessEnv>) => {
-    const viewers = await answerableBy(c.var.principal);
+    const viewers = await answerableBy(c.var.db, c.var.principal);
     const own = viewers.find(({ id }) => id === c.var.principal.viewerId) ?? (viewers.length === 1 ? viewers[0] : undefined);
     return own ? c.redirect(`/${base}/${own.slug}`, 303) : page(c);
   };
 
-  const pages = new Hono<AccessEnv>()
+  // One viewer has nothing to label (SPEC §4.5), and nobody to compare with: for them the pages do not exist
+  const withSeveralViewers = async (c: Context<AccessEnv>) =>
+    (await currentSettings(c.var.db, config)).viewers.length > 1 ? page(c) : c.body(null, 404);
+
+  return new Hono<AccessEnv>()
     .get('/assets/*', builtAssets)
     .get('/icons/*', appIcons)
     .get('/manifest.webmanifest', webManifest(config.addon.name))
@@ -54,7 +59,7 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/trakt/return', page)
     .get('/setup', async (c) => ((await hasAccounts()) ? c.body(null, 404) : page(c)))
     .get('/sign-in', async (c) => ((await hasAccounts()) ? page(c) : c.redirect('/setup', 303)))
-    .get('/invite', page);
-  // One viewer has nothing to label (SPEC §4.5), and nobody to compare with: the pages do not exist
-  return config.viewers.length > 1 ? pages.get('/label', page).get('/in-common', page) : pages;
+    .get('/invite', page)
+    .get('/label', withSeveralViewers)
+    .get('/in-common', withSeveralViewers);
 }

@@ -1,7 +1,6 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { watchedAfter } from '../engine/who.js';
-import { getDb } from './index.js';
-import type { Tx } from './opinions.js';
+import type { HouseholdDb } from './index.js';
 import {
   libraryItems,
   librarySnapshots,
@@ -16,9 +15,7 @@ import {
 type Source = (typeof titleAudiences.$inferSelect)['source'];
 
 /** The pool, or a transaction to join. */
-type Db = Pick<ReturnType<typeof getDb>, 'select' | 'transaction'>;
-
-const activeViewerIds = async (db: Pick<Db, 'select'> = getDb()) =>
+const activeViewerIds = async (db: HouseholdDb) =>
   (await db.select({ id: viewers.id }).from(viewers).where(eq(viewers.active, true)).orderBy(asc(viewers.position))).map(
     ({ id }) => id,
   );
@@ -28,7 +25,7 @@ export const NOBODY = 'nobody';
 export type Answered = number[] | typeof NOBODY;
 
 /** The titles answered as watched by nobody, but for those watched since, which are asked about again. */
-async function standingNobody(titleIds: string[], db: Pick<Db, 'select'>) {
+async function standingNobody(titleIds: string[], db: HouseholdDb) {
   const answers = await db
     .select({ titleId: titleAudiences.titleId, at: titleAudiences.decidedAt })
     .from(titleAudiences)
@@ -54,9 +51,8 @@ async function standingNobody(titleIds: string[], db: Pick<Db, 'select'>) {
  * title is theirs, with no source (SPEC §4.5).
  */
 export async function readAudiences(
+  db: HouseholdDb,
   titleIds: string[],
-  // A transaction passes itself: a second connection could be one the pool no longer has
-  db: Pick<Db, 'select'> = getDb(),
 ): Promise<Map<string, { viewerIds: number[]; source: Source | null }>> {
   const active = await activeViewerIds(db);
   if (active.length === 1) return new Map(titleIds.map((titleId) => [titleId, { viewerIds: active, source: null }]));
@@ -82,7 +78,7 @@ export async function readAudiences(
 type Stored = { audience: typeof titleAudiences.$inferInsert; viewerIds: number[] };
 
 /** The audience as it is stored, with any viewer who is no longer active. */
-export async function readStoredAudience(titleId: string, db: Pick<Db, 'select'>): Promise<Stored | undefined> {
+export async function readStoredAudience(titleId: string, db: HouseholdDb): Promise<Stored | undefined> {
   const [audience] = await db.select().from(titleAudiences).where(eq(titleAudiences.titleId, titleId));
   if (!audience) return undefined;
   const found = await db
@@ -93,7 +89,7 @@ export async function readStoredAudience(titleId: string, db: Pick<Db, 'select'>
 }
 
 /** Puts an audience in place of the stored one, or none. The caller holds the title's lock. */
-export async function replaceAudience(titleId: string, stored: Stored | undefined, tx: Tx) {
+export async function replaceAudience(titleId: string, stored: Stored | undefined, tx: HouseholdDb) {
   await tx.delete(titleAudiences).where(eq(titleAudiences.titleId, titleId));
   if (!stored) return;
   await tx.insert(titleAudiences).values(stored.audience);
@@ -102,13 +98,13 @@ export async function replaceAudience(titleId: string, stored: Stored | undefine
 }
 
 /** A later watch asks again, as for a new title: what was read, cleared or sent about it says nothing of that one. */
-async function forgetNotices(titleId: string, tx: Tx) {
+async function forgetNotices(titleId: string, tx: HouseholdDb) {
   await tx.delete(titleNotices).where(eq(titleNotices.titleId, titleId));
   await tx.delete(titlePushes).where(eq(titlePushes.titleId, titleId));
 }
 
 /** Replaces the title's audience with the household's answer. Every audience starts as one (SPEC §4.5). */
-export async function writeManualAudience(titleId: string, answered: Answered, db: Db = getDb()) {
+export async function writeManualAudience(db: HouseholdDb, titleId: string, answered: Answered) {
   const nobody = answered === NOBODY;
   const viewerIds = nobody ? [] : answered;
   if (!nobody && !viewerIds.length) throw new Error('An audience needs at least one viewer');
@@ -124,7 +120,7 @@ export async function writeManualAudience(titleId: string, answered: Answered, d
 }
 
 /** When the household last answered for the title, in milliseconds. Undefined with no manual audience. */
-export async function decidedAt(titleId: string, db: Pick<Db, 'select'> = getDb()): Promise<number | undefined> {
+export async function decidedAt(db: HouseholdDb, titleId: string): Promise<number | undefined> {
   const [row] = await db
     .select({ at: titleAudiences.decidedAt })
     .from(titleAudiences)

@@ -73,7 +73,7 @@ const fakeClient = () => ({
   fetchSeriesMeta: vi.fn<typeof fetchSeriesMeta>(async () => ({ videos: [] })),
 });
 
-const run = (client = fakeClient(), cap?: number) => withJobRun('enrich', () => enrich(client, cap));
+const run = (client = fakeClient(), cap?: number) => withJobRun(db, 'enrich', () => enrich(db, client, cap));
 
 const add = (...ids: string[]) =>
   db.insert(titles).values(
@@ -189,7 +189,7 @@ describe('enrich', () => {
 
   it('asks in the language and region that were saved in the app', async () => {
     const file = loadConfig('config.example.json');
-    await saveSettings({ region: 'FR', language: 'fr-FR' }, file, {});
+    await saveSettings(db, { region: 'FR', language: 'fr-FR' }, file, {});
     await add(FILM);
     const client = fakeClient();
     await run(client);
@@ -660,7 +660,7 @@ describe('enrich: home release dates', () => {
     await film(1, 1000, checked);
     await film(2, 1200, checked);
     const client = answering();
-    await withJobRun('enrich', () => enrich(client, undefined, parseEnrichArgs(['--recheck-home-release'])));
+    await withJobRun(db, 'enrich', () => enrich(db, client, undefined, parseEnrichArgs(['--recheck-home-release'])));
 
     expect(asked(client)).toEqual([0, 1]);
     expect((await stored()).map((row) => row.home)).toEqual(['2018-12-24', '2018-12-24', '2020-01-01']);

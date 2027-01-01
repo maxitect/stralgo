@@ -17,6 +17,7 @@ import { fetchLibrary, type libraryItemSchema } from '../sources/stremio.js';
 import { push } from './push.js';
 import { jobs } from './registry.js';
 import { syncFinished } from './sync-finished.js';
+import { instanceDb } from '../db/index.js';
 
 const db = useTestDb();
 
@@ -62,7 +63,7 @@ const marked = (id: string, at = new Date(), state: Partial<Item['state']> = {})
 /** The library holds these, and a sync reads it. */
 async function library(...items: Item[]) {
   vi.mocked(fetchLibrary).mockResolvedValue(items);
-  await jobs.sync!([]);
+  await jobs.sync!([], db);
 }
 
 const sends = () =>
@@ -73,13 +74,13 @@ const sends = () =>
 
 const address = (name: string) => `https://fcm.googleapis.com/fcm/send/${name}`;
 const later = (days: number) => new Date(Date.now() + days * DAY);
-const morning = (now = new Date()) => push('UTC', keys, undefined, now);
-const eventRun = (ids: string[], now = new Date()) => push('UTC', keys, ids, now);
+const morning = (now = new Date()) => push(db, 'UTC', keys, undefined, now);
+const eventRun = (ids: string[], now = new Date()) => push(db, 'UTC', keys, ids, now);
 
 /** One viewer with an account, and a device of theirs. */
 async function household(configured = [alex]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB', timezone: 'UTC' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const ids = new Map((await db.select().from(viewers)).map((one) => [one.slug, one.id]));
   for (const { slug } of configured) {
     await createAccount(slug, slug === 'alex' ? 'admin' : 'user', ids.get(slug));
@@ -138,12 +139,12 @@ describe('it does not nag', () => {
     await library(watched(first));
     await morning();
     expect(sends()).toHaveLength(1);
-    await saveSettings({ timezone: 'Pacific/Auckland' }, configSchema.parse({ viewers: [alex], region: 'GB' }), {});
+    await saveSettings(db, { timezone: 'Pacific/Auckland' }, configSchema.parse({ viewers: [alex], region: 'GB' }), {});
     await library(watched(first), watched(second));
     // Fourteen hours on by the clock of the new zone, and no hour later by any other
-    await push('Pacific/Auckland', keys);
+    await push(db, 'Pacific/Auckland', keys);
     expect(sends()).toHaveLength(1);
-    await push('Pacific/Auckland', keys, undefined, later(1.5));
+    await push(db, 'Pacific/Auckland', keys, undefined, later(1.5));
     expect(sends()).toHaveLength(2);
   });
 
@@ -178,12 +179,12 @@ describe('it does not nag', () => {
     await household();
     await device('alex');
     await library(watched(first));
-    await db.execute(sql`alter table title_pushes add constraint refuse check (false) not valid`);
+    await instanceDb().execute(sql`alter table title_pushes add constraint refuse check (false) not valid`);
     try {
       await expect(morning()).rejects.toThrow();
       expect(sends()).toEqual([]);
     } finally {
-      await db.execute(sql`alter table title_pushes drop constraint refuse`);
+      await instanceDb().execute(sql`alter table title_pushes drop constraint refuse`);
     }
   });
 
@@ -193,7 +194,7 @@ describe('it does not nag', () => {
     await morning();
     await library(watched(first), watched(second));
     for (const titleId of [first, second]) {
-      await writeOpinion({ titleId, viewerId: ids.get('alex')!, opinion: 'liked', updatedAt: new Date() });
+      await writeOpinion(db, { titleId, viewerId: ids.get('alex')!, opinion: 'liked', updatedAt: new Date() });
     }
 
     await morning();
@@ -217,12 +218,12 @@ describe('it comes when it was asked for', () => {
   /** A player's event for the titles, and the scheduler taking it up once it is due. */
   async function eventFor(titleId: string, ...items: Item[]) {
     const told = new Date();
-    await syncAfterFinish(titleId, told);
+    await syncAfterFinish(db, titleId, told);
     vi.mocked(fetchLibrary).mockResolvedValue(items);
     const due = new Date(told.getTime() + params.finished_sync_wait_minutes * 60_000);
     const request = await claimRequest(due, 'none', 'queue');
     expect(request?.jobName).toBe(SYNC_FINISHED);
-    await syncFinished(SYNC_FINISHED, () => jobs.sync!([]), (found) => eventRun(found));
+    await syncFinished(db, SYNC_FINISHED, () => jobs.sync!([], db), (found) => eventRun(found));
     await finishRequest(request!.id);
   }
 
@@ -266,7 +267,7 @@ describe('it comes when it was asked for', () => {
       await device('sam', 'right_after');
       await library(watched(first, new Date()));
       await eventRun([first]);
-      await writeManualAudience(first, [ids.get('alex')!, ids.get('sam')!]);
+      await writeManualAudience(db, first, [ids.get('alex')!, ids.get('sam')!]);
       expect(sends()).toHaveLength(1);
     }
     const questions = async () => (await db.select().from(titlePushes)).map(({ question }) => question).sort();
@@ -360,15 +361,15 @@ describe('the morning stays at one a day', () => {
     await device('alex', 'right_after');
     await library(watched(first));
     await eventRun([first]);
-    await saveSettings({ timezone: 'Pacific/Auckland' }, configSchema.parse({ viewers: [alex], region: 'GB' }), {});
+    await saveSettings(db, { timezone: 'Pacific/Auckland' }, configSchema.parse({ viewers: [alex], region: 'GB' }), {});
     await library(watched(first), watched(second));
-    await push('Pacific/Auckland', keys);
+    await push(db, 'Pacific/Auckland', keys);
     expect(sends()).toHaveLength(2);
 
     await library(watched(first), watched(second), watched(third));
-    await push('Pacific/Auckland', keys);
+    await push(db, 'Pacific/Auckland', keys);
     expect(sends()).toHaveLength(2);
-    await push('Pacific/Auckland', keys, undefined, later(1.5));
+    await push(db, 'Pacific/Auckland', keys, undefined, later(1.5));
     expect(sends()).toHaveLength(3);
   });
 });
@@ -486,7 +487,7 @@ describe('off means off', () => {
 
     await morning();
     await device('alex');
-    await push('UTC', undefined);
+    await push(db, 'UTC', undefined);
 
     expect(sends()).toEqual([]);
     expect(await runs()).toEqual([]);
@@ -559,15 +560,15 @@ describe('failure is harmless', () => {
     await device('alex');
     await library(watched(first));
     vi.mocked(sendNotification).mockRejectedValue(answered(410));
-    await db.execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise 'refused'; end $$`);
-    await db.execute(sql`create trigger refuse before delete on push_subscriptions for each row execute function refuse()`);
+    await instanceDb().execute(sql`create function refuse() returns trigger language plpgsql as $$ begin raise 'refused'; end $$`);
+    await instanceDb().execute(sql`create trigger refuse before delete on push_subscriptions for each row execute function refuse()`);
     try {
       await expect(morning()).rejects.toThrow('refused');
       const [run] = await runs();
       expect(run!.error).toContain('1 of the devices not reached');
       expect(run!.error).not.toContain('googleapis');
     } finally {
-      await db.execute(sql`drop function refuse() cascade`);
+      await instanceDb().execute(sql`drop function refuse() cascade`);
     }
   });
 
@@ -598,12 +599,12 @@ describe('failure is harmless', () => {
     await household();
     await device('alex', 'right_after');
     await library();
-    await syncAfterFinish(first, new Date(Date.now() - DAY));
+    await syncAfterFinish(db, first, new Date(Date.now() - DAY));
     vi.mocked(fetchLibrary).mockResolvedValue([watched(first, new Date())]);
     vi.mocked(sendNotification).mockRejectedValue(new Error('down'));
 
     await expect(
-      syncFinished(SYNC_FINISHED, () => jobs.sync!([]), (found) => eventRun(found)),
+      syncFinished(db, SYNC_FINISHED, () => jobs.sync!([], db), (found) => eventRun(found)),
     ).resolves.toBeUndefined();
     expect((await runs()).map(({ outcome }) => outcome)).toEqual(['failed']);
   });

@@ -1,7 +1,15 @@
 import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { getDb } from './index.js';
+import { type createDb, instanceDb } from './index.js';
+import { grantAppRole, makeAppRole } from './role.js';
 
-/** Applies pending migrations. drizzle-kit is a dev dependency, so the image migrates with this. */
-export const migrateDb = () =>
-  migrate(getDb(), { migrationsFolder: fileURLToPath(new URL('./migrations', import.meta.url)) });
+/**
+ * Applies pending migrations, and gives the app's role its rights (SPEC §10.3). drizzle-kit is a dev dependency, so the
+ * image migrates with this.
+ */
+export async function migrateDb(db: ReturnType<typeof createDb> = instanceDb()): Promise<void> {
+  // First, so that a user who may not make it is told before anything changes
+  await makeAppRole(db);
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL('./migrations', import.meta.url)) });
+  await grantAppRole(db);
+}

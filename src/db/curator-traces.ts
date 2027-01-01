@@ -1,7 +1,7 @@
 import { and, asc, count, desc, eq, exists, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { errorMessage } from '../error-message.js';
 import type { CuratorCall } from '../sources/curator-call.js';
-import { getDb } from './index.js';
+import type { HouseholdDb } from './index.js';
 import {
   curatorPicks,
   curatorRuns,
@@ -20,12 +20,12 @@ const clean = (text: string) => text.replaceAll('\0', '');
  * Records what the agent of one run was sent, searched, answered and used, with how the run ended (SPEC §7.5). A trace
  * that cannot be written is logged and fails nothing: the picks are worth more.
  */
-export async function saveTrace(calls: readonly CuratorCall[], end: { runId: number } | { failureReason: string }): Promise<void> {
+export async function saveTrace(db: HouseholdDb, calls: readonly CuratorCall[], end: { runId: number } | { failureReason: string }): Promise<void> {
   const [first] = calls;
   if (!first) return;
   const rounds = calls.map((call, index) => ({ ...call, round: index + 1 }));
   try {
-    await getDb().transaction(async (tx) => {
+    await db.transaction(async (tx) => {
       const [trace] = await tx
         .insert(curatorTraces)
         .values({
@@ -71,8 +71,7 @@ export async function saveTrace(calls: readonly CuratorCall[], end: { runId: num
 }
 
 /** The latest traces first, or one of them, with how each ended and what it used. */
-export async function readTraces({ id, limit }: { id?: number; limit?: number } = {}) {
-  const db = getDb();
+export async function readTraces(db: HouseholdDb, { id, limit }: { id?: number; limit?: number } = {}) {
   const query = db
     .select({
       id: curatorTraces.id,
@@ -108,8 +107,7 @@ export async function readTraces({ id, limit }: { id?: number; limit?: number } 
 }
 
 /** The searches of a trace in the order they were made, each with what it returned. */
-export async function readTraceSearches(traceId: number) {
-  const db = getDb();
+export async function readTraceSearches(db: HouseholdDb, traceId: number) {
   const searches = await db
     .select()
     .from(curatorTraceSearches)
@@ -127,8 +125,7 @@ export async function readTraceSearches(traceId: number) {
 }
 
 /** The picks of the given runs with what a score asks of each: its title's dates, and whether the catalogue held it. */
-export async function readScoredPicks(runIds: readonly number[]) {
-  const db = getDb();
+export async function readScoredPicks(db: HouseholdDb, runIds: readonly number[]) {
   return db
     .select({
       runId: curatorPicks.runId,

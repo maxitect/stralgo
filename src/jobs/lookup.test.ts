@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { asc, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAccount } from '../auth/test-session.js';
-import { createAddition, createLookup, pruneLookups, readAddition, readLookup, startLookup } from '../db/lookups.js';
+import { createAddition, createLookup, readAddition, readLookup, startLookup } from '../db/lookups.js';
+import { pruneLookups } from '../db/prune.js';
 import {
   additions,
   currentModel,
@@ -78,19 +79,19 @@ beforeEach(async () => {
   writeFileSync(config, JSON.stringify({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }], region: 'GB' }));
   vi.stubEnv('CONFIG_PATH', config);
   vi.stubEnv('TMDB_API_KEY', 'test-key');
-  await ensureViewers({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }] });
-  [alex, sam] = (await activeViewers()).map(({ id }) => id) as [number, number];
+  await ensureViewers(db, { viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }] });
+  [alex, sam] = (await activeViewers(db)).map(({ id }) => id) as [number, number];
   userId = await createAccount('boss', 'admin');
 });
 
 const searched = async (subject: 'title' | 'person', query: string, viewerId = alex, stand = client()) => {
-  const id = await createLookup({ userId, viewerId, subject, query });
+  const id = await createLookup(db, { userId, viewerId, subject, query });
   if (typeof id !== 'number') throw new Error(id);
-  await lookup(id, stand);
-  return { id, found: (await readLookup(id, viewerId))! };
+  await lookup(db, id, stand);
+  return { id, found: (await readLookup(db, id, viewerId))! };
 };
 const picked = async (lookupId: number, position: number, answer: string, viewerId = alex) => {
-  const id = await createAddition(userId, viewerId, { lookupId, position, answer, answeredAt: new Date(Date.UTC(2026, 0, 2)) });
+  const id = await createAddition(db, userId, viewerId, { lookupId, position, answer, answeredAt: new Date(Date.UTC(2026, 0, 2)) });
   if (typeof id !== 'number') throw new Error(id);
   return id;
 };
@@ -137,19 +138,19 @@ describe('lookup', () => {
   it('runs once: a lookup that is done is not asked again', async () => {
     const stand = client();
     const { id } = await searched('title', 'Paddington', alex, stand);
-    await lookup(id, stand);
+    await lookup(db, id, stand);
     expect(stand.searchMovies).toHaveBeenCalledOnce();
-    expect(await startLookup(id)).toBeUndefined();
+    expect(await startLookup(db, id)).toBeUndefined();
   });
 
   it('is refused past the limit of a minute, additions counted with searches', async () => {
     const { id } = await searched('title', 'Paddington');
     await picked(id, 0, 'liked');
     for (let i = 2; i < params.lookups_per_minute; i++) {
-      expect(await createLookup({ userId, viewerId: alex, subject: 'title', query: 'x' })).toEqual(expect.any(Number));
+      expect(await createLookup(db, { userId, viewerId: alex, subject: 'title', query: 'x' })).toEqual(expect.any(Number));
     }
-    expect(await createLookup({ userId, viewerId: alex, subject: 'title', query: 'x' })).toBe('limited');
-    expect(await createAddition(userId, alex, { lookupId: id, position: 0, answer: 'liked', answeredAt: new Date() })).toBe('limited');
+    expect(await createLookup(db, { userId, viewerId: alex, subject: 'title', query: 'x' })).toBe('limited');
+    expect(await createAddition(db, userId, alex, { lookupId: id, position: 0, answer: 'liked', answeredAt: new Date() })).toBe('limited');
   });
 
   it('is refused past the limit of a day', async () => {
@@ -157,9 +158,9 @@ describe('lookup', () => {
       userId, viewerId: alex, subject: 'title' as const, query: 'x', requestedAt: new Date(Date.now() - 3_600_000),
     }));
     await db.insert(lookups).values(asked);
-    expect(await createLookup({ userId, viewerId: alex, subject: 'title', query: 'x' })).toBe('limited_day');
+    expect(await createLookup(db, { userId, viewerId: alex, subject: 'title', query: 'x' })).toBe('limited_day');
     await db.update(lookups).set({ requestedAt: sql`now() - interval '25 hours'` });
-    expect(await createLookup({ userId, viewerId: alex, subject: 'title', query: 'x' })).toEqual(expect.any(Number));
+    expect(await createLookup(db, { userId, viewerId: alex, subject: 'title', query: 'x' })).toEqual(expect.any(Number));
   });
 
   it('is dropped after a day with its words and results, unless an addition still waits', async () => {
@@ -170,9 +171,9 @@ describe('lookup', () => {
     const recent = await searched('title', 'Paddington');
     expect(await pruneLookups()).toMatchObject({ rowsWritten: 1 });
     expect(await pruneLookups()).toMatchObject({ rowsWritten: 0 });
-    expect(await readLookup(old.id, alex)).toBeUndefined();
-    expect(await readLookup(waiting.id, alex)).toBeDefined();
-    expect(await readLookup(recent.id, alex)).toBeDefined();
+    expect(await readLookup(db, old.id, alex)).toBeUndefined();
+    expect(await readLookup(db, waiting.id, alex)).toBeDefined();
+    expect(await readLookup(db, recent.id, alex)).toBeDefined();
     await db.update(lookups).set({ requestedAt: sql`now() - interval '8 days'` });
     expect(await pruneLookups()).toMatchObject({ rowsWritten: 2 });
     expect(await db.$count(additions)).toBe(0);
@@ -192,15 +193,15 @@ describe('lookup', () => {
 
   it('belongs to the viewer whose pages asked', async () => {
     const { id } = await searched('title', 'Paddington');
-    expect(await readLookup(id, sam)).toBeUndefined();
-    expect(await createAddition(userId, sam, { lookupId: id, position: 0, answer: 'liked', answeredAt: new Date() })).toBe('unknown');
+    expect(await readLookup(db, id, sam)).toBeUndefined();
+    expect(await createAddition(db, userId, sam, { lookupId: id, position: 0, answer: 'liked', answeredAt: new Date() })).toBe('unknown');
   });
 
   it('takes an opinion for a title and a taste for a person', async () => {
     const title = await searched('title', 'Paddington');
     const person = await searched('person', 'Harrison Ford');
     const answer = (lookupId: number, value: string) =>
-      createAddition(userId, alex, { lookupId, position: 0, answer: value, answeredAt: new Date() });
+      createAddition(db, userId, alex, { lookupId, position: 0, answer: value, answeredAt: new Date() });
     expect(await answer(title.id, 'love')).toBe('unknown');
     expect(await answer(person.id, 'liked')).toBe('unknown');
     expect(await answer(person.id, 'skip')).toEqual(expect.any(Number));
@@ -208,11 +209,11 @@ describe('lookup', () => {
 });
 
 describe('adding a title', () => {
-  const position = async (lookupId: number) => (await readLookup(lookupId, alex))!.results.findIndex((r) => r.tmdbId === PADDINGTON);
+  const position = async (lookupId: number) => (await readLookup(db, lookupId, alex))!.results.findIndex((r) => r.tmdbId === PADDINGTON);
 
   it('stores it whole under its own source, with the answer at the time it was tapped', async () => {
     const { id } = await searched('title', 'Paddington');
-    await add(await picked(id, await position(id), 'favourite'), client());
+    await add(db, await picked(id, await position(id), 'favourite'), client());
     expect(await outcomes()).toEqual(['added']);
     expect(await db.select().from(titles)).toMatchObject([{ imdbId: IMDB, tmdbId: PADDINGTON, type: 'movie' }]);
     expect((await db.select().from(titles))[0]!.enrichedAt).not.toBeNull();
@@ -231,7 +232,7 @@ describe('adding a title', () => {
     writeFileSync(config, JSON.stringify({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB', categories: { enabled: true } }));
     vi.stubEnv('CONFIG_PATH', config);
     const { id } = await searched('title', 'Paddington');
-    await add(await picked(id, await position(id), 'favourite'), client());
+    await add(db, await picked(id, await position(id), 'favourite'), client());
     expect(await requests()).toEqual([`embed-added ${IMDB}`, 'categories-next', 'rebuild', 'mark-watched']);
   });
 
@@ -240,7 +241,7 @@ describe('adding a title', () => {
     const theirs = await searched('title', 'Paddington', sam);
     const first = await picked(mine.id, await position(mine.id), 'liked');
     const second = await picked(theirs.id, await position(mine.id), 'disliked', sam);
-    await Promise.all([add(first, client()), add(second, client())]);
+    await Promise.all([add(db, first, client()), add(db, second, client())]);
     expect(await outcomes()).toEqual(['added', 'added']);
     expect(await db.$count(titles)).toBe(1);
     expect(await db.$count(titleSources)).toBe(1);
@@ -256,7 +257,7 @@ describe('adding a title', () => {
     ]);
     const { id } = await searched('title', 'Paddington');
     const stand = client();
-    await add(await picked(id, await position(id), 'liked'), stand);
+    await add(db, await picked(id, await position(id), 'liked'), stand);
     // The series of that number is another title
     expect(await db.$count(titles)).toBe(2);
     expect(stand.fetchMovie).toHaveBeenCalledOnce();
@@ -265,7 +266,7 @@ describe('adding a title', () => {
   it('keeps the title that holds the IMDb id already under another TMDB id', async () => {
     await db.insert(titles).values({ imdbId: IMDB, tmdbId: 5, type: 'movie', name: 'Held', enrichedAt: new Date() });
     const { id } = await searched('title', 'Paddington');
-    await add(await picked(id, await position(id), 'liked'), client());
+    await add(db, await picked(id, await position(id), 'liked'), client());
     expect(await db.select().from(titles)).toMatchObject([{ imdbId: IMDB, tmdbId: 5, name: 'Held' }]);
     expect(await db.select().from(titleOpinions)).toMatchObject([{ titleId: IMDB, opinion: 'liked' }]);
   });
@@ -273,7 +274,7 @@ describe('adding a title', () => {
   it('completes one the sync made and nobody asked TMDB about', async () => {
     await db.insert(titles).values({ imdbId: IMDB, type: 'series', name: 'Bare' });
     const { id } = await searched('title', 'Paddington');
-    await add(await picked(id, await position(id), 'liked'), client());
+    await add(db, await picked(id, await position(id), 'liked'), client());
     expect(await db.select().from(titles)).toMatchObject([{ imdbId: IMDB, tmdbId: PADDINGTON, type: 'movie' }]);
     expect(await db.$count(titlePeople)).toBeGreaterThan(0);
   });
@@ -286,7 +287,7 @@ describe('adding a title', () => {
     const { id } = await searched('title', 'Paddington');
     const stand = client();
     break_(stand);
-    await add(await picked(id, 0, 'liked'), stand);
+    await add(db, await picked(id, 0, 'liked'), stand);
     expect(await outcomes()).toEqual([outcome]);
     for (const table of [titles, titleSources, titleOpinions, jobRequests]) expect(await db.$count(table)).toBe(0);
   });
@@ -295,7 +296,7 @@ describe('adding a title', () => {
 describe('adding a person', () => {
   it('stores the one picked, with the answer, and asks for a loved one’s titles', async () => {
     const { id, found } = await searched('person', 'Harrison Ford');
-    await add(await picked(id, 1, 'love'), client());
+    await add(db, await picked(id, 1, 'love'), client());
     const { tmdbId } = found.results[1]!;
     const { imagePath } = found.results[1]!;
     expect(await db.select().from(people)).toEqual([
@@ -304,7 +305,7 @@ describe('adding a person', () => {
     expect(await db.select().from(personTastes)).toMatchObject([{ personId: tmdbId, viewerId: alex, answer: 'love' }]);
     expect(await requests()).toEqual([`bring ${tmdbId}`, 'rebuild', 'mark-watched']);
     const [row] = await db.select().from(additions);
-    expect((await readAddition(row!.id, alex))!.addition.outcome).toBe('added');
+    expect((await readAddition(db, row!.id, alex))!.addition.outcome).toBe('added');
   });
 });
 
@@ -317,7 +318,7 @@ describe('bringing a person’s titles in', () => {
       crew: [],
     });
     const stand = { ...client(), fetchPersonCredits: vi.fn(async () => credits) };
-    await bring(PERSON, stand as unknown as Parameters<typeof bring>[1]);
+    await bring(db, PERSON, stand as unknown as Parameters<typeof bring>[2]);
     expect(await db.select().from(titleSources)).toMatchObject([{ titleId: IMDB, source: 'people' }]);
     expect(stand.fetchPersonCredits).toHaveBeenCalledOnce();
     expect(await requests()).toEqual([`embed-added ${IMDB}`, 'rebuild', 'mark-watched']);
@@ -385,7 +386,7 @@ describe('a series TMDB splits in two (SPEC §4.1)', () => {
   };
 
   it('opens the title that covers it, with all its seasons, and keeps the answer there', async () => {
-    await add(await later(), stand());
+    await add(db, await later(), stand());
     expect(await db.select().from(additions)).toMatchObject([{ outcome: 'added', titleId: WHOLE.imdbId }]);
     expect(await db.select().from(titles)).toMatchObject([{ imdbId: WHOLE.imdbId, tmdbId: WHOLE.tmdbId }]);
     expect(await db.select().from(titleOpinions)).toMatchObject([{ titleId: WHOLE.imdbId, opinion: 'loved' }]);
@@ -396,7 +397,7 @@ describe('a series TMDB splits in two (SPEC §4.1)', () => {
   it('does not write over an answer the title has', async () => {
     await db.insert(titles).values({ imdbId: WHOLE.imdbId, tmdbId: WHOLE.tmdbId, type: 'series', name: NAME });
     await db.insert(titleOpinions).values({ titleId: WHOLE.imdbId, viewerId: alex, opinion: 'disliked', updatedAt: new Date() });
-    await add(await later(), stand());
+    await add(db, await later(), stand());
     expect(await db.select().from(additions)).toMatchObject([{ outcome: 'added', titleId: WHOLE.imdbId }]);
     expect(await db.select().from(titleOpinions)).toMatchObject([{ opinion: 'disliked' }]);
   });
@@ -404,7 +405,7 @@ describe('a series TMDB splits in two (SPEC §4.1)', () => {
   it('stores nothing where no title covers it', async () => {
     const client = stand();
     client.fetchSeriesMeta.mockResolvedValue({ videos: [] });
-    await add(await later(), client);
+    await add(db, await later(), client);
     expect(await outcomes()).toEqual(['no_imdb_id']);
     expect(await db.$count(titles)).toBe(0);
   });

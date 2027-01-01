@@ -6,7 +6,7 @@ import { markedSince, watchedSince } from './who.js';
  * is neither.
  */
 export function watchedSincePicked(
-  snapshots: readonly (typeof librarySnapshots.$inferSelect)[],
+  snapshots: readonly Omit<typeof librarySnapshots.$inferSelect, 'householdId'>[],
   episodes: Parameters<typeof watchedSince>[1],
   pickedAt: Date,
   today: Date,

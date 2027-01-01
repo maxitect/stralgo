@@ -30,7 +30,7 @@ import { rankerInput } from '../src/backtest/run.js';
 import { lowestCounts, rowTops, TOP } from '../src/backtest/row-order.js';
 import { sealAnswers } from '../src/backtest/splits.js';
 import { engine, FIFTEENS, FIVES, label, orderLines, orderText, ranksOf, watchLines } from '../src/backtest/trial.js';
-import { closeDb } from '../src/db/index.js';
+import { closeDb, FIRST_HOUSEHOLD, householdDb } from '../src/db/index.js';
 import { currentModel } from '../src/db/schema/embeddings.js';
 import { fitLinear, type LearnedOf, learnedRows, learnedWith, linearValues, viewerLearned } from '../src/engine/learned.js';
 import { params } from '../src/engine/params.js';
@@ -38,6 +38,9 @@ import { answer, buildProfile } from '../src/engine/profile.js';
 import { rescaleTaste } from '../src/engine/score.js';
 import { loadEnv } from '../src/env.js';
 import { learnerModels } from '../src/sources/learner.js';
+
+// What these measure is the first household's
+const db = householdDb(FIRST_HOUSEHOLD);
 
 const { values: args } = parseArgs({
   options: {
@@ -302,7 +305,7 @@ async function main() {
   const section = sections[args.section ?? ''];
   if (!section) throw new Error(`--section is one of ${Object.keys(sections).join(', ')}`);
   const cacheFor = serviceLearner();
-  const loaded = await loadSealedData(args['sealed-ids']);
+  const loaded = await loadSealedData(db, args['sealed-ids']);
   const { data, count } = loaded;
   const cache = cacheFor?.(data.vectors);
   const run = (learner: Learner) => withSettings(settings, () => section(loaded, learner));

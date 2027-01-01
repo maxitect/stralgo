@@ -58,7 +58,7 @@ async function show(titleId: string, rowId: string, at: string, shownOn = at.sli
   await db.insert(impressions).values({ titleId, rowId, position: 1, shownOn, createdAt: new Date(at) });
 }
 
-const stats = (timeZone = 'UTC') => conversionStats(timeZone, now);
+const stats = (timeZone = 'UTC') => conversionStats(db, timeZone, now);
 const rowsOf = async (timeZone?: string) =>
   Object.fromEntries((await stats(timeZone)).byRow.map((row) => [`${row.week} ${row.rowId}`, [row.shown, row.opened]]));
 const weekOf = async (start: string, timeZone?: string) => (await stats(timeZone)).measure.find((one) => one.week === start);
@@ -104,7 +104,7 @@ describe('conversions by row', () => {
     await show('tt2', 'fav-comedy', '2026-07-14T19:00:00.000Z');
     await snapshot('tt1', '2026-07-15T21:00:00Z');
     await snapshot('tt2', '2026-07-15T21:00:00Z');
-    const { byRow } = await conversionStats('Europe/London', now);
+    const { byRow } = await conversionStats(db, 'Europe/London', now);
     expect(byRow.toSorted((a, b) => a.rowId.localeCompare(b.rowId))).toEqual([
       { week, rowId: 'fav-comedy', shown: 2, opened: 1 },
       { week, rowId: 'for-alex-movie', shown: 2, opened: 1 },
@@ -274,7 +274,7 @@ describe('weeks across a clock change', () => {
     ['2026-11-06T12:00:00Z', '2026-10-25T23:30:00Z', '2026-10-19'],
   ])('on %s puts a play at %s in the week of %s', async (today, playedAt, start) => {
     await snapshot('tt9900001', playedAt);
-    const { measure } = await conversionStats('Europe/London', new Date(today));
+    const { measure } = await conversionStats(db, 'Europe/London', new Date(today));
     expect(measure.filter((one) => one.started > 0)).toEqual([{ week: start, started: 1, shownFirst: 0 }]);
   });
 });
@@ -286,7 +286,7 @@ describe('the Stats page', () => {
 
   async function page(viewers: (typeof alex)[], curator = {}) {
     const config = configSchema.parse({ viewers, region: 'GB', curator });
-    await ensureViewers(config);
+    await ensureViewers(db, config);
     const hono = signedInApp({ token, config });
     expect((await hono.request('/stats')).status).toBe(200);
     const response = await hono.request('/api/stats');

@@ -35,6 +35,7 @@ import {
   type testResultSchema,
   testStopSchema,
 } from './schema/experiments.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Config = z.infer<typeof configSchema>;
 type Experiment = z.infer<typeof experimentSchema>;
@@ -87,10 +88,10 @@ function viewerResults(figures: Figure[], viewers: Viewers, names: (slug: string
   });
 }
 
-async function results(config: Config, done: LearnerTest[], viewers: Viewers): Promise<Result[]> {
+async function results(db: HouseholdDb, config: Config, done: LearnerTest[], viewers: Viewers): Promise<Result[]> {
   const ids = done.map(({ id }) => id);
-  const figures = await readFigures(ids);
-  const points = await readPoints(ids);
+  const figures = await readFigures(db, ids);
+  const points = await readPoints(db, ids);
   const date = dayFormat(config);
   const names = (slug: string) => config.viewers.find((one) => one.slug === slug)?.name ?? slug;
   return done.map((test) => {
@@ -144,20 +145,20 @@ async function ofService(learner: Learner, current: LearnerTest | undefined, vie
 
 const whole = (minutes: number) => Math.max(1, Math.round(minutes));
 
-async function experiment(config: Config, learner: Learner, tests: LearnerTest[], viewers: Viewers): Promise<Experiment> {
-  const choice = (await readLearnerChoices()).get(learner);
+async function experiment(db: HouseholdDb, config: Config, learner: Learner, tests: LearnerTest[], viewers: Viewers): Promise<Experiment> {
+  const choice = (await readLearnerChoices(db)).get(learner);
   const viewerIds = viewers.map(({ id }) => id);
   const own = tests.filter((one) => one.learner === learner);
   const done = own.filter((one) => one.state === 'done');
   const [latest] = own;
   const current = own.find((one) => !one.finishedAt);
   const lastTest = done.find((one) => one.kind === 'test');
-  const offer = await confirmable(learner, viewerIds);
-  const [asked] = await versionRunsOf(learner);
+  const offer = await confirmable(db, learner, viewerIds);
+  const [asked] = await versionRunsOf(db, learner);
   // SPEC §9.7: one they had seen counts for neither side
-  const verdicts = (await readVersionAnswers(viewerIds)).filter((one) => one.version === learner && one.verdict !== 'seen').length;
+  const verdicts = (await readVersionAnswers(db, viewerIds)).filter((one) => one.version === learner && one.verdict !== 'seen').length;
   const names = new Map(config.viewers.map(({ slug, name }) => [slug, name]));
-  const parts = current?.kind === 'test' ? (await readParts(current.id)).length : null;
+  const parts = current?.kind === 'test' ? (await readParts(db, current.id)).length : null;
   const service = await ofService(learner, current, viewers.length);
   return {
     id: learner,
@@ -180,25 +181,25 @@ async function experiment(config: Config, learner: Learner, tests: LearnerTest[]
         }
       : null,
     minutes: lastTest ? whole(lastTest.seconds / 60) : service ? whole(service.minutes) : params.learner_test_usual_minutes,
-    same: !!lastTest && !(await changedSince(lastTest)),
+    same: !!lastTest && !(await changedSince(db, lastTest)),
     ended:
       latest?.state === 'stopped'
         ? 'The last one was stopped. It kept no figure.'
         : latest?.state === 'failed'
           ? `The last one failed: ${latest.error}`
           : null,
-    results: await results(config, done, viewers),
+    results: await results(db, config, done, viewers),
     newAnswers: viewers.map(({ id, slug }) => ({ name: names.get(slug) ?? slug, ...offer.pairs.get(id)! })),
     pairsNeeded: params.confirm_min_pairs,
     confirmation: offer.offered ? done.filter((one) => one.kind === 'confirmation').length + 1 : null,
   };
 }
 
-async function page(config: Config): Promise<z.infer<typeof experimentsPageSchema>> {
-  const tests = await readTests();
-  const viewers = await activeViewers();
+async function page(db: HouseholdDb, config: Config): Promise<z.infer<typeof experimentsPageSchema>> {
+  const tests = await readTests(db);
+  const viewers = await activeViewers(db);
   const learners = [];
-  for (const learner of learnerName.enumValues) learners.push(await experiment(config, learner, tests, viewers));
+  for (const learner of learnerName.enumValues) learners.push(await experiment(db, config, learner, tests, viewers));
   return { learners };
 }
 
@@ -219,19 +220,19 @@ export const aboutApi = () =>
  * The learners that are experiments (SPEC §8.3), under `/api/experiments`. Nothing is computed here: a test is asked
  * of the scheduler.
  */
-export function experimentsApi(config: Config) {
+export function experimentsApi() {
   return new Hono<AccessEnv>()
-    .get('/', async (c) => c.json(await page(config)))
+    .get('/', async (c) => c.json(await page(c.var.db, c.var.config)))
     .post('/asking', async (c) => {
       const parsed = askingSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
       const { learner, asking } = parsed.data;
       const refused = asking ? await notAllowed(learner) : undefined;
       if (refused) return c.json({ error: refused } satisfies z.infer<typeof errorSchema>, 409);
-      await saveLearnerChoice(learner, asking);
-      if (asking) await requestJob('experiments');
+      await saveLearnerChoice(c.var.db, learner, asking);
+      if (asking) await requestJob(c.var.db, 'experiments');
       // Off ends the asking at once: a comparison with no title to ask about takes the learner's place
-      else if ((await latestVersionRun())?.version === learner) await addVersionRun('engine', []);
+      else if ((await latestVersionRun(c.var.db))?.version === learner) await addVersionRun(c.var.db, 'engine', []);
       return c.body(null, 204);
     })
     .post('/test', async (c) => {
@@ -240,34 +241,34 @@ export function experimentsApi(config: Config) {
       const { learner, kind } = parsed.data;
       const refuse = (error: string) => c.json({ error } satisfies z.infer<typeof errorSchema>, 409);
       // A second press while one waits or runs starts nothing
-      if (await unfinishedTest()) return c.body(null, 204);
+      if (await unfinishedTest(c.var.db)) return c.body(null, 204);
       const refused = await notAllowed(learner);
       if (refused) return refuse(refused);
       if (kind === 'confirmation') {
-        const viewerIds = (await activeViewers()).map(({ id }) => id);
-        if (!(await confirmable(learner, viewerIds)).offered) return refuse('There is nothing to confirm yet.');
+        const viewerIds = (await activeViewers(c.var.db)).map(({ id }) => id);
+        if (!(await confirmable(c.var.db, learner, viewerIds)).offered) return refuse('There is nothing to confirm yet.');
       } else {
-        const last = (await readTests()).find((one) => one.learner === learner && one.kind === 'test' && one.state === 'done');
-        if (last && !(await changedSince(last))) {
+        const last = (await readTests(c.var.db)).find((one) => one.learner === learner && one.kind === 'test' && one.state === 'done');
+        if (last && !(await changedSince(c.var.db, last))) {
           return refuse('The result would be the same: there is no new answer or watch since the last test.');
         }
       }
-      const made = await addTest(learner, kind);
-      if (made) await requestJob(LEARNER_TEST, String(made.id));
+      const made = await addTest(c.var.db, learner, kind);
+      if (made) await requestJob(c.var.db, LEARNER_TEST, String(made.id));
       return c.body(null, 204);
     })
     .post('/stop', async (c) => {
       const parsed = testStopSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      const stopping = await stopTest(parsed.data.learner);
+      const stopping = await stopTest(c.var.db, parsed.data.learner);
       // The run that had it may be gone. Where it is not, this one finds the test ended
-      if (stopping) await requestJob(LEARNER_TEST, String(stopping.id));
+      if (stopping) await requestJob(c.var.db, LEARNER_TEST, String(stopping.id));
       return c.body(null, 204);
     })
     .post('/check', async (c) => {
       const parsed = checkAskSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      if (await readService(parsed.data.learner)) await requestJob(LEARNER_CHECK);
+      if (await readService(parsed.data.learner)) await requestJob(c.var.db, LEARNER_CHECK);
       return c.body(null, 204);
     });
 }

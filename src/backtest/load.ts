@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { loadConfig } from '../config.js';
 import { readDismissals } from '../db/dismissals.js';
 import { readPackedVectors } from '../db/embeddings.js';
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { poolMeans } from '../db/pool-means.js';
 import { loadProfileInputs } from '../db/profile-inputs.js';
 import { imdbRatings, titlePeople, titleRelated, titles } from '../db/schema/index.js';
@@ -16,8 +16,7 @@ import type { Data } from './run.js';
 import { sealAnswers } from './splits.js';
 
 /** Everything the backtest reads from the database. */
-export async function loadBacktestData(): Promise<Data> {
-  const db = getDb();
+export async function loadBacktestData(db: HouseholdDb): Promise<Data> {
   const catalogue = await db
     .select({
       imdbId: titles.imdbId,
@@ -32,10 +31,10 @@ export async function loadBacktestData(): Promise<Data> {
     .select({ titleId: imdbRatings.imdbId, averageRating: imdbRatings.averageRating, voteCount: imdbRatings.voteCount })
     .from(imdbRatings)
     .innerJoin(titles, eq(titles.imdbId, imdbRatings.imdbId));
-  const inputs = await loadProfileInputs();
-  const stated = await readStatedTastes();
-  const answers = [...stated.concepts, ...(await readNarrowFine())];
-  const byConcept = await readSubjectTitles(new Set(answers.map((taste) => taste.concept)));
+  const inputs = await loadProfileInputs(db);
+  const stated = await readStatedTastes(db);
+  const answers = [...stated.concepts, ...(await readNarrowFine(db))];
+  const byConcept = await readSubjectTitles(db, new Set(answers.map((taste) => taste.concept)));
   // `never` is left out: the backtest reads no refusal
   const tastes = new Map(
     inputs.viewers.map(({ id }) => {
@@ -64,29 +63,30 @@ export async function loadBacktestData(): Promise<Data> {
 }
 
 /** The same, with what the full test reads besides: every concept's titles, and what is refused or dismissed. */
-export async function loadFullData(): Promise<FullData> {
-  const data = await loadBacktestData();
-  const stated = await readStatedTastes();
+export async function loadFullData(db: HouseholdDb): Promise<FullData> {
+  const data = await loadBacktestData(db);
+  const stated = await readStatedTastes(db);
   const refused = {
     people: stated.people.filter((taste) => taste.answer === 'never'),
     concepts: stated.concepts.filter((taste) => taste.answer === 'never'),
   };
-  const answers = [...stated.concepts, ...(await readNarrowFine())];
+  const answers = [...stated.concepts, ...(await readNarrowFine(db))];
   const byConcept = await readSubjectTitles(
+    db,
     new Set([...concepts.map((concept) => concept.slug), ...answers.map((taste) => taste.concept)]),
   );
   return {
     ...data,
     byConcept,
-    dismissals: await readDismissals(),
+    dismissals: await readDismissals(db),
     never: neverTitles(refused.people, refused.concepts, data.credits, byConcept, answers),
   };
 }
 
 /** The same without the answers a list names, as `imdb_id,viewer` lines under a header. `all` still holds them. */
-export async function loadSealedData(path: string) {
-  await ensureViewers(loadConfig());
-  const all = await loadFullData();
+export async function loadSealedData(db: HouseholdDb, path: string) {
+  await ensureViewers(db, loadConfig());
+  const all = await loadFullData(db);
   const ids = new Map(all.inputs.viewers.map((viewer) => [viewer.slug, viewer.id]));
   const [, ...lines] = readFileSync(path, 'utf8').trim().split('\n');
   const sealed = new Set(

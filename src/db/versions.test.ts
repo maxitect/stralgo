@@ -12,14 +12,14 @@ const answeredAt = new Date('2026-03-02T20:00:00.000Z');
 let viewerId: number;
 
 beforeEach(async () => {
-  await ensureViewers({ viewers: [{ slug: 'alex', name: 'Alex' }] });
+  await ensureViewers(db, { viewers: [{ slug: 'alex', name: 'Alex' }] });
   await db.insert(titles).values([film, 'tt9900002'].map((imdbId) => ({ imdbId, name: imdbId, type: 'movie' as const })));
   viewerId = (await db.select().from(viewers))[0]!.id;
-  await addVersionRun('standard', [{ viewerId, titleId: film, side: 'version' }]);
+  await addVersionRun(db, 'standard', [{ viewerId, titleId: film, side: 'version' }]);
 });
 
 const answer = async (verdict: 'yes' | 'no' | null, at = answeredAt) =>
-  addVersionVerdict({ versionRunId: (await latestVersionRun())!.id, viewerId, titleId: film, verdict, answeredAt: at });
+  addVersionVerdict(db, { versionRunId: (await latestVersionRun(db))!.id, viewerId, titleId: film, verdict, answeredAt: at });
 
 describe('the history of versions', () => {
   it('counts the verdict tapped last, with the side of its comparison, and none once taken back', async () => {
@@ -27,23 +27,23 @@ describe('the history of versions', () => {
     await answer('yes');
     await answer('no', new Date(answeredAt.getTime() + 1));
     expect(await db.select().from(versionVerdicts)).toHaveLength(2);
-    expect(await readVersionAnswers([viewerId])).toMatchObject([{ version: 'standard', side: 'version', verdict: 'no' }]);
+    expect(await readVersionAnswers(db, [viewerId])).toMatchObject([{ version: 'standard', side: 'version', verdict: 'no' }]);
     await answer(null, new Date(answeredAt.getTime() + 2));
-    expect(await readVersionAnswers([viewerId])).toEqual([]);
+    expect(await readVersionAnswers(db, [viewerId])).toEqual([]);
   });
 
   it('keeps one answer a title and version over comparisons, on the side that held it then', async () => {
     await answer('yes');
-    await addVersionRun('standard', [{ viewerId, titleId: film, side: 'present' }]);
+    await addVersionRun(db, 'standard', [{ viewerId, titleId: film, side: 'present' }]);
     await answer('no', new Date(answeredAt.getTime() + 1));
-    expect(await readVersionAnswers([viewerId])).toMatchObject([{ side: 'present', verdict: 'no' }]);
+    expect(await readVersionAnswers(db, [viewerId])).toMatchObject([{ side: 'present', verdict: 'no' }]);
     expect(await db.select().from(versionRuns)).toHaveLength(2);
   });
 
   it('takes a verdict only on a title the comparison asks the viewer about', async () => {
-    const run = (await latestVersionRun())!.id;
+    const run = (await latestVersionRun(db))!.id;
     await expect(
-      addVersionVerdict({ versionRunId: run, viewerId, titleId: 'tt9900002', verdict: 'yes', answeredAt }),
+      addVersionVerdict(db, { versionRunId: run, viewerId, titleId: 'tt9900002', verdict: 'yes', answeredAt }),
     ).rejects.toMatchObject({ cause: { code: '23503' } });
   });
 

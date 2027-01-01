@@ -3,7 +3,8 @@ import { and, asc, count, desc, eq, exists, getTableColumns, gte, inArray, isNot
 import type { Judged } from '../engine/categories.js';
 import type { TitleFacts } from '../sources/categories.js';
 import { knownCategory, knownGenre } from '../engine/wiki-names.js';
-import { getDb } from './index.js';
+import { getDb, type HouseholdDb, type Queries } from './index.js';
+import { inTurn } from './in-turn.js';
 import {
   categoryCalls,
   categoryCallTitles,
@@ -32,9 +33,7 @@ type CallTitle = typeof categoryCallTitles.$inferSelect;
 type Outcome = NonNullable<CallTitle['outcome']>;
 type Named = Pick<typeof titleCategories.$inferSelect, 'category' | 'verdict' | 'reason'>;
 export type Probability = Pick<typeof titleProbabilities.$inferSelect, 'category' | 'probability'>;
-type Correction = typeof categoryCorrections.$inferSelect;
-type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
-
+type Correction = Omit<typeof categoryCorrections.$inferSelect, 'householdId'>;
 // PostgreSQL takes 65,535 values in one statement
 const ROWS = 5000;
 const chunks = <T>(rows: readonly T[]) =>
@@ -44,8 +43,7 @@ const chunks = <T>(rows: readonly T[]) =>
  * What the models have said about the categories and what people have put right, for `categoryTitles`. `among`: of these
  * titles alone.
  */
-export async function readJudged(categories: string[], among?: string[]): Promise<Judged> {
-  const db = getDb();
+export async function readJudged(db: HouseholdDb, categories: string[], among?: string[]): Promise<Judged> {
   const definitions = await db
     .select({ versionId: categoryDefinitions.versionId, category: categoryDefinitions.category })
     .from(categoryDefinitions);
@@ -98,7 +96,7 @@ export async function readJudged(categories: string[], among?: string[]): Promis
         )),
       ...byJev.map((one) => ({ ...one, verdict: 'about' as const })),
     ],
-    corrections: await readCorrections(categories),
+    corrections: await readCorrections(db, categories),
   };
 }
 
@@ -118,20 +116,22 @@ export async function readModelWords(titleIds: string[], categories: string[]) {
   );
 }
 
-export const readCorrections = (categories: string[]) =>
-  getDb().select().from(categoryCorrections).where(inArray(categoryCorrections.category, categories));
+export const readCorrections = (db: HouseholdDb, categories: string[]) =>
+  db.select().from(categoryCorrections).where(inArray(categoryCorrections.category, categories));
 
 /** Stores what a person said of a title, over what was said before. */
-export async function writeCorrection(correction: Omit<Correction, 'correctedAt'>) {
+export async function writeCorrection(db: HouseholdDb, correction: Omit<Correction, 'correctedAt'>) {
   const set = { belongs: correction.belongs, userId: correction.userId, correctedAt: sql`now()` };
-  await getDb()
-    .insert(categoryCorrections)
-    .values(correction)
-    .onConflictDoUpdate({ target: [categoryCorrections.titleId, categoryCorrections.category], set });
+  await inTurn(db, 'correction', (tx) =>
+    tx
+      .insert(categoryCorrections)
+      .values(correction)
+      .onConflictDoUpdate({ target: [categoryCorrections.householdId, categoryCorrections.titleId, categoryCorrections.category], set }),
+  );
 }
 
-export async function deleteCorrection({ titleId, category }: Pick<Correction, 'titleId' | 'category'>) {
-  await getDb()
+export async function deleteCorrection(db: HouseholdDb, { titleId, category }: Pick<Correction, 'titleId' | 'category'>) {
+  await db
     .delete(categoryCorrections)
     .where(and(eq(categoryCorrections.titleId, titleId), eq(categoryCorrections.category, category)));
 }
@@ -177,7 +177,7 @@ export const inputHash = (overview: string | null, genreIds: readonly number[]) 
  * Keeps what was said of a title whose description is about to change and whose genres are not: it then stands for the
  * new one, and is not paid for again (SPEC §4.1).
  */
-export async function keepJudgement(tx: Tx, titleId: string, next: { overview: string | null; genreIds: readonly number[] }) {
+export async function keepJudgement(tx: Queries, titleId: string, next: { overview: string | null; genreIds: readonly number[] }) {
   const [before] = await tx.select({ overview: titles.overview }).from(titles).where(eq(titles.imdbId, titleId));
   if (!before || before.overview === next.overview) return;
   const genreIds = (await tx.select().from(titleGenres).where(eq(titleGenres.titleId, titleId))).map(({ genreId }) => genreId);
@@ -345,7 +345,7 @@ export async function latestRun(): Promise<Run | undefined> {
 const booked = sql`coalesce(${categoryCalls.costUsd}, ${categoryCalls.reservedUsd})`;
 
 /** What the run and the month have cost, with the most an open call can still cost. */
-export async function spent(runId: Run['id'], timezone: string, now: Date, db: Pick<Tx, 'select'> = getDb()) {
+export async function spent(runId: Run['id'], timezone: string, now: Date, db: Queries = getDb()) {
   const month = (time: unknown) => sql`date_trunc('month', ${time} at time zone ${timezone})`;
   const [found] = await db
     .select({
@@ -511,8 +511,8 @@ export async function meanCostUsd(): Promise<number | undefined> {
 }
 
 /** Every correction with the title's name, for the check of a run. */
-export const correctionsByName = () =>
-  getDb()
+export const correctionsByName = (db: HouseholdDb) =>
+  db
     .select({
       titleId: categoryCorrections.titleId,
       name: titles.name,

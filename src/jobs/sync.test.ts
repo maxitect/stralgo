@@ -17,7 +17,7 @@ const nextDay = load('library-next-day.json');
 const imdbItems = today.filter((item) => item._id.startsWith('tt'));
 const ids = imdbItems.map((item) => item._id).sort();
 
-const run = (items: typeof today) => withJobRun('sync', () => sync(async () => items));
+const run = (items: typeof today) => withJobRun(db, 'sync', () => sync(db, async () => items));
 
 const lastRun = async () => (await db.select().from(jobRuns).orderBy(desc(jobRuns.id)).limit(1))[0];
 const snapshots = () => db.select().from(librarySnapshots).orderBy(asc(librarySnapshots.id));
@@ -165,7 +165,7 @@ describe('sync', () => {
     const malformed = { ...first!, state: { ...first!.state, duration: '6600000' } };
     vi.stubGlobal('fetch', async () => Response.json({ result: [malformed, ...rest] }));
 
-    await expect(withJobRun('sync', () => sync())).rejects.toThrow('duration');
+    await expect(withJobRun(db, 'sync', () => sync(db))).rejects.toThrow('duration');
     expect(await db.$count(titles)).toBe(0);
     expect(await lastRun()).toMatchObject({ outcome: 'failed' });
   });
@@ -181,7 +181,7 @@ describe('sync', () => {
     vi.stubEnv('STREMIO_AUTH_KEY', undefined);
     const fetchItems = vi.fn(async () => today);
 
-    await expect(withJobRun('sync', () => sync(fetchItems))).rejects.toThrow('STREMIO_AUTH_KEY is not set');
+    await expect(withJobRun(db, 'sync', () => sync(db, fetchItems))).rejects.toThrow('STREMIO_AUTH_KEY is not set');
     expect(fetchItems).not.toHaveBeenCalled();
     expect(await lastRun()).toMatchObject({ outcome: 'failed' });
   });

@@ -13,6 +13,7 @@ import { PAIR_GROUPS, sortPairs, standOut } from '../engine/in-common.js';
 import { franchises, partsOf } from '../engine/people.js';
 import { isWider, placed } from '../engine/placed.js';
 import { inCommonQuerySchema, type inCommonSchema } from './schema/in-common.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Viewer = Awaited<ReturnType<typeof activeViewers>>[number];
 
@@ -34,20 +35,20 @@ async function peopleOf(titleIds: string[]) {
 const akin = (one: string, other: string) => isWider(one, other) || isWider(other, one);
 
 /** Two viewers' answers beside each other (SPEC §8.3). */
-async function compare([first, second]: [Viewer, Viewer]) {
+async function compare(db: HouseholdDb, [first, second]: [Viewer, Viewer]) {
   const active = new Set([first.id, second.id]);
-  const answers = (await readOpinions()).filter(({ viewerId }) => active.has(viewerId));
+  const answers = (await readOpinions(db)).filter(({ viewerId }) => active.has(viewerId));
   const rated = [...new Set(answers.flatMap(({ titleId, opinion }) => (opinion === 'skip' ? [] : [titleId])))];
   const groups = sortPairs(answers, first.id, second.id, await readVotes(rated));
   const shown = PAIR_GROUPS.filter((key) => key !== 'rest');
-  const names = await readTitleCards(shown.flatMap((key) => groups[key].map(({ titleId }) => titleId)));
-  const categories = await readListedTitles([...concepts, ...placed]);
+  const names = await readTitleCards(db, shown.flatMap((key) => groups[key].map(({ titleId }) => titleId)));
+  const categories = await readListedTitles(db, [...concepts, ...placed]);
   const { people, franchiseOf } = await peopleOf(rated);
   const found = shown.map((key) => {
     const ids = groups[key].map(({ titleId }) => titleId);
     return { key, ids, genres: standOut(ids, rated, categories, { akin }), people: standOut(ids, rated, people, { countedAs: franchiseOf }) };
   });
-  const accountOf = new Map((await listAccounts()).map(({ id, viewerId }) => [viewerId, id]));
+  const accountOf = new Map((await listAccounts(db)).map(({ id, viewerId }) => [viewerId, id]));
   const both = new Set(PAIR_GROUPS.flatMap((key) => groups[key].map(({ titleId }) => titleId)));
   /** How many of the answers compared the other gave for the viewer. */
   const givenFor = (viewer: Viewer, other: Viewer) => {
@@ -71,7 +72,7 @@ async function compare([first, second]: [Viewer, Viewer]) {
 export const inCommonApi = () =>
   new Hono<AccessEnv>().get('/', async (c) => {
     const query = inCommonQuerySchema.parse(c.req.query());
-    const viewers = await activeViewers();
+    const viewers = await activeViewers(c.var.db);
     if (viewers.length < 2) return c.body(null, 404);
     const own = viewers.find(({ id }) => id === c.var.principal.viewerId) ?? viewers[0]!;
     const first = query.first === undefined ? own : viewers.find(({ slug }) => slug === query.first);
@@ -81,6 +82,6 @@ export const inCommonApi = () =>
     return c.json({
       viewers: viewers.map(summary),
       pair: [summary(first), summary(second)],
-      ...(await compare([first, second])),
+      ...(await compare(c.var.db, [first, second])),
     } satisfies z.infer<typeof inCommonSchema>);
   });

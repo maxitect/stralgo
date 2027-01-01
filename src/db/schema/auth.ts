@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { boolean, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, unique, foreignKey } from 'drizzle-orm/pg-core';
 import { viewers } from './viewers.js';
+import { householdId, ofHousehold } from './households.js';
 
 // SPEC §10.3: the tables of the sign-in library. Their ids, the columns stralgo never reads and the made-up
 // email address are the shape it asks for. Property names are the names it knows the columns by
@@ -28,23 +29,39 @@ export const users = pgTable(
     banReason: text('ban_reason'),
     banExpires: time('ban_expires'),
     // Whose pages the account answers on: at most one viewer, and at most one account to a viewer
-    viewerId: integer('viewer_id')
-      .unique()
-      .references(() => viewers.id),
+    viewerId: integer('viewer_id').unique(),
     // What was watched before is not in the account's notification centre: the day it got one, so that a new account
     // does not start with everyone's past
     notificationsFrom: time('notifications_from').notNull().defaultNow(),
     pushWhen: pushWhen('push_when').notNull().default('next_morning'),
     /** Set by the person alone (SPEC §8.3): the admin may then answer for their viewer. */
     adminMayAnswer: boolean('admin_may_answer').notNull().default(false),
+    householdId: householdId(),
   },
-  (table) => [uniqueIndex('users_one_admin').on(table.role).where(sql`${table.role} = 'admin'`)],
+  (table) => [
+    uniqueIndex('users_one_admin')
+      .on(table.role)
+      .where(sql`${table.role} = 'admin'`),
+    uniqueIndex('users_one_admin_of_household')
+      .on(table.householdId, table.role)
+      .where(sql`${table.role} = 'admin'`),
+    ofHousehold(),
+    unique('users_household_id_unique').on(table.householdId, table.id),
+    foreignKey({
+      name: 'users_viewer_id_household_fk',
+      columns: [table.householdId, table.viewerId],
+      foreignColumns: [viewers.householdId, viewers.id],
+    }),
+  ],
 );
 
 const userId = () =>
   text('user_id')
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' });
+
+/** The sign-in library's tables have no household of their own: the account says whose they are. */
+const ofUser = () => pgPolicy('of_household', { using: sql`exists (select 1 from users where users.id = user_id)` });
 
 export const sessions = pgTable(
   'sessions',
@@ -59,7 +76,7 @@ export const sessions = pgTable(
     userId: userId(),
     impersonatedBy: text('impersonated_by'),
   },
-  (table) => [index().on(table.userId)],
+  (table) => [index().on(table.userId), ofUser()],
 );
 
 /** The library's `account`: what a user signs in with, here a password hash. */
@@ -80,7 +97,7 @@ export const credentials = pgTable(
     createdAt: created(),
     updatedAt: updated(),
   },
-  (table) => [index().on(table.userId)],
+  (table) => [index().on(table.userId), ofUser()],
 );
 
 export const verifications = pgTable(
@@ -97,13 +114,22 @@ export const verifications = pgTable(
 );
 
 /** A link that makes one account for one viewer. Using it deletes the row. Only a hash of its code is kept. */
-export const invites = pgTable('invites', {
-  id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
-  codeHash: text('code_hash').notNull().unique(),
-  viewerId: integer('viewer_id')
-    .notNull()
-    .unique()
-    .references(() => viewers.id),
-  expiresAt: time('expires_at').notNull(),
-  createdAt: created(),
-});
+export const invites = pgTable(
+  'invites',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    codeHash: text('code_hash').notNull().unique(),
+    viewerId: integer('viewer_id').notNull().unique(),
+    expiresAt: time('expires_at').notNull(),
+    createdAt: created(),
+    householdId: householdId(),
+  },
+  (table) => [
+    ofHousehold(),
+    foreignKey({
+      name: 'invites_viewer_id_household_fk',
+      columns: [table.householdId, table.viewerId],
+      foreignColumns: [viewers.householdId, viewers.id],
+    }),
+  ],
+);

@@ -18,6 +18,7 @@ import type { errorSchema } from './schema/accounts.js';
 import { aiChoiceSchema, type aiFeatureSchema, type aiPageSchema } from './schema/ai.js';
 import { categoryRuns } from './status.js';
 import { dateFormat, describeRun, latestOf, latestRuns, usd } from './status-jobs.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Config = z.infer<typeof configSchema>;
 type Feature = z.infer<typeof aiFeatureSchema>;
@@ -43,8 +44,8 @@ type Part = Pick<Feature, 'name' | 'about' | 'limits' | 'spent' | 'notes'> & {
   jev?: Omit<Provider, 'id' | 'name'>;
 };
 
-async function curatorPart({ timezone }: Config, runs: Runs, now: Date): Promise<Part> {
-  const { usd: paid, unknown } = await curatorSpent(timezone, now);
+async function curatorPart(db: HouseholdDb, { timezone }: Config, runs: Runs, now: Date): Promise<Part> {
+  const { usd: paid, unknown } = await curatorSpent(db, timezone, now);
   const whole = latestOf(runs, 'curator');
   const ingest = latestOf(runs, 'curator-ingest');
   // The API's run holds its ingest
@@ -68,15 +69,15 @@ async function curatorPart({ timezone }: Config, runs: Runs, now: Date): Promise
   };
 }
 
-async function refreshPart({ timezone }: Config, runs: Runs, now: Date): Promise<Part> {
-  const dossiers = dossierSubjects(await activeViewers()).length;
+async function refreshPart(db: HouseholdDb, { timezone }: Config, runs: Runs, now: Date): Promise<Part> {
+  const dossiers = dossierSubjects(await activeViewers(db)).length;
   return {
     name: 'Dossier refresh',
     about: 'A model rewrites a dossier from all the answers, on Sunday and when asked on the Dossier page.',
     limits: `Each dossier at most once a day, and on Sunday only with ${params.dossier_refresh_min_changes} changed answers or more.`,
     head: 'dossier-refresh',
     last: latestOf(runs, 'dossier-refresh'),
-    spent: `About ${usd(refreshUsd(await refreshTokens(timezone, now)))} this month.`,
+    spent: `About ${usd(refreshUsd(await refreshTokens(db, timezone, now)))} this month.`,
     api: {
       missing: notSet('ANTHROPIC_API_KEY'),
       limits: 'Billed to the key.',
@@ -87,7 +88,7 @@ async function refreshPart({ timezone }: Config, runs: Runs, now: Date): Promise
   };
 }
 
-async function categoriesPart(config: Config, runs: Runs, now: Date): Promise<Part> {
+async function categoriesPart(_db: HouseholdDb, config: Config, runs: Runs, now: Date): Promise<Part> {
   const { maxPerRunUsd, maxPerMonthUsd } = config.categories;
   const { month } = await spent(0, config.timezone, now);
   const started = await catalogueRunStarted();
@@ -127,20 +128,20 @@ async function categoriesPart(config: Config, runs: Runs, now: Date): Promise<Pa
   };
 }
 
-const PARTS: Record<AiFeature, (config: Config, runs: Runs, now: Date) => Promise<Part>> = {
+const PARTS: Record<AiFeature, (db: HouseholdDb, config: Config, runs: Runs, now: Date) => Promise<Part>> = {
   curator: curatorPart,
   dossier_refresh: refreshPart,
   categories: categoriesPart,
 };
 
-async function features(config: Config, now = new Date()): Promise<Feature[]> {
-  const { runs } = await latestRuns(now);
+async function features(db: HouseholdDb, config: Config, now = new Date()): Promise<Feature[]> {
+  const { runs } = await latestRuns(db, now);
   const reports = await hostReports(now);
   const date = dateFormat(config);
   return Promise.all(
     aiFeature.enumValues.map(async (id) => {
       const { enabled, runtime } = config[settingOf[id]];
-      const { head, last, api, host, jev, ...part } = await PARTS[id](config, runs, now);
+      const { head, last, api, host, jev, ...part } = await PARTS[id](db, config, runs, now);
       return {
         id,
         ...part,
@@ -154,31 +155,31 @@ async function features(config: Config, now = new Date()): Promise<Feature[]> {
         last: last ? describeRun(last, date) : null,
         due: !enabled
           ? null
-          : runtime === 'host' && (await roundDue(id, config, now))
+          : runtime === 'host' && (await roundDue(db, id, config, now))
             ? 'As soon as the script on the server asks.'
-            : date.format(await nextStart(head, config.schedule, config.timezone, now)),
+            : date.format(await nextStart(db, head, config.schedule, config.timezone, now)),
       } satisfies Feature;
     }),
   );
 }
 
 /** The AI features and who runs them (SPEC §8.3), under `/api/ai`. A choice is stored and starts nothing. */
-export function aiApi(config: Config) {
+export function aiApi() {
   return new Hono<AccessEnv>()
-    .get('/', async (c) => c.json({ features: await features(config) } satisfies z.infer<typeof aiPageSchema>))
+    .get('/', async (c) => c.json({ features: await features(c.var.db, c.var.config) } satisfies z.infer<typeof aiPageSchema>))
     .post('/', async (c) => {
       const parsed = aiChoiceSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
       const { feature, on, provider, agreed } = parsed.data;
       const refuse = (error: string) => c.json({ error } satisfies z.infer<typeof errorSchema>, 409);
-      const now = (await features(config)).find(({ id }) => id === feature)!;
+      const now = (await features(c.var.db, c.var.config)).find(({ id }) => id === feature)!;
       if (now.on === on && now.provider === provider) return c.body(null, 204);
       const chosen = now.providers.find(({ id }) => id === provider)!;
       // Switching off always works
       if ((on || provider !== now.provider) && chosen.missing) return refuse(chosen.missing);
       if (on && chosen.cost && !agreed) return refuse('This can cost money. Agree to it first.');
-      await saveChoice({ feature, enabled: on, provider });
-      if (feature === 'dossier_refresh') await dropRequests();
+      await saveChoice(c.var.db, { feature, enabled: on, provider });
+      if (feature === 'dossier_refresh') await dropRequests(c.var.db);
       return c.body(null, 204);
     });
 }

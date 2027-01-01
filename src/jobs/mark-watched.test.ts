@@ -86,7 +86,7 @@ let sam: number;
 
 async function answer(id: string, opinion: typeof titleOpinions.$inferInsert.opinion = 'liked', viewerId = alex, at = AT) {
   await film(id);
-  await writeOpinion({ titleId: id, viewerId, opinion, updatedAt: at });
+  await writeOpinion(db, { titleId: id, viewerId, opinion, updatedAt: at });
 }
 
 // As `config.json` says `stremioMarks.enabled`, with likes off
@@ -94,8 +94,8 @@ const marksSaid = (enabled: boolean): Switches => async () => ({
   marks: { on: enabled, by: 'file' },
   likes: { on: false, by: 'default' },
 });
-const run = (options: Parameters<typeof markWatched>[1] = { earlier: true }, at = AT, enabled = true) =>
-  markWatched(marksSaid(enabled), options, undefined, () => at);
+const run = (options: Parameters<typeof markWatched>[2] = { earlier: true }, at = AT, enabled = true) =>
+  markWatched(db, marksSaid(enabled), options, undefined, () => at);
 
 const marks = () => db.select().from(stremioMarks).orderBy(asc(stremioMarks.id));
 const stored = () => db.select().from(libraryItems).orderBy(asc(libraryItems.titleId));
@@ -111,7 +111,7 @@ beforeEach(async () => {
   for (const level of ['log', 'warn', 'error'] as const) {
     vi.spyOn(console, level).mockImplementation((...args) => void logged.push(args.join(' ')));
   }
-  await ensureViewers(configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }], region: 'GB' }));
+  await ensureViewers(db, configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }], region: 'GB' }));
   [alex, sam] = (await db.select().from(viewers).orderBy(asc(viewers.id))).map(({ id }) => id) as [number, number];
 });
 afterEach(() => {
@@ -148,7 +148,7 @@ describe('sending', () => {
     const opinions = ['favourite', 'loved', 'liked', 'fine', 'disliked', 'interested', 'not_interested', 'skip'] as const;
     for (const [index, opinion] of opinions.entries()) await answer(`tt990001${index}`, opinion);
     await db.insert(titles).values({ imdbId: 'tt9900099', name: 'A series', type: 'series' });
-    await writeOpinion({ titleId: 'tt9900099', viewerId: alex, opinion: 'loved', updatedAt: AT });
+    await writeOpinion(db, { titleId: 'tt9900099', viewerId: alex, opinion: 'loved', updatedAt: AT });
     await run();
 
     expect(account.puts.map((item) => item._id)).toEqual(['tt9900010', 'tt9900011', 'tt9900012', 'tt9900013', 'tt9900014']);
@@ -187,13 +187,13 @@ describe('sending', () => {
     const look = { duration: 6_000_000, timeWatched: 60_000, overallTimeWatched: 60_000, timeOffset: 60_000 };
     const account = stremio(libraryFilm('tt9900001', { removed: true }, look));
     await film('tt9900001');
-    await sync();
+    await sync(db);
     expect(isLook((await stored())[0]!)).toBe(true);
     await answer('tt9900001', 'loved');
     await run();
     // The mark would take the position of the play (SPEC §4.4)
     expect([account.puts, await marks()]).toEqual([[], []]);
-    expect(await planLikes()).toMatchObject([{ titleId: 'tt9900001', wanted: 'loved' }]);
+    expect(await planLikes(db)).toMatchObject([{ titleId: 'tt9900001', wanted: 'loved' }]);
   });
 
   it.each([
@@ -218,7 +218,7 @@ describe('sending', () => {
     await Promise.allSettled([run(), run()]);
     expect(account.puts.map((item) => item._id).sort()).toEqual(ids);
     expect(await marks()).toHaveLength(ids.length);
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual([]);
   });
 
@@ -254,7 +254,7 @@ describe('sending', () => {
     await expect(run()).rejects.toThrow();
     // Watched by the household meanwhile
     account.items.set('tt9900001', libraryFilm('tt9900001', {}, { timesWatched: 1, flaggedWatched: 1 }));
-    await sync();
+    await sync(db);
     await run({}, LATER);
     expect(await lastRun()).toMatchObject({ outcome: 'succeeded', rowsRead: 0 });
     await run({}, LATER);
@@ -306,7 +306,7 @@ describe('the account', () => {
     const account = stremio();
     await answer('tt9900001');
     await answer('tt9900002');
-    account.faults.onPut = () => saveConnection('key-of-somebody-else');
+    account.faults.onPut = () => saveConnection(db, 'key-of-somebody-else');
     await expect(run()).rejects.toThrow();
     expect(account.puts).toHaveLength(1);
   });
@@ -317,7 +317,7 @@ describe('the account', () => {
     await answer('tt9900002');
     await run();
     expect(account.items.size).toBe(3);
-    expect(await compareWithStored(await fetchLibrary(KEY))).toMatchObject({ items: 1 });
+    expect(await compareWithStored(db, await fetchLibrary(KEY))).toMatchObject({ items: 1 });
   });
 });
 
@@ -347,8 +347,8 @@ describe('what the database refuses', () => {
 describe('off', () => {
   it('marks unless somebody says no, and likes only where somebody says yes', async () => {
     const config = (said: object = {}) => configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB', ...said });
-    expect(await stremioSwitches(config())).toEqual({ marks: { on: true, by: 'default' }, likes: { on: false, by: 'default' } });
-    expect(await stremioSwitches(config({ stremioMarks: { enabled: false }, stremioLikes: { enabled: true } }))).toEqual({
+    expect(await stremioSwitches(db, config())).toEqual({ marks: { on: true, by: 'default' }, likes: { on: false, by: 'default' } });
+    expect(await stremioSwitches(db, config({ stremioMarks: { enabled: false }, stremioLikes: { enabled: true } }))).toEqual({
       marks: { on: false, by: 'file' },
       likes: { on: true, by: 'file' },
     });
@@ -412,28 +412,28 @@ describe('a mark of our own is never read back', () => {
     stremio();
     await answer('tt9900001');
     await run();
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual([]);
   });
 
   it('leaves a stored item as it was', async () => {
     stremio(libraryFilm('tt9900001'));
-    await sync();
+    await sync(db);
     const before = await snapshots();
     await answer('tt9900001');
     await run();
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual(before);
   });
 
   it('holds when the run ends before the item is written', async () => {
     const account = stremio(libraryFilm('tt9900001'));
-    await sync();
+    await sync(db);
     const before = await snapshots();
     await answer('tt9900001');
     account.faults.put = 'refused';
     await expect(run()).rejects.toThrow();
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual(before);
   });
 
@@ -442,7 +442,7 @@ describe('a mark of our own is never read back', () => {
     await answer('tt9900001');
     account.faults.put = 'lost';
     await expect(run()).rejects.toThrow();
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual([]);
 
     delete account.faults.put;
@@ -453,11 +453,11 @@ describe('a mark of our own is never read back', () => {
 
   it('holds for a sync between the write and what is stored about it', async () => {
     const account = stremio(libraryFilm('tt9900002'));
-    await sync();
+    await sync(db);
     const before = await snapshots();
     await answer('tt9900001');
     await answer('tt9900002');
-    account.faults.onPut = () => sync().then(() => {});
+    account.faults.onPut = () => sync(db).then(() => {});
     await run();
     expect(await snapshots()).toEqual(before);
   });
@@ -467,10 +467,10 @@ describe('a mark of our own is never read back', () => {
     await answer('tt9900001');
     await run({ earlier: true }, new Date('2099-01-02T10:00:00.500Z'));
     account.change('tt9900001', { _ctime: '2099-01-02T10:00:00Z' }, { lastWatched: '2099-01-02T10:00:00Z' });
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual([]);
 
-    await deleteOpinion({ titleId: 'tt9900001', viewerId: alex }, LATER);
+    await deleteOpinion(db, { titleId: 'tt9900001', viewerId: alex }, LATER);
     await run({}, LATER);
     expect(account.items.get('tt9900001')!.state).toMatchObject({ timesWatched: 0 });
   });
@@ -485,7 +485,7 @@ describe('a mark of our own is never read back', () => {
     await answer('tt9900001');
     await run();
     account.change('tt9900001', {}, { ...played, ...after });
-    await sync();
+    await sync(db);
     expect((await stored())[0]).toMatchObject({ ...expected, lastWatched: LATER });
   });
 
@@ -494,19 +494,19 @@ describe('a mark of our own is never read back', () => {
     await answer('tt9900001');
     await run();
     account.change('tt9900001', { removed: false, temp: false });
-    await sync();
+    await sync(db);
     expect((await stored())[0]).toMatchObject({ removed: false, timesWatched: 0, lastWatched: null });
   });
 
   it('stores a mark the household made after removing ours', async () => {
     const account = stremio(libraryFilm('tt9900001'));
-    await sync();
+    await sync(db);
     await answer('tt9900001');
     await run();
     account.change('tt9900001', {}, { timesWatched: 0 });
-    await sync();
+    await sync(db);
     account.change('tt9900001', {}, { timesWatched: 1, lastWatched: LATER.toISOString() });
-    await sync();
+    await sync(db);
     expect((await stored())[0]).toMatchObject({ timesWatched: 1, lastWatched: LATER });
   });
 
@@ -515,7 +515,7 @@ describe('a mark of our own is never read back', () => {
     await answer('tt9900001');
     await run();
     account.change('tt9900001', {}, { timesWatched: 2, lastWatched: LATER.toISOString() });
-    await sync();
+    await sync(db);
     expect((await stored())[0]).toMatchObject({ timesWatched: 1, lastWatched: LATER });
   });
 
@@ -524,7 +524,7 @@ describe('a mark of our own is never read back', () => {
     await answer('tt9900001');
     await run();
     account.change('tt9900001', {}, { ...played, timesWatched: 1, flaggedWatched: 1 });
-    await sync();
+    await sync(db);
     expect((await stored())[0]).toMatchObject({ timesWatched: 1, flaggedWatched: 1, lastWatched: LATER });
   });
 
@@ -539,11 +539,11 @@ describe('a mark of our own is never read back', () => {
 });
 
 describe('taking back', () => {
-  const undo = (id: string, viewerId = alex) => deleteOpinion({ titleId: id, viewerId }, LATER);
+  const undo = (id: string, viewerId = alex) => deleteOpinion(db, { titleId: id, viewerId }, LATER);
 
   it('removes the mark when the answer is undone, and marks again for a new one', async () => {
     const account = stremio(libraryFilm('tt9900001'));
-    await sync();
+    await sync(db);
     const before = await snapshots();
     await answer('tt9900001');
     await answer('tt9900002');
@@ -555,13 +555,13 @@ describe('taking back', () => {
     expect(account.items.get('tt9900001')!.state).toEqual(libraryFilm('tt9900001').state);
     expect(account.items.get('tt9900002')!.state).toMatchObject({ timesWatched: 0, lastWatched: null });
     expect((await marks()).map((mark) => mark.takenBackAt)).toEqual([LATER, LATER]);
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual(before);
 
     await answer('tt9900002', 'loved', alex, new Date(LATER.getTime() + 1000));
     await run({ earlier: true }, new Date(LATER.getTime() + 2000));
     expect(account.items.get('tt9900002')!.state).toMatchObject({ timesWatched: 1 });
-    await sync();
+    await sync(db);
     expect(await snapshots()).toEqual(before);
   });
 
@@ -586,7 +586,7 @@ describe('taking back', () => {
     await undo('tt9900001');
     await run({}, LATER);
     account.change('tt9900001', {}, { timesWatched: 1, timeWatched: 5000, timeOffset: 5000, overallTimeWatched: 5000, lastWatched: LATER.toISOString() });
-    await sync();
+    await sync(db);
     expect((await stored())[0]).toMatchObject({ timesWatched: 0, timeOffset: 5000 });
   });
 

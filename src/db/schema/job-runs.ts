@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { check, integer, pgEnum, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { check, integer, pgEnum, pgPolicy, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
+import { householdIdOrNone, ofHouseholdOrNone } from './households.js';
 
 export const jobOutcome = pgEnum('job_outcome', ['running', 'succeeded', 'failed']);
 
@@ -16,8 +17,11 @@ export const jobRuns = pgTable(
     rowsRead: integer('rows_read').notNull().default(0),
     rowsWritten: integer('rows_written').notNull().default(0),
     rowsSkipped: integer('rows_skipped').notNull().default(0),
+    // None for the work of the instance
+    householdId: householdIdOrNone(),
   },
   (table) => [
+    ofHouseholdOrNone(),
     check(
       'job_runs_outcome_check',
       sql`case ${table.outcome}
@@ -52,6 +56,7 @@ export const jobRunCounts = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.jobRunId, table.counter] }),
+    pgPolicy('of_household', { using: sql`exists (select 1 from job_runs where job_runs.id = job_run_id)` }),
     check('job_run_counts_value_check', sql`${table.value} >= 0`),
   ],
 );

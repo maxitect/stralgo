@@ -27,6 +27,36 @@ export default defineConfig(
     },
   },
   {
+    // SPEC §10.3: these connections go past the policies that keep households apart. The files that may use them: signing
+    // in and joining, the scheduler's queue, migrations, and what removes old data of every household at once
+    files: ['src/**/*.ts', 'scripts/**/*.ts', 'curator/**/*.ts'],
+    ignores: [
+      'src/engine/**',
+      '**/*.test.ts',
+      'src/**/test-*.ts',
+      'src/auth/auth.ts',
+      'src/db/accounts.ts',
+      'src/db/job-requests.ts',
+      'src/db/migrate.ts',
+      'src/db/prune.ts',
+      'src/db/tmdb-data.ts',
+    ],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '/index\\.js$',
+              importNames: ['instanceDb', 'getAuthDb'],
+              message: 'It reaches every household: take `householdDb`, or name the file in eslint.config.js with its reason.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // SPEC §10.2: the engine is pure
     files: ['src/engine/**/*.ts'],
     rules: {

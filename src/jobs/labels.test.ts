@@ -33,7 +33,7 @@ const file = async (...lines: string[]) => {
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   directory = await mkdtemp(join(tmpdir(), 'labels-'));
-  await ensureViewers({ viewers: [alex, sam] });
+  await ensureViewers(db, { viewers: [alex, sam] });
   await db.insert(titles).values([first, second].map((imdbId) => ({ imdbId, name: imdbId, type: 'movie' as const })));
   await db.insert(librarySnapshots).values(
     [first, second].map((titleId) => ({
@@ -56,21 +56,21 @@ beforeEach(async () => {
 describe('labels', () => {
   it('round-trips manual audiences and their watches outside Stremio', async () => {
     const [a, s] = (await db.select().from(viewers).orderBy(viewers.position)).map(({ id }) => id);
-    await writeLabel(first, [a!, s!], [a!, s!]);
-    await writeLabel(second, [s!], []);
+    await writeLabel(db, first, [a!, s!], [a!, s!]);
+    await writeLabel(db, second, [s!], []);
     const before = await state();
 
     const cwd = process.cwd();
     process.chdir(directory);
     try {
-      await exportLabels();
+      await exportLabels(db);
       const [name] = await readdir('.private/labels');
       const path = join('.private/labels', name!);
       expect(await readFile(path, 'utf8')).toBe(
         `imdb_id,viewer,seen_before\n${first},alex,true\n${first},sam,true\n${second},sam,false\n`,
       );
       await clear();
-      await importLabels([path]);
+      await importLabels(db, [path]);
     } finally {
       process.chdir(cwd);
     }
@@ -79,22 +79,22 @@ describe('labels', () => {
 
   it('round-trips a title that nobody watched, as a line with no viewer', async () => {
     const [a] = (await db.select().from(viewers).orderBy(viewers.position)).map(({ id }) => id);
-    await writeLabel(first, 'nobody', []);
-    await writeLabel(second, [a!], []);
+    await writeLabel(db, first, 'nobody', []);
+    await writeLabel(db, second, [a!], []);
     const before = await state();
 
     const cwd = process.cwd();
     process.chdir(directory);
     try {
-      await exportLabels();
+      await exportLabels(db);
       const [name] = await readdir('.private/labels');
       const path = join('.private/labels', name!);
       expect(await readFile(path, 'utf8')).toBe(`imdb_id,viewer,seen_before\n${first},,false\n${second},alex,false\n`);
       await clear();
-      await importLabels([path]);
+      await importLabels(db, [path]);
       expect(await state()).toEqual(before);
       expect((await db.select().from(titleAudiences)).filter(({ nobody }) => nobody).map(({ titleId }) => titleId)).toEqual([first]);
-      await importLabels([path]);
+      await importLabels(db, [path]);
     } finally {
       process.chdir(cwd);
     }
@@ -107,20 +107,20 @@ describe('labels', () => {
     ['nobody marked as having seen it', [`${second},alex,false`, `${first},,true`]],
   ])('rejects %s and writes nothing', async (_, lines) => {
     const path = await file('imdb_id,viewer,seen_before', ...lines);
-    await expect(importLabels([path])).rejects.toThrow(/line 3/i);
+    await expect(importLabels(db, [path])).rejects.toThrow(/line 3/i);
     expect(await state()).toEqual({ audiences: [], members: [], seen: [] });
   });
 
   it('writes nothing when nothing changed', async () => {
     const path = await file('imdb_id,viewer,seen_before', `${first},alex,true`);
-    await importLabels([path]);
+    await importLabels(db, [path]);
     const decided = await db.select().from(titleAudiences);
-    await importLabels([path]);
+    await importLabels(db, [path]);
     expect(await db.select().from(titleAudiences)).toEqual(decided);
   });
 
   it('skips a title the database does not hold', async () => {
-    await importLabels([await file('imdb_id,viewer,seen_before', 'tt9999999,alex,false', `${first},alex,false`)]);
+    await importLabels(db, [await file('imdb_id,viewer,seen_before', 'tt9999999,alex,false', `${first},alex,false`)]);
     expect((await state()).audiences).toEqual([`${first} manual`]);
     expect(console.log).toHaveBeenLastCalledWith('labels:import: 2 titles read, 1 written, 1 not in this database');
   });
@@ -133,13 +133,13 @@ describe('labels', () => {
     ['a missing column', `${second},alex`],
   ])('rejects %s and writes nothing', async (_, line) => {
     const path = await file('imdb_id,viewer,seen_before', `${first},alex,false`, line);
-    await expect(importLabels([path])).rejects.toThrow(/line 3/i);
+    await expect(importLabels(db, [path])).rejects.toThrow(/line 3/i);
     expect(await state()).toEqual({ audiences: [], members: [], seen: [] });
   });
 
   it('refuses with one viewer', async () => {
-    await ensureViewers({ viewers: [alex] });
-    await expect(exportLabels()).rejects.toThrow('nothing to label');
-    await expect(importLabels([await file('imdb_id,viewer,seen_before')])).rejects.toThrow('nothing to label');
+    await ensureViewers(db, { viewers: [alex] });
+    await expect(exportLabels(db)).rejects.toThrow('nothing to label');
+    await expect(importLabels(db, [await file('imdb_id,viewer,seen_before')])).rejects.toThrow('nothing to label');
   });
 });

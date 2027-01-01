@@ -4,7 +4,7 @@ import { loadSettings } from '../db/settings.js';
 import { dayIn } from '../day.js';
 import { picksSince, turnedDownAnswers } from '../db/curator.js';
 import { readDismissals } from '../db/dismissals.js';
-import { getDb } from '../db/index.js';
+import { getDb, type HouseholdDb } from '../db/index.js';
 import {
   type curatorPicks,
   externalWatches,
@@ -61,8 +61,8 @@ export const tmdb = {
 type Access = { api: typeof tmdb & NonNullable<Parameters<typeof resolveTitle>[2]>; request: Parameters<typeof resolveTitle>[1]; releaseRegions: readonly string[] };
 
 /** TMDB in turn with the other jobs, with the key and the household's settings. */
-async function tmdbAccess(client: typeof tmdb): Promise<Access> {
-  const { language, region, releaseRegions } = await loadSettings();
+async function tmdbAccess(db: HouseholdDb, client: typeof tmdb): Promise<Access> {
+  const { language, region, releaseRegions } = await loadSettings(db);
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the curator-ingest job needs it to resolve picks');
   const limit = retrying(tmdbTurn);
@@ -163,12 +163,11 @@ function readReplies([first = '', second]: readonly string[], viewers: Parameter
  * The given titles the household already knows: in the library beyond a watchlist entry, marked as seen, or answered
  * as liked. And who turned each one down: a viewer by their answer, or with no viewer, "not for us".
  */
-async function known(ids: string[], now: Date) {
-  const db = getDb();
+async function known(db: HouseholdDb, ids: string[], now: Date) {
   const items = await db.select().from(libraryItems).where(inArray(libraryItems.titleId, ids));
   const episodes = await db.select().from(seriesEpisodes).where(inArray(seriesEpisodes.titleId, ids));
   // What nobody watched is no reason to think the household knows it
-  const audiences = await readAudiences(ids);
+  const audiences = await readAudiences(db, ids);
   const inLibrary = items
     .filter((item) => !nobodyWatched({ audience: audiences.get(item.titleId) }))
     // The history only tells a rewatch from a finish, and both are engaged
@@ -195,7 +194,7 @@ async function known(ids: string[], now: Date) {
     );
   return {
     engaged: new Set([...inLibrary, ...[...seenElsewhere, ...seen].map((row) => row.titleId)]),
-    turnedDown: [...(await turnedDownAnswers(ids)), ...(await readDismissals(ids))],
+    turnedDown: [...(await turnedDownAnswers(db, ids)), ...(await readDismissals(db, ids))],
   };
 }
 
@@ -235,6 +234,7 @@ type Offer = { titles: ReadonlySet<string>; taken: boolean };
 
 /** SPEC §7.2 step 4. A title given twice counts once, at its first place. `seen`: the titles of the picks before these. */
 async function validate(
+  db: HouseholdDb,
   picks: CuratedPick[],
   found: (Resolved | 'failed' | undefined)[],
   now: Date,
@@ -242,11 +242,11 @@ async function validate(
   offer: Offer,
 ) {
   const ids = found.flatMap((title) => (title && title !== 'failed' ? [title.imdbId] : []));
-  const { engaged, turnedDown } = await known(ids, now);
+  const { engaged, turnedDown } = await known(db, ids, now);
   const since = new Date(now.getTime() - params.curator_brief_weeks * 7 * DAY_MS);
-  const repeated = new Set((await picksSince(since)).map((pick) => pick.titleId));
+  const repeated = new Set((await picksSince(db, since)).map((pick) => pick.titleId));
   const viewerIds = new Map(
-    (await getDb().select().from(viewers).where(eq(viewers.active, true))).map(({ slug, id }) => [slug, id]),
+    (await db.select().from(viewers).where(eq(viewers.active, true))).map(({ slug, id }) => [slug, id]),
   );
   return picks.map((pick, index): Checked => {
     const title = found[index];
@@ -362,19 +362,19 @@ function withReplacements(checked: readonly Checked[], replacements: readonly Ch
  * Checks what the agent returned, one JSON text for each round (SPEC §7.2 step 4). The picks of the first round come
  * first, in their order.
  */
-export async function checkReplies(replies: readonly string[], client: typeof tmdb, now: Date) {
-  const { viewers, timezone } = await loadSettings();
+export async function checkReplies(db: HouseholdDb, replies: readonly string[], client: typeof tmdb, now: Date) {
+  const { viewers, timezone } = await loadSettings(db);
   const { output, replacements } = readReplies(replies, viewers);
-  const access = await tmdbAccess(client);
+  const access = await tmdbAccess(db, client);
   const seen = new Set<string>();
-  const offer = { titles: new Set((await readShareable(now)).map(({ titleId }) => titleId)), taken: false };
-  const known = async (picks: Checked[]) => withNevers(await withDates(picks, access));
-  let checked = await known(await validate(output.picks, await resolvePicks(output.picks, access), now, seen, offer));
+  const offer = { titles: new Set((await readShareable(db, now)).map(({ titleId }) => titleId)), taken: false };
+  const known = async (picks: Checked[]) => withNevers(db, await withDates(picks, access));
+  let checked = await known(await validate(db, output.picks, await resolvePicks(output.picks, access), now, seen, offer));
   const day = dayIn(timezone, now);
   if (replacements.length) {
     const found = await resolvePicks(replacements, access, checked.length);
     // A title of the first round given again is no replacement
-    const added = (await validate(replacements, found, now, seen, offer)).filter(({ outcome }) => outcome !== 'duplicate');
+    const added = (await validate(db, replacements, found, now, seen, offer)).filter(({ outcome }) => outcome !== 'duplicate');
     checked = withReplacements(checked, await known(added), day);
   }
   return { checked, updates: output.dossier_updates, access, day };
@@ -452,18 +452,18 @@ Return only {"picks":[…]} with ${wanted.join(', and ')}. Every rule for a pick
  * step 2). A reply that cannot be read is always sent back. Rejected picks are when the shared row is left short or too few
  * of the others are new, and a search is left to replace them with. With no time, request or money left, nothing is.
  */
-export async function correctionFor(call: CuratorCall, client = tmdb, now = new Date()): Promise<string | undefined> {
+export async function correctionFor(db: HouseholdDb, call: CuratorCall, client = tmdb, now = new Date()): Promise<string | undefined> {
   const { seconds, searches, requests = 1, usd = 1 } = call.left;
   if (call.error || seconds < params.curator_correction_min_minutes * 60 || requests < 1 || usd < 0.01) return undefined;
   let json: string;
   try {
     json = extractJson(call.reply);
-    readReplies([json], (await loadSettings()).viewers);
+    readReplies([json], (await loadSettings(db)).viewers);
   } catch (error) {
     return askAgain(call.reply, error instanceof MalformedReply ? error.wrong : [errorMessage(error)]);
   }
   if (searches < 1) return undefined;
-  const { checked, day } = await checkReplies([json], client, now);
+  const { checked, day } = await checkReplies(db, [json], client, now);
   const old = tooOld(checked, day);
   if (!old.length && countedOf(checked).length >= params.curator_correction_below) return undefined;
   const rejected = rejectedOf(checked).filter(({ requestFailed }) => !requestFailed);
@@ -474,10 +474,10 @@ export async function correctionFor(call: CuratorCall, client = tmdb, now = new 
  * The job of the host's script: a call on standard input, and on standard output the searches, the seconds and the
  * dollars left on one line and the correction after it, or nothing when the reply stands.
  */
-export async function curatorCheck(input: string): Promise<void> {
+export async function curatorCheck(db: HouseholdDb, input: string): Promise<void> {
   const [call] = readCalls(input) ?? [];
   // Another agent's bare JSON says nothing of what is left
-  const correction = call && (await correctionFor(call));
+  const correction = call && (await correctionFor(db, call));
   if (!correction) return;
   const { searches, usd = 0 } = call.left;
   // The check took time too

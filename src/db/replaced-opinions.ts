@@ -1,9 +1,10 @@
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
-import { loadOpinion, type Tx } from './opinions.js';
+import { loadOpinion } from './opinions.js';
 import { outsideItems, outsideRatings, outsideReplacedOpinions, outsideSources, titleOpinions } from './schema/index.js';
+import type { HouseholdDb } from './index.js';
 
-type Answer = typeof titleOpinions.$inferSelect;
-type Replaced = typeof outsideReplacedOpinions.$inferSelect;
+type Answer = Omit<typeof titleOpinions.$inferSelect, 'householdId'>;
+type Replaced = Omit<typeof outsideReplacedOpinions.$inferSelect, 'householdId'>;
 type Key = Pick<Answer, 'titleId' | 'viewerId'>;
 /** An item of a source of the viewer, with the date its rating was last applied with. */
 type Held = { itemId: number; sourceId: number; titleId: string; appliedAt: Date | null };
@@ -39,7 +40,7 @@ const personsUnder = (items: { replaced: Replaced | null }[]) =>
   items.flatMap(({ replaced }) => (replaced && !replaced.fromItemId ? [replaced] : []))[0];
 
 /** The viewer's items of the titles, and what each replaced. */
-async function readHeld(tx: Tx, viewerId: number, titleIds: string[]) {
+async function readHeld(tx: HouseholdDb, viewerId: number, titleIds: string[]) {
   return tx
     .select({
       itemId: outsideItems.id,
@@ -57,7 +58,7 @@ async function readHeld(tx: Tx, viewerId: number, titleIds: string[]) {
     .then((rows) => rows.map((row) => ({ ...row, titleId: row.titleId! })));
 }
 
-const keep = (tx: Tx, row: Replaced) =>
+const keep = (tx: HouseholdDb, row: Replaced) =>
   tx.insert(outsideReplacedOpinions).values(row).onConflictDoUpdate({ target: outsideReplacedOpinions.itemId, set: row });
 
 /**
@@ -66,7 +67,7 @@ const keep = (tx: Tx, row: Replaced) =>
  * is one that itself replaced an answer of this source: what stays recorded is the last that was not its own. A person's
  * answer that no other item has recorded is never given up for a source's.
  */
-export async function recordReplaced(tx: Tx, { itemId, sourceId, ...key }: Key & { itemId: number; sourceId: number }, standing: Answer | undefined) {
+export async function recordReplaced(tx: HouseholdDb, { itemId, sourceId, ...key }: Key & { itemId: number; sourceId: number }, standing: Answer | undefined) {
   const items = await readHeld(tx, key.viewerId, [key.titleId]);
   const held = standing ? holders(items, standing) : [];
   // Written over a person's word, a deletion too: what any source had replaced before it is no longer theirs
@@ -90,7 +91,7 @@ export async function recordReplaced(tx: Tx, { itemId, sourceId, ...key }: Key &
  * or changed by a person, or written by another source, stays. Of sources that rated on one day, the one that has
  * recorded what it replaced is the writer.
  */
-export async function correctAnswer(tx: Tx, sourceId: number, standing: Answer, opinion: Answer['opinion']): Promise<boolean> {
+export async function correctAnswer(tx: HouseholdDb, sourceId: number, standing: Answer, opinion: Answer['opinion']): Promise<boolean> {
   const held = holders(await readHeld(tx, standing.viewerId, [standing.titleId]), standing);
   const self = held.find((one) => one.sourceId === sourceId);
   if (!self || (!self.replaced && held[0]!.replaced) || standing.opinion === opinion) return false;
@@ -99,14 +100,14 @@ export async function correctAnswer(tx: Tx, sourceId: number, standing: Answer, 
 }
 
 /** A rating that changed at its source changes what others recorded as its answer. */
-export const followRating = (tx: Tx, itemId: number, opinion: Answer['opinion'], ratedAt: Date) =>
+export const followRating = (tx: HouseholdDb, itemId: number, opinion: Answer['opinion'], ratedAt: Date) =>
   tx
     .update(outsideReplacedOpinions)
     .set({ opinion, createdAt: ratedAt, updatedAt: ratedAt, confirmedAt: ratedAt })
     .where(eq(outsideReplacedOpinions.fromItemId, itemId));
 
 /** The person's answer that a source's answer to the title stands on, if a source wrote the one that stands. */
-export async function readPersonsUnder(tx: Tx, standing: Answer): Promise<Answer | undefined> {
+export async function readPersonsUnder(tx: HouseholdDb, standing: Answer): Promise<Answer | undefined> {
   const items = await readHeld(tx, standing.viewerId, [standing.titleId]);
   const under = holders(items, standing).length ? personsUnder(items) : undefined;
   return under && { titleId: standing.titleId, viewerId: standing.viewerId, ...answerIn(under) };
@@ -116,14 +117,14 @@ export async function readPersonsUnder(tx: Tx, standing: Answer): Promise<Answer
  * Takes back the answer the source wrote for a title its viewer did not watch, and returns it. A person's answer under
  * it comes back; another source's does not.
  */
-export async function withdrawAnswer(tx: Tx, sourceId: number, key: Key): Promise<Answer | undefined> {
+export async function withdrawAnswer(tx: HouseholdDb, sourceId: number, key: Key): Promise<Answer | undefined> {
   const [standing] = await tx.select().from(titleOpinions).where(answerKey(key)).for('update');
   if (!standing) return undefined;
   const items = await readHeld(tx, key.viewerId, [key.titleId]);
   if (!holders(items, standing).some((one) => one.sourceId === sourceId)) return undefined;
   const under = await readPersonsUnder(tx, standing);
   await tx.delete(titleOpinions).where(answerKey(key));
-  if (under) await loadOpinion(under, tx);
+  if (under) await loadOpinion(tx, under);
   return standing;
 }
 
@@ -132,15 +133,15 @@ export async function withdrawAnswer(tx: Tx, sourceId: number, key: Key): Promis
  * `under` is the person's answer it stood on, where that is not the one that stands now. What the sources recorded is
  * made to say so again, since one of them may be gone.
  */
-export async function restoreAnswer(tx: Tx, answer: Answer, under?: Answer): Promise<void> {
+export async function restoreAnswer(tx: HouseholdDb, answer: Answer, under?: Answer): Promise<void> {
   const [standing = under] = await tx.select().from(titleOpinions).where(answerKey(answer)).for('update');
   const items = await readHeld(tx, answer.viewerId, [answer.titleId]);
   const [writer] = holders(items, answer);
   if (!writer) {
-    if (standing) await loadOpinion(standing, tx);
+    if (standing) await loadOpinion(tx, standing);
     return;
   }
-  if (!(await loadOpinion(answer, tx))) return;
+  if (!(await loadOpinion(tx, answer))) return;
   const recorded = personsUnder(items);
   if (JSON.stringify(recorded && answerIn(recorded)) === JSON.stringify(standing && answerIn(standing))) return;
   await recordReplaced(tx, { ...writer, viewerId: answer.viewerId }, standing);
@@ -152,7 +153,7 @@ export async function restoreAnswer(tx: Tx, answer: Answer, under?: Answer): Pro
  * the viewer was before both. What a removed source's answer was recorded as goes with its item. While a source's answer
  * stands, one of the sources left has the person's answer under it.
  */
-export async function undoRatings(tx: Tx, viewerId: number, sourceId: number) {
+export async function undoRatings(tx: HouseholdDb, viewerId: number, sourceId: number) {
   const titlesOfSource = await tx
     .selectDistinct({ titleId: outsideItems.titleId })
     .from(outsideItems)
@@ -205,6 +206,6 @@ export async function undoRatings(tx: Tx, viewerId: number, sourceId: number) {
   for (const row of moved) await keep(tx, row);
   for (const { answer, under } of gone) {
     await tx.delete(titleOpinions).where(answerKey(answer));
-    if (under) await loadOpinion({ titleId: answer.titleId, viewerId, ...answerIn(under) }, tx);
+    if (under) await loadOpinion(tx, { titleId: answer.titleId, viewerId, ...answerIn(under) });
   }
 }

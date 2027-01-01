@@ -84,7 +84,7 @@ beforeEach(async () => {
   expect(tvEndpoint(ADDRESS, 'secure').host).toBe('127.0.0.1');
   doors.dialled.length = 0;
   restart();
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   await createAccount('boss', 'admin');
   await createAccount('sam', 'user');
   cookies = { boss: await sessionCookie('boss'), sam: await sessionCookie('sam') };

@@ -2,6 +2,7 @@ import { readSourceTitles } from '../db/outside.js';
 import { insertLike, readStandingLikes, readWantedLikes, updateLike } from '../db/stremio-likes.js';
 import { type LikeStatus, readLikeStatus, sendLikeStatus } from '../sources/stremio-likes.js';
 import { isImdbId } from './library-row.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Standing = Awaited<ReturnType<typeof readStandingLikes>>[number]['like'];
 type Wanted = Awaited<ReturnType<typeof readWantedLikes>>[number]['status'];
@@ -28,10 +29,10 @@ export type Replaced = Pick<Like, 'name' | 'type' | 'wanted'> & { replace: Date;
  * or changed in Stremio stays so. One that was tried before comes last, so that a few that are always refused do not hold
  * up the rest.
  */
-export async function planLikes(replacing: ReadonlyMap<string, Replaced> = new Map()): Promise<Like[]> {
-  const wanted = new Map((await readWantedLikes()).map((one) => [one.titleId, one]));
-  const standing = new Map((await readStandingLikes()).map((one) => [one.like.titleId, one]));
-  const fromSource = await readSourceTitles();
+export async function planLikes(db: HouseholdDb, replacing: ReadonlyMap<string, Replaced> = new Map()): Promise<Like[]> {
+  const wanted = new Map((await readWantedLikes(db)).map((one) => [one.titleId, one]));
+  const standing = new Map((await readStandingLikes(db)).map((one) => [one.like.titleId, one]));
+  const fromSource = await readSourceTitles(db);
   const likes = [...new Set([...wanted.keys(), ...standing.keys(), ...replacing.keys()])].sort().flatMap((titleId): Like[] => {
     const want = wanted.get(titleId);
     const have = standing.get(titleId);
@@ -84,6 +85,7 @@ export const stremioLikeCalls: Likes = likeCalls;
  * a write, and throws where it is no longer the one that was read.
  */
 export async function sendLike(
+  db: HouseholdDb,
   planned: Like,
   { likes, key, now }: { likes: Likes; key: () => Promise<string>; now: () => Date },
   dryRun: boolean,
@@ -91,7 +93,7 @@ export async function sendLike(
   const { titleId, name, type } = planned;
   let { row } = planned;
   if (released(planned)) {
-    if (!dryRun) await updateLike(row!.id, { takenBackAt: now() });
+    if (!dryRun) await updateLike(db, row!.id, { takenBackAt: now() });
     row = undefined;
     if (!planned.wanted && !planned.replace) return false;
   }
@@ -108,30 +110,30 @@ export async function sendLike(
   switch (decision.do) {
     case 'leave': {
       const values = { status: planned.wanted!, sentStatus: null, leftAt: now() };
-      if (row) await updateLike(row.id, values);
-      else await insertLike({ titleId, ...values });
+      if (row) await updateLike(db, row.id, values);
+      else await insertLike(db, { titleId, ...values });
       return false;
     }
     case 'forget':
-      if (row) await updateLike(row.id, { takenBackAt: now() });
+      if (row) await updateLike(db, row.id, { takenBackAt: now() });
       return false;
     case 'note':
-      await updateLike(row!.id, { status: planned.wanted!, sentStatus: planned.wanted });
+      await updateLike(db, row!.id, { status: planned.wanted!, sentStatus: planned.wanted });
       return false;
     case 'takeBack':
       // No longer known to be there, so that an answer given again after a lost reply is looked at again. Somebody
       // else's that is replaced by no like has no row
-      if (row) await updateLike(row.id, { status: there!, sentStatus: null });
+      if (row) await updateLike(db, row.id, { status: there!, sentStatus: null });
       await likes.send(await key(), media, decision.status);
-      if (row) await updateLike(row.id, { takenBackAt: now() });
+      if (row) await updateLike(db, row.id, { takenBackAt: now() });
       return true;
     case 'send': {
       const { status, previousWatched } = decision;
       // Stored before it is sent
-      const id = row ? row.id : (await insertLike({ titleId, status, previousWatched })).id;
-      if (row) await updateLike(id, { status, previousWatched, sentStatus: there });
+      const id = row ? row.id : (await insertLike(db, { titleId, status, previousWatched })).id;
+      if (row) await updateLike(db, id, { status, previousWatched, sentStatus: there });
       await likes.send(await key(), media, status);
-      await updateLike(id, { sentStatus: status });
+      await updateLike(db, id, { sentStatus: status });
       return true;
     }
   }

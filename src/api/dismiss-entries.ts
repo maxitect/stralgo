@@ -11,6 +11,7 @@ import { standingPicks } from '../db/picks.js';
 import { titleType } from '../db/schema/index.js';
 import { searchGroups } from './search-groups.js';
 import { splitRowId } from '../engine/rows.js';
+import type { HouseholdDb } from '../db/index.js';
 
 const RESULTS = 30;
 // Of a person or a category, before the group is opened
@@ -43,6 +44,7 @@ type Viewers = Awaited<ReturnType<typeof activeViewers>>;
  * viewers the caller answers for, whose answers alone are shown; `household` adds what is said for everyone.
  */
 export async function dismissEntries(
+  db: HouseholdDb,
   config: z.infer<typeof configSchema>,
   query: string,
   mine: Viewers,
@@ -50,7 +52,7 @@ export async function dismissEntries(
   date: Intl.DateTimeFormat,
   group?: string,
 ) {
-  const viewers = await activeViewers();
+  const viewers = await activeViewers(db);
   const mineIds = new Set(mine.map(({ id }) => id));
   // Another viewer's rows are theirs
   const others = new Set(
@@ -58,17 +60,17 @@ export async function dismissEntries(
       .filter(({ id }) => !household && !mineIds.has(id))
       .flatMap(({ slug }) => titleType.enumValues.map((type) => splitRowId(`for-${slug}`, type))),
   );
-  const picked = await standingPicks();
-  const found = query ? await searchGroups(query, group, 0, FEW, RESULTS) : [];
+  const picked = await standingPicks(db);
+  const found = query ? await searchGroups(db, query, group, 0, FEW, RESULTS) : [];
   const rows = query
     ? []
     : await Promise.all(
-        (await readBoard(config))
+        (await readBoard(db, config))
           .filter((row) => row.on && !row.favourite && !others.has(row.id))
           .map(async (row) => ({
             heading: rowHeading(row),
             // What stands in the household's row is in no other (SPEC §2.3)
-            titleIds: (await latestRun(row.id)).map(({ titleId }) => titleId).filter((titleId) => !picked.has(titleId)),
+            titleIds: (await latestRun(db, row.id)).map(({ titleId }) => titleId).filter((titleId) => !picked.has(titleId)),
           })),
       );
   // What was found by name is headed "Found", as it was. An opened group holds all of it
@@ -82,9 +84,9 @@ export async function dismissEntries(
       }))
     : rows.map((row) => ({ ...row, key: undefined, total: undefined, close: false }));
   const shown = sections.flatMap(({ titleIds }) => titleIds);
-  const recent = await recentActions(RECENT);
-  const cards = await readTitleCards([...shown, ...recent.map(({ titleId }) => titleId)]);
-  const state = await readDismissState(shown);
+  const recent = await recentActions(db, RECENT);
+  const cards = await readTitleCards(db, [...shown, ...recent.map(({ titleId }) => titleId)]);
+  const state = await readDismissState(db, shown);
   const named = ({ slug, name }: Viewers[number]) => ({ slug, name });
   const title = (titleId: string) => {
     const { name, ...card } = cards.get(titleId)!;

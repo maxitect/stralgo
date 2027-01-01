@@ -25,7 +25,7 @@ beforeEach(async () => {
 
 describe('the span a title says', () => {
   it('is its whole run for a series, and its release year for a film', async () => {
-    const cards = await readTitleCards(['tt9900001', 'tt9900002', 'tt9900003', 'tt9900004', 'tt9900005']);
+    const cards = await readTitleCards(db, ['tt9900001', 'tt9900002', 'tt9900003', 'tt9900004', 'tt9900005']);
     expect(Object.fromEntries([...cards.values()].map(({ name, year }) => [name, year]))).toEqual({
       Running: '2024–',
       Ended: '2001–2006',

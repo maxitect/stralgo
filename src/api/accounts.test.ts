@@ -12,6 +12,7 @@ import { ensureViewers } from '../db/viewers.js';
 import { adminPassword } from '../jobs/admin-password.js';
 import { newSetupCode } from './accounts.js';
 import { accountsSchema } from './schema/accounts.js';
+import { instanceDb } from '../db/index.js';
 
 const db = useTestDb();
 
@@ -53,8 +54,8 @@ beforeEach(async () => {
   for (const method of ['log', 'warn', 'error'] as const) {
     vi.spyOn(console, method).mockImplementation((...said) => void lines.push(said.join(' ')));
   }
-  await ensureViewers(config);
-  ids = new Map((await activeViewers()).map(({ slug, id }) => [slug, id]));
+  await ensureViewers(db, config);
+  ids = new Map((await activeViewers(db)).map(({ slug, id }) => [slug, id]));
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -81,12 +82,12 @@ describe('the first account (AC1)', () => {
     for (const wrong of ['', 'nonsense', newSetupCode()]) {
       expect((await post(app, '/setup', { ...first, code: wrong })).status).toBe(403);
     }
-    expect(await listAccounts()).toEqual([]);
+    expect(await listAccounts(db)).toEqual([]);
   });
 
   it('refuses every code when the app made none', async () => {
     expect((await post(appWith(), '/setup', { ...first, code: '' })).status).toBe(403);
-    expect(await listAccounts()).toEqual([]);
+    expect(await listAccounts(db)).toEqual([]);
   });
 
   it('takes the code, typed without its dashes, and signs the admin in', async () => {
@@ -95,7 +96,7 @@ describe('the first account (AC1)', () => {
 
     expect(await to(response)).toBe('200 /start');
     expect((await app.request('/stats', { headers: { cookie: cookieOf(response) } })).status).toBe(200);
-    expect(await listAccounts()).toMatchObject([{ username: 'boss', role: 'admin', viewerId: null }]);
+    expect(await listAccounts(db)).toMatchObject([{ username: 'boss', role: 'admin', viewerId: null }]);
   });
 
   it('is gone for good once an account exists: the used code and the form are refused', async () => {
@@ -105,7 +106,7 @@ describe('the first account (AC1)', () => {
     expect((await app.request('/setup')).status).toBe(404);
     expect((await post(app, '/setup', { ...first, username: 'other' })).status).toBe(404);
     expect((await post(appWith(newSetupCode()), '/setup', first)).status).toBe(404);
-    expect(await listAccounts()).toHaveLength(1);
+    expect(await listAccounts(db)).toHaveLength(1);
   });
 
   it('makes one admin of two requests at the same moment', async () => {
@@ -113,7 +114,7 @@ describe('the first account (AC1)', () => {
     const responses = await Promise.all(['one', 'two'].map((username) => post(app, '/setup', { ...first, username })));
 
     expect(responses.map(({ status }) => status).sort()).toEqual([200, 404]);
-    expect(await listAccounts()).toHaveLength(1);
+    expect(await listAccounts(db)).toHaveLength(1);
     expect(await db.select().from(credentials)).toHaveLength(1);
   });
 
@@ -131,7 +132,7 @@ describe('the first account (AC1)', () => {
     for (const bad of [{ username: 'a' }, { username: 'two words' }, { username: '.boss' }, { username: 'boss.' }, { username: 'bo..ss' }, { password: 'short' }]) {
       expect((await post(app, '/setup', { ...first, ...bad })).status).toBe(400);
     }
-    expect(await listAccounts()).toEqual([]);
+    expect(await listAccounts(db)).toEqual([]);
   });
 });
 
@@ -165,7 +166,7 @@ describe('registration (AC2)', () => {
       const response = await app.request(path, { method: 'POST', headers: { 'sec-fetch-site': 'same-origin' }, body });
       expect(response.status, path).toBe(404);
     }
-    expect(await listAccounts()).toHaveLength(1);
+    expect(await listAccounts(db)).toHaveLength(1);
   });
 
   it('lets an invite make one account, for the viewer it names, once', async () => {
@@ -177,12 +178,12 @@ describe('registration (AC2)', () => {
     expect(await to(response)).toBe('200 /');
     expect((await app.request('/rate/alex', { headers: { cookie: cookieOf(response) } })).status).toBe(200);
     expect((await app.request('/rate/sam', { headers: { cookie: cookieOf(response) } })).status).toBe(403);
-    expect((await listAccounts())[1]).toMatchObject({ username: 'alex', role: 'user', viewerId: ids.get('alex') });
+    expect((await listAccounts(db))[1]).toMatchObject({ username: 'alex', role: 'user', viewerId: ids.get('alex') });
 
     const again = await accept(app, code, 'second');
     expect(again.status).toBe(400);
     expect(await again.text()).toContain('has been used or has expired');
-    expect(await listAccounts()).toHaveLength(2);
+    expect(await listAccounts(db)).toHaveLength(2);
   });
 
   it('gives one account to two who use it at once', async () => {
@@ -191,7 +192,7 @@ describe('registration (AC2)', () => {
     const responses = await Promise.all(['one', 'two'].map((username) => accept(app, code, username)));
 
     expect(responses.map(({ status }) => status).sort()).toEqual([200, 400]);
-    expect(await listAccounts()).toHaveLength(2);
+    expect(await listAccounts(db)).toHaveLength(2);
   });
 
   it('refuses an invite after it expired, a made-up one and one replaced by a newer', async () => {
@@ -202,7 +203,7 @@ describe('registration (AC2)', () => {
     expect((await accept(app, 'made-up', 'late')).status).toBe(400);
     await db.update(invites).set({ expiresAt: new Date(Date.now() - 1000) });
     expect((await accept(app, code, 'late')).status).toBe(400);
-    expect(await listAccounts()).toHaveLength(1);
+    expect(await listAccounts(db)).toHaveLength(1);
   });
 
   it('keeps the invite when the user name is taken', async () => {
@@ -225,7 +226,7 @@ describe('registration (AC2)', () => {
 
     expect((await post(app, '/accounts/invite', { viewer: 'alex' }, { cookie })).status).toBe(400);
     expect((await post(app, '/accounts', { viewer: 'alex', username: 'again', password }, { cookie })).status).toBe(400);
-    expect(await listAccounts()).toHaveLength(2);
+    expect(await listAccounts(db)).toHaveLength(2);
   });
 
   it('keeps a hash of the code alone', async () => {
@@ -246,10 +247,10 @@ describe('the admin’s page of accounts', () => {
     cookie = await sessionCookie('boss');
   });
   const asAdmin = (path: string, fields: Record<string, string>) => post(app, path, fields, { cookie });
-  const idOf = async (username: string) => (await listAccounts()).find((account) => account.username === username)!.id;
+  const idOf = async (username: string) => (await listAccounts(db)).find((account) => account.username === username)!.id;
 
   it('creates an account for a viewer, drops their invite, sets a new password and removes it', async () => {
-    await saveInvite('0'.repeat(64), ids.get('sam')!, new Date(Date.now() + 1000));
+    await saveInvite(db, '0'.repeat(64), ids.get('sam')!, new Date(Date.now() + 1000));
     expect((await asAdmin('/accounts', { viewer: 'sam', username: 'Sam', password })).status).toBe(204);
     expect(await db.select().from(invites)).toEqual([]);
     const theirs = await sessionCookie('sam');
@@ -260,7 +261,7 @@ describe('the admin’s page of accounts', () => {
     expect((await signIn(app, 'sam', 'another long one', { 'x-forwarded-for': caller() })).status).toBe(200);
 
     expect((await asAdmin('/accounts/remove', { id: await idOf('sam') })).status).toBe(204);
-    expect((await listAccounts()).map(({ username }) => username)).toEqual(['boss']);
+    expect((await listAccounts(db)).map(({ username }) => username)).toEqual(['boss']);
     expect(await db.select().from(sessions)).toHaveLength(1);
   });
 
@@ -279,7 +280,7 @@ describe('the admin’s page of accounts', () => {
     const id = await idOf('boss');
     expect((await asAdmin('/accounts/password', { id, password: 'another long one' })).status).toBe(400);
     expect((await asAdmin('/accounts/remove', { id })).status).toBe(400);
-    expect(await listAccounts()).toHaveLength(1);
+    expect(await listAccounts(db)).toHaveLength(1);
   });
 
   it('sets which viewer the admin is, if no account has them', async () => {
@@ -287,15 +288,15 @@ describe('the admin’s page of accounts', () => {
     expect((await asAdmin('/accounts/viewer', { viewer: 'sam' })).status).toBe(400);
     expect((await asAdmin('/accounts/viewer', { viewer: 'alex' })).status).toBe(204);
     expect((await asAdmin('/accounts/viewer', { viewer: 'alex' })).status).toBe(204);
-    expect((await listAccounts())[0]!.viewerId).toBe(ids.get('alex'));
+    expect((await listAccounts(db))[0]!.viewerId).toBe(ids.get('alex'));
     expect((await asAdmin('/accounts/viewer', { viewer: '' })).status).toBe(204);
-    expect((await listAccounts())[0]!.viewerId).toBeNull();
+    expect((await listAccounts(db))[0]!.viewerId).toBeNull();
   });
 
   it('has a command for its own lost password, which signs it out everywhere', async () => {
     vi.stubEnv('AUTH_SECRET', authSecret);
-    await expect(adminPassword(async () => 'short')).rejects.toThrow('Nothing was changed');
-    await adminPassword(async () => 'a brand new password');
+    await expect(adminPassword(db, async () => 'short')).rejects.toThrow('Nothing was changed');
+    await adminPassword(db, async () => 'a brand new password');
 
     expect((await app.request('/', { headers: { cookie } })).status).toBe(303);
     expect((await signIn(app, 'boss', password, { 'x-forwarded-for': caller() })).status).toBe(401);
@@ -371,12 +372,12 @@ describe('the usual attacks (AC6)', () => {
 
   it('keeps a session and a password out of the log when the database fails', async () => {
     const cookie = await sessionCookie('boss');
-    await db.execute(sql`alter table sessions rename to sessions_gone`);
+    await instanceDb().execute(sql`alter table sessions rename to sessions_gone`);
     try {
       expect((await app.request('/', { headers: { cookie } })).status).toBe(500);
       expect((await signIn(app, 'boss', password, { 'x-forwarded-for': caller() })).status).toBe(500);
     } finally {
-      await db.execute(sql`alter table sessions_gone rename to sessions`);
+      await instanceDb().execute(sql`alter table sessions_gone rename to sessions`);
     }
     const log = lines.join('\n');
     expect(log).toContain('Request failed');

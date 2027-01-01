@@ -31,7 +31,7 @@ export function householdRows({ viewers, rows, curator }: Pick<z.infer<typeof co
 export type Favourite = { key: string; name: string; viewers: string[] };
 
 type Type = (typeof titleType.enumValues)[number];
-type Stored = typeof homeRows.$inferSelect;
+type Stored = Omit<typeof homeRows.$inferSelect, 'householdId'>;
 
 export type BoardRow = {
   id: string;

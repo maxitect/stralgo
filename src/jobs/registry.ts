@@ -1,10 +1,9 @@
-import { loadConfig } from '../config.js';
 import { loadSettings, stremioSwitches } from '../db/settings.js';
 import { loadEnv, pushKeys } from '../env.js';
 import { withJobRun } from '../db/job-run.js';
 import { errorMessage } from '../error-message.js';
 import { SYNC_AGAIN, SYNC_FINISHED } from '../db/job-requests.js';
-import { pruneLookups } from '../db/lookups.js';
+import { pruneLookups } from '../db/prune.js';
 import { migrateDb } from '../db/migrate.js';
 import { adminPassword } from './admin-password.js';
 import { backfill, parseBackfillArgs } from './backfill.js';
@@ -56,13 +55,14 @@ import { syncFinished } from './sync-finished.js';
 import { exportVerdicts, importVerdicts } from './verdicts.js';
 import { compareVersions, parseVersionArgs, reportVersions } from './versions.js';
 import { parseWikiArgs, wikiGenres } from './wiki-genres.js';
+import type { HouseholdDb } from '../db/index.js';
 
 /**
  * Runs nothing while the categories are off, without a key or left to the server's script, but for taking in a batch that
  * was paid for and, with that script, going on with the run over the catalogue it was part of.
  */
-async function mayJudge(): Promise<boolean> {
-  const config = await loadSettings();
+async function mayJudge(db: HouseholdDb): Promise<boolean> {
+  const config = await loadSettings(db);
   const state = categoriesState(config);
   if (state === 'on' || (state === 'off' && (await awaitsBatch())) || (state === 'host' && (await apiUnderWay()))) return true;
   const why = { off: 'switched off', 'no key': `${categoriesKey(config)} is not set`, host: 'left to Claude Code on the server' }[state];
@@ -74,180 +74,187 @@ async function mayJudge(): Promise<boolean> {
 const MAX_HOST_CHARS = 5_000_000;
 
 /** Notifies the devices: in the morning of all that is new, after a viewing of the titles found. */
-async function notifyDevices(found?: string[]) {
+async function notifyDevices(db: HouseholdDb, found?: string[]) {
   const keys = pushKeys(loadEnv());
-  if (keys) await push((await loadSettings()).timezone, keys, found);
+  if (keys) await push(db, (await loadSettings(db)).timezone, keys, found);
 }
 
 const MARK_JOB = 'mark-watched';
 
-const registered: Record<string, Parameters<typeof withJobRun>[1]> = {
+const registered: Record<string, (db: HouseholdDb) => ReturnType<Parameters<typeof withJobRun>[2]>> = {
   backup: () => backup(),
   embed: () => embed(),
   'imdb-genres': () => imdbGenres(),
-  outside: () => outside(),
-  'prune-lookups': pruneLookups,
+  outside: (db) => outside(db),
+  'prune-lookups': () => pruneLookups(),
   ratings: () => ratings(),
-  sync,
+  sync: (db) => sync(db),
 };
 
 /** The curator's picks are judged before the rows are made, so that a `never` reaches them. Without it the rules do. */
-async function rebuildWithPicks() {
-  await jobs[NEXT_JOB]!([]).catch((error: unknown) => console.error(`categories: ${errorMessage(error)}`));
-  await jobs.rebuild!([]);
+async function rebuildWithPicks(db: HouseholdDb) {
+  await jobs[NEXT_JOB]!([], db).catch((error: unknown) => console.error(`categories: ${errorMessage(error)}`));
+  await jobs.rebuild!([], db);
 }
 
-export const jobs: Record<string, (args: string[]) => Promise<void>> = {
+/** Every job, run for the household whose connection it is given. Those of the instance read its clock and settings. */
+export const jobs: Record<string, (args: string[], db: HouseholdDb) => Promise<void>> = {
   // Not recorded: `job_runs` does not exist before the first migration
   migrate: () => migrateDb(),
   // Run by hand, not scheduled
-  'admin-password': () => adminPassword(),
-  'labels:export': () => exportLabels(),
-  'labels:import': importLabels,
-  'opinions:export': () => exportOpinions(),
-  'opinions:import': importOpinions,
-  'verdicts:export': () => exportVerdicts(),
-  'verdicts:import': importVerdicts,
+  'admin-password': (_args, db) => adminPassword(db),
+  'labels:export': (_args, db) => exportLabels(db),
+  'labels:import': (args, db) => importLabels(db, args),
+  'opinions:export': (_args, db) => exportOpinions(db),
+  'opinions:import': (args, db) => importOpinions(db, args),
+  'verdicts:export': (_args, db) => exportVerdicts(db),
+  'verdicts:import': (args, db) => importVerdicts(db, args),
   // Run by hand, never scheduled: the rows of a version of the engine are asked about, not served (SPEC §9.7)
-  versions: async (args) => {
+  versions: async (args, db) => {
     const version = parseVersionArgs(args);
-    await withJobRun('versions', () => compareVersions(version));
+    await withJobRun(db, 'versions', () => compareVersions(db, version));
   },
-  'versions:report': async () => console.log(await reportVersions()),
+  'versions:report': async (_args, db) => console.log(await reportVersions(db)),
   // Weekly and when a learner is switched on. With none on it reads nothing more and records nothing
-  experiments: async () => {
-    const learners = await askedLearners();
+  experiments: async (_args, db) => {
+    const learners = await askedLearners(db);
     if (!learners.length) return;
     const learner = turnOf(learners, new Date());
-    const asked = withJobRun('experiments', () => askAbout(learner));
+    const asked = withJobRun(db, 'experiments', () => askAbout(db, learner));
     // A service that is down is recorded as a failure, and is no reason to fail what comes after
     await (learner === 'tabpfn'
       ? asked.catch((error: unknown) => console.error(`experiments: ${errorMessage(error)}`))
       : asked);
   },
   // Asked for by the scheduler when the learner service first answers or changes, and by _Check again_ (SPEC §10.1)
-  'learner-check': async () => {
-    await withJobRun('learner-check', checkLearner);
+  'learner-check': async (_args, db) => {
+    await withJobRun(db, 'learner-check', () => checkLearner(db));
   },
   // Asked for on Settings, or by hand. The scheduler passes what it was asked for as one argument (SPEC §9.2)
-  'learner-test': async (args) => {
+  'learner-test': async (args, db) => {
     const order = parseLearnerTestArgs(args.flatMap((arg) => arg.split(' ')));
-    await withJobRun('learner-test', () => learnerTest(order));
+    await withJobRun(db, 'learner-test', () => learnerTest(db, order));
   },
   // Not scheduled: run by hand, or asked for on the Dossier page with a viewer's slug or `us`
-  'dossier-draft': async ([subject]) => {
-    await withJobRun('dossier-draft', () => dossierDraft(new Date(), subject));
+  'dossier-draft': async ([subject], db) => {
+    await withJobRun(db, 'dossier-draft', () => dossierDraft(db, new Date(), subject));
   },
-  'curator-brief': async (args) => {
+  'curator-brief': async (args, db) => {
     const date = parseBriefArgs(args);
     // Refused before `job_runs`, as is the ingest: neither may read as this week's
-    if (!date) await assertBriefWanted();
-    await withJobRun('curator-brief', () => curatorBrief(date));
+    if (!date) await assertBriefWanted(db);
+    await withJobRun(db, 'curator-brief', () => curatorBrief(db, date));
   },
   // Refused before `job_runs`: a run that never started must not count as the week's
-  curator: async () => {
-    await assertCuratorApi();
-    await withJobRun('curator', () =>
-      curator({ brief: briefStep, check: (call) => correctionFor(call), ingest: ingestStep, trace: traceStep, rebuild: rebuildWithPicks }),
+  curator: async (_args, db) => {
+    await assertCuratorApi(db);
+    await withJobRun(db, 'curator', () =>
+      curator(db, {
+        brief: () => briefStep(db),
+        check: (call) => correctionFor(db, call),
+        ingest: (calls) => ingestStep(db, calls),
+        trace: (calls, why) => traceStep(db, calls, why),
+        rebuild: () => rebuildWithPicks(db),
+      }),
     );
   },
   // What the server's script asks for, nothing printed when there is nothing to do, and what it brings back (SPEC §10.8)
-  'curator:ask': async () => {
-    const brief = await giveToHost('curator', async (round) => (round ? briefStep() : undefined));
+  'curator:ask': async (_args, db) => {
+    const brief = await giveToHost(db, 'curator', async (round) => (round ? briefStep(db) : undefined));
     if (brief) process.stdout.write(`${brief}\n`);
   },
-  'dossier-refresh:ask': async () => void process.stdout.write(printAsks((await giveToHost('dossier_refresh', (round) => askRefresh(round))) ?? [])),
-  'dossier-refresh:take': async () => {
+  'dossier-refresh:ask': async (_args, db) => void process.stdout.write(printAsks((await giveToHost(db, 'dossier_refresh', (round) => askRefresh(db, round))) ?? [])),
+  'dossier-refresh:take': async (_args, db) => {
     const work = await readInput(process.stdin, MAX_HOST_CHARS);
-    await withJobRun('dossier-refresh', () => takeRefresh(work));
+    await withJobRun(db, 'dossier-refresh', () => takeRefresh(db, work));
   },
-  'categories:ask': async () =>
-    void process.stdout.write(printAsks((await giveToHost('categories', async (round) => (round ? askCategories() : undefined))) ?? [])),
-  'categories:take': async () => {
+  'categories:ask': async (_args, db) =>
+    void process.stdout.write(printAsks((await giveToHost(db, 'categories', async (round) => (round ? askCategories(db) : undefined))) ?? [])),
+  'categories:take': async (_args, db) => {
     const work = await readInput(process.stdin, MAX_HOST_CHARS);
-    await withJobRun('categories', () => takeCategories(work));
+    await withJobRun(db, 'categories', () => takeCategories(db, work));
   },
-  'curator-ingest': async () => {
-    await assertPicksWanted();
-    await withJobRun('curator-ingest', curatorIngestFromStdin);
+  'curator-ingest': async (_args, db) => {
+    await assertPicksWanted(db);
+    await withJobRun(db, 'curator-ingest', () => curatorIngestFromStdin(db));
   },
   // The host's script asks for these between the agent and the ingest. They are not recorded in `job_runs`
-  'curator-check': async () => curatorCheck(await readInput(process.stdin)),
-  'curator-trace': () => curatorTraceFromStdin(),
+  'curator-check': async (_args, db) => curatorCheck(db, await readInput(process.stdin)),
+  'curator-trace': (_args, db) => curatorTraceFromStdin(db),
   // Run by hand. Both read, and write no row (SPEC §9.6)
-  'curator-score': curatorScores,
-  'curator-compare': (args) => curatorCompare(parseCompareArgs(args)),
+  'curator-score': (args, db) => curatorScores(db, args),
+  'curator-compare': (args, db) => curatorCompare(db, parseCompareArgs(args)),
   // `--all` starts the run over the catalogue, which goes on by itself (SPEC §8.3)
-  categories: async (args) => {
+  categories: async (args, db) => {
     const order = parseCategoryArgs(args);
-    if (order.command === 'status') return categoriesStatus();
+    if (order.command === 'status') return categoriesStatus(db);
     if (order.command === 'export') return exportCategories();
-    if (order.command === 'import') return importCategories(order.file);
-    if (!(await mayJudge())) return;
+    if (order.command === 'import') return importCategories(db, order.file);
+    if (!(await mayJudge(db))) return;
     const work =
       order.command === 'titles' ? { command: order.command, titleIds: await readTitleList(order.file) } : { command: order.command };
-    await withJobRun(['categories', ...args.slice(0, 1)].join(' '), () => categories(work));
+    await withJobRun(db, ['categories', ...args.slice(0, 1)].join(' '), () => categories(db, work));
   },
   // Every few minutes while a batch is on its way, so it is not recorded: its runs are in `category_runs`
-  [NEXT_JOB]: async () => {
-    if (await mayJudge()) await categories({ command: 'next' });
+  [NEXT_JOB]: async (_args, db) => {
+    if (await mayJudge(db)) await categories(db, { command: 'next' });
   },
   // Switched off or without a key, nothing runs and nothing is recorded (SPEC §7.4)
-  'dossier-refresh': async (args) => {
+  'dossier-refresh': async (args, db) => {
     const subject = parseRefreshArgs(args);
-    const config = await loadSettings();
+    const config = await loadSettings(db);
     const state = config.dossierRefresh.enabled && config.dossierRefresh.runtime === 'host' ? 'host' : refreshState(config);
     if (state !== 'on') {
       const why = { off: 'switched off', 'no key': 'ANTHROPIC_API_KEY is not set', host: 'left to Claude Code on the server' }[state];
       console.log(`dossier-refresh: ${why}, nothing is sent`);
       return;
     }
-    await withJobRun('dossier-refresh', () => dossierRefresh(subject));
+    await withJobRun(db, 'dossier-refresh', () => dossierRefresh(db, subject));
   },
   // Every answer asks for `mark-watched` by itself, and the daily rebuild is the next try (SPEC §10.4)
-  rebuild: async () => {
-    await withJobRun('rebuild', rebuild);
-    await jobs[MARK_JOB]!([]).catch((error: unknown) => console.error(`${MARK_JOB}: ${errorMessage(error)}`));
+  rebuild: async (_args, db) => {
+    await withJobRun(db, 'rebuild', () => rebuild(db));
+    await jobs[MARK_JOB]!([], db).catch((error: unknown) => console.error(`${MARK_JOB}: ${errorMessage(error)}`));
   },
   // `--dry-run` prints what would be written, `--earlier` takes the answers from before the switch was turned on
-  [MARK_JOB]: async (args) => {
+  [MARK_JOB]: async (args, db) => {
     const options = parseMarkArgs(args);
-    await markWatched(() => stremioSwitches(loadConfig()), options);
+    await markWatched(db, async () => stremioSwitches(db, await loadSettings(db)), options);
   },
   // What a page waits for. Each keeps its own outcome, so none is recorded in `job_runs`
-  lookup: (args) => lookup(parseId(args)),
-  add: (args) => add(parseId(args)),
-  bring: (args) => bring(parseId(args)),
+  lookup: (args, db) => lookup(db, parseId(args)),
+  add: (args, db) => add(db, parseId(args)),
+  bring: (args, db) => bring(db, parseId(args)),
   // Vectors for titles a page has added, in turn with the chains. Its own name, so that no chain counts it as its `embed`
-  'embed-added': async (args) => {
+  'embed-added': async (args, db) => {
     const ids = parseTitleIds(args);
-    await withJobRun('embed added', () => embedAdded(ids));
+    await withJobRun(db, 'embed added', () => embedAdded(ids));
   },
   // Asked for by a player's event. Each is recorded as the `sync` it runs
-  [SYNC_FINISHED]: () => syncFinished(SYNC_FINISHED, () => jobs.sync!([]), notifyDevices),
-  [SYNC_AGAIN]: () => syncFinished(SYNC_AGAIN, () => jobs.sync!([]), notifyDevices),
+  [SYNC_FINISHED]: (_args, db) => syncFinished(db, SYNC_FINISHED, () => jobs.sync!([], db), (found) => notifyDevices(db, found)),
+  [SYNC_AGAIN]: (_args, db) => syncFinished(db, SYNC_AGAIN, () => jobs.sync!([], db), (found) => notifyDevices(db, found)),
   // Records itself, and only when there is a device to notify
-  push: () => notifyDevices(),
-  enrich: async (args) => {
+  push: (_args, db) => notifyDevices(db),
+  enrich: async (args, db) => {
     const recheck = parseEnrichArgs(args);
-    await withJobRun('enrich', () => enrich(undefined, undefined, recheck));
+    await withJobRun(db, 'enrich', () => enrich(db, undefined, undefined, recheck));
   },
   // `--all` asks about every title left in one run, by hand
-  backfill: async (args) => {
+  backfill: async (args, db) => {
     const all = parseBackfillArgs(args);
-    await withJobRun('backfill', () => backfill(undefined, all ? Infinity : undefined));
+    await withJobRun(db, 'backfill', () => backfill(db, undefined, all ? Infinity : undefined));
   },
   // `--all` reads every title that waits in one run, by hand
-  'wiki-genres': async (args) => {
+  'wiki-genres': async (args, db) => {
     const all = parseWikiArgs(args);
-    await withJobRun('wiki-genres', () => wikiGenres(all));
+    await withJobRun(db, 'wiki-genres', () => wikiGenres(all));
   },
   // Recorded with its sources, so that the daily and the weekly run are told apart (SPEC §10.4)
-  expand: async (args) => {
+  expand: async (args, db) => {
     // A page asks with one argument that holds them all
     const sources = parseSources(args.flatMap((arg) => arg.split(' ')));
-    await withJobRun(['expand', ...sources].join(' '), () => expand(sources));
-    await judgeSoon();
+    await withJobRun(db, ['expand', ...sources].join(' '), () => expand(db, sources));
+    await judgeSoon(db);
   },
-  ...Object.fromEntries(Object.entries(registered).map(([name, job]) => [name, () => withJobRun(name, job)])),
+  ...Object.fromEntries(Object.entries(registered).map(([name, job]) => [name, (_args: string[], db: HouseholdDb) => withJobRun(db, name, () => job(db))])),
 };

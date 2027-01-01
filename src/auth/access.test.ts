@@ -22,8 +22,8 @@ const title = 'tt9900001';
 
 async function household(configured: (typeof alex)[]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
-  await ensureViewers(config);
-  const ids = new Map((await activeViewers()).map(({ slug, id }) => [slug, id]));
+  await ensureViewers(db, config);
+  const ids = new Map((await activeViewers(db)).map(({ slug, id }) => [slug, id]));
   return { app: createApp({ token, config, authSecret }), ids };
 }
 
@@ -359,7 +359,7 @@ async function check(app: ReturnType<typeof createApp>, table: Case[], columns: 
 }
 
 const seedDossiers = async (ids: Map<string, number>) => {
-  for (const viewerId of ids.values()) await addDossierVersion({ viewerId, body: 'Likes films.', note: '', source: 'manual' });
+  for (const viewerId of ids.values()) await addDossierVersion(db, { viewerId, body: 'Likes films.', note: '', source: 'manual' });
 };
 
 describe('every route', { timeout: 60_000 }, () => {
@@ -489,10 +489,10 @@ describe('what a page shows', () => {
   async function two() {
     const { app, ids } = await household([alex, sam]);
     await seedDossiers(ids);
-    await addDossierVersion({ viewerId: null, body: 'Together: films.', note: '', source: 'manual' });
+    await addDossierVersion(db, { viewerId: null, body: 'Together: films.', note: '', source: 'manual' });
     await createAccount('boss', 'admin');
     await createAccount('alex', 'user', ids.get('alex'));
-    await writeOpinion({ titleId: title, viewerId: ids.get('sam')!, opinion: 'favourite', updatedAt: new Date() });
+    await writeOpinion(db, { titleId: title, viewerId: ids.get('sam')!, opinion: 'favourite', updatedAt: new Date() });
     const page = async (username: string, path: string) =>
       (await app.request(path, { headers: { cookie: await sessionCookie(username) } })).text();
     return { app, ids, page };

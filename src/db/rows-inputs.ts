@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { getDb } from './index.js';
+import type { HouseholdDb } from './index.js';
 import { poolMeans } from './pool-means.js';
 import { readFavourites } from './people.js';
 import { loadProfileInputs } from './profile-inputs.js';
@@ -7,29 +7,29 @@ import { readNarrowFine, readStatedTastes, readSubjectTitles } from './tastes.js
 import { currentModel, imdbRatings, impressions, titleEmbeddings, titlePeople, titles } from './schema/index.js';
 
 /** The answers that act on the rows, with what their titles are found by. A loved person is read as a favourite. */
-export async function loadTastes() {
-  const stated = await readStatedTastes();
-  const concepts = [...stated.concepts, ...(await readNarrowFine())];
+export async function loadTastes(db: HouseholdDb) {
+  const stated = await readStatedTastes(db);
+  const concepts = [...stated.concepts, ...(await readNarrowFine(db))];
   const named = new Set(concepts.map((taste) => taste.concept));
   const refused = stated.people.filter((taste) => taste.answer === 'never');
   return {
     never: {
       people: refused,
       concepts: stated.concepts.filter((taste) => taste.answer === 'never'),
-      credits: await getDb()
+      credits: await db
         .select()
         .from(titlePeople)
         .where(inArray(titlePeople.personId, refused.map((taste) => taste.personId))),
     },
     less: stated.people.filter((taste) => taste.answer === 'less'),
     concepts,
-    byConcept: await readSubjectTitles(named),
+    byConcept: await readSubjectTitles(db, named),
   };
 }
 
 /** What the rows are assembled from: every embedded title, and the household. The candidates' vectors come apart. */
-export async function loadRowsInputs() {
-  const catalogue = await getDb()
+export async function loadRowsInputs(db: HouseholdDb) {
+  const catalogue = await db
     .select({
       imdbId: titles.imdbId,
       type: titles.type,
@@ -44,10 +44,10 @@ export async function loadRowsInputs() {
     .leftJoin(imdbRatings, eq(imdbRatings.imdbId, titles.imdbId))
     .orderBy(asc(titles.imdbId));
   return {
-    inputs: await loadProfileInputs(),
-    favourites: await readFavourites(),
-    tastes: await loadTastes(),
-    impressions: await getDb()
+    inputs: await loadProfileInputs(db),
+    favourites: await readFavourites(db),
+    tastes: await loadTastes(db),
+    impressions: await db
       .select({ titleId: impressions.titleId, rowId: impressions.rowId, shownOn: impressions.shownOn })
       .from(impressions),
     poolMeans: await poolMeans(),

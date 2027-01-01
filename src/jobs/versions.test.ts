@@ -41,7 +41,7 @@ const noTaste: TasteOf = (_, vectors, ids) =>
   new Map([...ids].filter((id) => vectors.has(id)).map((id) => [id, { taste: 0, rank: 0, exemplars: [] }]));
 
 async function seed(household: (typeof alex)[]) {
-  await ensureViewers({ viewers: household });
+  await ensureViewers(db, { viewers: household });
   await db.insert(embeddingModels).values(currentModel).onConflictDoNothing();
   const all = [...films, ...liked, ...disliked];
   await db
@@ -73,7 +73,7 @@ async function seed(household: (typeof alex)[]) {
 }
 
 const served = async () => {
-  const { run, items } = (await latestRunItems())!;
+  const { run, items } = (await latestRunItems(db))!;
   return { run: run.id, items: items.map(({ rowId, rank, titleId, reason }) => ({ rowId, rank, titleId, reason })) };
 };
 
@@ -99,18 +99,18 @@ beforeEach(() => void vi.spyOn(console, 'log').mockImplementation(() => {}));
 describe.each([[[alex]], [[alex, sam]]])('comparing versions for %j', { timeout: 60_000 }, (household) => {
   beforeEach(async () => {
     await seed(household);
-    await rebuild(options);
+    await rebuild(db, options);
   }, 60_000);
 
   it('finds no title to ask about for the engine against itself', async () => {
-    await compareVersions('engine', options);
+    await compareVersions(db, 'engine', options);
     expect(await db.select().from(versionRuns)).toHaveLength(1);
     expect(await db.select().from(versionTitles)).toEqual([]);
   });
 
   it('asks about what one of the two alone puts first, and leaves what is served as it was', async () => {
     const before = await served();
-    await compareVersions('standard', { ...options, tasteOf: noTaste });
+    await compareVersions(db, 'standard', { ...options, tasteOf: noTaste });
     const asked = await db.select().from(versionTitles);
     for (const viewer of await db.select().from(viewers)) {
       const mine = asked.filter((one) => one.viewerId === viewer.id);
@@ -121,14 +121,14 @@ describe.each([[[alex]], [[alex, sam]]])('comparing versions for %j', { timeout:
     expect(await db.select().from(recommendationRuns)).toHaveLength(1);
     expect(await served()).toEqual(before);
     // Served again, the rows are what they were
-    await rebuild(options);
+    await rebuild(db, options);
     expect((await served()).items).toEqual(before.items);
   });
 
   it('finds the version without taste worse from the answers', async () => {
-    await compareVersions('standard', { ...options, tasteOf: noTaste });
+    await compareVersions(db, 'standard', { ...options, tasteOf: noTaste });
     await answerAll();
-    const report = await reportVersions();
+    const report = await reportVersions(db);
     expect(report).toContain('the served engine is ahead');
     expect(report).not.toContain('standard is ahead');
     expect(report).not.toContain('tt99');

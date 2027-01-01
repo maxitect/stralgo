@@ -1,6 +1,6 @@
 import { eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { latestRun } from '../db/latest-run.js';
 import { readPicked, standingPicks } from '../db/picks.js';
 import { imdbRatings, titles } from '../db/schema/index.js';
@@ -17,19 +17,19 @@ export const photoUrl = (profilePath: string) => `https://image.tmdb.org/t/p/h63
 export const artUrl = (titleId: string) => `https://images.metahub.space/background/small/${titleId}/img`;
 
 /** What the row holds, in order: the household's own as it is now, any other from the latest run. */
-async function held(rowId: string): Promise<{ titleId: string; reason?: string }[]> {
-  if (rowId === PICKED_ROW) return readPicked();
-  const stored = await latestRun(rowId);
+async function held(db: HouseholdDb, rowId: string): Promise<{ titleId: string; reason?: string }[]> {
+  if (rowId === PICKED_ROW) return readPicked(db);
+  const stored = await latestRun(db, rowId);
   if (isTooShort(rowId, stored.length)) return [];
   // A title stands in the household's row alone, from the moment it is put there (SPEC §8.3)
-  const picked = await standingPicks();
+  const picked = await standingPicks(db);
   return stored.filter((item) => !picked.has(item.titleId));
 }
 
 /** The row's meta previews, in rank order (SPEC §8.2). */
-export async function catalogMetas(rowId: string, skip: number): Promise<z.infer<typeof metaPreviewSchema>[]> {
-  const items = (await held(rowId)).slice(skip);
-  const found = await getDb()
+export async function catalogMetas(db: HouseholdDb, rowId: string, skip: number): Promise<z.infer<typeof metaPreviewSchema>[]> {
+  const items = (await held(db, rowId)).slice(skip);
+  const found = await db
     .select({
       imdbId: titles.imdbId,
       type: titles.type,

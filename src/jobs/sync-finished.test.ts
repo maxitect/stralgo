@@ -39,7 +39,7 @@ const snapshotsOf = (titleId: string) => db.$count(librarySnapshots, eq(libraryS
 async function schedulerAt(now: Date) {
   const request = await claimRequest(now, 'none', 'queue');
   if (!request) return undefined;
-  await jobs[request.jobName]!([request.argument]).finally(() => finishRequest(request.id));
+  await jobs[request.jobName]!([request.argument], db).finally(() => finishRequest(request.id));
   return request.jobName;
 }
 
@@ -47,7 +47,7 @@ beforeEach(async () => {
   vi.stubEnv('STREMIO_AUTH_KEY', 'dummy-key');
   for (const method of ['log', 'warn', 'error'] as const) vi.spyOn(console, method).mockImplementation(() => {});
   libraryIs(today);
-  await jobs.sync!([]);
+  await jobs.sync!([], db);
   await db.delete(jobRuns);
 });
 afterEach(() => {
@@ -57,7 +57,7 @@ afterEach(() => {
 describe('a finished title a player told of', () => {
   it('is found by one sync, and not once more by the daily one', async () => {
     const told = new Date();
-    await syncAfterFinish(finished, told);
+    await syncAfterFinish(db, finished, told);
     libraryIs(nextDay);
     expect(await schedulerAt(told)).toBeUndefined();
     expect(await schedulerAt(new Date(told.getTime() + wait))).toBe(SYNC_FINISHED);
@@ -68,14 +68,14 @@ describe('a finished title a player told of', () => {
     expect(await requests()).toEqual([]);
 
     const items = await db.select().from(libraryItems);
-    await jobs.sync!([]);
+    await jobs.sync!([], db);
     expect(await snapshotsOf(finished)).toBe(2);
     expect(await db.select().from(libraryItems)).toEqual(items);
   });
 
   it('is looked for once more when the library had nothing new of it, and then left to the daily run', async () => {
     const told = new Date();
-    await syncAfterFinish(finished, told);
+    await syncAfterFinish(db, finished, told);
     // Another title changed meanwhile: that says nothing of this one
     libraryIs(nextDay.map((item) => (item._id === finished ? today.find(({ _id }) => _id === finished)! : item)));
     expect(await schedulerAt(new Date(told.getTime() + wait))).toBe(SYNC_FINISHED);
@@ -89,15 +89,15 @@ describe('a finished title a player told of', () => {
     expect(await syncs()).toEqual(['sync succeeded', 'sync succeeded']);
 
     libraryIs(nextDay);
-    await jobs.sync!([]);
+    await jobs.sync!([], db);
     expect(await snapshotsOf(finished)).toBe(2);
   });
 
   it('is not looked for again when another sync found it first', async () => {
     const told = new Date();
-    await syncAfterFinish(finished, told);
+    await syncAfterFinish(db, finished, told);
     libraryIs(nextDay);
-    await jobs.sync!([]);
+    await jobs.sync!([], db);
     expect(await schedulerAt(new Date(told.getTime() + wait))).toBe(SYNC_FINISHED);
     expect(await requests()).toEqual([]);
     expect(await snapshotsOf(finished)).toBe(2);
@@ -105,7 +105,7 @@ describe('a finished title a player told of', () => {
 
   it('is looked for once more after Stremio did not answer', async () => {
     const told = new Date();
-    await syncAfterFinish(finished, told);
+    await syncAfterFinish(db, finished, told);
     vi.mocked(fetchLibrary).mockRejectedValue(new Error('no answer'));
     await expect(schedulerAt(new Date(told.getTime() + wait))).rejects.toThrow('no answer');
     expect((await requests()).map(({ jobName }) => jobName)).toEqual([SYNC_AGAIN]);
@@ -115,13 +115,13 @@ describe('a finished title a player told of', () => {
 
   it('waits for a chain that is close, and is looked for with the next one when its process died', async () => {
     const told = new Date();
-    await syncAfterFinish('tt9900015', told);
+    await syncAfterFinish(db, 'tt9900015', told);
     const due = new Date(told.getTime() + wait);
     expect(await hasWaitingRequest(due, 'all', 'queue')).toBe(false);
     expect(await hasWaitingRequest(due, 'answers', 'queue')).toBe(true);
     await claimRequest(due);
 
-    await syncAfterFinish(finished, told);
+    await syncAfterFinish(db, finished, told);
     libraryIs(nextDay);
     await schedulerAt(due);
     expect(await requests()).toEqual([]);
@@ -131,7 +131,7 @@ describe('a finished title a player told of', () => {
   it('shares one look, and one second look, with others finished close to it', async () => {
     const told = new Date();
     for (const [i, titleId] of [finished, 'tt9900015', 'tt9900001'].entries()) {
-      await syncAfterFinish(titleId, new Date(told.getTime() + i * MINUTE));
+      await syncAfterFinish(db, titleId, new Date(told.getTime() + i * MINUTE));
     }
     libraryIs(nextDay.map((item) => (item._id === finished ? item : today.find(({ _id }) => _id === item._id) ?? item)));
     expect(await schedulerAt(new Date(told.getTime() + wait))).toBe(SYNC_FINISHED);
@@ -150,20 +150,20 @@ describe('a finished title a player told of', () => {
     vi.mocked(fetchLibrary).mockClear();
     for (const calls of [1, 1]) {
       const told = new Date();
-      await syncAfterFinish('tt9900015', told);
+      await syncAfterFinish(db, 'tt9900015', told);
       expect(await schedulerAt(new Date(told.getTime() + wait))).toBe(SYNC_FINISHED);
       expect(fetchLibrary).toHaveBeenCalledTimes(calls);
       await db.delete(jobRequests).where(eq(jobRequests.jobName, SYNC_AGAIN));
       expect(await requests()).toEqual([]);
     }
-    await jobs.sync!([]);
+    await jobs.sync!([], db);
     expect(fetchLibrary).toHaveBeenCalledTimes(2);
   });
 });
 
 it('finds with the daily run what no player told of', async () => {
   libraryIs(nextDay);
-  await jobs.sync!([]);
+  await jobs.sync!([], db);
   expect(await snapshotsOf(finished)).toBe(2);
   expect(await requests()).toEqual([]);
 });

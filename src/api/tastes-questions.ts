@@ -28,6 +28,7 @@ import { tastesToLookAt } from './look-again.js';
 import { conceptsToAnswer } from './taste-changes.js';
 import { readOffer } from './taste-offers.js';
 import { cardIdOf } from './still-never.js';
+import type { HouseholdDb } from '../db/index.js';
 
 // The page holds these ready, and asks for more while it still has some
 const batch = 24;
@@ -63,8 +64,8 @@ async function personCards(personIds: number[]) {
 }
 
 /** The viewer's answers that say something of a title: every one but a skip. */
-const ratedBy = async (viewerId: number) =>
-  new Set((await readViewerOpinions(viewerId)).flatMap(({ titleId, opinion }) => (opinion === 'skip' ? [] : [titleId])));
+const ratedBy = async (db: HouseholdDb, viewerId: number) =>
+  new Set((await readViewerOpinions(db, viewerId)).flatMap(({ titleId, opinion }) => (opinion === 'skip' ? [] : [titleId])));
 
 /**
  * The posters of a card (SPEC §8.3). A concept shows the most typical of its best known titles. A universe, studio or
@@ -127,10 +128,10 @@ export function kindOf(key: string): Kind {
 }
 
 /** The cards of the keys, in their order, of those with a name. */
-export async function setCards(viewerId: number, keys: string[]) {
-  const byKey = await readSubjectTitles(new Set(keys));
+export async function setCards(db: HouseholdDb, viewerId: number, keys: string[]) {
+  const byKey = await readSubjectTitles(db, new Set(keys));
   const sizes = await readTitleSizes();
-  const rated = await ratedBy(viewerId);
+  const rated = await ratedBy(db, viewerId);
   const entities = keys.flatMap((key) => parseEntityKey(key) ?? []);
   const names = new Map(conceptNames);
   for (const kind of ['studio', 'channel', 'keyword'] as const) {
@@ -152,12 +153,12 @@ const placedSlugs = new Set(placed.map(({ slug }) => slug));
  * The concepts of the catalogue not yet taken: those in the place of one the viewer had answered, then those they rated
  * most of.
  */
-async function conceptQuestions(viewerId: number, taken: ReadonlySet<string>) {
-  const open = orderConcepts(await readListedTitles([...concepts, ...placed]), await ratedBy(viewerId))
+async function conceptQuestions(db: HouseholdDb, viewerId: number, taken: ReadonlySet<string>) {
+  const open = orderConcepts(await readListedTitles(db, [...concepts, ...placed]), await ratedBy(db, viewerId))
     .filter(({ slug, size }) => !placedSlugs.has(slug) || size >= params.taste_placed_min_titles)
     .map(({ slug }) => slug)
     .filter((slug) => !taken.has(slug));
-  const first = new Set(await conceptsToAnswer(viewerId));
+  const first = new Set(await conceptsToAnswer(db, viewerId));
   return [...open.filter((slug) => first.has(slug)), ...open.filter((slug) => !first.has(slug))].slice(0, batch);
 }
 
@@ -166,9 +167,9 @@ async function conceptQuestions(viewerId: number, taken: ReadonlySet<string>) {
  * the catalogue to be worth asking about, a turn each. Each kind is
  * in the order of the concepts: those the viewer rated most of, then the largest.
  */
-async function studioQuestions(viewerId: number, taken: ReadonlySet<string>) {
-  const rated = await ratedBy(viewerId);
-  const ofUniverses = orderConcepts(await readListedTitles(universes), rated)
+async function studioQuestions(db: HouseholdDb, viewerId: number, taken: ReadonlySet<string>) {
+  const rated = await ratedBy(db, viewerId);
+  const ofUniverses = orderConcepts(await readListedTitles(db, universes), rated)
     .filter(({ slug, size }) => size >= params.taste_universe_min_titles && !taken.has(slug))
     .map(({ slug }) => slug);
   const entities = async (kind: 'studio' | 'channel', known: readonly number[], min: number) => {
@@ -191,12 +192,12 @@ async function studioQuestions(viewerId: number, taken: ReadonlySet<string>) {
 const counts = (forThem: boolean) => ({ answer, givenBy }: { answer: string; givenBy: string | null }) =>
   forThem || answer !== 'skip' || !givenBy;
 
-async function people(viewerId: number, held: ReadonlySet<string>, today: Date, forThem: boolean) {
+async function people(db: HouseholdDb, viewerId: number, held: ReadonlySet<string>, today: Date, forThem: boolean) {
   const taken = new Set([
-    ...(await readViewerPersonTastes(viewerId)).filter(counts(forThem)).map((one) => one.personId),
+    ...(await readViewerPersonTastes(db, viewerId)).filter(counts(forThem)).map((one) => one.personId),
     ...[...held].flatMap((id) => (/^p\d{1,9}$/.test(id) ? [Number(id.slice(1))] : [])),
   ]);
-  const learned = (await loadLearnedPeople(today))
+  const learned = (await loadLearnedPeople(db, today))
     .find(({ viewer }) => viewer.id === viewerId)!
     .people.flatMap(({ personId }) => (taken.has(personId) ? [] : [personId]));
   const excluded = [...taken];
@@ -205,29 +206,29 @@ async function people(viewerId: number, held: ReadonlySet<string>, today: Date, 
 }
 
 /** The cards of ids of any kind, in their order. */
-async function cardsOf(viewerId: number, ids: string[]) {
+async function cardsOf(db: HouseholdDb, viewerId: number, ids: string[]) {
   const people = ids.flatMap((id) => (id.startsWith('p') ? [Number(id.slice(1))] : []));
   const sets = ids.flatMap((id) => (id.startsWith('c:') ? [id.slice(2)] : []));
   const found = new Map(
-    [...(await personCards(people)), ...(sets.length ? await setCards(viewerId, sets) : [])].map((card) => [card.id, card]),
+    [...(await personCards(people)), ...(sets.length ? await setCards(db, viewerId, sets) : [])].map((card) => [card.id, card]),
   );
   return ids.flatMap((id) => found.get(id) ?? []);
 }
 
 /** What the viewer answered before the present levels, each with that answer, and how many more wait. */
-async function askedAgain(viewer: { id: number; slug: string }, held: ReadonlySet<string>, forThem: boolean) {
-  let waiting = (await tastesToLookAt(viewer)).filter(({ id }) => !held.has(id));
+async function askedAgain(db: HouseholdDb, viewer: { id: number; slug: string }, held: ReadonlySet<string>, forThem: boolean) {
+  let waiting = (await tastesToLookAt(db, viewer)).filter(({ id }) => !held.has(id));
   // What they said themselves is theirs to look at again
   if (forThem) {
     const theirs = await Promise.all(
       waiting.map(({ id }) =>
-        hasOwnTaste({ viewerId: viewer.id, ...(id.startsWith('p') ? { personId: Number(id.slice(1)) } : { concept: id.slice(2) }) }),
+        hasOwnTaste(db, { viewerId: viewer.id, ...(id.startsWith('p') ? { personId: Number(id.slice(1)) } : { concept: id.slice(2) }) }),
       ),
     );
     waiting = waiting.filter((_, i) => !theirs[i]);
   }
   const next = new Map(waiting.slice(0, batch).map(({ id, answer }) => [id, answer]));
-  const cards = await cardsOf(viewer.id, [...next.keys()]);
+  const cards = await cardsOf(db, viewer.id, [...next.keys()]);
   return {
     questions: cards.map((card) => ({ ...card, earlier: tastesAskedAgain.find((one) => one === next.get(card.id)) })),
     left: waiting.length - next.size,
@@ -235,18 +236,18 @@ async function askedAgain(viewer: { id: number; slug: string }, held: ReadonlySe
 }
 
 /** The card of what the viewer keeps turning down or may think again about, for one page, if there is any to show (SPEC §8.3). */
-export async function offerCard(viewerId: number, page: 'rate' | 'tastes', today: string, now: Date, options: Parameters<typeof readOffer>[4]) {
-  const offer = await readOffer(viewerId, page, today, now, options);
+export async function offerCard(db: HouseholdDb, viewerId: number, page: 'rate' | 'tastes', today: string, now: Date, options: Parameters<typeof readOffer>[5]) {
+  const offer = await readOffer(db, viewerId, page, today, now, options);
   if (!offer) return undefined;
   if (offer.kind === 'doubted') {
     const { liked, seen, wanted } = offer;
-    const [card] = await cardsOf(viewerId, [cardIdOf(offer.key)]);
+    const [card] = await cardsOf(db, viewerId, [cardIdOf(offer.key)]);
     const shown = offer.titleIds.slice(0, POSTERS);
-    const known = await readTitleCards(shown);
+    const known = await readTitleCards(db, shown);
     return card && { ...card, photo: undefined, titles: shown.map((id) => known.get(id)!.name), posters: shown.map(posterUrl), doubt: { liked, seen, wanted } };
   }
   const { key, refused, asked, titleIds } = offer;
-  const [card] = await setCards(viewerId, [key]);
+  const [card] = await setCards(db, viewerId, [key]);
   return card && { ...card, offer: { refused, asked, keepsOut: titleIds.length } };
 }
 
@@ -260,6 +261,7 @@ function tabOf(id: string): (typeof tasteLists)[number] {
 
 /** The next cards for one tab of one viewer, and how many answers they have given. `offeredOn`: the day of an offer. */
 export async function tasteQuestions(
+  db: HouseholdDb,
   viewer: { id: number; slug: string },
   list: (typeof tasteLists)[number],
   held: string[],
@@ -269,36 +271,36 @@ export async function tasteQuestions(
 ) {
   const { id: viewerId } = viewer;
   const holding = new Set(held);
-  if (list === 'again') return { answered: await countTastes(viewerId), ...(await askedAgain(viewer, holding, forThem)) };
+  if (list === 'again') return { answered: await countTastes(db, viewerId), ...(await askedAgain(db, viewer, holding, forThem)) };
   // The first card of its tab, so only a page that holds none yet is given it
-  const found = held.length ? undefined : await offerCard(viewerId, 'tastes', offeredOn, today, { forThem, refused: list !== 'people' });
+  const found = held.length ? undefined : await offerCard(db, viewerId, 'tastes', offeredOn, today, { forThem, refused: list !== 'people' });
   const offer = found && tabOf(found.id) === list ? found : undefined;
   const first = offer ? [offer] : [];
   let questions;
   if (list === 'people') {
-    questions = [...first, ...(await people(viewerId, holding, today, forThem))];
+    questions = [...first, ...(await people(db, viewerId, holding, today, forThem))];
   } else {
     const taken = new Set([
-      ...(await readViewerConceptTastes(viewerId)).filter(counts(forThem)).map((one) => one.concept),
+      ...(await readViewerConceptTastes(db, viewerId)).filter(counts(forThem)).map((one) => one.concept),
       ...held.map((id) => id.slice(2)),
     ]);
     if (offer) taken.add(offer.id.slice(2));
-    const keys = list === 'concepts' ? await conceptQuestions(viewerId, taken) : await studioQuestions(viewerId, taken);
-    questions = [...first, ...(await setCards(viewerId, keys))];
+    const keys = list === 'concepts' ? await conceptQuestions(db, viewerId, taken) : await studioQuestions(db, viewerId, taken);
+    questions = [...first, ...(await setCards(db, viewerId, keys))];
   }
-  return { answered: await countTastes(viewerId), questions };
+  return { answered: await countTastes(db, viewerId), questions };
 }
 
 /** Every answer of one viewer, the latest first. A concept or universe that has left its list is not shown. */
-export async function tasteAnswers(viewerId: number) {
-  const ofPeople = await readViewerPersonTastes(viewerId);
-  const ofConcepts = await readViewerConceptTastes(viewerId);
+export async function tasteAnswers(db: HouseholdDb, viewerId: number) {
+  const ofPeople = await readViewerPersonTastes(db, viewerId);
+  const ofConcepts = await readViewerConceptTastes(db, viewerId);
   const answers = [
     ...ofPeople.map((one) => ({ id: `p${one.personId}`, ...one })),
     ...ofConcepts.map((one) => ({ id: `c:${one.concept}`, ...one })),
   ];
-  const cards = new Map((await cardsOf(viewerId, answers.map(({ id }) => id))).map((card) => [card.id, card]));
-  const names = await usernames();
+  const cards = new Map((await cardsOf(db, viewerId, answers.map(({ id }) => id))).map((card) => [card.id, card]));
+  const names = await usernames(db);
   const saidAt = ({ answeredAt, confirmedAt }: (typeof answers)[number]) => (confirmedAt ?? answeredAt).getTime();
   return answers
     .sort((a, b) => saidAt(b) - saidAt(a))
@@ -321,23 +323,23 @@ async function searchSets(viewerId: number, query: string, list: 'concepts' | 's
 }
 
 /** What a tab holds under a name like `query`, each with the viewer's own answer where they gave one. */
-export async function tasteSearch(viewerId: number, query: string, list: (typeof tasteLists)[number]) {
+export async function tasteSearch(db: HouseholdDb, viewerId: number, query: string, list: (typeof tasteLists)[number]) {
   if (!query) return [];
   if (list === 'again') return [];
   if (list !== 'people') {
     const keys = (await searchSets(viewerId, query, list)).slice(0, RESULTS);
     if (!keys.length) return [];
-    const answered = new Map((await readViewerConceptTastes(viewerId)).map((one) => [`c:${one.concept}`, one]));
-    const names = await usernames();
-    return (await setCards(viewerId, keys)).map((card) => ({
+    const answered = new Map((await readViewerConceptTastes(db, viewerId)).map((one) => [`c:${one.concept}`, one]));
+    const names = await usernames(db);
+    return (await setCards(db, viewerId, keys)).map((card) => ({
       ...card,
       answer: answered.get(card.id)?.answer,
       givenBy: names.get(answered.get(card.id)?.givenBy ?? ''),
     }));
   }
   const found = await searchPeople(query, RESULTS);
-  const answers = new Map((await readViewerPersonTastes(viewerId)).map((one) => [one.personId, one]));
-  const names = await usernames();
+  const answers = new Map((await readViewerPersonTastes(db, viewerId)).map((one) => [one.personId, one]));
+  const names = await usernames(db);
   const cards = await personCards(found.map((person) => person.personId));
   return cards.map((card, i) => {
     const one = answers.get(found[i]!.personId);
@@ -346,13 +348,13 @@ export async function tasteSearch(viewerId: number, query: string, list: (typeof
 }
 
 /** What a tab holds of one person, category, studio or channel, with the viewer's own answer. */
-export async function tasteCard(viewerId: number, id: string) {
+export async function tasteCard(db: HouseholdDb, viewerId: number, id: string) {
   if (id.startsWith('p') && !(await isKnownPerson(Number(id.slice(1))))) return undefined;
-  const [card] = await cardsOf(viewerId, [id]);
+  const [card] = await cardsOf(db, viewerId, [id]);
   if (!card) return undefined;
   const answered = id.startsWith('p')
-    ? (await readViewerPersonTastes(viewerId)).find((one) => `p${one.personId}` === id)
-    : (await readViewerConceptTastes(viewerId)).find((one) => `c:${one.concept}` === id);
-  const names = await usernames();
+    ? (await readViewerPersonTastes(db, viewerId)).find((one) => `p${one.personId}` === id)
+    : (await readViewerConceptTastes(db, viewerId)).find((one) => `c:${one.concept}` === id);
+  const names = await usernames(db);
   return { ...card, answer: answered?.answer, givenBy: names.get(answered?.givenBy ?? '') };
 }

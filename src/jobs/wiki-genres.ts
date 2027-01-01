@@ -1,6 +1,6 @@
 import { eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { getDb } from '../db/index.js';
+import { getDb, type Queries } from '../db/index.js';
 import {
   imdbRatings,
   titles,
@@ -56,10 +56,8 @@ async function read(client: WikiClient, titleIds: readonly string[]): Promise<Fo
   });
 }
 
-type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
-
 /** Makes what the titles are linked to match `pairs`, and says how many links came and went. */
-async function link(tx: Tx, table: typeof titleWikidataGenres | typeof titleWikipediaCategories, titleIds: string[], pairs: [string, string | number][]) {
+async function link(tx: Queries, table: typeof titleWikidataGenres | typeof titleWikipediaCategories, titleIds: string[], pairs: [string, string | number][]) {
   const [column, type] =
     table === titleWikidataGenres ? [titleWikidataGenres.genreId, sql`text`] : [titleWikipediaCategories.categoryId, sql`integer`];
   const to = sql.identifier(column.name);

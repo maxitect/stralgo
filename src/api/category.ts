@@ -20,6 +20,7 @@ import {
   correctionSchema,
   type titleCategoriesSchema,
 } from './schema/category.js';
+import type { HouseholdDb } from '../db/index.js';
 
 const SHOWN = 60;
 const FOUND = 20;
@@ -64,11 +65,11 @@ const ruleOf = ({ languages, madeIn, type }: Spoken) =>
   }${madeIn ? ` and that were made in ${countryNames.of(madeIn)}` : ''}`;
 
 /** Where each of the titles stands in each of the categories, and who says so. */
-async function readPlaces(named: readonly Category[], titleIds: string[], principal: Principal) {
+async function readPlaces(db: HouseholdDb, named: readonly Category[], titleIds: string[], principal: Principal) {
   const slugs = named.map(({ slug }) => slug);
-  const who = await readWhoSays(named, titleIds);
+  const who = await readWhoSays(db, named, titleIds);
   const words = await readModelWords(titleIds, slugs);
-  const corrections = new Map((await readCorrections(slugs)).map((one) => [`${one.titleId} ${one.category}`, one]));
+  const corrections = new Map((await readCorrections(db, slugs)).map((one) => [`${one.titleId} ${one.category}`, one]));
   return (titleId: string, one: Category): Place => {
     const key = `${titleId} ${one.slug}`;
     const { by, belongs, halves, spoken, byName } = who(titleId, one);
@@ -89,9 +90,9 @@ async function readPlaces(named: readonly Category[], titleIds: string[], princi
 }
 
 /** The titles as the page lists them. `why`: what a search found each by, where that was not its name. */
-async function entries(ids: string[], category: Category | undefined, principal: Principal, why = new Map<string, string>()) {
-  const cards = await readTitleCards(ids);
-  const place = category && (await readPlaces([category], ids, principal));
+async function entries(db: HouseholdDb, ids: string[], category: Category | undefined, principal: Principal, why = new Map<string, string>()) {
+  const cards = await readTitleCards(db, ids);
+  const place = category && (await readPlaces(db, [category], ids, principal));
   return ids.flatMap((id) => {
     const card = cards.get(id);
     if (!card) return [];
@@ -102,6 +103,7 @@ async function entries(ids: string[], category: Category | undefined, principal:
 
 /** What an address names, with the ids of its titles: `p` and a person's id, or a category's, studio's or channel's key. */
 async function readSubject(
+  db: HouseholdDb,
   key: string,
 ): Promise<{ name: string; kind?: string; imdbId?: string; roles?: string; titleIds: string[] } | undefined> {
   const personId = /^p(\d{1,9})$/.exec(key)?.[1];
@@ -115,26 +117,26 @@ async function readSubject(
   const entity = parseEntityKey(key);
   const name = entity ? (await readEntityNames(entity.kind, [entity.id])).get(entity.id) : categoryOf(key)?.name;
   if (name === undefined) return undefined;
-  return { name, kind: kindOf(key), titleIds: [...((await readSubjectTitles(new Set([key]))).get(key) ?? [])] };
+  return { name, kind: kindOf(key), titleIds: [...((await readSubjectTitles(db, new Set([key]))).get(key) ?? [])] };
 }
 
 const counted = (count: number, one: string, more: string) => (count ? [`${count} ${count === 1 ? one : more}`] : []);
 
 /** Stores what a person said of a title, unless that is what it is sorted by. `fixed`: only the admin may change it. */
-async function correct({ slug }: Category, { title, belongs }: z.infer<typeof correctionSchema>, principal: Principal) {
-  const earlier = (await readCorrections([slug])).find(({ titleId }) => titleId === title);
+async function correct(db: HouseholdDb, { slug }: Category, { title, belongs }: z.infer<typeof correctionSchema>, principal: Principal) {
+  const earlier = (await readCorrections(db, [slug])).find(({ titleId }) => titleId === title);
   if ((earlier?.belongs ?? null) === belongs) return 'stored';
   if (isFixed(earlier, principal)) return 'fixed';
-  const sorted = (await readListedTitles(categories.filter((one) => one.slug === slug), true)).get(slug)!.has(title);
-  if (belongs === null || sorted === belongs) await deleteCorrection({ titleId: title, category: slug });
-  else await writeCorrection({ titleId: title, category: slug, belongs, userId: principal.userId });
-  await rebuildAfterAnswers();
+  const sorted = (await readListedTitles(db, categories.filter((one) => one.slug === slug), true)).get(slug)!.has(title);
+  if (belongs === null || sorted === belongs) await deleteCorrection(db, { titleId: title, category: slug });
+  else await writeCorrection(db, { titleId: title, category: slug, belongs, userId: principal.userId });
+  await rebuildAfterAnswers(db);
   return 'stored';
 }
 
 /** Every category that a title can be put in or taken out of, with who says where it stands. */
-export async function titleCategories(titleId: string, principal: Principal): Promise<z.infer<typeof titleCategoriesSchema>> {
-  const place = await readPlaces(categories, [titleId], principal);
+export async function titleCategories(db: HouseholdDb, titleId: string, principal: Principal): Promise<z.infer<typeof titleCategoriesSchema>> {
+  const place = await readPlaces(db, categories, [titleId], principal);
   return categories.map((one) => ({ key: one.slug, name: one.name, place: place(titleId, one) }));
 }
 
@@ -146,14 +148,14 @@ export const categoryApi = () =>
       if (!query.success) return c.body(null, 400);
       const { from } = query.data;
       const key = c.req.param('subject');
-      const subject = await readSubject(key);
+      const subject = await readSubject(c.var.db, key);
       if (!subject) return c.body(null, 404);
       const category = categoryOf(key);
       const sizes = await readTitleSizes();
       const votes = (titleId: string) => sizes.get(titleId)?.votes ?? 0;
       const best = subject.titleIds.sort((a, b) => votes(b) - votes(a) || a.localeCompare(b));
       const films = best.filter((titleId) => sizes.get(titleId)?.type === 'movie').length;
-      const corrections = category && !from ? await readCorrections([category.slug]) : [];
+      const corrections = category && !from ? await readCorrections(c.var.db, [category.slug]) : [];
       const corrected = corrections.sort((a, b) => b.correctedAt.getTime() - a.correctedAt.getTime()).map(({ titleId }) => titleId);
       return c.json({
         subject: /^p\d+$/.test(key) ? key : `c:${key}`,
@@ -168,22 +170,22 @@ export const categoryApi = () =>
             : undefined,
         spoken: category && 'languages' in category ? ruleOf(category) : undefined,
         total: best.length,
-        titles: await entries(best.slice(from, from + SHOWN), category, c.var.principal),
-        corrected: await entries(corrected, category, c.var.principal),
+        titles: await entries(c.var.db, best.slice(from, from + SHOWN), category, c.var.principal),
+        corrected: await entries(c.var.db, corrected, category, c.var.principal),
       } satisfies z.infer<typeof categoryPageSchema>);
     })
     .get('/:subject/search', async (c) => {
       const query = categorySearchQuerySchema.safeParse(c.req.query());
       if (!query.success) return c.body(null, 400);
       const key = c.req.param('subject');
-      const subject = await readSubject(key);
+      const subject = await readSubject(c.var.db, key);
       if (!subject) return c.body(null, 404);
       const category = categoryOf(key);
       const members = new Set(subject.titleIds);
       const why = new Map<string, string>();
       const found: { titleId: string; close: boolean }[] = [];
       const seen = new Set<string>();
-      for (const { kind, label, close, titleIds } of await search(query.data.q.trim())) {
+      for (const { kind, label, close, titleIds } of await search(c.var.db, query.data.q.trim())) {
         for (const titleId of titleIds) {
           if (seen.has(titleId)) continue;
           seen.add(titleId);
@@ -193,7 +195,7 @@ export const categoryApi = () =>
       }
       const inIt = found.filter(({ titleId }) => members.has(titleId)).slice(0, FOUND);
       const others = category ? found.filter(({ titleId }) => !members.has(titleId)).slice(0, FOUND) : [];
-      const shown = await entries([...inIt, ...others].map(({ titleId }) => titleId), category, c.var.principal, why);
+      const shown = await entries(c.var.db, [...inIt, ...others].map(({ titleId }) => titleId), category, c.var.principal, why);
       return c.json({
         titles: shown.filter((one) => members.has(one.id)),
         others: shown.filter((one) => !members.has(one.id)),
@@ -205,8 +207,8 @@ export const categoryApi = () =>
       const parsed = correctionSchema.safeParse(await c.req.json().catch(() => null));
       if (!category || !parsed.success || !(await isKnownTitle(parsed.data.title))) return c.body(null, 400);
       const { title } = parsed.data;
-      if ((await correct(category, parsed.data, c.var.principal)) === 'fixed') {
+      if ((await correct(c.var.db, category, parsed.data, c.var.principal)) === 'fixed') {
         return c.json({ error: 'Someone else here decided this. The admin can change it.' }, 403);
       }
-      return c.json((await readPlaces([category], [title], c.var.principal))(title, category) satisfies Place);
+      return c.json((await readPlaces(c.var.db, [category], [title], c.var.principal))(title, category) satisfies Place);
     });

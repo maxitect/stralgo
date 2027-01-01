@@ -59,7 +59,7 @@ const inventory: Record<string, { rule: string; day: string; columns?: string[] 
 const ours: Record<string, string[]> = {
   titles: ['imdbId', 'enrichedAt', 'enrichFailedAt', 'expandedAt', 'homeReleaseCheckedAt', 'productionFetchedAt'],
   people: ['profileFetchedAt', 'factsFetchedAt', 'goneAt'],
-  lookups: ['id', 'userId', 'viewerId', 'subject', 'query', 'requestedAt', 'startedAt', 'finishedAt', 'failed'],
+  lookups: ['id', 'userId', 'viewerId', 'subject', 'query', 'requestedAt', 'startedAt', 'finishedAt', 'failed', 'householdId'],
 };
 
 /** Records of what was shown or said, in which a name may stand that TMDB gave (SPEC §4.1). */
@@ -73,7 +73,7 @@ const notTmdb = [
   'additions', 'ai_choices', 'ai_host_reports', 'category_call_titles', 'category_calls', 'category_corrections',
   'category_definitions', 'category_run_changes', 'category_runs', 'category_versions', 'company_tastes', 'concept_tastes',
   'credentials', 'curator_pick_sources', 'description_searches', 'dismissals', 'dossier_refreshes', 'embedding_models',
-  'external_watches', 'home_rows', 'household_settings', 'imdb_ratings', 'impressions', 'installed_rows', 'invites',
+  'external_watches', 'home_rows', 'household_settings', 'households', 'imdb_ratings', 'impressions', 'installed_rows', 'invites',
   'job_requests', 'job_run_counts', 'job_runs', 'job_times', 'keyword_tastes', 'learner_choices', 'learner_read_answers',
   'learner_service', 'learner_test_figures', 'learner_test_parts', 'learner_test_points', 'learner_tests', 'library_snapshots',
   'network_tastes', 'never_candidates', 'never_checks', 'opinion_dismissals', 'outside_items', 'outside_marks', 'outside_plays',
@@ -141,7 +141,7 @@ describe('the age of the oldest', () => {
 describe('names that no title uses', () => {
   let viewerId: number;
   beforeEach(async () => {
-    await ensureViewers(configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB' }));
+    await ensureViewers(db, configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB' }));
     viewerId = (await db.select().from(viewers))[0]!.id;
     await db.insert(titles).values({ imdbId: FILM, name: 'First Film', type: 'movie' });
   });

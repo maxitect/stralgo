@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
-import { getDb } from './index.js';
+import type { HouseholdDb } from './index.js';
 import { latestSucceededRun } from './latest-run.js';
 import {
   curatorPicks,
@@ -24,14 +24,13 @@ export type Notice =
   | { kind: 'stremio' };
 
 /** The moment an account's notification centre starts from: what was watched before it is not there. */
-export async function notificationsFrom(userId: string): Promise<Date> {
-  const [user] = await getDb().select({ from: users.notificationsFrom }).from(users).where(eq(users.id, userId));
+export async function notificationsFrom(db: HouseholdDb, userId: string): Promise<Date> {
+  const [user] = await db.select({ from: users.notificationsFrom }).from(users).where(eq(users.id, userId));
   return user!.from;
 }
 
 /** What the account has read, and what of it was cleared. */
-export async function readNotices(userId: string): Promise<(Notice & { clearedAt: Date | null })[]> {
-  const db = getDb();
+export async function readNotices(db: HouseholdDb, userId: string): Promise<(Notice & { clearedAt: Date | null })[]> {
   return [
     ...(await db.select().from(titleNotices).where(eq(titleNotices.userId, userId))).map((row) => ({ kind: 'title' as const, ...row })),
     ...(await db.select().from(picksNotices).where(eq(picksNotices.userId, userId))).map((row) => ({ kind: 'picks' as const, ...row })),
@@ -41,10 +40,10 @@ export async function readNotices(userId: string): Promise<(Notice & { clearedAt
 }
 
 /** Marks items as read, or as cleared, for one account. One read before keeps its first time. */
-export async function writeNotices(userId: string, notices: Notice[], cleared: boolean) {
+export async function writeNotices(db: HouseholdDb, userId: string, notices: Notice[], cleared: boolean) {
   // One moment for both columns
   const set = { userId, clearedAt: cleared ? sql`now()` : null };
-  await getDb().transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     for (const notice of notices) {
       const insert =
         notice.kind === 'title'
@@ -72,8 +71,8 @@ export async function writeNotices(userId: string, notices: Notice[], cleared: b
 }
 
 /** When the household answered who watched each title. */
-export async function readDecisions(titleIds: string[]) {
-  const found = await getDb()
+export async function readDecisions(db: HouseholdDb, titleIds: string[]) {
+  const found = await db
     .select({ titleId: titleAudiences.titleId, at: titleAudiences.decidedAt })
     .from(titleAudiences)
     .where(inArray(titleAudiences.titleId, titleIds));
@@ -81,8 +80,8 @@ export async function readDecisions(titleIds: string[]) {
 }
 
 /** When the household said that nobody watched each of the titles. */
-export async function readNobodySince(titleIds: string[]) {
-  const found = await getDb()
+export async function readNobodySince(db: HouseholdDb, titleIds: string[]) {
+  const found = await db
     .select({ titleId: titleAudiences.titleId, at: titleAudiences.decidedAt })
     .from(titleAudiences)
     .where(and(eq(titleAudiences.nobody, true), inArray(titleAudiences.titleId, titleIds)));
@@ -93,9 +92,8 @@ export async function readNobodySince(titleIds: string[]) {
  * The picks on the home board that the latest curator run in it made, by rank, and when they first got there. Undefined
  * when there are none.
  */
-export async function shownPicks() {
-  const db = getDb();
-  const run = await latestSucceededRun();
+export async function shownPicks(db: HouseholdDb) {
+  const run = await latestSucceededRun(db);
   // A row that is off is not on the home board (SPEC §8.3)
   if (!run || (await db.$count(homeRows, and(eq(homeRows.rowId, 'picks'), eq(homeRows.shown, false))))) return undefined;
   const [curated] = await db

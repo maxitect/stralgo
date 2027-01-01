@@ -49,7 +49,7 @@ const filler = Array.from({ length: params.question_spread_count }, (_, at) => i
 
 async function app(configured = [alex, sam]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const hono = signedInApp({ token, config });
   return {
     get: (path: string) => hono.request(path),
@@ -101,7 +101,7 @@ const mark = (...ids: string[]) =>
 
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  await ensureViewers({ viewers: [alex, sam] });
+  await ensureViewers(db, { viewers: [alex, sam] });
   const all = [...pool, ...rated, ...filler];
   await db.insert(titles).values(all.map((imdbId, at) => ({ imdbId, name: `Film ${at}`, type: 'movie' as const })));
   await db.insert(imdbRatings).values(all.map((imdbId, at) => ({ imdbId, averageRating: 7, voteCount: 10_000 - at })));
@@ -190,7 +190,7 @@ describe('the other’s titles on Rate', () => {
     await db.update(titleOpinions).set({ givenBy: giver }).where(eq(titleOpinions.opinion, 'skip'));
     const viewer = { id: (await viewerIds()).get('sam')!, slug: 'sam' };
     const listed = async (forThem: boolean) =>
-      (await rateQuestions(viewer, 'library', [], new Date(), forThem)).questions.map((card) => [card.id, card.ratedBy]);
+      (await rateQuestions(db, viewer, 'library', [], new Date(), forThem)).questions.map((card) => [card.id, card.ratedBy]);
     expect(await listed(false)).toEqual([[loved, ['Alex']]]);
     expect(await listed(true)).toEqual([]);
   });

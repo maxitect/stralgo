@@ -1,5 +1,5 @@
 import { and, asc, countDistinct, count, desc, eq, gte, like, lt, or, sql } from 'drizzle-orm';
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { impressions, librarySnapshots } from '../db/schema/index.js';
 import { shelfRowId } from '../engine/shelves.js';
 
@@ -16,8 +16,7 @@ export const reachesTarget = ({ started, shownFirst }: Tally) => started > 0 && 
  * Conversions and the live measure over the last weeks, newest first (SPEC §8.3, §9.3). Weeks start on Monday in the
  * time zone, and one is named by that day.
  */
-export async function conversionStats(timeZone: string, now: Date) {
-  const db = getDb();
+export async function conversionStats(db: HouseholdDb, timeZone: string, now: Date) {
   const weekOf = (localTime: ReturnType<typeof sql>) => sql<string>`date_trunc('week', ${localTime})::date::text`;
   const { rows: weekRows } = await db.execute<{ week: string }>(sql`
     select (date_trunc('week', ${now.toISOString()}::timestamptz at time zone ${timeZone}) - make_interval(weeks => n))::date::text as week

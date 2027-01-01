@@ -3,9 +3,10 @@ import { createApp } from './addon/app.js';
 import { newSetupCode } from './api/accounts.js';
 import { loadConfig } from './config.js';
 import { hasAccounts } from './db/accounts.js';
-import { closeDb } from './db/index.js';
+import { closeDb, FIRST_HOUSEHOLD, householdDb } from './db/index.js';
 import { requestJob } from './db/job-requests.js';
 import { migrateDb } from './db/migrate.js';
+import { assertHouseholdsApart } from './db/role.js';
 import { readCategoriesAhead } from './db/title-search.js';
 import { stremioSwitches } from './db/settings.js';
 import { noteMarkSwitch } from './db/stremio-marks.js';
@@ -34,8 +35,11 @@ async function main([mode, jobName, ...jobArgs]: string[]): Promise<void> {
   if (mode === 'serve' || mode === 'schedule') await assertTimeZone(config.timezone);
   // `serve` migrates, so that the stack needs no other first step (SPEC §10.6)
   if (mode === 'serve') await migrateDb();
+  if (mode === 'serve' || mode === 'schedule') await assertHouseholdsApart();
+  // `config.json`, the environment and a job run by hand are the first household's
+  const db = householdDb(FIRST_HOUSEHOLD);
   // Not before `job migrate`: the table may not exist yet
-  if (!(mode === 'job' && jobName === 'migrate')) await ensureViewers(config);
+  if (!(mode === 'job' && jobName === 'migrate')) await ensureViewers(db, config);
 
   switch (mode) {
     case 'serve': {
@@ -46,25 +50,25 @@ async function main([mode, jobName, ...jobArgs]: string[]): Promise<void> {
       const app = createApp({ token: env.ADDON_TOKEN, config, authSecret: authSecret!, setupCode, pushKey: pushKeys(env)?.publicKey });
       const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) => console.log(`Listening on port ${port}`));
       // Not waited for. One that fails is read by the search that needs it
-      void readCategoriesAhead().catch(() => console.error('The categories could not be read ahead for the search'));
+      void readCategoriesAhead(db).catch(() => console.error('The categories could not be read ahead for the search'));
       onStop(() => server.close(() => void closeDb()));
       return;
     }
     case 'job': {
       const job = jobName && Object.hasOwn(jobs, jobName) ? jobs[jobName] : undefined;
       if (!job) throw new Error(`Unknown job: ${jobName ?? '(none given)'}`);
-      await job(jobArgs);
+      await job(jobArgs, db);
       await closeDb();
       return;
     }
     case 'schedule': {
       // Answers given from the start that has it on are marked without a command (SPEC §4.4)
-      await noteMarkSwitch((await stremioSwitches(config)).marks.on);
+      await noteMarkSwitch(db, (await stremioSwitches(db, config)).marks.on);
       // Announces what an update switched on, and takes up what a restart cut off
-      await requestJob('mark-watched', '--later');
-      await resumeLearnerTest();
-      const unwatch = await watchLearner();
-      const { stop } = await startScheduler(config, jobs);
+      await requestJob(db, 'mark-watched', '--later');
+      await resumeLearnerTest(db);
+      const unwatch = await watchLearner(db);
+      const { stop } = await startScheduler(db, config, jobs);
       // A job cut off here leaves its `job_runs` row `running`, and the next start runs its chain again
       onStop(() => {
         unwatch();

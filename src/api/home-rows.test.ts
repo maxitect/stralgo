@@ -50,7 +50,7 @@ let runId: number;
 
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const [alex] = await db.select().from(viewers).where(eq(viewers.slug, 'alex'));
   await db.insert(titles).values(
     Array.from({ length: 20 }, (_, index) => ({ imdbId: id(index + 1), name: `Film ${index + 1}`, type: 'movie' as const })),

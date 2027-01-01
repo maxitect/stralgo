@@ -1,6 +1,6 @@
 // For tests alone: accounts and signed-in requests. The build leaves this file out
 import { createApp } from '../addon/app.js';
-import { getAuthDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD, getAuthDb } from '../db/index.js';
 import { sessions, users } from '../db/schema/index.js';
 import { createAuth } from './auth.js';
 
@@ -8,9 +8,9 @@ export const authSecret = 'a-secret-for-tests-only-0123456789abcdef';
 export const password = 'correct horse battery';
 
 /** Makes an account through the library, as the app does. */
-export async function createAccount(username: string, role: 'admin' | 'user', viewerId?: number) {
+export async function createAccount(username: string, role: 'admin' | 'user', viewerId?: number, householdId = FIRST_HOUSEHOLD) {
   const { auth } = createAuth(authSecret)(false);
-  const body = { email: `${username}@stralgo.invalid`, password, name: username, role, data: { username, viewerId } };
+  const body = { email: `${username}@stralgo.invalid`, password, name: username, role, data: { username, viewerId, householdId } };
   return (await auth.api.createUser({ body })).user.id;
 }
 

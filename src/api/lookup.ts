@@ -19,6 +19,7 @@ import {
   type startedSchema,
 } from './schema/lookup.js';
 import { whyNot } from './why-not.js';
+import type { HouseholdDb } from '../db/index.js';
 
 // A lookup takes seconds. Past this the page stops asking: the process died, or no scheduler runs
 const WAIT_MS = 60_000;
@@ -54,12 +55,12 @@ const described = (
 const idOf = (text: string) => (/^\d{1,9}$/.test(text) ? Number(text) : 0);
 
 /** Lookups at TMDB for a page (SPEC §8.3), under `/api/lookup`. The scheduler does the asking. */
-export function lookupApi(config: z.infer<typeof configSchema>) {
-  const today = () => localDate(config.timezone, new Date());
+export function lookupApi() {
+  const today = (config: z.infer<typeof configSchema>) => localDate(config.timezone, new Date());
 
   /** A request the scheduler never hears of would wait for ever, so this one is not swallowed. */
-  const ask = (job: 'lookup' | 'add', id: number) =>
-    requestJob(job, String(id)).then(
+  const ask = (db: HouseholdDb, job: 'lookup' | 'add', id: number) =>
+    requestJob(db, job, String(id)).then(
       () => true,
       (error: unknown) => {
         console.error(`Cannot ask for a ${job}: ${errorMessage(error)}`);
@@ -68,9 +69,9 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
     );
 
   /** What of the results the catalogue holds, with the viewer's answer and why it cannot be recommended. */
-  async function held(found: NonNullable<Awaited<ReturnType<typeof readLookup>>>, viewerId: number) {
+  async function held(db: HouseholdDb, config: z.infer<typeof configSchema>, found: NonNullable<Awaited<ReturnType<typeof readLookup>>>, viewerId: number) {
     if (found.subject === 'person') {
-      const answers = new Map((await readViewerPersonTastes(viewerId)).map((one) => [one.personId, one.answer]));
+      const answers = new Map((await readViewerPersonTastes(db, viewerId)).map((one) => [one.personId, one.answer]));
       const facts = await readPeopleFacts(found.results.map(({ tmdbId }) => tmdbId));
       return Promise.all(
         found.results.map(async ({ tmdbId }) =>
@@ -79,8 +80,8 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
       );
     }
     const ids = await Promise.all(found.results.map(({ tmdbId, type }) => titleByTmdbId(type!, tmdbId)));
-    const notes = await whyNot(ids.filter((id) => id !== undefined), viewerId, today());
-    const answers = new Map((await readViewerOpinions(viewerId)).map((one) => [one.titleId, one.opinion]));
+    const notes = await whyNot(db, ids.filter((id) => id !== undefined), viewerId, today(config));
+    const answers = new Map((await readViewerOpinions(db, viewerId)).map((one) => [one.titleId, one.opinion]));
     const spans = await readSpans(ids.filter((id) => id !== undefined));
     return ids.map((id) => (id ? { id, answer: answers.get(id), note: notes.get(id), span: spans.get(id) } : {}));
   }
@@ -88,11 +89,11 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
   /**
    * What to say of an addition that went to another entry's title, or nothing where it went to its own (SPEC §8.3).
    */
-  async function covering(titleId: string, { addition, result, viewerId }: NonNullable<Awaited<ReturnType<typeof readAddition>>>) {
+  async function covering(db: HouseholdDb, titleId: string, { addition, result, viewerId }: NonNullable<Awaited<ReturnType<typeof readAddition>>>) {
     // A film is never two entries of one (SPEC §4.1)
     if (result.type !== 'series' || (await titleByTmdbId(result.type, result.tmdbId)) === titleId) return undefined;
-    const { name, year } = (await readTitleCards([titleId])).get(titleId)!;
-    const answer = (await readViewerOpinions(viewerId)).find((one) => one.titleId === titleId)?.opinion;
+    const { name, year } = (await readTitleCards(db, [titleId])).get(titleId)!;
+    const answer = (await readViewerOpinions(db, viewerId)).find((one) => one.titleId === titleId)?.opinion;
     const said = `IMDb and Stremio keep both as one, so this is ${name}${year ? ` (${year})` : ''}.`;
     const stands = answer && answer !== addition.opinion && 'You had answered it already, so that answer stands.';
     return { id: titleId, answer, said: [said, stands].filter(Boolean).join(' ') };
@@ -102,13 +103,13 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
     .post('/:viewer', async (c) => {
       const parsed = lookupSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      const id = await createLookup({ ...parsed.data, userId: c.var.principal.userId, viewerId: c.var.viewer.id });
+      const id = await createLookup(c.var.db, { ...parsed.data, userId: c.var.principal.userId, viewerId: c.var.viewer.id });
       if (typeof id === 'string') return c.json({ error: LIMITED[id] }, 429);
-      if (!(await ask('lookup', id))) return c.json({ error: NO_LOOKUP }, 503);
+      if (!(await ask(c.var.db, 'lookup', id))) return c.json({ error: NO_LOOKUP }, 503);
       return c.json({ id } satisfies z.infer<typeof startedSchema>, 202);
     })
     .get('/:viewer/:id', async (c) => {
-      const found = await readLookup(idOf(c.req.param('id')), c.var.viewer.id);
+      const found = await readLookup(c.var.db, idOf(c.req.param('id')), c.var.viewer.id);
       if (!found) return c.body(null, 404);
       const reply = (state: z.infer<typeof lookupReplySchema>['state'], results: z.infer<typeof lookupReplySchema>['results'] = []) =>
         c.json({ state, results } satisfies z.infer<typeof lookupReplySchema>);
@@ -117,7 +118,7 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
       }
       if (found.failed) return reply('failed');
       if (!found.results.length) return reply('none');
-      const known = await held(found, c.var.viewer.id);
+      const known = await held(c.var.db, c.var.config, found, c.var.viewer.id);
       return reply(
         'found',
         found.results.map((result, i) => {
@@ -137,7 +138,7 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
       const parsed = lookupAnswerSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
       const { lookup, position, answer, at } = parsed.data;
-      const id = await createAddition(c.var.principal.userId, c.var.viewer.id, {
+      const id = await createAddition(c.var.db, c.var.principal.userId, c.var.viewer.id, {
         lookupId: lookup,
         position,
         answer,
@@ -145,11 +146,11 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
       });
       if (id === 'unknown') return c.body(null, 400);
       if (typeof id === 'string') return c.json({ error: LIMITED[id] }, 429);
-      if (!(await ask('add', id))) return c.json({ error: NO_LOOKUP }, 503);
+      if (!(await ask(c.var.db, 'add', id))) return c.json({ error: NO_LOOKUP }, 503);
       return c.json({ id } satisfies z.infer<typeof startedSchema>, 202);
     })
     .get('/:viewer/additions/:id', async (c) => {
-      const found = await readAddition(idOf(c.req.param('id')), c.var.viewer.id);
+      const found = await readAddition(c.var.db, idOf(c.req.param('id')), c.var.viewer.id);
       if (!found) return c.body(null, 404);
       const { outcome, titleId, requestedAt, startedAt, taste: answered } = found.addition;
       const late = Date.now() - requestedAt.getTime() > WAIT_MS;
@@ -158,9 +159,9 @@ export function lookupApi(config: z.infer<typeof configSchema>) {
       let title: z.infer<typeof additionReplySchema>['title'];
       if (state !== 'added') message = MESSAGES[state];
       else if (titleId) {
-        const whole = await covering(titleId, found);
+        const whole = await covering(c.var.db, titleId, found);
         title = whole;
-        const note = (await whyNot([titleId], c.var.viewer.id, today())).get(titleId);
+        const note = (await whyNot(c.var.db, [titleId], c.var.viewer.id, today(c.var.config))).get(titleId);
         message = [whole?.said ?? 'Added.', `${soon} It counts for your taste once it is prepared, usually within minutes.`, note].filter(Boolean).join(' ');
       } else {
         message = [`Added. ${soon}`, (answered === 'favourite' || answered === 'love') && 'Their films and series are brought in too, within a week at the latest.'].filter(Boolean).join(' ');

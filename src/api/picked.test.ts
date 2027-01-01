@@ -38,7 +38,7 @@ const list = async () => pickedSchema.parse(await (await app.request('/api/picke
 
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   await db.insert(titles).values([1, 2, 3].map((n) => ({ imdbId: `tt990000${n}`, name: `Film ${n}`, type: 'movie' as const })));
 });
 
@@ -139,8 +139,8 @@ describe('the household’s own row', () => {
       flaggedWatched: 0,
     });
     await db.insert(librarySnapshots).values([snapshot('tt9900001', 950), snapshot('tt9900002', 50)]);
-    await clearWatchedPicks();
-    await clearWatchedPicks();
+    await clearWatchedPicks(db);
+    await clearWatchedPicks(db);
     expect((await catalog('picked')).ids).toEqual(['tt9900002']);
   });
 });

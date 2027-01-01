@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authSecret } from '../auth/test-session.js';
 import { configSchema } from '../config.js';
-import { getWriteDb } from '../db/index.js';
+import { householdWriteDb } from '../db/index.js';
 import { claimRequest, hasWaitingRequest, SYNC_FINISHED } from '../db/job-requests.js';
 import { jobRequests, playerEventCounts, recommendationItems, recommendationRuns, titles } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
@@ -43,7 +43,7 @@ afterEach(() => {
 const patient = { timeout: 10_000 };
 const settled = () =>
   vi.waitFor(() => {
-    const { totalCount, idleCount, waitingCount } = getWriteDb().$client;
+    const { totalCount, idleCount, waitingCount } = householdWriteDb(db.household).$client;
     expect([waitingCount, totalCount - idleCount]).toEqual([0, 0]);
   }, patient);
 /** The reply does not wait for the writes, so a test does. */
@@ -83,7 +83,7 @@ describe('a player’s event', () => {
   ])('is counted under the day in %s', async (timezone, day) => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T23:30:00Z') });
     await send([event(film, 'start')], appIn(timezone));
-    expect(await db.select().from(playerEventCounts)).toEqual([{ day, action: 'start', events: 1 }]);
+    expect(await db.select().from(playerEventCounts)).toEqual([{ day, action: 'start', events: 1, householdId: 1 }]);
   });
 
   it('is logged without the token, what was played or how far it got', async () => {
@@ -116,7 +116,7 @@ describe('finishing', () => {
   it('asks for no more titles at once than the limit, however many are told of', async () => {
     const stops = Array.from({ length: 200 }, (_, i) => event(`movie/tt${1000 + i}`, 'stop', HOUR));
     // A write gives up after 5 s without the one connection that writes: it is opened before two hundred queue for it
-    await getWriteDb().$client.query('select 1');
+    await householdWriteDb(db.household).$client.query('select 1');
     await send(stops);
     const waiting = await requests();
     expect(waiting).toHaveLength(params.finished_titles_waiting);

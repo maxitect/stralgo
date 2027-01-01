@@ -23,8 +23,8 @@ const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
 
 async function household(configured = [alex, sam]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
-  await ensureViewers(config);
-  const ids = Object.fromEntries((await activeViewers()).map(({ slug, id }) => [slug, id])) as Record<string, number>;
+  await ensureViewers(db, config);
+  const ids = Object.fromEntries((await activeViewers(db)).map(({ slug, id }) => [slug, id])) as Record<string, number>;
   const hono = signedInApp({ token, config });
   const post = (path: string, body: unknown) =>
     hono.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -47,13 +47,13 @@ async function household(configured = [alex, sam]) {
   };
 }
 
-const audience = async (title: string) => (await readAudiences([title])).get(title)?.viewerIds;
+const audience = async (title: string) => (await readAudiences(db, [title])).get(title)?.viewerIds;
 const opinions = async () =>
   (await db.select().from(titleOpinions).orderBy(asc(titleOpinions.titleId), asc(titleOpinions.viewerId))).map(
     ({ titleId, viewerId, opinion }) => `${titleId} ${viewerId} ${opinion}`,
   );
 const rate = (titleId: string, viewerId: number, opinion: 'liked' | 'skip' | 'interested' | 'not_interested') =>
-  writeOpinion({ titleId, viewerId, opinion, updatedAt: daysAgo(100) });
+  writeOpinion(db, { titleId, viewerId, opinion, updatedAt: daysAgo(100) });
 const asked = (questions: z.infer<typeof whoSchema>['questions']) => questions.map(({ id, ask }) => `${id} ${ask}`);
 
 async function play(titleId: string, days: number, counters = { timeWatched: 1, flaggedWatched: 1, timesWatched: 0 }) {
@@ -90,7 +90,7 @@ describe('who watched this', () => {
     // Later than the play, with the count and no time played
     await play(listed, 0, { timeWatched: 0, flaggedWatched: 0, timesWatched: 1 });
     expect(asked(await page.questions())).toEqual([`${listed} who`, `${newest} who`, `${older} who`]);
-    await writeManualAudience(listed, [page.ids.alex!]);
+    await writeManualAudience(db, listed, [page.ids.alex!]);
     expect(asked(await page.questions('alex'))).toEqual([`${listed} how`, `${newest} who`, `${older} who`]);
     expect(asked(await page.questions('sam'))).toEqual([`${newest} who`, `${older} who`]);
   });
@@ -98,9 +98,9 @@ describe('who watched this', () => {
   it('asks about each played title with no audience, the latest first, and about no other', async () => {
     const page = await household();
     expect(asked(await page.questions())).toEqual([`${newest} who`, `${older} who`]);
-    await proposeAudience(older, [page.ids.alex!], 'guess');
+    await proposeAudience(db, older, [page.ids.alex!], 'guess');
     expect(asked(await page.questions())).toEqual([`${newest} who`, `${older} who`]);
-    await writeManualAudience(older, [page.ids.alex!]);
+    await writeManualAudience(db, older, [page.ids.alex!]);
     expect(asked(await page.questions())).toEqual([`${newest} who`]);
   });
 
@@ -155,7 +155,7 @@ describe('who watched this', () => {
 
   it('cannot edit a label, or label a title that was not played', async () => {
     const page = await household();
-    await writeManualAudience(newest, [page.ids.alex!]);
+    await writeManualAudience(db, newest, [page.ids.alex!]);
     expect(await page.answer(newest, ['sam'])).toEqual({ saved: false, viewers: ['alex'] });
     expect((await page.post('/api/who/undo', { title: newest })).status).toBe(409);
     expect(await audience(newest)).toEqual([page.ids.alex]);
@@ -174,7 +174,7 @@ describe('who watched this', () => {
 
     await page.answer(newest, ['sam']);
     await new Promise((resolve) => setTimeout(resolve, 5));
-    await writeManualAudience(newest, [page.ids.alex!]);
+    await writeManualAudience(db, newest, [page.ids.alex!]);
     expect((await page.post('/api/who/undo', { title: newest })).status).toBe(409);
     expect(await audience(newest)).toEqual([page.ids.alex]);
   });
@@ -198,7 +198,7 @@ describe('“I didn’t watch this”', () => {
   it('takes the viewer and their rating out, leaves the other, and can be undone', async () => {
     const page = await household();
     const { alex: a, sam: s } = page.ids as { alex: number; sam: number };
-    await writeManualAudience(newest, [a, s]);
+    await writeManualAudience(db, newest, [a, s]);
     await rate(newest, a, 'liked');
     await rate(newest, s, 'liked');
     await db.insert(externalWatches).values([{ titleId: newest, viewerId: a }, { titleId: newest, viewerId: s }]);
@@ -231,7 +231,7 @@ describe('“I didn’t watch this”', () => {
   it('asks who did watch it when nobody would be left, and changes nothing until told', async () => {
     const page = await household([alex, sam, kim]);
     const { alex: a, sam: s } = page.ids as { alex: number; sam: number };
-    await writeManualAudience(newest, [a]);
+    await writeManualAudience(db, newest, [a]);
     await rate(newest, a, 'liked');
     for (const title of [newest, older]) {
       expect((await page.notWatched('alex', title)).others?.map(({ slug }) => slug)).toEqual(['sam', 'kim']);
@@ -251,7 +251,7 @@ describe('“I didn’t watch this”', () => {
   it('does not use the named viewers while others are left', async () => {
     const page = await household([alex, sam, kim]);
     const { alex: a, sam: s, kim: k } = page.ids as { alex: number; sam: number; kim: number };
-    await writeManualAudience(newest, [a, s]);
+    await writeManualAudience(db, newest, [a, s]);
     await page.notWatched('alex', newest, ['kim']);
     expect(await audience(newest)).toEqual([s]);
     await page.notWatched('alex', newest, ['kim']);
@@ -261,10 +261,10 @@ describe('“I didn’t watch this”', () => {
   it('leaves an audience given since when it is undone', async () => {
     const page = await household([alex, sam, kim]);
     const { alex: a, sam: s, kim: k } = page.ids as { alex: number; sam: number; kim: number };
-    await writeManualAudience(newest, [a, s]);
+    await writeManualAudience(db, newest, [a, s]);
     await page.notWatched('alex', newest);
     await new Promise((resolve) => setTimeout(resolve, 5));
-    await writeManualAudience(newest, [k]);
+    await writeManualAudience(db, newest, [k]);
     expect((await page.undoNotWatched('alex', newest)).status).toBe(204);
     expect(await audience(newest)).toEqual([k]);
   });
@@ -301,7 +301,7 @@ describe('a viewer who is no longer active', () => {
 
   it('is back in the label once an answer that replaced it is undone', async () => {
     const { ids } = await household([alex, sam, kim]);
-    await writeManualAudience(newest, [ids.kim!]);
+    await writeManualAudience(db, newest, [ids.kim!]);
     const page = await household();
     expect((await page.answer(newest, ['alex'])).saved).toBe(true);
     expect((await page.post('/api/who/undo', { title: newest })).status).toBe(204);
@@ -310,7 +310,7 @@ describe('a viewer who is no longer active', () => {
 
   it('stays in the label when another is taken out', async () => {
     const { ids } = await household([alex, sam, kim]);
-    await writeManualAudience(newest, [ids.alex!, ids.sam!, ids.kim!]);
+    await writeManualAudience(db, newest, [ids.alex!, ids.sam!, ids.kim!]);
     const page = await household();
     await page.notWatched('alex', newest);
     expect(await stored()).toEqual([ids.sam, ids.kim]);

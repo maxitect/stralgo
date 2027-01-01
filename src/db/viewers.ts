@@ -1,18 +1,21 @@
 import { and, eq, notInArray, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
-import { getDb } from './index.js';
+import type { HouseholdDb } from './index.js';
 import { viewers } from './schema/index.js';
 
-/** Makes `viewers` match the configuration (SPEC §4.5), but for a name saved in the app. Never deletes a row. */
-export async function ensureViewers(config: Pick<z.infer<typeof configSchema>, 'viewers'>): Promise<void> {
+/**
+ * Makes `viewers` match the configuration (SPEC §4.5), but for a name saved in the app. Never deletes a row. The
+ * file is the first household's, and so are the viewers it makes and deactivates.
+ */
+export async function ensureViewers(db: HouseholdDb, config: Pick<z.infer<typeof configSchema>, 'viewers'>): Promise<void> {
   const configured = config.viewers.map(({ slug, name }, position) => ({ slug, name, position, active: true }));
-  await getDb().transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     await tx
       .insert(viewers)
       .values(configured)
       .onConflictDoUpdate({
-        target: viewers.slug,
+        target: [viewers.householdId, viewers.slug],
         set: {
           name: sql`case when ${viewers.nameChosen} then ${viewers.name} else excluded.name end`,
           position: sql`excluded.position`,

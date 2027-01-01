@@ -72,7 +72,7 @@ function configure(parts: object = {}, configured = [alex]) {
   writeFileSync(path, JSON.stringify({ viewers: configured, region: 'GB', timezone: 'UTC', ...parts }));
   vi.stubEnv('CONFIG_PATH', path);
 }
-const choose = (feature: AiFeature, enabled = true, provider: 'api' | 'host' = 'host', at = day(-10)) => saveChoice({ feature, enabled, provider }, at);
+const choose = (feature: AiFeature, enabled = true, provider: 'api' | 'host' = 'host', at = day(-10)) => saveChoice(db, { feature, enabled, provider }, at);
 
 /** Stands in for Claude Code: a program that answers from what it is sent, through the script the server runs. */
 function agent(asks: readonly HostAsk[], answers: string): string {
@@ -102,7 +102,7 @@ const calls = () => readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n').
 describe('what the script on the server is told', () => {
   const asked = async (feature: AiFeature, now = NOW) => {
     const work = vi.fn(async (round: boolean) => (round ? ['work'] : undefined));
-    return { given: await giveToHost(feature, work, now), work };
+    return { given: await giveToHost(db, feature, work, now), work };
   };
 
   it.each(FEATURES)('is nothing for %s while it is off or left to the API, and it is known to have asked', async (feature) => {
@@ -165,7 +165,7 @@ describe('what the script on the server is told', () => {
 
   it.each(['curator:ask', 'dossier-refresh:ask', 'categories:ask'])('is printed by the job %s as an empty text while nothing is on', async (name) => {
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
-    await jobs[name]!([]);
+    await jobs[name]!([], db);
     expect(write.mock.calls.join('')).toBe('');
   });
 });
@@ -174,11 +174,11 @@ describe('a script from before the app was asked', () => {
   const printed = async (...args: string[]) => {
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     const text = () => write.mock.calls.join('');
-    return jobs['curator-brief']!(args).then(text).finally(() => write.mockRestore());
+    return jobs['curator-brief']!(args, db).then(text).finally(() => write.mockRestore());
   };
   const handIn = async (text: string) => {
     vi.spyOn(process, 'stdin', 'get').mockReturnValue(Readable.from([text]) as unknown as typeof process.stdin);
-    await jobs['curator-ingest']!([]);
+    await jobs['curator-ingest']!([], db);
   };
   const ran = (jobName: string, error?: string) =>
     db.insert(jobRuns).values({ jobName, outcome: error ? 'failed' : 'succeeded', error, startedAt: new Date(), finishedAt: new Date() });
@@ -221,14 +221,14 @@ describe('a script from before the app was asked', () => {
 
 describe('dossiers rewritten by Claude Code', () => {
   async function household() {
-    await ensureViewers({ viewers: [alex] });
+    await ensureViewers(db, { viewers: [alex] });
     const [viewer] = await db.select().from(viewers);
     await db.insert(titles).values([1, 2, 3, 4].map((n) => ({ imdbId: id(n), name: film(n), type: 'movie' as const, releaseDate: '2015-01-01' })));
-    for (const n of [1, 2]) await writeOpinion({ titleId: id(n), viewerId: viewer!.id, opinion: 'liked', updatedAt: day(-2) });
-    for (const n of [3, 4]) await writeOpinion({ titleId: id(n), viewerId: viewer!.id, opinion: 'disliked', updatedAt: day(-2) });
-    await addDossierVersion({ viewerId: viewer!.id, body: 'A draft', householdNotes: 'Only together', note: 'Drafted', source: 'draft' });
+    for (const n of [1, 2]) await writeOpinion(db, { titleId: id(n), viewerId: viewer!.id, opinion: 'liked', updatedAt: day(-2) });
+    for (const n of [3, 4]) await writeOpinion(db, { titleId: id(n), viewerId: viewer!.id, opinion: 'disliked', updatedAt: day(-2) });
+    await addDossierVersion(db, { viewerId: viewer!.id, body: 'A draft', householdNotes: 'Only together', note: 'Drafted', source: 'draft' });
     await choose('dossier_refresh');
-    await requestRefresh('alex', { runtime: 'host' });
+    await requestRefresh(db, 'alex', { runtime: 'host' });
     return viewer!.id;
   }
   const ref = (n: number) => `/^(t\\d+) \\w+ \\| ${film(n)} \\(/m.exec(input)[1]`;
@@ -238,26 +238,26 @@ describe('dossiers rewritten by Claude Code', () => {
     const viewerId = await household();
     // The scheduler leaves the request to the script
     expect(await claimRequest(new Date(), 'none', 'queue')).toBeUndefined();
-    const asks = await askRefresh(false, NOW);
+    const asks = await askRefresh(db, false, NOW);
     expect(asks).toHaveLength(1);
-    await takeRefresh(agent(asks, good));
+    await takeRefresh(db, agent(asks, good));
 
-    const [latest] = await readDossiers();
+    const [latest] = await readDossiers(db);
     expect(latest).toMatchObject({ viewerId, version: 2, source: 'refresh', note: 'Written anew.', householdNotes: 'Only together' });
     expect(latest!.body).toContain(`- Slow, warm stories [${film(1)} (2015); ${film(2)} (2015)]`);
     expect(await db.select().from(dossierRefreshes)).toMatchObject([{ provider: 'host', error: null, inputTokens: 100, outputTokens: 20 }]);
 
-    await requestRefresh('alex', { runtime: 'host' });
-    expect(await askRefresh(true, NOW)).toEqual([]);
+    await requestRefresh(db, 'alex', { runtime: 'host' });
+    expect(await askRefresh(db, true, NOW)).toEqual([]);
     // Nor by the API on the same day
     const api = vi.fn();
-    await dossierRefresh('alex', { agent: api, now: NOW });
+    await dossierRefresh(db, 'alex', { agent: api, now: NOW });
     expect(api).not.toHaveBeenCalled();
   });
 
   it('get no tool, no key and the prompt, model and schema of the API', async () => {
     await household();
-    const asks = await askRefresh(false, NOW);
+    const asks = await askRefresh(db, false, NOW);
     agent(asks, good);
     const [{ args, key }] = calls() as [ReturnType<typeof calls>[number]];
     const after = (flag: string) => args[args.indexOf(flag) + 1];
@@ -279,39 +279,39 @@ describe('dossiers rewritten by Claude Code', () => {
     ['a failure', 'process.exit(3);', 'failed with status 3'],
   ])('are left as they were by a reply with %s', async (_case, answers, why) => {
     await household();
-    const work = agent(await askRefresh(false, NOW), answers);
+    const work = agent(await askRefresh(db, false, NOW), answers);
     vi.spyOn(process, 'stdin', 'get').mockReturnValue(Readable.from([work]) as unknown as typeof process.stdin);
-    await expect(jobs['dossier-refresh:take']!([])).rejects.toThrow(why);
-    expect(await readDossiers()).toHaveLength(1);
+    await expect(jobs['dossier-refresh:take']!([], db)).rejects.toThrow(why);
+    expect(await readDossiers(db)).toHaveLength(1);
     expect(await db.select().from(dossierRefreshes)).toMatchObject([{ error: expect.stringContaining(why) }]);
     expect(await db.select().from(jobRuns)).toMatchObject([{ jobName: 'dossier-refresh', outcome: 'failed' }]);
   });
 
   it('are left as they were when an edit came first, no answer came, or one comes twice', async () => {
     const viewerId = await household();
-    const asks = await askRefresh(false, NOW);
+    const asks = await askRefresh(db, false, NOW);
     const work = agent(asks, good);
-    await addDossierVersion({ viewerId, body: 'Edited by hand', note: '', source: 'manual' });
-    await expect(takeRefresh(work)).rejects.toThrow('the edit stands');
-    await expect(takeRefresh(work)).rejects.toThrow('not open any more');
-    expect((await readDossiers())[0]).toMatchObject({ body: 'Edited by hand' });
-    await requestRefresh('alex', { runtime: 'host' });
-    await expect(takeRefresh(printAsks(await askRefresh(false, day(1))))).rejects.toThrow('no answer');
+    await addDossierVersion(db, { viewerId, body: 'Edited by hand', note: '', source: 'manual' });
+    await expect(takeRefresh(db, work)).rejects.toThrow('the edit stands');
+    await expect(takeRefresh(db, work)).rejects.toThrow('not open any more');
+    expect((await readDossiers(db))[0]).toMatchObject({ body: 'Edited by hand' });
+    await requestRefresh(db, 'alex', { runtime: 'host' });
+    await expect(takeRefresh(db, printAsks(await askRefresh(db, false, day(1))))).rejects.toThrow('no answer');
   });
 
   it('are saved once when the same answer is handed in twice at once', async () => {
     await household();
-    const work = agent(await askRefresh(false, NOW), good);
-    const outcomes = await Promise.allSettled([takeRefresh(work), takeRefresh(work)]);
+    const work = agent(await askRefresh(db, false, NOW), good);
+    const outcomes = await Promise.allSettled([takeRefresh(db, work), takeRefresh(db, work)]);
     expect(outcomes.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
-    expect((await readDossiers()).map(({ version }) => version)).toEqual([2, 1]);
+    expect((await readDossiers(db)).map(({ version }) => version)).toEqual([2, 1]);
     expect(await db.select().from(dossierRefreshes)).toMatchObject([{ error: null }]);
   });
 
   it('that wait are dropped by a choice, which starts nothing', async () => {
     await household();
-    await dropRequests();
-    expect(await askRefresh(false, NOW)).toEqual([]);
+    await dropRequests(db);
+    expect(await askRefresh(db, false, NOW)).toEqual([]);
     expect((await db.select().from(jobRequests)).every(({ finishedAt }) => finishedAt)).toBe(true);
   });
 });
@@ -341,7 +341,7 @@ describe('categories sorted by Claude Code', () => {
     await db.insert(titleGenres).values({ titleId: id(1), genreId: 18 });
     await db.insert(titleImdbGenres).values(['Drama', 'Horror'].map((genre) => ({ titleId: id(1), genre })));
     await catalogueRun();
-    const [ask] = await askCategories(NOW);
+    const [ask] = await askCategories(db, NOW);
     expect(JSON.parse(ask!.input)).toMatchObject([{ number: 1, genres: ['Drama'], imdbGenres: ['Drama', 'Horror'] }]);
     expect(ask!.system).toBe(categoriesPrompt);
   });
@@ -349,17 +349,17 @@ describe('categories sorted by Claude Code', () => {
   it('are stored through the checks of the API, at no cost, and each title once', async () => {
     await films(1, 12);
     await catalogueRun();
-    const asks = await askCategories(NOW);
+    const asks = await askCategories(db, NOW);
     expect(asks).toHaveLength(2);
     expect(JSON.parse(asks[0]!.input)).toHaveLength(10);
     // A second round finds the first under way
-    expect(await askCategories(NOW)).toEqual([]);
-    expect(await takeCategories(agent(asks, sorted()), NOW)).toEqual({ rowsWritten: 12 });
+    expect(await askCategories(db, NOW)).toEqual([]);
+    expect(await takeCategories(db, agent(asks, sorted()), NOW)).toEqual({ rowsWritten: 12 });
     expect(await judged()).toHaveLength(12);
     expect(await db.select().from(titleCategories)).toContainEqual(expect.objectContaining({ titleId: id(1), category: 'sport', verdict: 'about' }));
     expect(await db.select().from(categoryCalls)).toMatchObject([{ costUsd: 0, reservedUsd: 0 }, { costUsd: 0, reservedUsd: 0 }]);
     expect((await db.select().from(categoryRuns)).at(-1)).toMatchObject({ provider: 'host', kind: 'new', finishedAt: NOW });
-    expect(await askCategories(day(1))).toEqual([]);
+    expect(await askCategories(db, day(1))).toEqual([]);
   });
 
   it.each([
@@ -370,7 +370,7 @@ describe('categories sorted by Claude Code', () => {
   ])('are left to the rules by a reply that %s, which counts as a try', async (_case, answers) => {
     await films(1, 2);
     await catalogueRun();
-    await takeCategories(agent(await askCategories(NOW), answers), NOW);
+    await takeCategories(db, agent(await askCategories(db, NOW), answers), NOW);
     expect(await judged()).toEqual([]);
     expect(await db.select().from(titleCategories)).toEqual([]);
     expect(await db.select().from(categoryCallTitles)).toMatchObject([{ outcome: 'failed' }, { outcome: 'failed' }]);
@@ -382,10 +382,10 @@ describe('categories sorted by Claude Code', () => {
     // PostgreSQL holds no NUL in a text
     const reason = `input.includes('${film(1)}"') ? 'Made\\0up.' : 'Made up.'`;
     const work = agent(
-      await askCategories(NOW),
+      await askCategories(db, NOW),
       says(`{ titles: JSON.parse(input).map(({ number }) => ({ number, categories: [{ category: 'sport', reason: ${reason}, verdict: 'about' }] })) }`),
     );
-    expect(await takeCategories(work, NOW)).toEqual({ rowsWritten: 2 });
+    expect(await takeCategories(db, work, NOW)).toEqual({ rowsWritten: 2 });
     expect(await judged()).toHaveLength(2);
     expect((await db.select().from(categoryCallTitles)).filter(({ outcome }) => outcome === 'failed')).toHaveLength(10);
   });
@@ -393,29 +393,29 @@ describe('categories sorted by Claude Code', () => {
   it('wait for another day, as if never asked, when the agent fails, which it tries twice', async () => {
     await films(1, 40);
     await catalogueRun();
-    const asks = await askCategories(NOW);
-    await expect(takeCategories(agent(asks, 'process.exit(1);'), NOW)).rejects.toThrow('4 of 4 requests came back empty');
+    const asks = await askCategories(db, NOW);
+    await expect(takeCategories(db, agent(asks, 'process.exit(1);'), NOW)).rejects.toThrow('4 of 4 requests came back empty');
     expect(calls()).toHaveLength(2);
     expect(new Set((await db.select().from(categoryCallTitles)).map(({ outcome }) => outcome))).toEqual(new Set(['unanswered']));
-    expect(await askCategories(day(1))).toHaveLength(4);
+    expect(await askCategories(db, day(1))).toHaveLength(4);
   });
 
   it('are free again once the script has kept them for hours', async () => {
     await films(1, 2);
     await catalogueRun();
-    const asks = await askCategories(NOW);
-    expect(await askCategories(new Date(NOW.getTime() + 2 * 3_600_000))).toEqual([]);
-    expect(await askCategories(new Date(NOW.getTime() + 3 * 3_600_000))).toHaveLength(1);
-    await expect(takeCategories(agent(asks, sorted()), NOW)).rejects.toThrow('not open any more');
+    const asks = await askCategories(db, NOW);
+    expect(await askCategories(db, new Date(NOW.getTime() + 2 * 3_600_000))).toEqual([]);
+    expect(await askCategories(db, new Date(NOW.getTime() + 3 * 3_600_000))).toHaveLength(1);
+    await expect(takeCategories(db, agent(asks, sorted()), NOW)).rejects.toThrow('not open any more');
     expect(await judged()).toEqual([]);
   });
 
   it('are not given out before the run over the catalogue, which this provider cannot start', async () => {
     await films(1, 2);
-    expect(await askCategories(NOW)).toEqual([]);
+    expect(await askCategories(db, NOW)).toEqual([]);
     const api = standIn();
-    for (const order of [{ command: 'all' }, { command: 'titles', titleIds: [id(1)] }] satisfies Parameters<typeof categories>[0][]) {
-      await expect(categories(order, { client: api.client, now: NOW })).rejects.toThrow('stays with the Claude API');
+    for (const order of [{ command: 'all' }, { command: 'titles', titleIds: [id(1)] }] satisfies Parameters<typeof categories>[1][]) {
+      await expect(categories(db, order, { client: api.client, now: NOW })).rejects.toThrow('stays with the Claude API');
     }
     expect(api.calls).toEqual([]);
     expect(await db.$count(categoryCalls)).toBe(0);
@@ -425,33 +425,33 @@ describe('categories sorted by Claude Code', () => {
     await films(1, 3);
     const api = standIn(() => [{ category: 'sport' }]);
     await choose('categories', true, 'api');
-    await categories({ command: 'all' }, { client: api.client, now: NOW });
+    await categories(db, { command: 'all' }, { client: api.client, now: NOW });
     await choose('categories', true, 'host', NOW);
     await films(4, 5);
-    expect(await askCategories(NOW)).toEqual([]);
+    expect(await askCategories(db, NOW)).toEqual([]);
     api.end();
     // The run goes on to its end with the API, and takes what is left of the catalogue
-    await categories({ command: 'next' }, { client: api.client, now: NOW });
+    await categories(db, { command: 'next' }, { client: api.client, now: NOW });
     api.end();
-    await categories({ command: 'next' }, { client: api.client, now: NOW });
+    await categories(db, { command: 'next' }, { client: api.client, now: NOW });
     expect(api.calls).not.toContain('message');
     expect([...api.titles].sort()).toEqual([1, 2, 3, 4, 5].map(film));
     expect((await db.select().from(categoryRuns)).every(({ finishedAt }) => finishedAt)).toBe(true);
     await films(6, 6);
-    expect((await askCategories(NOW)).flatMap(({ input }) => JSON.parse(input) as { name: string }[]).map(({ name }) => name)).toEqual([film(6)]);
+    expect((await askCategories(db, NOW)).flatMap(({ input }) => JSON.parse(input) as { name: string }[]).map(({ name }) => name)).toEqual([film(6)]);
   });
 
   it('that the script still holds are not paid for once the API is chosen', async () => {
     await films(1, 2);
     await catalogueRun();
-    const asks = await askCategories(NOW);
+    const asks = await askCategories(db, NOW);
     await choose('categories', true, 'api', NOW);
     await films(3, 3);
     const api = standIn();
-    await categories({ command: 'daily' }, { client: api.client, now: NOW });
+    await categories(db, { command: 'daily' }, { client: api.client, now: NOW });
     expect(api.calls).toEqual([]);
-    await takeCategories(agent(asks, sorted()), NOW);
-    await categories({ command: 'daily' }, { client: api.client, now: NOW });
+    await takeCategories(db, agent(asks, sorted()), NOW);
+    await categories(db, { command: 'daily' }, { client: api.client, now: NOW });
     expect(api.titles).toEqual([film(3)]);
   });
 
@@ -459,11 +459,11 @@ describe('categories sorted by Claude Code', () => {
     await films(1, 1);
     await catalogueRun();
     await choose('categories', true, 'host');
-    const asks = await askCategories(NOW);
+    const asks = await askCategories(db, NOW);
     await choose('categories', false, 'host', NOW);
-    await takeCategories(agent(asks, sorted()), NOW);
+    await takeCategories(db, agent(asks, sorted()), NOW);
     expect(await judged()).toEqual([id(1)]);
-    expect(await giveToHost('categories', () => askCategories(day(1)), day(1))).toBeUndefined();
+    expect(await giveToHost(db, 'categories', () => askCategories(db, day(1)), day(1))).toBeUndefined();
   });
 });
 

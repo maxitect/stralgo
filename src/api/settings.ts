@@ -15,6 +15,7 @@ import { chainHeads, chainOf } from '../schedule.js';
 import { replaceStepSchema, type settingsPageSchema, type settingsRefusedSchema, settingsSaveSchema } from './schema/settings.js';
 import { dateFormat } from './status-jobs.js';
 import { stremioState } from './stremio-sending.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Config = z.infer<typeof configSchema>;
 type Head = (typeof chainHead.enumValues)[number];
@@ -44,14 +45,14 @@ const timesOf = (config: Config) =>
     return { job: head as Head, name: CHAINS[head as Head], weekly: !!weekday, at };
   });
 
-const recheckWaiting = async () => (await waitingRequests('enrich')).some(({ argument }) => argument === RECHECK);
+const recheckWaiting = async (db: HouseholdDb) => (await waitingRequests(db, 'enrich')).some(({ argument }) => argument === RECHECK);
 
 /** The household's settings (SPEC §8.3, §10.8), under `/api/settings`. */
-export function settingsApi(config: Config) {
+export function settingsApi() {
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
-      const { viewers, rows, region, releaseRegions, language, timezone, categories } = config;
-      const sending = await stremioState(config, new Date());
+      const { viewers, rows, region, releaseRegions, language, timezone, categories } = c.var.config;
+      const sending = await stremioState(c.var.db, c.var.config, new Date());
       return c.json({
         viewers: viewers.map(({ slug, name }) => ({ slug, name })),
         rows,
@@ -60,12 +61,12 @@ export function settingsApi(config: Config) {
         language,
         timezone,
         zones: await timeZones(),
-        times: timesOf(config),
+        times: timesOf(c.var.config),
         limits: { maxPerRunUsd: categories.maxPerRunUsd, maxPerMonthUsd: categories.maxPerMonthUsd },
-        stremio: { ...sending, startsAt: sending.startsAt && dateFormat(config).format(sending.startsAt) },
-        trakt: { clientId: (await traktApplication())?.clientId ?? '', connected: await connectedAccounts() },
-        saved: await savedSettings(),
-        recheck: { ...(await recheckEstimate()), waiting: await recheckWaiting() },
+        stremio: { ...sending, startsAt: sending.startsAt && dateFormat(c.var.config).format(sending.startsAt) },
+        trakt: { clientId: (await traktApplication(c.var.db))?.clientId ?? '', connected: await connectedAccounts(c.var.db) },
+        saved: await savedSettings(c.var.db),
+        recheck: { ...(await recheckEstimate()), waiting: await recheckWaiting(c.var.db) },
       } satisfies z.infer<typeof settingsPageSchema>);
     })
     .post('/', async (c) => {
@@ -86,21 +87,21 @@ export function settingsApi(config: Config) {
         return refuse({ timezone: 'is a name the database does not know: choose one from the list' });
       }
       const unknown = ('viewers' in change ? change.viewers : []).findIndex(
-        ({ slug }) => !config.viewers.some((viewer) => viewer.slug === slug),
+        ({ slug }) => !c.var.config.viewers.some((viewer) => viewer.slug === slug),
       );
       if (unknown >= 0) return refuse({ [`viewers.${unknown}.slug`]: 'is no viewer of this household' });
-      const times = Object.fromEntries(timesOf(config).map(({ job, at }) => [job, at]));
-      await saveSettings(change, config, times);
+      const times = Object.fromEntries(timesOf(c.var.config).map(({ job, at }) => [job, at]));
+      await saveSettings(c.var.db, change, c.var.config, times);
       // A switch acts without waiting for a run: after long enough to tap it back
       if (change.group === 'stremio') {
-        await requestJob('mark-watched', '--later', new Date(Date.now() + params.stremio_answer_wait_seconds * 1000));
+        await requestJob(c.var.db, 'mark-watched', '--later', new Date(Date.now() + params.stremio_answer_wait_seconds * 1000));
       }
       return c.body(null, 204);
     })
     // _Start now_, on the announcement and on the page: the day is not waited for (SPEC §4.4)
     .post('/stremio/start', async (c) => {
-      await startSending();
-      await requestJob('mark-watched', '--later');
+      await startSending(c.var.db);
+      await requestJob(c.var.db, 'mark-watched', '--later');
       return c.body(null, 204);
     })
     // _stralgo's answers replace what is in Stremio_: counted first, then asked once (SPEC §4.4)
@@ -109,21 +110,21 @@ export function settingsApi(config: Config) {
       if (!parsed.success) return c.json({ error: 'No such step' }, 400);
       const now = new Date();
       if (parsed.data.step === 'count') {
-        await askReplacement(now);
-        await requestJob('mark-watched', '--count');
+        await askReplacement(c.var.db, now);
+        await requestJob(c.var.db, 'mark-watched', '--count');
       } else if (parsed.data.step === 'confirm') {
         const since = new Date(now.getTime() - params.stremio_count_valid_minutes * 60_000);
-        if (!(await confirmReplacement(now, new Date(parsed.data.countedAt), since))) {
+        if (!(await confirmReplacement(c.var.db, now, new Date(parsed.data.countedAt), since))) {
           return c.json({ error: 'These numbers are out of date: count them again.' }, 409);
         }
-        await requestJob('mark-watched', '--later');
+        await requestJob(c.var.db, 'mark-watched', '--later');
       } else {
-        await endReplacement();
+        await endReplacement(c.var.db);
       }
       return c.body(null, 204);
     })
     .post('/recheck', async (c) => {
-      await requestJob('enrich', RECHECK);
+      await requestJob(c.var.db, 'enrich', RECHECK);
       return c.body(null, 204);
     });
 }

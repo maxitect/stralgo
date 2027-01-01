@@ -1,6 +1,7 @@
 import { search } from '../db/title-search.js';
 import { params } from '../engine/params.js';
 import { isImdbId } from '../jobs/library-row.js';
+import type { HouseholdDb } from '../db/index.js';
 
 // An opened group is read in parts: a category can hold thousands
 const PART = 100;
@@ -10,13 +11,14 @@ const PART = 100;
  * from `from` on. `names` is how many are shown of those found by name.
  */
 export async function searchGroups(
+  db: HouseholdDb,
   text: string,
   group?: string,
   from = 0,
   shown: number = params.search_group_shown,
   names: number = params.search_titles_shown,
 ) {
-  const found = await search(text);
+  const found = await search(db, text);
   return found
     .filter((one) => !group || one.key === group)
     .map(({ key, kind, label, subject, roles, about, close, titleIds }) => {

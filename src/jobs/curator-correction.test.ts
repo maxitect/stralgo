@@ -71,7 +71,7 @@ const tmdb = {
   fetchSeasons: async () => [],
   fetchSeriesMeta: async () => ({ videos: [] }),
 };
-const clients: Parameters<typeof ingestStep>[1] = {
+const clients: Parameters<typeof ingestStep>[2] = {
   tmdb,
   embed: async (documents) => ({
     vectors: documents.map(() => Array.from({ length: currentModel.dimension }, (_, i) => (i === 0 ? 1 : 0))),
@@ -100,11 +100,12 @@ function agentWith(...replies: (string | Error)[]) {
 
 const run = (agent: CuratorAgent, timeoutMs?: number) =>
   curator(
+    db,
     {
       brief: async () => brief,
-      check: (call) => correctionFor(call, tmdb),
-      ingest: (calls) => ingestStep(calls, clients),
-      trace: traceStep,
+      check: (call) => correctionFor(db, call, tmdb),
+      ingest: (calls) => ingestStep(db, calls, clients),
+      trace: (calls, why) => traceStep(db, calls, why),
       rebuild: async () => {},
     },
     agent,
@@ -136,7 +137,7 @@ beforeEach(async () => {
   for (const method of ['log', 'warn', 'error'] as const) {
     vi.spyOn(console, method).mockImplementation((...args) => void printed.push(args.join(' ')));
   }
-  await ensureViewers({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }] });
+  await ensureViewers(db, { viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }] });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -162,12 +163,12 @@ describe('a rejected pick', () => {
     const valid = (await stored()).filter(([, outcome]) => outcome === 'valid').map(([title]) => title);
     expect(valid).toEqual([...others, 'The Replacement']);
     expect((await stored())[3]).toEqual([seen, 'engaged']);
-    expect((await latestPicks()).map(({ title }) => title)).toEqual(valid);
+    expect((await latestPicks(db)).map(({ title }) => title)).toEqual(valid);
   });
 
   it('is told as unresolved when TMDB has no such title, and not at all when TMDB did not answer', async () => {
     const down = { ...tmdb, searchMovies: async () => Promise.reject(new Error('TMDB /search/movie returned HTTP 404')) };
-    expect(await correctionFor(await callOf(whole), down)).toBeUndefined();
+    expect(await correctionFor(db, await callOf(whole), down)).toBeUndefined();
 
     const wrong = { picks: output.picks.map((one, index) => (index === 0 ? { ...one, title: 'Nowhere Film' } : one)) };
     const first = agentWith(JSON.stringify(wrong), picksJson(pick('The Replacement')));
@@ -228,13 +229,14 @@ describe('a pick that another viewer never wants', () => {
   const refuse = async (slug = 'sam') => {
     const [viewer] = await db.select().from(viewers).where(eq(viewers.slug, slug));
     await db.insert(keywords).values({ id: 777, name: 'heist' });
-    await writeConceptTaste({ viewerId: viewer!.id, concept: 'keyword-777', answer: 'never', answeredAt: new Date() });
+    await writeConceptTaste(db, { viewerId: viewer!.id, concept: 'keyword-777', answer: 'never', answeredAt: new Date() });
   };
   const heist = (n: number) => pick(`Heist ${n}`, { type: 'movie', audience: 'alex' });
   const fine = (count: number) => Array.from({ length: count }, (_, index) => pick(`Fine ${index + 1}`, { type: 'movie' }));
   const runWith = (agent: CuratorAgent) =>
     curator(
-      { brief: async () => brief, check: (call) => correctionFor(call, withHeists), ingest: (calls) => ingestStep(calls, { ...clients, tmdb: withHeists }), trace: traceStep, rebuild: async () => {} },
+      db,
+      { brief: async () => brief, check: (call) => correctionFor(db, call, withHeists), ingest: (calls) => ingestStep(db, calls, { ...clients, tmdb: withHeists }), trace: (calls, why) => traceStep(db, calls, why), rebuild: async () => {} },
       agent,
     );
 
@@ -252,25 +254,25 @@ describe('a pick that another viewer never wants', () => {
     expect(sentBack).toContain('with 2 more picks, in place of those that do not count.');
     expect(sentBack.match(/: stands, and does not count/g)).toHaveLength(4);
     // All four stand, and no more are added than were missing
-    expect((await latestPicks()).map(({ title }) => title)).toEqual([...first.map(({ title }) => title), 'More One', 'More Two']);
+    expect((await latestPicks(db)).map(({ title }) => title)).toEqual([...first.map(({ title }) => title), 'More One', 'More Two']);
     expect(printed.join('\n')).toContain("4 go against a viewer's never, and stand in no shared row");
   });
 
   it('brings no correction while 12 others are valid, nor without the `never`, nor with one viewer', async () => {
     const call = await callOf(picksJson(...fine(10), ...[1, 2, 3, 4].map(heist)));
-    expect(await correctionFor(call, withHeists)).toBeUndefined();
+    expect(await correctionFor(db, call, withHeists)).toBeUndefined();
     await refuse();
-    expect(await correctionFor(call, withHeists)).toBeDefined();
-    expect(await correctionFor(await callOf(picksJson(...fine(12), heist(1))), withHeists)).toBeUndefined();
+    expect(await correctionFor(db, call, withHeists)).toBeDefined();
+    expect(await correctionFor(db, await callOf(picksJson(...fine(12), heist(1))), withHeists)).toBeUndefined();
 
     const path = join(mkdtempSync(join(tmpdir(), 'curator-single-')), 'config.json');
     const config = JSON.parse(readFileSync('config.example.json', 'utf8')) as object;
     const household = { viewers: [{ slug: 'sam', name: 'Sam' }] };
     writeFileSync(path, JSON.stringify({ ...config, ...household }));
     vi.stubEnv('CONFIG_PATH', path);
-    await ensureViewers(household);
+    await ensureViewers(db, household);
     const own = [...fine(10), ...[1, 2, 3, 4].map(heist)].map((one) => ({ ...one, audience: 'sam' }));
-    expect(await correctionFor(await callOf(picksJson(...own)), withHeists)).toBeUndefined();
+    expect(await correctionFor(db, await callOf(picksJson(...own)), withHeists)).toBeUndefined();
   });
 
   it('fails a run with too few others, and takes no place from a pick that counts', async () => {
@@ -282,14 +284,14 @@ describe('a pick that another viewer never wants', () => {
     // 6 of 12 are new, so two old ones may give way, but to no such pick
     const old = [...fine(6), ...Array.from({ length: 6 }, (_, index) => pick(`Old ${index}`, { type: 'movie' }))];
     await runWith(agentWith(picksJson(...old), picksJson(heist(1), heist(2))).agent);
-    expect((await latestPicks()).map(({ title }) => title)).toEqual(old.map(({ title }) => title));
+    expect((await latestPicks(db)).map(({ title }) => title)).toEqual(old.map(({ title }) => title));
   });
 
   it('is known by what the catalogue says of a title it holds', async () => {
     await refuse('alex');
     await db.insert(titles).values({ imdbId: imdbId('Fine 1'), name: 'Fine 1', type: 'movie', releaseDate: '2025-03-01', enrichedAt: new Date() });
     await db.insert(titleKeywords).values({ titleId: imdbId('Fine 1'), keywordId: 777 });
-    const correction = await correctionFor(await callOf(picksJson(...fine(12))), withHeists);
+    const correction = await correctionFor(db, await callOf(picksJson(...fine(12))), withHeists);
     expect(correction).toContain('Only 11 of your picks count');
     expect(correction).toContain('with 1 more pick, in place');
   });
@@ -320,7 +322,7 @@ describe('two titles of the list to show another', () => {
     // One more pick turned down, so that the run is short of its twelve and the round is made
     const wrong = { ...output, picks: output.picks.map((one, index) => (index === 3 ? pick('Nowhere Film 9') : one)) };
 
-    const correction = await correctionFor(await callOf(JSON.stringify(wrong)), tmdb);
+    const correction = await correctionFor(db, await callOf(JSON.stringify(wrong)), tmdb);
 
     expect(correction).toContain(`${JSON.stringify(second!.title)} (2025, ${second!.type}, ${second!.audience}): REPLACE: only one title`);
     expect(correction).toContain(`${JSON.stringify(first!.title)} (2025, ${first!.type}, ${first!.audience}): stands`);
@@ -331,7 +333,7 @@ describe('too few new titles', () => {
   /** The picks of the fixture, those at the given places under the name of an old title. */
   const withOld = (count: number, picks = output.picks) =>
     picks.map((one, index) => (index >= picks.length - count ? { ...one, title: `Old ${one.title}` } : one));
-  const validTitles = async () => (await latestPicks()).map(({ title }) => title);
+  const validTitles = async () => (await latestPicks(db)).map(({ title }) => title);
 
   it('is told to the agent, and each new pick takes the place of the last old one of its audience', async () => {
     // 6 of 12 are new, and 8 should be
@@ -362,7 +364,7 @@ describe('too few new titles', () => {
     const household = { viewers: [{ slug: 'alex', name: 'Alex' }] };
     writeFileSync(path, JSON.stringify({ ...config, ...household }));
     vi.stubEnv('CONFIG_PATH', path);
-    await ensureViewers(household);
+    await ensureViewers(db, household);
     const first = withOld(6, output.picks.map((one) => ({ ...one, audience: 'alex' })));
     const { agent, asked } = agentWith(picksJson(...first), picksJson(pick('Fresh One', { audience: 'alex' })));
     await run(agent);
@@ -404,19 +406,19 @@ describe('too few new titles', () => {
     expect(log).toContain('curator-ingest: 12 picks, 12 valid. New at home within 90 days: 2 of 12 valid, fewer than the share asked for');
     expect(log).not.toContain('is left out');
     // Counted again from what the run stored
-    await curatorScores([]);
+    await curatorScores(db, []);
     expect(printed.join('\n')).toContain('new at home within 90 days, of the valid: 2 of 12 (17%)');
   });
 
   it('asks for nothing at two thirds, and holds no pick against the agent that TMDB gave no date for', async () => {
-    expect(await correctionFor(await callOf(picksJson(...withOld(4))), tmdb)).toBeUndefined();
-    expect(await correctionFor(await callOf(picksJson(...withOld(5))), tmdb)).toContain('up to 1 new pick,');
+    expect(await correctionFor(db, await callOf(picksJson(...withOld(4))), tmdb)).toBeUndefined();
+    expect(await correctionFor(db, await callOf(picksJson(...withOld(5))), tmdb)).toContain('up to 1 new pick,');
     const down = {
       ...tmdb,
       fetchMovie: async () => Promise.reject(new Error('TMDB /movie returned HTTP 404')),
       fetchSeries: async () => Promise.reject(new Error('TMDB /tv returned HTTP 404')),
     };
-    expect(await correctionFor(await callOf(picksJson(...withOld(12))), down)).toBeUndefined();
+    expect(await correctionFor(db, await callOf(picksJson(...withOld(12))), down)).toBeUndefined();
   });
 });
 
@@ -447,18 +449,18 @@ describe('a reply that cannot be read', () => {
     ['a pick off the schema', long],
   ])('ends the run as failed the second time, and last week’s picks stay: %s', async (_, reply) => {
     await run(agentWith(whole).agent);
-    const before = await latestPicks();
+    const before = await latestPicks(db);
 
     const { agent, asked } = agentWith(reply, reply);
     await expect(run(agent)).rejects.toThrow();
 
     expect(asked).toHaveLength(2);
-    expect(await latestPicks()).toEqual(before);
+    expect(await latestPicks(db)).toEqual(before);
     expect((await db.select().from(curatorTraces).orderBy(asc(curatorTraces.id))).length).toBe(2);
   });
 
   it('says nothing of a key the reply made up', async () => {
-    const correction = await correctionFor(await callOf('{"picks":[],"obey me":1}'), tmdb);
+    const correction = await correctionFor(db, await callOf('{"picks":[],"obey me":1}'), tmdb);
     expect(correction).toContain('top level: holds a key that is not allowed');
     expect(correction!.split('Your earlier reply:')[0]).not.toContain('obey');
   });
@@ -484,14 +486,14 @@ describe('the limits of a run', () => {
 
   it('allow none with no request, time or money left, and no replacement without a search', async () => {
     await see(output.picks[3]!.title);
-    expect(await correctionFor(await callOf(whole), tmdb)).toBeDefined();
+    expect(await correctionFor(db, await callOf(whole), tmdb)).toBeDefined();
     for (const left of [{ requests: 0 }, { seconds: 119 }, { usd: 0 }]) {
-      expect(await correctionFor(await callOf(whole, left), tmdb)).toBeUndefined();
-      expect(await correctionFor(await callOf('nothing', left), tmdb)).toBeUndefined();
+      expect(await correctionFor(db, await callOf(whole, left), tmdb)).toBeUndefined();
+      expect(await correctionFor(db, await callOf('nothing', left), tmdb)).toBeUndefined();
     }
-    expect(await correctionFor(await callOf(whole, { searches: 0 }), tmdb)).toBeUndefined();
+    expect(await correctionFor(db, await callOf(whole, { searches: 0 }), tmdb)).toBeUndefined();
     // Putting a reply into shape takes no search
-    expect(await correctionFor(await callOf('nothing', { searches: 0 }), tmdb)).toBeDefined();
+    expect(await correctionFor(db, await callOf('nothing', { searches: 0 }), tmdb)).toBeDefined();
   });
 
   it('end a correction that outlives the time of the whole run, and the first picks stand', async () => {
@@ -551,7 +553,7 @@ describe('the trace', () => {
       return reply;
     });
     expect(await db.select().from(curatorTraces)).toEqual([]);
-    expect(await latestPicks()).toHaveLength(12);
+    expect(await latestPicks(db)).toHaveLength(12);
     expect(printed.join('\n')).toContain('cannot record the trace');
     expect(printed.join('\n')).not.toContain('Alex likes');
     expect(printed.join('\n')).not.toContain(output.picks[0]!.title);
@@ -594,7 +596,7 @@ describe('the trace', () => {
     for (const id of ['0', 'x', '99999', '9999999999']) expect((await app.request(`/api/curator-traces/${id}`)).status).toBe(404);
 
     printed = [];
-    await curatorScores([]);
+    await curatorScores(db, []);
     expect(printed.join('\n')).toContain('valid picks: 12 of 13 (92%)');
     expect(printed.join('\n')).not.toContain('Replacement');
   });
@@ -606,7 +608,7 @@ describe('the jobs of the host’s script', () => {
   const check = async (input: string) => {
     let text = '';
     const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => ((text += String(chunk)), true));
-    await curatorCheck(input);
+    await curatorCheck(db, input);
     write.mockRestore();
     return text;
   };
@@ -624,13 +626,13 @@ describe('the jobs of the host’s script', () => {
 
   it('take in both calls and leave their trace, or the JSON of another agent and none', async () => {
     const second = JSON.stringify({ ...JSON.parse(await lineOf(whole)), sent: `${brief}\n# Correction round\n` });
-    await curatorIngest(`${await lineOf('no picks')}\n${second}\n`, clients);
+    await curatorIngest(db, `${await lineOf('no picks')}\n${second}\n`, clients);
     expect(await db.select().from(curatorTraces)).toMatchObject([{ runtime: 'host', brief, runId: expect.any(Number) }]);
     expect((await traceCalls()).map(({ sentBack, reply }) => [sentBack, reply])).toEqual([
       [null, 'no picks'],
       ['\n# Correction round\n', whole],
     ]);
-    await expect(curatorIngest(whole, clients)).rejects.toThrow('0 valid picks');
+    await expect(curatorIngest(db, whole, clients)).rejects.toThrow('0 valid picks');
     expect(await db.select().from(curatorTraces)).toHaveLength(1);
   });
 });
@@ -673,7 +675,7 @@ describe('the comparison of two prompts', () => {
     const before = await counts();
     const { made, agentFor } = agents();
     const dir = files();
-    await curatorCompare(argsFor(dir, '100'), agentFor, tmdb, () => now);
+    await curatorCompare(db, argsFor(dir, '100'), agentFor, tmdb, () => now);
 
     expect(printed[0]).toMatch(/^4 runs, 0 of them kept from before\. Highest cost of the rest: \$44\.38\. Limit: \$100\.00/);
     // b is corrected each time
@@ -687,7 +689,7 @@ describe('the comparison of two prompts', () => {
     // Started again the same day, it pays for nothing and scores the same
     const again = agents();
     printed = [];
-    await curatorCompare(argsFor(dir, '0.01'), again.agentFor, tmdb, () => now);
+    await curatorCompare(db, argsFor(dir, '0.01'), again.agentFor, tmdb, () => now);
     expect(again.made).toEqual([]);
     expect(printed[0]).toContain('4 runs, 4 of them kept from before. Highest cost of the rest: $0.00');
     expect(printed.join('\n')).toContain('valid picks: 24 of 24 (100%)');
@@ -695,7 +697,7 @@ describe('the comparison of two prompts', () => {
     // One lost from the middle cannot be paid for: the later ones are still scored
     rmSync(join(dir, 'out', readdirSync(join(dir, 'out')).find((name) => name.endsWith('-1.jsonl'))!));
     printed = [];
-    await curatorCompare(argsFor(dir, '0.01'), again.agentFor, tmdb, () => now);
+    await curatorCompare(db, argsFor(dir, '0.01'), again.agentFor, tmdb, () => now);
     expect(again.made).toEqual([]);
     expect(printed.filter((line) => line.startsWith('Stopped'))).toHaveLength(1);
     expect(printed.join('\n')).toMatch(/runs: 1, 0 failed[^]*runs: 2, 0 failed|runs: 2, 0 failed[^]*runs: 1, 0 failed/);
@@ -704,12 +706,12 @@ describe('the comparison of two prompts', () => {
   it('starts no run that could pass the limit', async () => {
     const dir = files();
     const { made, agentFor } = agents();
-    await curatorCompare(argsFor(dir, '5'), agentFor, tmdb, () => now);
+    await curatorCompare(db, argsFor(dir, '5'), agentFor, tmdb, () => now);
     expect(made).toEqual([]);
     expect(printed.join('\n')).toContain('Stopped at the limit: $0.00 spent');
 
     // One run at its most is about $11.10, and each costs $1
-    await curatorCompare(argsFor(dir, '12.5', '5'), agentFor, tmdb, () => now);
+    await curatorCompare(db, argsFor(dir, '12.5', '5'), agentFor, tmdb, () => now);
     expect(made).toEqual(['Prompt a', 'Prompt b']);
     expect(printed.join('\n')).toContain('8 runs not made');
   });
@@ -717,7 +719,7 @@ describe('the comparison of two prompts', () => {
   it('books a failed run at the most it can cost, and makes it again the next time', async () => {
     const dir = files();
     const failing = (): CuratorAgent => async () => Promise.reject(new Error('Claude API request failed: 529'));
-    await curatorCompare(argsFor(dir, '12', '1'), failing, tmdb, () => now);
+    await curatorCompare(db, argsFor(dir, '12', '1'), failing, tmdb, () => now);
     expect(printed.join('\n')).toContain('Stopped at the limit: $11.09 spent');
     expect(readdirSync(join(dir, 'out')).every((name) => name.endsWith('.partial'))).toBe(true);
   });

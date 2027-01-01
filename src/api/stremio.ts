@@ -2,7 +2,6 @@ import { type Context, Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import type { AuthFor } from '../auth/auth.js';
-import type { configSchema } from '../config.js';
 import { requestJob } from '../db/job-requests.js';
 import { latestSucceededRun } from '../db/latest-run.js';
 import { forgetConnection, readConnection, saveConnection } from '../db/stremio-connection.js';
@@ -19,6 +18,7 @@ import type { errorSchema } from './schema/accounts.js';
 import { checkSchema, passwordSchema, type stremioSchema } from './schema/stremio.js';
 import { requestFirstJobs } from './start.js';
 import { dateFormat, embeddingCost } from './status-jobs.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
 
 type Check = z.infer<typeof checkSchema>['state'];
 type Outcome = { state: Check } | { error: string };
@@ -28,7 +28,7 @@ const RUN_OUT = 'The code has run out. Start again.';
 
 /** One connection under way. It lives in this process alone, so that nothing of it reaches the database or a backup. */
 type Attempt = {
-  sessionId: string;
+  household: number;
   expiresAt: number;
   code: ReturnType<typeof createLink>;
   /** The approved key, until it is stored. */
@@ -40,16 +40,18 @@ type Attempt = {
 };
 
 /** Connecting Stremio with a code (SPEC §8.3), under `/api/stremio`. The one place a request calls Stremio. */
-export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFor) {
+export function stremioApi(authFor: AuthFor) {
   const confirmPassword = passwordCheck(authFor);
-  let attempt: Attempt | undefined;
+  /** One for each session, so that two households can connect at the same time. */
+  const attempts = new Map<string, Attempt>();
 
-  const forget = (one: Attempt | undefined) => {
-    if (attempt === one) attempt = undefined;
+  const isUnderWay = (one: Attempt) => [...attempts.values()].includes(one);
+  const forget = (gone: (one: Attempt) => boolean) => {
+    for (const [sessionId, one] of attempts) if (gone(one)) attempts.delete(sessionId);
   };
   const mine = (c: Context<AccessEnv>) => {
-    if (attempt && Date.now() >= attempt.expiresAt) attempt = undefined;
-    return attempt?.sessionId === c.var.principal.sessionId ? attempt : undefined;
+    forget((one) => Date.now() >= one.expiresAt);
+    return attempts.get(c.var.principal.sessionId);
   };
   const refuse = (c: Context, error: string) => c.json({ error } satisfies z.infer<typeof errorSchema>, 409);
 
@@ -61,26 +63,26 @@ export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFo
   };
 
   /** Stores the key, and asks for the library to be read: somebody is waiting to see it work. */
-  async function store(one: Attempt) {
-    await saveConnection(one.authKey!);
+  async function store(db: HouseholdDb, one: Attempt) {
+    await saveConnection(db, one.authKey!);
     one.done = true;
     delete one.authKey;
     delete one.another;
     // With no rows yet, the jobs that follow `sync` must run again too. The connection is made whether or not
-    await latestSucceededRun()
+    await latestSucceededRun(db)
       // `--later`: after the `sync`, and no answer moves it
-      .then(async (run) => (run ? [await requestJob('sync'), await requestJob('mark-watched', '--later')] : requestFirstJobs()))
+      .then(async (run) => (run ? [await requestJob(db, 'sync'), await requestJob(db, 'mark-watched', '--later')] : requestFirstJobs(db)))
       .catch((error: unknown) => console.error(`Cannot ask for the library to be read: ${errorMessage(error)}`));
   }
 
-  async function look(one: Attempt): Promise<Outcome> {
+  async function look(db: HouseholdDb, one: Attempt): Promise<Outcome> {
     if (one.done) return { state: 'connected' };
     if (one.another) return { state: 'another' };
     if (!one.authKey) {
       const reply = await readLink((await one.code).code);
       if (reply.state === 'waiting') return { state: 'waiting' };
       if (reply.state === 'refused') {
-        forget(one);
+        forget((other) => other === one);
         return { error: 'Stremio refused the code. Start again.' };
       }
       one.authKey = reply.authKey;
@@ -92,15 +94,15 @@ export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFo
     } catch (error) {
       // The key is kept, and tried again at the next check
       if (error instanceof Error && error.message.startsWith(NO_ANSWER)) return { state: 'waiting' };
-      forget(one);
+      forget((other) => other === one);
       return { error: 'The library could not be read with the key Stremio gave. Nothing was changed. Start again.' };
     }
-    const { items, stored, shared } = await compareWithStored(fetched);
+    const { items, stored, shared } = await compareWithStored(db, fetched);
     // Cancelled, replaced or run out while Stremio answered
-    if (attempt !== one) return { error: RUN_OUT };
+    if (!isUnderWay(one)) return { error: RUN_OUT };
     // `sync` would refuse to read it (SPEC §4.4)
     if (items < stored / 2) {
-      forget(one);
+      forget((other) => other === one);
       return {
         error: `That account’s library holds ${items} titles, and ${stored} are stored here. Less than half would never be read, so nothing was changed.`,
       };
@@ -109,22 +111,23 @@ export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFo
       one.another = { shared, stored };
       return { state: 'another' };
     }
-    await store(one);
+    await store(db, one);
     return { state: 'connected' };
   }
 
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
-      const connection = await readConnection();
+      const connection = await readConnection(c.var.db);
       const one = mine(c);
       // The request that began it says when Stremio gave no code
       const link = await one?.code.catch(() => undefined);
-      const environment = !!envSchema.pick({ STREMIO_AUTH_KEY: true }).parse(process.env).STREMIO_AUTH_KEY;
+      // The environment's key is the first household's
+      const environment = c.var.db.household === FIRST_HOUSEHOLD && !!envSchema.pick({ STREMIO_AUTH_KEY: true }).parse(process.env).STREMIO_AUTH_KEY;
       return c.json({
-        connected: connection ? dateFormat(config).format(connection.connectedAt) : null,
+        connected: connection ? dateFormat(c.var.config).format(connection.connectedAt) : null,
         environment,
         unreadable: !!connection && !connection.key,
-        firstJobsCost: (await latestSucceededRun()) ? null : embeddingCost,
+        firstJobsCost: (await latestSucceededRun(c.var.db)) ? null : embeddingCost,
         attempt: !one || one.done || !link
           ? null
           : one.another
@@ -138,15 +141,17 @@ export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFo
       // Asked for twice, the same session gets the same code: the phone may be reading the first
       let one = mine(c);
       if (!one || one.done) {
-        one = { sessionId: c.var.principal.sessionId, expiresAt: Date.now() + LIFETIME_MS, code: createLink() };
-        attempt = one;
+        // One at a time in a household: the latest counts
+        forget(({ household }) => household === c.var.db.household);
+        one = { household: c.var.db.household, expiresAt: Date.now() + LIFETIME_MS, code: createLink() };
+        attempts.set(c.var.principal.sessionId, one);
         const started = one;
-        setTimeout(() => forget(started), LIFETIME_MS).unref();
+        setTimeout(() => forget((other) => other === started), LIFETIME_MS).unref();
       }
       try {
         await one.code;
       } catch {
-        forget(one);
+        forget((other) => other === one);
         return refuse(c, 'Stremio gave no code. Try again in a moment.');
       }
       return c.body(null, 204);
@@ -155,7 +160,7 @@ export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFo
       const one = mine(c);
       if (!one) return refuse(c, RUN_OUT);
       // Checks sent at once share one reading of the code, so the key is stored once
-      one.checking ??= look(one).finally(() => (one.checking = undefined));
+      one.checking ??= look(c.var.db, one).finally(() => (one.checking = undefined));
       const outcome = await one.checking;
       return 'error' in outcome ? refuse(c, outcome.error) : c.json(checkSchema.parse(outcome));
     })
@@ -165,21 +170,22 @@ export function stremioApi(config: z.infer<typeof configSchema>, authFor: AuthFo
       if (one?.done) return c.body(null, 204);
       if (!one?.another) return refuse(c, RUN_OUT);
       // Before the key is stored: what was sent to the other account is no longer ours to take back
-      await releaseLikes();
-      await endReplacement();
-      await store(one);
+      await releaseLikes(c.var.db);
+      await endReplacement(c.var.db);
+      await store(c.var.db, one);
       return c.body(null, 204);
     })
     .post('/cancel', (c) => {
-      forget(mine(c));
+      const one = mine(c);
+      forget((other) => other === one);
       return c.body(null, 204);
     })
     .post('/disconnect', async (c) => {
       const refused = await withPassword(c);
       if (refused) return refused;
-      attempt = undefined;
+      forget(({ household }) => household === c.var.db.household);
       // Here only. What ending the session at Stremio would end with it is not known (SPEC §8.3)
-      await forgetConnection();
+      await forgetConnection(c.var.db);
       return c.body(null, 204);
     });
 }

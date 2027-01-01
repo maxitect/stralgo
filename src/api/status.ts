@@ -20,6 +20,7 @@ import type { errorSchema } from './schema/accounts.js';
 import { downloadSchema, runJobSchema, type statusAlertSchema, type statusSchema } from './schema/status.js';
 import { passwordCheck } from './password.js';
 import { dateFormat, lastSyncProblem, requestOf, statusJobs } from './status-jobs.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Status = z.infer<typeof statusSchema>;
 
@@ -51,14 +52,14 @@ export async function categoryRuns(date: Intl.DateTimeFormat): Promise<Status['c
   );
 }
 
-async function playerEvents({ language, timezone }: z.infer<typeof configSchema>): Promise<Status['playerEvents']> {
+async function playerEvents(db: HouseholdDb, { language, timezone }: z.infer<typeof configSchema>): Promise<Status['playerEvents']> {
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' });
-  const days = await playerEventDays(dayIn(timezone, new Date()), PLAYER_EVENT_DAYS);
+  const days = await playerEventDays(db, dayIn(timezone, new Date()), PLAYER_EVENT_DAYS);
   return days.map((counted) => ({ ...counted, day: date.format(new Date(counted.day)) }));
 }
 
 /** The data of the status page (SPEC §8.3), under `/api/status`. */
-export function statusApi(config: z.infer<typeof configSchema>, authFor: AuthFor) {
+export function statusApi(authFor: AuthFor) {
   const refuse = (c: Context, error: string, status: ContentfulStatusCode = 409) =>
     c.json({ error } satisfies z.infer<typeof errorSchema>, status);
 
@@ -66,42 +67,42 @@ export function statusApi(config: z.infer<typeof configSchema>, authFor: AuthFor
 
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
-      const date = dateFormat(config);
-      const read = await lastSuccess('sync');
+      const date = dateFormat(c.var.config);
+      const read = await lastSuccess(c.var.db, 'sync');
       const tmdb = await tmdbAge();
       const dump = await latestDump(backupDir());
       // None here although one was made: the scheduler writes them to a directory this process does not mount
-      const elsewhere = dump === null && (await lastSuccess('backup')) !== undefined;
+      const elsewhere = dump === null && (await lastSuccess(c.var.db, 'backup')) !== undefined;
       return c.json({
-        jobs: await statusJobs(config),
-        stremio: { read: read ? date.format(read) : null, problem: await lastSyncProblem() },
+        jobs: await statusJobs(c.var.db, c.var.config),
+        stremio: { read: read ? date.format(read) : null, problem: await lastSyncProblem(c.var.db) },
         backups: {
           visible: dump !== undefined && !elsewhere,
           last: dump ? { when: date.format(dump.mtime), size: size(dump.size) } : null,
         },
         tmdb: tmdb ? { ...tmdb, oldest: date.format(tmdb.oldest), limit: params.tmdb_max_age_days } : null,
-        playerEvents: await playerEvents(config),
+        playerEvents: await playerEvents(c.var.db, c.var.config),
         categoryRuns: await categoryRuns(date),
       } satisfies Status);
     })
     .get('/alert', async (c) =>
       c.json({
-        failed: (await statusJobs(config)).filter((job) => job.failed).map((job) => job.name),
-        stremio: await lastSyncProblem(),
+        failed: (await statusJobs(c.var.db, c.var.config)).filter((job) => job.failed).map((job) => job.name),
+        stremio: await lastSyncProblem(c.var.db),
         tmdbLate: (await tmdbAge())?.late ?? false,
       } satisfies z.infer<typeof statusAlertSchema>),
     )
     .post('/run', async (c) => {
       const parsed = runJobSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      const job = (await statusJobs(config)).find(({ id }) => id === parsed.data.job);
+      const job = (await statusJobs(c.var.db, c.var.config)).find(({ id }) => id === parsed.data.job);
       if (!job?.run) return refuse(c, 'That job cannot be run from here.', 404);
       // _Back up now_ needs no failure
       if (!job.failed && job.id !== 'backup') return refuse(c, 'That job has not failed.');
       if (job.run.blocked) return refuse(c, job.run.blocked);
       if (job.run.cost && !parsed.data.paid) return refuse(c, 'This run costs money. Agree to it first.');
       // One that waits already stands for both
-      await requestJob(...requestOf(job.id)!);
+      await requestJob(c.var.db, ...requestOf(job.id)!);
       return c.body(null, 204);
     })
     .post('/download', async (c) => {

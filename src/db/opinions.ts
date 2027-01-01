@@ -2,13 +2,11 @@ import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, not
 import { correctedGenres } from '../engine/concepts.js';
 import { SEEN_ANSWERS } from '../engine/seen.js';
 import { ownWord } from './given.js';
-import { getDb } from './index.js';
+import { getDb, type HouseholdDb } from './index.js';
 import { categoryCorrections, currentModel, genres, imdbRatings, libraryItems, opinionDismissals, opinionsAskedAgain, titleEmbeddings, titleGenres, titleOpinions, titles, viewers } from './schema/index.js';
 import { readSpans } from './title-years.js';
 
-type Opinion = typeof titleOpinions.$inferInsert;
-type Db = Pick<ReturnType<typeof getDb>, 'insert'>;
-
+type Opinion = Omit<typeof titleOpinions.$inferInsert, 'householdId'>;
 const key = ({ titleId, viewerId }: Pick<Opinion, 'titleId' | 'viewerId'>) =>
   and(eq(titleOpinions.titleId, titleId), eq(titleOpinions.viewerId, viewerId));
 
@@ -24,13 +22,13 @@ const own = ownWord(titleOpinions, sql`${titleOpinions.opinion} = 'skip'`);
 const givenNow = sql`excluded.given_by`;
 
 /** Whether the viewer has said something of the title themselves, so that no one else may (SPEC §8.3). */
-export async function hasOwnOpinion(answer: Pick<Opinion, 'titleId' | 'viewerId'>): Promise<boolean> {
-  return (await getDb().$count(titleOpinions, and(key(answer), own))) > 0;
+export async function hasOwnOpinion(db: HouseholdDb, answer: Pick<Opinion, 'titleId' | 'viewerId'>): Promise<boolean> {
+  return (await db.$count(titleOpinions, and(key(answer), own))) > 0;
 }
 
 /** The titles the viewer has said something of themselves. */
-export async function readOwnTitles(viewerId: number): Promise<Set<string>> {
-  const found = await getDb()
+export async function readOwnTitles(db: HouseholdDb, viewerId: number): Promise<Set<string>> {
+  const found = await db
     .select({ titleId: titleOpinions.titleId })
     .from(titleOpinions)
     .where(and(eq(titleOpinions.viewerId, viewerId), own));
@@ -48,8 +46,8 @@ export const skippedForThem = ({ opinion, givenBy }: Pick<Opinion, 'opinion' | '
  * answer wrote over, both fields null when there was none.
  */
 export async function writeOpinion(
+  db: HouseholdDb,
   { confirmedAt, ...answer }: Required<Omit<Opinion, 'createdAt' | 'confirmedAt' | 'givenBy'>> & Pick<Opinion, 'confirmedAt' | 'givenBy'>,
-  db: Db = getDb(),
   keepAge = false,
 ): Promise<Previous | undefined> {
   const [previous] = await db
@@ -81,11 +79,12 @@ export async function writeOpinion(
  * own, where a look at an old one leaves the date before the look.
  */
 export async function restoreOpinion(
+  db: HouseholdDb,
   answer: Pick<Opinion, 'titleId' | 'viewerId' | 'opinion'>,
   undoneAt: Date,
   givenBy: string | null = null,
 ) {
-  await getDb()
+  await db
     .update(titleOpinions)
     .set({ opinion: answer.opinion, confirmedAt: null })
     .where(
@@ -94,7 +93,7 @@ export async function restoreOpinion(
 }
 
 /** Loads an exported row. It replaces only an older one, and keeps its own times. Returns whether it was written. */
-export async function loadOpinion(row: Required<Omit<Opinion, 'givenBy'>> & Pick<Opinion, 'givenBy'>, db: Db = getDb()): Promise<boolean> {
+export async function loadOpinion(db: HouseholdDb, row: Required<Omit<Opinion, 'givenBy'>> & Pick<Opinion, 'givenBy'>): Promise<boolean> {
   const written = await db
     .insert(titleOpinions)
     .values(row)
@@ -113,21 +112,19 @@ export async function loadOpinion(row: Required<Omit<Opinion, 'givenBy'>> & Pick
   return written.length > 0;
 }
 
-export type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
-
 /**
  * Makes the writers of one title's answers take turns. Each takes this before it touches the answer or its record,
  * so that two cannot wait on each other.
  */
-export const lockTitle = (tx: Tx, titleId: string) =>
+export const lockTitle = (tx: HouseholdDb, titleId: string) =>
   tx.select({ id: titles.imdbId }).from(titles).where(eq(titles.imdbId, titleId)).for('no key update');
 
 /**
  * Takes an answer back, unless a later one has replaced it. One that "Not for {viewer}" wrote over is taken back
  * too, so that undoing that does not bring it back.
  */
-export async function deleteOpinion(answer: Pick<Opinion, 'titleId' | 'viewerId'>, undoneAt: Date, givenBy: string | null = null) {
-  await getDb().transaction(async (tx) => {
+export async function deleteOpinion(db: HouseholdDb, answer: Pick<Opinion, 'titleId' | 'viewerId'>, undoneAt: Date, givenBy: string | null = null) {
+  await db.transaction(async (tx) => {
     await lockTitle(tx, answer.titleId);
     await tx.delete(titleOpinions).where(and(key(answer), lte(saidAt, at(undoneAt)), givenBy ? not(own) : undefined));
     await tx
@@ -143,27 +140,27 @@ export async function deleteOpinion(answer: Pick<Opinion, 'titleId' | 'viewerId'
   });
 }
 
-export async function countOpinions(viewerId: number): Promise<number> {
-  const [row] = await getDb().select({ count: count() }).from(titleOpinions).where(eq(titleOpinions.viewerId, viewerId));
+export async function countOpinions(db: HouseholdDb, viewerId: number): Promise<number> {
+  const [row] = await db.select({ count: count() }).from(titleOpinions).where(eq(titleOpinions.viewerId, viewerId));
   return row!.count;
 }
 
-export const readOpinions = () =>
-  getDb().select().from(titleOpinions).orderBy(asc(titleOpinions.titleId), asc(titleOpinions.viewerId));
+export const readOpinions = (db: HouseholdDb) =>
+  db.select().from(titleOpinions).orderBy(asc(titleOpinions.titleId), asc(titleOpinions.viewerId));
 
-export const readTitleOpinions = (titleId: string) =>
-  getDb().select().from(titleOpinions).where(eq(titleOpinions.titleId, titleId));
+export const readTitleOpinions = (db: HouseholdDb, titleId: string) =>
+  db.select().from(titleOpinions).where(eq(titleOpinions.titleId, titleId));
 
-export const readViewerOpinions = (viewerId: number) =>
-  getDb()
+export const readViewerOpinions = (db: HouseholdDb, viewerId: number) =>
+  db
     .select()
     .from(titleOpinions)
     .where(eq(titleOpinions.viewerId, viewerId))
     .orderBy(desc(saidAt), asc(titleOpinions.titleId));
 
 /** The viewer's answers from before the present levels that they have not looked at again, the latest first. */
-export const readOpinionsToLookAt = (viewerId: number) =>
-  getDb()
+export const readOpinionsToLookAt = (db: HouseholdDb, viewerId: number) =>
+  db
     .select({ titleId: titleOpinions.titleId, opinion: titleOpinions.opinion, givenBy: titleOpinions.givenBy })
     .from(titleOpinions)
     .where(and(eq(titleOpinions.viewerId, viewerId), toLookAt))
@@ -175,19 +172,18 @@ export async function isKnownTitle(titleId: string): Promise<boolean> {
 }
 
 /** The titles outside the library that have a vector, most IMDb votes first. */
-export const readQuestionPool = (size: number) =>
-  getDb()
+export const readQuestionPool = (db: HouseholdDb, size: number) =>
+  db
     .select({ titleId: titles.imdbId, type: titles.type })
     .from(titles)
     .innerJoin(imdbRatings, eq(imdbRatings.imdbId, titles.imdbId))
     .innerJoin(titleEmbeddings, and(eq(titleEmbeddings.titleId, titles.imdbId), eq(titleEmbeddings.modelId, currentModel.id)))
-    .where(notExists(getDb().select({ titleId: libraryItems.titleId }).from(libraryItems).where(eq(libraryItems.titleId, titles.imdbId))))
+    .where(notExists(db.select({ titleId: libraryItems.titleId }).from(libraryItems).where(eq(libraryItems.titleId, titles.imdbId))))
     .orderBy(desc(imdbRatings.voteCount), asc(titles.imdbId))
     .limit(size);
 
 /** What the Rate page shows of each title, by IMDb id. */
-export async function readTitleCards(titleIds: string[], { asTmdb = false } = {}) {
-  const db = getDb();
+export async function readTitleCards(db: HouseholdDb, titleIds: string[], { asTmdb = false } = {}) {
   const found = await db
     .select({ titleId: titles.imdbId, name: titles.name, type: titles.type, releaseDate: titles.releaseDate })
     .from(titles)
@@ -211,8 +207,8 @@ export async function readTitleCards(titleIds: string[], { asTmdb = false } = {}
 }
 
 /** Who of the household rated each title as seen, by title, the active viewers alone. */
-export async function seenRaters(titleIds?: string[]) {
-  const rows = await getDb()
+export async function seenRaters(db: HouseholdDb, titleIds?: string[]) {
+  const rows = await db
     .select({ titleId: titleOpinions.titleId, viewerId: titleOpinions.viewerId })
     .from(titleOpinions)
     .innerJoin(viewers, eq(viewers.id, titleOpinions.viewerId))
@@ -223,7 +219,7 @@ export async function seenRaters(titleIds?: string[]) {
 }
 
 /** The slugs of those of `household` who rated the title as seen, in its order. */
-export async function raterSlugs(titleId: string, household: readonly { id: number; slug: string }[]) {
-  const raters = (await seenRaters([titleId])).get(titleId);
+export async function raterSlugs(db: HouseholdDb, titleId: string, household: readonly { id: number; slug: string }[]) {
+  const raters = (await seenRaters(db, [titleId])).get(titleId);
   return household.filter(({ id }) => raters?.includes(id)).map(({ slug }) => slug);
 }

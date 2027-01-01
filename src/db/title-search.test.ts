@@ -44,7 +44,7 @@ const PEOPLE = [
 
 beforeEach(async () => {
   forgetCategoryMembers();
-  await ensureViewers(configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB' }));
+  await ensureViewers(db, configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB' }));
   await db.insert(titles).values(
     FILMS.map(([number, name, year]) => ({ imdbId: id(number), name, type: 'movie' as const, releaseDate: `${year}-05-01` })),
   );
@@ -71,7 +71,7 @@ beforeEach(async () => {
 
 const nameOf = new Map<string, string>(FILMS.map(([number, name]) => [id(number), name]));
 const found = async (query: string) =>
-  (await search(query)).map(({ label, close, titleIds }) => ({ label, close, titles: titleIds.map((one) => nameOf.get(one)) }));
+  (await search(db, query)).map(({ label, close, titleIds }) => ({ label, close, titles: titleIds.map((one) => nameOf.get(one)) }));
 const first = async (query: string) => (await searchTitles(query, 3)).map((one) => nameOf.get(one));
 
 describe('a person', () => {
@@ -93,7 +93,7 @@ describe('a person', () => {
   });
 
   it('is two groups where two have one name, told apart by what each is known for', async () => {
-    const groups = await search('sam rivers');
+    const groups = await search(db, 'sam rivers');
     expect(groups.map(({ label, about }) => `${label}: ${about}`)).toEqual([
       'Directed by Sam Rivers: Known for Copper-Kite',
       'With Sam Rivers: Known for The Tales of Ysolde: A Lantern',

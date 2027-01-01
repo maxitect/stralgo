@@ -2,13 +2,16 @@
 // configuration order instead of naming them. Reads only.
 import { existsSync } from 'node:fs';
 import { loadConfig } from '../src/config.js';
-import { closeDb } from '../src/db/index.js';
+import { closeDb, FIRST_HOUSEHOLD, householdDb } from '../src/db/index.js';
 import { loadProfileInputs } from '../src/db/profile-inputs.js';
 import { buildProfile } from '../src/engine/profile.js';
 
+// What these measure is the first household's
+const db = householdDb(FIRST_HOUSEHOLD);
+
 if (existsSync('.env')) process.loadEnvFile('.env');
 const anonymise = process.argv.includes('--anonymise');
-const stored = await loadProfileInputs();
+const stored = await loadProfileInputs(db);
 // `viewers` is empty until the app first starts. No audience or mark can name a viewer then, so any id serves
 const viewers = stored.viewers.length ? stored.viewers : loadConfig().viewers.map((viewer, id) => ({ ...viewer, id }));
 const inputs = { ...stored, viewers };

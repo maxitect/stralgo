@@ -42,7 +42,7 @@ afterEach(() => {
 
 async function app(configured = [alex, sam], file: object = {}) {
   const config = configSchema.parse({ viewers: configured, region: 'GB', ...file });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const hono = signedInApp({ token, config });
   const send = (path: string, body?: unknown) =>
     hono.request(`/api/start${path}`, {
@@ -113,7 +113,7 @@ describe('on a new instance', () => {
 
   it('makes the rows last, also when answers had already asked for them', async () => {
     const { send } = await app();
-    await rebuildAfterAnswers();
+    await rebuildAfterAnswers(db);
     await send('/retry', {});
     const claimed: string[] = [];
     for (let request = await claimRequest(); request; request = await claimRequest()) claimed.push(request.jobName);
@@ -133,16 +133,16 @@ describe('what the step about Stremio says of the writing', () => {
     [false, false, 'It writes nothing there: marks and likes are both off.'],
   ])('follows the switches set in the app: marks %s, likes %s', async (marks, likes, words) => {
     const { config, read } = await app([alex, sam], { stremioMarks: { enabled: !marks }, stremioLikes: { enabled: !likes } });
-    await saveSettings({ stremio: { marks, likes } }, config, {});
+    await saveSettings(db, { stremio: { marks, likes } }, config, {});
     expect(await said(read)).toBe(`So that it sees what is watched. ${words} The switches are under More, Settings.`);
   });
 
   it('names the day that marks wait for until it is over', async () => {
     const { read } = await app();
     expect(await said(read)).toContain(`${marked}, ${day}. Likes are off.`);
-    await announce(new Date());
+    await announce(db, new Date());
     expect(await said(read)).toContain(`${marked}, ${day}.`);
-    await startSending(new Date());
+    await startSending(db, new Date());
     expect(await said(read)).toContain(`${marked}. Likes are off.`);
   });
 
@@ -155,7 +155,7 @@ describe('what the step about Stremio says of the writing', () => {
 describe('Apply now', () => {
   it('can bring forward the rebuild that answers asked for', async () => {
     const { send, read } = await app();
-    await rebuildAfterAnswers();
+    await rebuildAfterAnswers(db);
     expect((await read()).apply.waiting).toBe(false);
     await send('/apply', {});
     expect((await read()).apply.waiting).toBe(true);
@@ -218,7 +218,7 @@ describe('a household that has done it all', () => {
       await db
         .insert(titleOpinions)
         .values(all.map(({ imdbId }) => ({ titleId: imdbId, viewerId, opinion: 'liked' as const })));
-      await addDossierVersion({ viewerId, body: 'Likes films.', note: '', source: 'manual' });
+      await addDossierVersion(db, { viewerId, body: 'Likes films.', note: '', source: 'manual' });
     }
     const [made] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' }).returning();
     await db.insert(recommendationItems).values({ runId: made!.id, rowId: 'because', rank: 1, titleId: 'tt9900010', reason: 'x' });

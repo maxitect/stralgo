@@ -4,9 +4,12 @@
 // the matches, with their names, to `.private/netflix/sample-50.md`.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { closeDb } from '../src/db/index.js';
+import { closeDb, FIRST_HOUSEHOLD, householdDb } from '../src/db/index.js';
 import { errorMessage } from '../src/error-message.js';
 import { checkNetflix } from '../src/jobs/netflix-check.js';
+
+// What these measure is the first household's
+const db = householdDb(FIRST_HOUSEHOLD);
 
 const FOLDER = join('.private', 'netflix');
 const OUT = join(FOLDER, 'sample-50.md');
@@ -23,7 +26,7 @@ function onlyFile() {
 }
 
 try {
-  const { figures, sample, drawn } = await checkNetflix(readFileSync(process.argv[2] ?? onlyFile(), 'utf8'));
+  const { figures, sample, drawn } = await checkNetflix(db, readFileSync(process.argv[2] ?? onlyFile(), 'utf8'));
   console.log(figures.join('\n'));
   mkdirSync(FOLDER, { recursive: true });
   writeFileSync(OUT, sample);

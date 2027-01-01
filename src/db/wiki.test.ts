@@ -41,7 +41,7 @@ describe('what Wikidata and Wikipedia call a title', () => {
 
   it('puts one that was not judged in a concept, and goes against no judgement, even when the two agree', async () => {
     await name([...both[0]], [...both[1]]);
-    const found = await readListedTitles(concepts.filter(({ slug }) => ['revenge', 'spies', 'apocalypse', 'drama'].includes(slug)));
+    const found = await readListedTitles(db, concepts.filter(({ slug }) => ['revenge', 'spies', 'apocalypse', 'drama'].includes(slug)));
     for (const slug of ['revenge', 'spies', 'apocalypse']) expect(found.get(slug), slug).toEqual(new Set([other]));
     expect(found.get('drama')).toEqual(new Set([judged]));
   });

@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { activeViewers } from '../db/labels.js';
 import { loadOpinion, readOpinions } from '../db/opinions.js';
 import { opinion, titles } from '../db/schema/index.js';
@@ -18,9 +18,9 @@ const oldHeader = 'imdb_id,viewer,opinion,created_at,updated_at';
 const header = `${oldHeader},confirmed_at`;
 
 /** Writes every active viewer's answers as CSV, one line per title per viewer. */
-export async function exportOpinions(): Promise<void> {
-  const slugs = new Map((await activeViewers()).map(({ id, slug }) => [id, slug]));
-  const lines = (await readOpinions()).flatMap((row) => {
+export async function exportOpinions(db: HouseholdDb): Promise<void> {
+  const slugs = new Map((await activeViewers(db)).map(({ id, slug }) => [id, slug]));
+  const lines = (await readOpinions(db)).flatMap((row) => {
     const slug = slugs.get(row.viewerId);
     const times = [row.createdAt, row.updatedAt, row.confirmedAt].map((time) => time?.toISOString() ?? '');
     return slug ? [[row.titleId, slug, row.opinion, ...times].join()] : [];
@@ -72,12 +72,11 @@ function parseOpinions(text: string, slugs: string[]) {
  * Loads an exported CSV. An invalid line stops it before anything is written, and a newer answer stays. An answer
  * undone since the export comes back.
  */
-export async function importOpinions([path]: string[]): Promise<void> {
+export async function importOpinions(db: HouseholdDb, [path]: string[]): Promise<void> {
   if (!path) throw new Error('Usage: opinions:import <file>');
-  const ids = new Map((await activeViewers()).map(({ slug, id }) => [slug, id]));
+  const ids = new Map((await activeViewers(db)).map(({ slug, id }) => [slug, id]));
   const rows = parseOpinions(await readFile(path, 'utf8'), [...ids.keys()]);
 
-  const db = getDb();
   const found = await db
     .select({ titleId: titles.imdbId })
     .from(titles)
@@ -88,7 +87,7 @@ export async function importOpinions([path]: string[]): Promise<void> {
   let written = 0;
   await db.transaction(async (tx) => {
     for (const { slug, ...row } of loadable) {
-      if (await loadOpinion({ ...row, viewerId: ids.get(slug)! }, tx)) written += 1;
+      if (await loadOpinion(tx, { ...row, viewerId: ids.get(slug)! })) written += 1;
     }
   });
   console.log(

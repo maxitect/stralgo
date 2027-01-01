@@ -41,6 +41,7 @@ import {
 import { curatorBrief } from './curator-brief.js';
 import { curatorIngest, MAX_INPUT_CHARS, readInput } from './curator-ingest.js';
 import { readShareable } from './curator-share.js';
+import { instanceDb } from '../db/index.js';
 
 const db = useTestDb();
 
@@ -92,7 +93,7 @@ const fakeEmbed = () =>
 
 const clients = () => ({ tmdb: fakeTmdb(), embed: fakeEmbed() });
 const run = (input: string, used = clients(), now = NOW) =>
-  withJobRun('curator-ingest', () => curatorIngest(input, used, now));
+  withJobRun(db, 'curator-ingest', () => curatorIngest(db, input, used, now));
 
 const runs = () => db.select().from(curatorRuns).orderBy(asc(curatorRuns.id));
 const lastRun = async () => (await runs()).at(-1)!;
@@ -156,7 +157,7 @@ async function picked(title: string, at: Date, status: 'succeeded' | 'failed' = 
 
 const draftDossiers = async () => {
   for (const { id } of [...(await db.select().from(viewers)), { id: null }]) {
-    await addDossierVersion({ viewerId: id, body: 'A draft.', note: 'Drafted.', source: 'draft' });
+    await addDossierVersion(db, { viewerId: id, body: 'A draft.', note: 'Drafted.', source: 'draft' });
   }
 };
 const versions = () => db.select().from(tasteDossiers).orderBy(asc(tasteDossiers.id));
@@ -167,7 +168,7 @@ beforeEach(async () => {
   vi.stubEnv('CONFIG_PATH', 'config.example.json');
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  await ensureViewers({ viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }] });
+  await ensureViewers(db, { viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'sam', name: 'Sam' }] });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -180,7 +181,7 @@ describe('curatorIngest', () => {
 
     const stored = await lastRun();
     expect(stored).toMatchObject({ status: 'succeeded', failureReason: null, raw: fixture('output-valid') });
-    const picks = await latestPicks();
+    const picks = await latestPicks(db);
     expect(picks.map((pick) => pick.titleId)).toEqual(picksOf('output-valid').map((pick) => imdbId(pick.title)));
     expect(await catalogueRows()).toMatchObject({ titles: 12, sources: 12, embeddings: 12 });
     expect((await db.select().from(titleSources)).every((row) => row.source === 'curator')).toBe(true);
@@ -291,21 +292,21 @@ describe('curatorIngest', () => {
 
     await run(fixture('output-valid'), used);
 
-    expect((await latestPicks())[0]!.titleId).toBe('tt9911111');
+    expect((await latestPicks(db))[0]!.titleId).toBe('tt9911111');
     expect(used.tmdb.fetchMovie).not.toHaveBeenCalledWith(tmdbId(first!.title), expect.anything());
   });
 
   it('fails a run with too few valid picks, changes nothing else and keeps last week’s picks', async () => {
     await run(fixture('output-valid'), clients(), weeksAgo(1));
     const before = await catalogueRows();
-    const lastWeek = await latestPicks();
+    const lastWeek = await latestPicks(db);
 
     await expect(run(fixture('output-seven-valid'))).rejects.toThrow('7 valid picks, fewer than curator_min_picks (8)');
 
     expect(await lastRun()).toMatchObject({ status: 'failed' });
     expect(await outcomes()).toEqual([...Array(7).fill('valid'), ...Array(5).fill('unresolved')]);
     expect(await catalogueRows()).toEqual(before);
-    expect(await latestPicks()).toEqual(lastWeek);
+    expect(await latestPicks(db)).toEqual(lastWeek);
     expect((await db.select().from(jobRuns).orderBy(asc(jobRuns.id))).at(-1)).toMatchObject({ outcome: 'failed' });
   });
 
@@ -315,7 +316,7 @@ describe('curatorIngest', () => {
     await run(fixture('output-valid'));
 
     expect((await outcomes())[0]).toBe('valid');
-    expect(await picksSince(weeksAgo(12))).toHaveLength(12);
+    expect(await picksSince(db, weeksAgo(12))).toHaveLength(12);
   });
 
   it.each([
@@ -407,7 +408,7 @@ describe('curatorIngest', () => {
   it('writes no version for a revision that changes nothing', async () => {
     const [{ body } = { body: '' }] = (JSON.parse(fixture('output-valid')) as { dossier_updates: { body: string }[] })
       .dossier_updates;
-    await addDossierVersion({ viewerId: null, body, note: 'Drafted.', source: 'draft' });
+    await addDossierVersion(db, { viewerId: null, body, note: 'Drafted.', source: 'draft' });
 
     await run(fixture('output-valid'));
 
@@ -498,14 +499,14 @@ describe('curatorIngest', () => {
   });
 
   it('pays for no vector when a pick cannot be written, and records the run alone', async () => {
-    await db.execute(sql`create function pg_temp_refuse() returns trigger language plpgsql as
+    await instanceDb().execute(sql`create function pg_temp_refuse() returns trigger language plpgsql as
       $$ begin raise exception 'refused'; end $$`);
-    await db.execute(sql`create trigger refuse before insert on curator_picks for each row execute function pg_temp_refuse()`);
+    await instanceDb().execute(sql`create trigger refuse before insert on curator_picks for each row execute function pg_temp_refuse()`);
     const used = clients();
     try {
       await expect(run(fixture('output-valid'), used)).rejects.toThrow();
     } finally {
-      await db.execute(sql`drop function pg_temp_refuse() cascade`);
+      await instanceDb().execute(sql`drop function pg_temp_refuse() cascade`);
     }
 
     expect(used.embed).not.toHaveBeenCalled();
@@ -573,7 +574,7 @@ describe('curatorIngest', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const written = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
 
-    await curatorBrief('2027-01-03');
+    await curatorBrief(db, '2027-01-03');
 
     const brief = String(written.mock.calls[0]![0]);
     written.mockRestore();
@@ -590,7 +591,7 @@ describe('curatorIngest', () => {
     const appendOnly = { cause: expect.objectContaining({ code: '23001' }) };
 
     await expect(db.delete(table)).rejects.toMatchObject(appendOnly);
-    await expect(db.update(table).set({ ...(table === curatorRuns ? { raw: 'x' } : { position: 99 }) })).rejects.toMatchObject(
+    await expect(db.update(table).set({ ...(table === curatorRuns ? { raw: 'x' } : { position: 99 }) } as object)).rejects.toMatchObject(
       appendOnly,
     );
   });
@@ -612,7 +613,7 @@ describe('curatorIngest', () => {
 });
 
 describe('one title to show another (SPEC §7.2)', () => {
-  const listFor = async () => (await readShareable(NOW)).map(({ titleId }) => titleId);
+  const listFor = async () => (await readShareable(db, NOW)).map(({ titleId }) => titleId);
   const titlesOf = () => picksOf('output-valid').map((pick) => pick.title);
 
   const members = async () => {
@@ -637,13 +638,13 @@ describe('one title to show another (SPEC §7.2)', () => {
     await loves(second!, weeksAgo(1), 'sam');
     await draftDossiers();
 
-    expect(await readShareable(NOW)).toEqual([
+    expect(await readShareable(db, NOW)).toEqual([
       { titleId: imdbId(second!), by: [{ slug: 'sam', opinion: 'loved' }], to: ['alex'] },
       { titleId: imdbId(first!), by: [{ slug: 'alex', opinion: 'loved' }], to: ['sam'] },
     ]);
     const written = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    await curatorBrief('2027-01-03');
+    await curatorBrief(db, '2027-01-03');
     expect(written.mock.calls.join('')).toContain(
       `## Worth showing the other\n\n- ${second} (2025, movie, ${imdbId(second!)}): sam, loved it. Not seen by alex\n`,
     );
@@ -656,7 +657,7 @@ describe('one title to show another (SPEC §7.2)', () => {
     expect(await listFor()).not.toContain(imdbId(titlesOf()[0]!));
 
     await db.update(viewers).set({ active: false }).where(eq(viewers.slug, 'sam'));
-    expect(await readShareable(NOW)).toEqual([]);
+    expect(await readShareable(db, NOW)).toEqual([]);
   });
 
   it('takes one of the list in, for the two together, though it has been seen', async () => {
@@ -667,7 +668,7 @@ describe('one title to show another (SPEC §7.2)', () => {
 
     expect(await outcomes()).toEqual(Array(12).fill('valid'));
     expect(await chosen()).toEqual([imdbId(second!)]);
-    expect((await latestPicks())[1]).toMatchObject({ forOther: true, viewerId: null });
+    expect((await latestPicks(db))[1]).toMatchObject({ forOther: true, viewerId: null });
   });
 
   it('takes a run with none', async () => {
@@ -786,7 +787,7 @@ describe('one title to show another (SPEC §7.2)', () => {
   });
 
   it('asks after each of three viewers', async () => {
-    await ensureViewers({ viewers: ['alex', 'sam', 'kim'].map((slug) => ({ slug, name: slug })) });
+    await ensureViewers(db, { viewers: ['alex', 'sam', 'kim'].map((slug) => ({ slug, name: slug })) });
     const [title] = titlesOf();
     await loves(title!);
     const says = async (slug: string, opinion: 'fine' | 'not_interested') => {
@@ -794,9 +795,9 @@ describe('one title to show another (SPEC §7.2)', () => {
       await db.insert(titleOpinions).values({ titleId: imdbId(title!), viewerId: viewer!.id, opinion });
     };
 
-    expect((await readShareable(NOW))[0]!.to).toEqual(['sam', 'kim']);
+    expect((await readShareable(db, NOW))[0]!.to).toEqual(['sam', 'kim']);
     await says('sam', 'fine');
-    expect((await readShareable(NOW))[0]!.to).toEqual(['kim']);
+    expect((await readShareable(db, NOW))[0]!.to).toEqual(['kim']);
     await says('kim', 'not_interested');
     expect(await listFor()).toEqual([]);
   });
@@ -806,7 +807,7 @@ describe('one title to show another (SPEC §7.2)', () => {
     await loves(title!);
     await run(fixture('output-valid'));
     const later = (weeks: number) => new Date(NOW.getTime() + weeks * WEEK_MS);
-    const offered = async (weeks: number) => (await readShareable(later(weeks))).length;
+    const offered = async (weeks: number) => (await readShareable(db, later(weeks))).length;
 
     expect(await offered(1)).toBe(0);
     expect(await offered(params.curator_share_again_weeks - 1)).toBe(0);

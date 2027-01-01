@@ -3,7 +3,7 @@ import { loadSettings } from '../db/settings.js';
 import { dayIn } from '../day.js';
 import { picksSince } from '../db/curator.js';
 import { readDismissals } from '../db/dismissals.js';
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { activeViewers } from '../db/labels.js';
 import { loadTastes } from '../db/rows-inputs.js';
 import { titleOpinions, titles } from '../db/schema/index.js';
@@ -23,10 +23,9 @@ export type Shareable = {
 };
 
 /** The titles of which the curator may choose one to show to another (SPEC §7.2): the brief's list, and the ingest's. */
-export async function readShareable(now: Date): Promise<Shareable[]> {
-  const viewers = await activeViewers();
+export async function readShareable(db: HouseholdDb, now: Date): Promise<Shareable[]> {
+  const viewers = await activeViewers(db);
   if (viewers.length < 2) return [];
-  const db = getDb();
   const loves = await db
     .select()
     .from(titleOpinions)
@@ -38,23 +37,23 @@ export async function readShareable(now: Date): Promise<Shareable[]> {
     );
   const ids = [...new Set(loves.map(({ titleId }) => titleId))];
   if (!ids.length) return [];
-  const watches = await readWatches(ids);
+  const watches = await readWatches(db, ids);
   const fits = worthShowing({ viewers, titles: [...watches].map(([titleId, watch]) => ({ titleId, ...watch })) });
 
-  const { never, byConcept, concepts } = await loadTastes();
+  const { never, byConcept, concepts } = await loadTastes(db);
   const refused = neverTitles(never.people, never.concepts, never.credits, byConcept, concepts);
   // Anything picked in the brief's weeks would be refused as a repeat, and what was chosen for this stays off longer
   const since = (weeks: number) => new Date(now.getTime() - weeks * WEEK_MS);
-  const picked = (await picksSince(since(Math.max(params.curator_share_again_weeks, params.curator_brief_weeks))))
+  const picked = (await picksSince(db, since(Math.max(params.curator_share_again_weeks, params.curator_brief_weeks))))
     .filter(({ forOther, pickedAt }) => forOther || pickedAt >= since(params.curator_brief_weeks))
     .map(({ titleId }) => titleId!);
   const out = new Set([
     ...picked,
-    ...(await readDismissals(ids)).map(({ titleId }) => titleId),
+    ...(await readDismissals(db, ids)).map(({ titleId }) => titleId),
     ...[...refused.values()].flatMap((held) => [...held]),
   ]);
 
-  const day = dayIn((await loadSettings()).timezone, now);
+  const day = dayIn((await loadSettings(db)).timezone, now);
   const watchable = new Set(
     (await db.select().from(titles).where(inArray(titles.imdbId, ids))).flatMap((title) => {
       const from = watchableDate(title);

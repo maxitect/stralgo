@@ -18,7 +18,7 @@ const second = 'tt9900002';
 
 const app = async (active: (typeof alex)[]) => {
   const config = configSchema.parse({ viewers: active, region: 'GB' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   return signedInApp({ token, config });
 };
 
@@ -86,7 +86,7 @@ describe('the People page', () => {
 
   it('links the tastes of a viewer with an account only while they let the admin answer for them', async () => {
     const hono = await app([alex, sam]);
-    const [, second] = await activeViewers();
+    const [, second] = await activeViewers(db);
     await createAccount('boss', 'admin');
     await createAccount('sam', 'user', second!.id);
     const listed = async () =>

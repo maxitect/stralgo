@@ -29,7 +29,7 @@ describe('favourites', () => {
       { viewerId, personId: 2, answer: 'never' },
       { viewerId, personId: 3, answer: 'favourite' },
     ]);
-    expect(await readFavourites()).toEqual([
+    expect(await readFavourites(db)).toEqual([
       { viewerId, personId: 1, name: '100% Invented', answer: 'love' },
       { viewerId, personId: 3, name: 'Best Invented', answer: 'favourite' },
     ]);

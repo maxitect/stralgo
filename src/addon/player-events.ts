@@ -5,6 +5,7 @@ import { countPlayerEvent } from '../db/player-events.js';
 import { playerAction } from '../db/schema/index.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
+import type { HouseholdDb } from '../db/index.js';
 
 // The core writes a u64 as a string of digits
 const milliseconds = z.string().regex(/^\d{1,12}$/).transform(Number);
@@ -32,10 +33,10 @@ const isFinish = ({ action, currentTime, duration }: PlayerEvent) =>
   action === 'stop' && duration > 0 && currentTime / duration >= params.film_watched_ratio;
 
 /** Counts the event, and asks for one look at the library when a title was finished. It never rejects. */
-export async function recordPlayerEvent(event: PlayerEvent, timeZone: string, now = new Date()): Promise<void> {
+export async function recordPlayerEvent(db: HouseholdDb, event: PlayerEvent, timeZone: string, now = new Date()): Promise<void> {
   try {
-    if (isFinish(event)) await syncAfterFinish(event.id.split(':')[0]!, now);
-    await countPlayerEvent({ day: dayIn(timeZone, now), action: event.action });
+    if (isFinish(event)) await syncAfterFinish(db, event.id.split(':')[0]!, now);
+    await countPlayerEvent(db, { day: dayIn(timeZone, now), action: event.action });
   } catch (error) {
     console.error(`Player event not recorded: ${errorMessage(error)}`);
   }

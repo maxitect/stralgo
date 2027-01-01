@@ -49,7 +49,7 @@ const record = (jobName: string, startedAt: string, outcome: 'running' | 'succee
   });
 
 async function start(now = NOW) {
-  const scheduler = await startScheduler(london, fakeJobs(), now);
+  const scheduler = await startScheduler(db, london, fakeJobs(), now);
   await scheduler.caughtUp;
   scheduler.stop();
 }
@@ -205,7 +205,7 @@ describe('the curator', () => {
 
   const enabled = { ...london, curator: { enabled: true, runtime: 'api' } as const };
   const startEnabled = async (now = NOW) => {
-    const scheduler = await startScheduler(enabled, fakeJobs('curator'), now);
+    const scheduler = await startScheduler(db, enabled, fakeJobs('curator'), now);
     await scheduler.caughtUp;
     scheduler.stop();
     return ran.filter((job) => job === 'curator').length;
@@ -337,7 +337,7 @@ describe('the dossier refresh', () => {
 
   it('is not run by a start of the scheduler, although its Sunday was missed and it has run before', async () => {
     await record('dossier-refresh', '2026-12-13T05:00:01Z');
-    const scheduler = await startScheduler(on, fakeJobs(), NOW);
+    const scheduler = await startScheduler(db, on, fakeJobs(), NOW);
     await scheduler.caughtUp;
     scheduler.stop();
     expect(ran.join()).not.toContain('dossier-refresh');
@@ -345,9 +345,9 @@ describe('the dossier refresh', () => {
   });
 
   it('runs a requested job with its argument, once, one at a time', async () => {
-    await requestJob('dossier-refresh', 'alex');
-    await requestJob('dossier-refresh', 'alex');
-    await requestJob('dossier-refresh', 'us');
+    await requestJob(db, 'dossier-refresh', 'alex');
+    await requestJob(db, 'dossier-refresh', 'alex');
+    await requestJob(db, 'dossier-refresh', 'us');
     const asked: string[][] = [];
     let running = 0;
     const jobs = {
@@ -359,7 +359,7 @@ describe('the dossier refresh', () => {
         running -= 1;
       },
     };
-    const scheduler = await startScheduler(on, jobs, NOW, 5);
+    const scheduler = await startScheduler(db, on, jobs, NOW, 5);
     await vi.waitFor(async () => {
       expect((await db.select().from(jobRequests)).filter(({ finishedAt }) => finishedAt)).toHaveLength(2);
     }, patient);
@@ -369,9 +369,9 @@ describe('the dossier refresh', () => {
 
   it('keeps taking requests after one that fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    await requestJob('no-such-job');
-    await requestJob('dossier-refresh', 'alex');
-    const scheduler = await startScheduler(on, fakeJobs(), NOW, 5);
+    await requestJob(db, 'no-such-job');
+    await requestJob(db, 'dossier-refresh', 'alex');
+    const scheduler = await startScheduler(db, on, fakeJobs(), NOW, 5);
     await vi.waitFor(() => expect(ran).toContain('dossier-refresh alex'), patient);
     scheduler.stop();
   });
@@ -393,9 +393,9 @@ describe('what a page waits for', () => {
       lookup: async ([id]: string[]) => void ran.push(`lookup ${id}`),
     };
     // Nothing ran today, so the daily chain is made up at once and blocks the queue
-    const scheduler = await startScheduler(london, jobs, NOW, 20, 20);
+    const scheduler = await startScheduler(db, london, jobs, NOW, 20, 20);
     await later(() => ran.includes('sync started'));
-    await requestJob('lookup', '7');
+    await requestJob(db, 'lookup', '7');
     await later(() => ran.includes('lookup 7'));
     expect(ran).not.toContain('enrich');
     release();
@@ -404,7 +404,7 @@ describe('what a page waits for', () => {
   });
 
   it('is left alone by the queue of the chains, and taken once', async () => {
-    await requestJob('lookup', '1');
+    await requestJob(db, 'lookup', '1');
     expect(await hasWaitingRequest(new Date(), 'none', 'queue')).toBe(false);
     expect(await claimRequest(new Date(), 'none', 'queue')).toBeUndefined();
     expect(await claimRequest(new Date(), 'none', 'page')).toMatchObject({ jobName: 'lookup' });
@@ -413,8 +413,8 @@ describe('what a page waits for', () => {
   });
 
   it('that waited through a restart still runs', async () => {
-    await requestJob('lookup', '2');
-    const scheduler = await startScheduler(london, { ...fakeJobs(), lookup: async ([id]) => void ran.push(`lookup ${id}`) }, NOW, 20, 20);
+    await requestJob(db, 'lookup', '2');
+    const scheduler = await startScheduler(db, london, { ...fakeJobs(), lookup: async ([id]) => void ran.push(`lookup ${id}`) }, NOW, 20, 20);
     await later(() => ran.includes('lookup 2'));
     await scheduler.caughtUp;
     scheduler.stop();
@@ -424,7 +424,7 @@ describe('what a page waits for', () => {
 describe('the categories', () => {
   const on = { ...london, categories: { ...off.categories, enabled: true } };
   const startOn = async () => {
-    const scheduler = await startScheduler(on, fakeJobs(), NOW);
+    const scheduler = await startScheduler(db, on, fakeJobs(), NOW);
     await scheduler.caughtUp;
     scheduler.stop();
     return ran;
@@ -471,7 +471,7 @@ describe('a choice made in the app', () => {
     // Nothing is missed, so only the clock starts a chain
     for (const { jobs } of schedule) for (const name of jobs) await record(name, '2026-12-26T23:59:57Z');
     const config = { ...all, timezone: 'UTC', schedule: { [head]: '00:00' } };
-    const scheduler = await startScheduler(config, fakeJobs(), new Date(), 60_000);
+    const scheduler = await startScheduler(db, config, fakeJobs(), new Date(), 60_000);
     let sunday = 0;
     /** Whether the feature's chain runs at its time in the next week. */
     const runsNext = async () => {
@@ -484,11 +484,11 @@ describe('a choice made in the app', () => {
     const feature = features[head];
     try {
       expect(await runsNext()).toBe(true);
-      await saveChoice({ feature, enabled: false, provider: 'api' });
+      await saveChoice(db, { feature, enabled: false, provider: 'api' });
       expect(await runsNext()).toBe(false);
-      await saveChoice({ feature, enabled: true, provider: 'api' });
+      await saveChoice(db, { feature, enabled: true, provider: 'api' });
       expect(await runsNext()).toBe(true);
-      await saveChoice({ feature, enabled: true, provider: 'host' });
+      await saveChoice(db, { feature, enabled: true, provider: 'host' });
       expect(await runsNext()).toBe(false);
     } finally {
       scheduler.stop();
@@ -499,8 +499,8 @@ describe('a choice made in the app', () => {
     const feature = features[head];
     // It ran a while ago, and its last time was missed
     await record(head, '2026-12-06T06:30:01Z');
-    await saveChoice({ feature, enabled: true, provider: 'api' }, new Date('2026-12-23T09:00:00Z'));
-    const scheduler = await startScheduler(all, fakeJobs(), NOW);
+    await saveChoice(db, { feature, enabled: true, provider: 'api' }, new Date('2026-12-23T09:00:00Z'));
+    const scheduler = await startScheduler(db, all, fakeJobs(), NOW);
     await scheduler.caughtUp;
     scheduler.stop();
     expect(ran).not.toContain(head);
@@ -509,8 +509,8 @@ describe('a choice made in the app', () => {
 
   it.each(['curator', 'categories'] as const)('of longer ago leaves a missed run of %s to be made up', async (head) => {
     await record(head, '2026-12-06T06:30:01Z');
-    await saveChoice({ feature: features[head], enabled: true, provider: 'api' }, new Date('2026-12-10T09:00:00Z'));
-    const scheduler = await startScheduler({ ...all, curator: curatorOff, categories: off.categories }, fakeJobs(), NOW);
+    await saveChoice(db, { feature: features[head], enabled: true, provider: 'api' }, new Date('2026-12-10T09:00:00Z'));
+    const scheduler = await startScheduler(db, { ...all, curator: curatorOff, categories: off.categories }, fakeJobs(), NOW);
     await scheduler.caughtUp;
     scheduler.stop();
     expect(ran).toContain(head);
@@ -520,7 +520,7 @@ describe('a choice made in the app', () => {
     await record(head, '2026-12-06T06:30:01Z');
     // `config.json` named the host then and the API now
     await record(`${head}:ask`, '2026-12-23T06:35:00Z');
-    const scheduler = await startScheduler(all, fakeJobs(), NOW);
+    const scheduler = await startScheduler(db, all, fakeJobs(), NOW);
     await scheduler.caughtUp;
     scheduler.stop();
     expect(ran).not.toContain(head);
@@ -531,7 +531,7 @@ describe('a choice made in the app', () => {
     const [trace] = await db.insert(curatorTraces).values({ runtime: 'host', promptVersion: 'v', brief: 'b', failureReason: 'made up' }).returning();
     const at = new Date('2026-12-20T06:31:00Z');
     await db.insert(curatorTraceCalls).values({ traceId: trace!.id, round: 1, reply: '', startedAt: at, finishedAt: at, inputTokens: 0, outputTokens: 0 });
-    const scheduler = await startScheduler(all, fakeJobs(), NOW);
+    const scheduler = await startScheduler(db, all, fakeJobs(), NOW);
     await scheduler.caughtUp;
     scheduler.stop();
     expect(ran).not.toContain('curator');

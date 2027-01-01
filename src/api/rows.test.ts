@@ -46,7 +46,7 @@ const item = (rowId: string, rank: number, titleId: string) => ({
 
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   await db
     .insert(titles)
     .values([1, 2, 3].map((n) => ({ imdbId: `tt990000${n}`, name: `Film ${n}`, type: 'movie' as const })));
@@ -107,7 +107,7 @@ describe('the rows of the latest run', () => {
       { ...item('for-kit-movie', 1, 'tt9900004'), runId: run!.id },
     ]);
     await db.insert(recommendationOffTastePicks).values({ runId: run!.id, titleId: 'tt9900003' });
-    const alex = (await activeViewers()).find(({ slug }) => slug === 'alex')!;
+    const alex = (await activeViewers(db)).find(({ slug }) => slug === 'alex')!;
     await createAccount('member', 'user', alex.id);
     const cookie = await sessionCookie('member');
     const theirs = createApp({ token, config, authSecret });
@@ -130,7 +130,7 @@ describe('the rows of the latest run', () => {
       viewers: ['Alex', 'Sam', 'Kit'].map((name) => ({ slug: name.toLowerCase(), name })),
       region: 'GB',
     });
-    await ensureViewers(three);
+    await ensureViewers(db, three);
     const [run] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' }).returning();
     await db.insert(titles).values({ imdbId: 'tt9900004', name: 'Film 4', type: 'movie' });
     await db.insert(recommendationItems).values(
@@ -145,7 +145,7 @@ describe('the rows of the latest run', () => {
       const response = await theirs.request('/api/rows', { headers: { cookie: await sessionCookie(username) } });
       return rowsPageSchema.parse(await response.json()).run!.rows.map(({ id }) => id);
     };
-    for (const { slug, id } of await activeViewers()) {
+    for (const { slug, id } of await activeViewers(db)) {
       expect(await rowIds(slug, id)).toEqual(['for-us-movie', `for-${slug}-movie`]);
     }
     expect(await rowIds('guest')).toEqual(['for-us-movie']);
@@ -153,7 +153,7 @@ describe('the rows of the latest run', () => {
 
   it('gives one viewer their one pair of rows', async () => {
     const alone = configSchema.parse({ viewers: [{ slug: 'alex', name: 'Alex' }], region: 'GB' });
-    await ensureViewers(alone);
+    await ensureViewers(db, alone);
     const [run] = await db.insert(recommendationRuns).values({ engine: 'hybrid', outcome: 'succeeded' }).returning();
     await db.insert(titles).values({ imdbId: 'tt9900005', name: 'Series 5', type: 'series' });
     await db.insert(recommendationItems).values([
@@ -161,7 +161,7 @@ describe('the rows of the latest run', () => {
       { ...item('for-alex-series', 1, 'tt9900005'), runId: run!.id },
     ]);
     const only = createApp({ token, config: alone, authSecret });
-    await createAccount('member', 'user', (await activeViewers())[0]!.id);
+    await createAccount('member', 'user', (await activeViewers(db))[0]!.id);
     const response = await only.request('/api/rows', { headers: { cookie: await sessionCookie('member') } });
     expect(rowsPageSchema.parse(await response.json()).run!.rows.map(({ title }) => title)).toEqual(['For You: films', 'For You: series']);
   });

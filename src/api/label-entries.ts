@@ -5,6 +5,7 @@ import { guessAudience } from '../engine/attribution.js';
 import { engagement, hasPlayed, isLook, isMarked, wasPlayed } from '../engine/engagement.js';
 import { params } from '../engine/params.js';
 import { isImdbId } from '../jobs/library-row.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Library = Awaited<ReturnType<typeof readLibrary>>[number];
 
@@ -42,12 +43,12 @@ function describe(item: Library['item'], { kind, value }: ReturnType<typeof enga
  * The library split into titles to label, each with its guess, and titles labelled by hand. Strongest
  * engagement comes first: those teach the guess the most.
  */
-export async function labelEntries(today: Date) {
-  const viewers = await activeViewers();
+export async function labelEntries(db: HouseholdDb, today: Date) {
+  const viewers = await activeViewers(db);
   const viewerIds = viewers.map(({ id }) => id);
-  const library = (await readLibrary()).filter(({ item }) => isImdbId(item.titleId));
+  const library = (await readLibrary(db)).filter(({ item }) => isImdbId(item.titleId));
   const ids = library.map(({ item }) => item.titleId);
-  const labels = await readLabels(ids);
+  const labels = await readLabels(db, ids);
   const vectors = await readVectors(ids);
   const spans = await readSpans(ids);
 

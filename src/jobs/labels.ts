@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { asc, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { activeViewers, readLabels, writeLabel } from '../db/labels.js';
-import { getDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 import { titleAudiences, titles } from '../db/schema/index.js';
 import { isImdbId } from './library-row.js';
 import { NOBODY } from '../db/audiences.js';
@@ -14,18 +14,18 @@ const header = 'imdb_id,viewer,seen_before';
 // The line of a title that nobody watched names no viewer
 const NO_VIEWER = '';
 
-async function labellingViewers() {
-  const viewers = await activeViewers();
+async function labellingViewers(db: HouseholdDb) {
+  const viewers = await activeViewers(db);
   if (viewers.length < 2) throw new Error('One viewer is configured: there is nothing to label');
   return viewers;
 }
 
 /** Writes every manual audience as CSV, one line per title per viewer, or one line with none. */
-export async function exportLabels(): Promise<void> {
-  const viewers = await labellingViewers();
+export async function exportLabels(db: HouseholdDb): Promise<void> {
+  const viewers = await labellingViewers(db);
   const slugs = new Map(viewers.map(({ id, slug }) => [id, slug]));
-  const labelled = await getDb().select({ titleId: titleAudiences.titleId }).from(titleAudiences).orderBy(asc(titleAudiences.titleId));
-  const labels = await readLabels(labelled.map(({ titleId }) => titleId));
+  const labelled = await db.select({ titleId: titleAudiences.titleId }).from(titleAudiences).orderBy(asc(titleAudiences.titleId));
+  const labels = await readLabels(db, labelled.map(({ titleId }) => titleId));
   const lines = [...labels]
     .sort(([a], [b]) => a.localeCompare(b))
     .flatMap(([titleId, { viewerIds, seenBy }]) =>
@@ -66,16 +66,15 @@ function parseLabels(text: string, slugs: string[]) {
 }
 
 /** Loads an exported CSV. An invalid line stops it before anything is written. */
-export async function importLabels([path]: string[]): Promise<void> {
+export async function importLabels(db: HouseholdDb, [path]: string[]): Promise<void> {
   if (!path) throw new Error('Usage: labels:import <file>');
-  const viewers = await labellingViewers();
+  const viewers = await labellingViewers(db);
   const ids = new Map(viewers.map(({ slug, id }) => [slug, id]));
   const labels = parseLabels(await readFile(path, 'utf8'), [...ids.keys()]);
 
-  const db = getDb();
   const found = await db.select({ titleId: titles.imdbId }).from(titles).where(inArray(titles.imdbId, [...labels.keys()]));
   const known = new Set(found.map(({ titleId }) => titleId));
-  const current = await readLabels([...known]);
+  const current = await readLabels(db, [...known]);
   const same = (a: number[], b: number[]) => a.length === b.length && a.every((id) => b.includes(id));
 
   let written = 0;
@@ -86,7 +85,7 @@ export async function importLabels([path]: string[]): Promise<void> {
       const seenBy = [...audience].flatMap(([slug, seen]) => (seen ? [ids.get(slug)!] : []));
       const stored = current.get(titleId);
       if (stored && same(stored.viewerIds, viewerIds) && same(stored.seenBy, seenBy)) continue;
-      await writeLabel(titleId, audience.has(NO_VIEWER) ? NOBODY : viewerIds, seenBy, tx);
+      await writeLabel(tx, titleId, audience.has(NO_VIEWER) ? NOBODY : viewerIds, seenBy);
       written += 1;
     }
   });

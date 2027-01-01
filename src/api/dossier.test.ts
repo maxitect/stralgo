@@ -18,10 +18,10 @@ const sam = { slug: 'sam', name: 'Sam' };
 /** Configures the viewers and gives each subject a draft. */
 async function household(configured: (typeof alex)[], settings: object = {}) {
   const config = configSchema.parse({ viewers: configured, region: 'GB', ...settings });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const ids: (number | null)[] = (await db.select().from(viewers)).map(({ id }) => id);
   for (const viewerId of configured.length > 1 ? [...ids, null] : ids) {
-    await addDossierVersion({ viewerId, body: `Draft for ${viewerId ?? 'all'}`, note: 'Drafted', source: 'draft' });
+    await addDossierVersion(db, { viewerId, body: `Draft for ${viewerId ?? 'all'}`, note: 'Drafted', source: 'draft' });
   }
   const app = signedInApp({ token, config });
   const send = (path: string, body: unknown) =>
@@ -44,7 +44,7 @@ async function household(configured: (typeof alex)[], settings: object = {}) {
 
 const subjects = ({ subjects }: ReturnType<typeof dossierPageSchema.parse>) => subjects.map(({ slug }) => slug);
 const missed = async (response: Response) => dossierSavedSchema.parse(await response.json()).missed;
-const stored = async () => (await readDossiers()).map(({ version, body, source }) => ({ version, body, source }));
+const stored = async () => (await readDossiers(db)).map(({ version, body, source }) => ({ version, body, source }));
 
 beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -67,7 +67,7 @@ describe('GET /api/dossier', () => {
 
   it('has a subject with no draft', async () => {
     const config = configSchema.parse({ viewers: [alex], region: 'GB' });
-    await ensureViewers(config);
+    await ensureViewers(db, config);
     const response = await signedInApp({ token, config }).request('/api/dossier');
 
     expect(dossierPageSchema.parse(await response.json()).subjects).toMatchObject([{ slug: 'alex', versions: [] }]);
@@ -93,14 +93,14 @@ describe('POST /api/dossier', () => {
     const response = await page.send('/api/dossier', { viewer: 'alex', base: 1, body: 'Changed' });
 
     expect(response.status).toBe(200);
-    expect((await readDossiers())[0]).toMatchObject({ version: 2, note: '' });
+    expect((await readDossiers(db))[0]).toMatchObject({ version: 2, note: '' });
   });
 
   it('saves the shared dossier', async () => {
     const page = await household([alex, sam]);
 
     expect((await page.post({ viewer: '', body: 'Together' })).status).toBe(200);
-    expect((await readDossiers()).filter(({ viewerId }) => viewerId === null).map(({ version }) => version)).toEqual([2, 1]);
+    expect((await readDossiers(db)).filter(({ viewerId }) => viewerId === null).map(({ version }) => version)).toEqual([2, 1]);
   });
 
   it('keeps both of two edits made from one version, and says so to the later', async () => {
@@ -133,7 +133,7 @@ describe('POST /api/dossier', () => {
 
   it('sees no edit in a curator text that only its line ends and outer space tell apart', async () => {
     const page = await household([alex]);
-    const [{ viewerId }] = (await readDossiers()) as [Awaited<ReturnType<typeof readDossiers>>[number]];
+    const [{ viewerId }] = (await readDossiers(db)) as [Awaited<ReturnType<typeof readDossiers>>[number]];
     // A curator version names its run and says what changed
     const at = new Date();
     const [run] = await db
@@ -141,7 +141,7 @@ describe('POST /api/dossier', () => {
       .values({ startedAt: at, finishedAt: at, status: 'succeeded', raw: '' })
       .returning();
     const body = '\nOne\r\nTwo\n';
-    await addDossierVersion({ viewerId, body, note: 'Revised.', source: 'curator', curatorRunId: run!.id });
+    await addDossierVersion(db, { viewerId, body, note: 'Revised.', source: 'curator', curatorRunId: run!.id });
     await page.post({ base: 2, body: 'One\r\nTwo\r\n' });
 
     expect((await stored()).map(({ version }) => version)).toEqual([2, 1]);
@@ -185,12 +185,12 @@ describe('POST /api/dossier', () => {
 describe('household notes and the refresh button', () => {
   it('saves notes alone, and leaves a text the form did not change as it is now', async () => {
     const page = await household([alex]);
-    const [{ viewerId }] = (await readDossiers()) as [Awaited<ReturnType<typeof readDossiers>>[number]];
-    await addDossierVersion({ viewerId, body: 'Written meanwhile', note: '', source: 'manual' });
+    const [{ viewerId }] = (await readDossiers(db)) as [Awaited<ReturnType<typeof readDossiers>>[number]];
+    await addDossierVersion(db, { viewerId, body: 'Written meanwhile', note: '', source: 'manual' });
     const response = await page.post({ body: `Draft for ${viewerId}`, notes: ' Only together\r\n' });
 
     expect(response.status).toBe(200);
-    expect((await readDossiers())[0]).toMatchObject({ version: 3, body: 'Written meanwhile', householdNotes: 'Only together' });
+    expect((await readDossiers(db))[0]).toMatchObject({ version: 3, body: 'Written meanwhile', householdNotes: 'Only together' });
     expect((await page.get()).subjects[0]!.versions[0]!.notes).toBe('Only together');
   });
 
@@ -199,7 +199,7 @@ describe('household notes and the refresh button', () => {
     await page.post({ body: 'First', notes: 'Only together' });
     await page.post({ base: 2, body: 'Second' });
 
-    expect((await readDossiers())[0]).toMatchObject({ version: 3, body: 'Second', householdNotes: 'Only together' });
+    expect((await readDossiers(db))[0]).toMatchObject({ version: 3, body: 'Second', householdNotes: 'Only together' });
   });
 
   it('refuses notes over the cap', async () => {
@@ -234,7 +234,7 @@ describe('household notes and the refresh button', () => {
 
   it('leaves the request to the script on the server once that is chosen in the app', async () => {
     const page = await household([alex]);
-    await saveChoice({ feature: 'dossier_refresh', enabled: true, provider: 'host' });
+    await saveChoice(db, { feature: 'dossier_refresh', enabled: true, provider: 'host' });
     expect((await ask(page)).status).toBe(204);
     expect(await db.select().from(jobRequests)).toMatchObject([{ jobName: 'dossier-refresh:ask', argument: 'alex' }]);
     expect((await page.get()).subjects[0]!.waiting).toBe(true);

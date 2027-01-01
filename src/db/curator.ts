@@ -1,10 +1,9 @@
 import { and, asc, desc, eq, getTableColumns, gte, inArray } from 'drizzle-orm';
-import { getDb } from './index.js';
+import type { HouseholdDb } from './index.js';
 import { curatorPicks, curatorRuns, titleOpinions, viewers } from './schema/index.js';
 
 /** The valid picks of the latest successful run, in the order the curator gave them. */
-export async function latestPicks() {
-  const db = getDb();
+export async function latestPicks(db: HouseholdDb) {
   const [run] = await db
     .select({ id: curatorRuns.id, startedAt: curatorRuns.startedAt })
     .from(curatorRuns)
@@ -21,8 +20,8 @@ export async function latestPicks() {
 }
 
 /** The valid picks of the successful runs started from `since` on, oldest first. A failed run's picks never count. */
-export const picksSince = (since: Date) =>
-  getDb()
+export const picksSince = (db: HouseholdDb, since: Date) =>
+  db
     .select({ ...getTableColumns(curatorPicks), pickedAt: curatorRuns.startedAt })
     .from(curatorPicks)
     .innerJoin(curatorRuns, eq(curatorRuns.id, curatorPicks.runId))
@@ -32,8 +31,8 @@ export const picksSince = (since: Date) =>
 /**
  * The answers of active viewers that turn a title down (SPEC §7.2), oldest first: on the given titles, or on any.
  */
-export const turnedDownAnswers = (titleIds?: string[]) =>
-  getDb()
+export const turnedDownAnswers = (db: HouseholdDb, titleIds?: string[]) =>
+  db
     .select({ titleId: titleOpinions.titleId, viewerId: titleOpinions.viewerId, answeredAt: titleOpinions.updatedAt })
     .from(titleOpinions)
     .innerJoin(viewers, eq(viewers.id, titleOpinions.viewerId))

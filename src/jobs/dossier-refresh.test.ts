@@ -29,6 +29,7 @@ import { checkDossierReply } from './dossier-check.js';
 import { composeDossierInput, type DossierData } from './dossier-input.js';
 import { dossierRefresh } from './dossier-refresh.js';
 import { jobs } from './registry.js';
+import { instanceDb } from '../db/index.js';
 
 const db = useTestDb();
 const settings = params as unknown as Record<string, number>;
@@ -43,14 +44,14 @@ const film = (n: number) => `Invented Film ${n}`;
 
 /** Invented films 1 to 8, and the answers: both liked 1 and 2, both disliked 3 and 4, they differ on 5. */
 async function household(configured = [alex, sam]) {
-  await ensureViewers({ viewers: configured });
+  await ensureViewers(db, { viewers: configured });
   const ids = new Map((await db.select().from(viewers)).map((viewer) => [viewer.slug, viewer.id]));
   await db.insert(titles).values(
     Array.from({ length: 8 }, (_, i) => ({ imdbId: id(i + 1), name: film(i + 1), type: 'movie' as const, releaseDate: '2015-01-01' })),
   );
   const answer = (slug: string, n: number, opinion: 'liked' | 'disliked' | 'interested' | 'skip') =>
     ids.has(slug)
-      ? writeOpinion({ titleId: id(n), viewerId: ids.get(slug)!, opinion, updatedAt: new Date('2026-12-10T10:00:00Z') })
+      ? writeOpinion(db, { titleId: id(n), viewerId: ids.get(slug)!, opinion, updatedAt: new Date('2026-12-10T10:00:00Z') })
       : undefined;
   for (const slug of ['alex', 'sam']) {
     for (const n of [1, 2]) await answer(slug, n, 'liked');
@@ -86,17 +87,17 @@ const good = () =>
     });
   });
 
-const latest = async (viewerId: number | null) => (await readDossiers()).find((one) => one.viewerId === viewerId)!;
+const latest = async (viewerId: number | null) => (await readDossiers(db)).find((one) => one.viewerId === viewerId)!;
 const dossierFor = async (viewerId: number | null, body = `Draft ${viewerId}`) =>
-  addDossierVersion({ viewerId, body, note: 'Drafted', source: 'draft' });
+  addDossierVersion(db, { viewerId, body, note: 'Drafted', source: 'draft' });
 /** Dates the versions before the household's answers. The table is append-only, so its trigger is off meanwhile. */
 async function backdate() {
-  await db.execute(sql`alter table taste_dossiers disable trigger user`);
+  await instanceDb().execute(sql`alter table taste_dossiers disable trigger user`);
   await db.execute(sql`update taste_dossiers set created_at = '2026-12-01'`);
-  await db.execute(sql`alter table taste_dossiers enable trigger user`);
+  await instanceDb().execute(sql`alter table taste_dossiers enable trigger user`);
 }
 /** One subject, asked for by name, with no threshold. */
-const run = (only: string, agent: DossierAgent, now = NOW) => dossierRefresh(only, { agent, now });
+const run = (only: string, agent: DossierAgent, now = NOW) => dossierRefresh(db, only, { agent, now });
 const inputOf = async (only: string, now = NEXT_DAY) => {
   const agent = good();
   await run(only, agent, now).catch(() => {});
@@ -128,8 +129,8 @@ describe('the input', () => {
       { viewerId: s, personId: 2, answer: 'never' },
     ]);
     await db.insert(conceptTastes).values({ viewerId: s, concept: 'no-such-concept', answer: 'never' });
-    await addDossierVersion({ viewerId: a, body: 'Alex draft', householdNotes: 'Alex note', note: '', source: 'manual' });
-    await addDossierVersion({ viewerId: s, body: 'Sam draft', householdNotes: 'Sam note', note: '', source: 'manual' });
+    await addDossierVersion(db, { viewerId: a, body: 'Alex draft', householdNotes: 'Alex note', note: '', source: 'manual' });
+    await addDossierVersion(db, { viewerId: s, body: 'Sam draft', householdNotes: 'Sam note', note: '', source: 'manual' });
     await db.insert(librarySnapshots).values({
       titleId: id(8),
       name: film(8),
@@ -174,7 +175,7 @@ describe('the input', () => {
   it('says of each title where the check will let it stand', async () => {
     const ids = await household();
     // Liked by one viewer alone, which the shared dossier may not call evidence
-    await writeOpinion({ titleId: id(8), viewerId: ids.get('alex')!, opinion: 'liked', updatedAt: NOW });
+    await writeOpinion(db, { titleId: id(8), viewerId: ids.get('alex')!, opinion: 'liked', updatedAt: NOW });
     const marks = (input: string) =>
       Object.fromEntries([...input.matchAll(/^t\d+ (\w+) \| Invented Film (\d)/gm)].map(([, mark, n]) => [n, mark]));
 
@@ -242,8 +243,8 @@ describe('what people wrote', () => {
   it('keeps the notes through a refresh, and sends an edit of the text as a remark, also the week after', async () => {
     const ids = await household([alex]);
     const viewerId = ids.get('alex')!;
-    await addDossierVersion({ viewerId, body: 'Written by hand', householdNotes: 'Only together', note: 'From the ratings', source: 'manual' });
-    await addDossierVersion({ viewerId, householdNotes: 'Only on weekends', note: '', source: 'manual' });
+    await addDossierVersion(db, { viewerId, body: 'Written by hand', householdNotes: 'Only together', note: 'From the ratings', source: 'manual' });
+    await addDossierVersion(db, { viewerId, householdNotes: 'Only on weekends', note: '', source: 'manual' });
 
     const agent = good();
     await run('alex', agent);
@@ -253,7 +254,7 @@ describe('what people wrote', () => {
     const written = await latest(viewerId);
     expect(written).toMatchObject({ version: 3, source: 'refresh', householdNotes: 'Only on weekends', note: 'Written from the answers.' });
     expect(written.body).toContain('What works\n- Slow, warm stories [Invented Film');
-    expect((await readDossiers()).map(({ source }) => source)).toEqual(['refresh', 'manual', 'manual']);
+    expect((await readDossiers(db)).map(({ source }) => source)).toEqual(['refresh', 'manual', 'manual']);
 
     const next = good();
     await run('alex', next, NEXT_DAY);
@@ -266,7 +267,7 @@ describe('what people wrote', () => {
     await dossierFor(viewerId);
     const agent = good();
     const slow: DossierAgent = async (input, signal, used) => {
-      await addDossierVersion({ viewerId, body: 'Edited meanwhile', note: '', source: 'manual' });
+      await addDossierVersion(db, { viewerId, body: 'Edited meanwhile', note: '', source: 'manual' });
       return agent(input, signal, used);
     };
 
@@ -306,7 +307,7 @@ describe('a bad answer', () => {
   it('ends a call that hangs', async () => {
     const ids = await household([alex]);
     await dossierFor(ids.get('alex')!);
-    await expect(dossierRefresh('alex', { agent: () => new Promise(() => {}), now: NOW, timeoutMs: 20 })).rejects.toThrow('more than');
+    await expect(dossierRefresh(db, 'alex', { agent: () => new Promise(() => {}), now: NOW, timeoutMs: 20 })).rejects.toThrow('more than');
   });
 
   it('counts what a call used before it was ended for taking too long', async () => {
@@ -321,7 +322,7 @@ describe('a bad answer', () => {
           }, 5),
         );
       });
-    await expect(dossierRefresh('alex', { agent: slow, now: NOW, timeoutMs: 20 })).rejects.toThrow('more than');
+    await expect(dossierRefresh(db, 'alex', { agent: slow, now: NOW, timeoutMs: 20 })).rejects.toThrow('more than');
     expect(await db.select().from(dossierRefreshes)).toMatchObject([{ inputTokens: 100 }]);
   });
 
@@ -335,7 +336,7 @@ describe('a bad answer', () => {
     const first: DossierAgent = async (input, signal, used) =>
       input.includes('Subject: alex') ? 'nothing' : agent(input, signal, used);
 
-    await expect(dossierRefresh(undefined, { agent: first, now: NOW })).rejects.toThrow('alex: The reply is not JSON');
+    await expect(dossierRefresh(db, undefined, { agent: first, now: NOW })).rejects.toThrow('alex: The reply is not JSON');
     expect((await latest(ids.get('sam')!)).source).toBe('refresh');
     expect((await latest(null)).source).toBe('refresh');
   });
@@ -368,8 +369,8 @@ describe('when it runs', () => {
     vi.stubEnv('ANTHROPIC_API_KEY', key);
     const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no request may be made'));
 
-    await jobs['dossier-refresh']!(['alex']);
-    await jobs['dossier-refresh']!([]);
+    await jobs['dossier-refresh']!(['alex'], db);
+    await jobs['dossier-refresh']!([], db);
     expect(fetch).not.toHaveBeenCalled();
     expect(await db.select().from(jobRuns)).toEqual([]);
     expect(await db.select().from(dossierRefreshes)).toEqual([]);
@@ -384,13 +385,13 @@ describe('when it runs', () => {
     settings.dossier_refresh_min_changes = 7;
     const agent = good();
 
-    await dossierRefresh(undefined, { agent, now: NOW });
+    await dossierRefresh(db, undefined, { agent, now: NOW });
     expect(agent).not.toHaveBeenCalled();
     settings.dossier_refresh_min_changes = 6;
-    await dossierRefresh(undefined, { agent, now: NOW });
+    await dossierRefresh(db, undefined, { agent, now: NOW });
     expect(agent).toHaveBeenCalledTimes(1);
     // The refresh is now the latest version, so nothing has changed since
-    await dossierRefresh(undefined, { agent, now: NEXT_DAY });
+    await dossierRefresh(db, undefined, { agent, now: NEXT_DAY });
     expect(agent).toHaveBeenCalledTimes(1);
   });
 
@@ -401,14 +402,14 @@ describe('when it runs', () => {
     await db.update(titleOpinions).set(old);
     await db.insert(conceptTastes).values({ viewerId, concept: 'horror', answer: 'love', answeredAt: old.updatedAt });
     await dossierFor(viewerId);
-    const since = async () => changedAnswers([viewerId], viewerId);
+    const since = async () => changedAnswers(db, [viewerId], viewerId);
     await backdate();
     expect(await since()).toBe(0);
     const look = new Date('2026-12-20T10:00:00Z');
-    await writeOpinion({ titleId: id(1), viewerId, opinion: 'liked', updatedAt: look });
-    await writeConceptTaste({ viewerId, concept: 'horror', answer: 'love', answeredAt: look });
+    await writeOpinion(db, { titleId: id(1), viewerId, opinion: 'liked', updatedAt: look });
+    await writeConceptTaste(db, { viewerId, concept: 'horror', answer: 'love', answeredAt: look });
     expect(await since()).toBe(0);
-    await writeOpinion({ titleId: id(2), viewerId, opinion: 'loved', updatedAt: look });
+    await writeOpinion(db, { titleId: id(2), viewerId, opinion: 'loved', updatedAt: look });
     expect(await since()).toBe(1);
   });
 
@@ -428,7 +429,7 @@ describe('when it runs', () => {
     // London is UTC in December: asked late on the 27th
     const asked = new Date('2026-12-27T23:30:00Z');
     await expect(run('alex', failing, asked)).rejects.toThrow('not JSON');
-    await saveSettings({ timezone: 'Pacific/Auckland' }, configSchema.parse({ viewers: [alex], region: 'GB' }), {}, asked);
+    await saveSettings(db, { timezone: 'Pacific/Auckland' }, configSchema.parse({ viewers: [alex], region: 'GB' }), {}, asked);
     await run('alex', failing, new Date('2026-12-28T10:00:00Z'));
     await run('alex', failing, new Date('2026-12-28T12:00:00Z'));
     expect(failing).toHaveBeenCalledTimes(1);

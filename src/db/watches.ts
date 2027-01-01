@@ -1,15 +1,14 @@
 import { inArray } from 'drizzle-orm';
 import { readAudiences } from './audiences.js';
-import { getDb } from './index.js';
+import type { HouseholdDb } from './index.js';
 import { externalWatches, libraryItems, titleOpinions } from './schema/index.js';
 
 /** What is known of who has watched each of the titles: the library item, the audience, the marks and the answers. */
-export async function readWatches(titleIds: string[]) {
-  const db = getDb();
+export async function readWatches(db: HouseholdDb, titleIds: string[]) {
   const items = new Map(
     (await db.select().from(libraryItems).where(inArray(libraryItems.titleId, titleIds))).map((item) => [item.titleId, item]),
   );
-  const audiences = await readAudiences(titleIds);
+  const audiences = await readAudiences(db, titleIds);
   const marks = Map.groupBy(
     await db.select().from(externalWatches).where(inArray(externalWatches.titleId, titleIds)),
     (mark) => mark.titleId,

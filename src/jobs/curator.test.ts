@@ -10,6 +10,7 @@ import { extractJson } from '../sources/agent-output.js';
 import type { CuratorCall } from '../sources/curator-call.js';
 import { briefStep, curator } from './curator.js';
 import { jobs } from './registry.js';
+import { instanceDb } from '../db/index.js';
 
 const db = useTestDb();
 
@@ -17,7 +18,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 /** Ends the server process of the connection that holds the lock, in this test database alone. */
 const cutLock = () =>
-  db.execute(sql`select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory'
+  instanceDb().execute(sql`select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory'
     and database = (select oid from pg_database where datname = current_database())`);
 
 const object = '{"picks":[]}';
@@ -43,7 +44,7 @@ describe('the chain', () => {
   it('briefs the agent, ingests the object alone and rebuilds', async () => {
     const run = steps();
     const agent = vi.fn(replying(wrapped));
-    await curator(run, agent);
+    await curator(db, run, agent);
     expect(agent).toHaveBeenCalledWith('the brief', expect.any(AbortSignal), 12, expect.objectContaining({ sent: 'the brief' }));
     expect(run.ran).toEqual(['brief', `ingest ${object}`, 'rebuild']);
   });
@@ -53,7 +54,7 @@ describe('the chain', () => {
     ['the agent returns nothing', replying(''), 'no JSON object'],
   ])('ingests nothing when %s', async (_case, agent, message) => {
     const run = steps();
-    await expect(curator(run, agent)).rejects.toThrow(message);
+    await expect(curator(db, run, agent)).rejects.toThrow(message);
     expect(run.ran).toEqual(['brief']);
   });
 
@@ -64,7 +65,7 @@ describe('the chain', () => {
       signal = given;
       return new Promise<string>(() => {});
     };
-    await expect(curator(run, hang, 20)).rejects.toThrow('ran past its limit');
+    await expect(curator(db, run, hang, 20)).rejects.toThrow('ran past its limit');
     expect(signal!.aborted).toBe(true);
     expect(run.ran).toEqual(['brief']);
   });
@@ -74,7 +75,7 @@ describe('the chain', () => {
     vi.stubEnv(name, undefined);
     vi.stubEnv('ADDON_TOKEN', '0'.repeat(64));
     const run = steps();
-    await expect(curator(run)).rejects.toThrow(`${name} not set`);
+    await expect(curator(db, run)).rejects.toThrow(`${name} not set`);
     expect(run.ran).toEqual([]);
   });
 
@@ -82,7 +83,7 @@ describe('the chain', () => {
     vi.stubEnv('ANTHROPIC_API_KEY', undefined);
     vi.stubEnv('ADDON_TOKEN', '0'.repeat(64));
     const run = steps();
-    await expect(curator(run)).rejects.toThrow('ANTHROPIC_API_KEY is not set');
+    await expect(curator(db, run)).rejects.toThrow('ANTHROPIC_API_KEY is not set');
     expect(run.ran).toEqual([]);
     vi.unstubAllEnvs();
   });
@@ -90,7 +91,7 @@ describe('the chain', () => {
   it('does not rebuild when the ingest fails', async () => {
     const run = steps();
     run.ingest.mockRejectedValueOnce(new Error('too few picks'));
-    await expect(curator(run, replying(object))).rejects.toThrow('too few picks');
+    await expect(curator(db, run, replying(object))).rejects.toThrow('too few picks');
     expect(run.rebuild).not.toHaveBeenCalled();
   });
 
@@ -101,9 +102,9 @@ describe('the chain', () => {
       await cutLock();
       return object;
     };
-    await expect(curator(run, agent)).rejects.toThrow('lock was lost');
+    await expect(curator(db, run, agent)).rejects.toThrow('lock was lost');
     expect(run.ran).toEqual(['brief']);
-    await curator(run, replying(object));
+    await curator(db, run, replying(object));
     expect(run.rebuild).toHaveBeenCalledOnce();
   });
 
@@ -111,7 +112,7 @@ describe('the chain', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const run = steps();
     run.rebuild.mockImplementationOnce(async () => void (await cutLock()));
-    await curator(run, replying(object));
+    await curator(db, run, replying(object));
     expect(logged.mock.calls.join('')).toContain('cannot release the lock');
     logged.mockRestore();
   });
@@ -120,17 +121,17 @@ describe('the chain', () => {
     let release!: (reply: string) => void;
     let started!: () => void;
     const running = new Promise<void>((resolve) => (started = resolve));
-    const first = curator(steps(), () => {
+    const first = curator(db, steps(), () => {
       started();
       return new Promise<string>((resolve) => (release = resolve));
     });
     await running;
     const second = steps();
-    await expect(curator(second, replying(object))).rejects.toThrow('in progress');
+    await expect(curator(db, second, replying(object))).rejects.toThrow('in progress');
     expect(second.brief).not.toHaveBeenCalled();
     release(object);
     await first;
-    await curator(second, replying(object));
+    await curator(db, second, replying(object));
     expect(second.rebuild).toHaveBeenCalled();
   });
 });
@@ -139,7 +140,7 @@ describe('the brief step', () => {
   it('records a failed curator-brief run when the brief cannot be written', async () => {
     vi.stubEnv('CONFIG_PATH', 'config.example.json');
     await db.insert(viewers).values({ slug: 'alex', name: 'Alex', position: 1 });
-    await expect(briefStep()).rejects.toThrow('No taste dossier for alex');
+    await expect(briefStep(db)).rejects.toThrow('No taste dossier for alex');
     expect(await db.select().from(jobRuns)).toMatchObject([{ jobName: 'curator-brief', outcome: 'failed' }]);
     vi.unstubAllEnvs();
   });
@@ -147,13 +148,13 @@ describe('the brief step', () => {
   it('returns the brief without printing it', async () => {
     vi.stubEnv('CONFIG_PATH', 'config.example.json');
     await db.insert(viewers).values({ slug: 'alex', name: 'Alex', position: 1 });
-    await addDossierVersion({ viewerId: null, body: 'Slow mysteries.', note: 'test', source: 'manual' });
+    await addDossierVersion(db, { viewerId: null, body: 'Slow mysteries.', note: 'test', source: 'manual' });
     const [alex] = await db.select().from(viewers);
-    await addDossierVersion({ viewerId: alex!.id, body: 'Long documentaries.', note: 'test', source: 'manual' });
+    await addDossierVersion(db, { viewerId: alex!.id, body: 'Long documentaries.', note: 'test', source: 'manual' });
     const printed = vi.spyOn(process.stdout, 'write');
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    const brief = await briefStep();
+    const brief = await briefStep(db);
 
     expect(brief).toContain('Long documentaries.');
     expect(printed.mock.calls.join('')).not.toContain('Long documentaries.');
@@ -179,13 +180,13 @@ describe('the curator job', () => {
     ['run by the host', { enabled: true, runtime: 'host' }],
   ])('is refused with the curator %s, and records no run', async (_case, curator) => {
     configured(curator);
-    await expect(jobs.curator!([])).rejects.toThrow('needs curator.enabled true');
+    await expect(jobs.curator!([], db)).rejects.toThrow('needs curator.enabled true');
     expect(await db.select().from(jobRuns)).toEqual([]);
   });
 
   it('starts with the curator enabled and its runtime api', async () => {
     configured({ enabled: true });
-    await expect(jobs.curator!([])).rejects.toThrow('ANTHROPIC_API_KEY is not set');
+    await expect(jobs.curator!([], db)).rejects.toThrow('ANTHROPIC_API_KEY is not set');
     expect(await db.select().from(jobRuns)).toMatchObject([{ jobName: 'curator', outcome: 'failed' }]);
   });
 });

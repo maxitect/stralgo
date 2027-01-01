@@ -9,6 +9,7 @@ import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import { nextRun, scheduleWith } from '../schedule.js';
 import { health, machine } from '../sources/learner.js';
+import type { HouseholdDb } from '../db/index.js';
 
 // SPEC §10.1: whether this machine can run TabPFN, and what the pages say of it
 
@@ -64,8 +65,8 @@ export const tabpfnVerdict = async (): Promise<Verdict> =>
  * Whether a call begun now could still run when a chain is due. Unlike a rebuild's hold this counts every chain, the
  * notifications' among them, since a call can take most of `rebuild_hold_before_minutes`.
  */
-export async function chainClose(): Promise<boolean> {
-  const settings = await loadSettings();
+export async function chainClose(db: HouseholdDb): Promise<boolean> {
+  const settings = await loadSettings(db);
   const until = Date.now() + params.rebuild_hold_before_minutes * 60_000;
   return scheduleWith(settings.schedule, settings).some((chain) => nextRun(chain, settings.timezone, new Date()).getTime() <= until);
 }
@@ -74,28 +75,28 @@ export async function chainClose(): Promise<boolean> {
 export const afterChain = () => new Date(Date.now() + params.rebuild_hold_before_minutes * 60_000);
 
 /** Asks no more about the learner's picks: neither in the weeks to come nor in the comparison of now. */
-export async function stopAsking(): Promise<void> {
-  if (!(await readLearnerChoices()).get('tabpfn')?.asking) return;
-  await saveLearnerChoice('tabpfn', false);
-  if ((await latestVersionRun())?.version === 'tabpfn') await addVersionRun('engine', []);
+export async function stopAsking(db: HouseholdDb): Promise<void> {
+  if (!(await readLearnerChoices(db)).get('tabpfn')?.asking) return;
+  await saveLearnerChoice(db, 'tabpfn', false);
+  if ((await latestVersionRun(db))?.version === 'tabpfn') await addVersionRun(db, 'engine', []);
 }
 
 /** Whether the machine itself is not good enough. A service that is away or a trial that broke off says nothing of that. */
 export const failsCheck = ({ state }: Verdict) => state === 'too slow' || state === 'too little memory';
 
 /** The instance runs no service: what was asked about its picks ends with it. */
-async function forgetService(): Promise<void> {
-  if ((await removeService('tabpfn')).length) await stopAsking();
+async function forgetService(db: HouseholdDb): Promise<void> {
+  if ((await removeService('tabpfn')).length) await stopAsking(db);
 }
 
 // While a check runs in this process, the service answers and is not checked yet: that is no reason for another
 let checking = false;
 
 /** Runs the check on the service and keeps what it found. A machine that no longer passes is no longer asked about. */
-export async function checkLearner(): Promise<{ rowsWritten: number }> {
+export async function checkLearner(db: HouseholdDb): Promise<{ rowsWritten: number }> {
   const { LEARNER_URL: url, LEARNER_MODEL: model } = learnerEnv();
   if (!url) {
-    await forgetService();
+    await forgetService(db);
     return { rowsWritten: 0 };
   }
   let found;
@@ -123,7 +124,7 @@ export async function checkLearner(): Promise<{ rowsWritten: number }> {
   });
   const verdict = await tabpfnVerdict();
   console.log(`learner-check: ${verdict.state}`);
-  if (failsCheck(verdict)) await stopAsking();
+  if (failsCheck(verdict)) await stopAsking(db);
   return { rowsWritten: 1 };
 }
 
@@ -131,9 +132,9 @@ export async function checkLearner(): Promise<{ rowsWritten: number }> {
  * Notes whether the service answers, and asks for a check when it first does, or where its version or its machine is not
  * the one checked. Where checks keep breaking off, as on a service that each one kills, it waits a day.
  */
-export async function lookAtLearner(): Promise<void> {
+export async function lookAtLearner(db: HouseholdDb): Promise<void> {
   const { LEARNER_URL: url } = learnerEnv();
-  if (!url) return forgetService();
+  if (!url) return forgetService(db);
   let now;
   try {
     now = await health(url);
@@ -149,14 +150,14 @@ export async function lookAtLearner(): Promise<void> {
     checked.processors === now.processors &&
     checked.memoryBytes === now.memory_bytes;
   if (same || checking) return;
-  const tried = await unsuccessfulRuns('learner-check', new Date(Date.now() - DAY_MS));
-  if (tried < params.learner_check_tries) await requestJob(LEARNER_CHECK);
+  const tried = await unsuccessfulRuns(db, 'learner-check', new Date(Date.now() - DAY_MS));
+  if (tried < params.learner_check_tries) await requestJob(db, LEARNER_CHECK);
 }
 
 /** Looks at once and then every `learner_health_minutes`, outside the queue of the jobs. */
-export async function watchLearner(): Promise<() => void> {
+export async function watchLearner(db: HouseholdDb): Promise<() => void> {
   const look = () =>
-    lookAtLearner().catch((error: unknown) => console.error(`learner: cannot note the service: ${errorMessage(error)}`));
+    lookAtLearner(db).catch((error: unknown) => console.error(`learner: cannot note the service: ${errorMessage(error)}`));
   await look();
   const timer = setInterval(() => void look(), params.learner_health_minutes * 60_000);
   return () => clearInterval(timer);

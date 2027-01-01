@@ -51,19 +51,19 @@ describe('tastes', () => {
     const viewerId = await seed();
     const person = { viewerId, personId: 1 };
     const concept = { viewerId, concept: 'horror' };
-    await writePersonTaste({ ...person, answer: 'love', answeredAt: at(2000) });
-    await writePersonTaste({ ...person, answer: 'less', answeredAt: at(1000) });
-    await writeConceptTaste({ ...concept, answer: 'never', answeredAt: at(2000) });
-    await writeConceptTaste({ ...concept, answer: 'fine', answeredAt: at(1000) });
-    await deletePersonTaste(person, at(1500));
-    await deleteConceptTaste(concept, at(1500));
-    expect(await readStatedTastes()).toMatchObject({
+    await writePersonTaste(db, { ...person, answer: 'love', answeredAt: at(2000) });
+    await writePersonTaste(db, { ...person, answer: 'less', answeredAt: at(1000) });
+    await writeConceptTaste(db, { ...concept, answer: 'never', answeredAt: at(2000) });
+    await writeConceptTaste(db, { ...concept, answer: 'fine', answeredAt: at(1000) });
+    await deletePersonTaste(db, person, at(1500));
+    await deleteConceptTaste(db, concept, at(1500));
+    expect(await readStatedTastes(db)).toMatchObject({
       people: [{ personId: 1, answer: 'love' }],
       concepts: [{ concept: 'horror', answer: 'never' }],
     });
-    await deletePersonTaste(person, at(2000));
-    await deleteConceptTaste(concept, at(2000));
-    expect(await readStatedTastes()).toEqual({ people: [], concepts: [] });
+    await deletePersonTaste(db, person, at(2000));
+    await deleteConceptTaste(db, concept, at(2000));
+    expect(await readStatedTastes(db)).toEqual({ people: [], concepts: [] });
   });
 
   it('hold no look before the answer', async () => {
@@ -87,10 +87,10 @@ describe('tastes', () => {
     const viewerId = await seed();
     await db.insert(keywords).values({ id: 3, name: 'invented place' });
     const key = { viewerId, concept: 'keyword-3' };
-    await writeConceptTaste({ ...key, answer: 'never', answeredAt: at(2000) });
-    await writeConceptTaste({ ...key, answer: 'less', answeredAt: at(1000) });
-    expect((await readStatedTastes()).concepts).toMatchObject([{ concept: 'keyword-3', name: 'invented place', answer: 'never' }]);
-    await deleteConceptTaste(key, at(2000));
+    await writeConceptTaste(db, { ...key, answer: 'never', answeredAt: at(2000) });
+    await writeConceptTaste(db, { ...key, answer: 'less', answeredAt: at(1000) });
+    expect((await readStatedTastes(db)).concepts).toMatchObject([{ concept: 'keyword-3', name: 'invented place', answer: 'never' }]);
+    await deleteConceptTaste(db, key, at(2000));
     expect(await db.select().from(keywordTastes)).toEqual([]);
     await expect(db.insert(keywordTastes).values({ viewerId, keywordId: 4, answer: 'never' })).rejects.toThrow();
   });
@@ -99,18 +99,18 @@ describe('tastes', () => {
     const viewerId = await seed();
     await db.insert(keywords).values({ id: 3, name: 'invented place' });
     const offer = { viewerId, offeredOn: '2026-01-06', concept: 'keyword-3' };
-    await showTasteOffer(offer, 'rate', at(1000));
-    await showTasteOffer({ ...offer, concept: 'horror' }, 'tastes', at(2000));
-    expect(await readTasteOffers(viewerId)).toEqual([{ ...offer, kind: 'refused', rateAt: at(1000), tastesAt: null, keptAt: null }]);
-    await showTasteOffer(offer, 'tastes', at(3000));
-    await keepTasteOffer(offer, at(4000));
+    await showTasteOffer(db, offer, 'rate', at(1000));
+    await showTasteOffer(db, { ...offer, concept: 'horror' }, 'tastes', at(2000));
+    expect(await readTasteOffers(db, viewerId)).toEqual([{ ...offer, kind: 'refused', rateAt: at(1000), tastesAt: null, keptAt: null }]);
+    await showTasteOffer(db, offer, 'tastes', at(3000));
+    await keepTasteOffer(db, offer, at(4000));
     const kept = { ...offer, kind: 'refused', rateAt: at(1000), tastesAt: at(3000), keptAt: at(4000) };
-    expect(await readTasteOffers(viewerId)).toEqual([kept]);
-    await unkeepTasteOffer(offer, at(3999));
-    await unkeepTasteOffer({ ...offer, concept: 'horror' }, at(5000));
-    expect(await readTasteOffers(viewerId)).toEqual([kept]);
-    await unkeepTasteOffer(offer, at(4000));
-    expect(await readTasteOffers(viewerId)).toEqual([{ ...kept, keptAt: null }]);
+    expect(await readTasteOffers(db, viewerId)).toEqual([kept]);
+    await unkeepTasteOffer(db, offer, at(3999));
+    await unkeepTasteOffer(db, { ...offer, concept: 'horror' }, at(5000));
+    expect(await readTasteOffers(db, viewerId)).toEqual([kept]);
+    await unkeepTasteOffer(db, offer, at(4000));
+    expect(await readTasteOffers(db, viewerId)).toEqual([{ ...kept, keptAt: null }]);
 
     const day = { viewerId, offeredOn: '2026-01-07' };
     await expect(db.insert(tasteOffers).values(day)).rejects.toThrow();
@@ -129,13 +129,13 @@ describe('tastes', () => {
     const subjects = ['horror', 'keyword-3', 'studio-5', 'channel-6', 'p1'];
     for (const [i, concept] of subjects.entries()) {
       const offer = { viewerId, offeredOn: `2026-01-0${i + 1}`, kind: 'doubted' as const, concept };
-      await showTasteOffer(offer, 'rate', at(1000));
-      await showTasteOffer({ ...offer, kind: 'refused' }, 'tastes', at(1000));
-      await keepTasteOffer(offer, at(2000));
-      await unkeepTasteOffer({ ...offer, kind: 'refused' }, at(3000));
-      expect((await readTasteOffers(viewerId))[0]).toEqual({ ...offer, rateAt: at(1000), tastesAt: null, keptAt: at(2000) });
-      await unkeepTasteOffer(offer, at(3000));
-      expect((await readTasteOffers(viewerId))[0]).toMatchObject({ concept, keptAt: null });
+      await showTasteOffer(db, offer, 'rate', at(1000));
+      await showTasteOffer(db, { ...offer, kind: 'refused' }, 'tastes', at(1000));
+      await keepTasteOffer(db, offer, at(2000));
+      await unkeepTasteOffer(db, { ...offer, kind: 'refused' }, at(3000));
+      expect((await readTasteOffers(db, viewerId))[0]).toEqual({ ...offer, rateAt: at(1000), tastesAt: null, keptAt: at(2000) });
+      await unkeepTasteOffer(db, offer, at(3000));
+      expect((await readTasteOffers(db, viewerId))[0]).toMatchObject({ concept, keptAt: null });
     }
     const day = { viewerId, offeredOn: '2026-01-07' };
     await expect(db.insert(tasteOffers).values({ ...day, concept: 'horror', personId: 1 })).rejects.toThrow();
@@ -149,14 +149,14 @@ describe('tastes', () => {
     const viewerId = await seed();
     await db.insert(titles).values(['tt9900001', 'tt9900002'].map((imdbId) => ({ imdbId, name: imdbId, type: 'movie' as const })));
     const check = { viewerId, titleId: 'tt9900001' };
-    await showNeverCheck({ ...check, key: 'p1' }, at(1000));
-    await showNeverCheck({ ...check, key: 'p1' }, at(2000));
-    expect(await readNeverChecks(viewerId)).toEqual([{ titleId: check.titleId, key: 'p1', checkedAt: at(2000), stillAt: null }]);
-    expect(await markNeverCheck(check, at(3000))).toBe(true);
+    await showNeverCheck(db, { ...check, key: 'p1' }, at(1000));
+    await showNeverCheck(db, { ...check, key: 'p1' }, at(2000));
+    expect(await readNeverChecks(db, viewerId)).toEqual([{ titleId: check.titleId, key: 'p1', checkedAt: at(2000), stillAt: null }]);
+    expect(await markNeverCheck(db, check, at(3000))).toBe(true);
     // One that was on its way when they answered
-    await showNeverCheck({ ...check, key: 'p1' }, at(4000));
-    expect(await readNeverChecks(viewerId)).toMatchObject([{ checkedAt: at(2000), stillAt: at(3000) }]);
-    expect(await markNeverCheck({ ...check, titleId: 'tt9900002' }, at(3000))).toBe(false);
+    await showNeverCheck(db, { ...check, key: 'p1' }, at(4000));
+    expect(await readNeverChecks(db, viewerId)).toMatchObject([{ checkedAt: at(2000), stillAt: at(3000) }]);
+    expect(await markNeverCheck(db, { ...check, titleId: 'tt9900002' }, at(3000))).toBe(false);
 
     const row = { viewerId, titleId: 'tt9900002', checkedAt: at(2000) };
     for (const wrong of [{}, { concept: 'horror', personId: 1 }, { concept: 'No Slug' }, { personId: 9 }, { concept: 'horror', stillAt: at(1999) }, { concept: 'horror', titleId: 'tt9900009' }, { concept: 'horror', titleId: 'tt9900001' }, { concept: 'horror', viewerId: 99 }]) {
@@ -177,11 +177,11 @@ describe('tastes', () => {
     await writeNeverCandidates(db, of(ids[0]!, ids[1]!));
     expect(await placed()).toEqual(before);
     await writeNeverCandidates(db, of(ids[1]!, ids[2]!));
-    expect(await readNeverCandidates(viewerId)).toEqual([ids[1], ids[2]]);
+    expect(await readNeverCandidates(db, viewerId)).toEqual([ids[1], ids[2]]);
     await expect(db.insert(neverCandidates).values(of('tt9900009'))).rejects.toThrow();
     await expect(db.insert(neverCandidates).values(of(ids[1]!))).rejects.toThrow();
     await writeNeverCandidates(db, []);
-    expect(await readNeverCandidates(viewerId)).toEqual([]);
+    expect(await readNeverCandidates(db, viewerId)).toEqual([]);
   });
 
   it('give a never back as it was, date and all, unless a newer answer stands', async () => {
@@ -189,16 +189,16 @@ describe('tastes', () => {
     const subjects = { p1: () => db.select().from(personTastes), horror: () => db.select().from(conceptTastes) };
     for (const [key, rows] of Object.entries(subjects)) {
       const write = (answer: 'never' | 'love', ms: number) =>
-        key === 'p1' ? writePersonTaste({ viewerId, personId: 1, answer, answeredAt: at(ms) }) : writeConceptTaste({ viewerId, concept: key, answer, answeredAt: at(ms) });
-      expect(await changeNever(viewerId, key, null, at(2000), null)).toBeUndefined();
+        key === 'p1' ? writePersonTaste(db, { viewerId, personId: 1, answer, answeredAt: at(ms) }) : writeConceptTaste(db, { viewerId, concept: key, answer, answeredAt: at(ms) });
+      expect(await changeNever(db, viewerId, key, null, at(2000), null)).toBeUndefined();
       await write('never', 1000);
       const given = await rows();
       for (const answer of ['less', null] as const) {
-        const undo = await changeNever(viewerId, key, answer, at(2000), null);
+        const undo = await changeNever(db, viewerId, key, answer, at(2000), null);
         expect(await rows()).toMatchObject(answer ? [{ answer, answeredAt: at(2000) }] : []);
         expect(await undo!()).toBe(true);
         expect(await rows()).toEqual(given);
-        const late = await changeNever(viewerId, key, answer, at(2000), null);
+        const late = await changeNever(db, viewerId, key, answer, at(2000), null);
         await write('love', 3000);
         expect(await late!()).toBe(false);
         expect(await rows()).toMatchObject([{ answer: 'love' }]);
@@ -216,7 +216,7 @@ describe('tastes', () => {
       { viewerId: sam!.id, personId: 1, answer: 'never' },
     ]);
     await db.insert(conceptTastes).values({ viewerId, concept: 'horror', answer: 'skip' });
-    expect(await readStatedTastes()).toEqual({ people: [], concepts: [] });
+    expect(await readStatedTastes(db)).toEqual({ people: [], concepts: [] });
   });
 
   it('refuse an unknown viewer or person, a second row, and a concept that is no slug', async () => {

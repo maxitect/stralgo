@@ -8,7 +8,7 @@ import {
   titles,
   viewers,
 } from './schema/index.js';
-import { getDb } from './index.js';
+import { FIRST_HOUSEHOLD, householdDb, type HouseholdDb } from './index.js';
 import { proposeAudience } from './test-db.js';
 import { ensureViewers } from './viewers.js';
 import { seeded } from '../engine/clusters.js';
@@ -35,9 +35,8 @@ const vectorAt = (angle: number) =>
 const opinionOf = (i: number) => (i % 2 ? ('disliked' as const) : ('loved' as const));
 
 /** `size` is the titles nobody has seen: rows hold them all where it is small, so that no version differs there. */
-export async function seedHousehold(household: (typeof alex)[] = [alex, sam], size = 40) {
-  const db = getDb();
-  await ensureViewers({ viewers: household });
+export async function seedHousehold(household: (typeof alex)[] = [alex, sam], size = 40, db: HouseholdDb = householdDb(FIRST_HOUSEHOLD)) {
+  await ensureViewers(db, { viewers: household });
   await db.insert(embeddingModels).values(currentModel).onConflictDoNothing();
   const all = [...catalogueOf(size), ...answered, ...watched];
   await db.insert(titles).values(
@@ -75,7 +74,7 @@ export async function seedHousehold(household: (typeof alex)[] = [alex, sam], si
       capturedAt: day(i + 1),
     })),
   );
-  for (const { imdbId } of watched) await proposeAudience(imdbId, found.map((one) => one.id), 'auto', 1);
+  for (const { imdbId } of watched) await proposeAudience(db, imdbId, found.map((one) => one.id), 'auto', 1);
   await db.insert(titleOpinions).values(
     found.flatMap(({ id: viewerId }) =>
       answered.map(({ imdbId }, i) => ({

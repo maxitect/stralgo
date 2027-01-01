@@ -20,7 +20,7 @@ type Reply = z.infer<typeof titleSummarySchema> & z.infer<typeof rateTitleSchema
 
 async function app(configured = [alex, sam]) {
   const config = configSchema.parse({ viewers: configured, region: 'GB' });
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   const hono = signedInApp({ token, config });
   return async (path: string) => {
     const response = await hono.request(path);

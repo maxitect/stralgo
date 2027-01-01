@@ -3,7 +3,7 @@ import { and, eq, exists, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { keepJudgement } from '../db/categories.js';
 import { loadSettings } from '../db/settings.js';
-import { getDb } from '../db/index.js';
+import { getDb, type HouseholdDb, type Queries } from '../db/index.js';
 import {
   collections,
   companies,
@@ -67,8 +67,6 @@ type Request = Parameters<typeof findByImdbId>[1];
 type Entity = Pick<typeof people.$inferSelect, 'id' | 'name'>;
 type Credited = Entity & { profile_path?: string | null };
 type Person = Credited & Pick<typeof titlePeople.$inferSelect, 'role' | 'billingOrder'>;
-type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
-
 function throttle(intervalMs: number) {
   let next = 0;
   return async () => {
@@ -169,7 +167,7 @@ export async function fetchDetails(
 }
 
 async function upsertNames(
-  tx: Transaction,
+  tx: Queries,
   table: typeof collections | typeof companies | typeof genres | typeof keywords | typeof networks,
   rows: Entity[],
 ) {
@@ -185,7 +183,7 @@ async function upsertNames(
 }
 
 /** As `upsertNames`, keeping each portrait the credits name. A reply that names none leaves what is stored. */
-async function upsertPeople(tx: Transaction, rows: Credited[]) {
+async function upsertPeople(tx: Queries, rows: Credited[]) {
   if (!rows.length) return;
   await tx
     .insert(people)
@@ -210,7 +208,7 @@ async function upsertPeople(tx: Transaction, rows: Credited[]) {
 
 /** Replaces the title's film series and production companies within the caller's transaction. */
 export async function writeProduction(
-  tx: Transaction,
+  tx: Queries,
   imdbId: string,
   production: Awaited<ReturnType<typeof fetchDetails>>['production'],
 ) {
@@ -230,7 +228,7 @@ export async function writeProduction(
 
 /** Replaces the title's details and links within the caller's transaction. */
 export async function writeDetails(
-  tx: Transaction,
+  tx: Queries,
   imdbId: string,
   type: Title['type'],
   tmdbId: number,
@@ -439,8 +437,8 @@ async function checkHomeReleases(client: typeof tmdb, request: Request, releaseR
 }
 
 /** Every series in the library, removed items included, or with episodes stored, that TMDB can be asked about. */
-const selectSeriesWithEpisodes = () =>
-  getDb()
+const selectSeriesWithEpisodes = (db: HouseholdDb) =>
+  db
     .select({ imdbId: titles.imdbId, tmdbId: titles.tmdbId, name: titles.name })
     .from(titles)
     .where(
@@ -448,8 +446,8 @@ const selectSeriesWithEpisodes = () =>
         eq(titles.type, 'series'),
         isNotNull(titles.tmdbId),
         or(
-          exists(getDb().select({ one: sql`1` }).from(libraryItems).where(eq(libraryItems.titleId, titles.imdbId))),
-          exists(getDb().select({ one: sql`1` }).from(seriesEpisodes).where(eq(seriesEpisodes.titleId, titles.imdbId))),
+          exists(db.select({ one: sql`1` }).from(libraryItems).where(eq(libraryItems.titleId, titles.imdbId))),
+          exists(db.select({ one: sql`1` }).from(seriesEpisodes).where(eq(seriesEpisodes.titleId, titles.imdbId))),
         ),
       ),
     )
@@ -477,8 +475,8 @@ export async function saveEpisodes(rows: (typeof seriesEpisodes.$inferInsert)[])
  * Refreshes the episode list of every library series, and of any other that has one (SPEC §10.4). A failed request or a response that does not parse
  * leaves that series as it is for the next run.
  */
-async function refreshEpisodes(client: typeof tmdb, request: Request) {
-  const series = await selectSeriesWithEpisodes();
+async function refreshEpisodes(db: HouseholdDb, client: typeof tmdb, request: Request) {
+  const series = await selectSeriesWithEpisodes(db);
   const counts = { episodesAdded: 0, episodesUpdated: 0 };
   const save = async (rows: Parameters<typeof saveEpisodes>[0]) => {
     const written = await saveEpisodes(rows);
@@ -522,10 +520,10 @@ export function parseEnrichArgs(args: string[]): boolean {
  * Adds TMDB's details, genres, keywords and people to titles, home release dates to films, and episodes to library
  * series, and reads the day's share of what it holds again (SPEC §4.1).
  */
-export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES, recheckHomeRelease = false) {
+export async function enrich(db: HouseholdDb, client: typeof tmdb = tmdb, maxTitles = MAX_TITLES, recheckHomeRelease = false) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the enrich job needs it to read title details');
-  const { language, region, releaseRegions } = await loadSettings();
+  const { language, region, releaseRegions } = await loadSettings(db);
 
   const wait = tmdbTurn;
   const limited: typeof tmdb = {
@@ -541,7 +539,7 @@ export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES,
   };
 
   // Cleared first, so that an interrupted run is finished by the next one
-  if (recheckHomeRelease) await getDb().update(titles).set({ homeReleaseCheckedAt: null }).where(inBackfillWindow);
+  if (recheckHomeRelease) await db.update(titles).set({ homeReleaseCheckedAt: null }).where(inBackfillWindow);
   const added = await selectPending(maxTitles);
   const refreshed = await selectRefresh(new Date());
   // New titles first
@@ -577,7 +575,7 @@ export async function enrich(client: typeof tmdb = tmdb, maxTitles = MAX_TITLES,
   const unused = await dropUnusedNames();
   if (forgotten || unused) console.log(`enrich: ${forgotten} titles gone from TMDB emptied, ${unused} unused names dropped`);
   await checkHomeReleases(limited, { apiKey, language, region }, releaseRegions);
-  const episodes = await refreshEpisodes(limited, { apiKey, language, region });
+  const episodes = await refreshEpisodes(db, limited, { apiKey, language, region });
   return {
     rowsRead: pending.length,
     rowsWritten: counts.enriched,

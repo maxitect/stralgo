@@ -34,8 +34,11 @@ import {
   startTrials,
   type Trial,
 } from '../src/backtest/search.js';
-import { closeDb } from '../src/db/index.js';
+import { closeDb, FIRST_HOUSEHOLD, householdDb } from '../src/db/index.js';
 import { seeded } from '../src/engine/clusters.js';
+
+// What these measure is the first household's
+const db = householdDb(FIRST_HOUSEHOLD);
 
 const INNER_DATE = '2026-12-26T21:30:00Z';
 const LIMIT_HOURS = 3;
@@ -169,7 +172,7 @@ async function main() {
     if (args.trial) throw new Error('--trial is for outer and fresh');
     if (existsSync(path)) throw new Error(`${path} exists: a search is run once`);
     mkdirSync(dir, { recursive: true });
-    const { all, isSealed } = await loadSealedData(args['sealed-ids']);
+    const { all, isSealed } = await loadSealedData(db, args['sealed-ids']);
     await closeDb();
     await search(splitAnswers(all, isSealed).inner, date, path, budget, workers);
     return;
@@ -185,7 +188,7 @@ async function main() {
   if (part === 'fresh' && !(existsSync(marker('outer')) && readFileSync(marker('outer'), 'utf8').includes(PASSED))) {
     throw new Error('The fresh part is for a trial that passed on the outer part');
   }
-  const { all, isSealed } = await loadSealedData(args['sealed-ids']);
+  const { all, isSealed } = await loadSealedData(db, args['sealed-ids']);
   const { open, isOuter, isFresh } = splitAnswers(all, isSealed);
   const candidate: Variant = { name: `trial ${trial.trial}`, settings: settingsOf(trial) };
   const head = `${part} part, trial ${trial.trial}, ${JSON.stringify(candidate.settings)}, read ${new Date().toISOString()}`;

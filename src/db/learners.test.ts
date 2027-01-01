@@ -19,7 +19,7 @@ const film = 'tt9900001';
 let viewerId: number;
 
 beforeEach(async () => {
-  await ensureViewers({ viewers: [{ slug: 'alex', name: 'Alex' }] });
+  await ensureViewers(db, { viewers: [{ slug: 'alex', name: 'Alex' }] });
   await db.insert(titles).values({ imdbId: film, name: film, type: 'movie' });
   viewerId = (await db.select().from(viewers))[0]!.id;
 });
@@ -28,18 +28,18 @@ const figure = () => ({ viewerId, measure: 'order' as const, engine: 0.7, learne
 
 describe('the tests of learners', () => {
   it('are one at a time', async () => {
-    const first = await addTest('linear', 'test');
+    const first = await addTest(db, 'linear', 'test');
     expect(first).toBeDefined();
-    expect(await addTest('linear', 'confirmation')).toBeUndefined();
-    await endTest(first!.id, 'stopped');
-    expect(await addTest('linear', 'test')).toBeDefined();
+    expect(await addTest(db, 'linear', 'confirmation')).toBeUndefined();
+    await endTest(db, first!.id, 'stopped');
+    expect(await addTest(db, 'linear', 'test')).toBeDefined();
   });
 
   it('keep a finished test and what it holds as they are', async () => {
-    const { id } = (await addTest('linear', 'test'))!;
-    await updateTest(id, { state: 'running' });
-    await savePart(id, { section: 'order', viewerId }, [figure()]);
-    await finishTest(id, [{ point: 1, passed: true }], [{ viewerId, titleId: film }]);
+    const { id } = (await addTest(db, 'linear', 'test'))!;
+    await updateTest(db, id, { state: 'running' });
+    await savePart(db, id, { section: 'order', viewerId }, [figure()]);
+    await finishTest(db, id, [{ point: 1, passed: true }], [{ viewerId, titleId: film }]);
     for (const statement of [
       sql`update learner_tests set state = 'failed'`,
       sql`delete from learner_tests`,
@@ -56,74 +56,74 @@ describe('the tests of learners', () => {
   });
 
   it('do not finish once they were asked to stop, and stay as they ended', async () => {
-    const { id } = (await addTest('linear', 'confirmation'))!;
-    await updateTest(id, { state: 'running' });
-    expect(await stopTest('linear')).toMatchObject({ id });
-    expect(await finishTest(id, [{ point: 6, passed: true }], [{ viewerId, titleId: film }], [figure()])).toBe(false);
+    const { id } = (await addTest(db, 'linear', 'confirmation'))!;
+    await updateTest(db, id, { state: 'running' });
+    expect(await stopTest(db, 'linear')).toMatchObject({ id });
+    expect(await finishTest(db, id, [{ point: 6, passed: true }], [{ viewerId, titleId: film }], [figure()])).toBe(false);
     expect(await db.select().from(learnerReadAnswers)).toEqual([]);
     expect(await db.select().from(learnerTestFigures)).toEqual([]);
-    await endTest(id, 'stopped');
+    await endTest(db, id, 'stopped');
     // What a run that had not seen the end would write
-    await updateTest(id, { state: 'running' });
-    await endTest(id, 'failed', 'late');
-    expect(await findTest(id)).toMatchObject({ state: 'stopped', error: null });
+    await updateTest(db, id, { state: 'running' });
+    await endTest(db, id, 'failed', 'late');
+    expect(await findTest(db, id)).toMatchObject({ state: 'stopped', error: null });
   });
 
   it('take in no figure while they are being finished', async () => {
-    const { id } = (await addTest('linear', 'test'))!;
+    const { id } = (await addTest(db, 'linear', 'test'))!;
     let late: Promise<unknown> | undefined;
     await db.transaction(async (tx) => {
       await tx.update(learnerTests).set({ state: 'done', finishedAt: new Date() }).where(eq(learnerTests.id, id));
-      late = savePart(id, { section: 'order', viewerId }, [figure()]).catch((error: unknown) => error);
+      late = savePart(db, id, { section: 'order', viewerId }, [figure()]).catch((error: unknown) => error);
       await new Promise((resolve) => setTimeout(resolve, 200));
     });
     expect(await late).toMatchObject({ cause: { code: '23001' } });
   });
 
   it('take back the figures of a test that did not finish', async () => {
-    const { id } = (await addTest('linear', 'test'))!;
-    await savePart(id, { section: 'order', viewerId }, [figure()]);
-    await expect(savePart(id, { section: 'order', viewerId }, [])).rejects.toMatchObject({ cause: { code: '23505' } });
-    await endTest(id, 'failed', 'broken');
+    const { id } = (await addTest(db, 'linear', 'test'))!;
+    await savePart(db, id, { section: 'order', viewerId }, [figure()]);
+    await expect(savePart(db, id, { section: 'order', viewerId }, [])).rejects.toMatchObject({ cause: { code: '23505' } });
+    await endTest(db, id, 'failed', 'broken');
     expect(await db.select().from(learnerTestFigures)).toEqual([]);
-    expect(await findTest(id)).toMatchObject({ state: 'failed', error: 'broken' });
+    expect(await findTest(db, id)).toMatchObject({ state: 'failed', error: 'broken' });
   });
 
   it('have an end where they are finished, and none before', async () => {
-    const { id } = (await addTest('linear', 'test'))!;
-    await expect(updateTest(id, { state: 'done' })).rejects.toMatchObject({ cause: { code: '23514' } });
-    await expect(updateTest(id, { finishedAt: new Date() })).rejects.toMatchObject({ cause: { code: '23514' } });
+    const { id } = (await addTest(db, 'linear', 'test'))!;
+    await expect(updateTest(db, id, { state: 'done' })).rejects.toMatchObject({ cause: { code: '23514' } });
+    await expect(updateTest(db, id, { finishedAt: new Date() })).rejects.toMatchObject({ cause: { code: '23514' } });
   });
 
   it('asks a running test to stop, and stops any other at once', async () => {
-    const { id } = (await addTest('linear', 'test'))!;
-    await updateTest(id, { state: 'running' });
-    await stopTest('linear');
-    expect(await findTest(id)).toMatchObject({ state: 'running', stopRequested: true });
-    await updateTest(id, { state: 'paused' });
-    await stopTest('linear');
-    expect(await findTest(id)).toMatchObject({ state: 'stopped' });
+    const { id } = (await addTest(db, 'linear', 'test'))!;
+    await updateTest(db, id, { state: 'running' });
+    await stopTest(db, 'linear');
+    expect(await findTest(db, id)).toMatchObject({ state: 'running', stopRequested: true });
+    await updateTest(db, id, { state: 'paused' });
+    await stopTest(db, 'linear');
+    expect(await findTest(db, id)).toMatchObject({ state: 'stopped' });
     expect(await db.select().from(learnerTests)).toHaveLength(1);
   });
 
   it('starts the record once', async () => {
     await db.insert(titleOpinions).values({ titleId: film, viewerId, opinion: 'liked', createdAt: new Date('2026-01-01'), updatedAt: new Date('2026-01-01') });
-    expect(await startRecord(new Date('2025-12-01'))).toBe(0);
-    expect(await startRecord(new Date('2026-02-01'))).toBe(1);
-    await expect(startRecord(new Date('2026-02-01'))).rejects.toThrow('already started');
-    expect(await db.select().from(learnerReadAnswers)).toEqual([{ viewerId, titleId: film, testId: null }]);
+    expect(await startRecord(db, new Date('2025-12-01'))).toBe(0);
+    expect(await startRecord(db, new Date('2026-02-01'))).toBe(1);
+    await expect(startRecord(db, new Date('2026-02-01'))).rejects.toThrow('already started');
+    expect(await db.select().from(learnerReadAnswers)).toEqual([{ viewerId, titleId: film, testId: null, householdId: 1 }]);
   });
 
   it('lets one run at a test at a time', async () => {
-    await withTestLock(async () => {
-      expect(await withTestLock(async () => 'ran')).toBe('locked');
+    await withTestLock(db, async () => {
+      expect(await withTestLock(db, async () => 'ran')).toBe('locked');
     });
-    expect(await withTestLock(async () => 'ran')).toBe('ran');
+    expect(await withTestLock(db, async () => 'ran')).toBe('ran');
   });
 
   it('waits out a chain that is due', async () => {
-    await requestJob('learner-test', '1');
-    await requestJob('experiments');
+    await requestJob(db, 'learner-test', '1');
+    await requestJob(db, 'experiments');
     expect(await claimRequest(new Date(), 'all')).toBeUndefined();
     expect(await claimRequest(new Date(), 'none')).toBeDefined();
   });
@@ -131,9 +131,9 @@ describe('the tests of learners', () => {
 
 describe('the switches', () => {
   it('hold the latest choice', async () => {
-    expect((await readLearnerChoices()).size).toBe(0);
-    await saveLearnerChoice('linear', true);
-    await saveLearnerChoice('linear', false);
-    expect((await readLearnerChoices()).get('linear')).toMatchObject({ asking: false });
+    expect((await readLearnerChoices(db)).size).toBe(0);
+    await saveLearnerChoice(db, 'linear', true);
+    await saveLearnerChoice(db, 'linear', false);
+    expect((await readLearnerChoices(db)).get('linear')).toMatchObject({ asking: false });
   });
 });

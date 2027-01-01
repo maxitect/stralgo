@@ -28,7 +28,7 @@ const json = async (response: Response | Promise<Response>) => (await (await res
 
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
-  await ensureViewers(config);
+  await ensureViewers(db, config);
   app = signedInApp({ token: 'f'.repeat(64), config });
   await db.insert(titles).values([
     { imdbId: 'tt9900001', tmdbId: 1, type: 'movie', name: 'Amélie Returns', releaseDate: '2001-01-01' },
@@ -47,8 +47,8 @@ const search = async (subject: 'title' | 'person' = 'title') => {
 };
 
 const found = async (id: number) => {
-  await startLookup(id);
-  await finishLookup(id, [
+  await startLookup(db, id);
+  await finishLookup(db, id, [
     { tmdbId: 1, type: 'movie', name: 'Amélie Returns', department: null, year: 2001, imagePath: '/a.jpg', popularity: 3, known: [] },
     { tmdbId: 9, type: 'movie', name: 'Amelie Elsewhere', department: null, year: null, imagePath: null, popularity: 2, known: [] },
   ]);
@@ -103,10 +103,10 @@ describe('a lookup from a page', () => {
     await db.update(additions).set({ requestedAt: sql`now() - interval '2 minutes'` });
     // No scheduler has taken it: it still will
     expect((await state()).state).toBe('waiting');
-    await startAddition(started.id);
+    await startAddition(db, started.id);
     // Taken and never finished, as after a restart
     expect((await state()).state).toBe('failed');
-    await finishAddition(started.id, 'no_imdb_id');
+    await finishAddition(db, started.id, 'no_imdb_id');
     expect((await state()).message).toMatch(/no IMDb id/);
     await db.update(additions).set({ outcome: 'added', titleId: 'tt9900003' }).where(eq(additions.id, started.id));
     expect((await state()).message).toMatch(/Added\..*Not out at home yet/);
@@ -117,13 +117,13 @@ describe('an addition that went to another entry’s title', () => {
   const added = async (answer: string) => {
     await db.update(titles).set({ type: 'series' }).where(eq(titles.imdbId, 'tt9900001'));
     const { id } = await search();
-    await startLookup(id);
-    await finishLookup(id, [
+    await startLookup(db, id);
+    await finishLookup(db, id, [
       { tmdbId: 8, type: 'series', name: 'Amélie Returns', department: null, year: 2019, imagePath: null, popularity: 1, known: [] },
     ]);
     const started = (await json(post('/api/lookup/alex/additions', { lookup: id, position: 0, answer, at: Date.now() }))) as { id: number };
-    await startAddition(started.id);
-    await finishAddition(started.id, 'added', 'tt9900001');
+    await startAddition(db, started.id);
+    await finishAddition(db, started.id, 'added', 'tt9900001');
     return json(app.request(`/api/lookup/alex/additions/${started.id}`));
   };
 

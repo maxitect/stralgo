@@ -27,8 +27,10 @@ export async function makeAppRole(db: Db): Promise<void> {
     const { rows: found } = await db.execute<{ member: boolean }>(sql`select pg_has_role(current_user, ${APP_ROLE}, 'set') as member`);
     if (!found[0]!.member) await db.execute(sql`grant ${role} to current_user`);
   } catch (error) {
+    // The database's own words, without the query
+    const why = errorMessage(error instanceof Error && error.cause ? error.cause : error);
     throw new Error(
-      `This database user may not make the role "${APP_ROLE}", which keeps households apart (${errorMessage(error)}). ` +
+      `This database user may not make the role "${APP_ROLE}", which keeps households apart (${why}). ` +
         `As a database administrator, run 'CREATE ROLE ${APP_ROLE} NOLOGIN; GRANT ${APP_ROLE} TO "${rows[0]!.name}";', then migrate again.`,
       { cause: error },
     );

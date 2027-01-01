@@ -289,7 +289,7 @@ export const saveSettings = (db: HouseholdDb, change: Change, config: Config, ti
       categoryRunUsd: differs(change.limits?.maxPerRunUsd, held.categories.maxPerRunUsd),
       categoryMonthUsd: differs(change.limits?.maxPerMonthUsd, held.categories.maxPerMonthUsd),
     };
-    const switches = change.stremio && (await stremioSwitches(db, config));
+    const switches = change.stremio && (await stremioSwitches(tx, config));
     const trakt = change.traktClientId === undefined ? undefined : ((await traktApplication(tx))?.clientId ?? '');
     const columns = {
       ...values,

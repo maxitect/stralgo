@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { configSchema } from '../config.js';
 import { saveChoice } from './ai-settings.js';
 import { householdSettings, jobTimes, releaseRegions, viewers } from './schema/index.js';
-import { clockChanges, currentSettings, dayTaken, savedSettings, saveSettings } from './settings.js';
+import { clockChanges, currentSettings, dayTaken, savedSettings, saveSettings, stremioSwitches } from './settings.js';
 import { useTestDb } from './test-db.js';
 import { ensureViewers } from './viewers.js';
 
@@ -142,4 +142,10 @@ describe('the database refuses', () => {
   ])('%s', async (_case, insert) => {
     await expect(insert()).rejects.toThrow();
   });
+});
+
+it('saves many changes at once without one waiting for a connection that the others hold', async () => {
+  const change = { stremio: { marks: false } };
+  await Promise.all(Array.from({ length: 8 }, () => saveSettings(db, change, example, times)));
+  expect((await stremioSwitches(db, example)).marks).toEqual({ on: false, by: 'app' });
 });

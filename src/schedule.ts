@@ -236,9 +236,10 @@ function servePages(jobs: Jobs, pollMs: number): () => void {
 }
 
 /**
- * Schedules every chain of the household, and runs at once those whose last due time passed without a run. A `once` chain that has never
- * run waits for its time: turning it on must not pay for a run at once. It also runs the jobs that pages ask for, in
- * the same queue, so that none runs beside a chain, but for those a person waits for, which have a lane of their own.
+ * Schedules every chain of the household, and runs at once those whose last due time passed without a run. A `once`
+ * chain that has never run waits for its time: turning it on must not pay for a run at once. It also runs the jobs that
+ * pages ask for, in the same queue, so that none runs beside a chain, but for those a person waits for, which have a
+ * lane of their own.
  *
  * The settings are read again at each look for those jobs, so a time or a time zone changed in the app needs no restart.
  * Whether an AI feature is on, and who runs it, is read when its chain is due and again when its turn comes. So one

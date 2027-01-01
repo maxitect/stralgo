@@ -48,7 +48,8 @@ export default defineConfig(
           patterns: [
             {
               regex: '/index\\.js$',
-              importNames: ['instanceDb', 'getAuthDb'],
+              importNames: ['createDb', 'instanceDb', 'getAuthDb'],
+              allowTypeImports: true,
               message: 'It reaches every household: take `householdDb`, or name the file in eslint.config.js with its reason.',
             },
           ],

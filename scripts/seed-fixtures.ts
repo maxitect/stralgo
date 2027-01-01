@@ -24,7 +24,7 @@ import { isImdbId, toLibraryRow } from '../src/jobs/library-row.js';
 import { libraryItemSchema } from '../src/sources/stremio.js';
 import { seasonSchema } from '../src/sources/tmdb.js';
 
-// What these measure is the first household's
+// The synthetic library is the first household's
 const db = householdDb(FIRST_HOUSEHOLD);
 
 const fixture = new URL('../fixtures/stremio/library.json', import.meta.url);

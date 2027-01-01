@@ -160,8 +160,8 @@ export async function hasWaitingRequest(now = new Date(), hold: RebuildHold = 'n
 }
 
 /**
- * Takes the oldest request that is due, of any household or of none, a loved person's titles after what someone is looking at the page for. It is
- * never handed out twice, so a run that dies is not repeated.
+ * Takes the oldest request that is due, of any household or of none, a loved person's titles after what someone is
+ * looking at the page for. It is never handed out twice, so a run that dies is not repeated.
  */
 export async function claimRequest(
   now = new Date(),

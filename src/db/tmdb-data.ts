@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import { params } from '../engine/params.js';
 import { getDb } from './index.js';
 import {
@@ -43,9 +43,13 @@ const titleReadAt = sql`coalesce(${titles.enrichedAt}, (select min(${titleSource
 export const notLatelyGone = (goneAt: typeof titles.enrichFailedAt | typeof people.goneAt) =>
   or(isNull(goneAt), lt(goneAt, sql`now() - interval '7 days'`));
 
+/** Said so in the last week. What TMDB said before a long break counts for nothing until it has been asked again. */
+const latelyGone = (goneAt: Parameters<typeof notLatelyGone>[0]) => gte(goneAt, sql`now() - interval '7 days'`);
+
 /**
  * Takes from each title that TMDB says it no longer has all that TMDB gave, once that is too old. What others gave and
- * what people said stays (SPEC §4.1). Only a 404 marks such a title, never a request without an answer.
+ * what people said stays (SPEC §4.1). Only a 404 of the last week marks such a title, never a
+ * request without an answer.
  */
 export async function forgetGoneTitles(): Promise<number> {
   const db = getDb();
@@ -55,7 +59,7 @@ export async function forgetGoneTitles(): Promise<number> {
     .where(
       and(
         isNotNull(titles.tmdbId),
-        isNotNull(titles.enrichFailedAt),
+        latelyGone(titles.enrichFailedAt),
         lt(titleReadAt, tooOld()),
       ),
     );
@@ -103,7 +107,7 @@ export async function forgetGonePeople(): Promise<number> {
     const gone = await tx
       .update(people)
       .set({ profilePath: null, profileFetchedAt: null, imdbId: null, knownFor: null, factsFetchedAt: null })
-      .where(and(isNotNull(people.goneAt), or(lt(people.factsFetchedAt, tooOld()), lt(people.profileFetchedAt, tooOld()))))
+      .where(and(latelyGone(people.goneAt), or(lt(people.factsFetchedAt, tooOld()), lt(people.profileFetchedAt, tooOld()))))
       .returning({ id: people.id });
     await tx.delete(personRoleTallies).where(inArray(personRoleTallies.personId, gone.map(({ id }) => id)));
     return gone.length;

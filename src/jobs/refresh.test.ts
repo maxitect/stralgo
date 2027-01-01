@@ -338,6 +338,33 @@ describe('an outage', () => {
     }
   });
 
+  it.each([401, 429, 500, 503])('leaves everything as it is while TMDB answers %i', async (status) => {
+    await household();
+    await age(LIMIT + 60);
+    const before = await contents([titles, ...LINKS, titleEmbeddings]);
+    const down = client();
+    down.fetchMovie.mockRejectedValue(new Error(`TMDB /movie/1 returned HTTP ${status}`));
+    await enrich(down).catch(() => {});
+    expect(await contents([titles, ...LINKS, titleEmbeddings])).toEqual(before);
+  });
+
+  it('empties nothing after seven months without runs before TMDB has answered again', async () => {
+    await household();
+    await age(210);
+    await db.update(titles).set({ enrichFailedAt: ago(205) });
+    const before = await contents([titles, ...LINKS, titleEmbeddings]);
+    const down = client();
+    down.fetchMovie.mockRejectedValue(new Error('fetch failed'));
+    await enrich(down);
+    expect(await contents([titles, ...LINKS, titleEmbeddings])).toEqual(before);
+
+    const back = client();
+    back.fetchMovie.mockImplementation(async (id) => (id === 1 ? film(1) : Promise.reject(gone(`/movie/${id}`))));
+    await enrich(back);
+    expect(await title(OWNED)).toMatchObject({ tmdbId: 1, overview: film(1).overview, enrichFailedAt: null });
+    expect(await title(OTHER)).toMatchObject({ tmdbId: null, overview: null });
+  });
+
   it('leaves everything of one title whose request fails or cannot be read', async () => {
     await household();
     await age(LIMIT + 10);
@@ -408,6 +435,12 @@ describe('people read again', () => {
     const before = await contents([people, personRoleTallies]);
     await backfill(asking(async () => Promise.reject(new Error('TMDB /person/1 returned HTTP 403'))));
     expect(await contents([people, personRoleTallies])).toEqual(before);
+
+    // Nor by what TMDB said months ago
+    await db.update(people).set({ goneAt: ago(205) });
+    const marked = await contents([people, personRoleTallies]);
+    await backfill(asking(async () => Promise.reject(new Error('fetch failed'))));
+    expect(await contents([people, personRoleTallies])).toEqual(marked);
   });
 });
 

@@ -266,8 +266,8 @@ function Tmdb({ tmdb }: { tmdb: Data['tmdb'] }) {
       )}
       {tmdb?.late ? (
         <Notice bad>
-          TMDB’s terms allow six months, and it should be read again before {tmdb.limit} days. “Look up titles” and “Fill
-          in older titles” do so each day: see whether they work.
+          TMDB’s terms allow six months, and it should be read again before {tmdb.limit} days. “Look up titles”,
+          “Find related titles” and “Fill in older titles” do so each day: see whether they work.
         </Notice>
       ) : (
         <p className="text-sm text-muted-foreground">

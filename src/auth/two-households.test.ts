@@ -1,5 +1,6 @@
 // SPEC §10.3: two households on one instance. Every route and every job, run for one, tells and changes nothing of the
 // other. The one test that goes over all of them: a new route or job fails here until it is in its table
+import { isUtf8 } from 'node:buffer';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -342,9 +343,10 @@ function calls(me: Seeded, them: Seeded): Call[] {
 }
 
 /** What a reply says: of a ZIP, the names and texts of its files. Any other has to be text, or a search would miss what it holds. */
-function textOf(type: string | null, body: Buffer) {
+function textOf(route: string, type: string | null, body: Buffer) {
   if (type === 'application/zip') return [...unzip(body)].flat().join('\n');
-  return new TextDecoder('utf-8', { fatal: true }).decode(body);
+  expect(isUtf8(body), `${route} replies with text`).toBe(true);
+  return body.toString();
 }
 
 async function ask(app: ReturnType<typeof createApp>, cookie: string, [route, path, body]: Call) {
@@ -353,7 +355,7 @@ async function ask(app: ReturnType<typeof createApp>, cookie: string, [route, pa
     headers: { cookie, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
     body: route.startsWith('POST') ? JSON.stringify(body) : undefined,
   });
-  const text = textOf(response.headers.get('content-type'), Buffer.from(await response.arrayBuffer()));
+  const text = textOf(route, response.headers.get('content-type'), Buffer.from(await response.arrayBuffer()));
   return { status: response.status, reply: `${[...response.headers].join()} ${text}` };
 }
 

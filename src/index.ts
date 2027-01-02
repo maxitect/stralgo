@@ -4,7 +4,7 @@ import { createApp } from './addon/app.js';
 import { newSetupCode } from './api/accounts.js';
 import { type configSchema, loadConfig } from './config.js';
 import { hasAccounts } from './db/accounts.js';
-import { listHouseholds } from './db/households.js';
+import { assertOneHousehold, listHouseholds } from './db/households.js';
 import { closeDb, FIRST_HOUSEHOLD, type HouseholdDb, householdDb } from './db/index.js';
 import { requestJob } from './db/job-requests.js';
 import { householdOf } from './db/job-run.js';
@@ -66,6 +66,7 @@ async function main([mode, jobName, ...jobArgs]: string[]): Promise<void> {
   // role that every connection takes on
   if (mode === 'serve' || mode === 'schedule') {
     await assertHouseholdsApart();
+    await assertOneHousehold();
     await assertTimeZone(config.timezone);
   }
   // `config.json` and the environment are the first household's

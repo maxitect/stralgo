@@ -1,6 +1,6 @@
 # Running stralgo
 
-One Docker Compose project: `app` (the addon), `scheduler` (the daily jobs) and `db` (PostgreSQL with pgvector). One instance serves one household, and can take in [a few more](#several-households), of people you know.
+One Docker Compose project: `app` (the addon), `scheduler` (the daily jobs) and `db` (PostgreSQL with pgvector). One instance serves one household. Taking in [several](../docs/several-households.md) is possible, and off unless you turn it on.
 
 ## Requirements
 
@@ -201,7 +201,7 @@ A link to a page saved before accounts (`https://<host>/<token>/admin/rate/<slug
 
 ### A lost password
 
-For another person: on **Accounts**, set a new one. It also signs them out everywhere. For the admin, on the server, which also shows the user name (for a [system admin](#a-system-admin), `job system-admin`):
+For another person: on **Accounts**, set a new one. It also signs them out everywhere. For the admin, on the server, which also shows the user name:
 
 ```sh
 docker compose -f deploy/compose.yaml run --rm scheduler job admin-password
@@ -632,53 +632,6 @@ grep ADDON_TOKEN= deploy/.env
 
 In Stremio, uninstall the old addon, then install the new address as in [Installing the addon](#installing-the-addon), in every profile that had it. The rows go below the others again. The address holds the token: do not paste it into a chat, a log or a document.
 
-### A system admin
-
-With one household, leave this out: your admin's account runs the server, and nothing is missing. A system admin is a second account, in no household. It has the households and their limits, the shared jobs, the backups, the state of the keys, the language and the categories, and sees how well each way of recommending did in each household. It sees no title, answer or name of any household, yours included. Once your household has its admin, this prints a link, once:
-
-```sh
-docker compose -f deploy/compose.yaml run --rm app job system-admin
-```
-
-Put the server's address in the place of `<this server>`, open the link on a phone within 7 days, and choose a user name of its own and a password. The dashboard is at `https://<host>/system`, and no page links to it: keep a bookmark of `/system/sign-in`. It stands beside your household's sign-in on the same phone. From then on your own admin's pages say _Set for the whole server_ where those things were. Run again, the command replaces the link, or asks for a new password once the account exists.
-
-To take the account away, which gives your admin everything back as it stands then, and deletes the results:
-
-```sh
-docker compose -f deploy/compose.yaml run --rm app job system-admin --remove
-```
-
-It is refused while there is more than one household, or an invitation to one is open. On a PostgreSQL whose user may not create a role, `job migrate` says what to run first. To hand in a backtest, run `pnpm backtest --household <id> --share` where the code and the database are.
-
-### Several households
-
-With one household, leave this out. An instance can serve a few, of people you know: each with its own people, Stremio account, answers and rows, and none sees anything of another. There is room for about six. You pay for what their AI features cost, up to a limit for each, and whoever runs the server can read what every household keeps there. Each is told so before it connects anything.
-
-1. Make yourself [a system admin](#a-system-admin), once.
-2. On its dashboard, under _Households_, choose _Invite a household_. Give it a name, its country and its limit in dollars a month, and send the link. It works once, for 7 days, and can be taken back until it is used.
-3. Whoever opens the link chooses a user name and a password and is that household's admin. The pages lead them on: what is kept and who can read it, who watches, connecting their Stremio, and the address of their addon, shown once. Their jobs start when Stremio is connected.
-
-The household has the country you gave it, as its region and its one release region, and its admin can change both under _Settings_. Films come into its rows when they are out at home there. It has your language, because titles are stored in one.
-
-A version before the one that brought this does not start while the region or the release regions of a household differ from yours, and its log says which regions. Before going back, make them the same under each household's _Settings_.
-
-**Leaving.** Its admin can download a copy of its data and delete the household, under _More_, _Settings_. You can remove it on the dashboard, with its name and your password: tell its people first. Either way everything of theirs is deleted at once, and titles stay in the catalogue. The [weekly dumps](#backups) hold the household until the last of the 8 is replaced. Delete copies of them that you keep elsewhere yourself.
-
-**By hand.** A command makes a household too, once yours has its admin. It asks for a password for that admin, and shows the address of their addon once, which holds its token: send it to nobody else. They see the page on what is kept when they first sign in. With `--region FR` it is in another country than yours.
-
-```sh
-docker compose -f deploy/compose.yaml run --rm app job household add \
-  --name 'The others' --viewer alex=Alex --viewer sam=Sam --timezone Europe/London --admin others
-# What each cost this month, and its limit
-docker compose -f deploy/compose.yaml run --rm app job household list
-# What the weekly picks and the dossiers of household 2 may cost in a month, in dollars. $25 to begin with, 0 for none
-docker compose -f deploy/compose.yaml run --rm app job household limit 2 10
-# A new address for its addon. The old one stops working at once
-docker compose -f deploy/compose.yaml run --rm app job household token 2
-# A job by hand for household 2, and not for yours
-docker compose -f deploy/compose.yaml run --rm scheduler job rebuild --household 2
-```
-
 ### Refresh the Stremio auth key
 
 Do this when `sync` fails: `/health` lists it as `failed`, and its log says `Session does not exist` or another error from Stremio. The addon keeps serving the last recommendations meanwhile. In the app, [connect Stremio](#connecting-stremio) again: that is all. For a key set on the server:
@@ -735,7 +688,9 @@ docker compose -f deploy/compose.yaml up -d
 curl -i http://127.0.0.1:8080/health
 ```
 
-   As it starts, `app` gives the roles `stralgo_app` and `stralgo_system` their rights to the restored tables, which a dump does not hold. Everything the app reads and writes goes through the first, and a system admin's pages through the second. On another PostgreSQL whose user may not create a role, it says what to run, and stops where it is the first that is missing.
+   As it starts, `app` gives the roles `stralgo_app` and `stralgo_system` their rights to the restored tables, which a dump does not hold. Everything the app reads and writes goes through the first. On another PostgreSQL whose user may not create a role, it says what to run, and stops where it is the first that is missing.
+
+   Only if the dump is from when the server took in several households: see [what to do after a restored dump](../docs/several-households.md#after-a-restored-dump) before you go on.
 
 4. A dump holds no title vectors, because they can be recreated from the catalogue. Run the `embed` job once, then `rebuild`. `Unknown job: embed` means your version stores no vectors: carry on with `rebuild`.
 
@@ -744,9 +699,7 @@ docker compose -f deploy/compose.yaml run --rm scheduler job embed </dev/null
 docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 ```
 
-5. With [several households](#several-households), a dump brings back what was there when it was made. A household that left since is there again, with its key to Stremio, and its jobs run: remove it again on the system admin's dashboard, at once. So is an invitation that was used or taken back since, if its 7 days are not over: take it back there. A household that joined after the dump was made is gone, and has to be invited again.
-
-6. Once the rows look right, delete the old database. This cannot be undone:
+5. Once the rows look right, delete the old database. This cannot be undone:
 
 ```sh
 docker compose -f deploy/compose.yaml exec -T db dropdb -U stralgo stralgo_before_restore

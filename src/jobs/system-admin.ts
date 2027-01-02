@@ -2,6 +2,7 @@ import { hashOfCode, LINK_DAYS, linkExpiry, newLinkCode } from '../auth/link-cod
 import { findSystemAdmin, listAccounts, removeSystemAdmin, saveSystemLink } from '../db/accounts.js';
 import { FIRST_HOUSEHOLD, householdDb, SYSTEM_ROLE } from '../db/index.js';
 import { readHouseholds } from '../db/system.js';
+import { assertSeveralHouseholds } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { readPassword, setPassword } from './admin-password.js';
 
@@ -24,6 +25,7 @@ async function assertRole(): Promise<void> {
 export async function systemAdmin(args: string[], read = readPassword, now = new Date()): Promise<void> {
   const remove = args[0] === '--remove';
   if (args.length > (remove ? 1 : 0)) throw new Error(usage);
+  if (!remove) assertSeveralHouseholds();
   const account = await findSystemAdmin();
   if (remove) {
     await removeSystemAdmin();

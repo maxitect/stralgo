@@ -1,14 +1,12 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { except } from 'hono/combine';
 import { timeout } from 'hono/timeout';
 import type { z } from 'zod';
 import { apiRoutes } from '../api/index.js';
 import { pageRoutes } from '../api/pages.js';
 import { refusal } from '../api/shell.js';
-import { access, type AccessEnv, safeNext } from '../auth/access.js';
+import { access, type AccessEnv, limitBody, safeNext } from '../auth/access.js';
 import { createAuth } from '../auth/auth.js';
-import { MAX_BODY } from '../auth/limits.js';
 import type { configSchema } from '../config.js';
 import { readBoard, servedType } from '../db/home-rows.js';
 import { householdOfToken } from '../db/households.js';
@@ -129,7 +127,7 @@ export function createApp({ token, config, authSecret, setupCode, pushKey }: Opt
       // Before every route: it says who may call each page (SPEC §8.3)
       .use(access(authFor, refusal(config.addon.name)))
       // A file from another service is larger, and its route has a limit of its own
-      .use(except('/api/outside/:viewer/file', bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.body(null, 413) })))
+      .use(except('/api/outside/:viewer/file', limitBody))
       .get('/health', async (c) => {
         c.header('Cache-Control', 'no-store');
         return c.json(await health());

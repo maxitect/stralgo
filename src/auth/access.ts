@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context, MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { matchedRoutes } from 'hono/route';
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
@@ -8,7 +9,8 @@ import { claimedViewerIds, closedViewerIds, hasAccounts, hasSystemAdmin, hasSyst
 import { activeViewers } from '../db/labels.js';
 import { SYSTEM, type viewers } from '../db/schema/index.js';
 import { type AuthFor, CLIENT_IP_HEADER, type Kind } from './auth.js';
-import { ANSWERED_BY } from './limits.js';
+import { ANSWERED_BY, MAX_BODY } from './limits.js';
+import { severalHouseholds } from '../env.js';
 import { FIRST_HOUSEHOLD, householdDb, type HouseholdDb } from '../db/index.js';
 
 /** Who is signed in. `viewerId` is whose pages are theirs, if anyone's. */
@@ -40,7 +42,8 @@ type Rule = {
    * `viewer`: of the viewer named by the path's `:viewer` segment. `sharer`: the admin, and every member while there is a
    * system admin, whom the results of their tests go to. The last three are the system admin's: its pages, and with no
    * session its sign-in and the page of the link that makes the account. Where one is not the caller's it answers 404.
-   * `joining`: open to all, and there only while a system admin can invite.
+   * `joining`: open to all, and there only while a system admin can invite. None of these four is there where
+   * `SEVERAL_HOUSEHOLDS` is off.
    */
   access: 'public' | 'joining' | 'signedIn' | 'viewer' | 'admin' | 'sharer' | 'system' | 'systemSignIn' | 'systemLink';
   /** Read by a script: a missing session is answered 401, not with the sign-in page. */
@@ -360,6 +363,11 @@ async function admitsToSystem(c: Context<AccessEnv>, authFor: AuthFor, { access:
   return true;
 }
 
+export const limitBody = bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.body(null, 413) });
+
+/** What is there only on a server that may take in several households. */
+const OF_SEVERAL: Rule['access'][] = ['joining', 'system', 'systemSignIn', 'systemLink'];
+
 /** The one place that decides who may call a route. Register it before every route. `refuse` draws a page's refusal. */
 export const access =
   (authFor: AuthFor, refuse: (c: Context, reason: string, status: 403 | 404) => Response | Promise<Response>): MiddlewareHandler<AccessEnv> =>
@@ -367,6 +375,14 @@ export const access =
     const route = matchedRoutes(c).find(({ method }) => method !== 'ALL');
     // The addon's routes, the old page addresses and `/health` have rules of their own
     if (!route || route.path.startsWith('/:') || route.path === '/health') return next();
+
+    const rule = rules[`${route.method} ${route.path}`];
+    // As an address that does not exist, to the last header: also for a body that is too large, or from another site
+    if (rule && OF_SEVERAL.includes(rule.access) && !severalHouseholds()) {
+      return limitBody(c, async () => {
+        c.res = await c.notFound();
+      });
+    }
 
     c.header('Cache-Control', 'no-store');
     // No address leaves for another host, and a form of this site still says where it is from
@@ -376,7 +392,6 @@ export const access =
     const reading = route.method === 'GET';
     if (!reading && !fromThisSite(c)) return c.text('Refused: the request came from another site.', 403);
 
-    const rule = rules[`${route.method} ${route.path}`];
     if (!rule) return c.body(null, 404);
     if (rule.access === 'public') return next();
     if (rule.access === 'joining') return (await hasSystemAdmin()) ? next() : c.body(null, 404);

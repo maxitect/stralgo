@@ -36,6 +36,7 @@ const DAY = 86_400_000;
 
 let work: string;
 beforeEach(async () => {
+  vi.stubEnv('SEVERAL_HOUSEHOLDS', 'true');
   for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {});
   work = mkdtempSync(join(tmpdir(), 'stralgo-invited-'));
   const path = join(work, 'config.json');

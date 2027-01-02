@@ -29,6 +29,7 @@ afterAll(() => rmSync(directory, { recursive: true }));
 let on: ReturnType<typeof createApp>;
 beforeEach(async () => {
   vi.unstubAllEnvs();
+  vi.stubEnv('SEVERAL_HOUSEHOLDS', 'true');
   vi.restoreAllMocks();
   for (const level of ['log', 'warn'] as const) vi.spyOn(console, level).mockImplementation(() => {});
   const path = join(directory, 'config.json');

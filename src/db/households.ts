@@ -3,8 +3,9 @@ import { and, asc, eq, gt, gte, isNull, lt, lte, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { configSchema, loadConfig } from '../config.js';
 import { params } from '../engine/params.js';
+import { severalHouseholds } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { holdSystemAdmin } from './accounts.js';
+import { hasSystemAdmin, hasSystemLink, holdSystemAdmin } from './accounts.js';
 import { FIRST_HOUSEHOLD, getAuthDb, type HouseholdDb, householdDb, instanceDb, type Queries } from './index.js';
 import { householdInvitations, households, householdSettings, jobRuns, releaseRegions, viewers } from './schema/index.js';
 import { currentSettings, loadSettings } from './settings.js';
@@ -21,6 +22,28 @@ export const listHouseholds = () =>
     .select({ id: households.id, name: households.name, monthUsd: households.monthUsd })
     .from(households)
     .orderBy(asc(households.id));
+
+/** Stops a process that stays up where several households are in use and the setting is off: nobody could run them (SPEC §8.3). */
+export async function assertOneHousehold(now = new Date()): Promise<void> {
+  if (severalHouseholds()) return;
+  const [count, admin, link, invitations] = [
+    (await listHouseholds()).length,
+    await hasSystemAdmin(),
+    await hasSystemLink(now),
+    await getAuthDb().$count(householdInvitations, gt(householdInvitations.expiresAt, now)),
+  ];
+  const found = [
+    count > 1 && `${count} households`,
+    admin && 'a system admin',
+    link && 'an open link that makes a system admin',
+    invitations && 'an open invitation to a household',
+  ].filter((one) => typeof one === 'string');
+  if (!found.length) return;
+  throw new Error(
+    `SEVERAL_HOUSEHOLDS is not on, and this server has ${new Intl.ListFormat('en-GB').format(found)}. ` +
+      'Set SEVERAL_HOUSEHOLDS=true in its environment and start it again. docs/several-households.md says how to go back to one household',
+  );
+}
 
 /**
  * Whether a household before this one had the job lately, and so read again what it reads of the whole catalogue. The

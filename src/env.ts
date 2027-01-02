@@ -37,6 +37,11 @@ export const envSchema = z.object({
   LEARNER_REPLIES_DIR: z.string().min(1).default('work/replies'),
   // Where the backup job writes: the compose file mounts a directory there
   BACKUP_DIR: z.string().min(1).default('/backups'),
+  // Whether this server may take in more than one household, with a system admin (SPEC §8.3)
+  SEVERAL_HOUSEHOLDS: z
+    .enum(['', 'true', 'false'], { error: 'must be true or false' })
+    .optional()
+    .transform((word) => word === 'true'),
 });
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): z.infer<typeof envSchema> {
@@ -67,6 +72,16 @@ export function traktKeys(source: NodeJS.ProcessEnv = process.env, saved?: strin
 /** What names the learner service. Read alone, so that it needs no other variable. */
 export function learnerEnv(source: NodeJS.ProcessEnv = process.env) {
   return envSchema.pick({ LEARNER_URL: true, LEARNER_MODEL: true, LEARNER_REPLIES_DIR: true }).parse(source);
+}
+
+export const severalHouseholds = (source: NodeJS.ProcessEnv = process.env): boolean =>
+  envSchema.pick({ SEVERAL_HOUSEHOLDS: true }).parse(source).SEVERAL_HOUSEHOLDS;
+
+/** Stops a command that would begin what the setting leaves out. */
+export function assertSeveralHouseholds(): void {
+  if (!severalHouseholds()) {
+    throw new Error('This server is for one household: to let it take in more, set SEVERAL_HOUSEHOLDS=true in its environment and restart it, as docs/several-households.md says');
+  }
 }
 
 export function loadAuthSecret(source: NodeJS.ProcessEnv = process.env): string {

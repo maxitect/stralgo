@@ -313,6 +313,8 @@ describe('the usual attacks (AC6)', () => {
   });
 
   it('refuses a write from another site, whatever the session', async () => {
+    // Off, the writes of several households are not there to refuse one
+    vi.stubEnv('SEVERAL_HOUSEHOLDS', 'true');
     const cookie = await sessionCookie('boss');
     const writes = app.routes.filter(({ method }) => method === 'POST').map(({ path }) => path.replace(':viewer', 'alex'));
     expect(writes.length).toBeGreaterThan(10);

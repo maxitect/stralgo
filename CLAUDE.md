@@ -60,7 +60,7 @@ A test sees nothing of the shell, `.env` (but for `DATABASE_URL`) or `config.jso
 - **Parameters are data.** Every tunable lives in `src/engine/params.ts` and is listed in `docs/SPEC.md`. Never inline a threshold or weight.
 - **Jobs write, the addon reads.** Request handlers read the latest recommendation run. They never call Stremio, TMDB, IMDb, an embedding API or the engine. The only writes on a request path are impressions from the catalog route and the players' events (both non-fatal), a member's own actions (their answers, and putting a title in the household's row or taking it out), and admin actions. There are four exceptions (SPEC §8.3): connecting Trakt, whose routes under `/api/outside/:viewer/trakt`, with `/api/outside/trakt/return`, ask Trakt for a code, or trade what Trakt sent back for tokens, and read who signed in; connecting Stremio, whose routes under `/api/stremio` ask Stremio for the code and read the library before the key is stored; the search by description, which calls the embedding API and keeps the words for a day; and the TVs, whose routes under `/api/tv` call a paired TV or one being paired.
 - **Parse at the boundary.** Each client in `src/sources/` exports Zod schemas and returns parsed values. Nothing outside `src/sources/` sees an unparsed upstream response.
-- **Append-only history.** Never update or delete rows in `library_snapshots`, `impressions`, `curator_runs`, `curator_picks`, `curator_pick_sources`, `curator_traces` and its three child tables, or `taste_dossiers`.
+- **Append-only history.** Never update or delete rows in `library_snapshots`, `impressions`, `curator_runs`, `curator_picks`, `curator_pick_sources`, `curator_traces` and its three child tables, or `taste_dossiers`. The one exception: the rows of a household that leaves, in the transaction that removes it (SPEC §10.3).
 - **Idempotent jobs.** Running a job twice with no upstream change writes nothing. A failed job leaves the previous data in place and records the failure in `job_runs`.
 
 ## The front end
@@ -102,11 +102,13 @@ The rules for every schema change are in `.claude/rules/database.md`.
 
 - 3NF is the default. A denormalised copy is allowed only where it is practical and the database keeps it right; `docs/SPEC.md` §10.3 lists each one.
 - Never edit a merged migration.
+- A household's data is read through `householdDb`, handed down as `db`, and inside a transaction as `tx`. `getDb()` is for shared tables.
+- A film's date at home is read through `homeRelease`, never from `titles.home_release_date`.
 - Vectors: one `title_embeddings` row per title per model. Never compare vectors from different models.
 
 ## Generic by construction
 
-The repository is public. One instance serves one household or a few (SPEC §10.3, D83; T143, T144, T149 and T145 build the second), and no household's particulars ever enter the code.
+The repository is public. One instance serves one household. Several are an option that `SEVERAL_HOUSEHOLDS` turns on, in any country (SPEC §8.3, §10.3, D83, D89; T143 to T145, T149, T150, T151). Code is written for several all the same, and no household's particulars ever enter it.
 
 - The first household's viewers, region, language, timezone, addon id and row names start as `config.json` has them, read through `src/config.ts`; what the admin saves in the app wins, through `src/db/settings.ts`. Never hard-code a viewer slug or name, a region, a hostname or a row title.
 - Code handles one to N viewers. Never branch on a viewer's identity or assume exactly two. Test viewer logic with one viewer and with two.

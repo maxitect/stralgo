@@ -49,6 +49,7 @@ const config = configSchema.parse({
 
 let said: string[];
 beforeEach(async () => {
+  vi.stubEnv('SEVERAL_HOUSEHOLDS', 'true');
   said = [];
   for (const level of ['log', 'warn', 'error'] as const) {
     vi.spyOn(console, level).mockImplementation((...args) => void said.push(args.join(' ')));

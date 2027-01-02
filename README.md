@@ -108,7 +108,7 @@ You can pair an LG TV, so that a title opens on it from your phone. stralgo then
 
 **What the language models get.** Nothing is sent until you give the server a key (`ANTHROPIC_API_KEY`, or `TYPESAFE_API_KEY`), or set up [scripts for Claude Code](deploy/README.md#claude-code-on-the-server) there and choose it in the app. The admin switches each of these under _AI features_:
 
-- **The weekly curator** sends the Claude API a brief with each viewer's dossier, your household notes, recent watches and titles you turned down, under the viewers' slugs ([SPEC §7.2](docs/SPEC.md#72-run)). `config.example.json` has it on, so it runs on Sundays once there is a key.
+- **The weekly curator** sends the Claude API a brief about the household, under the viewers' slugs: each dossier and your notes, the last 30 days of watching, the titles each person likes most, today's rows, answers on people and themes, and titles picked or turned down lately ([SPEC §7.2](docs/SPEC.md#72-run)). `config.example.json` has it on, so it runs on Sundays once there is a key.
 - **The dossier refresh** sends **every answer** of each viewer on titles, people, genres and themes, what was watched, the dossier and your household notes, under the viewer's slug ([SPEC §7.4](docs/SPEC.md#74-taste-dossier)). Off by default.
 - **Sorting titles into categories** sends public facts about titles (name, year, genres, keywords, categories, overview) and nothing about you, to the Claude API or to Jev, a classification model of TypeSafe (`api.typesafe.ai`) ([deploy/README.md](deploy/README.md#sorting-titles-into-categories)). Off by default.
 

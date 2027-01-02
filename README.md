@@ -74,7 +74,7 @@ It runs as one Docker Compose project, which it builds on your machine. The firs
 
 ## How the engine works
 
-1. **Signals, not stars** ([SPEC §5.1](docs/SPEC.md#51-engagement)). Stremio stores no ratings, so how each title was watched becomes a number from -1 to 1: finished and rewatched count for, dropped early and abandoned count against, saved for later counts a little. Where somebody says how they liked a title, their answer counts instead. Old signals fade ([§5.2](docs/SPEC.md#52-recency-weight)).
+1. **Signals, not stars** ([SPEC §5.1](docs/SPEC.md#51-engagement)). Stremio's library holds no ratings, so how each title was watched becomes a number from -1 to 1: finished and rewatched count for, dropped early and abandoned count against, saved for later counts a little. Where somebody says how they liked a title, their answer counts instead. Old signals fade ([§5.2](docs/SPEC.md#52-recency-weight)).
 2. **Who watched** ([§4.5](docs/SPEC.md#45-viewers-and-attribution)). A shared account does not record it. You label the existing library once; after that the home page asks who watched each title you play.
 3. **One profile per viewer** ([§5.3](docs/SPEC.md#53-viewer-profile)): the titles they liked, the titles they did not, grouped by text embedding ([§4.6](docs/SPEC.md#46-embeddings)).
 4. **Eligibility** ([§6.1](docs/SPEC.md#61-eligibility)). Out: anything already watched, dismissed, not yet watchable at home, or poorly rated on IMDb.
@@ -87,7 +87,7 @@ Jobs do the work and write the rows to the database; the addon only reads them (
 
 ## What leaves your machine
 
-There is no telemetry. The running instance talks to these services:
+There is no telemetry. The running instance talks to these services, and your own devices fetch the pictures in the last line:
 
 | Service | What it receives | Why |
 |---|---|---|

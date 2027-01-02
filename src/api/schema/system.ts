@@ -33,15 +33,32 @@ const householdSchema = z.object({
 
 export const systemPageSchema = z.object({
   username: z.string(),
-  /** What needs somebody, the most pressing first, and the part of the page that it is about. */
-  needs: z.array(z.object({ said: z.string(), at: z.enum(['households', 'jobs', 'backups', 'keys']) })),
+  /** What needs somebody, the most pressing first. */
+  needs: z.array(
+    z.object({
+      said: z.string(),
+      /** What it means, and what happens next. */
+      means: z.string(),
+      /** The page under `/system` where it is mended, the element there that it is about, and the words of the link. */
+      page: z.enum(['households', 'jobs', 'backups', 'settings']),
+      part: z.string(),
+      link: z.string(),
+    }),
+  ),
+  /** The month whose dollars are shown, in words. */
+  month: z.string(),
+  /** The shared job that runs next. */
+  next: z.object({ name: z.string(), when: z.string() }).nullable(),
   households: z.array(householdSchema),
+  /** What each household cost in the three months before, the latest first, by its id. None before the first that cost anything. */
+  earlier: z.array(z.object({ month: z.string(), spent: z.array(z.object({ id: z.number(), usd: z.number() })) })),
   /** The links that were not used yet. */
   invitations: z.array(z.object({ id: z.number(), name: z.string(), country: z.string(), limit: z.number(), until: z.string() })),
   /** The limit an invitation has unless another is given, in dollars. */
   usualLimit: z.number(),
   jobs: z.array(statusJobSchema),
-  backups: statusSchema.shape.backups.unwrap(),
+  /** `days`: how old the last one is, also where it cannot be seen from here. Null while there is none. */
+  backups: statusSchema.shape.backups.unwrap().extend({ days: z.number().nullable(), old: z.boolean() }),
   tmdb: statusSchema.shape.tmdb,
   /** By name, and never more of one than whether it is set. */
   keys: z.array(z.object({ name: z.string(), use: z.string(), set: z.boolean(), missing: z.boolean() })),
@@ -58,6 +75,11 @@ const figureSchema = z.object({
   engine: z.number(),
   strategy: z.number(),
   share: z.boolean(),
+  /** Less of it is better. */
+  lower: z.boolean(),
+  /** The interval of the strategy's figure less the engine's. Null where there is none. */
+  low: z.number().nullable(),
+  high: z.number().nullable(),
   /** Null where the figure has no interval. */
   verdict: verdictOfFigure.nullable(),
 });

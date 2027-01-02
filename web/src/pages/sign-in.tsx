@@ -16,14 +16,6 @@ export const go = async (path: string, fields: Record<string, string>) => {
 
 export const panel = 'flex flex-col gap-3 rounded-lg border bg-card p-4';
 
-export const SignInForm = ({ send }: Pick<React.ComponentProps<typeof Form>, 'send'>) => (
-  <Form className={panel} send={send}>
-    <Field label="User name" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" required maxLength={30} />
-    <Field label="Password" name="password" type="password" autoComplete="current-password" required maxLength={MAX_PASSWORD} />
-    <Button type="submit">Sign in</Button>
-  </Form>
-);
-
 export function SignInPage() {
   const asked = new URLSearchParams(location.search);
   const next = asked.get('next') ?? '/';
@@ -43,7 +35,11 @@ export function SignInPage() {
     <Bare>
       <h1>Sign in</h1>
       <p className="text-muted-foreground">Ask whoever runs this for an invite if you have no account.</p>
-      <SignInForm send={(fields) => go('/api/sign-in', { ...fields, next })} />
+      <Form className={panel} send={(fields) => go('/api/sign-in', { ...fields, next })}>
+        <Field label="User name" name="username" autoComplete="username" autoCapitalize="none" autoCorrect="off" required maxLength={30} />
+        <Field label="Password" name="password" type="password" autoComplete="current-password" required maxLength={MAX_PASSWORD} />
+        <Button type="submit">Sign in</Button>
+      </Form>
     </Bare>
   );
 }

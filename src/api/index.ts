@@ -84,7 +84,7 @@ export function apiRoutes(authFor: AuthFor, file: z.infer<typeof configSchema>, 
     .route('/sharing', sharingApi())
     .route('/experiments', experimentsApi())
     .route('/about', aboutApi())
-    .route('/system', systemApi(authFor, file, signIn))
+    .route('/system', systemApi(authFor, file))
     .route('/verdicts', verdictsApi())
     .route('/verdict-stats', verdictStatsApi())
     .use('/label/*', withSeveralViewers)

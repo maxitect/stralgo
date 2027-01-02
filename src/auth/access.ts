@@ -40,13 +40,13 @@ export type AccessEnv = {
 type Rule = {
   /**
    * `viewer`: of the viewer named by the path's `:viewer` segment. `sharer`: the admin, and every member while there is a
-   * system admin, whom the results of their tests go to. The last three are the system admin's: its pages, and with no
-   * session its sign-in and the page of the link that makes the account. Where one is not the caller's it answers 404.
-   * `joining`: open to all, and there only while a system admin can invite. None of these four is there where
-   * `SEVERAL_HOUSEHOLDS` is off.
+   * system admin, whom the results of their tests go to. The last two are the system admin's: its pages, and with no
+   * session the page of the link that makes the account. Where one is not the caller's it answers 404, and a
+   * page leads a browser with no session at all to sign in. `joining`: open to all, and there only while there is a system
+   * admin. None of these three is there where `SEVERAL_HOUSEHOLDS` is off.
    */
-  access: 'public' | 'joining' | 'signedIn' | 'viewer' | 'admin' | 'sharer' | 'system' | 'systemSignIn' | 'systemLink';
-  /** Read by a script: a missing session is answered 401, not with the sign-in page. */
+  access: 'public' | 'joining' | 'signedIn' | 'viewer' | 'admin' | 'sharer' | 'system' | 'systemLink';
+  /** Read by a script: a missing session is answered 401, or 404 for the system admin's, not with the sign-in page. */
   data?: true;
   /** Also for somebody of an invited household who was not told yet what is kept and who can read it. */
   untold?: true;
@@ -60,6 +60,7 @@ const signedInData: Rule = { access: 'signedIn', data: true };
 const adminData: Rule = { access: 'admin', data: true };
 const viewerData: Rule = { access: 'viewer', data: true };
 const system: Rule = { access: 'system' };
+const systemData: Rule = { access: 'system', data: true };
 
 /**
  * Who may call each route that is not the addon's or `/health` (SPEC §8.3). A route that is not here answers 404
@@ -258,25 +259,30 @@ export const rules: Record<string, Rule> = {
   'POST /api/accounts/viewer': adminData,
 
   // The system admin's, with a cookie of their own. They reach no household's connection
-  'GET /system/sign-in': { access: 'systemSignIn' },
-  'POST /api/system/sign-in': { access: 'systemSignIn' },
   'GET /system/join': { access: 'systemLink' },
   'POST /api/system/join': { access: 'systemLink' },
+  // Where it signed in before: an old bookmark is led to `/sign-in`
+  'GET /system/sign-in': { access: 'joining' },
   'GET /system': system,
-  'GET /api/system': system,
-  'GET /api/system/results': system,
-  'POST /api/system/sign-out': system,
-  'POST /api/system/limit': system,
-  'POST /api/system/invite': system,
-  'POST /api/system/invite/back': system,
-  'POST /api/system/remove': system,
-  'POST /api/system/settings': system,
-  'POST /api/system/categories': system,
-  'POST /api/system/run': system,
-  'POST /api/system/download': system,
-  'POST /api/system/learners/check': system,
-  'POST /api/system/learners/test': system,
-  'POST /api/system/learners/offer': system,
+  'GET /system/households': system,
+  'GET /system/results': system,
+  'GET /system/jobs': system,
+  'GET /system/backups': system,
+  'GET /system/settings': system,
+  'GET /api/system': systemData,
+  'GET /api/system/results': systemData,
+  'POST /api/system/sign-out': systemData,
+  'POST /api/system/limit': systemData,
+  'POST /api/system/invite': systemData,
+  'POST /api/system/invite/back': systemData,
+  'POST /api/system/remove': systemData,
+  'POST /api/system/settings': systemData,
+  'POST /api/system/categories': systemData,
+  'POST /api/system/run': systemData,
+  'POST /api/system/download': systemData,
+  'POST /api/system/learners/check': systemData,
+  'POST /api/system/learners/test': systemData,
+  'POST /api/system/learners/offer': systemData,
 };
 
 /** Their own viewer, and for the admin one that is not among `closed`. */
@@ -299,6 +305,23 @@ export const answerableBy = async (db: HouseholdDb, principal: Principal): Promi
 export const safeNext = (value: unknown): string =>
   // One leading slash, and no character a browser would drop or turn into a second one
   typeof value === 'string' && /^\/(?!\/)[\w\-.~%/?=&+]*$/.test(value) ? value : '/';
+
+/** Where an account of this kind goes after signing in: `next`, if it may open that page, or its first page (SPEC §8.3). */
+export function nextFor(kind: Kind, value: unknown): string {
+  const next = safeNext(value);
+  if (!severalHouseholds()) return next;
+  const { pathname } = new URL(next, 'http://localhost');
+  if (kind === SYSTEM) {
+    const rule = rules[`GET ${pathname}`];
+    return rule?.access === 'system' && !rule.data ? next : '/system';
+  }
+  try {
+    // As the router reads it: an address may hide a letter behind a `%`. Nor back to the form that was just sent
+    return /^\/(?:(?:api\/)?system|sign-in)(?:\/|$)/.test(decodeURIComponent(pathname)) ? '/' : next;
+  } catch {
+    return '/';
+  }
+}
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-proto', 'cf-connecting-ip'];
@@ -353,20 +376,30 @@ function principalOf({ user, session }: Found): Principal | undefined {
   return { userId: id, sessionId: session.id, username: username ?? '', isAdmin: role === 'admin', viewerId: viewerId ?? null, household, told: household === FIRST_HOUSEHOLD || !!toldAt };
 }
 
-/** Whether the system admin's route is the caller's. Only its own cookie is read, and the account has to be that one. */
-async function admitsToSystem(c: Context<AccessEnv>, authFor: AuthFor, { access: to }: Rule): Promise<boolean> {
-  if (to === 'systemSignIn') return hasSystemAdmin();
-  if (to === 'systemLink') return (await hasSystemAdmin()) || hasSystemLink(new Date());
+/**
+ * Whether the system admin's route is the caller's. Its own cookie alone opens one, and the account has to be that one. Who
+ * is signed in to a household finds no page there, and who has no session at all is led to sign in.
+ */
+async function admitsToSystem(c: Context<AccessEnv>, authFor: AuthFor, { access: to, data }: Rule): Promise<'yes' | 'no' | 'sign in'> {
+  if (to === 'systemLink') return (await hasSystemAdmin()) || (await hasSystemLink(new Date())) ? 'yes' : 'no';
   const user = (await readUser(c, authFor, SYSTEM))?.user;
-  if (user?.role !== SYSTEM) return false;
-  c.set('system', { userId: user.id, username: user.username ?? '' });
-  return true;
+  if (user?.role === SYSTEM) {
+    c.set('system', { userId: user.id, username: user.username ?? '' });
+    return 'yes';
+  }
+  if (data || user || (await readUser(c, authFor, 'household'))) return 'no';
+  return (await hasSystemAdmin()) ? 'sign in' : 'no';
 }
+
+const signInPage = (c: Context) => {
+  const { pathname, search } = new URL(c.req.url);
+  return c.redirect(`/sign-in?${new URLSearchParams({ next: safeNext(`${pathname}${search}`) })}`, 303);
+};
 
 export const limitBody = bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.body(null, 413) });
 
 /** What is there only on a server that may take in several households. */
-const OF_SEVERAL: Rule['access'][] = ['joining', 'system', 'systemSignIn', 'systemLink'];
+const OF_SEVERAL: Rule['access'][] = ['joining', 'system', 'systemLink'];
 
 /** The one place that decides who may call a route. Register it before every route. `refuse` draws a page's refusal. */
 export const access =
@@ -396,8 +429,10 @@ export const access =
     if (rule.access === 'public') return next();
     if (rule.access === 'joining') return (await hasSystemAdmin()) ? next() : c.body(null, 404);
 
-    if (rule.access === 'system' || rule.access === 'systemSignIn' || rule.access === 'systemLink') {
-      return (await admitsToSystem(c, authFor, rule)) ? next() : c.body(null, 404);
+    if (rule.access === 'system' || rule.access === 'systemLink') {
+      const admitted = await admitsToSystem(c, authFor, rule);
+      if (admitted === 'sign in') return signInPage(c);
+      return admitted === 'yes' ? next() : c.body(null, 404);
     }
 
     const found = await readUser(c, authFor, 'household');
@@ -410,8 +445,7 @@ export const access =
     if (!principal) {
       if (rule.data) return c.body(null, 401);
       if (!(await hasAccounts())) return c.redirect('/setup', 303);
-      const { pathname, search } = new URL(c.req.url);
-      return c.redirect(`/sign-in?${new URLSearchParams({ next: safeNext(`${pathname}${search}`) })}`, 303);
+      return signInPage(c);
     }
     // Before anything is asked of them, or connected. An answer that waits on a phone goes on waiting, as with no session
     if (!principal.told && !rule.untold) {

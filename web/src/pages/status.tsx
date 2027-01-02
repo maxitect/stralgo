@@ -45,7 +45,7 @@ const PROBLEMS: Record<z.infer<typeof stremioProblemSchema>, string> = {
 type Api = '/api/status' | '/api/system';
 
 /** _Run again_, or _Back up now_. A run that costs money says what it may cost, and asks first. */
-function RunButton({ job, label, done, api = '/api/status' }: { job: Job; label: string; done: () => void; api?: Api }) {
+export function RunButton({ job, label, done, api = '/api/status' }: { job: Job; label: string; done: () => void; api?: Api }) {
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
   const run = async () => {
@@ -94,7 +94,7 @@ function RunButton({ job, label, done, api = '/api/status' }: { job: Job; label:
   );
 }
 
-export function JobItem({ job, runs = [], done, api }: { job: Job; runs?: Data['categoryRuns']; done: () => void; api?: Api }) {
+function JobItem({ job, runs, done }: { job: Job; runs: Data['categoryRuns']; done: () => void }) {
   return (
     <li className="flex flex-col gap-1.5 border-t pt-3 first:border-t-0 first:pt-0">
       <h3 className="font-semibold">{job.name}</h3>
@@ -115,7 +115,7 @@ export function JobItem({ job, runs = [], done, api }: { job: Job; runs?: Data['
           {run.about}
         </p>
       ))}
-      {job.failed && job.run && <RunButton job={job} label="Run again" done={done} api={api} />}
+      {job.failed && job.run && <RunButton job={job} label="Run again" done={done} />}
     </li>
   );
 }
@@ -178,7 +178,7 @@ function PlayerEvents({ days }: { days: Data['playerEvents'] }) {
 }
 
 /** The dump is asked for with the password again, and saved by the browser. */
-function Download({ api = '/api/status', holds }: { api?: Api; holds: string }) {
+export function Download({ api = '/api/status', holds }: { api?: Api; holds: string }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -215,15 +215,9 @@ function Download({ api = '/api/status', holds }: { api?: Api; holds: string }) 
   );
 }
 
-type BackupsProps = { backups: NonNullable<Data['backups']>; job: Job | undefined; done: () => void; api?: Api; holds?: string };
+type BackupsProps = { backups: NonNullable<Data['backups']>; job: Job | undefined; done: () => void };
 
-export function Backups({
-  backups,
-  job,
-  done,
-  api,
-  holds = 'A backup holds the whole household: histories, answers, accounts and sessions.',
-}: BackupsProps) {
+function Backups({ backups, job, done }: BackupsProps) {
   return (
     <section id="backups" className={PANEL}>
       <h2>Backups</h2>
@@ -235,14 +229,14 @@ export function Backups({
           “Backups” in deploy/README.md.
         </p>
       )}
-      {job && <RunButton job={job} label="Back up now" done={done} api={api} />}
-      {backups.last && <Download api={api} holds={holds} />}
+      {job && <RunButton job={job} label="Back up now" done={done} />}
+      {backups.last && <Download holds="A backup holds the whole household: histories, answers, accounts and sessions." />}
     </section>
   );
 }
 
 /** How old the oldest of TMDB's data is: its terms let nothing be kept for more than six months. */
-export function Tmdb({ tmdb }: { tmdb: Data['tmdb'] }) {
+function Tmdb({ tmdb }: { tmdb: Data['tmdb'] }) {
   return (
     <section className={PANEL}>
       <h2>TMDB’s data</h2>

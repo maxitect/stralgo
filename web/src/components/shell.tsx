@@ -28,14 +28,6 @@ const Top = ({ children, back }: { children?: ReactNode; back?: boolean }) => (
   </header>
 );
 
-/** The top of the system admin's pages, which no household's links to (SPEC §8.3). */
-export const SystemTop = ({ children }: { children?: ReactNode }) => (
-  <header className="flex items-center justify-between gap-4 px-4 py-3 min-[900px]:mx-auto min-[900px]:h-20 min-[900px]:w-full min-[900px]:max-w-6xl min-[900px]:shrink-0 min-[900px]:px-8">
-    <span className="text-lg font-extrabold">System</span>
-    {children}
-  </header>
-);
-
 /** A page seen without a session. */
 export const Bare = ({ children, top = <Top /> }: { children: ReactNode; top?: ReactNode }) => (
   <>

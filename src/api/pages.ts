@@ -66,7 +66,12 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/invite', page)
     // The system admin's: `access` answers 404 to everybody else
     .get('/system', page)
-    .get('/system/sign-in', page)
+    .get('/system/households', page)
+    .get('/system/results', page)
+    .get('/system/jobs', page)
+    .get('/system/backups', page)
+    .get('/system/settings', page)
+    .get('/system/sign-in', (c) => c.redirect('/sign-in', 303))
     .get('/system/join', page)
     .get('/label', withSeveralViewers)
     .get('/in-common', withSeveralViewers);

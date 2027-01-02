@@ -161,17 +161,17 @@ describe('what needs the system admin', () => {
   it('is a missing key that is in use, an old backup, and nothing else of a new server', async () => {
     await createSystemAdmin();
     const root = await as('root');
-    const needs = async () => systemPageSchema.parse((await root.call('system')).body).needs.map(({ at }) => at);
+    const needs = async () => systemPageSchema.parse((await root.call('system')).body).needs.map(({ page, part }) => `${page}#${part}`);
     vi.stubEnv('BACKUP_DIR', join(directory, 'none'));
-    expect(await needs()).toEqual(['backups']);
+    expect(await needs()).toEqual(['backups#now']);
     // The scheduler made one where this process does not look
     await instanceDb().insert(jobRuns).values({ jobName: 'backup', householdId: null, outcome: 'succeeded', finishedAt: new Date() });
     expect(await needs()).toEqual([]);
     vi.stubEnv('TYPESAFE_API_KEY', undefined);
     vi.stubEnv('GEMINI_API_KEY', undefined);
-    expect(await needs()).toEqual(['keys']);
+    expect(await needs()).toEqual(['settings#key-GEMINI_API_KEY']);
     await instanceDb().execute(`update job_runs set started_at = now() - interval '9 days', finished_at = now() - interval '9 days'`);
-    expect(await needs()).toEqual(['keys', 'backups']);
+    expect(await needs()).toEqual(['settings#key-GEMINI_API_KEY', 'backups#now']);
   });
 
   it('is a household at its limit, or a job its limit had no room for, and not one that is given none', async () => {
@@ -186,9 +186,32 @@ describe('what needs the system admin', () => {
     expect(await atLimit()).toEqual([]);
     const page = systemPageSchema.parse((await root.call('system')).body);
     expect(page.households.map(({ leftOut }) => leftOut)).toEqual([[], ['Pick this week’s titles'], []]);
-    expect(page.needs).toContainEqual({ said: 'The others: its limit had no room this month for “Pick this week’s titles”.', at: 'households' });
+    expect(page.needs).toContainEqual(expect.objectContaining({ said: 'The others: the limit had no room for “Pick this week’s titles”', page: 'households', part: 'limit-2', link: 'Change the limit' }));
     expect(await root.status('system/limit', { household: 2, monthUsd: 7.5 })).toBe(204);
     expect(await atLimit()).toEqual(['The others']);
+  });
+});
+
+describe('the figures beside them', () => {
+  it('name the month, the next job and the three months before, as far back as anything cost', async () => {
+    await createSystemAdmin();
+    await instanceDb().execute(`insert into households (id, name, month_usd) values (2, 'The others', 10)`);
+    const root = await as('root');
+    const read = async () => systemPageSchema.parse((await root.call('system')).body);
+    const empty = await read();
+    expect(empty).toMatchObject({ earlier: [], backups: { days: expect.toBeOneOf([null, expect.any(Number)]) } });
+    expect(empty.next).toEqual({ name: expect.any(String), when: expect.stringMatching(/\d\d:\d\d$/) });
+    const book = (months: number, dollars: number) =>
+      instanceDb().execute(`insert into household_costs (feature, most_usd, cost_usd, household_id, booked_at)
+        values ('curator', 9, ${dollars}, 2, date_trunc('month', now()) + interval '14 days' - interval '${months} months')`);
+    // Older than what is shown
+    await book(5, 3);
+    expect((await read()).earlier).toEqual([]);
+    await book(2, 1.5);
+    await book(2, 1);
+    const { earlier, month } = await read();
+    expect(earlier.map(({ spent }) => spent)).toEqual([[], [{ id: 2, usd: 2.5 }]]);
+    expect(new Set([month, ...earlier.map((one) => one.month)]).size).toBe(3);
   });
 });
 

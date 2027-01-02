@@ -25,8 +25,8 @@ import { StartPage } from './pages/start';
 import { InvitePage, JoinPage, SetupPage, SignInPage } from './pages/sign-in';
 import { StatsPage } from './pages/stats';
 import { StatusPage } from './pages/status';
-import { SystemPage } from './pages/system';
-import { SystemJoinPage, SystemSignInPage } from './pages/system-sign-in';
+import { SYSTEM_PAGES, SystemPage } from './pages/system';
+import { SystemJoinPage } from './pages/system-join';
 import TastesPage from './pages/tastes';
 import { TitlePage } from './pages/title';
 import { TraktReturnPage } from './pages/trakt-return';
@@ -43,8 +43,7 @@ const BARE: Record<string, () => React.ReactNode> = {
   '/join': JoinPage,
   '/welcome': WelcomePage,
   '/trakt/return': TraktReturnPage,
-  '/system': SystemPage,
-  '/system/sign-in': SystemSignInPage,
+  ...Object.fromEntries(Object.keys(SYSTEM_PAGES).map((path) => [path, SystemPage])),
   '/system/join': SystemJoinPage,
 };
 

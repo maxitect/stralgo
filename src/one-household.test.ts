@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
-const ofSeveral = Object.keys(rules).filter((route) => ['joining', 'system', 'systemSignIn', 'systemLink'].includes(rules[route]!.access));
+const ofSeveral = Object.keys(rules).filter((route) => ['joining', 'system', 'systemLink'].includes(rules[route]!.access));
 const link = (expiresAt: Date) => instanceDb().insert(systemAdminLink).values({ codeHash: 'x', expiresAt });
 const invitation = (expiresAt: Date) =>
   instanceDb().insert(householdInvitations).values({ codeHash: 'a'.repeat(64), name: 'Friends', country: 'GB', monthUsd: 10, expiresAt });
@@ -51,7 +51,7 @@ describe('the addresses of several households', () => {
     };
     const asked = [vi.spyOn(pg.Pool.prototype, 'query'), vi.spyOn(pg.Pool.prototype, 'connect')];
 
-    expect(ofSeveral).toHaveLength(21);
+    expect(ofSeveral).toHaveLength(25);
     for (const route of ofSeveral) {
       const [method, path] = route.split(' ') as [string, string];
       const nowhere = path.startsWith('/api') ? '/api/nowhere' : '/nowhere';
@@ -75,7 +75,7 @@ describe('the addresses of several households', () => {
     const app = createApp({ token: 'a'.repeat(64), config, authSecret });
     expect((await app.request('/system/sign-in')).status).toBe(404);
     vi.stubEnv('SEVERAL_HOUSEHOLDS', 'true');
-    expect((await app.request('/system/sign-in')).status).toBe(200);
+    expect((await app.request('/system/sign-in')).status).toBe(303);
     expect((await app.request('/join')).status).toBe(200);
   });
 });

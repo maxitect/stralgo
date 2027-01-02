@@ -38,7 +38,6 @@ import { addressOf, RULES } from './accounts.js';
 import { categoriesFeature, refusedChoice } from './ai.js';
 import { BUSY, isItsName, WRONG_NAME } from './leave.js';
 import { passwordCheck } from './password.js';
-import type { passwordSignIn } from './password-sign-in.js';
 import { type errorSchema, inviteAcceptSchema, type nextSchema } from './schema/accounts.js';
 import type { settingsRefusedSchema } from './schema/settings.js';
 import { downloadSchema, runJobSchema } from './schema/status.js';
@@ -54,6 +53,7 @@ import {
   systemSettingsSchema,
   takeBackSchema,
 } from './schema/system.js';
+import { nextRun, scheduleWith } from '../schedule.js';
 import { refusedFields, timesOf } from './settings.js';
 import { backupDir, sendDump, size } from './status.js';
 import { dateFormat, nameOfJob, requestOf, sharedJobs, usd } from './status-jobs.js';
@@ -103,17 +103,32 @@ async function householdsNow(config: Config, now: Date): Promise<Household[]> {
   });
 }
 
+/** The three months before this one, back to the first that cost anything. */
+async function earlierMonths({ language, timezone }: Config, now: Date): Promise<Page['earlier']> {
+  const [year, month] = dayIn(timezone, now).split('-').map(Number) as [number, number];
+  const costs = await readMonths();
+  const months = [1, 2, 3].map((back) => {
+    const start = new Date(Date.UTC(year, month - 1 - back, 1));
+    const own = costs.filter((one) => one.month === start.toISOString().slice(0, 10));
+    return { month: monthName(language).format(start), spent: own.map(({ householdId, usd }) => ({ id: householdId, usd })) };
+  });
+  return months.slice(0, months.findLastIndex(({ spent }) => spent.some(({ usd }) => usd > 0)) + 1);
+}
+
+const monthName = (language: string) => new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' });
+
 const KEYS = [
-  { name: 'TMDB_API_KEY', use: 'Titles, people and posters, from TMDB', needed: () => true },
-  { name: 'GEMINI_API_KEY', use: 'Comparing titles, and the search by description', needed: () => true },
+  { name: 'TMDB_API_KEY', without: 'New titles are not looked up', use: 'Titles, people and posters, from TMDB', needed: () => true },
+  { name: 'GEMINI_API_KEY', without: 'New titles are not compared, and cannot be searched by description', use: 'Comparing titles, and the search by description', needed: () => true },
   {
     name: 'ANTHROPIC_API_KEY',
+    without: 'New titles are not sorted into categories',
     use: 'Weekly picks, dossiers, and the categories where Claude sorts them',
     needed: ({ enabled, runtime }: Config['categories']) => enabled && runtime === 'api',
   },
-  { name: 'TYPESAFE_API_KEY', use: 'The categories where Jev sorts them', needed: ({ enabled, runtime }: Config['categories']) => enabled && runtime === 'jev' },
-  { name: 'VAPID_PUBLIC_KEY', use: 'Notifications on a phone', needed: () => false },
-  { name: 'VAPID_PRIVATE_KEY', use: 'Notifications on a phone', needed: () => false },
+  { name: 'TYPESAFE_API_KEY', without: 'New titles are not sorted into categories', use: 'The categories where Jev sorts them', needed: ({ enabled, runtime }: Config['categories']) => enabled && runtime === 'jev' },
+  { name: 'VAPID_PUBLIC_KEY', without: 'No phone is notified', use: 'Notifications on a phone', needed: () => false },
+  { name: 'VAPID_PRIVATE_KEY', without: 'No phone is notified', use: 'Notifications on a phone', needed: () => false },
 ] as const;
 
 function keysNow({ categories }: Config): Page['keys'] {
@@ -122,6 +137,9 @@ function keysNow({ categories }: Config): Page['keys'] {
     .parse(process.env);
   return KEYS.map(({ name, use, needed }) => ({ name, use, set: !!env[name], missing: !env[name] && needed(categories) }));
 }
+
+/** The id of a shared job's row on _Jobs_. */
+const partOf = (job: string) => `job-${job.replaceAll(/\W+/g, '-')}`;
 
 async function page(config: Config, username: string, now = new Date()): Promise<Page> {
   const date = dateFormat(config);
@@ -139,31 +157,91 @@ async function page(config: Config, username: string, now = new Date()): Promise
   const old = !newest || now.getTime() - newest.getTime() > params.weekly_late_days * DAY_MS;
 
   const list = new Intl.ListFormat('en');
-  const failed = jobs.filter((job) => job.failed).map(({ name }) => name);
+  const days = newest && Math.floor((now.getTime() - newest.getTime()) / DAY_MS);
+  const nextBackup = jobs.find(({ id }) => id === 'backup')?.due;
   const needs: (Page['needs'][number] | false)[] = [
-    failed.length > 0 && { said: `${list.format(failed)} failed at the last run.`, at: 'jobs' },
-    ...households.flatMap(({ name, jobs: own }) => {
-      const theirs = own.filter((job) => job.failed).map((job) => job.name);
-      return theirs.length ? [{ said: `${name}: ${list.format(theirs)} failed at the last run.`, at: 'households' as const }] : [];
+    ...jobs
+      .filter((job) => job.failed)
+      .map(({ id, name, about, last, due, asked }) => {
+        const again = last?.outcome === 'running' ? 'It is running again now.' : asked ? 'It was asked for again, and waits its turn.' : due && `It is tried again on ${due}.`;
+        const when = last?.outcome === 'failed' ? `It failed on ${last.when}, and what it did before stays.` : 'What it did before stays.';
+        return { said: `“${name}” failed`, means: [about, when, again].filter(Boolean).join(' '), page: 'jobs' as const, part: partOf(id), link: 'Go to Jobs' };
+      }),
+    ...households.flatMap(({ id, name, jobs: own }) => {
+      const theirs = own.filter((job) => job.failed).map((job) => `“${job.name}”`);
+      return theirs.length
+        ? [
+            {
+              said: `${name}: ${list.format(theirs)} failed`,
+              means: 'It is the household’s own, so its admin finds it on “Is it working?”. You see that it failed, and the day.',
+              page: 'households' as const,
+              part: `household-${id}`,
+              link: 'See the household',
+            },
+          ]
+        : [];
     }),
-    ...households.flatMap(({ name, atLimit, leftOut, limit }) => {
-      if (atLimit) return [{ said: `${name} is at its limit of ${usd(limit!)} this month. Nothing paid starts for it.`, at: 'households' as const }];
-      return leftOut.length ? [{ said: `${name}: its limit had no room this month for “${list.format(leftOut)}”.`, at: 'households' as const }] : [];
+    ...households.flatMap(({ id, name, atLimit, leftOut, limit, spent }) => {
+      const at = { page: 'households' as const, part: `limit-${id}`, link: 'Change the limit' };
+      if (atLimit) {
+        return [{ said: `${name} is at its limit`, means: `All ${usd(limit!)} of this month is spent. Unless you raise it, no weekly picks and no dossiers are made for it until next month. Everything unpaid goes on.`, ...at }];
+      }
+      const means = `${usd(spent)} of ${usd(limit ?? 0)} is spent this month, and a run starts only if the most that it can cost still fits. Everything unpaid goes on.`;
+      return leftOut.length ? [{ said: `${name}: the limit had no room for ${list.format(leftOut.map((job) => `“${job}”`))}`, means, ...at }] : [];
     }),
-    ...keys.flatMap(({ name, use, missing }) => (missing ? [{ said: `${name} is not set. It is for: ${use.toLowerCase()}.`, at: 'keys' as const }] : [])),
-    old && { said: newest ? `The last backup is of ${date.format(newest)}, more than ${params.weekly_late_days} days ago.` : 'There is no backup yet.', at: 'backups' },
-    !!tmdb?.late && { said: 'Some of TMDB’s data is older than its terms allow.', at: 'jobs' },
+    ...KEYS.flatMap(({ name, without, use }) =>
+      keys.some((key) => key.name === name && key.missing)
+        ? [
+            {
+              said: without,
+              means: `The key ${name} is missing. It is for: ${use[0]!.toLowerCase()}${use.slice(1)}. Set it in deploy/.env on the server, and start the server again.`,
+              page: 'settings' as const,
+              part: `key-${name}`,
+              link: 'See the keys',
+            },
+          ]
+        : [],
+    ),
+    old && {
+      said: newest ? `The last backup is ${days} days old` : 'There is no backup yet',
+      means: [
+        newest ? `It is of ${date.format(newest)}. If the database is lost, so is everything since then.` : 'If the database is lost, so is everything in it.',
+        nextBackup && `The next is due on ${nextBackup}.`,
+      ]
+        .filter(Boolean)
+        .join(' '),
+      page: 'backups',
+      part: 'now',
+      link: 'Go to Backups',
+    },
+    !!tmdb?.late && {
+      said: 'Some of TMDB’s data is too old',
+      means: `The oldest was read ${tmdb.days} days ago. TMDB’s terms allow six months, and the jobs that read it again should do so before ${params.tmdb_max_age_days} days.`,
+      page: 'jobs',
+      part: 'tmdb',
+      link: 'Go to Jobs',
+    },
   ];
+  const chains = scheduleWith(config.schedule, config);
+  const [next] = jobs
+    .flatMap(({ id, name }) => {
+      const chain = chains.find((one) => one.jobs.includes(id));
+      return chain ? [{ name, at: nextRun(chain, config.timezone, now) }] : [];
+    })
+    .toSorted((a, b) => a.at.getTime() - b.at.getTime());
 
   const sorting = jobs.find(({ id }) => id === 'categories');
   return {
     username,
     needs: needs.filter((one) => one !== false),
+    month: monthName(config.language).format(new Date(dayIn(config.timezone, now))),
+    next: next ? { name: next.name, when: date.format(next.at) } : null,
+    earlier: await earlierMonths(config, now),
     households,
     invitations: (await readInvitations()).map(({ id, name, country, monthUsd, expiresAt }) => ({ id, name, country, limit: monthUsd, until: date.format(expiresAt) })),
     usualLimit: params.household_month_usd,
     jobs,
-    backups: { visible, last: dump ? { when: date.format(dump.mtime), size: size(dump.size) } : null },
+    backups: { visible, last: dump ? { when: date.format(dump.mtime), size: size(dump.size) } : null, days, old },
     tmdb: tmdb ? { ...tmdb, oldest: date.format(tmdb.oldest), limit: params.tmdb_max_age_days } : null,
     keys,
     language: config.language,
@@ -178,7 +256,7 @@ async function page(config: Config, username: string, now = new Date()): Promise
  * of the role that has no right to its tables. Only to remove one, or to invite, does another module reach past them, and
  * it answers with no more than how that went. `file` is `config.json`.
  */
-export function systemApi(authFor: AuthFor, file: Config, signIn: ReturnType<typeof passwordSignIn>) {
+export function systemApi(authFor: AuthFor, file: Config) {
   const own: AuthFor = (secure) => authFor(secure, SYSTEM);
   const library = (c: Context) => own(isSecure(c)).auth;
   const confirmPassword = passwordCheck(own);
@@ -195,7 +273,6 @@ export function systemApi(authFor: AuthFor, file: Config, signIn: ReturnType<typ
   };
 
   return new Hono<AccessEnv>()
-    .post('/sign-in', async (c) => (await signIn(c, SYSTEM, await sentTo(c))) ?? go(c, '/system'))
     .post('/join', async (c) => {
       const gone = () => refuse(c, 'This link has been used or has expired. Run the command on the server again for a new one.', 400);
       const user = inviteAcceptSchema.safeParse(await sentTo(c));
@@ -226,7 +303,7 @@ export function systemApi(authFor: AuthFor, file: Config, signIn: ReturnType<typ
     .post('/sign-out', async (c) => {
       const { headers } = await library(c).api.signOut({ headers: sessionHeaders(c), returnHeaders: true });
       appendCookies(c, headers);
-      return go(c, '/system/sign-in');
+      return go(c, '/sign-in');
     })
     .get('/', async (c) => c.json(await page(await instanceConfig(file), c.var.system.username)))
     .get('/results', async (c) => c.json(await resultsPage(dayFormat(await instanceConfig(file)))))

@@ -14,7 +14,7 @@ import { INSTANCE_VIEWS, SYSTEM_VIEWS } from '../db/role.js';
 import * as schema from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { everythingOf, first, second, seedEverything, seedShared, SHARED_TITLES } from '../db/test-households.js';
-import { rules } from './access.js';
+import { nextFor, rules } from './access.js';
 import { authSecret, createAccount, createSystemAdmin, password, sessionCookie } from './test-session.js';
 
 const db = useTestDb();
@@ -51,9 +51,14 @@ afterEach(() => {
 
 /** Each route of the system admin's with what makes it act, and the status it then gets. */
 const calls: [route: string, body: unknown, status: number][] = [
-  ['GET /system/sign-in', undefined, 200],
+  ['GET /system/sign-in', undefined, 303],
   ['GET /system/join', undefined, 200],
   ['GET /system', undefined, 200],
+  ['GET /system/households', undefined, 200],
+  ['GET /system/results', undefined, 200],
+  ['GET /system/jobs', undefined, 200],
+  ['GET /system/backups', undefined, 200],
+  ['GET /system/settings', undefined, 200],
   ['GET /api/system', undefined, 200],
   ['GET /api/system/results', undefined, 200],
   ['POST /api/system/limit', { household: 2, monthUsd: 7 }, 204],
@@ -87,7 +92,6 @@ const calls: [route: string, body: unknown, status: number][] = [
   ['POST /api/system/remove', { household: 2, name: 'Second household', password: 'not the password' }, 403],
   ['POST /api/system/remove', { household: 2, name: 'Second household', password }, 204],
   ['POST /api/system/remove', { household: 2, name: 'Second household', password }, 404],
-  ['POST /api/system/sign-in', { username: 'root', password: 'wrong password' }, 401],
   ['POST /api/system/join', { code: 'x', username: 'another', password }, 400],
   ['GET /api/system', undefined, 200],
   ['POST /api/system/sign-out', {}, 200],
@@ -142,9 +146,9 @@ describe('the system admin’s routes', () => {
     // The `sync` that is running is not told, and the one that failed months ago counts for nothing today
     expect(one!.jobs).toEqual([{ name: 'Read the watch history', outcome: 'failed', day: '6 Jan 2026', failed: false }]);
     expect(two!.jobs.find(({ name }) => name === 'Make the rows')).toMatchObject({ outcome: 'failed', failed: true });
-    expect(page.needs.map(({ said }) => said).join('\n')).toMatch(/^Fetch ratings failed at the last run\.\nSecond household: Make the rows failed/);
+    expect(page.needs.map(({ said }) => said).join('\n')).toMatch(/^“Fetch ratings” failed\nSecond household: “Make the rows” failed/);
     // No time of day beside a household: a day has none of the colons of one
-    expect(JSON.stringify(page.households)).not.toMatch(/\d:\d\d/);
+    expect(JSON.stringify([page.households, page.needs.filter((need) => need.page === 'households')])).not.toMatch(/\d:\d\d/);
   });
 
   it('download the backup with the password again', async () => {
@@ -182,16 +186,26 @@ describe('who may call them', { timeout: 60_000 }, () => {
     await createAccount('boss', 'admin');
     await createAccount('member', 'user');
     const on = app();
-    const open = ['GET /system/sign-in', 'GET /system/join', 'POST /api/system/sign-in', 'POST /api/system/join'];
+    const open = ['GET /system/sign-in', 'GET /system/join', 'POST /api/system/join'];
     const closed = ofSystem.filter((route) => !open.includes(route));
     const boss = await sessionCookie('boss');
     // A household's session, put under the name of the other cookie
     const renamed = boss.replace('stralgo.', 'stralgo-system.');
     expect(renamed).not.toBe(boss);
-    for (const cookie of [undefined, boss, renamed, await sessionCookie('member')]) {
+    for (const cookie of [boss, renamed, await sessionCookie('member')]) {
       expect(await statuses(on, closed, cookie)).toEqual(closed.toSorted().map((route) => [route, 404]));
     }
-    for (const route of open.filter((one) => one.startsWith('GET'))) expect((await send(on, route)).status).toBe(200);
+    // With no session at all a page leads to sign in, and the data is not there
+    for (const route of closed) {
+      const response = await send(on, route);
+      const page = route.startsWith('GET /system');
+      expect([route, response.status, response.headers.get('location')]).toEqual([
+        route, ...(page ? [303, `/sign-in?${new URLSearchParams({ next: route.split(' ')[1]! })}`] : [404, null]),
+      ]);
+    }
+    expect((await send(on, 'GET /system/join')).status).toBe(200);
+    const old = await send(on, 'GET /system/sign-in');
+    expect([old.status, old.headers.get('location')]).toEqual([303, '/sign-in']);
   });
 
   it('and the system admin gets 404 on every address of a household', async () => {
@@ -209,9 +223,9 @@ describe('who may call them', { timeout: 60_000 }, () => {
   });
 });
 
-describe('two sign-ins in one browser', () => {
-  const signIn = async (on: App, path: string, username: string, given = password) => {
-    const response = await send(on, `POST ${path}`, { body: { username, password: given } });
+describe('one sign-in for two sessions in one browser', () => {
+  const signIn = async (on: App, username: string, given = password, next?: string) => {
+    const response = await send(on, 'POST /api/sign-in', { body: { username, password: given, next } });
     return { status: response.status, text: await response.text(), cookies: response.headers.getSetCookie() };
   };
   const jar = (...sets: string[][]) => sets.flat().map((cookie) => cookie.split(';', 1)[0]).join('; ');
@@ -220,38 +234,58 @@ describe('two sign-ins in one browser', () => {
     await createSystemAdmin();
     await createAccount('boss', 'admin');
     const on = app();
-    const [house, system] = [await signIn(on, '/api/sign-in', 'boss'), await signIn(on, '/api/system/sign-in', 'root')];
+    const [house, system] = [await signIn(on, 'boss'), await signIn(on, 'ROOT')];
     const both = jar(house.cookies, system.cookies);
     const open = async (cookie: string) => [(await send(on, 'GET /api/session', { cookie })).status, (await send(on, 'GET /api/system', { cookie })).status];
     expect(await open(both)).toEqual([200, 200]);
-    // 30 days, and a household's 90
+    expect([house.text, system.text]).toEqual(['{"next":"/"}', '{"next":"/system"}']);
+    // Each sets its own and no other: 30 days, and a household's 90
+    for (const cookie of house.cookies) expect(cookie).toMatch(/^stralgo\./);
+    for (const cookie of system.cookies) expect(cookie).toMatch(/^stralgo-system\./);
     expect(system.cookies.join()).toMatch(/stralgo-system\.session_token=.*Max-Age=2592000/);
     expect(house.cookies.join()).toMatch(/stralgo\.session_token=.*Max-Age=7776000/);
 
     const out = await send(on, 'POST /api/system/sign-out', { cookie: both });
-    expect(await out.json()).toEqual({ next: '/system/sign-in' });
+    expect(await out.json()).toEqual({ next: '/sign-in' });
     expect(out.headers.getSetCookie().join()).not.toContain('stralgo.');
     expect(await open(both)).toEqual([200, 404]);
 
-    const again = jar(house.cookies, (await signIn(on, '/api/system/sign-in', 'root')).cookies);
+    const again = jar(house.cookies, (await signIn(on, 'root')).cookies);
     expect((await send(on, 'POST /api/sign-out-everywhere', { cookie: again })).status).toBe(200);
     expect(await open(again)).toEqual([401, 200]);
   });
 
-  it('refuse each other’s account in the words for a wrong password, with no session left behind', async () => {
+  it('tells nobody whose name it is, and counts one try once', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 120_000 });
     await createSystemAdmin();
-    await createAccount('boss', 'admin');
+    await createAccount('member', 'user');
     const on = app();
     const refused = { status: 401, text: '{"error":"Wrong user name or password."}', cookies: [] };
-    expect(await signIn(on, '/api/system/sign-in', 'boss')).toEqual(refused);
-    expect(await signIn(on, '/api/system/sign-in', 'root', 'wrong password')).toEqual(refused);
-    expect(await signIn(on, '/api/sign-in', 'root')).toEqual(refused);
-    expect(await signIn(on, '/api/sign-in', 'nobody')).toEqual(refused);
+    for (const name of ['member', 'root', 'nobody']) expect(await signIn(on, name, 'wrong password')).toEqual(refused);
     expect(await instanceDb().$count(schema.sessions)).toBe(0);
-    // They share the limit: a fifth attempt is taken, and a sixth on either is not
-    expect((await signIn(on, '/api/sign-in', 'boss')).status).toBe(200);
-    expect((await signIn(on, '/api/system/sign-in', 'root')).status).toBe(429);
+    // Every kind is counted together: a fifth attempt is taken, and a sixth is not
+    expect((await signIn(on, 'root')).status).toBe(200);
+    expect((await signIn(on, 'member')).status).toBe(200);
+    expect([(await signIn(on, 'root')).status, (await signIn(on, 'member')).status]).toEqual([429, 429]);
+  });
+
+  it('goes on to a page of the account’s own kind alone', async () => {
+    const theirs = ['/rate/alex', '/settings', '/more?x=1'];
+    const ofTheSystem = ['/system', '/system/jobs', '/system/settings?x=1'];
+    for (const next of theirs) expect([nextFor('household', next), nextFor('system', next)]).toEqual([next, '/system']);
+    for (const next of ofTheSystem) expect([nextFor('household', next), nextFor('system', next)]).toEqual(['/', next]);
+    for (const next of ['/system/', '/%73ystem', '/a/../system/jobs', '/./system', '/api/system', '/%zz', '/system/join', '/system/sign-in', '/sign-in', '/sign-in?next=/sign-in']) expect([next, nextFor('household', next)]).toEqual([next, '/']);
+    for (const next of ['/api/system', '/system/join', '/system/sign-in', '/sign-in', '/%73ystem/jobs', '/system/nowhere', '//evil.example', undefined]) expect([next, nextFor('system', next)]).toEqual([next, '/system']);
+    // Where there is no system admin to be, nothing is told apart
+    vi.stubEnv('SEVERAL_HOUSEHOLDS', undefined);
+    expect(nextFor('household', '/system')).toBe('/system');
+  });
+
+  it('refuses the system admin where several households are off, as before', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 240_000 });
+    await createSystemAdmin();
+    vi.stubEnv('SEVERAL_HOUSEHOLDS', undefined);
+    expect(await signIn(app(), 'root')).toEqual({ status: 401, text: '{"error":"Wrong user name or password."}', cookies: [] });
   });
 });
 
@@ -344,11 +378,11 @@ it('takes the results of a household’s tests with their figures, in each measu
   expect(linear.versions).toHaveLength(1);
   const [one, two] = linear.versions[0]!.households;
   expect(one).toMatchObject({ name: 'House one', results: [{ source: 'test', tooFew: 1, day: '6 Jan 2026', said: 'It passed what a test can settle.' }] });
-  expect(two!.results[0]!.people[0]!.figures.map(({ name, verdict }) => [name, verdict])).toEqual([
+  expect(two!.results[0]!.people[0]!.figures.map(({ name, verdict, lower, low, high }) => [name, verdict, ...(name.startsWith('Liked') ? [] : [lower, low, high])])).toEqual([
     ['Liked above disliked', 'better'],
-    ['Next 5 watches found in the first 100', 'no clear difference'],
-    ['Place of the next 5 watches (log 2, lower is better)', 'better'],
-    ['Refused titles in 20 places (lower is better): own rows, films', 'worse'],
+    ['Next 5 watches found in the first 100', 'no clear difference', false, -0.1, 0.2],
+    ['Place of the next 5 watches (log 2, lower is better)', 'better', true, -1.5, -0.5],
+    ['Refused titles in 20 places (lower is better): own rows, films', 'worse', true, 0.5, 1.5],
   ]);
   expect(page).toMatchObject({ people: 3, sharing: 1 });
   expect(await everythingOf(2)).toEqual(before);

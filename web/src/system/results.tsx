@@ -6,13 +6,15 @@ import { Notice } from '@/components/notice';
 import { Button } from '@/components/ui/button';
 import { postJson } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
-import { PANEL } from '../pages/status';
+import { cn } from '@/lib/utils';
+import { answerOf, differenceOf, type Figure, FIRST, placeOf, reachOf } from './figures';
+import { SURFACE } from './frame';
+import { Body, Cell, Name, Row, Table } from './table';
 
 type Page = z.infer<typeof systemResultsSchema>;
 type Strategy = Page['strategies'][number];
 type Version = Strategy['versions'][number];
 type Result = Version['households'][number]['results'][number];
-type Figure = Result['people'][number]['figures'][number];
 
 const SOURCES: Record<Result['source'], string> = {
   confirmation: 'Confirmed on new answers',
@@ -21,85 +23,125 @@ const SOURCES: Record<Result['source'], string> = {
   backtest: 'Backtest',
 };
 
-/** What is said at once. The rest is behind a tap. */
-const FIRST: Figure['measure'][] = ['order', 'order_alone', 'recall_5', 'recall_15', 'yes_share'];
-
 const people = (count: number) => `${count} ${count === 1 ? 'person' : 'people'}`;
 const number = ({ share }: Figure, value: number) => (share ? `${(100 * value).toFixed(1)}%` : value.toFixed(2));
 
-type Column = { name: string; result: Result };
+const COLOURS = { better: 'text-primary', worse: 'text-destructive', 'no clear difference': 'text-muted-foreground' };
 
-/** One figure, each household's people in its own column. */
-function Measure({ name, columns }: { name: string; columns: Column[] }) {
+/** The line is the engine, the dot the difference and the bar its interval. The words beside it say the same. */
+function Chart({ figure, reach }: { figure: Figure; reach: number }) {
+  const { dot, from, to } = placeOf(figure, reach);
+  const at = (percent: number) => `${percent}%`;
+  const clear = figure.verdict === 'better' || figure.verdict === 'worse';
   return (
-    <div className="flex flex-col gap-1 border-t pt-2">
-      <h5 className="text-sm font-semibold">{name}</h5>
-      <div className="grid grid-flow-col auto-cols-fr gap-3">
-        {columns.map(({ name: household, result }) => (
-          <ul key={household} aria-label={household} className="flex min-w-0 flex-col gap-1.5 text-sm">
-            {result.people.map(({ person, figures }) => {
-              const figure = figures.find((one) => one.name === name);
-              return (
-                <li key={person} className="flex flex-col">
-                  <span>
-                    Person {person}: <strong>{figure ? (figure.verdict ?? 'no interval') : 'not measured'}</strong>
-                  </span>
-                  {figure && (
-                    <span className="text-muted-foreground tabular-nums">
-                      {number(figure, figure.engine)} to {number(figure, figure.strategy)}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-            {!result.people.length && <li>None</li>}
-          </ul>
-        ))}
-      </div>
-    </div>
+    <svg aria-hidden="true" className={cn('block h-7 w-full overflow-visible', COLOURS[figure.verdict ?? 'no clear difference'])}>
+      <line x1="50%" x2="50%" y1="0" y2="100%" className="stroke-foreground" strokeWidth="1.5" />
+      {from !== undefined && to !== undefined && <line x1={at(from)} x2={at(to)} y1="50%" y2="50%" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />}
+      <circle cx={at(dot)} cy="50%" r="4.5" stroke="currentColor" strokeWidth="2" className={clear ? 'fill-current' : 'fill-card'} />
+    </svg>
   );
 }
+
+type Column = { name: string; result: Result };
+
+const WORDS = { better: 'Better', worse: 'Worse', 'no clear difference': 'No clear difference' };
+
+/** One thing that was measured, a row for each person. */
+function Measure({ name, columns, reach }: { name: string; columns: Column[]; reach: number }) {
+  return (
+    <Body>
+      <tr role="row" className="block border-t min-[1100px]:table-row">
+        <th role="columnheader" scope="colgroup" colSpan={5} className="block px-4 pt-3 font-semibold min-[1100px]:table-cell">
+          {name}
+        </th>
+      </tr>
+      {columns.flatMap(({ name: household, result }) =>
+        result.people.map(({ person, figures }) => {
+          const figure = figures.find((one) => one.name === name);
+          return (
+            <Row key={`${household} ${person}`} className="border-t-0 py-2.5">
+              <Name>
+                {household}, person {person}
+              </Name>
+              {figure ? (
+                <>
+                  <Cell label="Engine" className="tabular-nums">
+                    {number(figure, figure.engine)}
+                  </Cell>
+                  <Cell label="This way" className="tabular-nums">
+                    {number(figure, figure.strategy)}
+                  </Cell>
+                  <Cell className="max-w-md min-[1100px]:w-[30%]">
+                    <Chart figure={figure} reach={reach} />
+                  </Cell>
+                  <Cell>
+                    <strong>{figure.verdict ? WORDS[figure.verdict] : 'No interval'}</strong>
+                    <span className="block text-sm text-muted-foreground tabular-nums">{differenceOf(figure)}</span>
+                  </Cell>
+                </>
+              ) : (
+                <Cell colSpan={4}>Not measured</Cell>
+              )}
+            </Row>
+          );
+        }),
+      )}
+    </Body>
+  );
+}
+
+const HEADS = [
+  'Whose answers',
+  'Engine',
+  'This way',
+  <span className="flex justify-between gap-2">
+    <span>Worse</span>
+    <span>Same</span>
+    <span>Better</span>
+  </span>,
+  'In words',
+];
+
+/** Shares stand on one scale, and each other measure on its own. */
+function Measures({ names, columns }: { names: string[]; columns: Column[] }) {
+  const all = columns.flatMap(({ result }) => result.people.flatMap(({ figures }) => figures)).filter(({ name }) => names.includes(name));
+  const reach = (name: string) => reachOf(all.filter((one) => (all.find((own) => own.name === name)!.share ? one.share : one.name === name)));
+  return (
+    <Table heads={HEADS} className="-mx-4 w-auto min-[1100px]:mx-0 min-[1100px]:w-full">
+      {names.map((name) => (
+        <Measure key={name} name={name} columns={columns} reach={reach(name)} />
+      ))}
+    </Table>
+  );
+}
+
+const MORE = 'flex min-h-11 cursor-pointer items-center underline underline-offset-3';
 
 function Source({ source, columns }: { source: Result['source']; columns: Column[] }) {
   const all = columns.flatMap(({ result }) => result.people.flatMap(({ figures }) => figures));
   const names = (wanted: (figure: Figure) => boolean) => [...new Set(all.filter(wanted).map(({ name }) => name))];
   const isFirst = ({ measure }: Figure) => FIRST.includes(measure);
-  const rest = names((figure) => !isFirst(figure));
+  const [first, rest] = [names(isFirst), names((figure) => !isFirst(figure))];
   return (
-    <section className="flex flex-col gap-2">
-      <h4 className="font-semibold">{SOURCES[source]}</h4>
-      <div className="overflow-x-auto">
-        <div className="flex flex-col gap-2" style={{ minWidth: `${columns.length * 9}rem` }}>
-          <div className="grid grid-flow-col auto-cols-fr gap-3 text-sm">
-            {columns.map(({ name, result }) => (
-              <div key={name} className="flex min-w-0 flex-col gap-1">
-                <span className="font-semibold break-words">{name}</span>
-                <span className="text-muted-foreground">{result.day}</span>
-                {result.people.map(({ person, answers, watches }) => (
-                  <span key={person}>
-                    Person {person}: {answers} answers{watches !== null && `, ${watches} watches`}
-                  </span>
-                ))}
-                {result.tooFew > 0 && <span>Too few answers: {people(result.tooFew)}</span>}
-                {result.said && <span className="break-words">{result.said}</span>}
-              </div>
-            ))}
-          </div>
-          {names(isFirst).map((name) => (
-            <Measure key={name} name={name} columns={columns} />
-          ))}
-          {rest.length > 0 && (
-            <details>
-              <summary className="flex min-h-11 cursor-pointer items-center text-sm underline underline-offset-3">The other figures</summary>
-              <div className="flex flex-col gap-2">
-                {rest.map((name) => (
-                  <Measure key={name} name={name} columns={columns} />
-                ))}
-              </div>
-            </details>
-          )}
-        </div>
-      </div>
+    <section className="flex min-w-0 flex-col gap-2">
+      <h3 className="font-semibold">{SOURCES[source]}</h3>
+      <ul className="flex flex-col gap-1 text-sm">
+        {columns.map(({ name, result }) => (
+          <li key={name} className="break-words">
+            <b>{name}</b>, {result.day}.{' '}
+            {result.people.map(({ person, answers, watches }) => `Person ${person}: ${answers} answers${watches === null ? '' : ` and ${watches} watches`}. `)}
+            {result.tooFew > 0 && `Too few answers: ${people(result.tooFew)}. `}
+            {result.said}
+          </li>
+        ))}
+      </ul>
+      {first.length > 0 && <Measures names={first} columns={columns} />}
+      {rest.length > 0 && (
+        <details>
+          <summary className={MORE}>The other figures</summary>
+          <Measures names={rest} columns={columns} />
+        </details>
+      )}
     </section>
   );
 }
@@ -128,13 +170,13 @@ function One({ strategy, reload }: { strategy: Strategy; reload: () => Promise<u
   const [latest, ...earlier] = versions;
   const asked = { learner: id as z.infer<typeof learnerAskSchema>['learner'] };
   return (
-    <li className="flex flex-col gap-3 border-t pt-4 first:border-t-0 first:pt-0">
-      <h3 className="text-lg font-semibold">{name}</h3>
-      <p className="text-sm text-muted-foreground">{strategy.about}</p>
+    <li className={cn(SURFACE, 'flex flex-col gap-4 p-4')}>
+      <div className="flex flex-col gap-1">
+        <h2>{name}</h2>
+        <p className="text-sm text-muted-foreground">{strategy.about}</p>
+      </div>
       {learner && (
-        <>
-          {learner.unavailable && <p className="text-sm">{learner.unavailable}</p>}
-          {learner.machine && <p className="text-sm">{learner.machine}</p>}
+        <div className="grid gap-x-8 gap-y-3 min-[1100px]:grid-cols-2">
           <label className="flex min-h-11 gap-3">
             <input
               type="checkbox"
@@ -153,32 +195,38 @@ function One({ strategy, reload }: { strategy: Strategy; reload: () => Promise<u
             <span className="flex flex-col">
               <span className="font-semibold">Offer to households</span>
               <span id={`${id}-offer`} className="text-sm text-muted-foreground">
-                Under Experimental in their Settings. Hidden, whoever was asked about its picks no longer is. It changes no row.
+                Each finds it under Experimental in its Settings. It changes no row. If you hide it, nobody is asked about its picks any more.
               </span>
             </span>
           </label>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="answer"
-              className="px-6"
-              disabled={busy || !!learner.unavailable}
-              onClick={() => void send('test', asked, 'Asked for. Each household that shares is tested, one after another, when the server is free.')}
-            >
-              Test for everyone
-            </Button>
-            {learner.checkable && (
-              <Button variant="quiet" disabled={busy} onClick={() => void send('check', {}, 'Asked for. It takes a few minutes.')}>
-                Check the server again
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="answer"
+                className="min-h-11 px-5"
+                aria-label={`Test ${name} for everyone`}
+                disabled={busy || !!learner.unavailable}
+                onClick={() => void send('test', asked, 'Asked for. Each household that shares is tested, one after another, when the server is free.')}
+              >
+                Test for everyone
               </Button>
-            )}
+              {learner.checkable && (
+                <Button variant="quiet" disabled={busy} onClick={() => void send('check', {}, 'Asked for. It takes a few minutes.')}>
+                  Check the server again
+                </Button>
+              )}
+            </div>
+            <p className="text-sm">
+              {learner.unavailable ?? learner.machine ?? 'It is tested on the answers of each household that shares its results, one after another. The figures come in here as each is done.'}
+            </p>
           </div>
-        </>
+        </div>
       )}
       {said && <Notice bad={said.bad}>{said.text}</Notice>}
-      {latest ? <OfVersion version={latest} /> : <p className="text-sm">No result yet.</p>}
+      {latest ? <OfVersion version={latest} /> : <p>No result yet. {learner && 'One comes once a household shares its results and you ask for a test.'}</p>}
       {earlier.length > 0 && (
         <details>
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm underline underline-offset-3">
+          <summary className={MORE}>
             Of {earlier.length} earlier {earlier.length === 1 ? 'version' : 'versions'}
           </summary>
           <div className="flex flex-col gap-4">
@@ -195,27 +243,42 @@ function One({ strategy, reload }: { strategy: Strategy; reload: () => Promise<u
 /** How each way of recommending did on each household's own answers, and what every household is offered. */
 export function Results() {
   const { data, failed, reload } = useLoad<Page>('/api/system/results');
+  if (!data) return <Loading failed={failed} retry={reload} />;
+  const measured = data.strategies.some(({ versions }) => versions.length > 0);
   return (
-    <section id="what-works" className={PANEL}>
-      <h2>What works</h2>
-      {!data ? (
-        <Loading failed={failed} retry={reload} />
-      ) : (
-        <>
-          <p className="text-sm text-muted-foreground">
-            {data.people
-              ? `These are the answers of ${people(data.people)}, which is few: they say what to try next, and prove nothing.`
-              : 'Nothing is measured yet.'}{' '}
-            {data.sharing === 1 ? '1 household shares its results.' : `${data.sharing} households share their results.`} Better and worse are
-            against the engine that makes the rows, and beyond what chance would do in 19 of 20 cases.
-          </p>
-          <ul className="flex flex-col gap-5">
-            {data.strategies.map((strategy) => (
-              <One key={strategy.id} strategy={strategy} reload={reload} />
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
+    <>
+      <div className="flex max-w-[44rem] flex-col gap-2 text-pretty">
+        <h1>What works</h1>
+        <p>{answerOf(data.strategies)}</p>
+        <p className="text-muted-foreground">
+          This page compares other ways of recommending with the one in use, the engine, so that you can decide what households are offered.{' '}
+          {data.people > 0 && `These are the answers of ${people(data.people)}, which is few: they say what to try next, and prove nothing. `}
+          {data.sharing === 1 ? '1 household shares its results.' : `${data.sharing} households share their results.`}
+        </p>
+      </div>
+      <ul className="flex flex-col gap-4">
+        {data.strategies.map((strategy) => (
+          <One key={strategy.id} strategy={strategy} reload={reload} />
+        ))}
+      </ul>
+      <section aria-labelledby="terms" className="flex max-w-[44rem] flex-col gap-2">
+        <h2 id="terms">What the words mean</h2>
+        <dl className="grid gap-x-5 gap-y-1 text-sm min-[900px]:grid-cols-[auto_minmax(0,1fr)] [&>dt]:font-semibold">
+          <dt>Engine</dt>
+          <dd>What ranks the titles and makes every row today. Every other way is compared with it.</dd>
+          <dt>Learner</dt>
+          <dd>A model that learns from one person’s answers. A household can try one, and it changes no row.</dd>
+          {measured && (
+            <>
+              <dt>Line, dot and bar</dt>
+              <dd>
+                The line is the engine, the dot is the difference from it, and the bar is where the true difference lies, in 19 of 20
+                cases. Where the bar crosses the line there is no clear difference.
+              </dd>
+            </>
+          )}
+        </dl>
+      </section>
+    </>
   );
 }

@@ -17,7 +17,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: At the foot of _More_, _About_, or the first line of CHANGELOG.md.
+      description: On _About_, at the end of _More_, or the newest one in CHANGELOG.md.
     validations:
       required: true
   - type: dropdown

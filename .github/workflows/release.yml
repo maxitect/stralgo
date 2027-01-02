@@ -1,6 +1,6 @@
 name: Release
 
-# Keeps one pull request open with the next version and its changelog, read from the commit titles on main (README,
+# Keeps one pull request open with the next version and its changelog, read from the commit titles on main (CONTRIBUTING.md,
 # "Versions and releases"). Merging that pull request is the release: the run after it makes the tag and the release on
 # GitHub. Any other push only opens or refreshes the pull request, and no run merges it.
 #

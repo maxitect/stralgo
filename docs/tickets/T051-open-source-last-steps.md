@@ -25,7 +25,6 @@ T042 landed the READMEs, the attributions and the scan script, and T056 the scre
 
 - The scan of the history and of the pull requests with the maintainer's own terms: `./scripts/scan-private-terms.sh`, the same with `--prs`, and once inside a mirror clone.
 - The maintainer's reading of the README.
-- The README's "What works today": the last-steps row goes once these are done.
 - The clean-machine test of T042's AC1 on a machine that has never held the project.
 
 **Out**

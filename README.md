@@ -16,7 +16,7 @@ _Alex's and Sam's films in Stremio's web client. The people, titles and posters 
 - **Rows that move on.** A title that keeps being ignored leaves for a while, and every title says why it is there.
 - **A web app for your phone.** Rate titles, say which actors, genres and themes you like or never want to see, search, and put a title at the top of the TV's home board.
 - **History from elsewhere.** It reads exports from IMDb, Letterboxd and Netflix, a public Letterboxd diary and a Trakt account.
-- **Language models, if you want them.** A weekly curator that searches the web for new titles, dossiers of each person's taste, and titles sorted into finer categories. Each is optional, billed to your own key, and has a switch in the app. The rows work without them.
+- **Language models, if you want them.** A weekly curator that searches the web for new titles, dossiers of each person's taste, and titles sorted into finer categories. Each is optional, runs on your own key or Claude plan, and has a switch in the app. The rows work without them.
 
 ![Three phone screens: Watch, with lines of drawn posters under the names of the rows; the page of an invented title, with the reason it is recommended and the answers to give; and its score breakdown, which the admin can open.](docs/images/pages.png)
 
@@ -91,15 +91,15 @@ There is no telemetry. The running instance talks to these services:
 
 | Service | What it receives | Why |
 |---|---|---|
-| Stremio (`api.strem.io`, `link.stremio.com`, `likes.stremio.com`) | Your auth key, or the code you approve to connect. What stralgo writes to the account is below | To read the library, and to write what you allow |
-| Cinemeta, Stremio's catalogue (`v3-cinemeta.strem.io`) | The ids of some series | Their episode lists, where TMDB numbers them differently |
-| TMDB (`api.themoviedb.org`) | Your TMDB key, your language and region, and the ids of titles and people, those in your library included. By name: titles the curator proposes, titles from another service that come without an id, and what you look up that the catalogue lacks | Title details and candidates. TMDB can infer what is in the library |
+| Stremio (`api.strem.io`, `link.stremio.com`, `likes.stremio.com`) | Your auth key, or the code you approve to connect. What stralgo writes to the account is below | To read the library, and to write what is said below |
+| Cinemeta, Stremio's catalogue (`v3-cinemeta.strem.io`) | The ids of some series, your library's among them | Their years and episodes, where TMDB lists the seasons of one series apart |
+| TMDB (`api.themoviedb.org`) | Your TMDB key, your language and region, and the ids of titles and people, those in your library included. By name: titles the curator proposes, titles from another service that come without an id, what you look up that the catalogue lacks, and series in your library, to find seasons listed apart | Title details and candidates. TMDB can infer what is in the library |
 | IMDb datasets (`datasets.imdbws.com`) | Nothing but the download request | Ratings and genres |
 | Wikidata (`query-next.wikidata.org`) and Wikipedia (`en.wikipedia.org`) | The IMDb ids of the whole catalogue and the names of their articles, 50 at a time, in an order that does not depend on your library. They could tell which titles are new to the catalogue, but not what brought them in. The request names stralgo and this repository, not you | Narrower genres |
-| Gemini API (`generativelanguage.googleapis.com`) | Your Gemini key and a text of public catalogue facts per title, such as its name, year, genres, overview and cast. Also the words you type when you search by description. Nothing else about viewers or history | Embeddings |
+| Gemini API (`generativelanguage.googleapis.com`) | Your Gemini key and a text of public catalogue facts per title, such as its name, year, genres, overview and cast. Also the words you type when you search by description. Your library's titles are among the others and not marked as yours. Nothing else about viewers or history | Embeddings |
 | Trakt (`auth.trakt.tv`, `api.trakt.tv`) | Your Trakt application's client id, the secret where it has one, and the tokens of the accounts your household connected. Nothing is written to them | Their history and ratings. Only once an account is connected |
 | Letterboxd (`letterboxd.com`) | The member's name you gave | Their public diary, once a day. Only once one is added |
-| The push service of your phone's maker | An encrypted message that names no title, such as "How was the film?" | Notifications. Only on devices that switch them on |
+| The push service of your phone's or browser's maker | An encrypted message that names no title, such as "How was the film?" | Notifications. Only on devices that switch them on |
 | Posters and photos (`images.metahub.space`, `live.metahub.space`, `image.tmdb.org`) | The ids or addresses of the pictures, from the Stremio client or your browser | Posters, landscape art and faces |
 
 You can pair an LG TV, so that a title opens on it from your phone. stralgo then calls the TV over your home network.
@@ -108,13 +108,13 @@ You can pair an LG TV, so that a title opens on it from your phone. stralgo then
 
 **What the language models get.** Nothing is sent until you give the server a key (`ANTHROPIC_API_KEY`, or `TYPESAFE_API_KEY`), or set up [scripts for Claude Code](deploy/README.md#claude-code-on-the-server) there and choose it in the app. The admin switches each of these under _AI features_:
 
-- **The weekly curator** sends the Claude API a brief about the household, under the viewers' slugs: each dossier and your notes, the last 30 days of watching, the titles each person likes most, today's rows, answers on people and themes, and titles picked or turned down lately ([SPEC §7.2](docs/SPEC.md#72-run)). `config.example.json` has it on, so it runs on Sundays once there is a key.
+- **The weekly curator** sends the Claude API a brief about the household, under the viewers' slugs: your region and language, each dossier and your notes, the last 30 days of watching, the titles each person likes most, today's rows, answers on people and themes, titles picked or turned down lately, and titles that one of you liked and another has not seen ([SPEC §7.2](docs/SPEC.md#72-run)). `config.example.json` has it on, so it runs on Sundays once there is a key. Anthropic runs its web searches, in words the model picks after reading the brief.
 - **The dossier refresh** sends **every answer** of each viewer on titles, people, genres and themes, what was watched, the dossier and your household notes, under the viewer's slug ([SPEC §7.4](docs/SPEC.md#74-taste-dossier)). Off by default.
-- **Sorting titles into categories** sends public facts about titles (name, year, genres, keywords, categories, overview) and nothing about you, to the Claude API or to Jev, a classification model of TypeSafe (`api.typesafe.ai`) ([deploy/README.md](deploy/README.md#sorting-titles-into-categories)). Off by default.
+- **Sorting titles into categories** sends public facts about titles (name, year, genres, keywords, categories, overview) and nothing about who watches them, to the Claude API or to Jev, a classification model of TypeSafe (`api.typesafe.ai`) ([deploy/README.md](deploy/README.md#sorting-titles-into-categories)). Off by default.
 
 A slug is often a first name: choose it with that in mind.
 
-Your history stays in your database and its backups. The addon token in the address is the only thing that protects the rows, and the pages need an account; `/health` is open and names no title or viewer.
+Everything else stays in your database and its backups. The addon token in the address is the only thing that protects the rows, and the pages need an account; `/health` is open and names no title or viewer.
 
 The optional [TabPFN service](deploy/README.md#tabpfn), which tries out another way of ranking, fetches its weights from Hugging Face, and sends nothing of yours.
 

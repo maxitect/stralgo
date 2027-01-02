@@ -49,7 +49,7 @@ Tests stand beside what they test, as `*.test.ts`.
 
 An answer in the web app goes into the database at once, and about half an hour after the last one the rows are made again.
 
-`pnpm job <name>` runs any job once. With the [made-up data](../README.md#try-it-with-made-up-data), only `pnpm job rebuild` needs no key.
+`pnpm job <name>` runs any job once. With the [made-up data](../README.md#try-it-with-made-up-data), `pnpm job rebuild` is the one to run: it needs no key and calls no outside service.
 
 ## Where to begin
 

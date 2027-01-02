@@ -7,3 +7,6 @@ const detail = (type: Type, id: string) => `detail/${type}/${id}${type === 'movi
 export const appLink = (type: Type, id: string) => `stremio:///${detail(type, id)}`;
 
 export const webLink = (type: Type, id: string) => `https://web.stremio.com/#/${detail(type, id)}`;
+
+/** Opens the app, which asks whether to install the addon. It then calls the addon over HTTPS, whatever address it had. */
+export const installLink = (address: string) => (address.startsWith('https://') ? address.replace('https:', 'stremio:') : undefined);

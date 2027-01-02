@@ -226,8 +226,8 @@ function calls(me: Seeded, them: Seeded): Call[] {
     ['POST /api/join', '/api/join', { code: 'x', username: 'another', password }, 404],
     ['GET /api/welcome', '/api/welcome', undefined, isFirst ? 404 : 200],
     ['POST /api/welcome', '/api/welcome', {}, isFirst ? 404 : 204],
-    ['POST /api/start/addon', '/api/start/addon', { again: false }, isFirst ? 404 : 200],
-    ['POST /api/start/addon', '/api/start/addon', { again: true }, isFirst ? 404 : 200],
+    ['POST /api/start/addon', '/api/start/addon', { again: false }, 200],
+    ['POST /api/start/addon', '/api/start/addon', { again: true }, 200],
     ['POST /api/leave/export', '/api/leave/export', { password }, isFirst ? 404 : 200],
     // By the name of the other
     ['POST /api/leave', '/api/leave', { name: isFirst ? 'Second household' : 'First household', password }, isFirst ? 404 : 409],

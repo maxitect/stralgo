@@ -334,6 +334,18 @@ describe('an invited household in the app', () => {
     expect((await call('/api/start', undefined, await sessionCookie('boss'))).body).toMatchObject({ addon: null });
   });
 
+  it('never tells its admin or the system admin the address of the first household’s', async () => {
+    const { cookie } = await joined();
+    for (const again of [false, false, true]) {
+      const { response } = await call('/api/start/addon', { again }, cookie);
+      expect(await response.text()).not.toContain(token);
+    }
+    const refused = await call('/api/start/addon', { again: false }, await root());
+    expect([refused.status, await refused.response.text()]).toEqual([401, '']);
+    expect((await call('/api/start/addon', { again: true }, await sessionCookie('boss'))).body).toEqual({ url: `http://localhost/${token}/manifest.json` });
+    expect(said()).not.toContain(token);
+  });
+
   it('makes no rows before Stremio is connected, and says so', async () => {
     const { cookie, db } = await joined();
     expect((await call('/api/start/apply', {}, cookie)).status).toBe(409);

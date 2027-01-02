@@ -39,7 +39,7 @@ export const viewerChangeSchema = z.discriminatedUnion('change', [
   z.strictObject({ change: z.literal('remove'), slug: z.string() }),
 ]);
 
-/** Where an addon is installed from. It holds the token, and is shown this once. */
+/** Where an addon is installed from. It holds the token. An invited household's is shown once. */
 export const addonSchema = z.object({ url: z.string() });
 export const addonAskSchema = z.strictObject({ again: z.boolean() });
 

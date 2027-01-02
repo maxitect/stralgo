@@ -24,6 +24,7 @@ import { saveSettings } from '../db/settings.js';
 import { announce, startSending } from '../db/stremio-likes.js';
 import { params } from '../engine/params.js';
 import { startSchema } from './schema/start.js';
+import { addonSchema } from './schema/welcome.js';
 
 const db = useTestDb();
 
@@ -244,5 +245,77 @@ describe('putting setup away', () => {
     await db.delete(users);
     const { rows } = await db.execute('select count(*)::int as n from setup_put_away');
     expect(rows[0]).toEqual({ n: 0 });
+  });
+});
+
+describe('the address of the first household’s addon', () => {
+  const logged = () => (['log', 'warn', 'error'] as const).flatMap((level) => vi.mocked(console[level]).mock.calls.flat()).join('\n');
+  beforeEach(() => {
+    for (const level of ['warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {});
+  });
+
+  it('is told to its admin each time, the same, and serves the addon', async () => {
+    const { config, send } = await app();
+    for (const again of [false, false, true]) {
+      const response = await send('/addon', { again });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(addonSchema.parse(await response.json())).toEqual({ url: `http://localhost/${token}/manifest.json` });
+    }
+    expect((await createApp({ token, config, authSecret }).request(`/${token}/manifest.json`)).status).toBe(200);
+    expect((await send('/addon', {})).status).toBe(400);
+  });
+
+  it('is the one the browser has, behind a proxy', async () => {
+    const { config } = await app();
+    await createAccount('boss', 'admin');
+    const response = await createApp({ token, config, authSecret }).request('/api/start/addon', {
+      method: 'POST',
+      headers: { cookie: await sessionCookie('boss'), 'sec-fetch-site': 'same-origin', origin: 'https://addon.example', 'content-type': 'application/json' },
+      body: '{"again":false}',
+    });
+    expect(await response.json()).toEqual({ url: `https://addon.example/${token}/manifest.json` });
+  });
+
+  it('is refused to a member and to a caller with no session', async () => {
+    const { config } = await app();
+    const [viewer] = await db.select().from(viewers).where(eq(viewers.slug, 'sam'));
+    await createAccount('sam', 'user', viewer!.id);
+    const hono = createApp({ token, config, authSecret });
+    for (const [cookie, status] of [['', 401], [await sessionCookie('sam'), 403]] as const) {
+      const response = await hono.request('/api/start/addon', {
+        method: 'POST',
+        headers: { cookie, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+        body: '{"again":false}',
+      });
+      expect(response.status).toBe(status);
+      expect(await response.text()).not.toContain(token);
+    }
+  });
+
+  it('leaves the token out of the page’s data and of the log', async () => {
+    const { send } = await app();
+    expect((await send('/addon', { again: false })).status).toBe(200);
+    expect(await (await send('')).text()).not.toContain(token);
+    expect(logged()).toMatch(/^POST \/api\/start\/addon 200 \d+ms$/m);
+    expect(logged()).not.toContain(token);
+  });
+
+  it('leaves the token out of the log and of the reply when the route fails', async () => {
+    const { send } = await app();
+    const { stringify } = JSON;
+    // As the reply is written, the one moment when the route holds the address
+    const failure = vi.spyOn(JSON, 'stringify').mockImplementation((value, ...rest) => {
+      if (addonSchema.safeParse(value).success) throw new Error(`failed for ${value.url}`);
+      return stringify(value, ...(rest as []));
+    });
+    const response = await send('/addon', { again: false });
+    failure.mockRestore();
+    expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.text()).toBe('');
+    expect(logged()).toContain('Request failed: failed for http://localhost/<redacted>/manifest.json');
+    expect(logged()).toMatch(/^POST \/api\/start\/addon 500 \d+ms$/m);
+    expect(logged()).not.toContain(token);
   });
 });

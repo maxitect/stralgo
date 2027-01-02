@@ -185,7 +185,7 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'POST /api/viewers', path: '/api/viewers', body: { json: { change: 'add', name: 'Kim' } }, expected: ['401', '403', '403', '409'] },
   { route: 'POST /api/leave', path: '/api/leave', body: { json: { name: 'First household', password: 'x' } }, expected: ['401', '403', '403', '404'] },
   { route: 'POST /api/leave/export', path: '/api/leave/export', body: { json: { password: 'x' } }, expected: ['401', '403', '403', '404'] },
-  { route: 'POST /api/start/addon', path: '/api/start/addon', body: { json: { again: true } }, expected: ['401', '403', '403', '404'] },
+  { route: 'POST /api/start/addon', path: '/api/start/addon', body: { json: { again: true } }, expected: ['401', '403', '403', '200'] },
   { route: 'POST /api/setup', path: '/api/setup', body: { json: { code: 'x' } }, expected: all('404') },
   { route: 'POST /api/sign-in', path: '/api/sign-in', body: { json: { username: 'alex', password: 'wrong password' } }, expected: all('401') },
   { route: 'POST /api/invite', path: '/api/invite', body: { json: { code: 'x' } }, expected: all('400') },

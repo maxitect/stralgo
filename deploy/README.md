@@ -172,20 +172,14 @@ stralgo.example.com {
 
 ## Installing the addon
 
-Do this once `https://<host>/health` answers `200` and the first jobs have finished. The address of the addon is:
+Do this once `https://<host>/health` answers `200` and the first jobs have finished. Sign in to the pages as the admin, on a device whose Stremio app is signed in to the household's account, and open **More**, then the setup. Under **Add the addon to Stremio**, tap **Show the address**.
 
-```
-https://<host>/<token>/manifest.json
-```
-
-`<host>` is your hostname and `<token>` is the `ADDON_TOKEN` in `deploy/.env`. The token is the addon's only protection, so do not share the address: anyone who has it can read your recommendations.
-
-In Stremio, signed in to the account whose auth key is in `deploy/.env`:
-
-1. Open **Addons** and choose **Add addon**.
-2. Paste the address into the **Paste addon URL** field and choose **Add**.
+1. Tap **Install in Stremio**. Stremio opens and asks about the addon.
+2. If nothing opens, or the device has no Stremio app: copy the address. In Stremio, open **Addons**, choose **Add addon**, paste it into the **Paste addon URL** field and choose **Add**.
 3. If the account has several Stremio profiles, each keeps its own addons. From the main profile, tick **Apply this change to all profiles**, or repeat these steps in each profile that should show the rows.
 4. Choose **Install**.
+
+The button is there only where the pages are opened over HTTPS, since the app calls an addon from such a link over HTTPS alone. The address is `https://<host>/<token>/manifest.json`, where `<token>` is the `ADDON_TOKEN` in `deploy/.env`. The token is the addon's only protection, so do not share the address: anyone who has it can read your recommendations. The page shows it to the admin alone, as often as they ask.
 
 Addons are saved to the account, so installing, removing or reordering one affects every device signed in to it. Restart or refresh Stremio on a device to see the change.
 
@@ -627,7 +621,6 @@ Do this if the address of the addon may have leaked, or was shared as a link to 
 ```sh
 sed -i.bak "s/^ADDON_TOKEN=.*/ADDON_TOKEN=$(openssl rand -hex 32)/" deploy/.env && rm deploy/.env.bak
 docker compose -f deploy/compose.yaml up -d
-grep ADDON_TOKEN= deploy/.env
 ```
 
 In Stremio, uninstall the old addon, then install the new address as in [Installing the addon](#installing-the-addon), in every profile that had it. The rows go below the others again. The address holds the token: do not paste it into a chat, a log or a document.

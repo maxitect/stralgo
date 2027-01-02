@@ -1,0 +1,38 @@
+name: Something is wrong
+description: A step that fails, a row that is empty, a page that breaks
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Please leave out your addon's address, keys, tokens, hostname and what you watched. A watch history is personal, and a title is rarely needed: "a film" will do.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: On _About_, at the end of _More_, or the newest one in CHANGELOG.md.
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: How it runs
+      options:
+        - With made-up data on my own machine (the README)
+        - On a server (deploy/README.md)
+        - From source, while changing it
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The lines around the error, from `docker compose -f deploy/compose.yaml logs app scheduler` or the terminal. Read them through for anything private first.
+      render: text

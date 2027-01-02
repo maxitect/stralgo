@@ -1,0 +1,19 @@
+name: A question
+description: Something the documents do not answer, or answer badly
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Please leave out your addon's address, keys, tokens, hostname and what you watched.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+    validations:
+      required: true
+  - type: input
+    id: read
+    attributes:
+      label: Where you looked
+      description: The page that should have said it, if there is one.

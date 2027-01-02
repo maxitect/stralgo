@@ -185,7 +185,7 @@ This index is a map, and holds no status: the skill works status out from branch
 
 ## M7: More than one household
 
-The maintainer decided on 31 December 2026 to build it. T142 works out how (SPEC §11 D83, `docs/research/households.md`), and corrected the others to match. The maintainer settled its seven answers on 1 January 2027, and asked for the system admin of T149. Every household has the first's language. T150 comes last, and with it a household may be in another country.
+The maintainer decided on 31 December 2026 to build it. T142 works out how (SPEC §11 D83, `docs/research/households.md`), and corrected the others to match. The maintainer settled its seven answers on 1 January 2027, and asked for the system admin of T149. Every household has the first's language. T150 comes last, and with it a household may be in another country. On 2 January 2027 the maintainer decided that the open-source product is for one household: several become an option that is off by default (T151).
 
 | ID | Title | Depends on | Mig | Human |
 |---|---|---|---|---|
@@ -195,3 +195,4 @@ The maintainer decided on 31 December 2026 to build it. T142 works out how (SPEC
 | [T149](./T149-system-admin.md) | A system admin of its own: jobs, costs, backups, and how well each strategy did | T144 | ✔ | ✔ |
 | [T145](./T145-invite-a-household.md) | Invite a household, and let it run itself | T149 | ✔ | ✔ |
 | [T150](./T150-another-country.md) | A household in another country: release dates by country | T145, T147 | ✔ | |
+| [T151](./T151-several-households-off.md) | Several households are off unless the server turns them on | T150 | | |

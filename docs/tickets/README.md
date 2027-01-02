@@ -200,6 +200,7 @@ The maintainer decided on 31 December 2026 to build it. T142 works out how (SPEC
 | [T152](./T152-first-load-of-ratings.md) | The first load of IMDb's ratings takes seconds, whatever came before it | T151 | | |
 | [T153](./T153-one-version.md) | Every package has a version, and a release says what changed | T152 | | ✔ |
 | [T154](./T154-system-admin-in-pages.md) | The system admin's dashboard in pages, made for a desktop, and one sign-in for everybody | T149, T145, T151 | | |
+| [T158](./T158-export-read-unpacked.md) | The test of two households reads an export unpacked, and no longer fails by chance | T154 | | |
 
 ## M8: Beyond films and Stremio
 

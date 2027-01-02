@@ -24,6 +24,7 @@ import { learnerTest } from '../jobs/learner-test.js';
 import { rebuild } from '../jobs/rebuild.js';
 import { compareVersions } from '../jobs/versions.js';
 import { SOURCE_URL } from '../source-url.js';
+import { VERSION } from '../version.js';
 import type { z } from 'zod';
 import type { experimentsPageSchema } from './schema/experiments.js';
 import { instanceDb } from '../db/index.js';
@@ -64,7 +65,7 @@ const passEveryPoint = async () => {
 
 it('tells the About page where the source is', async () => {
   const { app } = await setUp([alex]);
-  expect(await (await app.request('/api/about')).json()).toEqual({ tabpfn: false, source: SOURCE_URL });
+  expect(await (await app.request('/api/about')).json()).toEqual({ tabpfn: false, source: SOURCE_URL, version: VERSION });
 });
 
 describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeout: 120_000 }, (household) => {

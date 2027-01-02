@@ -141,6 +141,33 @@ pnpm backtest    # needs a real, labelled library
 
 [`docs/PLAN.md`](docs/PLAN.md) holds the build order. `scripts/scan-private-terms.sh` searches the history for the private words listed in the git-ignored `.private/scan-terms.txt`.
 
+### Versions and releases
+
+Every package and the addon have one version, which _About_ shows. [`CHANGELOG.md`](CHANGELOG.md) says what each one brought.
+
+The title of a pull request becomes the commit on `main`, and decides the next version while the major is 0:
+
+| Title | Version |
+|---|---|
+| `fix: …` | 0.4.0 to 0.4.1 |
+| `feat: …` | 0.4.1 to 0.5.0 |
+| `feat!: …`, `fix!: …` | 0.5.0 to 0.6.0, under _Breaking changes_ |
+| `docs: …`, `chore: …`, `test: …` and the like | No release by themselves |
+
+A change is breaking when whoever runs an instance has something to do: a setting to add or change, a step beside `update.sh`, or an addon to upgrade in Stremio. Write that step in the pull request's description, with the title again above it, and it stands in the release:
+
+```
+BEGIN_COMMIT_OVERRIDE
+feat!: the title
+
+BREAKING CHANGE: add `EXAMPLE=true` to `deploy/.env` before the update.
+END_COMMIT_OVERRIDE
+```
+
+[release-please](https://github.com/googleapis/release-please) keeps a pull request open with the next version in every file and its changelog. Choose _Approve workflows to run_ on it, so that CI checks it. Merging it makes the tag and the release on GitHub. Never change a version by hand.
+
+`.github/workflows/release.yml` needs the repository's settings (_Actions_, _General_) to allow GitHub Actions to create pull requests.
+
 ## Data, attribution and licence
 
 <img src="docs/images/tmdb.svg" alt="TMDB logo" width="100">

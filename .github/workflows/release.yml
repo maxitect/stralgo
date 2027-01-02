@@ -1,0 +1,38 @@
+name: Release
+
+# Keeps one pull request open with the next version and its changelog, read from the commit titles on main (README,
+# "Versions and releases"). Merging that pull request is the release: the run after it makes the tag and the release on
+# GitHub. Any other push only opens or refreshes the pull request, and no run merges it.
+#
+# The repository has to let Actions create pull requests (Settings, Actions, General), or every run fails.
+#
+# CI on that pull request waits for a person, since this workflow's own token opened it: choose "Approve workflows to
+# run" on it, after each refresh. ci.yml then runs the tests too, as for any author who is no member. Without that
+# button, adding the label `full-ci` by hand starts the same run.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One run at a time, and none cut short between the tag and its release
+concurrency:
+  group: release
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # The branch of the pull request, the tag and the release
+      contents: write
+      # The pull request
+      pull-requests: write
+      # Its labels, which the tool makes on its first run and finds the merged pull request by: GitHub refuses to make a
+      # label on `pull-requests` alone
+      issues: write
+    steps:
+      # By commit, since this one may write to the repository. It reads release-please-config.json
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4

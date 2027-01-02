@@ -13,6 +13,7 @@ import { readPassword } from './admin-password.js';
 
 const usage = `Usage:
   household add --name <name> --viewer <slug>=<name> [--viewer …] --timezone <zone> --admin <user name> [--limit <dollars a month>]
+                [--region <country>] [--release-regions <country>,<country>]
   household list
   household limit <id> <dollars a month>
   household token <id>`;

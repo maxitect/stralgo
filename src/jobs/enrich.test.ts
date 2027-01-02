@@ -447,7 +447,7 @@ describe('enrich: episodes', () => {
     await db.insert(librarySnapshots).values(items.map(toLibraryRow));
     await db.insert(titles).values({ imdbId: ABSENT, name: 'Unnamed', type: 'series', tmdbId: 4613, enrichedAt: new Date() });
   };
-  const stored = async () =>
+  const stored = () =>
     db
       .select({
         titleId: seriesEpisodes.titleId,

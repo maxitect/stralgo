@@ -20,6 +20,7 @@ import { scoredTraces } from './jobs/curator-score.js';
 import { enrich } from './jobs/enrich.js';
 import { expand } from './jobs/expand.js';
 import { rebuild } from './jobs/rebuild.js';
+import { jobs } from './jobs/registry.js';
 import { externalIdsSchema, moviePageSchema, movieSchema, releaseDatesSchema, seriesPageSchema } from './sources/tmdb.js';
 
 const first = useTestDb();
@@ -223,6 +224,28 @@ describe('what TMDB is asked', () => {
     expect(discoverSeries).toHaveBeenCalledTimes(3);
     // What one finds is for all
     expect(await first.$count(titles, eq(titles.imdbId, 'tt8600030'))).toBe(1);
+  });
+
+  it('leaves a household out whose settings cannot be read, and goes on for the others', async () => {
+    const broken = await abroad('DE', 'Third');
+    await broken.update(schema.householdSettings).set({ region: null });
+    const page = { page: 1, total_pages: 1, total_results: 0, results: [] };
+    const discoverMovies = vi.fn<(region: string) => Promise<ReturnType<typeof moviePageSchema.parse>>>(async () => moviePageSchema.parse(page));
+    const discoverSeries = async () => seriesPageSchema.parse(page);
+    await expand(first, ['tmdb_discover'], { discoverMovies, discoverSeries } as unknown as Parameters<typeof expand>[2]);
+    expect(new Set(discoverMovies.mock.calls.map(([region]) => region))).toEqual(new Set(['GB', 'FR']));
+
+    await instanceDb().insert(titles).values({ ...KNOWN, releaseDate: daysAgo(30), homeReleasesReadAt: sql`now() - interval '8 days'` });
+    await instanceDb().insert(titleHomeReleases).values({ titleId: KNOWN.imdbId, countryCode: 'GB', releasedOn: '2026-03-01' });
+    const one = client();
+    await enrich(first, one);
+    expect(requests(one)).toEqual(['fetchReleaseDates 11']);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(`household ${broken.household} cannot be read`));
+  });
+
+  it('is the usual day’s work where the version before was asked for the dates again and did not get to it', async () => {
+    await jobs.enrich!(['--recheck-home-release'], first);
+    expect(await first.select({ job: schema.jobRuns.jobName, outcome: schema.jobRuns.outcome }).from(schema.jobRuns)).toEqual([{ job: 'enrich', outcome: 'succeeded' }]);
   });
 });
 

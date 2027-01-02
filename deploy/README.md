@@ -660,6 +660,8 @@ With one household, leave this out. An instance can serve a few, of people you k
 
 The household has the country you gave it, as its region and its one release region, and its admin can change both under _Settings_. Films come into its rows when they are out at home there. It has your language, because titles are stored in one.
 
+A version before the one that brought this does not start while the region or the release regions of a household differ from yours, and its log says which regions. Before going back, make them the same under each household's _Settings_.
+
 **Leaving.** Its admin can download a copy of its data and delete the household, under _More_, _Settings_. You can remove it on the dashboard, with its name and your password: tell its people first. Either way everything of theirs is deleted at once, and titles stay in the catalogue. The [weekly dumps](#backups) hold the household until the last of the 8 is replaced. Delete copies of them that you keep elsewhere yourself.
 
 **By hand.** A command makes a household too, once yours has its admin. It asks for a password for that admin, and shows the address of their addon once, which holds its token: send it to nobody else. They see the page on what is kept when they first sign in. With `--region FR` it is in another country than yours.

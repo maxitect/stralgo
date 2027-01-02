@@ -185,7 +185,7 @@ This index is a map, and holds no status: the skill works status out from branch
 
 ## M7: More than one household
 
-The maintainer decided on 31 December 2026 to build it. T142 works out how (SPEC §11 D83, `docs/research/households.md`), and corrected the others to match. The maintainer settled its seven answers on 1 January 2027, and asked for the system admin of T149. The second household has the first's country and language. T150 comes last, before a household in another country is invited.
+The maintainer decided on 31 December 2026 to build it. T142 works out how (SPEC §11 D83, `docs/research/households.md`), and corrected the others to match. The maintainer settled its seven answers on 1 January 2027, and asked for the system admin of T149. Every household has the first's language. T150 comes last, and with it a household may be in another country.
 
 | ID | Title | Depends on | Mig | Human |
 |---|---|---|---|---|

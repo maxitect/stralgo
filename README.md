@@ -1,6 +1,6 @@
 # stralgo
 
-A self-hosted recommendation engine for a household's Stremio account. It reads the watch history, keeps a catalogue of films and series, and shows rows of recommendations on the Stremio home board through a catalog addon. You run it yourself with your own API keys, for your household. An instance is meant to take in a few more by invitation, kept apart from yours; that part is [being built](docs/PLAN.md#m7-more-than-one-household).
+A self-hosted recommendation engine for a household's Stremio account. It reads the watch history, keeps a catalogue of films and series, and shows rows of recommendations on the Stremio home board through a catalog addon. You run it yourself with your own API keys, for your household. An instance can take in [a few more](deploy/README.md#several-households) by invitation, in your country or another, each kept apart from yours.
 
 **It is being built.** [`docs/SPEC.md`](docs/SPEC.md) describes the whole design; [what works today](#what-works-today) says how much of it you get.
 
@@ -26,6 +26,7 @@ _The app's own pages: what there is to watch and why a title is there, with inve
 | _Watch_: today's rows for each viewer, with the reason on each title's page and, for the admin, every score | Built |
 | Stats page: how many newly started titles a row had shown first | Built |
 | Backtest against three baselines | Built |
+| More households on one instance, by invitation, and a system admin who runs it | Built, optional |
 | The weekly AI curator: the dossiers and the brief it reads | Built |
 | The curator's weekly research run and the ingest of its picks | Built, optional |
 | Dossiers rewritten from the answers, on Sundays and on request | Built, optional and billed. Off by default |
@@ -121,7 +122,7 @@ Your history stays in your database and its backups. The addon token in the addr
 
 ## Limits
 
-- No open registration, no hosted version, and none planned. A second household on an instance is [being built](docs/PLAN.md#m7-more-than-one-household), for people you know: whoever runs the server can read what every household on it keeps there.
+- No open registration, no hosted version, and none planned. [More households](deploy/README.md#several-households) on an instance are for people you know: whoever runs the server can read what every household on it keeps there.
 - Reading the library uses Stremio's API, which is not an official public API. It can change or stop working without notice.
 - It recommends; it serves no streams, metadata pages or subtitles.
 - Stremio's clients cache the manifest, so a change of rows means reinstalling the addon.

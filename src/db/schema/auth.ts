@@ -39,6 +39,8 @@ export const users = pgTable(
     pushWhen: pushWhen('push_when').notNull().default('next_morning'),
     /** Set by the person alone (SPEC §8.3): the admin may then answer for their viewer. */
     adminMayAnswer: boolean('admin_may_answer').notNull().default(false),
+    /** When they were shown what is kept and who can read it. An invited household's account is, before anything else (SPEC §8.3). */
+    toldAt: time('told_at'),
     /** None for the system admin alone, whom no household's connection reaches. */
     householdId: householdIdOrNone(),
   },

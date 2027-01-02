@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Sent } from '@/lib/api';
 import { AGAIN, createDeck, type DeckCard } from './deck';
-import { createOutbox, outboxStatus } from './outbox';
+import { createOutbox, forgetWaiting, outboxStatus } from './outbox';
 import { signedInAs } from './me';
 import { waitingQueues } from './unsent';
 import { createTapGuard } from './use-tap';
@@ -578,11 +578,11 @@ describe('answers given for somebody, kept on the phone', () => {
 
   it('waits in Sam’s queue after switching back, and arrives there with who gave it', async () => {
     const { phone, api } = await begun();
-    expect(waitingQueues(phone.storage(), 'boss', '/rate/alex', 'alex')).toEqual([{ kind: 'rate', slug: 'sam' }]);
+    expect(waitingQueues(phone.storage(), admin, '/rate/alex', 'alex')).toEqual([{ kind: 'rate', slug: 'sam' }]);
     // A page that sends them itself, and one that Sam's leave no longer opens
-    for (const path of ['/rate/sam', '/', '/title/tt1']) expect(waitingQueues(phone.storage(), 'boss', path, 'sam')).toEqual([]);
-    for (const path of ['/tastes/sam', '/more']) expect(waitingQueues(phone.storage(), 'boss', path, 'sam')).toHaveLength(1);
-    expect(waitingQueues(phone.storage(), 'boss', '/rate/sam', 'alex')).toHaveLength(1);
+    for (const path of ['/rate/sam', '/', '/title/tt1']) expect(waitingQueues(phone.storage(), admin, path, 'sam')).toEqual([]);
+    for (const path of ['/tastes/sam', '/more']) expect(waitingQueues(phone.storage(), admin, path, 'sam')).toHaveLength(1);
+    expect(waitingQueues(phone.storage(), admin, '/rate/sam', 'alex')).toHaveLength(1);
     const seen: (string | null)[] = [];
     await send(phone, (path, init) => {
       seen.push(new Headers(init?.headers).get('x-answered-by'));
@@ -597,7 +597,7 @@ describe('answers given for somebody, kept on the phone', () => {
     const { phone, api } = await begun();
     signedInAs({ username: 'sam', viewer: 'sam' });
     await send(phone, api.fetcher);
-    expect(waitingQueues(phone.storage(), 'sam', '/', 'alex')).toEqual([]);
+    expect(waitingQueues(phone.storage(), { username: 'sam', viewer: 'sam' }, '/', 'alex')).toEqual([]);
     expect(api.sent).toEqual([]);
     expect(phone.keys()).toHaveLength(1);
   });
@@ -708,5 +708,58 @@ describe('a title seen, with no connection', () => {
     expect(sent.map(([, body]) => body)).toMatchObject([{ verdict: 'seen', level: 'fine' }, { verdict: null }]);
     expect(sent[1]![1]).not.toHaveProperty('level');
     expect(deck.card()?.id).toBe('tt1');
+  });
+});
+
+describe('answers on a phone that two households share, each with an Alex', () => {
+  afterEach(() => signedInAs(undefined));
+  const ours = { username: 'alex', viewer: 'alex' };
+  const theirs = { username: 'alex_too', viewer: 'alex', household: 'b2f0' };
+  const entry = { title: 'tt1', name: 'Film tt1', opinion: 'liked', at: 1, delta: 1 };
+  const put = (phone: Phone, name: string, more: object) => phone.storage().setItem(`rate:alex:1-${name}`, JSON.stringify({ ...entry, title: name, ...more }));
+  /** What the signed-in account sends of what waits there. */
+  const sends = async (phone: Phone, me: typeof ours | typeof theirs) => {
+    const api = server();
+    signedInAs(me);
+    const outbox = createOutbox({ kind: 'rate', slug: 'alex', storage: phone.storage, fetcher: api.fetcher, onChange: () => {} });
+    await outbox.pump();
+    outbox.stop();
+    return api.sent.map(([, body]) => body.title);
+  };
+
+  it('are kept with the household, and sent by nobody of the other', async () => {
+    const phone = new Phone();
+    const api = server(cards);
+    api.state.online = false;
+    signedInAs(theirs);
+    const outbox = createOutbox({ kind: 'rate', slug: 'alex', storage: phone.storage, fetcher: api.fetcher, onChange: () => {} });
+    outbox.add(entry);
+    outbox.stop();
+    expect(JSON.parse(phone.storage().getItem(phone.keys()[0]!)!)).toMatchObject({ by: 'alex_too', household: 'b2f0' });
+    expect(waitingQueues(phone.storage(), ours, '/more', 'alex')).toEqual([]);
+    expect(await sends(phone, ours)).toEqual([]);
+    expect(await sends(phone, theirs)).toEqual(['tt1']);
+    expect(phone.keys()).toEqual([]);
+  });
+
+  it('still arrive from before they were, by the name of who gave them, or else for the first household', async () => {
+    const phone = new Phone();
+    put(phone, 'named', { by: 'alex' });
+    put(phone, 'theirs', { by: 'alex_too' });
+    put(phone, 'oldest', {});
+    expect(await sends(phone, theirs)).toEqual(['theirs']);
+    expect((await sends(phone, ours)).toSorted()).toEqual(['named', 'oldest']);
+    expect(phone.keys()).toEqual([]);
+  });
+
+  it('go from the phone with the household that left, and no other’s do', () => {
+    const phone = new Phone();
+    put(phone, 'theirs', { by: 'alex_too', household: 'b2f0' });
+    put(phone, 'ours', { by: 'alex' });
+    phone.storage().setItem('setup-skipped:alex', '[]');
+    forgetWaiting(phone.storage, undefined);
+    expect(phone.keys()).toHaveLength(3);
+    forgetWaiting(phone.storage, 'b2f0');
+    expect(phone.keys()).toEqual(['rate:alex:1-ours', 'setup-skipped:alex']);
   });
 });

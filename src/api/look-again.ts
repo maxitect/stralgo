@@ -11,7 +11,7 @@ import { isGuest } from '../engine/people.js';
 import { buildProfile } from '../engine/profile.js';
 import { isDoubtful, isSeenAnswer } from '../engine/seen.js';
 import { servingRows } from './serving-rows.js';
-import type { HouseholdDb } from '../db/index.js';
+import { type HouseholdDb, whenHouseholdGoes } from '../db/index.js';
 
 /** The titles in the viewer's rows of the latest run. */
 async function shownTo(db: HouseholdDb, viewer: { slug: string }) {
@@ -22,6 +22,8 @@ async function shownTo(db: HouseholdDb, viewer: { slug: string }) {
 
 // What shapes a viewer's rows is slow to work out, and a page asks every few answers. The order need not follow them
 const cached = new Map<number, { runId: number | undefined; found: Map<string, number> }>();
+// Worked out again for the others
+whenHouseholdGoes(() => cached.clear());
 
 async function shapesOfRows(db: HouseholdDb, viewer: { id: number; slug: string }, today: Date) {
   const { runId, titleIds } = await shownTo(db, viewer);

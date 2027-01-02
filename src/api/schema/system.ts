@@ -4,8 +4,9 @@ import { strategyMeasure, strategyName, strategySource } from '../../db/schema/s
 import * as field from '../../settings-fields.js';
 import { aiChoiceSchema, aiFeatureSchema } from './ai.js';
 import { verdictOfFigure } from './experiments.js';
-import { settingsPageSchema } from './settings.js';
+import { plainName, settingsPageSchema } from './settings.js';
 import { statusJobSchema, statusSchema } from './status.js';
+import { leaveSchema } from './welcome.js';
 
 // The system admin's pages (SPEC §8.3). Nothing here may hold a title, a viewer, an error's text, a count of a household's
 // rows or the time of day of its jobs
@@ -23,6 +24,10 @@ const householdSchema = z.object({
   leftOut: z.array(z.string()),
   /** The day of its latest rows. */
   rows: z.string().nullable(),
+  /** False where its admin stopped half way: Stremio was never connected, so it has no jobs. */
+  setUp: z.boolean(),
+  /** Any but the first. */
+  removable: z.boolean(),
   jobs: z.array(z.object({ name: z.string(), outcome: statusJobSchema.shape.last.unwrap().shape.outcome, day: z.string(), failed: z.boolean() })),
 });
 
@@ -31,6 +36,10 @@ export const systemPageSchema = z.object({
   /** What needs somebody, the most pressing first, and the part of the page that it is about. */
   needs: z.array(z.object({ said: z.string(), at: z.enum(['households', 'jobs', 'backups', 'keys']) })),
   households: z.array(householdSchema),
+  /** The links that were not used yet. */
+  invitations: z.array(z.object({ id: z.number(), name: z.string(), country: z.string(), limit: z.number(), until: z.string() })),
+  /** The limit an invitation has unless another is given, in dollars. */
+  usualLimit: z.number(),
   jobs: z.array(statusJobSchema),
   backups: statusSchema.shape.backups.unwrap(),
   tmdb: statusSchema.shape.tmdb,
@@ -82,6 +91,15 @@ export const systemResultsSchema = z.object({
 });
 
 export const limitSchema = z.strictObject({ household: z.number().int().positive(), monthUsd: z.number().min(0).max(100_000) });
+
+export const inviteSchema = z.strictObject({
+  name: plainName,
+  country: field.region,
+  monthUsd: limitSchema.shape.monthUsd,
+});
+export const invitationSchema = z.object({ name: z.string(), url: z.string() });
+export const takeBackSchema = z.strictObject({ id: z.number().int().positive() });
+export const removeHouseholdSchema = leaveSchema.extend({ household: limitSchema.shape.household });
 
 const change = settingsPageSchema.shape;
 export const systemSettingsSchema = z.discriminatedUnion('group', [

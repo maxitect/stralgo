@@ -1,3 +1,4 @@
+import { whenHouseholdGoes } from '../db/index.js';
 import type { Undo } from '../db/who.js';
 
 /**
@@ -6,6 +7,8 @@ import type { Undo } from '../db/who.js';
  */
 export function undoStore() {
   const kept = new Map<string, Undo>();
+  // As a restart would: it is rare, and a key says whose it is by a viewer or an account
+  whenHouseholdGoes(() => kept.clear());
   return {
     keep: (key: string, undo: Undo) => void kept.set(key, undo),
     /** Runs the undo, once. False when there is none, or what it would take back has changed. */

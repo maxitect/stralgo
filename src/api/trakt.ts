@@ -6,7 +6,7 @@ import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { removeSource } from '../db/outside.js';
 import { connectTrakt, traktSource } from '../db/trakt.js';
 import { traktApplication } from '../db/settings.js';
-import type { HouseholdDb } from '../db/index.js';
+import { type HouseholdDb, whenHouseholdGoes } from '../db/index.js';
 import { errorMessage } from '../error-message.js';
 import { accountName, authorizeUrl, exchangeCode, pollDevice, startDevice, type Tokens, type TraktKeys } from '../sources/trakt.js';
 import type { errorSchema } from './schema/accounts.js';
@@ -32,6 +32,7 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
 /** One sign-in by redirect under way, kept in this process alone, under its `state`. */
 type Redirect = {
+  household: number;
   sessionId: string;
   viewerId: number;
   givenBy: string | null;
@@ -54,6 +55,7 @@ type Outcome = z.infer<typeof traktCheckSchema> | { error: string };
 
 /** One sign-in under way. It lives in this process alone, so that nothing of it reaches the database or a backup. */
 type Attempt = {
+  household: number;
   device: ReturnType<typeof startDevice>;
   /** Set once Trakt has given the code, as are the two below. */
   expiresAt?: number;
@@ -73,6 +75,9 @@ export function traktConnect(askForJob: (db: HouseholdDb) => Promise<unknown>) {
   // One for each session and viewer: the code one person sees is no other's to complete
   const attempts = new Map<string, Attempt>();
   const redirects = new Map<string, Redirect>();
+  whenHouseholdGoes((household) => {
+    for (const under of [attempts, redirects]) for (const [key, one] of under) if (one.household === household) under.delete(key);
+  });
   const forgetRedirects = (sessionId: string, viewerId: number) => {
     for (const [state, one] of redirects) {
       if (one.sessionId === sessionId && one.viewerId === viewerId) redirects.delete(state);
@@ -138,7 +143,7 @@ export function traktConnect(askForJob: (db: HouseholdDb) => Promise<unknown>) {
       // Asked for twice, the same session gets the same code: the phone may be reading the first
       let one = mine(c);
       if (!one || one.done) {
-        one = { device: startDevice(keys), askedAt: Date.now() };
+        one = { household: c.var.db.household, device: startDevice(keys), askedAt: Date.now() };
         attempts.set(keyOf(c), one);
       }
       try {
@@ -167,6 +172,7 @@ export function traktConnect(askForJob: (db: HouseholdDb) => Promise<unknown>) {
       // One for each session and viewer: the latest tap is the one that counts
       forgetRedirects(sessionId, c.var.viewer.id);
       redirects.set(state, {
+        household: c.var.db.household,
         sessionId,
         viewerId: c.var.viewer.id,
         givenBy: c.var.givenBy,

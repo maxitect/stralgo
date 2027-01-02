@@ -26,7 +26,10 @@ const KINDS = {
   system: { cookiePrefix: 'stralgo-system', days: 30 },
 } satisfies Record<Kind, unknown>;
 
-function build(db: ReturnType<typeof getAuthDb>, secret: string, secure: boolean, kind: Kind) {
+/** The sign-in library's own connection, or a transaction that it is to write in. */
+type On = Parameters<typeof drizzleAdapter>[0];
+
+function build(db: On, secret: string, secure: boolean, kind: Kind) {
   const { cookiePrefix, days } = KINDS[kind];
   return betterAuth({
     baseURL: origin(secure),
@@ -42,7 +45,7 @@ function build(db: ReturnType<typeof getAuthDb>, secret: string, secure: boolean
       minPasswordLength: MIN_PASSWORD,
       maxPasswordLength: MAX_PASSWORD,
     },
-    user: { additionalFields: { viewerId: { type: 'number', required: false, input: false }, householdId: { type: 'number', required: false, input: false } } },
+    user: { additionalFields: { viewerId: { type: 'number', required: false, input: false }, householdId: { type: 'number', required: false, input: false }, toldAt: { type: 'date', required: false, input: false } } },
     session: { expiresIn: days * DAY, updateAge: DAY },
     databaseHooks: {
       session: {
@@ -77,12 +80,11 @@ function build(db: ReturnType<typeof getAuthDb>, secret: string, secure: boolean
 
 /**
  * The library set up with a secret: for each kind of account one instance for `https`, and one for `localhost` over plain
- * HTTP. They count the attempts together, by address.
+ * HTTP. They count the attempts together, by address. `db`: a transaction to make an account in.
  */
 export function createAuth(secret: string) {
   const built = new WeakMap<object, Partial<Record<`${Kind} ${'secure' | 'local'}`, ReturnType<typeof build>>>>();
-  return (secure: boolean, kind: Kind = 'household') => {
-    const db = getAuthDb();
+  return (secure: boolean, kind: Kind = 'household', db: On = getAuthDb()) => {
     const instances = built.get(db) ?? {};
     built.set(db, instances);
     const auth = (instances[`${kind} ${secure ? 'secure' : 'local'}`] ??= build(db, secret, secure, kind));

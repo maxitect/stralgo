@@ -18,7 +18,7 @@ import type { errorSchema } from './schema/accounts.js';
 import { checkSchema, passwordSchema, type stremioSchema } from './schema/stremio.js';
 import { requestFirstJobs } from './start.js';
 import { dateFormat, embeddingCost } from './status-jobs.js';
-import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb, whenHouseholdGoes } from '../db/index.js';
 
 type Check = z.infer<typeof checkSchema>['state'];
 type Outcome = { state: Check } | { error: string };
@@ -49,6 +49,7 @@ export function stremioApi(authFor: AuthFor) {
   const forget = (gone: (one: Attempt) => boolean) => {
     for (const [sessionId, one] of attempts) if (gone(one)) attempts.delete(sessionId);
   };
+  whenHouseholdGoes((household) => forget((one) => one.household === household));
   const mine = (c: Context<AccessEnv>) => {
     forget((one) => Date.now() >= one.expiresAt);
     return attempts.get(c.var.principal.sessionId);
@@ -127,7 +128,8 @@ export function stremioApi(authFor: AuthFor) {
         connected: connection ? dateFormat(c.var.config).format(connection.connectedAt) : null,
         environment,
         unreadable: !!connection && !connection.key,
-        firstJobsCost: (await latestSucceededRun(c.var.db)) ? null : embeddingCost,
+        // Whoever runs the server pays, and an invited household is not asked for money
+        firstJobsCost: c.var.db.household !== FIRST_HOUSEHOLD || (await latestSucceededRun(c.var.db)) ? null : embeddingCost,
         attempt: !one || one.done || !link
           ? null
           : one.another

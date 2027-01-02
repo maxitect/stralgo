@@ -1,6 +1,6 @@
-import { and, asc, eq, gt, isNotNull, ne } from 'drizzle-orm';
-import { FIRST_HOUSEHOLD, getAuthDb, type HouseholdDb } from './index.js';
-import { companyTastes, conceptTastes, households, invites, keywordTastes, networkTastes, personTastes, strategyResults, SYSTEM, systemAdminLink, titleOpinions, users } from './schema/index.js';
+import { and, asc, eq, gt, isNotNull, ne, sql } from 'drizzle-orm';
+import { FIRST_HOUSEHOLD, getAuthDb, type HouseholdDb, type Queries } from './index.js';
+import { companyTastes, conceptTastes, householdInvitations, households, invites, keywordTastes, networkTastes, personTastes, strategyResults, SYSTEM, systemAdminLink, titleOpinions, users } from './schema/index.js';
 
 /** Whether `/setup` is over. The system admin does not count: it would close before the first household has an admin. */
 export const hasAccounts = async () =>
@@ -43,21 +43,34 @@ export async function restoreSystemLink(link: SystemLink): Promise<void> {
 }
 
 /**
+ * Holds the system admin's account to the end of the transaction, so that it cannot be removed before what is being made
+ * is there to refuse it. False where there is none.
+ */
+export const holdSystemAdmin = async (tx: Queries): Promise<boolean> =>
+  (await tx.select({ id: users.id }).from(users).where(eq(users.role, SYSTEM)).for('share')).length > 0;
+
+/**
  * Removes the account with its sessions, any open link, and what only it could see (SPEC §9.8). The settings stay. Refused
- * with several households: nobody would be left to run them.
+ * with several households, or with an open invitation to one: nobody would be left to run them.
  */
 export const removeSystemAdmin = () =>
   getAuthDb().transaction(async (tx) => {
+    // Whoever invites or joins holds the account, and is waited for
+    await tx.select({ id: users.id }).from(users).where(eq(users.role, SYSTEM)).for('update');
     // A result that is being stored holds its household's row: it is waited for, and goes with the others
     if ((await tx.select({ id: households.id }).from(households).for('no key update')).length > 1) throw new Error('There are several households, and only the system admin runs them. Nothing was changed');
+    if (await tx.$count(householdInvitations, gt(householdInvitations.expiresAt, sql`now()`))) {
+      throw new Error('An invitation is open, and whoever has the link could still make a household. Take it back on the system admin’s page first. Nothing was changed');
+    }
+    await tx.delete(householdInvitations);
     await tx.delete(systemAdminLink);
     await tx.delete(strategyResults);
     await tx.delete(users).where(eq(users.role, SYSTEM));
   });
 
 /** A user name is unique across the instance, so this looks past the household. */
-export const isUsernameTaken = async (username: string) =>
-  (await getAuthDb().$count(users, eq(users.username, username))) > 0;
+export const isUsernameTaken = async (username: string, on: Queries = getAuthDb()) =>
+  (await on.$count(users, eq(users.username, username))) > 0;
 
 export const isAccountOf = async (db: HouseholdDb, userId: string) => (await db.$count(users, eq(users.id, userId))) > 0;
 

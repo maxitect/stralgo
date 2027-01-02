@@ -17,6 +17,29 @@ export const systemAdminLink = pgTable(
   (table) => [check('system_admin_link_one_row', sql`${table.id} = 1`)],
 );
 
+/**
+ * The open links that each make a household and its admin (SPEC §8.3). Using one deletes the row. There is no household yet,
+ * so what the system admin chose for it waits here.
+ */
+export const householdInvitations = pgTable(
+  'household_invitations',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    /** SHA-256 of the code in the link, in hexadecimal. */
+    codeHash: text('code_hash').notNull().unique(),
+    name: text('name').notNull(),
+    country: text('country').notNull(),
+    monthUsd: doublePrecision('month_usd').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    check('household_invitations_code_hash', sql`${table.codeHash} ~ '^[0-9a-f]{64}$'`),
+    check('household_invitations_name', sql`${table.name} <> ''`),
+    check('household_invitations_country', sql`${table.country} ~ '^[A-Z]{2}$'`),
+    check('household_invitations_month_usd', sql`${table.monthUsd} >= 0`),
+  ],
+);
+
 // SPEC §10.3: all that the system admin's role may read. The views have their owner's rights and go past the policies, so
 // each column is named, and none may hold a title, a viewer, an error's text, a count of rows or a household's time of day
 
@@ -30,11 +53,24 @@ export const systemHouseholds = pgView('system_households', {
   sharesResults: boolean('shares_results').notNull(),
   /** The day of the latest rows. */
   rowsMadeOn: date('rows_made_on'),
+  /** Whether its Stremio was ever connected, without which it has no jobs. The first one's key may be in the environment. */
+  setUp: boolean('set_up').notNull(),
 }).as(sql`
   select h.id, h.name, h.month_usd, h.shares_results,
     (select max((r.created_at at time zone ${clockOf('r.household_id')})::date) from recommendation_runs r
-      where r.household_id = h.id and r.outcome = 'succeeded') as rows_made_on
+      where r.household_id = h.id and r.outcome = 'succeeded') as rows_made_on,
+    h.id = 1 or exists (select from stremio_connection s where s.household_id = h.id)
+      or exists (select from recommendation_runs r where r.household_id = h.id) as set_up
   from households h`);
+
+/** The open invitations, without their codes. */
+export const systemInvitations = pgView('system_invitations', {
+  id: integer('id').notNull(),
+  name: text('name').notNull(),
+  country: text('country').notNull(),
+  monthUsd: doublePrecision('month_usd').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}).as(sql`select i.id, i.name, i.country, i.month_usd, i.expires_at from household_invitations i where i.expires_at > now()`);
 
 /** By the month of the household's clock. A run whose cost is not known counts at its most, as for the limit (SPEC §10.4). */
 export const systemHouseholdCosts = pgView('system_household_costs', {

@@ -9,10 +9,10 @@ import { activeViewers } from '../db/labels.js';
 import { SYSTEM, type viewers } from '../db/schema/index.js';
 import { type AuthFor, CLIENT_IP_HEADER, type Kind } from './auth.js';
 import { ANSWERED_BY } from './limits.js';
-import { householdDb, type HouseholdDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD, householdDb, type HouseholdDb } from '../db/index.js';
 
 /** Who is signed in. `viewerId` is whose pages are theirs, if anyone's. */
-export type Principal = { userId: string; sessionId: string; username: string; isAdmin: boolean; viewerId: number | null; household: number };
+export type Principal = { userId: string; sessionId: string; username: string; isAdmin: boolean; viewerId: number | null; household: number; told: boolean };
 
 type Viewer = typeof viewers.$inferSelect;
 
@@ -40,10 +40,13 @@ type Rule = {
    * `viewer`: of the viewer named by the path's `:viewer` segment. `sharer`: the admin, and every member while there is a
    * system admin, whom the results of their tests go to. The last three are the system admin's: its pages, and with no
    * session its sign-in and the page of the link that makes the account. Where one is not the caller's it answers 404.
+   * `joining`: open to all, and there only while a system admin can invite.
    */
-  access: 'public' | 'signedIn' | 'viewer' | 'admin' | 'sharer' | 'system' | 'systemSignIn' | 'systemLink';
+  access: 'public' | 'joining' | 'signedIn' | 'viewer' | 'admin' | 'sharer' | 'system' | 'systemSignIn' | 'systemLink';
   /** Read by a script: a missing session is answered 401, not with the sign-in page. */
   data?: true;
+  /** Also for somebody of an invited household who was not told yet what is kept and who can read it. */
+  untold?: true;
 };
 
 const open: Rule = { access: 'public' };
@@ -68,6 +71,12 @@ export const rules: Record<string, Rule> = {
   'GET /setup': open,
   'GET /sign-in': open,
   'GET /invite': open,
+  'GET /join': { access: 'joining' },
+  'POST /api/join': { access: 'joining' },
+  // What is kept of an invited household and who can read it: its people see this before any other page
+  'GET /welcome': { access: 'signedIn', untold: true },
+  'GET /api/welcome': { access: 'signedIn', data: true, untold: true },
+  'POST /api/welcome': { access: 'signedIn', data: true, untold: true },
   // Back from Trakt. A browser with no session is told so there, and nothing is written
   'GET /trakt/return': open,
   'GET /': signedIn,
@@ -105,8 +114,8 @@ export const rules: Record<string, Rule> = {
   'POST /api/setup': open,
   'POST /api/sign-in': open,
   'POST /api/invite': open,
-  'POST /api/sign-out': signedInData,
-  'POST /api/sign-out-everywhere': signedInData,
+  'POST /api/sign-out': { access: 'signedIn', data: true, untold: true },
+  'POST /api/sign-out-everywhere': { access: 'signedIn', data: true, untold: true },
   // The caller's own switch: no body names another account
   'POST /api/let-admin': signedInData,
   'GET /api/session': signedInData,
@@ -151,6 +160,11 @@ export const rules: Record<string, Rule> = {
   'POST /api/settings/recheck': adminData,
   'POST /api/settings/stremio/start': adminData,
   'POST /api/settings/stremio/replace': adminData,
+  // An invited household's own: who is in it, its addon's address, a copy of its data, and its end. The routes see to it
+  'POST /api/viewers': adminData,
+  'POST /api/start/addon': adminData,
+  'POST /api/leave': adminData,
+  'POST /api/leave/export': adminData,
   'GET /api/experiments': adminData,
   'POST /api/experiments/asking': adminData,
   'POST /api/experiments/test': adminData,
@@ -251,6 +265,9 @@ export const rules: Record<string, Rule> = {
   'GET /api/system/results': system,
   'POST /api/system/sign-out': system,
   'POST /api/system/limit': system,
+  'POST /api/system/invite': system,
+  'POST /api/system/invite/back': system,
+  'POST /api/system/remove': system,
   'POST /api/system/settings': system,
   'POST /api/system/categories': system,
   'POST /api/system/run': system,
@@ -330,9 +347,9 @@ async function readUser(c: Context, authFor: AuthFor, kind: Kind) {
 type Found = NonNullable<Awaited<ReturnType<typeof readUser>>>;
 
 function principalOf({ user, session }: Found): Principal | undefined {
-  const { id, username, role, viewerId, householdId: household } = user;
+  const { id, username, role, viewerId, householdId: household, toldAt } = user;
   if (role === SYSTEM || household == null) return undefined;
-  return { userId: id, sessionId: session.id, username: username ?? '', isAdmin: role === 'admin', viewerId: viewerId ?? null, household };
+  return { userId: id, sessionId: session.id, username: username ?? '', isAdmin: role === 'admin', viewerId: viewerId ?? null, household, told: household === FIRST_HOUSEHOLD || !!toldAt };
 }
 
 /** Whether the system admin's route is the caller's. Only its own cookie is read, and the account has to be that one. */
@@ -364,6 +381,7 @@ export const access =
     const rule = rules[`${route.method} ${route.path}`];
     if (!rule) return c.body(null, 404);
     if (rule.access === 'public') return next();
+    if (rule.access === 'joining') return (await hasSystemAdmin()) ? next() : c.body(null, 404);
 
     if (rule.access === 'system' || rule.access === 'systemSignIn' || rule.access === 'systemLink') {
       return (await admitsToSystem(c, authFor, rule)) ? next() : c.body(null, 404);
@@ -381,6 +399,12 @@ export const access =
       if (!(await hasAccounts())) return c.redirect('/setup', 303);
       const { pathname, search } = new URL(c.req.url);
       return c.redirect(`/sign-in?${new URLSearchParams({ next: safeNext(`${pathname}${search}`) })}`, 303);
+    }
+    // Before anything is asked of them, or connected. An answer that waits on a phone goes on waiting, as with no session
+    if (!principal.told && !rule.untold) {
+      if (rule.data) return c.body(null, 401);
+      const { pathname, search } = new URL(c.req.url);
+      return c.redirect(`/welcome?${new URLSearchParams({ next: safeNext(`${pathname}${search}`) })}`, 303);
     }
     c.set('principal', principal);
     c.set('db', householdDb(principal.household));

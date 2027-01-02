@@ -29,7 +29,7 @@ import { titlesToLookAt } from './look-again.js';
 import { cardIdOf, readCheck } from './still-never.js';
 import { endsQuestion } from './who-questions.js';
 import { whyNot } from './why-not.js';
-import type { HouseholdDb } from '../db/index.js';
+import { type HouseholdDb, whenHouseholdGoes } from '../db/index.js';
 
 // The page holds these ready, and asks for more while it still has some
 const batch = 24;
@@ -38,6 +38,7 @@ const batch = 24;
 // a title embedded again, which can wait for the next restart
 // By household: the pool leaves out its library
 const cached = new Map<number, { key: string; pool: PoolTitle[]; regions: ReturnType<typeof questionRegions> }>();
+whenHouseholdGoes((household) => void cached.delete(household));
 let loading: Promise<unknown> = Promise.resolve();
 
 async function loadPool(db: HouseholdDb) {

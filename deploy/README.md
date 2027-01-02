@@ -1,6 +1,6 @@
 # Running stralgo
 
-One Docker Compose project: `app` (the addon), `scheduler` (the daily jobs) and `db` (PostgreSQL with pgvector). One instance serves one household.
+One Docker Compose project: `app` (the addon), `scheduler` (the daily jobs) and `db` (PostgreSQL with pgvector). One instance serves one household, and can take in [a few more](#several-households), of people you know.
 
 ## Requirements
 
@@ -648,20 +648,25 @@ To take the account away, which gives your admin everything back as it stands th
 docker compose -f deploy/compose.yaml run --rm app job system-admin --remove
 ```
 
-It is refused while there is more than one household. On a PostgreSQL whose user may not create a role, `job migrate` says what to run first. To hand in a backtest, run `pnpm backtest --household <id> --share` where the code and the database are.
+It is refused while there is more than one household, or an invitation to one is open. On a PostgreSQL whose user may not create a role, `job migrate` says what to run first. To hand in a backtest, run `pnpm backtest --household <id> --share` where the code and the database are.
 
-### Another household, by hand
+### Several households
 
-With one household, leave this out. An instance can serve a few, of people you know: each with its own people, Stremio account, answers and rows, and none sees anything of another. Whoever runs the server can read what every household keeps there, and pays for all of them. Invitations from the app are still to come; until then a command makes a household, once yours has its admin:
+With one household, leave this out. An instance can serve a few, of people you know: each with its own people, Stremio account, answers and rows, and none sees anything of another. There is room for about six. You pay for what their AI features cost, up to a limit for each, and whoever runs the server can read what every household keeps there. Each is told so before it connects anything.
+
+1. Make yourself [a system admin](#a-system-admin), once.
+2. On its dashboard, under _Households_, choose _Invite a household_. Give it a name, its country and its limit in dollars a month, and send the link. It works once, for 7 days, and can be taken back until it is used.
+3. Whoever opens the link chooses a user name and a password and is that household's admin. The pages lead them on: what is kept and who can read it, who watches, connecting their Stremio, and the address of their addon, shown once. Their jobs start when Stremio is connected.
+
+The household has your region, release regions and language. One in another country is refused for now, and while there are several none can change its region, in the app or in `config.json`: after such a change of the file the app and the scheduler do not start, and the log says what to put back.
+
+**Leaving.** Its admin can download a copy of its data and delete the household, under _More_, _Settings_. You can remove it on the dashboard, with its name and your password: tell its people first. Either way everything of theirs is deleted at once, and titles stay in the catalogue. The [weekly dumps](#backups) hold the household until the last of the 8 is replaced. Delete copies of them that you keep elsewhere yourself.
+
+**By hand.** A command makes a household too, once yours has its admin. It asks for a password for that admin, and shows the address of their addon once, which holds its token: send it to nobody else. They see the page on what is kept when they first sign in.
 
 ```sh
 docker compose -f deploy/compose.yaml run --rm app job household add \
   --name 'The others' --viewer alex=Alex --viewer sam=Sam --timezone Europe/London --admin others
-```
-
-It asks for a password for that admin, who signs in at the same address and connects their Stremio. Their jobs start then. The command shows the address of their addon once, which holds its token: send it to nobody else. The household has your region, release regions and language. One in another country is refused for now, and while there are several none can change its region, in the app or in `config.json`: after such a change of the file the app and the scheduler do not start, and the log says what to put back.
-
-```sh
 # What each cost this month, and its limit
 docker compose -f deploy/compose.yaml run --rm app job household list
 # What the weekly picks and the dossiers of household 2 may cost in a month, in dollars. $25 to begin with, 0 for none
@@ -737,7 +742,9 @@ docker compose -f deploy/compose.yaml run --rm scheduler job embed </dev/null
 docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 ```
 
-5. Once the rows look right, delete the old database. This cannot be undone:
+5. With [several households](#several-households), a dump brings back what was there when it was made. A household that left since is there again, with its key to Stremio, and its jobs run: remove it again on the system admin's dashboard, at once. So is an invitation that was used or taken back since, if its 7 days are not over: take it back there. A household that joined after the dump was made is gone, and has to be invited again.
+
+6. Once the rows look right, delete the old database. This cannot be undone:
 
 ```sh
 docker compose -f deploy/compose.yaml exec -T db dropdb -U stralgo stralgo_before_restore

@@ -25,7 +25,20 @@ export const SignInForm = ({ send }: Pick<React.ComponentProps<typeof Form>, 'se
 );
 
 export function SignInPage() {
-  const next = new URLSearchParams(location.search).get('next') ?? '/';
+  const asked = new URLSearchParams(location.search);
+  const next = asked.get('next') ?? '/';
+  if (asked.has('left')) {
+    return (
+      <Bare>
+        <h1>Everything is deleted</h1>
+        <p>Nothing of your household is left here but the copies in the server’s weekly backups, which are gone after about 8 weeks.</p>
+        <p className="text-muted-foreground">
+          This server forgot its key to your Stremio account, and signed nothing out there. In Stremio, take the addon out. You
+          can close this page.
+        </p>
+      </Bare>
+    );
+  }
   return (
     <Bare>
       <h1>Sign in</h1>
@@ -82,6 +95,27 @@ export function InvitePage() {
       <a href="/sign-in" className="inline-flex min-h-11 items-center self-start underline underline-offset-3">
         I have an account
       </a>
+    </Bare>
+  );
+}
+
+let joinCode: string | undefined;
+
+/** The page of the link that makes a household of one's own (SPEC §8.3). */
+export function JoinPage() {
+  const code = (joinCode ??= takeCode());
+  return (
+    <Bare>
+      <h1>Create your account</h1>
+      <p className="text-muted-foreground">
+        You will be the admin of your household here. The next page says what is kept, who can read it and how to leave, before
+        anything is connected. The link works once.
+      </p>
+      <Form className={panel} send={(fields) => go('/api/join', { ...fields, code })}>
+        <UserNameField />
+        <NewPasswordField />
+        <Button type="submit">Create my account</Button>
+      </Form>
     </Bare>
   );
 }

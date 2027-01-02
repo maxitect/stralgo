@@ -6,6 +6,10 @@ import { Notice } from '@/components/notice';
 import { postJson } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 
+/** What a result holds, and what it does not. */
+export const SHARED =
+  'They see numbers of each test on your answers, such as “better for one of two people”, and with how many answers, in tens. Never a title, an answer or a name. Somebody with fewer than 100 answers is left out. Switched off, what was shared is deleted.';
+
 /** Whether what the household's tests find goes to the system admin (SPEC §9.8). Any member may say no. */
 export function Sharing() {
   const { data, failed, reload } = useLoad<z.infer<typeof sharingSchema>>('/api/sharing');
@@ -37,9 +41,7 @@ export function Sharing() {
             <span className="flex min-w-0 flex-col">
               <span className="font-semibold">Share how well each way of recommending did</span>
               <span id="sharing-about" className="text-sm text-muted-foreground">
-                They see numbers of each test on your answers, such as “better for one of two people”, and with how many answers, in
-                tens. Never a title, an answer or a name. Somebody with fewer than 100 answers is left out. Switched off, what was
-                shared is deleted.
+                {SHARED}
               </span>
             </span>
           </label>

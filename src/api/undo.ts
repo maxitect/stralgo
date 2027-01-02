@@ -1,3 +1,5 @@
+import { whenHouseholdGoes } from '../db/index.js';
+
 /**
  * Saves one answer of the Rate or Tastes page, or with no `write` undoes it, tapped at `at` on the phone
  * (SPEC §8.3). `givenBy`: somebody else gave or undid it, which says nothing of what the viewer answers themselves.
@@ -6,6 +8,7 @@ export function answerSaver() {
   // When each answer was last taken back: a request that was still on its way must not bring it back. Kept only
   // until a restart, which outlasts any request
   const undone = new Map<string, number>();
+  whenHouseholdGoes(() => undone.clear());
   return async (
     key: string,
     at: number,

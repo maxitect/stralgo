@@ -4,10 +4,12 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { z } from 'zod';
 import { type AccessEnv, appendCookies, isSecure, sessionHeaders } from '../auth/access.js';
 import type { AuthFor } from '../auth/auth.js';
-import { hashOfCode } from '../auth/link-code.js';
+import { hashOfCode, linkExpiry, newLinkCode } from '../auth/link-code.js';
 import type { configSchema } from '../config.js';
 import { dayIn } from '../day.js';
 import { hasSystemAdmin, isUsernameTaken, restoreSystemLink, takeSystemLink } from '../db/accounts.js';
+import { ONE_COUNTRY, saveInvitation, takeBackInvitation } from '../db/households.js';
+import { FIRST_HOUSEHOLD } from '../db/index.js';
 import { LEARNER_CHECK, LEARNER_FOR_ALL } from '../db/job-requests.js';
 import { type Learner, readService } from '../db/learners.js';
 import { SYSTEM } from '../db/schema/index.js';
@@ -15,6 +17,7 @@ import {
   instanceConfig,
   readHouseholdJobs,
   readHouseholds,
+  readInvitations,
   readMonths,
   readSharedRequests,
   readSharedRuns,
@@ -31,8 +34,10 @@ import { envSchema } from '../env.js';
 import { latestDump } from '../jobs/backup.js';
 import { recheckEstimate } from '../jobs/enrich.js';
 import { tabpfnVerdict } from '../jobs/learner-machine.js';
-import { RULES } from './accounts.js';
+import { leave } from '../jobs/leave.js';
+import { addressOf, RULES } from './accounts.js';
 import { categoriesFeature, refusedChoice } from './ai.js';
+import { BUSY, isItsName, WRONG_NAME } from './leave.js';
 import { passwordCheck } from './password.js';
 import type { passwordSignIn } from './password-sign-in.js';
 import { type errorSchema, inviteAcceptSchema, type nextSchema } from './schema/accounts.js';
@@ -40,11 +45,15 @@ import type { settingsRefusedSchema } from './schema/settings.js';
 import { downloadSchema, runJobSchema } from './schema/status.js';
 import {
   categoriesChoiceSchema,
+  type invitationSchema,
+  inviteSchema,
   learnerAskSchema,
   limitSchema,
   offerSchema,
+  removeHouseholdSchema,
   type systemPageSchema,
   systemSettingsSchema,
+  takeBackSchema,
 } from './schema/system.js';
 import { RECHECK, refusedFields, timesOf } from './settings.js';
 import { backupDir, sendDump, size } from './status.js';
@@ -69,7 +78,7 @@ async function householdsNow(config: Config, now: Date): Promise<Household[]> {
   const month = today.slice(0, 7);
   const months = await readMonths();
   const jobs = await readHouseholdJobs();
-  return (await readHouseholds()).map(({ id, name, monthUsd: limit, rowsMadeOn }) => {
+  return (await readHouseholds()).map(({ id, name, monthUsd: limit, rowsMadeOn, setUp }) => {
     const spent = months.find((one) => one.householdId === id && one.month.startsWith(month))?.usd ?? 0;
     const own = jobs.filter((one) => one.householdId === id);
     return {
@@ -81,6 +90,8 @@ async function householdsNow(config: Config, now: Date): Promise<Household[]> {
       atLimit: !!limit && spent >= limit,
       leftOut: limit ? own.flatMap(({ jobName, outcome, endedOn }) => (outcome === 'left_out' && endedOn.startsWith(month) ? (nameOfJob(jobName) ?? []) : [])) : [],
       rows: rowsMadeOn && day(rowsMadeOn),
+      setUp,
+      removable: id !== FIRST_HOUSEHOLD,
       jobs: own
         .flatMap(({ jobName, outcome, endedOn }) => {
           const known = nameOfJob(jobName);
@@ -150,6 +161,8 @@ async function page(config: Config, username: string, now = new Date()): Promise
     username,
     needs: needs.filter((one) => one !== false),
     households,
+    invitations: (await readInvitations()).map(({ id, name, country, monthUsd, expiresAt }) => ({ id, name, country, limit: monthUsd, until: date.format(expiresAt) })),
+    usualLimit: params.household_month_usd,
     jobs,
     backups: { visible, last: dump ? { when: date.format(dump.mtime), size: size(dump.size) } : null },
     tmdb: tmdb ? { ...tmdb, oldest: date.format(tmdb.oldest), limit: params.tmdb_max_age_days } : null,
@@ -163,8 +176,9 @@ async function page(config: Config, username: string, now = new Date()): Promise
 }
 
 /**
- * The system admin's data and actions (SPEC §8.3), under `/api/system`. No household's connection is made here: what is
- * read of one comes through the views of the role that has no right to its tables. `file` is `config.json`.
+ * The system admin's data and actions (SPEC §8.3), under `/api/system`. What is read of a household comes through the views
+ * of the role that has no right to its tables. Only to remove one, or to invite, does another module reach past them, and
+ * it answers with no more than how that went. `file` is `config.json`.
  */
 export function systemApi(authFor: AuthFor, file: Config, signIn: ReturnType<typeof passwordSignIn>) {
   const own: AuthFor = (secure) => authFor(secure, SYSTEM);
@@ -223,6 +237,36 @@ export function systemApi(authFor: AuthFor, file: Config, signIn: ReturnType<typ
       if (!parsed.success) return refuse(c, 'A limit is a number of dollars, 0 or more.', 400);
       const { household, monthUsd } = parsed.data;
       return (await setHouseholdLimit(household, monthUsd)) ? done(c) : refuse(c, 'That household has no limit to set.', 404);
+    })
+    .post('/invite', async (c) => {
+      const parsed = inviteSchema.safeParse(await sentTo(c));
+      if (!parsed.success) {
+        const [[place, why] = []] = Object.entries(refusedFields(parsed.error));
+        const what = { name: 'The name', country: 'The country', monthUsd: 'The limit' }[place ?? ''];
+        return refuse(c, what === 'The limit' || !what ? 'A limit is a number of dollars, 0 or more.' : `${what} ${why}.`, 400);
+      }
+      const code = newLinkCode();
+      const made = await saveInvitation({ ...parsed.data, codeHash: hashOfCode(code), expiresAt: linkExpiry(new Date()) }, file);
+      if (made === 'another country') return refuse(c, ONE_COUNTRY);
+      // `--remove` on the server got there first
+      if (made === 'no system admin') return c.body(null, 404);
+      return c.json({ name: parsed.data.name, url: addressOf(c, `/join#${code}`) } satisfies z.infer<typeof invitationSchema>);
+    })
+    .post('/invite/back', async (c) => {
+      const parsed = takeBackSchema.safeParse(await sentTo(c));
+      if (!parsed.success) return c.body(null, 400);
+      return (await takeBackInvitation(parsed.data.id)) ? done(c) : refuse(c, 'That link was used already, or has run out.');
+    })
+    .post('/remove', async (c) => {
+      const parsed = removeHouseholdSchema.safeParse(await sentTo(c));
+      if (!parsed.success) return c.body(null, 400);
+      const { household, name, password } = parsed.data;
+      const found = (await readHouseholds()).find(({ id }) => id === household);
+      if (!found || household === FIRST_HOUSEHOLD) return refuse(c, 'That household cannot be removed.', 404);
+      if (!isItsName(name, found.name)) return refuse(c, WRONG_NAME);
+      const refused = await confirmPassword(c, password);
+      if (refused) return refused;
+      return (await leave(household)) === 'busy' ? refuse(c, BUSY) : done(c);
     })
     .post('/settings', async (c) => {
       const parsed = systemSettingsSchema.safeParse(await sentTo(c));

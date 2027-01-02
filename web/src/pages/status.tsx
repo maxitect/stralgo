@@ -1,4 +1,3 @@
-import type { errorSchema } from '@schema/accounts';
 import type { statusSchema, stremioProblemSchema } from '@schema/status';
 import { useEffect, useState } from 'react';
 import type { z } from 'zod';
@@ -21,7 +20,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { postJson, signInAddress } from '@/lib/api';
+import { postJson } from '@/lib/api';
+import { save } from '@/lib/download';
 import { useLoad } from '@/lib/use-load';
 
 type Data = z.infer<typeof statusSchema>;
@@ -184,30 +184,10 @@ function Download({ api = '/api/status', holds }: { api?: Api; holds: string }) 
   const [sending, setSending] = useState(false);
   const download = async () => {
     setSending(true);
-    setError(undefined);
-    try {
-      const response = await fetch(`${api}/download`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
-      });
-      if (response.status === 401) return location.assign(signInAddress());
-      if (!response.ok) {
-        const said = (await response.json().catch(() => null)) as z.infer<typeof errorSchema> | null;
-        return setError(said?.error ?? 'That did not work. Try again.');
-      }
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(await response.blob());
-      link.download = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? 'backup.sql.gz';
-      link.click();
-      // Not at once: some browsers read the address after the click has returned
-      setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-      setPassword('');
-    } catch {
-      setError('The server did not answer. Try again.');
-    } finally {
-      setSending(false);
-    }
+    const failed = await save(`${api}/download`, { password }, 'backup.sql.gz');
+    setError(failed);
+    if (!failed) setPassword('');
+    setSending(false);
   };
   return (
     <form

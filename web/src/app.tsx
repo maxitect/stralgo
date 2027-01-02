@@ -22,7 +22,7 @@ import RatePage from './pages/rate';
 import { SearchPage } from './pages/search';
 import { MemberSettingsPage, SettingsPage } from './pages/settings';
 import { StartPage } from './pages/start';
-import { InvitePage, SetupPage, SignInPage } from './pages/sign-in';
+import { InvitePage, JoinPage, SetupPage, SignInPage } from './pages/sign-in';
 import { StatsPage } from './pages/stats';
 import { StatusPage } from './pages/status';
 import { SystemPage } from './pages/system';
@@ -32,13 +32,16 @@ import { TitlePage } from './pages/title';
 import { TraktReturnPage } from './pages/trakt-return';
 import VerdictsPage from './pages/verdicts';
 import { WatchPage } from './pages/watch';
+import { WelcomePage } from './pages/welcome';
 import { TitleViewer } from './title/viewer';
 
-/** The pages that no household's session draws, by address: those seen without one, and the system admin's. */
+/** The pages that no household's session draws, by address: those seen without one or before all others, and the system admin's. */
 const BARE: Record<string, () => React.ReactNode> = {
   '/sign-in': SignInPage,
   '/setup': SetupPage,
   '/invite': InvitePage,
+  '/join': JoinPage,
+  '/welcome': WelcomePage,
   '/trakt/return': TraktReturnPage,
   '/system': SystemPage,
   '/system/sign-in': SystemSignInPage,

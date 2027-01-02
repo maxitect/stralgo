@@ -75,6 +75,18 @@ const calls: [route: string, body: unknown, status: number][] = [
   ['POST /api/system/learners/test', { learner: 'linear' }, 204],
   ['POST /api/system/learners/test', { learner: 'tabpfn' }, 409],
   ['POST /api/system/learners/offer', { learner: 'linear', offered: false }, 204],
+  ['POST /api/system/invite', { name: 'Friends', country: 'GB', monthUsd: 10 }, 200],
+  ['POST /api/system/invite', { name: 'Friends', country: 'FR', monthUsd: 10 }, 409],
+  ['POST /api/system/invite', { name: '', country: 'GB', monthUsd: 10 }, 400],
+  ['POST /api/system/invite', { name: 'Friends', country: 'GB', monthUsd: -1 }, 400],
+  ['GET /api/system', undefined, 200],
+  ['POST /api/system/invite/back', { id: 1 }, 204],
+  ['POST /api/system/invite/back', { id: 1 }, 409],
+  ['POST /api/system/remove', { household: 1, name: 'House one', password }, 404],
+  ['POST /api/system/remove', { household: 2, name: 'House one', password }, 409],
+  ['POST /api/system/remove', { household: 2, name: 'Second household', password: 'not the password' }, 403],
+  ['POST /api/system/remove', { household: 2, name: 'Second household', password }, 204],
+  ['POST /api/system/remove', { household: 2, name: 'Second household', password }, 404],
   ['POST /api/system/sign-in', { username: 'root', password: 'wrong password' }, 401],
   ['POST /api/system/join', { code: 'x', username: 'another', password }, 400],
   ['GET /api/system', undefined, 200],
@@ -186,7 +198,7 @@ describe('who may call them', { timeout: 60_000 }, () => {
     await createSystemAdmin();
     await createAccount('boss', 'admin');
     const on = app();
-    const theirs = Object.keys(rules).filter((route) => !isSystem(route) && rules[route]!.access !== 'public');
+    const theirs = Object.keys(rules).filter((route) => !isSystem(route) && !['public', 'joining'].includes(rules[route]!.access));
     const own = await sessionCookie('root', 'system');
     const renamed = own.replace('stralgo-system.', 'stralgo.');
     expect(await statuses(on, theirs, renamed)).toEqual(theirs.toSorted().map((route) => [route, 404]));

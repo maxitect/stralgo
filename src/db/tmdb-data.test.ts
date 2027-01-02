@@ -73,7 +73,7 @@ const notTmdb = [
   'additions', 'ai_choices', 'ai_host_reports', 'category_call_titles', 'category_calls', 'category_corrections',
   'category_definitions', 'category_run_changes', 'category_runs', 'category_versions', 'company_tastes', 'concept_tastes',
   'credentials', 'curator_pick_sources', 'description_searches', 'dismissals', 'dossier_refreshes', 'embedding_models',
-  'external_watches', 'home_rows', 'household_costs', 'household_settings', 'households', 'imdb_ratings', 'impressions', 'installed_rows', 'invites',
+  'external_watches', 'home_rows', 'household_costs', 'household_invitations', 'household_settings', 'households', 'imdb_ratings', 'impressions', 'installed_rows', 'invites',
   'job_requests', 'job_run_counts', 'job_runs', 'job_times', 'keyword_tastes', 'learner_choices', 'learner_read_answers',
   'learner_service', 'learner_test_figures', 'learner_test_parts', 'learner_test_points', 'learner_tests', 'library_snapshots',
   'network_tastes', 'never_candidates', 'never_checks', 'opinion_dismissals', 'outside_items', 'outside_marks', 'outside_plays',

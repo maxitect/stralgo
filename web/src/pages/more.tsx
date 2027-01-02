@@ -99,7 +99,8 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
         </section>
       )}
       <InstallSteps />
-      <ul className="min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:gap-2.5">
+      <ul className="flex flex-col gap-2.5 min-[900px]:grid min-[900px]:grid-cols-2">
+        {session.household && <RowLink href="/welcome" title="What is kept" about="What this server holds of you, who can read it and how to leave" />}
         <RowLink href="/about" title="About" about="Where the films, series, ratings and pictures come from" />
       </ul>
       <section className="flex flex-col gap-2 rounded-lg border bg-card p-4 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:items-center min-[900px]:gap-4">

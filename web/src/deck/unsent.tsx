@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { createOutbox, type Kind, type Outbox } from './outbox';
-import { whoIsSignedIn } from './me';
+import { createOutbox, type Entry, isMine, type Kind, type Outbox } from './outbox';
+import { type Me, whoIsSignedIn } from './me';
 import { Status } from './status';
 
 /** Whether the open page sends the queue itself: Home sends every one of its viewer, and a title's page the ratings. */
@@ -10,13 +10,14 @@ const sentByPage = (kind: string, slug: string, path: string, viewer: string | u
 const KEY = /^(rate|tastes|verdicts):([^:]+):/;
 
 /** The queues on this phone that hold an answer of the signed-in account, but for those the open page sends. */
-export function waitingQueues(storage: Storage, username: string, path: string, viewer: string | undefined) {
+export function waitingQueues(storage: Storage, me: Me, path: string, viewer: string | undefined) {
   const found = new Map<string, { kind: Kind; slug: string }>();
   for (const key of Object.keys(storage)) {
     const [, kind, of] = KEY.exec(key) ?? [];
     if (!kind || !of || sentByPage(kind, of, path, viewer)) continue;
     try {
-      if ((JSON.parse(storage.getItem(key)!) as { by?: string }).by !== username) continue;
+      const entry = JSON.parse(storage.getItem(key)!) as Entry;
+      if (!entry.by || !isMine(entry, me)) continue;
     } catch {
       continue;
     }
@@ -36,7 +37,7 @@ export function Unsent({ path, viewer }: { path: string; viewer: string | undefi
     const me = whoIsSignedIn();
     let made: Outbox[] = [];
     try {
-      made = waitingQueues(localStorage, me!.username, path, viewer).map((queue) =>
+      made = waitingQueues(localStorage, me!, path, viewer).map((queue) =>
         createOutbox({
           ...queue,
           storage: () => localStorage,

@@ -163,8 +163,9 @@ async function withoutFile(db: HouseholdDb, file: Partial<Config>, { household, 
     .where(eq(viewers.active, true))
     .orderBy(asc(viewers.position), asc(viewers.id));
   const times = Object.entries(file.schedule ?? {}).filter(([job]) => instanceChains.some((one) => one === job));
-  return configSchema.parse({
-    viewers: people,
+  const settings = configSchema.parse({
+    // An invited household has nobody until its admin has said who watches, and has to be read all the same
+    viewers: people.length ? people : [{ slug: 'nobody', name: 'Nobody' }],
     region: household?.region ?? undefined,
     releaseRegions: regions.length ? regions : undefined,
     language: file.language,
@@ -172,6 +173,7 @@ async function withoutFile(db: HouseholdDb, file: Partial<Config>, { household, 
     categories: file.categories,
     schedule: Object.fromEntries(times),
   });
+  return { ...settings, viewers: people };
 }
 
 /**

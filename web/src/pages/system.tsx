@@ -162,7 +162,7 @@ export function SystemPage() {
             </nav>
             <div className="flex flex-col gap-5 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start">
               <div className="flex min-w-0 flex-col gap-5">
-                <Households households={data.households} reload={reload} />
+                <Households households={data.households} invitations={data.invitations} usualLimit={data.usualLimit} reload={reload} />
                 <Results />
               </div>
               <div className="flex min-w-0 flex-col gap-5">

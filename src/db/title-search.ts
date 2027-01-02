@@ -4,7 +4,7 @@ import { and, countDistinct, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { conceptNames, entityKey, imdbCounterparts, listed } from '../engine/concepts.js';
 import { params } from '../engine/params.js';
 import { placed } from '../engine/placed.js';
-import { getDb, type HouseholdDb, type Queries } from './index.js';
+import { getDb, type HouseholdDb, type Queries, whenHouseholdGoes } from './index.js';
 import { readPeopleFacts } from './people.js';
 import {
   categoryCorrections,
@@ -269,6 +269,9 @@ type Members = { stamp: string; at: number; members: Promise<ReadonlySet<string>
 // By household too: the corrections are its own
 const kept = new Map<string, Members>();
 const keptKey = (db: HouseholdDb, slug: string) => `${db.household} ${slug}`;
+whenHouseholdGoes((household) => {
+  for (const key of kept.keys()) if (key.startsWith(`${household} `)) kept.delete(key);
+});
 
 const readMembers = (db: HouseholdDb, slug: string, stamp: string) => {
   const members = readListedTitles(db, [...listed, ...placed].filter((one) => one.slug === slug)).then(async (read) => {

@@ -176,6 +176,16 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'GET /setup', path: '/setup', expected: all('404') },
   { route: 'GET /sign-in', path: '/sign-in', expected: all('200') },
   { route: 'GET /invite', path: '/invite', expected: all('200') },
+  // With no system admin there are no invitations, and the first household has neither the page on what is kept nor an end
+  { route: 'GET /join', path: '/join', expected: all('404') },
+  { route: 'POST /api/join', path: '/api/join', body: { json: { code: 'x' } }, expected: all('404') },
+  { route: 'GET /welcome', path: '/welcome', expected: signedIn('/welcome', '404') },
+  { route: 'GET /api/welcome', path: '/api/welcome', expected: ['401', '404', '404', '404'] },
+  { route: 'POST /api/welcome', path: '/api/welcome', body: { json: {} }, expected: ['401', '404', '404', '404'] },
+  { route: 'POST /api/viewers', path: '/api/viewers', body: { json: { change: 'add', name: 'Kim' } }, expected: ['401', '403', '403', '409'] },
+  { route: 'POST /api/leave', path: '/api/leave', body: { json: { name: 'First household', password: 'x' } }, expected: ['401', '403', '403', '404'] },
+  { route: 'POST /api/leave/export', path: '/api/leave/export', body: { json: { password: 'x' } }, expected: ['401', '403', '403', '404'] },
+  { route: 'POST /api/start/addon', path: '/api/start/addon', body: { json: { again: true } }, expected: ['401', '403', '403', '404'] },
   { route: 'POST /api/setup', path: '/api/setup', body: { json: { code: 'x' } }, expected: all('404') },
   { route: 'POST /api/sign-in', path: '/api/sign-in', body: { json: { username: 'alex', password: 'wrong password' } }, expected: all('401') },
   { route: 'POST /api/invite', path: '/api/invite', body: { json: { code: 'x' } }, expected: all('400') },
@@ -361,6 +371,10 @@ async function check(app: ReturnType<typeof createApp>, table: Case[], columns: 
   expect(actual).toEqual(expected);
 }
 
+/** The whole table in quarters, each a test of its own: on a slow machine all of it at once came close to the limit. */
+const QUARTERS = [1, 2, 3, 4];
+const quarter = (table: Case[], of: number) => table.slice(Math.ceil((table.length * (of - 1)) / 4), Math.ceil((table.length * of) / 4));
+
 const seedDossiers = async (ids: Map<string, number>) => {
   for (const viewerId of ids.values()) await addDossierVersion(db, { viewerId, body: 'Likes films.', note: '', source: 'manual' });
 };
@@ -388,22 +402,22 @@ describe('every route', { timeout: 60_000 }, () => {
     expect(Object.keys(rules).filter((route) => !ofSystem(route)).sort()).toEqual(expected.sort());
   });
 
-  it('answers each caller, with two viewers who both have accounts', async () => {
+  it.each(QUARTERS)('answers each caller, with two viewers who both have accounts (%i of 4)', async (of) => {
     const { app, ids } = await household([alex, sam]);
     await seedDossiers(ids);
     await createAccount('boss', 'admin');
     await createAccount('alex', 'user', ids.get('alex'));
     await createAccount('sam', 'user', ids.get('sam'));
 
-    await check(app, [...viewerCases('403'), ...cases('403')]);
+    await check(app, quarter([...viewerCases('403'), ...cases('403')], of));
   });
 
-  it('lets the admin stand in for a viewer who has no account', async () => {
+  it.each(QUARTERS)('lets the admin stand in for a viewer who has no account (%i of 4)', async (of) => {
     const { app, ids } = await household([alex, sam]);
     await seedDossiers(ids);
     await createAccount('boss', 'admin');
 
-    await check(app, [...viewerCases('200'), ...cases('303')], ['nobody', 'admin']);
+    await check(app, quarter([...viewerCases('200'), ...cases('303')], of), ['nobody', 'admin']);
   });
 
   async function withSwitch() {
@@ -417,23 +431,22 @@ describe('every route', { timeout: 60_000 }, () => {
     return { app, allow };
   }
 
-  // Two tests, since each goes through the whole table
-  it('lets the admin answer for a viewer who allows it', async () => {
+  it.each(QUARTERS)('lets the admin answer for a viewer who allows it (%i of 4)', async (of) => {
     const { app, allow } = await withSwitch();
 
-    await check(app, viewerCases('403'), ['admin']);
+    await check(app, quarter(viewerCases('403'), of), ['admin']);
     await allow(true);
     // The pages of one viewer open to the admin. Their dossier, "Not for Alex" and the rest stay refused
-    await check(app, [...viewerCases('200', '409'), ...cases('403', 'alex')]);
+    await check(app, quarter([...viewerCases('200', '409'), ...cases('403', 'alex')], of));
   });
 
-  it('refuses the admin again once the viewer takes it back', async () => {
+  it.each(QUARTERS)('refuses the admin again once the viewer takes it back (%i of 4)', async (of) => {
     const { app, allow } = await withSwitch();
 
     await allow(true);
     expect(await answer(app, 'admin', { route: 'GET /rate/:viewer', path: '/rate/alex', expected: all('200') })).toBe('200');
     await allow(false);
-    await check(app, [...viewerCases('403'), ...cases('403')]);
+    await check(app, quarter([...viewerCases('403'), ...cases('403')], of));
   });
 
   it('keeps the switch for the person alone', async () => {
@@ -454,31 +467,31 @@ describe('every route', { timeout: 60_000 }, () => {
     expect(await answer(app, 'alex', { route: 'GET /rate/:viewer', path: '/rate/sam', expected: all('403') })).toBe('403');
   });
 
-  it('answers each caller with one viewer, where the label page does not exist', async () => {
+  it.each(QUARTERS)('answers each caller with one viewer, where the label page does not exist (%i of 4)', async (of) => {
     const { app, ids } = await household([alex]);
     await seedDossiers(ids);
     await createAccount('boss', 'admin');
     await createAccount('alex', 'user', ids.get('alex'));
     const labelling = (route: string) => route.endsWith('/label') || route.endsWith('/in-common');
 
-    await check(app, [...viewerCases('403'), ...cases('403')].filter(({ route }) => !labelling(route)), ['nobody', 'alex', 'admin']);
+    await check(app, quarter([...viewerCases('403'), ...cases('403')].filter(({ route }) => !labelling(route)), of), ['nobody', 'alex', 'admin']);
     for (const path of ['/label', '/api/label', '/in-common', '/api/in-common']) expect(await answer(app, 'admin', { route: `GET ${path}`, path, expected: all('404') })).toBe('404');
   });
 
-  it('opens the admin’s own viewer to them', async () => {
+  it.each(QUARTERS)('opens the admin’s own viewer to them (%i of 4)', async (of) => {
     const { app, ids } = await household([alex, sam]);
     await seedDossiers(ids);
     await createAccount('boss', 'admin', ids.get('alex'));
     await createAccount('sam', 'user', ids.get('sam'));
 
-    await check(app, [...viewerCases('200'), ...cases('303', 'alex')], ['admin']);
+    await check(app, quarter([...viewerCases('200'), ...cases('303', 'alex')], of), ['admin']);
   });
 
-  it('refuses the addon token on every page and write', async () => {
+  it.each(QUARTERS)('refuses the addon token on every page and write (%i of 4)', async (of) => {
     const { app, ids } = await household([alex, sam]);
     await seedDossiers(ids);
     await createAccount('boss', 'admin');
-    for (const one of [...viewerCases('200'), ...cases('303')]) {
+    for (const one of quarter([...viewerCases('200'), ...cases('303')], of)) {
       const withToken = { ...one, path: `/${token}${one.path}` };
       expect(await answer(app, 'nobody', withToken), one.route).toBe('404');
       expect(await answer(app, 'nobody', { ...one, path: `/${token}/admin${one.path}` }), one.route).toMatch(

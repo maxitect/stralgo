@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { check, doublePrecision, integer, pgPolicy, pgTable, smallint, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, check, doublePrecision, integer, pgPolicy, pgTable, smallint, text, timestamp } from 'drizzle-orm/pg-core';
 
 // SPEC §10.3, _Households_ (D83). The first is the one the migration made, and a trigger keeps it
 export const households = pgTable(
@@ -12,6 +12,8 @@ export const households = pgTable(
     monthUsd: doublePrecision('month_usd'),
     /** SHA-256 of the addon's token, in hexadecimal. The first household's is `ADDON_TOKEN` (SPEC §10.5). */
     tokenHash: text('token_hash').unique(),
+    /** Whether the results of its tests go to the system admin (SPEC §9.8). The migration set it for the first household. */
+    sharesResults: boolean('shares_results').notNull().default(false),
   },
   (table) => [
     check('households_month_usd', sql`${table.monthUsd} >= 0 and (${table.id} = 1) = (${table.monthUsd} is null)`),

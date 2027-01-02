@@ -38,3 +38,5 @@ export * from './outside.js';
 export * from './trakt.js';
 export * from './learners.js';
 export * from './costs.js';
+export * from './strategies.js';
+export * from './system.js';

@@ -32,15 +32,18 @@ export const FIRST_HOUSEHOLD = 1;
 /** The role that the policies hold for. `migrate` makes it (`role.ts`). */
 export const APP_ROLE = 'stralgo_app';
 
+/** The role that the system admin's pages read through: a few views, and no table of a household (SPEC §10.3). */
+export const SYSTEM_ROLE = 'stralgo_system';
+
 const databaseUrl = () => envSchema.pick({ DATABASE_URL: true }).parse(process.env).DATABASE_URL;
 
-/** A pool whose connections take on the app's role as they open, and with one the household. */
-function guarded(options: PoolConfig, household?: number): Db {
+/** A pool whose connections take on a role as they open, the app's where none is named, and with one the household. */
+function guarded(options: PoolConfig, household?: number, role = APP_ROLE): Db {
   const url = new URL(databaseUrl());
   // What the address itself asks for would otherwise replace these
   const asked = url.searchParams.get('options');
   url.searchParams.delete('options');
-  const settings = [asked, `-c role=${APP_ROLE}`, household === undefined ? null : `-c stralgo.household=${household}`];
+  const settings = [asked, `-c role=${role}`, household === undefined ? null : `-c stralgo.household=${household}`];
   return createDb(url.href, { ...options, options: settings.filter(Boolean).join(' ') });
 }
 
@@ -55,6 +58,7 @@ const REQUEST_WRITES = { max: 1, connectionTimeoutMillis: 5_000, statement_timeo
 let shared: Db | undefined;
 let instance: Db | undefined;
 let signIns: Db | undefined;
+let system: Db | undefined;
 type HouseholdPool = HouseholdDb & Pick<Db, '$client'>;
 const households = new Map<number, HouseholdPool>();
 const requestWrites = new Map<number, HouseholdPool>();
@@ -96,9 +100,12 @@ export const instanceDb = (): Db => (instance ??= createDb(databaseUrl(), { max:
 export const getAuthDb = (): Db =>
   (signIns ??= createDb(databaseUrl(), { max: 3, connectionTimeoutMillis: 5_000, statement_timeout: 5_000 }));
 
+/** For the system admin's pages alone. A query on a table of a household fails: the role has no right to any. */
+export const systemDb = (): Db => (system ??= guarded({ max: 3, connectionTimeoutMillis: 5_000, statement_timeout: 5_000 }, undefined, SYSTEM_ROLE));
+
 export async function closeDb(): Promise<void> {
-  const open = [shared, instance, signIns, ...households.values(), ...requestWrites.values()];
-  shared = instance = signIns = undefined;
+  const open = [shared, instance, signIns, system, ...households.values(), ...requestWrites.values()];
+  shared = instance = signIns = system = undefined;
   households.clear();
   requestWrites.clear();
   await Promise.all(open.map((db) => db?.$client.end()));

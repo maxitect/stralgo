@@ -9,7 +9,10 @@ RUN pnpm install --frozen-lockfile
 COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
 COPY web ./web
-RUN pnpm build
+# The licences of the font and of the styles, which the build of the bundle does not list
+RUN pnpm build \
+  && cp web/node_modules/@fontsource-variable/bricolage-grotesque/LICENSE dist/web/LICENSE-bricolage-grotesque \
+  && cp web/node_modules/tw-animate-css/LICENSE dist/web/LICENSE-tw-animate-css
 
 FROM base AS prod-deps
 # The server's packages alone: the front end arrives built
@@ -27,7 +30,8 @@ RUN . /etc/os-release \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production PORT=8080
-COPY package.json docker-entrypoint.sh ./
+# The licence of stralgo. Those of the packages come with them, and `licenses.md` in dist/web holds the front end's
+COPY LICENSE package.json docker-entrypoint.sh ./
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 # tsc copies no SQL: the runtime migrator reads these
@@ -40,3 +44,10 @@ USER node
 EXPOSE 8080
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
 CMD ["serve"]
+# What the image is. Its source is the commit of the release's tag (AGPL section 6)
+LABEL org.opencontainers.image.title="stralgo" \
+  org.opencontainers.image.source="https://github.com/maxitect/stralgo" \
+  org.opencontainers.image.licenses="AGPL-3.0-only"
+# x-release-please-start-version
+LABEL org.opencontainers.image.version="0.5.0"
+# x-release-please-end

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Updates the instance: pull, build, migrate, restart, check /health.
+# Updates the instance: pull the code and the image, migrate, rebuild, restart, check /health.
+# The image is that of the release. STRALGO_BUILD=true builds this clone instead, as does an image that cannot be had
 # Where Docker needs root, keep git as yourself: DOCKER='sudo docker' ./deploy/update.sh
 set -eu
 
@@ -36,9 +37,72 @@ if [ -f deploy/.env ] && ! grep -q '^AUTH_SECRET=.' deploy/.env; then
   echo 'update: added a new AUTH_SECRET to deploy/.env'
 fi
 
-compose build
+# A value of deploy/.env, which compose reads too
+setting() {
+  sed -n "s/^$1=//p" deploy/.env 2>/dev/null | tail -n 1 | tr -d "\"'"
+}
 
-# Notifications need a key pair. An instance that has neither half gets one here, made by the image just built.
+build() {
+  compose build app
+}
+
+# The number of migrations that an image holds, and that the database has run: an older image would not know its tables
+in_image() {
+  ${DOCKER:-docker} run --rm --network none --entrypoint node "$1" \
+    -p 'require("/app/dist/db/migrations/meta/_journal.json").entries.length'
+}
+
+in_database() {
+  query() { compose exec -T db psql -U stralgo -d stralgo -v ON_ERROR_STOP=1 -Atc "$1"; }
+  if [ "$(query "select to_regclass('drizzle.__drizzle_migrations') is not null")" = t ]; then
+    query 'select count(*) from drizzle.__drizzle_migrations'
+  else
+    echo 0
+  fi
+}
+
+# Nothing that runs is touched here, and the name that compose starts moves only to an image that will do
+get_image() {
+  if [ "${STRALGO_BUILD:-$(setting STRALGO_BUILD)}" = true ]; then
+    build
+    return
+  fi
+  pinned=$(setting STRALGO_IMAGE)
+  version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' package.json)
+  wanted=${pinned:-ghcr.io/maxitect/stralgo:$version}
+  if ! ${DOCKER:-docker} pull "$wanted"; then
+    if [ -n "$pinned" ]; then
+      echo "update: cannot pull $pinned, which STRALGO_IMAGE in deploy/.env names. The instance is as it was" >&2
+      exit 1
+    fi
+    echo "update: $wanted cannot be pulled. Building it here from this clone instead" >&2
+    build
+    return
+  fi
+  compose up -d --wait db
+  has=$(in_image "$wanted")
+  ran=$(in_database)
+  if [ "$has" -lt "$ran" ]; then
+    if [ -n "$pinned" ]; then
+      echo "update: $pinned is older than the database ($has migrations, $ran run), which cannot go back. The instance is as it was" >&2
+      exit 1
+    fi
+    echo "update: $wanted is older than the database ($has migrations, $ran run). Building it here from this clone instead" >&2
+    build
+    return
+  fi
+  [ -n "$pinned" ] || ${DOCKER:-docker} tag "$wanted" ghcr.io/maxitect/stralgo:latest
+}
+
+get_image
+# The learner's images are built at home, where its profile is on (SPEC §10.9)
+for service in $(compose config --services); do
+  case $service in
+    learner-weights | learner-gpu-weights) compose build "$service" ;;
+  esac
+done
+
+# Notifications need a key pair. An instance that has neither half gets one here, made by the new image.
 # The private key is written and never shown
 if [ -f deploy/.env ] && ! grep -q '^VAPID_P[A-Z]*_KEY=.' deploy/.env; then
   keys=$(compose run --rm --no-deps -T --entrypoint node app --input-type=module -e \

@@ -70,7 +70,7 @@ To remove everything again, stop `pnpm dev`, then run `docker compose down -v`.
 - A TMDB API key (free).
 - A Gemini API key from a billed account, for the title embeddings.
 
-It runs as one Docker Compose project, which it builds on your machine. The first rows come a few minutes after the first start, and the catalogue grows for an hour or more after that. [Several households](docs/several-households.md) on one server are possible, and off unless you turn them on.
+It runs as one Docker Compose project, from the image that each release publishes, or built on your machine. The first rows come a few minutes after the first start, and the catalogue grows for an hour or more after that. [Several households](docs/several-households.md) on one server are possible, and off unless you turn them on.
 
 ## How the engine works
 

@@ -2,7 +2,8 @@ name: Release
 
 # Keeps one pull request open with the next version and its changelog, read from the commit titles on main (CONTRIBUTING.md,
 # "Versions and releases"). Merging that pull request is the release: the run after it makes the tag and the release on
-# GitHub. Any other push only opens or refreshes the pull request, and no run merges it.
+# GitHub, and then the image of that version (image.yml). Any other push only opens or refreshes the pull request, and no
+# run merges it.
 #
 # The repository has to let Actions create pull requests (Settings, Actions, General), or every run fails.
 #
@@ -25,6 +26,9 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
     permissions:
       # The branch of the pull request, the tag and the release
       contents: write
@@ -36,3 +40,17 @@ jobs:
     steps:
       # By commit, since this one may write to the repository. It reads release-please-config.json
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        id: release
+
+  # A job of this run, since the release starts no run of its own
+  image:
+    needs: release
+    if: needs.release.outputs.created == 'true'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/image.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}

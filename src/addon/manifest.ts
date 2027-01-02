@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
 import { titleType } from '../db/schema/index.js';
+import { VERSION } from '../version.js';
 import { type BoardRow, householdRows } from './rows.js';
 import { manifestSchema } from './schemas.js';
 
@@ -11,7 +12,7 @@ export function buildManifest(
 ): z.infer<typeof manifestSchema> {
   return manifestSchema.parse({
     ...config.addon,
-    version: '0.3.0',
+    version: VERSION,
     description: "Recommendations from your household's watch history",
     resources: ['catalog', { name: 'player', types: [...titleType.enumValues], idPrefixes: ['tt'] }],
     types: [...titleType.enumValues],

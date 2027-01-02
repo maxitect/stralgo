@@ -26,6 +26,7 @@ export function AboutPage() {
       <p className="text-muted-foreground">What these pages know about films and series comes from others.</p>
       <Notices />
       {data?.tabpfn && <PriorLabs />}
+      {data && <p className="text-sm">Version {data.version}</p>}
       {data && <SourceLine url={data.source} />}
       <p className="text-sm text-muted-foreground">Not affiliated with Stremio, TMDB, IMDb, Trakt or the Wikimedia Foundation.</p>
     </Page>

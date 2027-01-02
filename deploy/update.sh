@@ -70,3 +70,4 @@ echo 'update: /health is ok'
 if compose exec -T app node -e 'fetch("http://127.0.0.1:8080/setup").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'; then
   echo 'update: no account yet. The code for the first one: compose logs app, the line with "one-time code"'
 fi
+echo "update: version $(compose exec -T app node -p 'require("./package.json").version') runs now"

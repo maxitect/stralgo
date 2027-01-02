@@ -22,6 +22,7 @@ import { params } from '../engine/params.js';
 import type { Version } from '../engine/scales.js';
 import type { LearnerRequest } from '../sources/learner.js';
 import { SOURCE_URL } from '../source-url.js';
+import { VERSION } from '../version.js';
 import { askAbout } from './experiments.js';
 import { checkLearner, lookAtLearner, tabpfnVerdict, verdictOf } from './learner-machine.js';
 import { testLearner } from './learner-replies.js';
@@ -434,9 +435,9 @@ describe('the page for TabPFN', { timeout: 120_000 }, () => {
 
   it('can be switched on and tested where the machine is good enough, with the time it takes', async () => {
     const { post, tabpfn, about } = await setUp();
-    expect(await about()).toEqual({ tabpfn: false, source: SOURCE_URL });
+    expect(await about()).toEqual({ tabpfn: false, source: SOURCE_URL, version: VERSION });
     await passes();
-    expect(await about()).toEqual({ tabpfn: true, source: SOURCE_URL });
+    expect(await about()).toEqual({ tabpfn: true, source: SOURCE_URL, version: VERSION });
     expect(await tabpfn()).toMatchObject({ unavailable: null, machine: { said: 'It can run here, on the processor.', checkable: true } });
     expect((await post('asking', { learner: 'tabpfn', asking: true })).status).toBe(204);
     expect((await post('test', { learner: 'tabpfn' })).status).toBe(204);

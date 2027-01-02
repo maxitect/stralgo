@@ -44,7 +44,7 @@ function figureOf({ measure, rowGroup, titleType, engine, strategy, low, high }:
   const of = [rowGroup && GROUPS[rowGroup], titleType && TYPES[titleType]].filter(Boolean).join(', ');
   const [up, down] = lower ? (['worse', 'better'] as const) : (['better', 'worse'] as const);
   const verdict = low === null || high === null ? null : low > 0 ? up : high < 0 ? down : ('no clear difference' as const);
-  return { measure, name: of ? `${name}: ${of}` : name, engine, strategy, share, verdict };
+  return { measure, name: of ? `${name}: ${of}` : name, engine, strategy, share, lower: !!lower, low, high, verdict };
 }
 
 /** What the household's own page says of a test, with nobody named. */

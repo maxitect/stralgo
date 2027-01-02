@@ -16,6 +16,9 @@ export const hasSystemAdmin = async () => (await findSystemAdmin()) !== undefine
 
 export const isSystemAdmin = async (userId: string) => (await findSystemAdmin())?.id === userId;
 
+/** Whether this is the system admin's user name, which is stored in small letters as every other. */
+export const isSystemName = async (username: string) => (await findSystemAdmin())?.username === username.toLowerCase();
+
 /** Whether the household's admin runs the whole instance: the first one's does while there is no system admin (SPEC §8.3). */
 export const runsInstance = async (db: HouseholdDb) => db.household === FIRST_HOUSEHOLD && !(await hasSystemAdmin());
 

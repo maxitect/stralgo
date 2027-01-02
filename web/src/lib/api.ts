@@ -2,7 +2,7 @@ import type { errorSchema } from '@schema/accounts';
 import type { settingsRefusedSchema } from '@schema/settings';
 import type { z } from 'zod';
 
-/** Where the sign-in page leads back to. */
+/** The sign-in page, which leads back to this one. */
 export const signInAddress = () => `/sign-in?${new URLSearchParams({ next: location.pathname })}`;
 
 /**
@@ -10,7 +10,7 @@ export const signInAddress = () => `/sign-in?${new URLSearchParams({ next: locat
  * an empty 404 says it there, and a 401 elsewhere (SPEC §8.3).
  */
 function signInAgain(path: string, status: number): string | undefined {
-  if (/^\/api\/system(\/|$)/.test(path)) return status === 404 ? '/system/sign-in' : undefined;
+  if (/^\/api\/system(\/|$)/.test(path)) return status === 404 ? signInAddress() : undefined;
   return status === 401 ? signInAddress() : undefined;
 }
 

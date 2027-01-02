@@ -4,7 +4,7 @@ import { Hono, type Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
 import { matchesToken } from '../addon/token.js';
-import { type AccessEnv, appendCookies, isSecure, safeNext, sessionHeaders } from '../auth/access.js';
+import { type AccessEnv, appendCookies, isSecure, nextFor, sessionHeaders } from '../auth/access.js';
 import type { AuthFor } from '../auth/auth.js';
 import type { configSchema } from '../config.js';
 import { MIN_PASSWORD } from '../auth/limits.js';
@@ -109,8 +109,8 @@ export function accountsApi(authFor: AuthFor, file: z.infer<typeof configSchema>
     })
     .post('/sign-in', async (c) => {
       const sent = await body(c);
-      const refused = await signIn(c, 'household', sent);
-      return refused ?? go(c, safeNext(signInSchema.parse(sent).next));
+      const signedIn = await signIn(c, sent);
+      return typeof signedIn === 'string' ? go(c, nextFor(signedIn, signInSchema.parse(sent).next)) : signedIn;
     })
     .post('/invite', async (c) => {
       const sent = await body(c);

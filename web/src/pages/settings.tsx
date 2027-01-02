@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { postJson } from '@/lib/api';
 import { TRAKT_RETURN_PATH, traktWays } from '@/lib/trakt';
 import { useLoad } from '@/lib/use-load';
+import { cn } from '@/lib/utils';
 
 type Settings = z.infer<typeof settingsPageSchema>;
 type Save = z.input<typeof settingsSaveSchema> | z.input<typeof systemSettingsSchema>;
@@ -71,6 +72,7 @@ type SectionProps = {
   children: (errors: Record<string, string>) => ReactNode;
   /** Where it is saved, if not with the household's. */
   api?: string;
+  className?: string;
 };
 
 /** Only what was changed is sent, so that a page left open undoes nothing that was saved elsewhere. */
@@ -81,7 +83,7 @@ const changedIn = (form: HTMLFormElement) =>
     ),
   );
 
-export function Section({ title, about, held, body, fieldOf = (place) => place, reload, children, api = '/api/settings' }: SectionProps) {
+export function Section({ title, about, held, body, fieldOf = (place) => place, reload, children, api = '/api/settings', className }: SectionProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [said, setSaid] = useState<{ text: string; bad?: boolean }>();
   const [busy, setBusy] = useState(false);
@@ -104,7 +106,7 @@ export function Section({ title, about, held, body, fieldOf = (place) => place, 
   };
   const id = title.toLowerCase().replaceAll(' ', '-');
   return (
-    <section aria-labelledby={id} className={panel}>
+    <section aria-labelledby={id} className={cn(panel, className)}>
       <h2 id={id}>{title}</h2>
       <p className="text-sm text-muted-foreground">{about}</p>
       {/* The server says what is wrong, at the field */}

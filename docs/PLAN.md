@@ -19,7 +19,7 @@ Prove the five unknowns first: reading the Stremio library from a server, gettin
 3. **Parameters are data.** Every tunable in `SPEC §5` and `§6` lives in `src/engine/params.ts`. Nothing is tuned by editing a formula.
 4. **Jobs write, the addon reads.** A catalog request reads the latest recommendation run and nothing else. No upstream call happens on a request path.
 5. **Parse at the boundary.** Every response from Stremio, TMDB, IMDb, the embedding API and the curator passes a Zod schema before any other code sees it. Types are inferred from those schemas and from Drizzle tables.
-6. **The history is append-only.** Snapshots, impressions, curator runs and dossier versions are never updated or deleted. The knowledge base only grows.
+6. **The history is append-only.** Snapshots, impressions, curator runs and dossier versions are never updated or deleted. The knowledge base only grows. The one exception is a household that leaves (SPEC §10.3).
 7. **Vertical slices.** A ticket that adds a signal carries it from the database to a visible effect on a row or a test. Pure engine tickets are the exception and ship with their tests.
 8. **Private by default.** Real watch history stays in `.private/` and the database. Secrets stay in the environment. Other addons' URLs are never read (`SPEC §10.5`).
 9. **Generic in the repository, specific in the overlay.** Nothing committed names a viewer, an account, a hostname or a server (`SPEC §11` D12). An instance's particulars are `config.json`, `.env` and `deploy/local/`, all git-ignored; those of a household it invited are in its database. The maintainer's server notes are in `.private/infra/`; anything that changes that server is written there in the same ticket.

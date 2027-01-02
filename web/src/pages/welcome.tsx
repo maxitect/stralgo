@@ -28,12 +28,14 @@ const WhatIsKept = ({ shared }: { shared: boolean }) => (
     <dl className="flex flex-col gap-3">
       <Said title="What is kept there">
         What you watched on Stremio, what you answer here, what you bring in from other services, what an AI writes about
-        your taste, and a key to your household’s Stremio account. For a sign-in, also the network address it
-        came from.
+        your taste, and a key to your household’s Stremio account, and to Trakt if you connect it. A name that you look up at
+        TMDB is kept for about a week. For a sign-in, also the network address and the browser it came from.
       </Said>
       <Said title="What the key can do">
         Probably most of what your Stremio app can; Stremio does not say. This app reads your library with it, and marks
-        films as watched there unless you switch that off in Settings. It never sees your Stremio password.
+        films that you say you have seen as watched there, unless your admin switches that off in Settings. Only if your admin
+        switches it on does it send there what you liked, or change what is there to match your answers. It never sees your
+        Stremio password.
       </Said>
       <Said title="Who can read it">
         The pages show it to your household alone. Its admin sees more than the others, and can download a copy of
@@ -45,7 +47,7 @@ const WhatIsKept = ({ shared }: { shared: boolean }) => (
         goes to TMDB. Descriptions of titles go to Google and, where the server sorts titles into categories, to another AI
         service. None of that says who asked or who watched. A search by description goes to Google in your words. Your
         phone loads the pictures from TMDB and Metahub, and notifications, if you want them, reach it through its maker,
-        encrypted.
+        encrypted. If you connect Trakt or name your Letterboxd account, your data is asked for there.
       </Said>
       <Said title="AI features">
         They are off until your admin switches them on. Then your taste, your answers, what you watched and the short names
@@ -55,7 +57,7 @@ const WhatIsKept = ({ shared }: { shared: boolean }) => (
         <Said title="What the person who runs the server is shown">
           What your household is called, whether Stremio was connected, how each of its jobs last ended and the day, the day
           of its latest rows, what it cost, and, if you allow it, how well each way of recommending did on your answers.
-          Never a title, an answer or a name.
+          Never a title, an answer or anybody’s name.
         </Said>
       )}
       <Said title="How to leave">

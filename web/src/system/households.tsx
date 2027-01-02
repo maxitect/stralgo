@@ -89,12 +89,14 @@ function Remove({ household: { id, name }, reload }: { household: Household; rel
   );
 }
 
-function Open({ invitation: { id, name, country, limit, until }, reload }: { invitation: Invitation; reload: Reload }) {
+function Open({ invitation: { id, name, country, limit, until }, reload, gone }: { invitation: Invitation; reload: Reload; gone: () => void }) {
   const [error, setError] = useState<string>();
   const takeBack = async () => {
     const sent = await postJson('/api/system/invite/back', { id } satisfies z.infer<typeof takeBackSchema>);
     setError(sent.ok ? undefined : sent.error);
-    if (sent.ok) await reload();
+    if (!sent.ok) return;
+    gone();
+    await reload();
   };
   return (
     <li className="flex flex-col gap-1 border-t pt-3">
@@ -110,12 +112,13 @@ function Open({ invitation: { id, name, country, limit, until }, reload }: { inv
   );
 }
 
-function Invite({ usualLimit, reload }: { usualLimit: number; reload: Reload }) {
+type Link = z.infer<typeof invitationSchema>;
+
+function Invite({ usualLimit, reload, link, setLink }: { usualLimit: number; reload: Reload; link: Link | undefined; setLink: (link: Link) => void }) {
   const [open, setOpen] = useState(false);
-  const [link, setLink] = useState<z.infer<typeof invitationSchema>>();
   const [copied, setCopied] = useState(false);
   const invite = async (fields: Record<string, string>) => {
-    const sent = await postJson<z.infer<typeof invitationSchema>>('/api/system/invite', {
+    const sent = await postJson<Link>('/api/system/invite', {
       name: fields.name!.trim(),
       country: fields.country!.trim().toUpperCase(),
       monthUsd: Number(fields.usd),
@@ -221,20 +224,29 @@ function One({ household, reload }: { household: Household; reload: () => Promis
 
 type Props = Pick<Data, 'households' | 'invitations' | 'usualLimit'> & { reload: Reload };
 
-export const Households = ({ households, invitations, usualLimit, reload }: Props) => (
-  <section id="households" className={PANEL}>
-    <h2>Households</h2>
-    <p className="text-sm text-muted-foreground">
-      A limit holds for the weekly picks and the dossiers together. Of a job you see how it last ended and the day, and nothing of what it read.
-    </p>
-    <ul className="flex flex-col gap-4">
-      {households.map((household) => (
-        <One key={household.id} household={household} reload={reload} />
-      ))}
-      {invitations.map((invitation) => (
-        <Open key={invitation.id} invitation={invitation} reload={reload} />
-      ))}
-    </ul>
-    <Invite usualLimit={usualLimit} reload={reload} />
-  </section>
-);
+export function Households({ households, invitations, usualLimit, reload }: Props) {
+  const [link, setLink] = useState<Link>();
+  return (
+    <section id="households" className={PANEL}>
+      <h2>Households</h2>
+      <p className="text-sm text-muted-foreground">
+        A limit holds for the weekly picks and the dossiers together. Of a job you see how it last ended and the day, and nothing of what it read.
+      </p>
+      <ul className="flex flex-col gap-4">
+        {households.map((household) => (
+          <One key={household.id} household={household} reload={reload} />
+        ))}
+        {invitations.map((invitation) => (
+          <Open
+            key={invitation.id}
+            invitation={invitation}
+            reload={reload}
+            // Its link opens nothing any more
+            gone={() => link?.name === invitation.name && setLink(undefined)}
+          />
+        ))}
+      </ul>
+      <Invite usualLimit={usualLimit} reload={reload} link={link} setLink={setLink} />
+    </section>
+  );
+}

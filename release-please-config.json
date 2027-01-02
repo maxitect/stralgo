@@ -10,6 +10,7 @@
       "pull-request-title-pattern": "chore: release ${version}",
       "pull-request-header": "Merging this releases the version below. Before that, choose _Approve workflows to run_ here, so that CI checks it.",
       "extra-files": [
+        { "type": "generic", "path": "Dockerfile" },
         { "type": "json", "path": "web/package.json", "jsonpath": "$.version" },
         { "type": "toml", "path": "learner/pyproject.toml", "jsonpath": "$.project.version" },
         { "type": "toml", "path": "learner/uv.lock", "jsonpath": "$.package[?(@.name.value=='stralgo-learner')].version" }

@@ -32,6 +32,8 @@ export default defineConfig({
     emptyOutDir: true,
     // The server writes the page, and reads the names of the built files here
     manifest: true,
+    // The licences of the packages in the bundle, which minifying strips from it
+    license: { fileName: 'licenses.md' },
     // Fonts stay files: the content security policy takes none from a `data:` address
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },

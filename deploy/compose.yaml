@@ -4,7 +4,8 @@ name: stralgo-deploy
 
 x-config: &config
   type: bind
-  source: ../config.json
+  # Beside this file where there is no clone: STRALGO_CONFIG=./config.json in .env (deploy/README.md)
+  source: ${STRALGO_CONFIG:-../config.json}
   target: /app/config.json
   read_only: true
   bind:
@@ -16,9 +17,11 @@ x-backups: &backups ./backups:/backups
 # What a job keeps between two of its runs, for both services that run jobs
 x-work: &work work:/app/work
 
-# `app` and `scheduler` are one image in two modes
+# `app` and `scheduler` are one image in two modes: that of the releases, unless STRALGO_IMAGE names another
+x-image: &image ${STRALGO_IMAGE:-ghcr.io/maxitect/stralgo:latest}
+
 x-stralgo: &stralgo
-  image: ${COMPOSE_PROJECT_NAME}-app
+  image: *image
   restart: unless-stopped
   env_file: .env
   environment:
@@ -33,8 +36,8 @@ services:
   # A directory mounted from the machine belongs to whoever made it, often root. This hands it to the
   # unprivileged user of the image before the scheduler starts
   backup-init:
-    image: ${COMPOSE_PROJECT_NAME}-app
-    # Built by `app`
+    image: *image
+    # Pulled or built by `app`
     pull_policy: never
     user: root
     # A file system that refuses the change must not stop the other jobs: `backup` then fails and records it
@@ -44,6 +47,7 @@ services:
 
   app:
     <<: *stralgo
+    # Used by `build` and `up --build`, and where the image cannot be pulled. It needs the clone
     build: ..
     command: [serve]
     # A merged list is replaced, not added to. The dumps are read-only here: the status page offers the newest
@@ -70,7 +74,7 @@ services:
     command: [schedule]
     # A merged list is replaced, not added to
     volumes: [*config, *work, *backups]
-    # Built by `app`
+    # Pulled or built by `app`
     pull_policy: never
     # `app` has migrated the database by the time it is healthy
     depends_on:

@@ -1,0 +1,131 @@
+name: Image
+
+# The app's image, ghcr.io/maxitect/stralgo, for each release (SPEC §10.6). release.yml calls it once it has made a
+# release: the release itself starts no workflow, as this repository's own token makes it. For a release whose image
+# failed, start it by hand with the release's tag. A pull request that changes what goes into the image builds and
+# checks it, and pushes nothing. The learner's images are never published (D88).
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag of the release, such as v1.2.3
+        type: string
+        required: true
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker-entrypoint.sh
+      - deploy/compose.yaml
+      - scripts/image-test.sh
+      - .github/workflows/image.yml
+
+permissions: {}
+
+env:
+  IMAGE: ghcr.io/maxitect/stralgo
+  # Empty on a pull request, which publishes nothing
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  # Each platform on a runner of its own, so that both are started as they are, with no emulation
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
+      - name: Check that the tag is a release, of the version in the files
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          released=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease) | not')
+          [ "$released" = true ] || { echo "$TAG is a draft or a pre-release"; exit 1; }
+          [ "$TAG" = "v$(jq -r .version package.json)" ] || { echo "$TAG is not the version of package.json"; exit 1; }
+      - run: docker build --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" --tag stralgo:${{ matrix.arch }} .
+      - run: sh scripts/image-test.sh stralgo:${{ matrix.arch }}
+      - if: env.TAG != ''
+        run: docker save stralgo:${{ matrix.arch }} | gzip > image-${{ matrix.arch }}.tar.gz
+      - if: env.TAG != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.arch }}
+          path: image-${{ matrix.arch }}.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  # Runs only once both platforms were built and started
+  publish:
+    needs: build
+    if: inputs.tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: image-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+      # The provenance: signed with a key made for this run, so there is no secret to keep
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: image-*
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      # A tag that was pulled does not change: a version that is there already is left as it is
+      - name: Push the version
+        id: push
+        run: |
+          version=${TAG#v}
+          if docker buildx imagetools inspect "$IMAGE:$version" >/dev/null 2>&1; then
+            echo "$IMAGE:$version is there already, and is left as it is"
+          else
+            for arch in amd64 arm64; do
+              docker load --input "image-$arch.tar.gz"
+              docker tag "stralgo:$arch" "$IMAGE:$version-$arch"
+              docker push "$IMAGE:$version-$arch"
+            done
+            docker buildx imagetools create --tag "$IMAGE:$version" "$IMAGE:$version-amd64" "$IMAGE:$version-arm64"
+          fi
+          digest=$(docker buildx imagetools inspect "$IMAGE:$version" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # By hand for an older release, `latest` and the minor version stay with the newer one
+      - name: Move the minor version and latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${TAG#v}
+          minor=${version%.*}
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')
+          newest() { echo "$releases" | grep -E "^v$1[0-9.]+\$" | sort -V | tail -n 1; }
+          tags=()
+          [ "$(newest "${minor//./\\.}\\.")" != "$TAG" ] || tags+=(--tag "$IMAGE:$minor")
+          [ "$(newest '')" != "$TAG" ] || tags+=(--tag "$IMAGE:latest")
+          [ ${#tags[@]} -eq 0 ] || docker buildx imagetools create "${tags[@]}" "$IMAGE:$version"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

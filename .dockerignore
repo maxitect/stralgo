@@ -6,6 +6,7 @@
 !tsconfig.json
 !tsconfig.build.json
 !docker-entrypoint.sh
+!LICENSE
 !src
 !web
 web/node_modules

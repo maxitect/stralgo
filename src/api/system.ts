@@ -184,7 +184,7 @@ async function page(config: Config, username: string, now = new Date()): Promise
     ...households.flatMap(({ id, name, atLimit, leftOut, limit, spent }) => {
       const at = { page: 'households' as const, part: `limit-${id}`, link: 'Change the limit' };
       if (atLimit) {
-        return [{ said: `${name} is at its limit`, means: `All ${usd(limit!)} of this month is spent. No weekly picks and no dossiers are made for it until next month. Everything unpaid goes on.`, ...at }];
+        return [{ said: `${name} is at its limit`, means: `All ${usd(limit!)} of this month is spent. Unless you raise it, no weekly picks and no dossiers are made for it until next month. Everything unpaid goes on.`, ...at }];
       }
       const means = `${usd(spent)} of ${usd(limit ?? 0)} is spent this month, and a run starts only if the most that it can cost still fits. Everything unpaid goes on.`;
       return leftOut.length ? [{ said: `${name}: the limit had no room for ${list.format(leftOut.map((job) => `“${job}”`))}`, means, ...at }] : [];

@@ -197,7 +197,7 @@ function Spent({ household: { spent, limit, atLimit, leftOut } }: { household: H
           <span className={cn('block h-full rounded-r-full bg-primary', atLimit && 'bg-destructive')} style={{ width: `${full}%` }} />
         </span>
       )}
-      {atLimit && <Says bad>At its limit: nothing paid starts until next month</Says>}
+      {atLimit && <Says bad>At its limit: nothing paid starts until next month, or until you raise it</Says>}
       {!atLimit && leftOut.length > 0 && <Says bad>No room for: {leftOut.join(', ')}</Says>}
     </div>
   );

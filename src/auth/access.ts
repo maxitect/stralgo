@@ -316,8 +316,8 @@ export function nextFor(kind: Kind, value: unknown): string {
     return rule?.access === 'system' && !rule.data ? next : '/system';
   }
   try {
-    // As the router reads it: an address may hide a letter behind a `%`
-    return /^\/(?:api\/)?system(?:\/|$)/.test(decodeURIComponent(pathname)) ? '/' : next;
+    // As the router reads it: an address may hide a letter behind a `%`. Nor back to the form that was just sent
+    return /^\/(?:(?:api\/)?system|sign-in)(?:\/|$)/.test(decodeURIComponent(pathname)) ? '/' : next;
   } catch {
     return '/';
   }

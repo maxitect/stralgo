@@ -53,7 +53,7 @@ export function Overview({ data }: PageProps) {
       {needs.length > 0 && (
         <ul className={SURFACE}>
           {needs.map(({ said, means, page, part, link }) => (
-            <li key={said} className="flex flex-col items-start gap-x-6 gap-y-2 border-t p-4 first:border-t-0 min-[900px]:flex-row min-[900px]:items-center min-[900px]:justify-between">
+            <li key={`${page} ${part}`} className="flex flex-col items-start gap-x-6 gap-y-2 border-t p-4 first:border-t-0 min-[900px]:flex-row min-[900px]:items-center min-[900px]:justify-between">
               <div className="min-w-0">
                 <h2 className="break-words">{said}</h2>
                 <p className="max-w-[44rem] text-[0.95rem] text-pretty break-words">{means}</p>

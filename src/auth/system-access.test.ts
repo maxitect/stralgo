@@ -274,8 +274,8 @@ describe('one sign-in for two sessions in one browser', () => {
     const ofTheSystem = ['/system', '/system/jobs', '/system/settings?x=1'];
     for (const next of theirs) expect([nextFor('household', next), nextFor('system', next)]).toEqual([next, '/system']);
     for (const next of ofTheSystem) expect([nextFor('household', next), nextFor('system', next)]).toEqual(['/', next]);
-    for (const next of ['/system/', '/%73ystem', '/a/../system/jobs', '/./system', '/api/system', '/%zz', '/system/join']) expect([next, nextFor('household', next)]).toEqual([next, '/']);
-    for (const next of ['/api/system', '/system/join', '/system/nowhere', '//evil.example', undefined]) expect([next, nextFor('system', next)]).toEqual([next, '/system']);
+    for (const next of ['/system/', '/%73ystem', '/a/../system/jobs', '/./system', '/api/system', '/%zz', '/system/join', '/system/sign-in', '/sign-in', '/sign-in?next=/sign-in']) expect([next, nextFor('household', next)]).toEqual([next, '/']);
+    for (const next of ['/api/system', '/system/join', '/system/sign-in', '/sign-in', '/%73ystem/jobs', '/system/nowhere', '//evil.example', undefined]) expect([next, nextFor('system', next)]).toEqual([next, '/system']);
     // Where there is no system admin to be, nothing is told apart
     vi.stubEnv('SEVERAL_HOUSEHOLDS', undefined);
     expect(nextFor('household', '/system')).toBe('/system');

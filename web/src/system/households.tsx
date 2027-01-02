@@ -45,7 +45,7 @@ function Limit({ household: { id, name, limit }, reload }: { household: Househol
 }
 
 function One({ household, reload }: { household: Household; reload: () => Promise<unknown> }) {
-  const { name, spent, limit, atLimit, rows, jobs } = household;
+  const { name, spent, limit, atLimit, leftOut, rows, jobs } = household;
   const failed = jobs.filter((job) => job.failed);
   return (
     <li className="flex flex-col gap-2 border-t pt-3 first:border-t-0 first:pt-0">
@@ -54,6 +54,7 @@ function One({ household, reload }: { household: Household; reload: () => Promis
         {usd(spent)} this month{limit === null ? ', with no limit' : ` of ${usd(limit)}`}
         {atLimit && ': nothing paid starts until next month'}.
       </p>
+      {!atLimit && leftOut.length > 0 && <p className="text-sm font-bold">The limit had no room for: {leftOut.join(', ')}.</p>}
       {!!limit && (
         <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-secondary">
           <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (100 * spent) / limit)}%` }} />

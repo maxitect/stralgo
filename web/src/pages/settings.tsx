@@ -138,8 +138,9 @@ export function Recheck({ recheck, reload, api = '/api/settings' }: { recheck: N
   return (
     <div className="flex flex-col gap-2 border-t pt-3">
       <p className="text-sm">
-        After a new region, ask for the home release dates again: {films} {films === 1 ? 'film' : 'films'}, about {minutes}{' '}
-        {minutes === 1 ? 'minute' : 'minutes'}, run by the scheduler. Then make the rows, or wait for tomorrow’s.
+        {api === '/api/settings' ? 'After a new region' : 'After a household has a new region'}, ask for the home release dates again: {films} {films === 1 ? 'film' : 'films'}, about {minutes}{' '}
+        {minutes === 1 ? 'minute' : 'minutes'}, run by the scheduler.{' '}
+        {api === '/api/settings' ? 'Then make the rows, or wait for tomorrow’s.' : 'The next rows count with them.'}
       </p>
       {waiting && <Notice>Asked for. It starts when the scheduler is free.</Notice>}
       {error && <Notice bad>{error}</Notice>}

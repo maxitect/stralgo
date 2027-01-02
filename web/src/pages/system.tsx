@@ -43,7 +43,7 @@ function Needs({ needs }: Pick<Data, 'needs'>) {
           {said}
         </Notice>
       ))}
-      {!needs.length && <p>Nothing. The jobs work, the keys are set and there is a backup of the last week.</p>}
+      {!needs.length && <p>Nothing. No job failed, no key that the server needs is missing, and there is a backup of the last week.</p>}
     </section>
   );
 }

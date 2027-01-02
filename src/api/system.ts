@@ -78,7 +78,8 @@ async function householdsNow(config: Config, now: Date): Promise<Household[]> {
       spent,
       limit,
       // At 0 nothing paid is wanted
-      atLimit: !!limit && (spent >= limit || own.some((one) => one.outcome === 'left_out' && one.endedOn.startsWith(month))),
+      atLimit: !!limit && spent >= limit,
+      leftOut: limit ? own.flatMap(({ jobName, outcome, endedOn }) => (outcome === 'left_out' && endedOn.startsWith(month) ? (nameOfJob(jobName) ?? []) : [])) : [],
       rows: rowsMadeOn && day(rowsMadeOn),
       jobs: own
         .flatMap(({ jobName, outcome, endedOn }) => {
@@ -135,9 +136,10 @@ async function page(config: Config, username: string, now = new Date()): Promise
       const theirs = own.filter((job) => job.failed).map((job) => job.name);
       return theirs.length ? [{ said: `${name}: ${list.format(theirs)} failed at the last run.`, at: 'households' as const }] : [];
     }),
-    ...households.flatMap(({ name, atLimit, limit }) =>
-      atLimit ? [{ said: `${name} is at its limit of ${usd(limit!)} this month. Nothing paid starts for it.`, at: 'households' as const }] : [],
-    ),
+    ...households.flatMap(({ name, atLimit, leftOut, limit }) => {
+      if (atLimit) return [{ said: `${name} is at its limit of ${usd(limit!)} this month. Nothing paid starts for it.`, at: 'households' as const }];
+      return leftOut.length ? [{ said: `${name}: its limit had no room this month for “${list.format(leftOut)}”.`, at: 'households' as const }] : [];
+    }),
     ...keys.flatMap(({ name, use, missing }) => (missing ? [{ said: `${name} is not set. It is for: ${use.toLowerCase()}.`, at: 'keys' as const }] : [])),
     old && { said: newest ? `The last backup is of ${date.format(newest)}, more than ${params.weekly_late_days} days ago.` : 'There is no backup yet.', at: 'backups' },
     !!tmdb?.late && { said: 'Some of TMDB’s data is older than its terms allow.', at: 'jobs' },

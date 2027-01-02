@@ -17,7 +17,10 @@ const householdSchema = z.object({
   spent: z.number(),
   /** Null for the first, which has none. */
   limit: z.number().nullable(),
+  /** All of it is spent. */
   atLimit: z.boolean(),
+  /** The paid jobs that had no room in it when they last came due this month, though some is left. */
+  leftOut: z.array(z.string()),
   /** The day of its latest rows. */
   rows: z.string().nullable(),
   jobs: z.array(z.object({ name: z.string(), outcome: statusJobSchema.shape.last.unwrap().shape.outcome, day: z.string(), failed: z.boolean() })),

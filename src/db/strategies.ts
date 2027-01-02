@@ -55,8 +55,9 @@ export const addResult = (
 ): Promise<boolean> =>
   db.transaction(async (tx) => {
     // Held to the end, so that a no said meanwhile waits and then deletes this too, and two at once take turns
-    const [own] = await tx.select({ shares: households.sharesResults }).from(households).for('update');
-    if (!own?.shares) return false;
+    const [own] = await tx.select({ shares: households.sharesResults }).from(households).for('no key update');
+    // Asked with the row held, as `removeSystemAdmin` takes it too: no result is left behind for nobody to see
+    if (!own?.shares || !(await hasSystemAdmin())) return false;
     const lately = await tx.$count(
       strategyResults,
       and(

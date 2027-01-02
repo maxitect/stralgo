@@ -48,7 +48,8 @@ export async function restoreSystemLink(link: SystemLink): Promise<void> {
  */
 export const removeSystemAdmin = () =>
   getAuthDb().transaction(async (tx) => {
-    if ((await tx.$count(households)) > 1) throw new Error('There are several households, and only the system admin runs them. Nothing was changed');
+    // A result that is being stored holds its household's row: it is waited for, and goes with the others
+    if ((await tx.select({ id: households.id }).from(households).for('no key update')).length > 1) throw new Error('There are several households, and only the system admin runs them. Nothing was changed');
     await tx.delete(systemAdminLink);
     await tx.delete(strategyResults);
     await tx.delete(users).where(eq(users.role, SYSTEM));

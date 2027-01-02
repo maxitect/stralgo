@@ -175,7 +175,7 @@ describe('what needs the system admin', () => {
     expect(await needs()).toEqual(['keys', 'backups']);
   });
 
-  it('is a household at its limit, whether it is spent or has no room left, and not one that is given none', async () => {
+  it('is a household at its limit, or a job its limit had no room for, and not one that is given none', async () => {
     await createSystemAdmin();
     await instanceDb().execute(`insert into households (id, name, month_usd) values (2, 'The others', 10), (3, 'The third', 0)`);
     const root = await as('root');
@@ -184,8 +184,10 @@ describe('what needs the system admin', () => {
     expect(await atLimit()).toEqual([]);
     expect(systemPageSchema.parse((await root.call('system')).body).households[1]).toMatchObject({ spent: 7.5, limit: 10 });
     await instanceDb().insert(jobRuns).values({ jobName: 'curator', householdId: 2, outcome: 'left_out', finishedAt: new Date() });
-    expect(await atLimit()).toEqual(['The others']);
-    await instanceDb().execute('delete from job_runs');
+    expect(await atLimit()).toEqual([]);
+    const page = systemPageSchema.parse((await root.call('system')).body);
+    expect(page.households.map(({ leftOut }) => leftOut)).toEqual([[], ['Pick this week’s titles'], []]);
+    expect(page.needs).toContainEqual({ said: 'The others: its limit had no room this month for “Pick this week’s titles”.', at: 'households' });
     expect(await root.status('system/limit', { household: 2, monthUsd: 7.5 })).toBe(204);
     expect(await atLimit()).toEqual(['The others']);
   });

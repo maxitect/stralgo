@@ -117,12 +117,14 @@ describe('a learner’s test', () => {
       { ...figure, measure: 'recall_5', engine: 0.081, strategy: 0.108, low: -0.02, high: 0.1 },
       { ...figure, measure: 'order', engine: 0.612, strategy: 0.65, low: 0.012, high: 0.063 },
     ]);
-    expect(points).toEqual([{ resultId: 1, point: 1, passed: true, householdId: 1 }]);
+    // Settled over both, a point would tell how the one who is left out did
+    expect(points).toEqual([]);
   });
 
   it('holds nothing that names anybody or anything', async () => {
     await answer(db, [150, 160]);
     await shareTest(db, await finished(db), at(10));
+    expect((await stored()).points).toEqual([{ resultId: 1, point: 1, passed: true, householdId: 1 }]);
     const all = JSON.stringify(await stored());
     for (const word of ['quokkaleaf', 'zebrafern', 'Quokkaleaf', 'tt95', 'Name', '12:00', '37']) expect(all).not.toContain(word);
     const { rows } = await instanceDb().execute<{ name: string; type: string }>(sql`
@@ -184,6 +186,25 @@ describe('a learner’s test', () => {
     expect(await shareTest(other(), await finished(other()), at(30))).toBe(false);
     await setSharing(db, false);
     expect(await stored()).toEqual({ results: [], people: [], figures: [], points: [] });
+  });
+
+  it('leaves nothing behind where the system admin is removed as it is stored', async () => {
+    await answer(db, [150, 150]);
+    const test = await finished(db);
+    let storing: Promise<boolean>;
+    await instanceDb().transaction(async (tx) => {
+      await tx.execute(sql`select id from households for update`);
+      storing = shareTest(db, test, at(10));
+      // Until it waits for the row, past its first look at whether there is anybody to tell
+      for (let tries = 0; tries < 200; tries += 1) {
+        const { rows } = await instanceDb().execute(sql`select from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%"households"%'`);
+        if (rows.length) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await tx.execute(sql`delete from users where role = 'system'`);
+    });
+    expect(await storing!).toBe(false);
+    expect((await stored()).results).toEqual([]);
   });
 
   it('is refused by the database with a count that is not in tens, and never changed', async () => {
@@ -307,9 +328,8 @@ it('hands in the result of a test that ran, with no more than a test has', { tim
   await createSystemAdmin();
   const { viewerIds } = await seedHousehold(people);
   await learnerTest(db, { command: 'new', learner: 'linear', kind: 'test', asOf: new Date('2026-03-05T12:00:00Z') }, { due: async () => false });
-  // 48 answers each: the test is told of, and nobody's figures
-  expect(await stored()).toMatchObject({ results: [{ strategy: 'linear', source: 'test', tooFew: viewerIds.length }], people: [], figures: [] });
-  expect((await stored()).points.map(({ point }) => point).toSorted()).toEqual([1, 2, 3, 4, 5]);
+  // 48 answers each: the test is told of, and nothing of how it went
+  expect(await stored()).toMatchObject({ results: [{ strategy: 'linear', source: 'test', tooFew: viewerIds.length }], people: [], figures: [], points: [] });
 });
 
 it('a test stands where its result could not be handed in', async () => {

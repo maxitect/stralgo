@@ -36,13 +36,16 @@ function shuffled<T>(given: readonly T[]): T[] {
   return rows;
 }
 
-/** Stores what was found for the household's viewers. Somebody with too few answers is counted and has no figures. */
+/**
+ * Stores what was found for the household's viewers. Somebody with too few answers is counted and has no figures, and then
+ * no point either: one is settled over everybody, so beside the figures of the others it would tell how that person did.
+ */
 export async function share(db: HouseholdDb, result: Result, findings: readonly Finding[], points: Points = [], now = new Date()): Promise<boolean> {
   const { timezone } = await loadSettings(db);
   const enough = (one: Finding) => one.answers >= params.strategy_min_answers;
   const people = shuffled(findings.filter((one) => enough(one) && one.figures.length));
   const tooFew = findings.filter((one) => !enough(one)).length;
-  return addResult(db, result, { people, tooFew, points }, dayIn(timezone, now));
+  return addResult(db, result, { people, tooFew, points: tooFew ? [] : points }, dayIn(timezone, now));
 }
 
 // A count of hits with the share of the same titles would tell how many were hidden

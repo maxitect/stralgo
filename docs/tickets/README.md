@@ -182,6 +182,7 @@ This index is a map, and holds no status: the skill works status out from branch
 | [T146](./T146-is-it-still-never.md) | Is it still never? A rare check that a never holds | T138, T139 | ✔ | |
 | [T147](./T147-refresh-what-tmdb-told-us.md) | What TMDB told us is never older than it may be | T137 | ✔ | |
 | [T148](./T148-a-pick-the-other-refuses.md) | A pick the other never wants goes to its viewer's own row, and another takes its place | T138 | | |
+| [T157](./T157-install-in-stremio.md) | Install the addon in Stremio with a button | T145, T154 | | ✔ |
 
 ## M7: More than one household
 

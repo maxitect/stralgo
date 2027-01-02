@@ -40,10 +40,11 @@ const WhatIsKept = ({ shared }: { shared: boolean }) => (
         its files or its backups. Join only if you are fine with that.
       </Said>
       <Said title="What leaves the server">
-        Titles are looked up at TMDB, Stremio, Wikidata and Wikipedia, and so is a name that you search for and that is not
-        here yet. Descriptions of titles go to Google and, where the server sorts titles into categories, to another AI
+        Titles are looked up at TMDB, Stremio, Wikidata and Wikipedia. A name that you search for and that is not here yet
+        goes to TMDB. Descriptions of titles go to Google and, where the server sorts titles into categories, to another AI
         service. None of that says who asked or who watched. A search by description goes to Google in your words. Your
-        phone loads the pictures from TMDB and Metahub.
+        phone loads the pictures from TMDB and Metahub, and notifications, if you want them, reach it through its maker,
+        encrypted.
       </Said>
       <Said title="AI features">
         They are off until your admin switches them on. Then your taste, your answers, what you watched and the short names
@@ -58,7 +59,7 @@ const WhatIsKept = ({ shared }: { shared: boolean }) => (
       )}
       <Said title="How to leave">
         Your admin can delete everything of your household at once, under More, Settings. So can the person who runs the
-        server. Copies in the weekly backups are gone when the last of 8 is replaced, after about 8 weeks. What was marked in
+        server. Copies in the server’s weekly backups are gone when the last of 8 is replaced, after about 8 weeks. What was marked in
         Stremio stays there.
       </Said>
     </dl>

@@ -8,7 +8,7 @@ import { householdMoney } from '../db/costs.js';
 import { addHousehold, listHouseholds, newToken, setMonthLimit, takeBackHousehold } from '../db/households.js';
 import { FIRST_HOUSEHOLD, householdDb } from '../db/index.js';
 import { loadSettings } from '../db/settings.js';
-import { loadAuthSecret } from '../env.js';
+import { assertSeveralHouseholds, loadAuthSecret } from '../env.js';
 import { readPassword } from './admin-password.js';
 
 const usage = `Usage:
@@ -46,6 +46,7 @@ const showToken = (token: string) =>
   console.log(`Its addon, shown this once. Install it in that household's Stremio:\n  https://<this server>/${token}/manifest.json`);
 
 async function add(args: string[], read: typeof readPassword) {
+  assertSeveralHouseholds();
   const { values } = parseArgs({
     args,
     options: {

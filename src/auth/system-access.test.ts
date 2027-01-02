@@ -39,6 +39,7 @@ const isSystem = (route: string) => / (?:\/api)?\/system(?:\/|$)/.test(route);
 const ofSystem = Object.keys(rules).filter(isSystem);
 
 beforeEach(() => {
+  vi.stubEnv('SEVERAL_HOUSEHOLDS', 'true');
   for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {});
   vi.stubEnv('BACKUP_DIR', directory);
 });

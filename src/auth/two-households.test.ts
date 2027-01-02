@@ -137,6 +137,7 @@ const watchedFilm = (id: string, at: string) => ({
 const rowsIn = async (db: HouseholdDb, tables: Parameters<HouseholdDb['$count']>[0][]) => Promise.all(tables.map((table) => db.$count(table)));
 
 beforeEach(() => {
+  vi.stubEnv('SEVERAL_HOUSEHOLDS', 'true');
   mute();
   vi.stubEnv('ADDON_TOKEN', token);
   // No service answers

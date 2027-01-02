@@ -20,6 +20,7 @@ const noPassword = async () => {
 const spyOnLog = () => vi.spyOn(console, 'log').mockImplementation(() => {});
 let printed: ReturnType<typeof spyOnLog>;
 beforeEach(() => {
+  vi.stubEnv('SEVERAL_HOUSEHOLDS', 'true');
   vi.restoreAllMocks();
   printed = spyOnLog();
   vi.stubEnv('AUTH_SECRET', authSecret);

@@ -166,7 +166,8 @@ function calls(me: Seeded, them: Seeded): Call[] {
     ...pages.map((route): Call => {
       const path = route.slice(4).replace(':viewer', slug).replace(':subject', 'horror').replace(':id', title).replace('*', 'none');
       if (['/rate', '/tastes', '/verdicts', '/outside', '/rows'].includes(path)) return [route, path, undefined, 303];
-      const missing = ['/assets/none', '/icons/none', '/setup', ...(several ? [] : ['/label', '/in-common'])].includes(path);
+      // The last three are the system admin's, and there is none
+      const missing = ['/assets/none', '/icons/none', '/setup', '/system', '/system/sign-in', '/system/join', ...(several ? [] : ['/label', '/in-common'])].includes(path);
       return [route, path, undefined, missing ? 404 : 200];
     }),
     ...['/rate', '/tastes', '/verdicts', '/outside'].map((base): Call => [`GET ${base}/:viewer`, `${base}/${them.slugs[0]}`, undefined, 404]),
@@ -263,6 +264,10 @@ function calls(me: Seeded, them: Seeded): Call[] {
     ['POST /api/experiments/stop', '/api/experiments/stop', { learner: 'linear' }, 204],
     ['POST /api/experiments/test', '/api/experiments/test', { learner: 'linear' }, 204],
     ['POST /api/experiments/check', '/api/experiments/check', { learner: 'tabpfn' }, isFirst ? 204 : 403],
+    // Nobody is there to share with, and none of the system admin's routes is for a household
+    ['GET /api/sharing', '/api/sharing', undefined, 404],
+    ['POST /api/sharing', '/api/sharing', { on: false }, 404],
+    ...Object.keys(rules).flatMap((route): Call[] => (/ \/api\/system(\/|$)/.test(route) ? [[route, route.split(' ')[1]!, {}, 404]] : [])),
     ['POST /api/start/put-away', '/api/start/put-away', { away: false }, 204],
     ['POST /api/start/apply', '/api/start/apply', {}, 204],
     ['POST /api/start/retry', '/api/start/retry', {}, 409],
@@ -377,10 +382,12 @@ describe.each([
       'learner-test': [String(seeded[other]!.testId)],
       'dossier-draft': [slug!],
       versions: ['chance'],
+      'comparison-ended': ['linear'],
+      'learner-for-all': ['test linear'],
       'curator-brief': ['--date', '2026-01-08'],
     };
     // What reads from a terminal or from the host's script, compares two files of prompts, or is of the whole instance
-    const byHand = ['curator-ingest', 'curator-check', 'curator-trace', 'dossier-refresh:take', 'categories:take', 'admin-password', 'curator-compare', 'backup', 'migrate', 'household'];
+    const byHand = ['curator-ingest', 'curator-check', 'curator-trace', 'dossier-refresh:take', 'categories:take', 'admin-password', 'curator-compare', 'backup', 'migrate', 'household', 'system-admin'];
     const home = process.cwd();
     const outcomes: Record<string, string> = {};
     for (const name of Object.keys(jobs)) {

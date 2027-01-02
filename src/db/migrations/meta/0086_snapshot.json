@@ -13704,8 +13704,8 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "strategy_result_figures_result_id_person_measure_row_group_title_type_unique": {
-          "name": "strategy_result_figures_result_id_person_measure_row_group_title_type_unique",
+        "strategy_result_figures_one_of_each": {
+          "name": "strategy_result_figures_one_of_each",
           "nullsNotDistinct": true,
           "columns": [
             "result_id",

@@ -18,7 +18,7 @@ CREATE TABLE "strategy_result_figures" (
 	"low" numeric(8, 3),
 	"high" numeric(8, 3),
 	"household_id" integer DEFAULT nullif(current_setting('stralgo.household', true), '')::int NOT NULL,
-	CONSTRAINT "strategy_result_figures_result_id_person_measure_row_group_title_type_unique" UNIQUE NULLS NOT DISTINCT("result_id","person","measure","row_group","title_type"),
+	CONSTRAINT "strategy_result_figures_one_of_each" UNIQUE NULLS NOT DISTINCT("result_id","person","measure","row_group","title_type"),
 	CONSTRAINT "strategy_result_figures_interval" CHECK (("strategy_result_figures"."low" is null) = ("strategy_result_figures"."high" is null))
 );
 --> statement-breakpoint

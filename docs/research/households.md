@@ -2,7 +2,7 @@
 
 Research of 31 December 2026, behind tickets T142 to T145, T149 and T150 and decision D83. The maintainer answered its seven questions on 1 January 2027, and two answers changed: a system admin has an account of its own (section 5), and it sees how well the strategies do for each household (section 8). It asks what a second household on the same instance shares with the first, how the two are kept apart, who sees what, and what it costs. Where this document and `docs/SPEC.md` disagree, the spec is right.
 
-The schema audited was that of `main` at commit `0a92876b` (migration 0080). T143 brought the two tables of the audit up to migration 0084, and `src/db/households.test.ts` keeps the one of section 2 so. Figures marked _measured_ come from a copy of a real library on a laptop; the others are estimates and say so. Nobody has measured the production server for this.
+The schema audited was that of `main` at commit `0a92876b` (migration 0080). T143 brought the two tables of the audit up to migration 0084 and T149 to 0086, and `src/db/households.test.ts` keeps the one of section 2 so. Figures marked _measured_ come from a copy of a real library on a laptop; the others are estimates and say so. Nobody has measured the production server for this.
 
 ## 1. The seven answers
 
@@ -31,7 +31,7 @@ Five owners. An _account's_ row is a household's through the account, as a _view
 | **A household's**: people, settings, corrections, TVs | `viewers`, `users`, `invites`, `household_settings`, `release_regions`, `job_times`, `ai_choices`, `category_corrections`, `tvs` |
 | **A viewer's** | `title_audience_viewers`, `external_watches`, `title_opinions`, `opinion_dismissals`, `person_tastes`, `favourite_people` (view), `concept_tastes`, `company_tastes`, `network_tastes`, `verdicts`, `version_titles`, `version_verdicts`, `learner_read_answers`, `keyword_tastes`, `taste_offers`, `never_candidates`, `never_checks`, `seen_ratings`, `outside_sources`, `outside_items`, `outside_plays`, `outside_ratings`, `outside_marks`, `outside_replaced_opinions`, `trakt_connections`, `lookups`, `lookup_results`, `lookup_result_titles`, `additions` |
 | **An account's** | `sessions`, `credentials`, `setup_put_away`, `description_searches`, `title_notices`, `picks_notices`, `taste_notices`, `stremio_notices`, `push_subscriptions`, `title_pushes`, `picks_pushes`, `taste_pushes` |
-| **The instance's** | `households`, `job_runs`, `job_run_counts`, `job_requests`, `ai_host_reports`, `learner_service`, `verifications`, and the views `instance_settings`, `instance_ai_choices` and `instance_job_times` |
+| **The instance's** | `households`, `job_runs`, `job_run_counts`, `job_requests`, `ai_host_reports`, `learner_service`, `verifications`, `system_admin_link`, `strategy_results`, `strategy_result_people`, `strategy_result_figures`, `strategy_result_points`, `strategy_offers`, and the views `instance_settings`, `instance_ai_choices` and `instance_job_times`, and the system admin's `system_households`, `system_household_costs`, `system_household_jobs`, `system_jobs`, `system_requests`, `system_clock`, `system_results`, `system_result_people`, `system_result_figures` and `system_result_points` |
 
 <!-- /audit:tables -->
 
@@ -51,8 +51,11 @@ Five owners. An _account's_ row is a household's through the account, as a _view
 | T148 | A pick's place, worked out and not stored | Nothing to place |
 | T143 | `households`, and three views of the instance's settings | The instance's |
 | T144 | `household_costs`, and the limit and the token's hash on `households` | A household's |
+| T149 | `system_admin_link`, `strategy_offers`, and ten views for the system admin's role | The instance's |
+| T149 | `strategy_results` and its three children. Each row names its household and has its policy | The instance's, and a household adds and deletes its own |
+| T149 | `households.shares_results`. `users.household_id` is empty for the system admin alone | |
 
-A test over the schema (section 4) fails on any table that has no owner, so what T147 and later tickets add cannot slip by. T149 adds the tables of section 8, which are the instance's.
+A test over the schema (section 4) fails on any table that has no owner, so what T147 and later tickets add cannot slip by.
 
 ### Categories are shared
 

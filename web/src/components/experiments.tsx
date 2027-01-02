@@ -214,6 +214,7 @@ export function Experiments() {
     <section aria-labelledby="experimental" className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4">
       <h2 id="experimental">Experimental</h2>
       <p className="text-sm text-muted-foreground">Your rows do not change. These are experiments.</p>
+      {data && !data.learners.length && <p>None is offered on this server for now.</p>}
       {data ? (
         data.learners.map((learner) => <One key={learner.id} learner={learner} reload={reload} />)
       ) : (

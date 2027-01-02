@@ -1,19 +1,20 @@
 import { parseArgs } from 'node:util';
 import { loadConfig } from '../config.js';
 import { closeDb, FIRST_HOUSEHOLD, householdDb, type HouseholdDb } from '../db/index.js';
+import { households } from '../db/schema/index.js';
+import { sharesResults } from '../db/strategies.js';
 import { readStandingVerdicts } from '../db/verdicts.js';
 import { ensureViewers } from '../db/viewers.js';
 import { errorMessage } from '../error-message.js';
-import { comparisonReport, parseSettings, type Side } from './compare.js';
+import { engineVersion, share } from '../jobs/strategy-results.js';
+import { compareAll, comparisonReport, parseSettings, type Side } from './compare.js';
 import { fullReport, SECTIONS } from './full-report.js';
 import { loadBacktestData, loadFullData } from './load.js';
+import { handedIn } from './shared.js';
 import { phaseData } from './splits.js';
 import { FOLDS } from './opinion-order.js';
 import { backtest } from './run.js';
 import { verdictReport } from './verdict-order.js';
-
-// What these measure is the first household's
-const db = householdDb(FIRST_HOUSEHOLD);
 
 function parseFold(value: string): number {
   const fold = Number(value);
@@ -45,8 +46,18 @@ async function main(): Promise<void> {
       sealed: { type: 'boolean', default: false },
       // With --full, the day the test takes as today, so that a later run repeats it
       date: { type: 'string' },
+      // Whose answers are measured: the first household's, where none is named
+      household: { type: 'string', default: String(FIRST_HOUSEHOLD) },
+      // Hands the figures of the comparison to the system admin (SPEC §9.8)
+      share: { type: 'boolean', default: false },
     },
   });
+  if (!/^\d+$/.test(values.household)) throw new Error('--household needs the number of one');
+  const db = householdDb(Number(values.household));
+  if (!(await db.$count(households))) throw new Error(`There is no household ${values.household}`);
+  // Said before the minutes that it takes
+  if (values.share && values.full) throw new Error('--full prints tables, and hands in none: leave out --share');
+  if (values.share && !(await sharesResults(db))) throw new Error('There is no system admin to share with, or the household said no');
   const settings = values.try && parseSettings(values.try);
   const folds = values.fold && [...new Set(values.fold.flatMap((value) => value.split(',')).map(parseFold))];
   const seal = values.seal === undefined ? undefined : parseFold(values.seal);
@@ -61,7 +72,8 @@ async function main(): Promise<void> {
         { name: 'with answers', answers: true },
       ];
 
-  await ensureViewers(db, loadConfig());
+  // Another household's are not in the file
+  if (db.household === FIRST_HOUSEHOLD) await ensureViewers(db, loadConfig());
   if (values.full) return full(db, values.section, values.sealed, values.date ? new Date(values.date) : new Date());
   const data = await loadBacktestData(db);
   const date = new Date();
@@ -73,7 +85,14 @@ async function main(): Promise<void> {
     console.log(verdictReport(data, await readStandingVerdicts(db), { anonymise: values.anonymise, date }));
     console.log();
   }
-  console.log(comparisonReport(data, { sides, folds, seal }, { anonymise: values.anonymise, date }));
+  const comparison = { sides, folds, seal };
+  const options = { anonymise: values.anonymise, date };
+  const compared = compareAll(data, comparison, options);
+  console.log(comparisonReport(data, comparison, options, compared));
+  if (!values.share) return;
+  const version = settings ? Object.entries(settings).map(([name, value]) => `${name}=${value}`).sort().join(',') : engineVersion();
+  const stored = await share(db, { strategy: 'backtest', source: 'backtest', version }, handedIn(data, compared), [], date);
+  console.log(stored ? '\nHanded in' : '\nNot handed in: there is a result from the last days');
 }
 
 main()

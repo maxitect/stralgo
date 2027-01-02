@@ -22,6 +22,7 @@ import {
   viewers,
 } from '../db/schema/index.js';
 import { writeConceptTaste } from '../db/tastes.js';
+import { instanceDb } from '../db/index.js';
 import { useTestDb } from '../db/test-db.js';
 import { ensureViewers } from '../db/viewers.js';
 import { params } from '../engine/params.js';
@@ -666,7 +667,8 @@ describe('the comparison of two prompts', () => {
     const { rows } = await db.execute(sql`select relname from pg_stat_user_tables where schemaname = 'public' order by relname`);
     const exact: Record<string, unknown> = {};
     for (const { relname } of rows) {
-      exact[String(relname)] = (await db.execute(sql`select count(*) from ${sql.identifier(String(relname))}`)).rows[0];
+      // Past the policies, as the app may not read every table
+      exact[String(relname)] = (await instanceDb().execute(sql`select count(*) from ${sql.identifier(String(relname))}`)).rows[0];
     }
     return exact;
   };

@@ -1,6 +1,7 @@
 import type { aiFeatureSchema, aiPageSchema } from '@schema/ai';
 import { useState } from 'react';
 import type { z } from 'zod';
+import { ForServer } from '@/components/for-server';
 import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
 import { Page } from '@/components/shell';
@@ -25,7 +26,8 @@ type Choice = { on: boolean; provider: Provider['id'] };
 
 const OUTCOMES = { succeeded: 'Worked,', failed: 'Failed,', running: 'Under way since', left_out: 'Left out,' };
 
-function FeatureCard({ feature, reload }: { feature: Feature; reload: () => Promise<unknown> }) {
+/** `api` is where a choice is sent: the household's page, or the system admin's for the categories. */
+export function FeatureCard({ feature, reload, api = '/api/ai' }: { feature: Feature; reload: () => Promise<unknown>; api?: string }) {
   const [asking, setAsking] = useState<Choice>();
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -36,7 +38,7 @@ function FeatureCard({ feature, reload }: { feature: Feature; reload: () => Prom
   const send = async (choice: Choice, agreed: boolean) => {
     setSending(true);
     setError(undefined);
-    const sent = await postJson('/api/ai', { feature: id, ...choice, agreed });
+    const sent = await postJson(api, { feature: id, ...choice, agreed });
     if (!sent.ok) setError(sent.error);
     await reload();
     setSending(false);
@@ -160,6 +162,12 @@ export function AiPage() {
           {data.features.map((feature) => (
             <FeatureCard key={feature.id} feature={feature} reload={reload} />
           ))}
+          {data.forServer && (
+            <section className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4">
+              <h2>Categories</h2>
+              <ForServer />
+            </section>
+          )}
         </div>
       )}
     </Page>

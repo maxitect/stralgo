@@ -2,6 +2,7 @@ import type { errorSchema } from '@schema/accounts';
 import type { statusSchema, stremioProblemSchema } from '@schema/status';
 import { useEffect, useState } from 'react';
 import type { z } from 'zod';
+import { ForServer } from '@/components/for-server';
 import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
 import { Page } from '@/components/shell';
@@ -26,9 +27,9 @@ import { useLoad } from '@/lib/use-load';
 type Data = z.infer<typeof statusSchema>;
 type Job = Data['jobs'][number];
 
-const PANEL = 'flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4';
+export const PANEL = 'flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4';
 // How often the page reads again while a job is waiting or running
-const REFRESH_MS = 5000;
+export const REFRESH_MS = 5000;
 
 const OUTCOMES = { succeeded: 'Worked', failed: 'Failed', running: 'Running since', left_out: 'Left out' };
 
@@ -40,14 +41,17 @@ const PROBLEMS: Record<z.infer<typeof stremioProblemSchema>, string> = {
   other: 'The library was not read at the last run. The scheduler’s log says why.',
 };
 
+/** Whose jobs and backups these are: the household's that runs the server, or the system admin's (SPEC §8.3). */
+type Api = '/api/status' | '/api/system';
+
 /** _Run again_, or _Back up now_. A run that costs money says what it may cost, and asks first. */
-function RunButton({ job, label, done }: { job: Job; label: string; done: () => void }) {
+function RunButton({ job, label, done, api = '/api/status' }: { job: Job; label: string; done: () => void; api?: Api }) {
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
   const run = async () => {
     setSending(true);
     setError(undefined);
-    const sent = await postJson('/api/status/run', { job: job.id, paid: !!job.run?.cost });
+    const sent = await postJson(`${api}/run`, { job: job.id, paid: !!job.run?.cost });
     if (!sent.ok) setError(sent.error);
     done();
     setSending(false);
@@ -90,7 +94,7 @@ function RunButton({ job, label, done }: { job: Job; label: string; done: () => 
   );
 }
 
-function JobItem({ job, runs, done }: { job: Job; runs: Data['categoryRuns']; done: () => void }) {
+export function JobItem({ job, runs = [], done, api }: { job: Job; runs?: Data['categoryRuns']; done: () => void; api?: Api }) {
   return (
     <li className="flex flex-col gap-1.5 border-t pt-3 first:border-t-0 first:pt-0">
       <h3 className="font-semibold">{job.name}</h3>
@@ -111,7 +115,7 @@ function JobItem({ job, runs, done }: { job: Job; runs: Data['categoryRuns']; do
           {run.about}
         </p>
       ))}
-      {job.failed && job.run && <RunButton job={job} label="Run again" done={done} />}
+      {job.failed && job.run && <RunButton job={job} label="Run again" done={done} api={api} />}
     </li>
   );
 }
@@ -174,7 +178,7 @@ function PlayerEvents({ days }: { days: Data['playerEvents'] }) {
 }
 
 /** The dump is asked for with the password again, and saved by the browser. */
-function Download() {
+function Download({ api = '/api/status', holds }: { api?: Api; holds: string }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -182,7 +186,7 @@ function Download() {
     setSending(true);
     setError(undefined);
     try {
-      const response = await fetch('/api/status/download', {
+      const response = await fetch(`${api}/download`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password }),
@@ -213,10 +217,7 @@ function Download() {
         void download();
       }}
     >
-      <Notice>
-        A backup holds the whole household: histories, answers, accounts and sessions. Keep the file somewhere safe, and
-        send it to nobody.
-      </Notice>
+      <Notice>{holds} Keep the file somewhere safe, and send it to nobody.</Notice>
       <Label htmlFor="backup-password">Your password, again</Label>
       <Input
         id="backup-password"
@@ -234,9 +235,17 @@ function Download() {
   );
 }
 
-function Backups({ backups, job, done }: { backups: NonNullable<Data['backups']>; job: Job | undefined; done: () => void }) {
+type BackupsProps = { backups: NonNullable<Data['backups']>; job: Job | undefined; done: () => void; api?: Api; holds?: string };
+
+export function Backups({
+  backups,
+  job,
+  done,
+  api,
+  holds = 'A backup holds the whole household: histories, answers, accounts and sessions.',
+}: BackupsProps) {
   return (
-    <section className={PANEL}>
+    <section id="backups" className={PANEL}>
       <h2>Backups</h2>
       {backups.visible ? (
         <p>{backups.last ? `Last made ${backups.last.when}, ${backups.last.size}.` : 'No backup yet.'}</p>
@@ -246,14 +255,14 @@ function Backups({ backups, job, done }: { backups: NonNullable<Data['backups']>
           “Backups” in deploy/README.md.
         </p>
       )}
-      {job && <RunButton job={job} label="Back up now" done={done} />}
-      {backups.last && <Download />}
+      {job && <RunButton job={job} label="Back up now" done={done} api={api} />}
+      {backups.last && <Download api={api} holds={holds} />}
     </section>
   );
 }
 
 /** How old the oldest of TMDB's data is: its terms let nothing be kept for more than six months. */
-function Tmdb({ tmdb }: { tmdb: Data['tmdb'] }) {
+export function Tmdb({ tmdb }: { tmdb: Data['tmdb'] }) {
   return (
     <section className={PANEL}>
       <h2>TMDB’s data</h2>
@@ -301,6 +310,12 @@ export function StatusPage() {
                 <Backups backups={data.backups} job={data.jobs.find((job) => job.id === 'backup')} done={done} />
                 <Tmdb tmdb={data.tmdb} />
               </>
+            )}
+            {data.forServer && (
+              <section className={PANEL}>
+                <h2>Backups and shared jobs</h2>
+                <ForServer />
+              </section>
             )}
             <PlayerEvents days={data.playerEvents} />
           </div>

@@ -1,10 +1,13 @@
 import type { replaceStepSchema, settingsPageSchema, settingsSaveSchema } from '@schema/settings';
+import type { systemSettingsSchema } from '@schema/system';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import type { z } from 'zod';
 import { Experiments } from '@/components/experiments';
+import { ForServer } from '@/components/for-server';
 import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
 import { Page } from '@/components/shell';
+import { Sharing } from '@/components/sharing';
 import { StartNow } from '@/components/start-now';
 import { Tvs } from '@/components/tvs';
 import { Button } from '@/components/ui/button';
@@ -14,12 +17,12 @@ import { TRAKT_RETURN_PATH, traktWays } from '@/lib/trakt';
 import { useLoad } from '@/lib/use-load';
 
 type Settings = z.infer<typeof settingsPageSchema>;
-type Save = z.input<typeof settingsSaveSchema>;
+type Save = z.input<typeof settingsSaveSchema> | z.input<typeof systemSettingsSchema>;
 
-const panel = 'flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4';
+export const panel = 'flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4';
 
 /** A field with why it was refused, and whether `config.json` still counts for it. */
-function Setting({ label, id, errors, saved, hint, ...input }: {
+export function Setting({ label, id, errors, saved, hint, ...input }: {
   label: string;
   id: string;
   errors: Record<string, string>;
@@ -66,6 +69,8 @@ type SectionProps = {
   reload: () => Promise<unknown>;
   children: (errors: Record<string, string>) => ReactNode;
   after?: ReactNode;
+  /** Where it is saved, if not with the household's. */
+  api?: string;
 };
 
 /** Only what was changed is sent, so that a page left open undoes nothing that was saved elsewhere. */
@@ -76,7 +81,7 @@ const changedIn = (form: HTMLFormElement) =>
     ),
   );
 
-function Section({ title, about, held, body, fieldOf = (place) => place, reload, children, after }: SectionProps) {
+export function Section({ title, about, held, body, fieldOf = (place) => place, reload, children, after, api = '/api/settings' }: SectionProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [said, setSaid] = useState<{ text: string; bad?: boolean }>();
   const [busy, setBusy] = useState(false);
@@ -91,7 +96,7 @@ function Section({ title, about, held, body, fieldOf = (place) => place, reload,
     const change = body(changed);
     setBusy(true);
     setSaid(undefined);
-    const sent = await postJson('/api/settings', change);
+    const sent = await postJson(api, change);
     if (sent.ok) await reload();
     setErrors(sent.ok ? {} : Object.fromEntries(Object.entries(sent.fields ?? {}).map(([place, why]) => [fieldOf(place, change), why])));
     setSaid(sent.ok ? { text: 'Saved.' } : { text: sent.error, bad: true });
@@ -119,12 +124,12 @@ function Section({ title, about, held, body, fieldOf = (place) => place, reload,
   );
 }
 
-function Recheck({ recheck, reload }: { recheck: NonNullable<Settings['recheck']>; reload: () => Promise<unknown> }) {
+export function Recheck({ recheck, reload, api = '/api/settings' }: { recheck: NonNullable<Settings['recheck']>; reload: () => Promise<unknown>; api?: string }) {
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
   const ask = async () => {
     setSending(true);
-    const sent = await postJson('/api/settings/recheck');
+    const sent = await postJson(`${api}/recheck`);
     setError(sent.ok ? undefined : sent.error);
     await reload();
     setSending(false);
@@ -350,7 +355,7 @@ function TraktSteps({ connected }: { connected: number }) {
 }
 
 /** The changed fields of a group, by their names in it: `rows.picks` is `picks`. */
-const within = <Value,>(group: string, changed: Record<string, string>, read: (text: string) => Value) =>
+export const within = <Value,>(group: string, changed: Record<string, string>, read: (text: string) => Value) =>
   Object.fromEntries(Object.entries(changed).map(([field, text]) => [field.slice(group.length + 1), read(text)]));
 
 const ROWS = [
@@ -362,13 +367,13 @@ const ROWS = [
   { key: 'because', label: 'Because you watched', people: 0 },
 ] as const;
 
-const LIMITS = [
+export const LIMITS = [
   { key: 'maxPerRunUsd', label: 'Dollars a run' },
   { key: 'maxPerMonthUsd', label: 'Dollars a month' },
 ] as const;
 
 function Sections({ settings, reload }: { settings: Settings; reload: () => Promise<unknown> }) {
-  const { viewers, rows, region, releaseRegions, language, timezone, zones, times, limits, saved, recheck, stremio, trakt } = settings;
+  const { viewers, rows, region, releaseRegions, language, timezone, zones, times, limits, saved, recheck, stremio, trakt, forServer } = settings;
   const here = (name: string) => saved.includes(name);
   // A row only a household of one or of several has
   const shownRows = ROWS.filter(({ people }) => !people || (people === 1) === (viewers.length === 1));
@@ -452,8 +457,8 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
       </Section>
 
       <Section
-        title="Region and language"
-        about="Dates in the app change at once. New releases are looked for in the region from the next weekly run, and the rows change at the next rebuild. Titles looked up from now on come in the language; those stored keep theirs."
+        title={forServer ? 'Region' : 'Region and language'}
+        about={`${forServer ? '' : 'Dates in the app change at once. '}New releases are looked for in the region from the next weekly run, and the rows change at the next rebuild.${forServer ? '' : ' Titles looked up from now on come in the language; those stored keep theirs.'}`}
         held={[region, releaseRegions, language]}
         reload={reload}
         body={({ region, releaseRegions, language }) => ({
@@ -469,7 +474,14 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
           <>
             <Setting id="region" label="Region" hint="Two letters, such as GB" defaultValue={region} errors={errors} saved={here('region')} autoCapitalize="characters" autoComplete="off" />
             <Setting id="releaseRegions" label="Release regions" hint="Where a film’s home release counts, such as GB, US. Where it is the region alone, it changes with it" defaultValue={releaseRegions.join(', ')} errors={errors} saved={here('releaseRegions')} autoCapitalize="characters" autoComplete="off" />
-            <Setting id="language" label="Language" hint="Such as en-GB" defaultValue={language} errors={errors} saved={here('language')} autoCapitalize="none" autoComplete="off" />
+            {forServer ? (
+              <div className="flex flex-col gap-1">
+                <span className="font-semibold">Language: {language}</span>
+                <ForServer />
+              </div>
+            ) : (
+              <Setting id="language" label="Language" hint="Such as en-GB" defaultValue={language} errors={errors} saved={here('language')} autoCapitalize="none" autoComplete="off" />
+            )}
           </>
         )}
       </Section>
@@ -542,12 +554,30 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
         </Section>
       )}
 
+      {forServer && (
+        <section aria-labelledby="for-server" className={panel}>
+          <h2 id="for-server">Times of the shared jobs, and spending limits</h2>
+          <ForServer />
+        </section>
+      )}
+
+      {forServer && <Sharing />}
+
       <div className="min-w-0 min-[900px]:col-span-2">
         <Experiments />
       </div>
     </div>
   );
 }
+
+/** What a member has of this page, once there is somebody to share results with. */
+export const MemberSettingsPage = () => (
+  <Page>
+    <h1>Settings</h1>
+    <p>The admin of your household sets the rest.</p>
+    <Sharing />
+  </Page>
+);
 
 export function SettingsPage() {
   const { data, failed, reload } = useLoad<Settings>('/api/settings');

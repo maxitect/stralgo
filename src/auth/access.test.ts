@@ -284,6 +284,9 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'POST /api/settings/recheck', path: '/api/settings/recheck', body: { json: {} }, expected: ['401', '403', '403', '204'] },
   { route: 'POST /api/settings/stremio/start', path: '/api/settings/stremio/start', body: { json: {} }, expected: ['401', '403', '403', '204'] },
   { route: 'POST /api/settings/stremio/replace', path: '/api/settings/stremio/replace', body: { json: { step: 'off' } }, expected: ['401', '403', '403', '204'] },
+  // With no system admin there is nobody to share with: the route's own answer, and a member is refused as before
+  { route: 'GET /api/sharing', path: '/api/sharing', expected: ['401', '403', '403', '404'] },
+  { route: 'POST /api/sharing', path: '/api/sharing', body: { json: { on: false } }, expected: ['401', '403', '403', '404'] },
   { route: 'GET /api/about', path: '/api/about', expected: ['401', '200', '200', '200'] },
   { route: 'GET /api/experiments', path: '/api/experiments', expected: ['401', '403', '403', '200'] },
   ...(['asking', 'test', 'stop', 'check'] as const).map(
@@ -362,10 +365,13 @@ const seedDossiers = async (ids: Map<string, number>) => {
   for (const viewerId of ids.values()) await addDossierVersion(db, { viewerId, body: 'Likes films.', note: '', source: 'manual' });
 };
 
+/** The system admin's pages have a table of their own, in `system-access.test.ts`. */
+const ofSystem = (route: string) => /^\w+ (?:\/api)?\/system(?:\/|$)/.test(route);
+
 describe('every route', { timeout: 60_000 }, () => {
   it('is in the table: a route with no rule, or no expectation, fails here', async () => {
     const { app } = await household([alex, sam]);
-    const registered = new Set(app.routes.filter(({ method }) => method !== 'ALL').map(({ method, path }) => `${method} ${path}`));
+    const registered = new Set(app.routes.flatMap(({ method, path }) => (method === 'ALL' || ofSystem(`${method} ${path}`) ? [] : [`${method} ${path}`])));
     const elsewhere = [
       'GET /health',
       'GET /:old/admin',
@@ -379,7 +385,7 @@ describe('every route', { timeout: 60_000 }, () => {
 
     expect([...registered].sort()).toEqual([...new Set(expected), ...elsewhere].sort());
     expect(expected).toHaveLength(new Set(expected).size);
-    expect(Object.keys(rules).sort()).toEqual(expected.sort());
+    expect(Object.keys(rules).filter((route) => !ofSystem(route)).sort()).toEqual(expected.sort());
   });
 
   it('answers each caller, with two viewers who both have accounts', async () => {

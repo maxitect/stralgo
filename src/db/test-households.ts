@@ -176,6 +176,14 @@ export async function seedEverything(db: HouseholdDb, mark: string, count: 1 | 2
   await db.insert(schema.learnerTestFigures).values({ testId, viewerId, measure: 'order', engine: 0.5, learner: 0.6 });
   await db.insert(schema.learnerTestPoints).values({ testId, point: 1, passed: true });
   await db.insert(schema.learnerReadAnswers).values({ viewerId, titleId: first, testId });
+  const [found] = await db
+    .insert(schema.strategyResults)
+    .values({ strategy: 'linear', source: 'test', version: '0123456789ab', storedOn: '2026-01-06', tooFew: count - 1 })
+    .returning({ id: schema.strategyResults.id });
+  const resultId = found!.id;
+  await db.insert(schema.strategyResultPeople).values({ resultId, person: 1, answers: 100, watches: 10 });
+  await db.insert(schema.strategyResultFigures).values({ resultId, person: 1, measure: 'order', engine: 0.5, strategy: 0.6, low: 0.01, high: 0.2 });
+  await db.insert(schema.strategyResultPoints).values({ resultId, point: 1, passed: true });
 
   // What an account read and asked
   await db.insert(schema.titleNotices).values({ userId, titleId: first, question: 'how' });

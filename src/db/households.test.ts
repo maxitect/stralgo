@@ -12,7 +12,7 @@ import {
   SHARED_TITLES,
 } from './test-households.js';
 import { FIRST_HOUSEHOLD, getDb, instanceDb, type Queries } from './index.js';
-import { INSTANCE_VIEWS } from './role.js';
+import { INSTANCE_VIEWS, SYSTEM_VIEWS } from './role.js';
 import * as schema from './schema/index.js';
 import { useTestDb } from './test-db.js';
 
@@ -31,6 +31,11 @@ const OWN = `(household_id = (current_setting('stralgo.household'::text))::integ
 const OWN_OR_NONE = `((household_id IS NULL) OR (household_id = (NULLIF(current_setting('stralgo.household'::text, true), ''::text))::integer))`;
 /** The policies that are not the one all the others have, each with its reason in SPEC §10.3. */
 const POLICIES: Record<string, string | RegExp> = {
+  // The instance's, and each household adds and deletes its own (SPEC §9.8)
+  strategy_results: OWN,
+  strategy_result_people: OWN,
+  strategy_result_figures: OWN,
+  strategy_result_points: OWN,
   households: `(id = (current_setting('stralgo.household'::text))::integer)`,
   sessions: /FROM users\s+WHERE \(users\.id = sessions\.user_id\)/,
   credentials: /FROM users\s+WHERE \(users\.id = credentials\.user_id\)/,
@@ -42,8 +47,17 @@ const POLICIES: Record<string, string | RegExp> = {
 const BY_TRIGGER = ['push_subscriptions.session_id'];
 
 /** What a unique key names when it holds within a household already, and the keys that hold across the instance. */
-const OF_ONE = ['id', 'viewer_id', 'user_id', 'session_id', 'run_id', 'trace_id', 'test_id', 'lookup_id', 'source_id', 'item_id', 'version_run_id'];
-const ACROSS = ['users_email_unique', 'users_username_unique', 'invites_code_hash_unique', 'push_subscriptions_endpoint_unique'];
+const OF_ONE = ['id', 'viewer_id', 'user_id', 'session_id', 'run_id', 'trace_id', 'test_id', 'lookup_id', 'source_id', 'item_id', 'version_run_id', 'result_id'];
+const ACROSS = ['users_email_unique', 'users_username_unique', 'invites_code_hash_unique', 'push_subscriptions_endpoint_unique', 'users_one_system_admin'];
+
+/** All that the system admin's role may do (SPEC §10.3). */
+const SYSTEM_RIGHTS: Record<string, string[]> = {
+  ...Object.fromEntries(SYSTEM_VIEWS.map((name) => [name, ['SELECT']])),
+  ...Object.fromEntries(INSTANCE_VIEWS.map((name) => [name, ['SELECT', 'INSERT', 'UPDATE']])),
+  system_households: ['SELECT', 'UPDATE'],
+  strategy_offers: ['SELECT', 'INSERT', 'UPDATE'],
+  job_requests: ['INSERT'],
+};
 
 type Table = { name: string; has: boolean; optional: boolean; guarded: boolean; policies: string[] | null; owned: boolean };
 
@@ -69,7 +83,8 @@ async function gaps(on: Queries): Promise<string[]> {
       found.push(`${name}: has no owner`);
       continue;
     }
-    if (has && optional && wanted !== OWN_OR_NONE) found.push(`${name}: a row may have no household`);
+    // The system admin's account alone has none, by the check below, and no connection of a household sees it
+    if (has && optional && wanted !== OWN_OR_NONE && name !== 'users') found.push(`${name}: a row may have no household`);
     // One policy, for every command and every role
     const [policy, ...others] = policies ?? [];
     const fits = typeof wanted === 'string' ? policy === `${wanted}*{0}` : !!policy && wanted.test(policy) && policy.endsWith('*{0}');
@@ -111,7 +126,7 @@ async function gaps(on: Queries): Promise<string[]> {
     select relname as name, coalesce('security_invoker=true' = any(reloptions), false) as invoker
     from pg_class where relnamespace = 'public'::regnamespace and relkind in ('v', 'm')`);
   for (const { name, invoker } of views) {
-    if (!invoker && !INSTANCE_VIEWS.includes(name)) found.push(`${name}: goes past the policies`);
+    if (!invoker && ![...INSTANCE_VIEWS, ...SYSTEM_VIEWS].includes(name)) found.push(`${name}: goes past the policies`);
   }
 
   const { rows: rights } = await on.execute<{ name: string; right: string }>(sql`
@@ -119,7 +134,18 @@ async function gaps(on: Queries): Promise<string[]> {
     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v') and has_table_privilege('stralgo_app', c.oid, r.name)`);
   for (const { name, right } of rights) {
     if (right === 'TRUNCATE') found.push(`${name}: the app may empty it past the policies`);
-    if (INSTANCE_VIEWS.includes(name) || name === 'households') found.push(`${name}: the app may ${right}`);
+    if (['households', 'strategy_offers', 'system_admin_link', ...INSTANCE_VIEWS, ...SYSTEM_VIEWS].includes(name)) found.push(`${name}: the app may ${right}`);
+  }
+  // Of the system admin's role any right on any column counts, and of the app's on what is not for it to see
+  const { rows: seen } = await on.execute<{ role: string; name: string; rights: string[] }>(sql`
+    select r.role, c.relname as name, array_agg(distinct p.name order by p.name) as rights
+    from pg_class c, unnest(array['stralgo_system', 'stralgo_app']) as r(role), unnest(array['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) as p(name)
+    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm')
+      and (has_any_column_privilege(r.role, c.oid, p.name) or has_table_privilege(r.role, c.oid, case p.name when 'REFERENCES' then 'DELETE, TRUNCATE, TRIGGER' else p.name end))
+    group by 1, 2`);
+  for (const { role, name, rights: held } of seen) {
+    const allowed = role === 'stralgo_system' ? (SYSTEM_RIGHTS[name] ?? []) : ['system_admin_link', ...SYSTEM_VIEWS].includes(name) ? [] : held;
+    for (const right of held) if (!allowed.includes(right)) found.push(`${name}: ${role} may ${right === 'REFERENCES' ? 'do more' : right}`);
   }
   return found.sort();
 }
@@ -161,6 +187,10 @@ describe('the schema', () => {
     ],
     ['a view that goes past the policies', sql`create view new_view as select * from title_opinions`, 'new_view: goes past the policies'],
     ['the right to truncate', sql`grant truncate on impressions to stralgo_app`, 'impressions: the app may empty it past the policies'],
+    ['a table that the system admin may read', sql`grant select on title_opinions to stralgo_system`, 'title_opinions: stralgo_system may SELECT'],
+    ['one column of it', sql`grant select (error) on job_runs to stralgo_system`, 'job_runs: stralgo_system may SELECT'],
+    ['a view of the system admin that the app may read', sql`grant select on system_households to stralgo_app`, 'system_households: stralgo_app may SELECT'],
+    ['the link that the app may read', sql`grant select on system_admin_link to stralgo_app`, 'system_admin_link: stralgo_app may SELECT'],
     ['a write to the instance’s settings', sql`grant update on instance_settings to stralgo_app`, 'instance_settings: the app may UPDATE'],
   ])('is caught with %s', async (_, change, gap) => {
     const undone = new Error('undone');

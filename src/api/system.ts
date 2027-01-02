@@ -196,7 +196,7 @@ export function systemApi(authFor: AuthFor, file: Config, signIn: ReturnType<typ
       }
       try {
         await library(c).api.createUser({
-          // The library wants an address. Nothing is ever sent to it
+          // The library wants an address, and its type knows its own two roles. Nothing is ever sent to it
           body: { email: `${username}@stralgo.invalid`, password, name: username, role: SYSTEM as 'admin', data: { username } },
         });
       } catch (error) {

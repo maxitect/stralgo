@@ -90,7 +90,7 @@ export const strategyResultFigures = pgTable(
     householdId: householdId(),
   },
   (table) => [
-    unique().on(table.resultId, table.person, table.measure, table.rowGroup, table.titleType).nullsNotDistinct(),
+    unique('strategy_result_figures_one_of_each').on(table.resultId, table.person, table.measure, table.rowGroup, table.titleType).nullsNotDistinct(),
     check('strategy_result_figures_interval', sql`(${table.low} is null) = (${table.high} is null)`),
     ofHousehold(),
     foreignKey({

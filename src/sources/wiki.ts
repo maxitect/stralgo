@@ -1,11 +1,12 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { z } from 'zod';
+import { SOURCE_URL } from '../source-url.js';
 
 // The second version of Wikidata's query service. The first is switched off on 30 June 2027
 const WIKIDATA_URL = 'https://query-next.wikidata.org/sparql';
 const WIKIPEDIA_URL = 'https://en.wikipedia.org/w/api.php';
 // Wikimedia asks for the project and where to write to, and gives a client without them a tenth of the requests
-const HEADERS = { 'user-agent': 'stralgo-bot/0.0 (https://github.com/maxitect/stralgo)' };
+const HEADERS = { 'user-agent': `stralgo-bot/0.0 (${SOURCE_URL})` };
 const TIMEOUT_MS = 70_000;
 // Both services count requests, and Wikipedia asks for a longer pause after one that took it over a second
 const PAUSE_MS = 500;

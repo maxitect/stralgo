@@ -23,6 +23,7 @@ import { jobs } from '../jobs/registry.js';
 import { learnerTest } from '../jobs/learner-test.js';
 import { rebuild } from '../jobs/rebuild.js';
 import { compareVersions } from '../jobs/versions.js';
+import { SOURCE_URL } from '../source-url.js';
 import type { z } from 'zod';
 import type { experimentsPageSchema } from './schema/experiments.js';
 import { instanceDb } from '../db/index.js';
@@ -60,6 +61,11 @@ const passEveryPoint = async () => {
   await db.execute(sql`update learner_test_points set passed = true`);
   await instanceDb().execute(sql`alter table learner_test_points enable trigger all`);
 };
+
+it('tells the About page where the source is', async () => {
+  const { app } = await setUp([alex]);
+  expect(await (await app.request('/api/about')).json()).toEqual({ tabpfn: false, source: SOURCE_URL });
+});
 
 describe.each([[[alex]], [[alex, sam]]])('the experiments page for %j', { timeout: 120_000 }, (household) => {
   it('asks for a test once, shows it waiting, and its result by viewer', async () => {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SOURCE_URL } from '../source-url.js';
 import { BusyError, wikiClient } from './wiki.js';
 
 const entity = (id: string) => ({ value: `http://www.wikidata.org/entity/${id}` });
@@ -73,7 +74,7 @@ describe('Wikidata', () => {
     await client().fetchItems(['tt1', 'tt2']);
     const body = sent[0]!.init.body as string;
     expect(body).toContain('VALUES ?imdb { "tt1" "tt2" }');
-    expect(sent[0]!.init.headers).toMatchObject({ 'user-agent': 'stralgo-bot/0.0 (https://github.com/maxitect/stralgo)' });
+    expect(sent[0]!.init.headers).toMatchObject({ 'user-agent': `stralgo-bot/0.0 (${SOURCE_URL})` });
     for (const bad of ['Alex', 'tt1" } DROP', '']) await expect(client().fetchItems([bad])).rejects.toThrow();
     expect(sent).toHaveLength(1);
   });

@@ -1,9 +1,9 @@
 import { createReadStream, readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getDb } from '../db/index.js';
+import { getDb, instanceDb } from '../db/index.js';
 import { withJobRun } from '../db/job-run.js';
 import { imdbRatings, jobRunCounts, jobRuns } from '../db/schema/index.js';
 import { useTestDb } from '../db/test-db.js';
@@ -103,6 +103,25 @@ describe('ratings', () => {
     const tsv = ['tconst\taverageRating\tnumVotes', ...rows, 'tt99300000\t5.5\tmany'];
     await expect(run(() => Promise.resolve(Readable.from([gzipSync(tsv.join('\n'))])))).rejects.toThrow('numVotes');
     expect(await held()).toEqual(before);
+  });
+
+  it.each(['vacuum', 'analyze'])('reads the table no more often with more rows to load, after %s found it empty', async (statement) => {
+    await instanceDb().execute(sql`${sql.raw(statement)} ${imdbRatings}`);
+    const scans = async () => {
+      // The pool hands out the connection it got back last, which is the job's: it reports what it did only now
+      await getDb().execute(sql`select pg_stat_force_next_flush()`);
+      const { rows } = await getDb().execute<{ scans: number }>(sql`
+        select seq_scan::int as scans from pg_stat_user_tables where relname = 'imdb_ratings'`);
+      return rows[0]!.scans;
+    };
+    const before = await scans();
+    const rows = Array.from({ length: 2_000 }, (_, i) => `tt${99200000 + i}\t5.5\t10`);
+    const tsv = ['tconst\taverageRating\tnumVotes', ...rows];
+    expect(await ratings(() => Promise.resolve(Readable.from([gzipSync(tsv.join('\n'))])))).toMatchObject({ rowsWritten: 2_000 });
+    const made = (await scans()) - before;
+    // None would mean that the scans were not reported
+    expect(made).toBeGreaterThan(0);
+    expect(made).toBeLessThan(10);
   });
 
   it('closes the dataset when the database fails before it is read', async () => {

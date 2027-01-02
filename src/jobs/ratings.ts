@@ -41,6 +41,8 @@ export async function ratings(source: () => Promise<Readable> = fetchRatings) {
     await load();
     // Autovacuum never analyses a temporary table
     await tx.execute(sql`analyze ratings_load`);
+    // A table last vacuumed or analysed while empty counts as empty: a nested loop would read it again for each loaded row
+    await tx.execute(sql`set local enable_nestloop = off`);
 
     // Unchanged rows are left out before the insert: `on conflict` would lock each of them, which is a write
     const { rows } = await tx.execute<{ inserted: number; updated: number }>(sql`

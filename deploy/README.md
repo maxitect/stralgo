@@ -172,7 +172,7 @@ stralgo.example.com {
 
 ## Installing the addon
 
-Do this once `https://<host>/health` answers `200` and the first jobs have finished. Sign in to the pages as the admin, on a device whose Stremio app is signed in to the household's account, and open **More**, then the setup. Under **Add the addon to Stremio**, tap **Show the address**.
+Do this once `https://<host>/health` answers `200` and the first jobs have finished. Sign in to the pages as the admin, on a device whose Stremio app is signed in to the household's account, and open **More**, **Setup**. Under **Add the addon to Stremio**, tap **Show the address**.
 
 1. Tap **Install in Stremio**. Stremio opens and asks about the addon.
 2. If nothing opens, or the device has no Stremio app: copy the address. In Stremio, open **Addons**, choose **Add addon**, paste it into the **Paste addon URL** field and choose **Add**.

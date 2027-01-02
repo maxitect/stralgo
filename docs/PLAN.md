@@ -299,7 +299,7 @@ Several steps cannot be automated: choosing the hostname, creating API keys, ins
 | **E9 Operations** | M5 | Job monitoring. Backups and a restore rehearsal. Runbook. Open-source readiness |
 | **E10 Interface** | M6 | Design. Front end. Guided setup |
 | **E11 Households** | M7 | The model. Households in the database. A second household. The system admin. Invitations. Another country |
-| **E12 Other media and services** | M8 | S6 and S7, one ticket each; then books (T159 to T163) and other services (T164, T165) |
+| **E12 Other media and services** | M8 | S6 and S7, one ticket each; then books (T159 to T163, T168) and other services (T164, T165) |
 
 **Ticket template:** context (with a link to the spec section), scope (in and out), notes, acceptance criteria (each with a verification method). See `tickets/_TEMPLATE.md`.
 

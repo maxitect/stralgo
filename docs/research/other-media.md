@@ -192,6 +192,8 @@ About three quarters of the gain from nothing is not theirs: any popular books g
 
 ## 5. Should one kind change another's rows?
 
+**Decided otherwise on 2 January 2027 (D93):** what somebody brings in of their reading does count for their films and series, most of all while little else is known of them (T168). The advice as it stood:
+
 **No: keep them apart.**
 
 | Option | For | Against |

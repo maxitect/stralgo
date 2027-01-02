@@ -4,7 +4,7 @@ title: "Books: what each viewer might read, from what they watched"
 type: feat
 milestone: M8
 epic: E12
-depends_on: [T159]
+depends_on: [T159, T163]
 serial: []
 migrations: true
 own_db: true
@@ -23,13 +23,13 @@ In a blind list, one viewer would have read 9 of 10 books picked by their taste 
 
 **In**
 
-- A vector for each book, by the instance's model, in a table of its own.
+- A vector for each book of the catalogue, in the table that T163 made for those that somebody read.
 - For each viewer a list of novels and one of comics, with a reason for each pick.
-- Answers about books, once T161 brings them, as a part of the profile for books.
+- What a viewer read and rated, from the files of T163 and later from the page (T161), as a part of the profile for books.
 
 **Out**
 
-- Books changing the rows of films and series. It was measured and gives a viewer with a history nothing (section 5): they are kept apart.
+- Books changing the rows of films and series: that is T168.
 - The page (T161), a run of the curator for books, and a household's shared list.
 
 ## How it is built
@@ -46,7 +46,7 @@ In a blind list, one viewer would have read 9 of 10 books picked by their taste 
 
 - [ ] **AC1**: Each viewer has picks, novels and comics apart, each with its reason.
   - _Verify (db):_ with one viewer and with two, on a copy of the real library; counts alone in the report.
-- [ ] **AC2**: The rows of films and series are the same to the last place, with books on and off.
+- [ ] **AC2**: Recommending books changes no row of films and series: they are the same to the last place, with the setting on and off.
   - _Verify (db, backtest):_ `rebuild` before and after.
 - [ ] **AC3**: The paid part stops at its limit, and nothing is paid for twice.
   - _Verify (unit):_ with a stand-in for the API.

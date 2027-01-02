@@ -26,11 +26,11 @@ The mock-ups of `docs/design/other-media.html` put books on a page under _More_ 
 - A page _Books_: what to read next, novels and comics apart, and a question card about one book at a time.
 - The answers: loved, liked, did not like, gave up on it, not read; and _want to read_, which is a list of one's own.
 - A search for a book by name, to answer about it.
-- The answers in the profile for books (T160), in the household's copy and in what is deleted when it leaves.
+- The answers in the table of T163, and so in the profile for books (T160) and for films and series (T168), in the household's copy and in what is deleted when it leaves.
 
 **Out**
 
-- Any word of books on another page than _More_, and there only where the server has it on.
+- Any word of recommending books on another page than _More_, and there only where the server has it on.
 - Reading in the app, and where to buy or borrow.
 
 ## How it is built

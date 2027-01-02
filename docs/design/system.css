@@ -1,0 +1,149 @@
+/* The system admin's pages (T154). The tokens and type of the rest, closer together and with tables. */
+.sys{min-height:100dvh;line-height:1.4}
+.sys h1{font-size:1.6rem}
+.sys h2{font-size:1.1rem}
+.sys h3{font-size:1rem;font-weight:650}
+.sys a{text-underline-offset:3px}
+.sys p{max-width:44rem;text-wrap:pretty}
+.ico{width:1.25rem;height:1.25rem;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.bad-ink{color:var(--destructive)}
+.num{font-variant-numeric:tabular-nums}
+.small{font-size:.875rem}
+
+/* The side bar, and its form on a phone */
+.side{background:var(--card);border-bottom:1px solid var(--border)}
+.side .bar{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.4rem 1rem;min-height:3.5rem}
+.side .name{font-weight:800;font-size:1.1rem}
+.side .menu-button{display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;padding:0 .9rem;border:1px solid var(--input);border-radius:.75rem;background:none;font-weight:600;cursor:pointer}
+.side ul{list-style:none}
+.side .body{padding:0 .5rem .75rem}
+.side .body[data-shut]{display:none}
+.side .to{display:flex;align-items:center;gap:.75rem;min-height:2.75rem;padding:.35rem .75rem;border-radius:.75rem;text-decoration:none;color:var(--muted-foreground)}
+.side .to:hover{color:var(--foreground)}
+.side .to[aria-current]{background:var(--secondary);color:var(--foreground);font-weight:700}
+.side .to .grow{flex:1;min-width:0;display:flex;flex-direction:column}
+.side .to small{font-weight:400;font-size:.8rem;color:var(--muted-foreground)}
+.mark{display:inline-flex;align-items:center;gap:.25rem;color:var(--destructive);font-weight:700;font-size:.875rem;font-variant-numeric:tabular-nums}
+.mark .ico{width:1.05rem;height:1.05rem}
+.side .who{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.5rem .75rem 0;margin-top:.5rem;border-top:1px solid var(--border)}
+
+.sys main{display:flex;flex-direction:column;gap:1.5rem;padding:1.25rem 1rem 3rem;min-width:0}
+.head{display:flex;flex-direction:column;gap:.4rem}
+.head .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem}
+.part{display:flex;flex-direction:column;gap:.75rem;min-width:0}
+.sheet-of{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);min-width:0;overflow:hidden}
+.pad{padding:1rem;display:flex;flex-direction:column;gap:.75rem}
+.sys button.btn,.sys a.btn{display:inline-grid;place-items:center;min-height:2.75rem;border-radius:.75rem;padding:.3rem 1rem;align-self:flex-start}
+.sys button.quiet,.sys a.quiet{padding:0;justify-content:flex-start}
+.sys button.danger{border-color:var(--destructive);color:var(--destructive);background:none}
+
+/* The state of the whole */
+.state{display:flex;align-items:flex-start;gap:.9rem}
+.state .ico{width:2.5rem;height:2.5rem;stroke-width:1.75}
+.state h1{font-size:clamp(1.75rem,1.3rem + 1.6vw,2.4rem);line-height:1.1}
+.needs{list-style:none}
+.needs>li{display:grid;gap:.5rem 1.25rem;padding:1rem;border-top:1px solid var(--border)}
+.needs>li:first-child{border-top:0}
+.needs p{font-size:.95rem}
+.figs{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border)}
+.figs a{background:var(--card);padding:.85rem 1rem;text-decoration:none;display:flex;flex-direction:column;gap:.1rem;min-width:0}
+.figs a:hover b{text-decoration:underline}
+.figs b{font-size:1.35rem;font-weight:700;line-height:1.2}
+.figs span{font-size:.875rem;color:var(--muted-foreground)}
+
+/* A table in a wide window; on a phone each row is a block that names its cells */
+.sys table{font-size:.95rem}
+.sys th,.sys td{padding:.7rem 1rem;vertical-align:top;text-align:left}
+.sys thead th{font-size:.875rem;font-weight:600;color:var(--muted-foreground);padding-block:.5rem}
+.sys tbody tr:last-child>*{border-bottom:0}
+.sys tbody th{font-weight:400}
+.sys tbody th b{font-weight:650}
+.sys td:last-child,.sys th:last-child{text-align:left}
+.sys .right{text-align:right!important}
+.says{display:inline-flex;align-items:flex-start;gap:.4rem}
+.says .ico{width:1.1rem;height:1.1rem;margin-top:.13rem}
+.says.bad{color:var(--destructive);font-weight:700}
+
+/* Spent against the limit */
+.meter{height:.5rem;border-radius:1rem;background:var(--secondary);overflow:hidden;margin-top:.4rem;max-width:16rem}
+.meter i{display:block;height:100%;background:var(--primary);border-radius:0 1rem 1rem 0}
+.meter.full i{background:var(--destructive)}
+
+/* A strategy's figures against the engine: one line of the axis is one column of the table */
+.axis{display:block;width:100%;height:1.9rem;overflow:visible}
+.axis .zero{stroke:var(--foreground);stroke-width:1.5}
+.axis .span{stroke-width:2;stroke-linecap:round}
+.better{stroke:var(--primary);fill:var(--primary)}
+.worse{stroke:var(--destructive);fill:var(--destructive)}
+.unclear{stroke:var(--muted-foreground);fill:var(--card)}
+.ends{display:flex;justify-content:space-between;font-weight:400}
+
+.set{display:grid;gap:.75rem 2rem;padding:1.25rem 1rem;border-top:1px solid var(--border)}
+.set:first-child{border-top:0}
+.set .about{display:flex;flex-direction:column;gap:.3rem}
+.set .form{display:flex;flex-direction:column;gap:.75rem;min-width:0}
+.sys input[type=text],.sys input[type=password],.sys input[type=time],.sys input[type=number]{font:inherit;color:inherit;background:var(--card);border:1px solid var(--input);border-radius:.75rem;padding:.45rem .75rem;min-height:2.75rem;width:100%;max-width:22rem}
+.times{display:grid;gap:.5rem}
+.times label{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.sys .times input{width:8.5rem;flex:none}
+.choice{display:flex;gap:.75rem;padding:.7rem .9rem;border:1px solid var(--border);border-radius:.75rem}
+.choice.on{border-color:var(--foreground);background:var(--secondary)}
+.choice input{margin-top:.25rem;accent-color:var(--foreground);flex:none;width:1rem;height:1rem}
+.switch{display:flex;gap:.75rem;align-items:flex-start}
+.keys{list-style:none}
+.keys li{display:flex;justify-content:space-between;gap:1rem;padding:.55rem 0;border-top:1px solid var(--border)}
+.keys li:first-child{border-top:0;padding-top:0}
+.keys b{overflow-wrap:anywhere;font-weight:650}
+.forms{display:grid;gap:1rem}
+.terms{display:grid;gap:.4rem}
+.terms dt{font-weight:650}
+.terms dd{max-width:44rem}
+.open-row>td{background:var(--background)}
+
+@media (max-width:899px){
+  .sys thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .sys table,.sys tbody,.sys tr,.sys td,.sys tbody th{display:block}
+  .sys tbody tr{padding:.85rem 1rem;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:.45rem}
+  .sys tbody tr:last-child{border-bottom:0}
+  .sys tbody tr>*{padding:0;border:0}
+  .sys td[data-label]::before{content:attr(data-label);display:block;font-size:.8rem;color:var(--muted-foreground)}
+  .sys td:empty{display:none}
+  .sys .right{text-align:left!important}
+  .open-row{background:var(--background)}
+}
+@media (min-width:900px){
+  .sys{display:grid;grid-template-columns:14.5rem minmax(0,1fr)}
+  .side{border-bottom:0;border-right:1px solid var(--border);position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;overflow:auto}
+  .side .bar{padding:1rem 1.25rem .5rem}
+  .side .menu-button{display:none}
+  .side .body,.side .body[data-shut]{display:flex;flex-direction:column;flex:1;padding:.25rem .6rem .75rem}
+  .side .who{margin-top:auto}
+  .sys main{padding:1.75rem 2.25rem 3rem;max-width:80rem}
+  .needs>li{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  .figs{grid-template-columns:repeat(4,1fr)}
+  .set{grid-template-columns:minmax(0,17rem) minmax(0,1fr);padding:1.5rem 1.25rem}
+  .forms{grid-template-columns:1fr 1fr;align-items:start}
+  .times{grid-template-columns:1fr;max-width:28rem}
+  .terms{grid-template-columns:auto 1fr;gap:.4rem 1.25rem}
+}
+@media (min-width:1200px){.sys.b{grid-template-columns:17rem minmax(0,1fr)}}
+
+/* Layout B: the overview is a check of each part. On a phone it is the way to every page, with no menu */
+.back{display:inline-flex;align-items:center;gap:.25rem;min-height:2.75rem;font-weight:600;text-decoration:none}
+.sys.b .checks a{font-weight:650}
+.sys.b .checks td ul{list-style:none;display:flex;flex-direction:column;gap:.5rem}
+@media (max-width:899px){.sys.b .side .body{display:none}}
+@media (min-width:900px){.sys .phone-only{display:none}}
+.needs .btn{justify-self:start}
+.sys .btn{white-space:nowrap}
+.sys td .quiet{margin-block:-.6rem}
+@media (max-width:899px){
+  /* A cell is one line, its name on the left, so a row stays short */
+  .sys td[data-label]{display:grid;grid-template-columns:7.5rem minmax(0,1fr);gap:0 .75rem}
+  .sys td[data-label]::before{grid-row:1/9;font-size:.875rem}
+  .sys td[data-label]>*{grid-column:2}
+  .sys td .quiet{margin-block:-.35rem;align-self:flex-start}
+  .open-row .forms{padding-top:.25rem}
+}
+@media (min-width:900px){.stamp{white-space:nowrap}}
+.stamp>.small{display:block}

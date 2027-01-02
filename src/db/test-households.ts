@@ -10,6 +10,9 @@ export const SECOND_HOUSEHOLD = 2;
 /** The titles in both libraries, and the facts that both households' tastes name. */
 export const SHARED_TITLES = ['tt8800001', 'tt8800002', 'tt8800003', 'tt8800004'] as const;
 
+/** The region of each household, which is no name of a time zone nor a unit. */
+export const REGIONS = ['DK', 'FI'] as const;
+
 const at = (day: number) => new Date(Date.UTC(2026, 0, day, 12));
 const secret = { nonce: Buffer.alloc(12, 1), ciphertext: Buffer.alloc(8, 2), authTag: Buffer.alloc(16, 3) };
 
@@ -48,8 +51,8 @@ export async function seedEverything(db: HouseholdDb, mark: string, count: 1 | 2
   await db.insert(schema.setupPutAway).values({ userId });
 
   // What the household chose
-  await db.insert(schema.householdSettings).values({ region: 'GB', timezone: 'Europe/London', timezoneChosenAt: at(1), rowShared: `${mark} row` });
-  await db.insert(schema.releaseRegions).values({ position: 0, region: 'GB' });
+  await db.insert(schema.householdSettings).values({ region: REGIONS[household - 1], timezone: 'Europe/London', timezoneChosenAt: at(1), rowShared: `${mark} row` });
+  await db.insert(schema.releaseRegions).values({ position: 0, region: REGIONS[household - 1]! });
   await db.insert(schema.jobTimes).values({ job: 'rebuild', at: `0${household}:17` });
   await db.insert(schema.aiChoices).values({ feature: 'curator', enabled: false, provider: 'api' });
   await db.insert(schema.homeRows).values({ rowId: 'picks', shown: true, position: 0 });

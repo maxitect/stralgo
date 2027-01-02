@@ -10,7 +10,7 @@ import { authSecret, createAccount, password, sessionCookie } from './auth/test-
 import { configSchema } from './config.js';
 import { addDossierVersion } from './db/dossiers.js';
 import { bookCost, householdMoney, settleCost } from './db/costs.js';
-import { assertSameCountries, listHouseholds } from './db/households.js';
+import { listHouseholds } from './db/households.js';
 import { householdDb, type HouseholdDb, instanceDb } from './db/index.js';
 import { requestJob } from './db/job-requests.js';
 import { writeOpinion } from './db/opinions.js';
@@ -89,7 +89,8 @@ describe('the command', () => {
     expect(await loadSettings(db)).toMatchObject({
       viewers: [{ slug: 'alex', name: 'Alex' }],
       region: 'GB',
-      releaseRegions: ['GB', 'US'],
+      // Its region alone, whatever the first household added
+      releaseRegions: ['GB'],
       timezone: 'Europe/Paris',
       curator: { enabled: false },
       dossierRefresh: { enabled: false },
@@ -100,12 +101,20 @@ describe('the command', () => {
 
     const cookie = await sessionCookie('others');
     const page = await app().request('/api/settings', { headers: { cookie } });
-    expect(await page.json()).toMatchObject({ viewers: [{ slug: 'alex' }], limits: null, recheck: null });
+    expect(await page.json()).toMatchObject({ viewers: [{ slug: 'alex' }], limits: null });
   });
 
   it.each([
-    ['another region, and names the ticket it needs', [...ADD, '--region', 'FR'], /T150/],
-    ['other release regions', [...ADD, '--release-regions', 'GB,FR'], /T150/],
+    ['in its region alone', ['--region', 'FR'], { region: 'FR', releaseRegions: ['FR'] }],
+    ['with release regions of its own', ['--region', 'FR', '--release-regions', 'FR,BE'], { region: 'FR', releaseRegions: ['FR', 'BE'] }],
+  ])('makes a household in another country, %s', async (_case, args, place) => {
+    const { db } = await second(...args);
+    expect(await loadSettings(db)).toMatchObject(place);
+    expect(await loadSettings(first)).toMatchObject({ region: 'GB', releaseRegions: ['GB', 'US'] });
+  });
+
+  it.each([
+    ['a region that is no code', [...ADD, '--region', 'France'], /region/],
     ['a time zone that is none', ADD.with(6, 'Mars/Base'), /time zone/],
     ['two viewers of one slug', [...ADD, '--viewer', 'alex=Another'], /duplicate slug/],
     ['the slug of the shared rows', [...ADD, '--viewer', 'us=Us'], /reserved/],
@@ -129,18 +138,6 @@ describe('the command', () => {
     await instanceDb().delete(schema.users);
     await expect(household(ADD, async () => password)).rejects.toThrow('no admin yet');
     expect(await households()).toBe(1);
-  });
-
-  it('stops a server whose config.json has another country than the households have', async () => {
-    const abroad = { ...config, region: 'FR', releaseRegions: ['FR'] };
-    await expect(assertSameCountries(abroad)).resolves.toBeUndefined();
-    await second();
-    await expect(assertSameCountries({ ...config, releaseRegions: ['US', 'GB'] })).resolves.toBeUndefined();
-    await expect(assertSameCountries(abroad)).rejects.toThrow('region and releaseRegions are now FR; FR, and those of the other households GB; GB, US');
-    // What was saved in the app counts, and not the file
-    await first.insert(schema.householdSettings).values({ region: 'GB' });
-    await first.insert(schema.releaseRegions).values(['GB', 'US'].map((region, position) => ({ region, position })));
-    await expect(assertSameCountries(abroad)).resolves.toBeUndefined();
   });
 
   it('sets a limit and a token for an invited household, and neither for the first', async () => {

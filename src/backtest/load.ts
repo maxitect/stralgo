@@ -4,9 +4,11 @@ import { loadConfig } from '../config.js';
 import { readDismissals } from '../db/dismissals.js';
 import { readPackedVectors } from '../db/embeddings.js';
 import type { HouseholdDb } from '../db/index.js';
+import { homeRelease } from '../db/home-releases.js';
 import { poolMeans } from '../db/pool-means.js';
 import { loadProfileInputs } from '../db/profile-inputs.js';
 import { imdbRatings, titlePeople, titleRelated, titles } from '../db/schema/index.js';
+import { loadSettings } from '../db/settings.js';
 import { readNarrowFine, readStatedTastes, readSubjectTitles } from '../db/tastes.js';
 import { ensureViewers } from '../db/viewers.js';
 import { concepts } from '../engine/concepts.js';
@@ -17,13 +19,14 @@ import { sealAnswers } from './splits.js';
 
 /** Everything the backtest reads from the database. */
 export async function loadBacktestData(db: HouseholdDb): Promise<Data> {
+  const { releaseRegions } = await loadSettings(db);
   const catalogue = await db
     .select({
       imdbId: titles.imdbId,
       type: titles.type,
       name: titles.name,
       releaseDate: titles.releaseDate,
-      homeReleaseDate: titles.homeReleaseDate,
+      homeReleaseDate: await homeRelease(db, releaseRegions),
     })
     .from(titles);
   // IMDb's table holds its whole dataset, so only the catalogue's rows are read

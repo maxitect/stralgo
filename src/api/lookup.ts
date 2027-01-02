@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
-import { localDate } from '../day.js';
 import { requestJob } from '../db/job-requests.js';
 import { createAddition, createLookup, readAddition, readLookup, titleByTmdbId } from '../db/lookups.js';
 import { readTitleCards, readViewerOpinions } from '../db/opinions.js';
@@ -56,8 +55,6 @@ const idOf = (text: string) => (/^\d{1,9}$/.test(text) ? Number(text) : 0);
 
 /** Lookups at TMDB for a page (SPEC §8.3), under `/api/lookup`. The scheduler does the asking. */
 export function lookupApi() {
-  const today = (config: z.infer<typeof configSchema>) => localDate(config.timezone, new Date());
-
   /** A request the scheduler never hears of would wait for ever, so this one is not swallowed. */
   const ask = (db: HouseholdDb, job: 'lookup' | 'add', id: number) =>
     requestJob(db, job, String(id)).then(
@@ -80,7 +77,7 @@ export function lookupApi() {
       );
     }
     const ids = await Promise.all(found.results.map(({ tmdbId, type }) => titleByTmdbId(type!, tmdbId)));
-    const notes = await whyNot(db, ids.filter((id) => id !== undefined), viewerId, today(config));
+    const notes = await whyNot(db, ids.filter((id) => id !== undefined), viewerId, config);
     const answers = new Map((await readViewerOpinions(db, viewerId)).map((one) => [one.titleId, one.opinion]));
     const spans = await readSpans(ids.filter((id) => id !== undefined));
     return ids.map((id) => (id ? { id, answer: answers.get(id), note: notes.get(id), span: spans.get(id) } : {}));
@@ -161,7 +158,7 @@ export function lookupApi() {
       else if (titleId) {
         const whole = await covering(c.var.db, titleId, found);
         title = whole;
-        const note = (await whyNot(c.var.db, [titleId], c.var.viewer.id, today(c.var.config))).get(titleId);
+        const note = (await whyNot(c.var.db, [titleId], c.var.viewer.id, c.var.config)).get(titleId);
         message = [whole?.said ?? 'Added.', `${soon} It counts for your taste once it is prepared, usually within minutes.`, note].filter(Boolean).join(' ');
       } else {
         message = [`Added. ${soon}`, (answered === 'favourite' || answered === 'love') && 'Their films and series are brought in too, within a week at the latest.'].filter(Boolean).join(' ');

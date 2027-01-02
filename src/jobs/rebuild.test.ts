@@ -70,6 +70,7 @@ const options = {
   timezone: 'UTC',
   now: new Date('2026-06-15T12:00:00Z'),
   curator: { enabled: false, runtime: 'api' as const },
+  releaseRegions: ['GB'],
 };
 
 /** A vector at the given angle to the seed's: the smaller, the more similar. */

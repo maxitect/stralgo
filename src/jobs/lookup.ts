@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { firstReleaseRegions } from '../db/households.js';
 import { loadSettings } from '../db/settings.js';
 import { getDb, type HouseholdDb, type Queries } from '../db/index.js';
 import { bringAfterLove, rebuildAfterAnswers, requestJob } from '../db/job-requests.js';
@@ -64,8 +65,8 @@ export const parseTitleIds = (args: string[]) =>
 export async function tmdbRequestSettings(db: HouseholdDb) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: a lookup needs it');
-  const { language, region, releaseRegions } = await loadSettings(db);
-  return { releaseRegions, request: { apiKey, language, region } };
+  const { language, region } = await loadSettings(db);
+  return { firstRegions: await firstReleaseRegions(), request: { apiKey, language, region } };
 }
 
 export function limitedClient(client: typeof tmdb): typeof tmdb {
@@ -161,7 +162,7 @@ export async function storeTitle(db: HouseholdDb, { result }: { result: Wanted }
   const titleType = type!;
   let titleId = await titleByTmdbId(titleType, tmdbId);
   if (!titleId) {
-    const { releaseRegions, request: tmdbRequest } = await tmdbRequestSettings(db);
+    const { firstRegions, request: tmdbRequest } = await tmdbRequestSettings(db);
     const gone = (error: unknown) => {
       if (isHttpStatus(error, 404)) return undefined;
       throw error;
@@ -172,7 +173,7 @@ export async function storeTitle(db: HouseholdDb, { result }: { result: Wanted }
     if (!imdbId || !isImdbId(imdbId)) {
       return titleType === 'series' ? storeCovering(db, result, client, tmdbRequest, source) : { outcome: 'no_imdb_id' };
     }
-    const details = await fetchDetails(titleType, tmdbId, client, tmdbRequest, releaseRegions).catch(gone);
+    const details = await fetchDetails(titleType, tmdbId, client, tmdbRequest, firstRegions).catch(gone);
     if (!details) return { outcome: 'gone' };
     await db.transaction(async (tx) => {
       // Waits for another that stores the same title, then finds it there

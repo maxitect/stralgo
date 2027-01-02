@@ -157,7 +157,7 @@ describe('the check of the machine', () => {
     await seedHousehold();
     await passes();
     await saveLearnerChoice(db, 'tabpfn', true);
-    await compareVersions(db, 'tabpfn', { now: date, timezone: 'UTC', curator: { enabled: false, runtime: 'api' } });
+    await compareVersions(db, 'tabpfn', { now: date, timezone: 'UTC', releaseRegions: ['GB'], curator: { enabled: false, runtime: 'api' } });
     expect((await latestVersionRun(db))?.version).toBe('tabpfn');
     service.machine.memory_bytes = 4 * GB;
     service.machine.trial = null;
@@ -356,7 +356,7 @@ describe('asking about the picks of TabPFN', { timeout: 120_000 }, () => {
 
   it('makes no call while a chain is close, and is asked for again', async () => {
     await saveLearnerChoice(db, 'tabpfn', true);
-    const settings = { now: date, timezone: 'UTC', curator: { enabled: false, runtime: 'api' as const } };
+    const settings = { now: date, timezone: 'UTC', releaseRegions: ['GB'], curator: { enabled: false, runtime: 'api' as const } };
     await askAbout(db, 'tabpfn', { ...settings, due: async () => true });
     expect(service.asked).toEqual([]);
     expect(await latestVersionRun(db)).toBeUndefined();
@@ -367,7 +367,7 @@ describe('asking about the picks of TabPFN', { timeout: 120_000 }, () => {
   it('switches the asking off where the catalogue outgrew the machine', async () => {
     await saveLearnerChoice(db, 'tabpfn', true);
     await db.execute(sql`update learner_service set block_seconds = 2000`);
-    const settings = { now: date, timezone: 'UTC', curator: { enabled: false, runtime: 'api' as const } };
+    const settings = { now: date, timezone: 'UTC', releaseRegions: ['GB'], curator: { enabled: false, runtime: 'api' as const } };
     await expect(askAbout(db, 'tabpfn', settings)).rejects.toThrow('Too slow');
     expect((await db.select().from(learnerChoices))[0]).toMatchObject({ asking: false });
   });
@@ -379,7 +379,7 @@ describe('asking about the picks of TabPFN', { timeout: 120_000 }, () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date().setUTCHours(12, 0, 0, 0) });
     onTestFinished(() => void vi.useRealTimers());
     await saveLearnerChoice(db, 'tabpfn', true);
-    await rebuild(db, { timezone: 'UTC', now: date, curator: { enabled: false, runtime: 'api' } });
+    await rebuild(db, { timezone: 'UTC', releaseRegions: ['GB'], now: date, curator: { enabled: false, runtime: 'api' } });
     const runs = await db.select().from(recommendationRuns);
     await jobs.experiments!([], db);
     expect((await latestVersionRun(db))?.version).toBe('tabpfn');

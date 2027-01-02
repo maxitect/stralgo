@@ -2,8 +2,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { and, eq, exists, isNotNull, isNull, lt, not, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { keepJudgement } from '../db/categories.js';
+import { withoutHomeRelease, writeHomeReleases } from '../db/home-releases.js';
 import { loadSettings } from '../db/settings.js';
-import { readByEarlier } from '../db/households.js';
+import { everyPlace, firstReleaseRegions, readByEarlier } from '../db/households.js';
 import { getDb, type HouseholdDb, type Queries } from '../db/index.js';
 import {
   collections,
@@ -36,6 +37,7 @@ import {
   fetchSeries,
   findByImdbId,
   homeReleaseDate,
+  homeReleases,
   searchSeries,
 } from '../sources/tmdb.js';
 import { toEpisodeRows } from './episode-rows.js';
@@ -120,27 +122,31 @@ async function resolve(title: Title, client: typeof tmdb, request: Request) {
   return match && { type, tmdbId: match.id };
 }
 
+/** `firstRegions`, by `firstReleaseRegions`: what `titles.home_release_date` goes by until it is dropped. */
 export async function fetchDetails(
   type: Title['type'],
   tmdbId: number,
   client: Pick<typeof tmdb, 'fetchMovie' | 'fetchSeries'>,
   request: Request,
-  releaseRegions: readonly string[],
+  firstRegions: readonly string[],
 ) {
   if (type === 'movie') {
     const movie = await client.fetchMovie(tmdbId, request);
     const directors = movie.credits.crew
       .filter((member) => member.job === 'Director')
       .map(({ id, name, profile_path }): Person => ({ id, name, profile_path, role: 'director', billingOrder: null }));
+    const releases = homeReleases(movie.release_dates);
     return {
       shared: movie,
       scalars: {
         name: movie.title,
         releaseDate: movie.release_date,
         runtime: movie.runtime || null,
-        homeReleaseDate: homeReleaseDate(movie.release_dates, releaseRegions),
+        homeReleaseDate: homeReleaseDate(releases, firstRegions),
         homeReleaseCheckedAt: sql`now()`,
+        homeReleasesReadAt: sql`now()`,
       },
+      homeReleases: releases,
       keywords: movie.keywords.keywords,
       people: [...topBilled(movie.credits.cast), ...directors],
       networks: [],
@@ -159,7 +165,9 @@ export async function fetchDetails(
       runtime: series.episode_run_time[0] || series.last_episode_to_air?.runtime || null,
       homeReleaseDate: null,
       homeReleaseCheckedAt: null,
+      homeReleasesReadAt: null,
     },
+    homeReleases: [],
     keywords: series.keywords.results,
     people: [...topBilled(series.aggregate_credits.cast), ...creators],
     networks: series.networks,
@@ -253,6 +261,7 @@ export async function writeDetails(
     })
     .where(eq(titles.imdbId, imdbId));
   await writeProduction(tx, imdbId, details.production);
+  await writeHomeReleases(tx, imdbId, details.homeReleases);
 
   for (const table of [titleGenres, titleKeywords, titlePeople, titleNetworks, titleCountries]) {
     await tx.delete(table).where(eq(table.titleId, imdbId));
@@ -307,11 +316,11 @@ async function enrichTitle(
   title: Title,
   client: typeof tmdb,
   request: Request,
-  releaseRegions: readonly string[],
+  firstRegions: readonly string[],
 ): Promise<'enriched' | 'unresolved' | 'failed'> {
   const read = async (found: Awaited<ReturnType<typeof resolve>>) =>
     found &&
-    (await fetchDetails(found.type, found.tmdbId, client, request, releaseRegions).catch((error: unknown) => {
+    (await fetchDetails(found.type, found.tmdbId, client, request, firstRegions).catch((error: unknown) => {
       if (isHttpStatus(error, 404)) return undefined;
       throw error;
     }));
@@ -376,8 +385,11 @@ const inBackfillWindow = and(
   sql`${titles.releaseDate} >= current_date - ${params.fresh_zero_days}::int`,
 );
 
-/** Films never asked about, and young ones still without a home date that were last asked over a week ago. */
-const selectUnchecked = () =>
+/**
+ * Young films whose releases by country were never read, and those out for less than `film_home_window_days`, read over a
+ * week ago, of which a household still has no date in its release regions.
+ */
+const selectUnchecked = (households: readonly (readonly string[])[]) =>
   getDb()
     .select({ imdbId: titles.imdbId, tmdbId: titles.tmdbId })
     .from(titles)
@@ -386,21 +398,22 @@ const selectUnchecked = () =>
         inBackfillWindow,
         isNotNull(titles.tmdbId),
         isNotNull(titles.enrichedAt),
+        notLatelyGone(titles.enrichFailedAt),
         or(
-          isNull(titles.homeReleaseCheckedAt),
+          isNull(titles.homeReleasesReadAt),
           and(
-            isNull(titles.homeReleaseDate),
+            or(sql`false`, ...households.map(withoutHomeRelease)),
             sql`${titles.releaseDate} >= current_date - ${params.film_home_window_days}::int`,
-            lt(titles.homeReleaseCheckedAt, sql`now() - ${`${RECHECK_DAYS} days`}::interval`),
+            lt(titles.homeReleasesReadAt, sql`now() - ${`${RECHECK_DAYS} days`}::interval`),
           ),
         ),
       ),
     )
     .orderBy(titles.imdbId);
 
-/** Fills the home release date of films that are due. A title that fails is asked again on the next run. */
-async function checkHomeReleases(client: typeof tmdb, request: Request, releaseRegions: readonly string[]) {
-  const due = await selectUnchecked();
+/** Fills the home releases of films that are due. A title that fails is asked again on the next run. */
+async function checkHomeReleases(client: typeof tmdb, request: Request, firstRegions: readonly string[]) {
+  const due = await selectUnchecked((await everyPlace()).map((place) => place.releaseRegions));
   const counts = { checked: 0, failed: 0 };
   const queue = due.values();
   let failedInARow = 0;
@@ -409,17 +422,22 @@ async function checkHomeReleases(client: typeof tmdb, request: Request, releaseR
     for (const { imdbId, tmdbId } of queue) {
       if (fatal) return;
       try {
-        const releases = await client.fetchReleaseDates(tmdbId!, request).catch((error: unknown) => {
+        const reply = await client.fetchReleaseDates(tmdbId!, request).catch((error: unknown) => {
           if (isHttpStatus(error, 404)) return undefined;
           throw error;
         });
-        await getDb()
-          .update(titles)
-          .set({
-            ...(releases && { homeReleaseDate: homeReleaseDate(releases, releaseRegions) }),
-            homeReleaseCheckedAt: sql`now()`,
-          })
-          .where(eq(titles.imdbId, imdbId));
+        // One that TMDB no longer has keeps its dates, and is asked about weekly as for its details
+        if (!reply) await markFailed(imdbId);
+        else {
+          const releases = homeReleases(reply);
+          await getDb().transaction(async (tx) => {
+            await tx
+              .update(titles)
+              .set({ homeReleaseDate: homeReleaseDate(releases, firstRegions), homeReleaseCheckedAt: sql`now()`, homeReleasesReadAt: sql`now()` })
+              .where(eq(titles.imdbId, imdbId));
+            await writeHomeReleases(tx, imdbId, releases);
+          });
+        }
         failedInARow = 0;
         counts.checked += 1;
       } catch (error) {
@@ -511,25 +529,15 @@ async function refreshEpisodes(db: HouseholdDb, client: typeof tmdb, request: Re
   return counts;
 }
 
-/** How many films `--recheck-home-release` asks about again, and about how many minutes TMDB's pace makes of it. */
-export async function recheckEstimate() {
-  const films = await getDb().$count(titles, and(inBackfillWindow, isNotNull(titles.tmdbId), isNotNull(titles.enrichedAt)));
-  return { films, minutes: Math.max(1, Math.ceil((films * REQUEST_INTERVAL_MS) / 60_000)) };
-}
-
-/** Whether `--recheck-home-release` was asked for. Any other argument is refused. */
-export function parseEnrichArgs(args: string[]): boolean {
-  return z.array(z.literal('--recheck-home-release')).parse(args).length > 0;
-}
-
 /**
- * Adds TMDB's details, genres, keywords and people to titles, home release dates to films, and episodes to library
+ * Adds TMDB's details, genres, keywords and people to titles, home releases by country to films, and episodes to library
  * series, and reads the day's share of what it holds again (SPEC §4.1).
  */
-export async function enrich(db: HouseholdDb, client: typeof tmdb = tmdb, maxTitles = MAX_TITLES, recheckHomeRelease = false) {
+export async function enrich(db: HouseholdDb, client: typeof tmdb = tmdb, maxTitles = MAX_TITLES) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the enrich job needs it to read title details');
-  const { language, region, releaseRegions } = await loadSettings(db);
+  const { language, region } = await loadSettings(db);
+  const firstRegions = await firstReleaseRegions();
 
   const wait = tmdbTurn;
   const limited: typeof tmdb = {
@@ -544,8 +552,6 @@ export async function enrich(db: HouseholdDb, client: typeof tmdb = tmdb, maxTit
     fetchReleaseDates: retrying(wait)(client.fetchReleaseDates),
   };
 
-  // Cleared first, so that an interrupted run is finished by the next one
-  if (recheckHomeRelease) await db.update(titles).set({ homeReleaseCheckedAt: null }).where(inBackfillWindow);
   const added = await selectPending(maxTitles);
   // The day's share of the catalogue is read once: in the first household's chain, or the next one's where that did not run
   const readToday = await readByEarlier(db, 'enrich');
@@ -560,7 +566,7 @@ export async function enrich(db: HouseholdDb, client: typeof tmdb = tmdb, maxTit
     for (const title of queue) {
       if (fatal) return;
       try {
-        counts[await enrichTitle(title, limited, { apiKey, language, region }, releaseRegions)] += 1;
+        counts[await enrichTitle(title, limited, { apiKey, language, region }, firstRegions)] += 1;
         failedInARow = 0;
       } catch (error) {
         // A response that does not parse is an answer, so it is no sign of an outage
@@ -582,7 +588,7 @@ export async function enrich(db: HouseholdDb, client: typeof tmdb = tmdb, maxTit
   const forgotten = await forgetGoneTitles();
   const unused = await dropUnusedNames();
   if (forgotten || unused) console.log(`enrich: ${forgotten} titles gone from TMDB emptied, ${unused} unused names dropped`);
-  await checkHomeReleases(limited, { apiKey, language, region }, releaseRegions);
+  await checkHomeReleases(limited, { apiKey, language, region }, firstRegions);
   const episodes = await refreshEpisodes(db, limited, { apiKey, language, region }, readToday);
   return {
     rowsRead: pending.length,

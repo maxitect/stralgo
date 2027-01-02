@@ -18,7 +18,7 @@ import * as schema from '../db/schema/index.js';
 import { loadSettings, saveLearnerChoice } from '../db/settings.js';
 import { saveConnection } from '../db/stremio-connection.js';
 import { useTestDb } from '../db/test-db.js';
-import { everythingOf, first, second, seedEverything, seedShared, SHARED_TITLES } from '../db/test-households.js';
+import { everythingOf, first, REGIONS, second, seedEverything, seedShared, SHARED_TITLES } from '../db/test-households.js';
 import { curatorIngest } from '../jobs/curator-ingest.js';
 import { dossierRefresh } from '../jobs/dossier-refresh.js';
 import { push } from '../jobs/push.js';
@@ -149,6 +149,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** Whether a text names the region of the household `at`, by its code or in words. A nonce may hold any two letters. */
+const tellsRegion = (text: string, at: number) => new RegExp(`\\b${REGIONS[at]!}\\b|${new Intl.DisplayNames(['en'], { type: 'region' }).of(REGIONS[at]!)}`).test(text.replaceAll(NONCE, ''));
+const NONCE = /nonce(-|=")[\w+/=]+/g;
+
 type Call = [route: string, path: string, body: unknown, status: number];
 
 /**
@@ -259,14 +263,13 @@ function calls(me: Seeded, them: Seeded): Call[] {
     ['POST /api/settings', '/api/settings', { group: 'place', language: 'fr-FR' }, isFirst ? 204 : 400],
     ['POST /api/settings', '/api/settings', { group: 'limits', limits: { maxPerRunUsd: 4 } }, isFirst ? 204 : 400],
     ['POST /api/settings', '/api/settings', { group: 'times', times: { ratings: '04:44' } }, isFirst ? 204 : 400],
-    // And no household's region is, while there are several
-    ['POST /api/settings', '/api/settings', { group: 'place', region: 'FR' }, 400],
-    ['POST /api/settings', '/api/settings', { group: 'place', releaseRegions: ['GB', 'FR'] }, 400],
+    // Its region is the household's own
+    ['POST /api/settings', '/api/settings', { group: 'place', region: 'FR' }, 204],
+    ['POST /api/settings', '/api/settings', { group: 'place', releaseRegions: ['GB', 'FR'] }, 204],
     ['POST /api/settings', '/api/settings', { group: 'timezone', timezone: 'Europe/Paris' }, 204],
     ['POST /api/settings', '/api/settings', { group: 'viewers', viewers: [{ slug, name: 'Renamed' }] }, 204],
     ['POST /api/settings', '/api/settings', { group: 'viewers', viewers: [{ slug: them.slugs[0], name: 'Renamed' }] }, 400],
     ['POST /api/settings', '/api/settings', { group: 'times', times: { rebuild: '05:55' } }, 204],
-    ['POST /api/settings/recheck', '/api/settings/recheck', {}, isFirst ? 204 : 403],
     ['POST /api/settings/stremio/start', '/api/settings/stremio/start', {}, 204],
     ['POST /api/settings/stremio/replace', '/api/settings/stremio/replace', { step: 'off' }, 204],
     ['POST /api/experiments/asking', '/api/experiments/asking', { learner: 'linear', asking: true }, 204],
@@ -372,11 +375,13 @@ describe.each([
       const { status: got, reply } = await ask(app, cookie, call);
       if (got !== status) wrong.push([route, path, status, got, reply.slice(-200)]);
       if (reply.includes(theirs)) wrong.push([route, path, 'tells of the other']);
+      if (tellsRegion(reply, other)) wrong.push([route, path, 'names the region of the other']);
       replies += reply;
     }
     expect(wrong).toEqual([]);
     expect(await everythingOf(other + 1)).toEqual(before);
     // What it asked for it was told
+    expect(tellsRegion(replies, asked)).toBe(true);
     for (const own of ['dossier', 'source', 'brief', 'query', 'reason', 'result', ...(asked ? [] : ['TV'])]) expect(replies).toContain(`${mine} ${own}`);
   });
 
@@ -390,7 +395,7 @@ describe.each([
     const before = await everythingOf(other + 1);
     const wrong: unknown[] = [];
     let compared = 0;
-    const plain = (reply: string, [, path]: Call) => reply.replaceAll(path, '').replaceAll(/nonce(-|=")[\w+/=]+/g, '');
+    const plain = (reply: string, [, path]: Call) => reply.replaceAll(path, '').replaceAll(NONCE, '');
     for (const who of [`${mine}_member`, me.admin]) {
       const cookie = await sessionCookie(who);
       for (const [at, call] of table.entries()) {
@@ -400,6 +405,7 @@ describe.each([
         if ((who === me.admin && same) || route === 'POST /api/accounts' || / \/api\/sign-/.test(route)) continue;
         const { status, reply } = await ask(app, cookie, call);
         if (reply.includes(theirs)) wrong.push([who, route, path, 'tells of the other']);
+        if (tellsRegion(reply, other)) wrong.push([who, route, path, 'names the region of the other']);
         if (same) continue;
         const another = await ask(app, cookie, made[at]!);
         compared += 1;
@@ -452,7 +458,9 @@ describe.each([
       if (way === 'export' && outcomes[name] === 'ran') args[`${kind}:import`] = [join(directory, written!)];
     }
     expect(await everythingOf(other + 1)).toEqual(before);
-    expect(said() + printed.mock.calls.join('\n') + JSON.stringify(outcomes)).not.toContain(theirs);
+    const told = said() + printed.mock.calls.join('\n') + JSON.stringify(outcomes);
+    expect(told).not.toContain(theirs);
+    expect(tellsRegion(told, other)).toBe(false);
     // Those that need no service got to their end
     const several = me.slugs.length > 1;
     for (const name of [...(several ? ['labels:export', 'labels:import'] : []), 'rebuild', 'curator-brief', 'opinions:export', 'opinions:import', 'verdicts:export', 'verdicts:import', 'versions', 'versions:report', 'dossier-draft', 'prune-lookups', 'push', 'curator-score']) {
@@ -533,6 +541,7 @@ describe.each([
     await run('push', [schema.jobRuns], () => push(db, 'UTC', { publicKey: 'public', privateKey: 'private' }));
     expect(idle).toEqual([]);
     expect(said()).not.toContain(theirs);
+    expect(tellsRegion(said(), other)).toBe(false);
   });
 });
 
@@ -586,7 +595,7 @@ it('runs the second household’s jobs in the instance’s language, and with it
     rows: { shared: 'omega row', viewer: 'For {name}' },
     schedule: { ratings: '03:33', rebuild: '02:17' },
   });
-  expect(await loadSettings(first())).toMatchObject({ language: 'de-DE', region: 'GB', timezone: 'Europe/London', rows: { shared: 'alpha row' } });
+  expect(await loadSettings(first())).toMatchObject({ language: 'de-DE', region: 'DK', timezone: 'Europe/London', rows: { shared: 'alpha row' } });
 });
 
 it('tells two viewers of one slug apart by the household of the session', async () => {

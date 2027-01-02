@@ -336,8 +336,13 @@ it('a test stands where its result could not be handed in', async () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {});
   await createSystemAdmin();
   await seedHousehold(people.slice(0, 1));
-  vi.stubEnv('CONFIG_PATH', '/nonexistent/config.json');
-  await learnerTest(db, { command: 'new', learner: 'linear', kind: 'test', asOf: new Date('2026-03-05T12:00:00Z') }, { due: async () => false });
+  // The configuration goes missing once the test has read its data, so that the handing in alone fails
+  let steps = 0;
+  const due = async () => {
+    if (++steps === 5) vi.stubEnv('CONFIG_PATH', '/nonexistent/config.json');
+    return false;
+  };
+  await learnerTest(db, { command: 'new', learner: 'linear', kind: 'test', asOf: new Date('2026-03-05T12:00:00Z') }, { due });
   expect((await readTests(db))[0]!.state).toBe('done');
   expect(error.mock.calls.flat().join()).toContain('strategy results: ');
 }, 120_000);

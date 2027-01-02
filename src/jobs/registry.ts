@@ -34,7 +34,7 @@ import { dossierDraft } from './dossier-draft.js';
 import { askHost as askRefresh, dossierRefresh, parseRefreshArgs, takeFromHost as takeRefresh } from './dossier-refresh.js';
 import { refreshState } from './dossier-state.js';
 import { embed } from './embed.js';
-import { enrich, parseEnrichArgs } from './enrich.js';
+import { enrich } from './enrich.js';
 import { expand, parseSources } from './expand.js';
 import { askAbout, askedLearners, turnOf } from './experiments.js';
 import { imdbGenres } from './imdb-genres.js';
@@ -90,6 +90,7 @@ const MARK_JOB = 'mark-watched';
 const registered: Record<string, (db: HouseholdDb) => ReturnType<Parameters<typeof withJobRun>[2]>> = {
   backup: () => backup(),
   embed: () => embed(),
+  enrich: (db) => enrich(db),
   'imdb-genres': () => imdbGenres(),
   outside: (db) => outside(db),
   'prune-lookups': () => pruneLookups(),
@@ -258,10 +259,6 @@ export const jobs: Record<string, (args: string[], db: HouseholdDb) => Promise<v
   [SYNC_AGAIN]: (_args, db) => syncFinished(db, SYNC_AGAIN, () => jobs.sync!([], db), (found) => notifyDevices(db, found)),
   // Records itself, and only when there is a device to notify
   push: (_args, db) => notifyDevices(db),
-  enrich: async (args, db) => {
-    const recheck = parseEnrichArgs(args);
-    await withJobRun(db, 'enrich', () => enrich(db, undefined, undefined, recheck));
-  },
   // `--all` asks about every title left in one run, by hand
   backfill: async (args, db) => {
     const all = parseBackfillArgs(args);

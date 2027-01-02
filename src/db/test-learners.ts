@@ -1,3 +1,7 @@
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { vi } from 'vitest';
 import {
   currentModel,
   embeddingModels,
@@ -36,6 +40,12 @@ const opinionOf = (i: number) => (i % 2 ? ('disliked' as const) : ('loved' as co
 
 /** `size` is the titles nobody has seen: rows hold them all where it is small, so that no version differs there. */
 export async function seedHousehold(household: (typeof alex)[] = [alex, sam], size = 40, db: HouseholdDb = householdDb(FIRST_HOUSEHOLD)) {
+  // The release regions are read from the settings. A test with a configuration of its own keeps it
+  if (!existsSync(process.env.CONFIG_PATH!)) {
+    const path = join(mkdtempSync(join(tmpdir(), 'stralgo-learners-')), 'config.json');
+    writeFileSync(path, JSON.stringify({ viewers: household, region: 'GB' }));
+    vi.stubEnv('CONFIG_PATH', path);
+  }
   await ensureViewers(db, { viewers: household });
   await db.insert(embeddingModels).values(currentModel).onConflictDoNothing();
   const all = [...catalogueOf(size), ...answered, ...watched];

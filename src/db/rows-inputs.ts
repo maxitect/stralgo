@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
+import { homeRelease } from './home-releases.js';
 import type { HouseholdDb } from './index.js';
 import { poolMeans } from './pool-means.js';
 import { readFavourites } from './people.js';
@@ -27,15 +28,18 @@ export async function loadTastes(db: HouseholdDb) {
   };
 }
 
-/** What the rows are assembled from: every embedded title, and the household. The candidates' vectors come apart. */
-export async function loadRowsInputs(db: HouseholdDb) {
+/**
+ * What the rows are assembled from: every embedded title, and the household, whose `releaseRegions` say when a film came
+ * out at home. The candidates' vectors come apart.
+ */
+export async function loadRowsInputs(db: HouseholdDb, releaseRegions: readonly string[]) {
   const catalogue = await db
     .select({
       imdbId: titles.imdbId,
       type: titles.type,
       name: titles.name,
       releaseDate: titles.releaseDate,
-      homeReleaseDate: titles.homeReleaseDate,
+      homeReleaseDate: await homeRelease(db, releaseRegions),
       averageRating: imdbRatings.averageRating,
       voteCount: imdbRatings.voteCount,
     })

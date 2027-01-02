@@ -17,7 +17,7 @@ import { envSchema } from '../env.js';
 import { errorMessage } from '../error-message.js';
 import { extractJson } from '../sources/agent-output.js';
 import { type CuratorCall, readCalls } from '../sources/curator-call.js';
-import { type Checked, checkReplies, countedOf, isNewPick, tmdb } from './curator-check.js';
+import { type Checked, checkReplies, countedOf, datesOf, isNewPick, tmdb } from './curator-check.js';
 import { refreshState } from './dossier-state.js';
 import { embedDocuments } from '../sources/embeddings.js';
 import { pendingDocuments, saveVectors } from './embed.js';
@@ -45,7 +45,7 @@ function requireEnoughPicks(checked: Checked[]) {
 /** The details of each valid title that is new or never enriched. A title without them cannot be added. */
 async function fetchMissing(
   checked: Checked[],
-  { api, request, releaseRegions }: Awaited<ReturnType<typeof checkReplies>>['access'],
+  access: Awaited<ReturnType<typeof checkReplies>>['access'],
 ) {
   const ids = checked.flatMap(({ found, outcome }) => (outcome === 'valid' ? [found!.imdbId] : []));
   const held = await getDb()
@@ -59,9 +59,9 @@ async function fetchMissing(
     const { found, pick, outcome } = entry;
     if (outcome !== 'valid' || enriched.has(found!.imdbId)) continue;
     try {
-      const fetched = entry.details ?? (await fetchDetails(pick.type, found!.tmdbId, api, request, releaseRegions));
+      const fetched = entry.details ?? (await fetchDetails(pick.type, found!.tmdbId, access.api, access.request, access.firstRegions));
       details.set(found!.imdbId, fetched);
-      checked[index] = { ...entry, dates: fetched.scalars };
+      checked[index] = { ...entry, dates: datesOf(fetched, access) };
     } catch (error) {
       if (isHttpStatus(error, 401)) throw error;
       console.warn(`curator-ingest: pick ${index + 1} has no details: ${errorMessage(error)}`);

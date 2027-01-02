@@ -291,7 +291,6 @@ const cases = (editor: string, adminOwnPages = '200'): Case[] => [
   { route: 'GET /settings', path: '/settings', expected: household_('/settings', '200') },
   { route: 'GET /api/settings', path: '/api/settings', expected: ['401', '403', '403', '200'] },
   { route: 'POST /api/settings', path: '/api/settings', body: { json: {} }, expected: ['401', '403', '403', '400'] },
-  { route: 'POST /api/settings/recheck', path: '/api/settings/recheck', body: { json: {} }, expected: ['401', '403', '403', '204'] },
   { route: 'POST /api/settings/stremio/start', path: '/api/settings/stremio/start', body: { json: {} }, expected: ['401', '403', '403', '204'] },
   { route: 'POST /api/settings/stremio/replace', path: '/api/settings/stremio/replace', body: { json: { step: 'off' } }, expected: ['401', '403', '403', '204'] },
   // With no system admin there is nobody to share with: the route's own answer, and a member is refused as before

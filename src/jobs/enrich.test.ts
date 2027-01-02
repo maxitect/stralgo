@@ -4,6 +4,7 @@ import type { PgInsertValue } from 'drizzle-orm/pg-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { loadConfig } from '../config.js';
+import { homeRelease } from '../db/home-releases.js';
 import { withJobRun } from '../db/job-run.js';
 import {
   collections,
@@ -19,6 +20,7 @@ import {
   titleCompanies,
   titleCountries,
   titleGenres,
+  titleHomeReleases,
   titleKeywords,
   titleNetworks,
   titlePeople,
@@ -29,7 +31,7 @@ import { useTestDb } from '../db/test-db.js';
 import { params } from '../engine/params.js';
 import { fetchSeriesMeta, libraryItemSchema } from '../sources/stremio.js';
 import { externalIdsSchema, findSchema, movieSchema, releaseDatesSchema, seasonSchema, searchSeries, seriesPageSchema, seriesSchema } from '../sources/tmdb.js';
-import { enrich, OUTAGE_FAILURES, parseEnrichArgs } from './enrich.js';
+import { enrich, OUTAGE_FAILURES } from './enrich.js';
 import { toEpisodeRows } from './episode-rows.js';
 import { isImdbId, toLibraryRow } from './library-row.js';
 import { entry, results } from './test-split.js';
@@ -88,7 +90,7 @@ const lastCounters = async () => {
 };
 const enrichedCount = () => db.$count(titles, sql`${titles.enrichedAt} is not null`);
 
-const tables = [collections, companies, genres, keywords, people, networks, titleCompanies, titleGenres, titleKeywords, titlePeople, titleNetworks, titleCountries];
+const tables = [collections, companies, genres, keywords, people, networks, titleCompanies, titleGenres, titleKeywords, titlePeople, titleNetworks, titleCountries, titleHomeReleases];
 const rowCounts = async () =>
   Object.fromEntries(await Promise.all(tables.map(async (table) => [getTableName(table), await db.$count(table)])));
 const contents = async () => ({
@@ -605,9 +607,9 @@ describe('enrich: home release dates', () => {
   };
   const asked = (client: ReturnType<typeof fakeClient>) =>
     client.fetchReleaseDates.mock.calls.map(([id]) => id - RECENT).sort((a, b) => a - b);
-  const stored = () =>
+  const stored = async () =>
     db
-      .select({ home: titles.homeReleaseDate, checked: titles.homeReleaseCheckedAt })
+      .select({ home: await homeRelease(db, ['GB', 'US']), checked: titles.homeReleasesReadAt })
       .from(titles)
       .orderBy(titles.imdbId);
 
@@ -617,8 +619,9 @@ describe('enrich: home release dates', () => {
     await run(client);
 
     expect(await title(FILM)).toMatchObject({ homeReleaseDate: '1961-09-02' });
-    expect((await title(FILM)).homeReleaseCheckedAt).toBeInstanceOf(Date);
-    expect(await title(SERIES)).toMatchObject({ homeReleaseDate: null, homeReleaseCheckedAt: null });
+    expect(await title(FILM)).toMatchObject({ homeReleaseCheckedAt: expect.any(Date), homeReleasesReadAt: expect.any(Date) });
+    expect(await title(SERIES)).toMatchObject({ homeReleaseDate: null, homeReleaseCheckedAt: null, homeReleasesReadAt: null });
+    expect(new Set((await db.select().from(titleHomeReleases)).map(({ titleId }) => titleId))).toEqual(new Set([FILM]));
     expect(client.fetchReleaseDates).not.toHaveBeenCalled();
   });
 
@@ -644,31 +647,17 @@ describe('enrich: home release dates', () => {
   });
 
   it('asks again weekly about a young film that still has no home date', async () => {
-    await film(0, 30, { homeReleaseCheckedAt: daysAgo(8) });
-    await film(1, 30, { homeReleaseCheckedAt: daysAgo(6) });
-    await film(2, 130, { homeReleaseCheckedAt: daysAgo(8) });
-    await film(3, 30, { homeReleaseCheckedAt: daysAgo(8), homeReleaseDate: '2020-01-01' });
+    await film(0, 30, { homeReleasesReadAt: daysAgo(8) });
+    await film(1, 30, { homeReleasesReadAt: daysAgo(6) });
+    await film(2, 130, { homeReleasesReadAt: daysAgo(8) });
+    await film(3, 30, { homeReleasesReadAt: daysAgo(8) });
+    await db.insert(titleHomeReleases).values({ titleId: 'tt9910003', countryCode: 'GB', releasedOn: '2020-01-01' });
+    // Out elsewhere, which is no date at home
+    await db.insert(titleHomeReleases).values({ titleId: 'tt9910000', countryCode: 'FR', releasedOn: '2020-01-01' });
     const client = answering();
     await run(client);
 
     expect(asked(client)).toEqual([0]);
-  });
-
-  it('asks about every film in the window again with --recheck-home-release', async () => {
-    const checked = { homeReleaseCheckedAt: daysAgo(1), homeReleaseDate: '2020-01-01' };
-    await film(0, 30, checked);
-    await film(1, 1000, checked);
-    await film(2, 1200, checked);
-    const client = answering();
-    await withJobRun(db, 'enrich', () => enrich(db, client, undefined, parseEnrichArgs(['--recheck-home-release'])));
-
-    expect(asked(client)).toEqual([0, 1]);
-    expect((await stored()).map((row) => row.home)).toEqual(['2018-12-24', '2018-12-24', '2020-01-01']);
-  });
-
-  it('refuses an argument it does not know', () => {
-    expect(parseEnrichArgs([])).toBe(false);
-    expect(() => parseEnrichArgs(['--recheck'])).toThrow(z.ZodError);
   });
 
   it('counts a bad response, goes on and asks again on the next run', async () => {
@@ -710,14 +699,20 @@ describe('enrich: home release dates', () => {
     expect((await stored())[0]!.home).toBe('2018-12-24');
   });
 
-  it('keeps the stored date of a film TMDB no longer has', async () => {
+  it('keeps the stored date of a film TMDB no longer has, and asks again a week later', async () => {
     await film(0, 1000, { homeReleaseDate: '2020-01-01' });
     const client = answering();
     client.fetchReleaseDates.mockRejectedValue(new Error('TMDB /movie returned HTTP 404'));
     await run(client);
 
-    expect((await stored())[0]!.home).toBe('2020-01-01');
-    expect((await stored())[0]!.checked).toBeInstanceOf(Date);
+    expect(await stored()).toEqual([{ home: '2020-01-01', checked: null }]);
+    const later = answering();
+    await run(later);
+    expect(asked(later)).toEqual([]);
+    await db.update(titles).set({ enrichFailedAt: daysAgo(8) });
+    const afterAWeek = answering();
+    await run(afterAWeek);
+    expect(asked(afterAWeek)).toEqual([0]);
   });
 
   it.each([

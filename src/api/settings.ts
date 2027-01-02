@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { hasSystemAdmin, runsInstance } from '../db/accounts.js';
-import { requestJob, waitingRequests } from '../db/job-requests.js';
+import { requestJob } from '../db/job-requests.js';
 import { type chainHead, instanceChains } from '../db/schema/index.js';
 import { savedSettings, saveSettings, traktApplication } from '../db/settings.js';
 import { startSending } from '../db/stremio-likes.js';
@@ -11,20 +11,15 @@ import { askReplacement, confirmReplacement, endReplacement } from '../db/stremi
 import { connectedAccounts } from '../db/trakt.js';
 import { isListedTimeZone, timeZones } from '../db/time-zone.js';
 import { params } from '../engine/params.js';
-import { recheckEstimate } from '../jobs/enrich.js';
 import { chainHeads, chainOf } from '../schedule.js';
-import type { errorSchema } from './schema/accounts.js';
 import { replaceStepSchema, type settingsPageSchema, type settingsRefusedSchema, settingsSaveSchema } from './schema/settings.js';
 import { dateFormat } from './status-jobs.js';
 import { stremioState } from './stremio-sending.js';
-import { severalHouseholds } from '../db/households.js';
-import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD } from '../db/index.js';
 import { ownHousehold } from '../db/welcome.js';
 
 type Config = z.infer<typeof configSchema>;
 type Head = (typeof chainHead.enumValues)[number];
-
-export const RECHECK = '--recheck-home-release';
 
 const CHAINS: Record<Head, string> = {
   sync: 'Read the watch history, then look up and prepare titles',
@@ -57,11 +52,10 @@ export const timesOf = ({ schedule }: Pick<Config, 'schedule'>, whose: 'househol
 const whoseTimes = (ofInstance: boolean) => (ofInstance ? 'both' : 'household');
 
 const FOR_SERVER = 'is set for the whole server';
-const PLACE_FIXED = 'cannot be changed on this server for now: a film’s release at home is known for one set of countries';
 
 /**
  * Why a change is refused, by field. What holds for the whole instance is the system admin's to change, or without one the
- * first household's, and no household's region is while there are several (SPEC §8.3, until T150).
+ * first household's (SPEC §8.3).
  */
 async function notTheirs(change: z.infer<typeof settingsSaveSchema>, config: Config, ofInstance: boolean): Promise<Record<string, string>> {
   const errors: Record<string, string> = {};
@@ -69,14 +63,6 @@ async function notTheirs(change: z.infer<typeof settingsSaveSchema>, config: Con
     if ('language' in change && change.language !== undefined && change.language !== config.language) errors.language = FOR_SERVER;
     for (const key of 'limits' in change ? Object.keys(change.limits) : []) errors[`limits.${key}`] = FOR_SERVER;
     for (const head of 'times' in change ? Object.keys(change.times) : []) if (ofServer(head)) errors[`times.${head}`] = FOR_SERVER;
-  }
-  if (change.group === 'place') {
-    const region = change.region !== undefined && change.region !== config.region;
-    const releases = change.releaseRegions !== undefined && change.releaseRegions.join() !== config.releaseRegions.join();
-    if ((region || releases) && (await severalHouseholds())) {
-      if (region) errors.region = PLACE_FIXED;
-      if (releases) errors.releaseRegions = PLACE_FIXED;
-    }
   }
   return errors;
 }
@@ -89,8 +75,6 @@ export function refusedFields({ issues }: z.ZodError): Record<string, string> {
   );
   return Object.fromEntries(inner.map(({ path, message }) => [path.join('.'), message]));
 }
-
-const recheckWaiting = async (db: HouseholdDb) => (await waitingRequests(db, 'enrich')).some(({ argument }) => argument === RECHECK);
 
 /** The household's settings (SPEC §8.3, §10.8), under `/api/settings`. */
 export function settingsApi() {
@@ -113,7 +97,6 @@ export function settingsApi() {
         trakt: { clientId: (await traktApplication(c.var.db))?.clientId ?? '', connected: await connectedAccounts(c.var.db) },
         // With no file of its own there is nothing else that could count
         saved: c.var.db.household === FIRST_HOUSEHOLD ? await savedSettings(c.var.db) : [],
-        recheck: ofInstance ? { ...(await recheckEstimate()), waiting: await recheckWaiting(c.var.db) } : null,
         forServer: await hasSystemAdmin(),
         invited: c.var.db.household === FIRST_HOUSEHOLD ? null : { name: (await ownHousehold(c.var.db)).name, full: viewers.length >= params.household_viewers },
       } satisfies z.infer<typeof settingsPageSchema>);
@@ -165,14 +148,6 @@ export function settingsApi() {
       } else {
         await endReplacement(c.var.db);
       }
-      return c.body(null, 204);
-    })
-    .post('/recheck', async (c) => {
-      // It asks about every recent film of the catalogue again
-      if (!(await runsInstance(c.var.db))) {
-        return c.json({ error: 'That is for whoever runs this server to ask for.' } satisfies z.infer<typeof errorSchema>, 403);
-      }
-      await requestJob(c.var.db, 'enrich', RECHECK);
       return c.body(null, 204);
     });
 }

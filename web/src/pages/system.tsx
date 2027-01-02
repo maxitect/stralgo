@@ -11,7 +11,7 @@ import { useLoad } from '@/lib/use-load';
 import { Households } from '../system/households';
 import { Results } from '../system/results';
 import { FeatureCard } from './ai';
-import { LIMITS, Recheck, Section, Setting, within } from './settings';
+import { LIMITS, Section, Setting, within } from './settings';
 import { Backups, JobItem, PANEL, REFRESH_MS, Tmdb } from './status';
 
 type Data = z.infer<typeof systemPageSchema>;
@@ -174,7 +174,6 @@ export function SystemPage() {
                       <JobItem key={job.id} job={job} done={done} api="/api/system" />
                     ))}
                   </ul>
-                  <Recheck recheck={data.recheck} reload={reload} api="/api/system" />
                 </section>
                 <Backups
                   backups={data.backups}

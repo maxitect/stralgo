@@ -29,7 +29,7 @@ const inventory: Record<string, { rule: string; day: string; columns?: string[] 
     ],
   },
   ...Object.fromEntries(
-    ['title_genres', 'title_keywords', 'title_people', 'title_networks', 'title_companies', 'title_countries'].map((name) => [
+    ['title_genres', 'title_keywords', 'title_people', 'title_networks', 'title_companies', 'title_countries', 'title_home_releases'].map((name) => [
       name,
       { rule: 'replaced whole with the title', day: 'titles.enriched_at' },
     ]),
@@ -57,7 +57,7 @@ const inventory: Record<string, { rule: string; day: string; columns?: string[] 
 
 /** The other columns of the tables that hold both: ours, or a day. */
 const ours: Record<string, string[]> = {
-  titles: ['imdbId', 'enrichedAt', 'enrichFailedAt', 'expandedAt', 'homeReleaseCheckedAt', 'productionFetchedAt'],
+  titles: ['imdbId', 'enrichedAt', 'enrichFailedAt', 'expandedAt', 'homeReleaseCheckedAt', 'homeReleasesReadAt', 'productionFetchedAt'],
   people: ['profileFetchedAt', 'factsFetchedAt', 'goneAt'],
   lookups: ['id', 'userId', 'viewerId', 'subject', 'query', 'requestedAt', 'startedAt', 'finishedAt', 'failed', 'householdId'],
 };

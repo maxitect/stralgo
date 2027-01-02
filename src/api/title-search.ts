@@ -3,7 +3,6 @@ import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
 import type { AccessEnv } from '../auth/access.js';
 import { usernames } from '../db/accounts.js';
-import { localDate } from '../day.js';
 import { readTitleCards, readViewerOpinions } from '../db/opinions.js';
 import { searchQuerySchema } from './schema/search.js';
 import type { searchPageSchema, subjectCardSchema } from './schema/title-search.js';
@@ -24,7 +23,7 @@ export function searchApi() {
       viewerId === undefined ? [] : (await readViewerOpinions(c.var.db, viewerId)).map((one) => [one.titleId, one]),
     );
     const names = await usernames(c.var.db);
-    const notes = viewerId === undefined ? undefined : await whyNot(c.var.db, ids, viewerId, localDate(c.var.config.timezone, new Date()));
+    const notes = viewerId === undefined ? undefined : await whyNot(c.var.db, ids, viewerId, c.var.config);
     return c.json({
       groups: groups.map(({ ids: shown, ...one }) => ({
         ...one,

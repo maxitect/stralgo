@@ -69,7 +69,6 @@ type SectionProps = {
   fieldOf?: (place: string, sent: Save) => string;
   reload: () => Promise<unknown>;
   children: (errors: Record<string, string>) => ReactNode;
-  after?: ReactNode;
   /** Where it is saved, if not with the household's. */
   api?: string;
 };
@@ -82,7 +81,7 @@ const changedIn = (form: HTMLFormElement) =>
     ),
   );
 
-export function Section({ title, about, held, body, fieldOf = (place) => place, reload, children, after, api = '/api/settings' }: SectionProps) {
+export function Section({ title, about, held, body, fieldOf = (place) => place, reload, children, api = '/api/settings' }: SectionProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [said, setSaid] = useState<{ text: string; bad?: boolean }>();
   const [busy, setBusy] = useState(false);
@@ -120,35 +119,7 @@ export function Section({ title, about, held, body, fieldOf = (place) => place, 
           </Button>
         </fieldset>
       </form>
-      {after}
     </section>
-  );
-}
-
-export function Recheck({ recheck, reload, api = '/api/settings' }: { recheck: NonNullable<Settings['recheck']>; reload: () => Promise<unknown>; api?: string }) {
-  const [error, setError] = useState<string>();
-  const [sending, setSending] = useState(false);
-  const ask = async () => {
-    setSending(true);
-    const sent = await postJson(`${api}/recheck`);
-    setError(sent.ok ? undefined : sent.error);
-    await reload();
-    setSending(false);
-  };
-  const { films, minutes, waiting } = recheck;
-  return (
-    <div className="flex flex-col gap-2 border-t pt-3">
-      <p className="text-sm">
-        {api === '/api/settings' ? 'After a new region' : 'After a household has a new region'}, ask for the home release dates again: {films} {films === 1 ? 'film' : 'films'}, about {minutes}{' '}
-        {minutes === 1 ? 'minute' : 'minutes'}, run by the scheduler.{' '}
-        {api === '/api/settings' ? 'Then make the rows, or wait for tomorrow’s.' : 'The next rows count with them.'}
-      </p>
-      {waiting && <Notice>Asked for. It starts when the scheduler is free.</Notice>}
-      {error && <Notice bad>{error}</Notice>}
-      <Button variant="answer" className="min-[900px]:self-start min-[900px]:px-8" disabled={sending || waiting} onClick={() => void ask()}>
-        Ask for home release dates again
-      </Button>
-    </div>
   );
 }
 
@@ -375,7 +346,7 @@ export const LIMITS = [
 ] as const;
 
 function Sections({ settings, reload }: { settings: Settings; reload: () => Promise<unknown> }) {
-  const { viewers, rows, region, releaseRegions, language, timezone, zones, times, limits, saved, recheck, stremio, trakt, forServer, invited } = settings;
+  const { viewers, rows, region, releaseRegions, language, timezone, zones, times, limits, saved, stremio, trakt, forServer, invited } = settings;
   const here = (name: string) => saved.includes(name);
   // A row only a household of one or of several has
   const shownRows = ROWS.filter(({ people }) => !people || (people === 1) === (viewers.length === 1));
@@ -460,7 +431,7 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
       </Section>
 
       <Section
-        title={forServer ? 'Region' : 'Region and language'}
+        title={forServer ? 'Region and releases' : 'Region and language'}
         about={`${forServer ? '' : 'Dates in the app change at once. '}New releases are looked for in the region from the next weekly run, and the rows change at the next rebuild.${forServer ? '' : ' Titles looked up from now on come in the language; those stored keep theirs.'}`}
         held={[region, releaseRegions, language]}
         reload={reload}
@@ -471,7 +442,6 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
           language: language?.trim(),
         })}
         fieldOf={(place) => place.split('.')[0]!}
-        after={recheck && <Recheck recheck={recheck} reload={reload} />}
       >
         {(errors) => (
           <>

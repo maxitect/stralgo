@@ -70,7 +70,6 @@ const moved = {
   times: ['settings', { group: 'times', times: { ratings: '04:44' } }, 'system/settings', { group: 'times', times: { ratings: '04:44' } }],
   categories: ['ai', { feature: 'categories', on: true, provider: 'jev', agreed: true }, 'system/categories', { on: true, provider: 'jev', agreed: true }],
   'a shared job': ['status/run', { job: 'backup' }, 'system/run', { job: 'backup' }],
-  'the home release dates': ['settings/recheck', {}, 'system/recheck', {}],
   'the check of the learner': ['experiments/check', { learner: 'tabpfn' }, 'system/learners/check', {}],
   'the backup': ['status/download', { password }, 'system/download', { password }],
 } as const;
@@ -97,9 +96,9 @@ describe('what moves to the system admin', () => {
     for (const [name, [, , path, body]] of Object.entries(moved)) expect([name, await root.status(path, body)]).toEqual([name, expect.toBeOneOf([200, 204])]);
     const after = { language: 'en-IE', maxPerRunUsd: 4, by: 'jev', on: true, ratings: '04:44' };
     expect(await held()).toEqual(after);
-    expect((await waiting()).toSorted()).toEqual(['backup null', 'enrich --recheck-home-release null', 'learner-check null']);
+    expect((await waiting()).toSorted()).toEqual(['backup null', 'learner-check null']);
     const page = systemPageSchema.parse((await root.call('system')).body);
-    expect(page).toMatchObject({ language: 'en-IE', limits: { maxPerRunUsd: 4 }, categories: { on: true, provider: 'jev' }, recheck: { waiting: true } });
+    expect(page).toMatchObject({ language: 'en-IE', limits: { maxPerRunUsd: 4 }, categories: { on: true, provider: 'jev' } });
     expect(page.times.find(({ job }) => job === 'ratings')!.at).toBe('04:44');
     expect(page.jobs.find(({ id }) => id === 'backup')).toMatchObject({ asked: true });
 
@@ -123,7 +122,6 @@ describe('what moves to the system admin', () => {
         forServer: [settings.forServer, status.forServer, ai.forServer],
         times: settings.times.map(({ job }) => job).filter((job) => ['ratings', 'rebuild'].includes(job)),
         limits: settings.limits !== null,
-        recheck: settings.recheck !== null,
         backups: status.backups !== null,
         ratings: status.jobs.some(({ id }) => id === 'ratings'),
         features: ai.features.map(({ id }) => id),
@@ -133,12 +131,12 @@ describe('what moves to the system admin', () => {
       };
     };
     expect(await pages()).toEqual({
-      forServer: [false, false, false], times: ['ratings', 'rebuild'], limits: true, recheck: true, backups: true, ratings: true,
+      forServer: [false, false, false], times: ['ratings', 'rebuild'], limits: true, backups: true, ratings: true,
       features: ['curator', 'dossier_refresh', 'categories'], host: true, key: 'ANTHROPIC_API_KEY is not set in deploy/.env.', failed: ['Fetch ratings'],
     });
     await createSystemAdmin();
     expect(await pages()).toEqual({
-      forServer: [true, true, true], times: ['rebuild'], limits: false, recheck: false, backups: false, ratings: false,
+      forServer: [true, true, true], times: ['rebuild'], limits: false, backups: false, ratings: false,
       features: ['curator', 'dossier_refresh'], host: true, key: 'A key it needs is not set on this server.', failed: [],
     });
   });

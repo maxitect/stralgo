@@ -32,7 +32,7 @@ quicklyFitted();
 const live = params as { confirm_min_pairs: number };
 const token = 'e'.repeat(64);
 const never = async () => false;
-const options = { timezone: 'UTC', now: new Date('2026-03-05T12:00:00Z'), curator: { enabled: false, runtime: 'api' as const } };
+const options = { timezone: 'UTC', releaseRegions: ['GB'], now: new Date('2026-03-05T12:00:00Z'), curator: { enabled: false, runtime: 'api' as const } };
 
 type Page = z.infer<typeof experimentsPageSchema>;
 

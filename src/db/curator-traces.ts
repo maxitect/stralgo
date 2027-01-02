@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, exists, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { errorMessage } from '../error-message.js';
 import type { CuratorCall } from '../sources/curator-call.js';
+import { homeRelease } from './home-releases.js';
 import type { HouseholdDb } from './index.js';
 import {
   curatorPicks,
@@ -124,8 +125,11 @@ export async function readTraceSearches(db: HouseholdDb, traceId: number) {
   }));
 }
 
-/** The picks of the given runs with what a score asks of each: its title's dates, and whether the catalogue held it. */
-export async function readScoredPicks(db: HouseholdDb, runIds: readonly number[]) {
+/**
+ * The picks of the given runs with what a score asks of each: its title's dates, with the release at home in the
+ * household's `releaseRegions`, and whether the catalogue held it.
+ */
+export async function readScoredPicks(db: HouseholdDb, runIds: readonly number[], releaseRegions: readonly string[]) {
   return db
     .select({
       runId: curatorPicks.runId,
@@ -133,7 +137,7 @@ export async function readScoredPicks(db: HouseholdDb, runIds: readonly number[]
       forOther: curatorPicks.forOther,
       type: curatorPicks.type,
       releaseDate: titles.releaseDate,
-      homeReleaseDate: titles.homeReleaseDate,
+      homeReleaseDate: await homeRelease(db, releaseRegions),
       known: sql<boolean>`${exists(
         db
           .select({ one: sql`1` })

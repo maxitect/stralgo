@@ -658,11 +658,13 @@ With one household, leave this out. An instance can serve a few, of people you k
 2. On its dashboard, under _Households_, choose _Invite a household_. Give it a name, its country and its limit in dollars a month, and send the link. It works once, for 7 days, and can be taken back until it is used.
 3. Whoever opens the link chooses a user name and a password and is that household's admin. The pages lead them on: what is kept and who can read it, who watches, connecting their Stremio, and the address of their addon, shown once. Their jobs start when Stremio is connected.
 
-The household has your region, release regions and language. One in another country is refused for now, and while there are several none can change its region, in the app or in `config.json`: after such a change of the file the app and the scheduler do not start, and the log says what to put back.
+The household has the country you gave it, as its region and its one release region, and its admin can change both under _Settings_. Films come into its rows when they are out at home there. It has your language, because titles are stored in one.
+
+A version before the one that brought this does not start while the region or the release regions of a household differ from yours, and its log says which regions. Before going back, make them the same under each household's _Settings_.
 
 **Leaving.** Its admin can download a copy of its data and delete the household, under _More_, _Settings_. You can remove it on the dashboard, with its name and your password: tell its people first. Either way everything of theirs is deleted at once, and titles stay in the catalogue. The [weekly dumps](#backups) hold the household until the last of the 8 is replaced. Delete copies of them that you keep elsewhere yourself.
 
-**By hand.** A command makes a household too, once yours has its admin. It asks for a password for that admin, and shows the address of their addon once, which holds its token: send it to nobody else. They see the page on what is kept when they first sign in.
+**By hand.** A command makes a household too, once yours has its admin. It asks for a password for that admin, and shows the address of their addon once, which holds its token: send it to nobody else. They see the page on what is kept when they first sign in. With `--region FR` it is in another country than yours.
 
 ```sh
 docker compose -f deploy/compose.yaml run --rm app job household add \

@@ -70,7 +70,7 @@ function InstanceSettings({ data, reload }: { data: Data; reload: Reload }) {
   const { language, limits, times } = data;
   const shared = { reload, api: '/api/system/settings' };
   return (
-    <div id="settings" className="flex min-w-0 flex-col gap-5">
+    <div id="settings" className="flex min-w-0 flex-col gap-5 min-[900px]:col-span-2 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start">
       <Section
         {...shared}
         title="Language"
@@ -185,8 +185,8 @@ export function SystemPage() {
                 />
                 <Tmdb tmdb={data.tmdb} />
                 <Keys keys={data.keys} />
-                <InstanceSettings data={data} reload={reload} />
               </div>
+              <InstanceSettings data={data} reload={reload} />
             </div>
           </>
         )}

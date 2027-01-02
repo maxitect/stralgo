@@ -3,7 +3,7 @@ import { type Learner, readService } from '../db/learners.js';
 import { learnerName, type strategyName } from '../db/schema/index.js';
 import { readHouseholds, readOffers, readResults } from '../db/system.js';
 import { tabpfnVerdict } from '../jobs/learner-machine.js';
-import { ABOUT, FAILED } from './experiments.js';
+import { FAILED } from './experiments.js';
 import type { systemResultsSchema } from './schema/system.js';
 
 type Page = z.infer<typeof systemResultsSchema>;
@@ -13,7 +13,8 @@ type Stored = Awaited<ReturnType<typeof readResults>>[number];
 type Figure = Stored['people'][number]['figures'][number];
 
 const NAMES: Record<(typeof strategyName.enumValues)[number], Pick<Strategy, 'name' | 'about'>> = {
-  ...ABOUT,
+  linear: { name: 'The linear model', about: 'A small model that learns from a person’s answers which titles they like and which they do not.' },
+  tabpfn: { name: 'TabPFN', about: 'A pretrained model that learns from a person’s answers. It needs far more of the server than the linear one.' },
   standard: { name: 'Standard scale', about: 'The engine with another scale of taste: how far a title is from the usual.' },
   chance: { name: 'Chance of a like', about: 'The engine with another scale of taste: how likely a title is to be liked.' },
   backtest: { name: 'Backtest', about: 'Run by hand on the server, and handed in with its figures.' },
@@ -22,13 +23,13 @@ const NAMES: Record<(typeof strategyName.enumValues)[number], Pick<Strategy, 'na
 /** In words, whether it is a share of one, and whether less of it is better. */
 const MEASURES: Record<Figure['measure'], { name: string; share?: true; lower?: true }> = {
   order: { name: 'Liked above disliked', share: true },
-  order_like_votes: { name: 'The same, among titles about as popular', share: true },
+  order_like_votes: { name: 'Liked above disliked, among titles about as popular', share: true },
   order_alone: { name: 'On its own, against taste on its own', share: true },
-  recall_5: { name: 'Next watches found in the first 100', share: true },
-  recall_15: { name: 'The same, from 15 watches back', share: true },
-  log_rank_5: { name: 'Place of the next watches (log 2, lower is better)', lower: true },
-  log_rank_15: { name: 'The same, from 15 watches back', lower: true },
-  rows_liked: { name: 'Liked titles in 20 places', },
+  recall_5: { name: 'Next 5 watches found in the first 100', share: true },
+  recall_15: { name: 'Next 15 watches found in the first 100', share: true },
+  log_rank_5: { name: 'Place of the next 5 watches (log 2, lower is better)', lower: true },
+  log_rank_15: { name: 'Place of the next 15 watches (log 2, lower is better)', lower: true },
+  rows_liked: { name: 'Liked titles in 20 places' },
   rows_refused: { name: 'Refused titles in 20 places (lower is better)', lower: true },
   lower_share: { name: 'Scored lower than the other in the shared rows', share: true, lower: true },
   yes_share: { name: 'Would watch it', share: true },

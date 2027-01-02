@@ -46,7 +46,7 @@ type Result = z.infer<typeof testResultSchema>;
 type Viewers = Awaited<ReturnType<typeof activeViewers>>;
 type Figure = Awaited<ReturnType<typeof readFigures>>[number];
 
-export const ABOUT: Record<Learner, Pick<Experiment, 'name' | 'about'>> = {
+const ABOUT: Record<Learner, Pick<Experiment, 'name' | 'about'>> = {
   linear: {
     name: 'The linear model',
     about: 'A small model that learns from your answers which titles you like and which you do not.',

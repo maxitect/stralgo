@@ -334,8 +334,8 @@ it('takes the results of a household’s tests with their figures, in each measu
   expect(one).toMatchObject({ name: 'House one', results: [{ source: 'test', tooFew: 1, day: '6 Jan 2026', said: 'It passed what a test can settle.' }] });
   expect(two!.results[0]!.people[0]!.figures.map(({ name, verdict }) => [name, verdict])).toEqual([
     ['Liked above disliked', 'better'],
-    ['Next watches found in the first 100', 'no clear difference'],
-    ['Place of the next watches (log 2, lower is better)', 'better'],
+    ['Next 5 watches found in the first 100', 'no clear difference'],
+    ['Place of the next 5 watches (log 2, lower is better)', 'better'],
     ['Refused titles in 20 places (lower is better): own rows, films', 'worse'],
   ]);
   expect(page).toMatchObject({ people: 3, sharing: 1 });

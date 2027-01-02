@@ -201,7 +201,7 @@ A link to a page saved before accounts (`https://<host>/<token>/admin/rate/<slug
 
 ### A lost password
 
-For another person: on **Accounts**, set a new one. It also signs them out everywhere. For the admin, on the server, which also shows the user name:
+For another person: on **Accounts**, set a new one. It also signs them out everywhere. For the admin, on the server, which also shows the user name (for a [system admin](#a-system-admin), `job system-admin`):
 
 ```sh
 docker compose -f deploy/compose.yaml run --rm scheduler job admin-password
@@ -632,6 +632,24 @@ grep ADDON_TOKEN= deploy/.env
 
 In Stremio, uninstall the old addon, then install the new address as in [Installing the addon](#installing-the-addon), in every profile that had it. The rows go below the others again. The address holds the token: do not paste it into a chat, a log or a document.
 
+### A system admin
+
+With one household, leave this out: your admin's account runs the server, and nothing is missing. A system admin is a second account, in no household. It has the households and their limits, the shared jobs, the backups, the state of the keys, the language and the categories, and sees how well each way of recommending did in each household. It sees no title, answer or name of any household, yours included. Once your household has its admin, this prints a link, once:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm app job system-admin
+```
+
+Put the server's address in the place of `<this server>`, open the link on a phone within 7 days, and choose a user name of its own and a password. The dashboard is at `https://<host>/system`, and no page links to it: keep a bookmark of `/system/sign-in`. It stands beside your household's sign-in on the same phone. From then on your own admin's pages say _Set for the whole server_ where those things were. Run again, the command replaces the link, or asks for a new password once the account exists.
+
+To take the account away, which gives your admin everything back as it stands then, and deletes the results:
+
+```sh
+docker compose -f deploy/compose.yaml run --rm app job system-admin --remove
+```
+
+It is refused while there is more than one household. On a PostgreSQL whose user may not create a role, `job migrate` says what to run first. To hand in a backtest, run `pnpm backtest --household <id> --share` where the code and the database are.
+
 ### Another household, by hand
 
 With one household, leave this out. An instance can serve a few, of people you know: each with its own people, Stremio account, answers and rows, and none sees anything of another. Whoever runs the server can read what every household keeps there, and pays for all of them. Invitations from the app are still to come; until then a command makes a household, once yours has its admin:
@@ -710,7 +728,7 @@ docker compose -f deploy/compose.yaml up -d
 curl -i http://127.0.0.1:8080/health
 ```
 
-   As it starts, `app` gives the role `stralgo_app` its rights to the restored tables, which a dump does not hold. Everything the app reads and writes goes through that role. On another PostgreSQL whose user may not create a role, it stops and says what to run.
+   As it starts, `app` gives the roles `stralgo_app` and `stralgo_system` their rights to the restored tables, which a dump does not hold. Everything the app reads and writes goes through that role. On another PostgreSQL whose user may not create a role, it stops and says what to run.
 
 4. A dump holds no title vectors, because they can be recreated from the catalogue. Run the `embed` job once, then `rebuild`. `Unknown job: embed` means your version stores no vectors: carry on with `rebuild`.
 

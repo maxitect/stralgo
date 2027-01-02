@@ -48,7 +48,7 @@ Run every command below from the repository root. If Docker needs root on your m
 ## Get the code
 
 ```sh
-git clone <address of this repository> stralgo
+git clone https://github.com/maxitect/stralgo.git
 cd stralgo
 ```
 
@@ -177,7 +177,7 @@ Do this once `https://<host>/health` answers `200` and the first jobs have finis
 1. Tap **Install in Stremio**. Stremio opens and asks about the addon.
 2. If nothing opens, or the device has no Stremio app: copy the address. In Stremio, open **Addons**, choose **Add addon**, paste it into the **Paste addon URL** field and choose **Add**.
 3. If the account has several Stremio profiles, each keeps its own addons. From the main profile, tick **Apply this change to all profiles**, or repeat these steps in each profile that should show the rows.
-4. Choose **Install**.
+4. Tick **I trust this addon with my watch activity**, if Stremio asks, and choose **Install**. stralgo asks to be told when something starts, pauses and stops, so that it can ask who watched it.
 
 The button is there only where the pages are opened over HTTPS, since the app calls an addon from such a link over HTTPS alone. The address is `https://<host>/<token>/manifest.json`, where `<token>` is the `ADDON_TOKEN` in `deploy/.env`. The token is the addon's only protection, so do not share the address: anyone who has it can read your recommendations. The page shows it to the admin alone, as often as they ask.
 

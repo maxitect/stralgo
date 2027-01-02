@@ -4,7 +4,7 @@ One Docker Compose project: `app` (the addon), `scheduler` (the daily jobs) and 
 
 ## Requirements
 
-- A machine that stays on, with `git`, `curl`, `openssl`, Docker Engine 25 or later and the Compose plugin 2.24 or later. About 5 GB of free disk and 2 GB of free memory.
+- A machine that stays on, with `curl`, `openssl`, Docker Engine 25 or later, the Compose plugin 2.24 or later, and `git` for [the clone](#with-the-clone). An amd64 or arm64 processor, such as a Raspberry Pi with a 64-bit system. About 5 GB of free disk and 2 GB of free memory.
 - A hostname with HTTPS in front of the machine, because Stremio clients require it.
 - A TMDB API key: create a free account at themoviedb.org, then Settings > API. Take the API key, not the read access token.
 - A Gemini API key from a billed account ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)), for the title embeddings: the free tier is too small. Embedding 50,000 titles costs about $1.50. The rows hold only titles with an embedding: without the key the `embed` job fails, and on a new instance every row stays empty.
@@ -45,7 +45,51 @@ An account made with Facebook or Google has no password to use here. Sign in at 
 
 Run every command below from the repository root. If Docker needs root on your machine, prefix the `docker` commands with `sudo`.
 
-## Get the code
+## Two ways to start
+
+Each [release](https://github.com/maxitect/stralgo/releases) comes with its image, `ghcr.io/maxitect/stralgo`, for amd64 and arm64, tagged with the version (`1.2.3`), the minor version (`1.2`) and `latest`. Nothing is built on your machine.
+
+- [**With the clone**](#with-the-clone), the way the rest of this page is written: `update.sh` keeps the instance up to date.
+- [**From three files**](#from-three-files), with no copy of the repository. Less to keep, but you update by hand, and what needs the repository's files is not there: [Claude Code on the server](#claude-code-on-the-server), [TabPFN](#tabpfn) and building from source.
+
+## From three files
+
+In an empty directory:
+
+```sh
+base=https://raw.githubusercontent.com/maxitect/stralgo/main
+curl -fsSLO "$base/deploy/compose.yaml"
+curl -fsSL "$base/config.example.json" -o config.json
+curl -fsSL "$base/.env.example" |
+  sed -e "s/^ADDON_TOKEN=.*/ADDON_TOKEN=$(openssl rand -hex 32)/" \
+      -e "s/^AUTH_SECRET=.*/AUTH_SECRET=$(openssl rand -hex 32)/" \
+      -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" > .env
+echo 'STRALGO_CONFIG=./config.json' >> .env
+chmod 600 .env && chmod 644 config.json
+```
+
+`STRALGO_CONFIG` says that `config.json` is beside `compose.yaml`. Edit [config.json](#configjson) and [.env](#env) as below, where they are `config.json` and `deploy/.env`. Then:
+
+```sh
+docker compose up -d
+curl -i http://127.0.0.1:8080/health
+docker compose logs app | grep 'one-time code'
+```
+
+Go on as under [First run](#first-run). In the commands further down, leave out `-f deploy/compose.yaml`.
+
+**To update,** read [`CHANGELOG.md`](../CHANGELOG.md), fetch `compose.yaml` again with the second line above, which overwrites it, then:
+
+```sh
+docker compose pull
+docker compose run --rm app job migrate
+docker compose run --rm app job rebuild
+docker compose up -d
+```
+
+If Docker says that it cannot build, or that `Dockerfile` is not there, then the image could not be pulled: check the name and your connection.
+
+## With the clone
 
 ```sh
 git clone https://github.com/maxitect/stralgo.git
@@ -100,7 +144,7 @@ curl -i http://127.0.0.1:8080/health
 docker compose -f deploy/compose.yaml logs app | grep 'one-time code'
 ```
 
-The first start builds the image and creates the database tables, and `/health` answers `200`. Put HTTPS in front (below), open `https://<host>/`, type the one-time code and choose the admin's user name and a password of 10 characters or more. If you watch too, say which viewer you are on **Accounts**. **The rest is on the page.** _Finish setting up_ leads through inviting the others, who watched what, rating, tastes, the dossier and the addon, and shows what the first jobs are doing. Every step can be skipped.
+The first start pulls the image of the latest release and creates the database tables, and `/health` answers `200`. Where the image cannot be pulled, it is built from the clone instead. To run the code of the clone, which can be ahead of the latest release, add `--build`, and see [Building from source](#building-from-source). Put HTTPS in front (below), open `https://<host>/`, type the one-time code and choose the admin's user name and a password of 10 characters or more. If you watch too, say which viewer you are on **Accounts**. **The rest is on the page.** _Finish setting up_ leads through inviting the others, who watched what, rating, tastes, the dossier and the addon, and shows what the first jobs are doing. Every step can be skipped.
 
 The jobs run by themselves as soon as the scheduler starts. The first rows take a few minutes; the catalogue expansion after them can take an hour or more. If a job failed (a wrong key, for example), the page says which: fix `deploy/.env`, run `up -d`, and use _Run the first jobs again_ on the page. A restart before the first account makes a new code, so read the last line of the log. To see more: `docker compose -f deploy/compose.yaml logs -f scheduler`, or run one job by hand with `docker compose -f deploy/compose.yaml run --rm scheduler job <name>`.
 
@@ -568,11 +612,40 @@ The scripts take the commands and paths they call as variables, named at the top
 ./deploy/update.sh
 ```
 
-It pulls the code, carries on with the `update.sh` it has just pulled, adds an `AUTH_SECRET` to `deploy/.env` if it has none, builds the image, adds a key pair for [phone notifications](#phone-notifications) if it has none, migrates the database, runs `rebuild`, restarts, checks `/health` and ends with the version that now runs, which _About_ shows too. [`CHANGELOG.md`](../CHANGELOG.md) says what each version brought, and under _Breaking changes_ what it asks of you. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If `rebuild` fails, as it does on a fresh install with nothing to rank, the update warns and goes on. If Docker needs root, keep `git` running as yourself:
+It pulls the code, carries on with the `update.sh` it has just pulled, adds an `AUTH_SECRET` to `deploy/.env` if it has none, pulls the image of the release, adds a key pair for [phone notifications](#phone-notifications) if it has none, migrates the database, runs `rebuild`, restarts, checks `/health` and ends with the version that now runs, which _About_ shows too. [`CHANGELOG.md`](../CHANGELOG.md) says what each version brought, and under _Breaking changes_ what it asks of you. It fails if `/health` is not `ok` within 60 seconds. If a pull of the code, a build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If `rebuild` fails, as it does on a fresh install with nothing to rank, the update warns and goes on.
+
+**The instance runs releases.** The code that `git pull` brings can be ahead of the latest one; its changes reach the instance with the next release. Two things make `update.sh` build the clone instead, as it did before there were images, and say so:
+
+- the image cannot be pulled;
+- the image holds fewer database migrations than the database has run, as after running code that is ahead of the release. Migrations only go forward.
+
+The images that were built before stay on the machine until you remove them; `docker images` lists them.
+
+If Docker needs root, keep `git` running as yourself:
 
 ```sh
 DOCKER='sudo docker' ./deploy/update.sh
 ```
+
+### Building from source
+
+To run the code of the clone, such as `main` between two releases or a change of your own, add this to `deploy/.env` and update:
+
+```sh
+STRALGO_BUILD=true
+```
+
+Whoever changes stralgo and lets others use it owes them the source of their version (AGPL section 13): point `src/source-url.ts` at it. By hand, `docker compose -f deploy/compose.yaml up -d --build` does the same once.
+
+### Going back a version
+
+Name the older image in `deploy/.env` and update, or for [three files](#from-three-files) name it in `.env` and run `docker compose up -d`:
+
+```sh
+STRALGO_IMAGE=ghcr.io/maxitect/stralgo:1.2.3
+```
+
+**Only the program goes back. The database does not**: migrations only go forward. `update.sh` refuses a version with fewer migrations than the database has run, and leaves the instance as it is. A version with as many is fine, but for what [AI features](#ai-features) and other sections say about `config.json`. To go back past a migration, restore a [dump](#restore-a-weekly-dump) made before the update, under the older version, and lose what came in since. Remove the line to follow the releases again.
 
 ### Photos of people
 
@@ -644,11 +717,10 @@ docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 
 ### Restore a weekly dump
 
-This replaces the database with a dump. It works on the running instance and on a new machine. On a new machine, first [get the code](#get-the-code) and set up `config.json` and `deploy/.env`. Then put a copy of the dump in place, keeping the original, and start the database alone:
+This replaces the database with a dump. It works on the running instance and on a new machine. On a new machine, first [clone the repository](#with-the-clone) and set up `config.json` and `deploy/.env`. Then put a copy of the dump in place, keeping the original, and start the database alone:
 
 ```sh
 mkdir -p deploy/backups && cp <path to the dump> deploy/backups/
-docker compose -f deploy/compose.yaml build
 docker compose -f deploy/compose.yaml up -d --wait db
 ```
 

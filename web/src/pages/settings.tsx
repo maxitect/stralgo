@@ -431,7 +431,7 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
       </Section>
 
       <Section
-        title={forServer ? 'Region' : 'Region and language'}
+        title={forServer ? 'Region and releases' : 'Region and language'}
         about={`${forServer ? '' : 'Dates in the app change at once. '}New releases are looked for in the region from the next weekly run, and the rows change at the next rebuild.${forServer ? '' : ' Titles looked up from now on come in the language; those stored keep theirs.'}`}
         held={[region, releaseRegions, language]}
         reload={reload}

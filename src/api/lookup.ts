@@ -55,7 +55,6 @@ const idOf = (text: string) => (/^\d{1,9}$/.test(text) ? Number(text) : 0);
 
 /** Lookups at TMDB for a page (SPEC §8.3), under `/api/lookup`. The scheduler does the asking. */
 export function lookupApi() {
-
   /** A request the scheduler never hears of would wait for ever, so this one is not swallowed. */
   const ask = (db: HouseholdDb, job: 'lookup' | 'add', id: number) =>
     requestJob(db, job, String(id)).then(

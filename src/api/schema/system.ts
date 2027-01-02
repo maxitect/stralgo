@@ -1,0 +1,94 @@
+import { z } from 'zod';
+import { learnerName } from '../../db/schema/learners.js';
+import { strategyMeasure, strategyName, strategySource } from '../../db/schema/strategies.js';
+import * as field from '../../settings-fields.js';
+import { aiChoiceSchema, aiFeatureSchema } from './ai.js';
+import { verdictOfFigure } from './experiments.js';
+import { settingsPageSchema } from './settings.js';
+import { statusJobSchema, statusSchema } from './status.js';
+
+// The system admin's pages (SPEC §8.3). Nothing here may hold a title, a viewer, an error's text, a count of a household's
+// rows or the time of day of its jobs
+
+const householdSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  /** What it cost this month, in dollars. */
+  spent: z.number(),
+  /** Null for the first, which has none. */
+  limit: z.number().nullable(),
+  atLimit: z.boolean(),
+  /** The day of its latest rows. */
+  rows: z.string().nullable(),
+  jobs: z.array(z.object({ name: z.string(), outcome: statusJobSchema.shape.last.unwrap().shape.outcome, day: z.string(), failed: z.boolean() })),
+});
+
+export const systemPageSchema = z.object({
+  username: z.string(),
+  /** What needs somebody, the most pressing first, and the part of the page that it is about. */
+  needs: z.array(z.object({ said: z.string(), at: z.enum(['households', 'jobs', 'backups', 'keys']) })),
+  households: z.array(householdSchema),
+  jobs: z.array(statusJobSchema),
+  backups: statusSchema.shape.backups.unwrap(),
+  tmdb: statusSchema.shape.tmdb,
+  /** By name, and never more of one than whether it is set. */
+  keys: z.array(z.object({ name: z.string(), use: z.string(), set: z.boolean(), missing: z.boolean() })),
+  language: z.string(),
+  limits: settingsPageSchema.shape.limits.unwrap(),
+  times: settingsPageSchema.shape.times,
+  categories: aiFeatureSchema,
+  recheck: settingsPageSchema.shape.recheck.unwrap(),
+});
+
+const figureSchema = z.object({
+  measure: z.enum(strategyMeasure.enumValues),
+  /** What it measures, in words. */
+  name: z.string(),
+  engine: z.number(),
+  strategy: z.number(),
+  share: z.boolean(),
+  /** Null where the figure has no interval. */
+  verdict: verdictOfFigure.nullable(),
+});
+
+const resultSchema = z.object({
+  id: z.number(),
+  source: z.enum(strategySource.enumValues),
+  day: z.string(),
+  /** What the test says in all, for a learner's. */
+  said: z.string().nullable(),
+  tooFew: z.number(),
+  people: z.array(z.object({ person: z.number(), answers: z.number(), watches: z.number().nullable(), figures: z.array(figureSchema) })),
+});
+
+export const systemResultsSchema = z.object({
+  strategies: z.array(
+    z.object({
+      id: z.enum(strategyName.enumValues),
+      name: z.string(),
+      about: z.string(),
+      /** For a learner: whether every household is offered it, and why it cannot run here. Null for the others. */
+      learner: z.object({ offered: z.boolean(), unavailable: z.string().nullable(), machine: z.string().nullable(), checkable: z.boolean() }).nullable(),
+      /** The latest version first, and in each every household's latest result of each kind. */
+      versions: z.array(z.object({ version: z.string(), households: z.array(z.object({ name: z.string(), results: z.array(resultSchema) })) })),
+    }),
+  ),
+  /** How many households share, and how many people all these results are of. */
+  sharing: z.number(),
+  people: z.number(),
+});
+
+export const limitSchema = z.strictObject({ household: z.number().int().positive(), monthUsd: z.number().min(0).max(100_000) });
+
+const change = settingsPageSchema.shape;
+export const systemSettingsSchema = z.discriminatedUnion('group', [
+  z.strictObject({ group: z.literal('language'), language: field.language }),
+  z.strictObject({ group: z.literal('limits'), limits: z.strictObject({ maxPerRunUsd: field.dollars, maxPerMonthUsd: field.dollars }).partial() }),
+  z.strictObject({ group: z.literal('times'), times: z.partialRecord(change.times.element.shape.job, field.time) }),
+]);
+
+export const categoriesChoiceSchema = z.object(aiChoiceSchema.shape).omit({ feature: true });
+
+const learner = z.enum(learnerName.enumValues);
+export const learnerAskSchema = z.strictObject({ learner });
+export const offerSchema = z.strictObject({ learner, offered: z.boolean() });

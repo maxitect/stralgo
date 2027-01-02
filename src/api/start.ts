@@ -2,9 +2,9 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import { type AccessEnv, type Principal, viewersFor } from '../auth/access.js';
 import type { configSchema } from '../config.js';
-import { claimedViewerIds } from '../db/accounts.js';
+import { claimedViewerIds, runsInstance } from '../db/accounts.js';
 import { dossierSubjects, readDossiers } from '../db/dossiers.js';
-import { householdOf, latestJobRuns } from '../db/job-run.js';
+import { isOfInstance, latestJobRuns } from '../db/job-run.js';
 import { requestJob, waitingRequests } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
 import { latestRunItems, latestSucceededRun } from '../db/latest-run.js';
@@ -18,7 +18,7 @@ import { params } from '../engine/params.js';
 import { everyClock, holdOver } from '../schedule.js';
 import { putAwaySchema, type startSchema } from './schema/start.js';
 import { lastSyncProblem } from './status-jobs.js';
-import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Config = z.infer<typeof configSchema>;
 type Start = z.infer<typeof startSchema>;
@@ -176,10 +176,11 @@ async function viewerSteps(db: HouseholdDb, principal: Principal): Promise<Start
 
 /** Asks for the first jobs again, one after another, so that they are claimed in this order. */
 export async function requestFirstJobs(db: HouseholdDb): Promise<void> {
+  const ofInstance = await runsInstance(db);
   for (const job of JOBS.flatMap((group) => group.jobs)) {
     const [name, argument] = job.split(' ');
-    // What the instance runs for all was done before an invited household came
-    if (db.household !== FIRST_HOUSEHOLD && householdOf(db, job) === null) continue;
+    // What the instance runs for all is asked for by whoever runs it
+    if (!ofInstance && isOfInstance(job)) continue;
     await requestJob(db, name!, argument);
   }
 }

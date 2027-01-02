@@ -2,7 +2,7 @@ import { loadSettings, stremioSwitches } from '../db/settings.js';
 import { loadEnv, pushKeys } from '../env.js';
 import { householdOf, withJobRun } from '../db/job-run.js';
 import { errorMessage } from '../error-message.js';
-import { SYNC_AGAIN, SYNC_FINISHED } from '../db/job-requests.js';
+import { COMPARISON_ENDED, LEARNER_FOR_ALL, SYNC_AGAIN, SYNC_FINISHED } from '../db/job-requests.js';
 import { pruneLookups } from '../db/prune.js';
 import { migrateDb } from '../db/migrate.js';
 import { adminPassword } from './admin-password.js';
@@ -42,7 +42,9 @@ import { add, bring, embedAdded, lookup, parseId, parseTitleIds } from './lookup
 import { assertBriefWanted, assertPicksWanted, giveToHost } from './host-work.js';
 import { exportLabels, importLabels } from './labels.js';
 import { checkLearner } from './learner-machine.js';
+import { learnerForAll } from './learner-for-all.js';
 import { learnerTest, parseLearnerTestArgs } from './learner-test.js';
+import { shareComparison } from './strategy-results.js';
 import { exportOpinions, importOpinions } from './opinions.js';
 import { outside } from './outside.js';
 import { markWatched, parseMarkArgs } from './mark-watched.js';
@@ -59,6 +61,7 @@ import { FIRST_HOUSEHOLD, type HouseholdDb, householdDb } from '../db/index.js';
 import { listHouseholds } from '../db/households.js';
 import { chainsSince } from '../db/stremio-connection.js';
 import { household } from './household.js';
+import { systemAdmin } from './system-admin.js';
 
 /**
  * Runs nothing while the categories are off, without a key or left to the server's script, but for taking in a batch that
@@ -110,6 +113,7 @@ export const jobs: Record<string, (args: string[], db: HouseholdDb) => Promise<v
   // Run by hand, not scheduled
   'admin-password': (_args, db) => adminPassword(db),
   household: (args) => household(args),
+  'system-admin': (args) => systemAdmin(args),
   'labels:export': (_args, db) => exportLabels(db),
   'labels:import': (args, db) => importLabels(db, args),
   'opinions:export': (_args, db) => exportOpinions(db),
@@ -142,6 +146,10 @@ export const jobs: Record<string, (args: string[], db: HouseholdDb) => Promise<v
     const order = parseLearnerTestArgs(args.flatMap((arg) => arg.split(' ')));
     await withJobRun(db, 'learner-test', () => learnerTest(db, order));
   },
+  // Asked for on the system admin's pages (SPEC §9.8). Each test that it asks for records itself
+  [LEARNER_FOR_ALL]: (args) => learnerForAll(args),
+  // Asked for as a comparison of versions ends, where the results are shared
+  [COMPARISON_ENDED]: async ([version = ''], db) => void (await shareComparison(db, version)),
   // Not scheduled: run by hand, or asked for on the Dossier page with a viewer's slug or `us`
   'dossier-draft': async ([subject], db) => {
     await withJobRun(db, 'dossier-draft', () => dossierDraft(db, new Date(), subject));

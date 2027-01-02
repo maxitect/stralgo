@@ -71,7 +71,7 @@ export const settingsPageSchema = z.object({
   times: z.array(
     z.object({ job: z.enum(chainHead.enumValues), name: z.string(), weekly: z.boolean(), at: z.string() }),
   ),
-  /** Those of sorting titles into categories. Null for an invited household: they are the whole server's. */
+  /** Those of sorting titles into categories. Null where they are not this admin's to set: they are the whole server's. */
   limits: limits.nullable(),
   stremio: z.object({
     marks: sendingSchema,
@@ -87,8 +87,14 @@ export const settingsPageSchema = z.object({
   /** The fields saved here, for which `config.json` no longer counts: `rows.picks`, `times.curator`. */
   saved: z.array(z.string()),
   /**
-   * What asking for the home release dates again would take, and whether it waits to start. Null for an invited household:
-   * it is for the whole catalogue.
+   * What asking for the home release dates again would take, and whether it waits to start. Null where it is not
+   * this admin's to ask: it is for the whole catalogue.
    */
   recheck: z.object({ films: z.number(), minutes: z.number(), waiting: z.boolean() }).nullable(),
+  /** The language, the limits and the times of the shared jobs are the system admin's to set. */
+  forServer: z.boolean(),
 });
+
+/** Whether the results of the household's tests go to the system admin (SPEC §9.8), and whether the caller may say yes. */
+export const sharingSchema = z.object({ on: z.boolean(), mayTurnOn: z.boolean() });
+export const sharingSaveSchema = z.strictObject({ on: z.boolean() });

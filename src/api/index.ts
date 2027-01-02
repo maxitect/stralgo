@@ -25,6 +25,9 @@ import { sessionApi } from './session.js';
 import { settingsApi } from './settings.js';
 import { startApi } from './start.js';
 import { statsApi } from './stats.js';
+import { passwordSignIn } from './password-sign-in.js';
+import { sharingApi } from './sharing.js';
+import { systemApi } from './system.js';
 import { statusApi } from './status.js';
 import { stremioApi } from './stremio.js';
 import { tastesApi } from './tastes.js';
@@ -46,9 +49,10 @@ const withSeveralViewers: MiddlewareHandler<AccessEnv> = async (c, next) =>
 export function apiRoutes(authFor: AuthFor, file: z.infer<typeof configSchema>, setupCode: string | undefined, pushKey?: string) {
   const save = answerSaver();
   const undos = undoStore();
+  const signIn = passwordSignIn(authFor);
   return new Hono<AccessEnv>()
     .route('/', sessionApi())
-    .route('/', accountsApi(authFor, setupCode))
+    .route('/', accountsApi(authFor, setupCode, signIn))
     .route('/rate', rateApi(save, undos))
     .route('/title', titleApi())
     .route('/category', categoryApi())
@@ -72,8 +76,10 @@ export function apiRoutes(authFor: AuthFor, file: z.infer<typeof configSchema>, 
     .route('/stremio', stremioApi(authFor))
     .route('/ai', aiApi())
     .route('/settings', settingsApi())
+    .route('/sharing', sharingApi())
     .route('/experiments', experimentsApi())
     .route('/about', aboutApi())
+    .route('/system', systemApi(authFor, file, signIn))
     .route('/verdicts', verdictsApi())
     .route('/verdict-stats', verdictStatsApi())
     .use('/label/*', withSeveralViewers)

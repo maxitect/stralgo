@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { LEARNER_CHECK, LEARNER_TEST, requestJob } from '../db/job-requests.js';
+import { runsInstance } from '../db/accounts.js';
 import { activeViewers } from '../db/labels.js';
 import {
   addTest,
@@ -17,13 +18,15 @@ import {
   stopTest,
   unfinishedTest,
 } from '../db/learners.js';
+import { hiddenLearners } from '../db/strategies.js';
 import { readLearnerChoices, saveLearnerChoice } from '../db/settings.js';
 import { learnerName } from '../db/schema/index.js';
-import { addVersionRun, latestVersionRun, readVersionAnswers, versionRunsOf } from '../db/versions.js';
+import { latestVersionRun, readVersionAnswers, versionRunsOf } from '../db/versions.js';
 import { params } from '../engine/params.js';
 import { countVectors } from '../db/embeddings.js';
 import { tabpfnVerdict, verdictOf as machineVerdict } from '../jobs/learner-machine.js';
 import { confirmable } from '../jobs/learner-test.js';
+import { nextComparison } from '../jobs/strategy-results.js';
 import type { errorSchema } from './schema/accounts.js';
 import {
   type aboutSchema,
@@ -35,7 +38,7 @@ import {
   type testResultSchema,
   testStopSchema,
 } from './schema/experiments.js';
-import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Config = z.infer<typeof configSchema>;
 type Experiment = z.infer<typeof experimentSchema>;
@@ -43,7 +46,7 @@ type Result = z.infer<typeof testResultSchema>;
 type Viewers = Awaited<ReturnType<typeof activeViewers>>;
 type Figure = Awaited<ReturnType<typeof readFigures>>[number];
 
-const ABOUT: Record<Learner, Pick<Experiment, 'name' | 'about'>> = {
+export const ABOUT: Record<Learner, Pick<Experiment, 'name' | 'about'>> = {
   linear: {
     name: 'The linear model',
     about: 'A small model that learns from your answers which titles you like and which you do not.',
@@ -55,7 +58,7 @@ const ABOUT: Record<Learner, Pick<Experiment, 'name' | 'about'>> = {
 };
 
 // SPEC §9.2: what each point of the protocol says when it fails
-const FAILED: Record<number, string> = {
+export const FAILED: Record<number, string> = {
   1: 'something got worse',
   2: 'nothing got clearly better',
   3: 'it got worse among titles about as popular as each other',
@@ -127,7 +130,7 @@ async function results(db: HouseholdDb, config: Config, done: LearnerTest[], vie
 }
 
 /** What the service's learner adds: what the last check says, and the times worked out from it and from its calls. */
-async function ofService(learner: Learner, current: LearnerTest | undefined, viewers: number, household: number) {
+async function ofService(learner: Learner, current: LearnerTest | undefined, viewers: number, ofInstance: boolean) {
   if (learner !== 'tabpfn') return undefined;
   const service = await readService(learner);
   const verdict = machineVerdict(service, await countVectors());
@@ -136,7 +139,7 @@ async function ofService(learner: Learner, current: LearnerTest | undefined, vie
   const calls = current?.calls ?? params.learner_test_calls_per_viewer * viewers;
   return {
     unavailable: canRun ? null : verdict.said,
-    machine: { said: canRun ? verdict.said : null, checkable: !!service && household === FIRST_HOUSEHOLD },
+    machine: { said: canRun ? verdict.said : null, checkable: !!service && ofInstance },
     minutes: canRun ? (verdict.callSeconds * params.learner_test_calls_per_viewer * viewers) / 60 : 0,
     minutesLeft: current && perCall !== undefined ? (perCall * Math.max(calls - current.fetched, 1)) / 60 : null,
     lost: current?.state === 'paused' && service?.answering === false,
@@ -159,7 +162,7 @@ async function experiment(db: HouseholdDb, config: Config, learner: Learner, tes
   const verdicts = (await readVersionAnswers(db, viewerIds)).filter((one) => one.version === learner && one.verdict !== 'seen').length;
   const names = new Map(config.viewers.map(({ slug, name }) => [slug, name]));
   const parts = current?.kind === 'test' ? (await readParts(db, current.id)).length : null;
-  const service = await ofService(learner, current, viewers.length, db.household);
+  const service = await ofService(learner, current, viewers.length, await runsInstance(db));
   return {
     id: learner,
     ...ABOUT[learner],
@@ -199,12 +202,14 @@ async function page(db: HouseholdDb, config: Config): Promise<z.infer<typeof exp
   const tests = await readTests(db);
   const viewers = await activeViewers(db);
   const learners = [];
-  for (const learner of learnerName.enumValues) learners.push(await experiment(db, config, learner, tests, viewers));
+  const hidden = await hiddenLearners();
+  for (const learner of learnerName.enumValues) if (!hidden.has(learner)) learners.push(await experiment(db, config, learner, tests, viewers));
   return { learners };
 }
 
-/** Why the server cannot run the learner, as far as the last check says. */
+/** Why the learner cannot be run: it is offered to nobody, or the last check of the server says so. */
 async function notAllowed(learner: Learner): Promise<string | undefined> {
+  if ((await hiddenLearners()).has(learner)) return 'That is not offered on this server.';
   if (learner !== 'tabpfn') return undefined;
   const verdict = await tabpfnVerdict();
   return verdict.state === 'can run' ? undefined : verdict.said;
@@ -232,7 +237,7 @@ export function experimentsApi() {
       await saveLearnerChoice(c.var.db, learner, asking);
       if (asking) await requestJob(c.var.db, 'experiments');
       // Off ends the asking at once: a comparison with no title to ask about takes the learner's place
-      else if ((await latestVersionRun(c.var.db))?.version === learner) await addVersionRun(c.var.db, 'engine', []);
+      else if ((await latestVersionRun(c.var.db))?.version === learner) await nextComparison(c.var.db, 'engine');
       return c.body(null, 204);
     })
     .post('/test', async (c) => {
@@ -268,7 +273,7 @@ export function experimentsApi() {
     .post('/check', async (c) => {
       const parsed = checkAskSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      if (c.var.db.household !== FIRST_HOUSEHOLD) {
+      if (!(await runsInstance(c.var.db))) {
         return c.json({ error: 'The check is for whoever runs this server to start.' } satisfies z.infer<typeof errorSchema>, 403);
       }
       if (await readService(parsed.data.learner)) await requestJob(c.var.db, LEARNER_CHECK);

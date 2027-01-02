@@ -5,18 +5,20 @@ import { latestAttempt } from '../db/dossier-refresh.js';
 import { dossierSubjects } from '../db/dossiers.js';
 import { askedRequests } from '../db/job-requests.js';
 import { householdMoney } from '../db/costs.js';
-import { householdOf, jobHistory } from '../db/job-run.js';
+import { runsInstance } from '../db/accounts.js';
+import { isOfInstance, jobHistory } from '../db/job-run.js';
+import type { SharedRun } from '../db/system.js';
 import { dayTaken, stremioSwitches } from '../db/settings.js';
 import { activeViewers } from '../db/labels.js';
 import { categoriesKey, categoriesState } from '../jobs/categories.js';
 import { refreshState } from '../jobs/dossier-state.js';
 import { params } from '../engine/params.js';
-import { nextStart, scheduleWith } from '../schedule.js';
+import { nextRun, nextStart, scheduleWith } from '../schedule.js';
 import { chainsSince, readConnection, stremioKey, UNREADABLE_KEY } from '../db/stremio-connection.js';
 import { KEY_REFUSED, NO_ANSWER } from '../sources/stremio.js';
 import type { statusJobSchema, stremioProblemSchema } from './schema/status.js';
 import { mostRefreshUsd } from '../sources/anthropic.js';
-import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
+import type { HouseholdDb } from '../db/index.js';
 
 type Config = z.infer<typeof configSchema>;
 type Job = z.infer<typeof statusJobSchema>;
@@ -118,6 +120,7 @@ export async function hasRoom(db: HouseholdDb, { timezone }: Pick<Config, 'timez
   return limit === null || spent + mostUsd <= limit;
 }
 
+const HOST_RUNS = 'Claude Code on the server runs it, and comes for the work by itself.';
 const NOT_BROUGHT_BACK = 'Taken by the script on the server and not brought back';
 
 /** The latest runs. Work the server's script took is under way until it brings it back, and has failed after a while. */
@@ -167,7 +170,7 @@ function noteOf(error: string): string {
 }
 
 /** How a run ended, or that it is under way. */
-export const describeRun = (run: Run, date: Intl.DateTimeFormat): NonNullable<Job['last']> => ({
+export const describeRun = (run: Pick<Run, 'outcome' | 'startedAt' | 'finishedAt' | 'error'>, date: Intl.DateTimeFormat): NonNullable<Job['last']> => ({
   when: date.format(run.finishedAt ?? run.startedAt),
   outcome: run.outcome,
   note: run.outcome === 'left_out' ? 'This month’s limit had no room for it.' : run.error === null ? null : noteOf(run.error),
@@ -181,23 +184,25 @@ export const dateFormat = ({ language, timezone }: Pick<Config, 'language' | 'ti
 // What may be spent, and why a paid run may not be asked for now: its own limits and once-only rules (SPEC §10.4)
 export const embeddingCost = 'A few cents for new titles, about $1 if every title has to be done again.';
 const embedding = async () => ({ cost: embeddingCost, blocked: null });
+async function categoriesRun(config: Config, now: Date): Promise<NonNullable<Job['run']>> {
+  const { maxPerRunUsd, maxPerMonthUsd } = config.categories;
+  const { month } = await spent(0, config.timezone, now);
+  return {
+    cost: `At most ${usd(maxPerRunUsd)} a run and ${usd(maxPerMonthUsd)} a month. ${usd(month)} is spent this month.`,
+    blocked:
+      categoriesState(config) !== 'on'
+        ? `Switched off, or ${categoriesKey(config)} is not set.`
+        : month >= maxPerMonthUsd
+          ? 'This month’s limit is spent.'
+          : null,
+  };
+}
+
 const paid: Record<string, (db: HouseholdDb, config: Config, now: Date) => Promise<NonNullable<Job['run']>>> = {
   embed: embedding,
   // It is `embed` that is asked for
   'embed added': embedding,
-  categories: async (_db, config, now) => {
-    const { maxPerRunUsd, maxPerMonthUsd } = config.categories;
-    const { month } = await spent(0, config.timezone, now);
-    return {
-      cost: `At most ${usd(maxPerRunUsd)} a run and ${usd(maxPerMonthUsd)} a month. ${usd(month)} is spent this month.`,
-      blocked:
-        categoriesState(config) !== 'on'
-          ? `Switched off, or ${categoriesKey(config)} is not set.`
-          : month >= maxPerMonthUsd
-            ? 'This month’s limit is spent.'
-            : null,
-    };
-  },
+  categories: (_db, config, now) => categoriesRun(config, now),
   // SPEC §10.4: one run for each due time, whatever became of it. One that has not started yet starts by itself, so
   // asking for another would pay twice
   curator: async () => ({ cost: 'About $1.50 a run.', blocked: 'One paid run a week, and it starts by itself.' }),
@@ -222,7 +227,7 @@ const paid: Record<string, (db: HouseholdDb, config: Config, now: Date) => Promi
 
 /**
  * The jobs of this household, each with how it last ended, when it is due and what a page may ask of it. Those that the
- * instance runs once are told to the first one alone, whose admin runs the instance (SPEC §8.3).
+ * instance runs once are told to the first one alone, and only while its admin runs the instance (SPEC §8.3).
  */
 export async function statusJobs(db: HouseholdDb, config: Config, now = new Date()): Promise<Job[]> {
   const chains = (await chainsSince(db)) ? scheduleWith(config.schedule, config, db.household) : [];
@@ -256,9 +261,10 @@ export async function statusJobs(db: HouseholdDb, config: Config, now = new Date
     return full?.outcome === 'succeeded' && full.startedAt > end.startedAt;
   };
 
+  const ofServer = await runsInstance(db);
   const jobs: Job[] = [];
   for (const { id, name, about, request, paid: costs } of KNOWN) {
-    if (db.household !== FIRST_HOUSEHOLD && householdOf(db, id) === null) continue;
+    if (!ofServer && isOfInstance(id)) continue;
     const own: string[] = heads[id] ? [heads[id]] : chains.filter((chain) => chain.jobs.includes(id)).map(({ jobs }) => jobs[0]!.split(' ')[0]!);
     const last = latestOf(runs, id);
     if (off[id] || (!own.length && !last)) continue;
@@ -268,7 +274,7 @@ export async function statusJobs(db: HouseholdDb, config: Config, now = new Date
     const [jobName, argument = ''] = request ?? [];
     let run: Job['run'] = null;
     if (request) {
-      if (heads[id]) run = { cost: null, blocked: 'Claude Code on the server runs it, and comes for the work by itself.' };
+      if (heads[id]) run = { cost: null, blocked: HOST_RUNS };
       else run = costs ? await paid[id]!(db, config, now) : { cost: null, blocked: null };
       if (costs && last?.outcome === 'running') run.blocked ??= 'It is running now.';
     }
@@ -285,3 +291,50 @@ export async function statusJobs(db: HouseholdDb, config: Config, now = new Date
   }
   return jobs;
 }
+
+/** The same for the jobs that the instance runs once, from what the system admin's role may see of them (SPEC §8.3). */
+export async function sharedJobs(
+  ran: SharedRun[],
+  asked: { jobName: string; argument: string }[],
+  config: Config,
+  now = new Date(),
+): Promise<Job[]> {
+  const date = dateFormat(config);
+  const chains = scheduleWith(config.schedule, config);
+  const open = (await unfinishedRuns()).length > 0;
+  const jobs: Job[] = [];
+  for (const { id, name, about, request } of KNOWN) {
+    if (!isOfInstance(id) || (id === 'categories' && !config.categories.enabled && !open)) continue;
+    const own = ran
+      .filter((one) => !one.jobName.endsWith(':ask') && recordedAs(id, one.jobName))
+      .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
+    const [last] = own;
+    const chain = chains.find((one) => one.jobs.includes(id));
+    if (!last && !chain) continue;
+    const [jobName, argument = ''] = request ?? [];
+    const hosted = id === 'categories' && config.categories.runtime === 'host';
+    const run = hosted ? { cost: null, blocked: HOST_RUNS } : id === 'categories' ? await categoriesRun(config, now) : { cost: null, blocked: null };
+    if (run.cost && last?.outcome === 'running') run.blocked ??= 'It is running now.';
+    jobs.push({
+      id,
+      name,
+      about,
+      // The view holds no error, so the words are those for any
+      last: last ? describeRun({ ...last, error: last.outcome === 'failed' ? '' : null }, date) : null,
+      due: chain ? date.format(nextRun(chain, config.timezone, now)) : null,
+      failed: own.find((one) => one.endedOutcome)?.endedOutcome === 'failed',
+      asked: asked.some((one) => one.jobName === jobName && one.argument === argument),
+      run: request ? run : null,
+    });
+  }
+  return jobs;
+}
+
+const OTHER_NAMES: Record<string, string> = {
+  'learner-test': 'Test a learner',
+  experiments: 'Ask about a learner',
+  versions: 'Compare two versions',
+};
+
+/** What a page calls a job of a household, by the name its runs are recorded under. Nothing for one it does not know. */
+export const nameOfJob = (jobName: string) => KNOWN.find(({ id }) => recordedAs(id, jobName))?.name ?? OTHER_NAMES[jobName];

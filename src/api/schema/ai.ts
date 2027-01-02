@@ -36,7 +36,11 @@ export const aiFeatureSchema = z.object({
   notes: z.array(z.string()),
 });
 
-export const aiPageSchema = z.object({ features: z.array(aiFeatureSchema) });
+export const aiPageSchema = z.object({
+  features: z.array(aiFeatureSchema),
+  /** The categories are left out, as the system admin sets them for the whole server. */
+  forServer: z.boolean(),
+});
 
 export const aiChoiceSchema = z
   .object({

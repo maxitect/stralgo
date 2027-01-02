@@ -187,6 +187,18 @@ export async function currentSettings<Given extends Partial<Config>>(db: Househo
 /** The settings that hold now, for a job. Read them when the job starts: a later change is for the next run. */
 export const loadSettings = (db: HouseholdDb) => currentSettings(db, loadConfig());
 
+/**
+ * `file`, `config.json`, with what was saved for the whole instance in its place, in the shape the tables have. For the
+ * system admin's pages, whose role reads that and nothing else of the first household's.
+ */
+export function withInstanceSettings(
+  file: Config,
+  { times, choices, ...own }: { times: unknown[]; choices: unknown[] } & Record<'language' | 'timezone' | 'category_run_usd' | 'category_month_usd', unknown>,
+): Config {
+  const none = Object.fromEntries(Object.keys(storedSchema.shape.household.unwrap().shape).map((column) => [column, null]));
+  return { ...file, ...overlay(file, storedSchema.parse({ household: { ...none, ...own }, regions: [], times, names: [], choices })) };
+}
+
 type Switch = { on: boolean; by: 'app' | 'file' | 'default' };
 const switchOf = (app: boolean | null | undefined, file: boolean | undefined, byDefault: boolean): Switch =>
   app != null ? { on: app, by: 'app' } : file !== undefined ? { on: file, by: 'file' } : { on: byDefault, by: 'default' };

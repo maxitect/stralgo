@@ -1,12 +1,13 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { APIError } from 'better-auth/api';
 import { Hono, type Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { z } from 'zod';
 import { matchesToken } from '../addon/token.js';
-import { type AccessEnv, appendCookies, clientIp, isSecure, safeNext, sessionHeaders } from '../auth/access.js';
-import { type AuthFor, CLIENT_IP_HEADER } from '../auth/auth.js';
-import { MAX_SIGNING_IN, MIN_PASSWORD } from '../auth/limits.js';
+import { type AccessEnv, appendCookies, isSecure, safeNext, sessionHeaders } from '../auth/access.js';
+import type { AuthFor } from '../auth/auth.js';
+import { MIN_PASSWORD } from '../auth/limits.js';
+import { hashOfCode, linkExpiry, newLinkCode } from '../auth/link-code.js';
 import {
   claimedViewerIds,
   closedViewerIds,
@@ -36,23 +37,20 @@ import {
   viewerChoiceSchema,
 } from './schema/accounts.js';
 import { FIRST_HOUSEHOLD, householdDb, type HouseholdDb } from '../db/index.js';
+import type { passwordSignIn } from './password-sign-in.js';
 
-const INVITE_DAYS = 7;
-
-const RULES = `A user name is 3 to 30 letters, digits, underscores or single full stops between them, and a password ${MIN_PASSWORD} characters or more.`;
+export const RULES = `A user name is 3 to 30 letters, digits, underscores or single full stops between them, and a password ${MIN_PASSWORD} characters or more.`;
 
 /** 64 random bits, in groups that can be typed on a phone. */
 export const newSetupCode = () => randomBytes(8).toString('hex').match(/.{4}/g)!.join('-');
 
 const bare = (code: string) => code.toLowerCase().replace(/[^0-9a-f]/g, '');
-const hashed = (code: string) => createHash('sha256').update(code).digest('hex');
 
 const body = async (c: Context): Promise<unknown> => c.req.json().catch(() => null);
 
 /** Signing in and out, the first account, invites and the admin's accounts (SPEC §8.3), under `/api`. */
-export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
+export function accountsApi(authFor: AuthFor, setupCode: string | undefined, signIn: ReturnType<typeof passwordSignIn>) {
   const library = (c: Context) => authFor(isSecure(c)).auth;
-  let signingIn = 0;
 
   const createUser = (
     c: Context,
@@ -101,35 +99,16 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
       return go(c, '/start');
     })
     .post('/sign-in', async (c) => {
-      const parsed = signInSchema.safeParse(await body(c));
-      const wrong = () => refuse(c, 'Wrong user name or password.', 401);
-      if (!parsed.success) return wrong();
-      const next = safeNext(parsed.data.next);
-      const tooMany = () => refuse(c, 'Too many attempts. Wait a minute and try again.', 429);
-      // From any number of addresses, a flood of attempts must not hold up the addon
-      if (signingIn >= MAX_SIGNING_IN) return tooMany();
-      const { auth, origin } = authFor(isSecure(c));
-      signingIn += 1;
-      // Through the library's own handler, which is where it limits the attempts
-      const response = await auth.handler(
-        new Request(`${origin}/api/auth/sign-in/username`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', origin, [CLIENT_IP_HEADER]: clientIp(c) },
-          body: JSON.stringify({ username: parsed.data.username, password: parsed.data.password }),
-        }),
-      ).finally(() => (signingIn -= 1));
-      if (response.status === 429) return tooMany();
-      if (response.status >= 500) throw new Error(`Sign-in failed with status ${response.status}`);
-      if (!response.ok) return wrong();
-      appendCookies(c, response.headers);
-      return go(c, next);
+      const sent = await body(c);
+      const refused = await signIn(c, 'household', sent);
+      return refused ?? go(c, safeNext(signInSchema.parse(sent).next));
     })
     .post('/invite', async (c) => {
       const sent = await body(c);
       const gone = () => refuse(c, 'This link has been used or has expired. Ask for a new one.');
       const user = inviteAcceptSchema.safeParse(sent);
       if (!user.success) return refuse(c, RULES);
-      const invite = await takeInvite(hashed(user.data.code), new Date());
+      const invite = await takeInvite(hashOfCode(user.data.code), new Date());
       if (!invite) return gone();
       // Only for the holder of a live invite: nobody else learns which user names exist
       if (await isUsernameTaken(user.data.username)) {
@@ -198,8 +177,8 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined) {
     .post('/accounts/invite', async (c) => {
       const viewer = await freeViewer(c.var.db, viewerChoiceSchema.safeParse(await body(c)).data?.viewer);
       if (!viewer) return refuse(c, 'That viewer has an account.');
-      const code = randomBytes(32).toString('base64url');
-      await saveInvite(c.var.db, hashed(code), viewer.id, new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000));
+      const code = newLinkCode();
+      await saveInvite(c.var.db, hashOfCode(code), viewer.id, linkExpiry(new Date()));
       // The address the admin is on is the one the link is for
       const origin = URL.parse(c.req.header('origin') ?? '')?.origin ?? new URL(c.req.url).origin;
       return c.json({ viewer: viewer.name, url: `${origin}/invite#${code}` } satisfies z.infer<typeof inviteLinkSchema>);

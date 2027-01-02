@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
 import { type AccessEnv, answerableBy } from '../auth/access.js';
-import { adminMayAnswer, claimedViewerIds, setAdminMayAnswer } from '../db/accounts.js';
+import { adminMayAnswer, claimedViewerIds, hasSystemAdmin, setAdminMayAnswer } from '../db/accounts.js';
 import { dossierSubjects, readDossiers } from '../db/dossiers.js';
 import { activeViewers } from '../db/labels.js';
 import { libraryCounts } from '../db/library-counts.js';
@@ -34,6 +34,7 @@ export function sessionApi() {
         // The switch is a member's who is a viewer: the admin has nobody to allow
         letsAdmin: !principal.isAdmin && principal.viewerId !== null ? await adminMayAnswer(c.var.db, principal.userId) : undefined,
         labelled: c.var.config.viewers.length > 1,
+        sharer: (await hasSystemAdmin()) || undefined,
       } satisfies z.infer<typeof sessionSchema>);
     })
     // Only the caller's own account is written: no one switches it on for somebody else

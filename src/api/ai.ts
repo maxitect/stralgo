@@ -10,8 +10,9 @@ import { aiFeature } from '../db/schema/index.js';
 import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { dropRequests } from '../jobs/dossier-refresh.js';
+import { hasSystemAdmin, runsInstance } from '../db/accounts.js';
 import { roundDue } from '../jobs/host-work.js';
-import { nextStart } from '../schedule.js';
+import { chainOf, nextRun, nextStart } from '../schedule.js';
 import { usualJevUsd } from '../sources/jev.js';
 import { mostRefreshUsd, mostUsd, refreshUsd } from '../sources/anthropic.js';
 import type { errorSchema } from './schema/accounts.js';
@@ -102,7 +103,7 @@ async function refreshPart(db: HouseholdDb, { timezone }: Config, runs: Runs, no
   };
 }
 
-async function categoriesPart(_db: HouseholdDb, config: Config, runs: Runs, now: Date): Promise<Part> {
+async function categoriesPart(_db: HouseholdDb | undefined, config: Config, runs: Runs, now: Date): Promise<Part> {
   const { maxPerRunUsd, maxPerMonthUsd } = config.categories;
   const { month } = await spent(0, config.timezone, now);
   const started = await catalogueRunStarted();
@@ -148,36 +149,63 @@ const PARTS: Record<AiFeature, (db: HouseholdDb, config: Config, runs: Runs, now
   categories: categoriesPart,
 };
 
+const FOR_SERVER = 'That is set for the whole server.';
+const KEY_OF_SERVER = 'A key it needs is not set on this server.';
+
+/** A feature as the pages show it. `hosted`: the server's script works for the first household and the instance (SPEC §8.3). */
+function shown(id: AiFeature, config: Config, { last, api, host, jev, ...part }: Omit<Part, 'head'>, reports: Set<AiFeature>, hosted: boolean, due: string | null): Feature {
+  const { enabled, runtime } = config[settingOf[id]];
+  return {
+    id,
+    ...part,
+    on: enabled,
+    provider: runtime,
+    providers: [
+      { id: 'api', name: 'Claude API', about: null, ...api },
+      ...(hosted
+        ? [{ id: 'host' as const, name: 'Claude Code', about: null, ...host, missing: host.missing ?? (reports.has(id) ? null : HOST_SILENT), cost: null }]
+        : []),
+      ...(jev ? [{ id: 'jev' as const, name: 'Jev', ...jev }] : []),
+    ],
+    last: last ? describeRun(last, dateFormat(config)) : null,
+    due: enabled ? due : null,
+  };
+}
+
+/** Sorting titles into categories, for the system admin: `last` is what its role may see of the latest run. */
+export async function categoriesFeature(config: Config, last: Feature['last'], now = new Date()): Promise<Feature> {
+  const { head, ...part } = await categoriesPart(undefined, config, [], now);
+  const due = nextRun(chainOf(head, config.schedule), config.timezone, now);
+  return { ...shown('categories', config, part, await hostReports(now), true, dateFormat(config).format(due)), last };
+}
+
+/** Why a choice is refused, if it is. Switching off always works. */
+export function refusedChoice(now: Feature, { on, provider, agreed }: Pick<z.infer<typeof aiChoiceSchema>, 'on' | 'provider' | 'agreed'>): string | undefined {
+  const chosen = now.providers.find(({ id }) => id === provider);
+  if (!chosen) return FOR_SERVER;
+  if ((on || provider !== now.provider) && chosen.missing) return chosen.missing;
+  if (on && chosen.cost && !agreed) return 'This can cost money. Agree to it first.';
+}
+
 async function features(db: HouseholdDb, config: Config, now = new Date()): Promise<Feature[]> {
   const { runs } = await latestRuns(db, now);
   const reports = await hostReports(now);
   const date = dateFormat(config);
-  // The categories are the whole instance's, and the server's script works for the first household alone (SPEC §8.3)
-  const isFirst = db.household === FIRST_HOUSEHOLD;
+  const ofServer = await runsInstance(db);
   const running = (await chainsSince(db)) !== undefined;
   return Promise.all(
-    aiFeature.enumValues.filter((id) => isFirst || id !== 'categories').map(async (id) => {
+    aiFeature.enumValues.filter((id) => ofServer || id !== 'categories').map(async (id) => {
       const { enabled, runtime } = config[settingOf[id]];
-      const { head, last, api, host, jev, ...part } = await PARTS[id](db, config, runs, now);
-      return {
-        id,
-        ...part,
-        on: enabled,
-        provider: runtime,
-        providers: [
-          { id: 'api', name: 'Claude API', about: null, ...api },
-          ...(isFirst
-            ? [{ id: 'host' as const, name: 'Claude Code', about: null, ...host, missing: host.missing ?? (reports.has(id) ? null : HOST_SILENT), cost: null }]
-            : []),
-          ...(jev ? [{ id: 'jev' as const, name: 'Jev', ...jev }] : []),
-        ],
-        last: last ? describeRun(last, date) : null,
-        due: !enabled || !running
-          ? null
-          : runtime === 'host' && (await roundDue(db, id, config, now))
-            ? 'As soon as the script on the server asks.'
-            : date.format(await nextStart(db, head, config.schedule, config.timezone, now)),
-      } satisfies Feature;
+      const { head, ...part } = await PARTS[id](db, config, runs, now);
+      const due = !enabled || !running
+        ? null
+        : runtime === 'host' && (await roundDue(db, id, config, now))
+          ? 'As soon as the script on the server asks.'
+          : date.format(await nextStart(db, head, config.schedule, config.timezone, now));
+      const feature = shown(id, config, part, reports, db.household === FIRST_HOUSEHOLD, due);
+      // Which keys the server has is for whoever runs it to know
+      const unnamed = (provider: Provider) => (provider.id !== 'host' && provider.missing ? { ...provider, missing: KEY_OF_SERVER } : provider);
+      return ofServer ? feature : { ...feature, providers: feature.providers.map(unnamed) };
     }),
   );
 }
@@ -185,19 +213,19 @@ async function features(db: HouseholdDb, config: Config, now = new Date()): Prom
 /** The AI features and who runs them (SPEC §8.3), under `/api/ai`. A choice is stored and starts nothing. */
 export function aiApi() {
   return new Hono<AccessEnv>()
-    .get('/', async (c) => c.json({ features: await features(c.var.db, c.var.config) } satisfies z.infer<typeof aiPageSchema>))
+    .get('/', async (c) =>
+      c.json({ features: await features(c.var.db, c.var.config), forServer: await hasSystemAdmin() } satisfies z.infer<typeof aiPageSchema>),
+    )
     .post('/', async (c) => {
       const parsed = aiChoiceSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
       const { feature, on, provider, agreed } = parsed.data;
       const refuse = (error: string) => c.json({ error } satisfies z.infer<typeof errorSchema>, 409);
       const now = (await features(c.var.db, c.var.config)).find(({ id }) => id === feature);
-      const chosen = now?.providers.find(({ id }) => id === provider);
-      if (!now || !chosen) return refuse('That is set for the whole server.');
+      if (!now) return refuse(FOR_SERVER);
       if (now.on === on && now.provider === provider) return c.body(null, 204);
-      // Switching off always works
-      if ((on || provider !== now.provider) && chosen.missing) return refuse(chosen.missing);
-      if (on && chosen.cost && !agreed) return refuse('This can cost money. Agree to it first.');
+      const refused = refusedChoice(now, { on, provider, agreed });
+      if (refused) return refuse(refused);
       await saveChoice(c.var.db, { feature, enabled: on, provider });
       if (feature === 'dossier_refresh') await dropRequests(c.var.db);
       return c.body(null, 204);

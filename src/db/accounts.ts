@@ -1,9 +1,58 @@
-import { and, asc, eq, gt, isNotNull } from 'drizzle-orm';
-import { getAuthDb, type HouseholdDb } from './index.js';
-import { companyTastes, conceptTastes, invites, keywordTastes, networkTastes, personTastes, titleOpinions, users } from './schema/index.js';
+import { and, asc, eq, gt, isNotNull, ne } from 'drizzle-orm';
+import { FIRST_HOUSEHOLD, getAuthDb, type HouseholdDb } from './index.js';
+import { companyTastes, conceptTastes, households, invites, keywordTastes, networkTastes, personTastes, strategyResults, SYSTEM, systemAdminLink, titleOpinions, users } from './schema/index.js';
 
+/** Whether `/setup` is over. The system admin does not count: it would close before the first household has an admin. */
 export const hasAccounts = async () =>
-  (await getAuthDb().select({ id: users.id }).from(users).limit(1)).length > 0;
+  (await getAuthDb().select({ id: users.id }).from(users).where(ne(users.role, SYSTEM)).limit(1)).length > 0;
+
+/** The account that runs the instance, if there is one (SPEC §8.3). */
+export async function findSystemAdmin() {
+  const [found] = await getAuthDb().select({ id: users.id, username: users.username }).from(users).where(eq(users.role, SYSTEM));
+  return found;
+}
+
+export const hasSystemAdmin = async () => (await findSystemAdmin()) !== undefined;
+
+export const isSystemAdmin = async (userId: string) => (await findSystemAdmin())?.id === userId;
+
+/** Whether the household's admin runs the whole instance: the first one's does while there is no system admin (SPEC §8.3). */
+export const runsInstance = async (db: HouseholdDb) => db.household === FIRST_HOUSEHOLD && !(await hasSystemAdmin());
+
+type SystemLink = Pick<typeof systemAdminLink.$inferSelect, 'codeHash' | 'expiresAt'>;
+
+/** Replaces any link there was. */
+export async function saveSystemLink(link: SystemLink): Promise<void> {
+  await getAuthDb().insert(systemAdminLink).values(link).onConflictDoUpdate({ target: systemAdminLink.id, set: link });
+}
+
+export const hasSystemLink = async (now: Date) => (await getAuthDb().$count(systemAdminLink, gt(systemAdminLink.expiresAt, now))) > 0;
+
+/** Takes the live link, once: of two requests with its code, one gets it. */
+export async function takeSystemLink(codeHash: string, now: Date): Promise<SystemLink | undefined> {
+  const [taken] = await getAuthDb()
+    .delete(systemAdminLink)
+    .where(and(eq(systemAdminLink.codeHash, codeHash), gt(systemAdminLink.expiresAt, now)))
+    .returning({ codeHash: systemAdminLink.codeHash, expiresAt: systemAdminLink.expiresAt });
+  return taken;
+}
+
+/** Puts back a link whose account was not made. A newer one stays. */
+export async function restoreSystemLink(link: SystemLink): Promise<void> {
+  await getAuthDb().insert(systemAdminLink).values(link).onConflictDoNothing();
+}
+
+/**
+ * Removes the account with its sessions, any open link, and what only it could see (SPEC §9.8). The settings stay. Refused
+ * with several households: nobody would be left to run them.
+ */
+export const removeSystemAdmin = () =>
+  getAuthDb().transaction(async (tx) => {
+    if ((await tx.$count(households)) > 1) throw new Error('There are several households, and only the system admin runs them. Nothing was changed');
+    await tx.delete(systemAdminLink);
+    await tx.delete(strategyResults);
+    await tx.delete(users).where(eq(users.role, SYSTEM));
+  });
 
 /** A user name is unique across the instance, so this looks past the household. */
 export const isUsernameTaken = async (username: string) =>

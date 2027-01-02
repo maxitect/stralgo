@@ -46,7 +46,7 @@ export const statusSchema = z.object({
     read: z.string().nullable(),
     problem: stremioProblemSchema.nullable(),
   }),
-  /** Null for an invited household: a backup holds every one, and is not its to see. Nor is the age of TMDB's data. */
+  /** Null where somebody else runs the server: a backup holds every household. So is the age of TMDB's data. */
   backups: z
     .object({
       /** Whether this process sees the directory the dumps are written to. */
@@ -60,6 +60,8 @@ export const statusSchema = z.object({
   playerEvents: z.array(z.object({ day: z.string(), start: z.number(), pause: z.number(), stop: z.number() })),
   /** Every category run that is not over, however old. */
   categoryRuns: z.array(z.object({ id: z.number(), about: z.string() })),
+  /** Backups and the shared jobs are the system admin's. */
+  forServer: z.boolean(),
 });
 
 export const runJobSchema = z.object({ job: z.string().max(100), paid: z.boolean().default(false) });

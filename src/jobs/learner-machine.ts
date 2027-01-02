@@ -1,15 +1,16 @@
 import { loadConfig } from '../config.js';
 import { LEARNER_CHECK, requestJob } from '../db/job-requests.js';
-import { type LearnerService, noteService, readService, removeService } from '../db/learners.js';
+import { type Learner, type LearnerService, noteService, readService, removeService } from '../db/learners.js';
 import { countVectors } from '../db/embeddings.js';
 import { unsuccessfulRuns } from '../db/job-run.js';
 import { readLearnerChoices, saveLearnerChoice } from '../db/settings.js';
-import { addVersionRun, latestVersionRun } from '../db/versions.js';
+import { latestVersionRun } from '../db/versions.js';
 import { learnerEnv } from '../env.js';
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import { everyClock, nextRun } from '../schedule.js';
 import { health, machine } from '../sources/learner.js';
+import { nextComparison } from './strategy-results.js';
 import { listHouseholds } from '../db/households.js';
 import { type HouseholdDb, householdDb } from '../db/index.js';
 
@@ -79,14 +80,14 @@ export const afterChain = () => new Date(Date.now() + params.rebuild_hold_before
 
 /**
  * Asks no more about the learner's picks: neither in the weeks to come nor in the comparison of now. In every household,
- * since the service is the instance's.
+ * since the service is the instance's, and so is which learners are offered (SPEC §9.8).
  */
-export async function stopAsking(): Promise<void> {
+export async function stopAsking(learner: Learner): Promise<void> {
   for (const { id } of await listHouseholds()) {
     const db = householdDb(id);
-    if (!(await readLearnerChoices(db)).get('tabpfn')?.asking) continue;
-    await saveLearnerChoice(db, 'tabpfn', false);
-    if ((await latestVersionRun(db))?.version === 'tabpfn') await addVersionRun(db, 'engine', []);
+    if (!(await readLearnerChoices(db)).get(learner)?.asking) continue;
+    await saveLearnerChoice(db, learner, false);
+    if ((await latestVersionRun(db))?.version === learner) await nextComparison(db, 'engine');
   }
 }
 
@@ -95,7 +96,7 @@ export const failsCheck = ({ state }: Verdict) => state === 'too slow' || state 
 
 /** The instance runs no service: what was asked about its picks ends with it. */
 async function forgetService(): Promise<void> {
-  if ((await removeService('tabpfn')).length) await stopAsking();
+  if ((await removeService('tabpfn')).length) await stopAsking('tabpfn');
 }
 
 // While a check runs in this process, the service answers and is not checked yet: that is no reason for another
@@ -133,7 +134,7 @@ export async function checkLearner(): Promise<{ rowsWritten: number }> {
   });
   const verdict = await tabpfnVerdict();
   console.log(`learner-check: ${verdict.state}`);
-  if (failsCheck(verdict)) await stopAsking();
+  if (failsCheck(verdict)) await stopAsking('tabpfn');
   return { rowsWritten: 1 };
 }
 

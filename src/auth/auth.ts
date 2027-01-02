@@ -1,8 +1,10 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { APIError } from 'better-auth/api';
 import { admin, username } from 'better-auth/plugins';
+import { isSystemAdmin } from '../db/accounts.js';
 import { getAuthDb } from '../db/index.js';
-import { credentials, sessions, users, verifications } from '../db/schema/index.js';
+import { credentials, sessions, SYSTEM, users, verifications } from '../db/schema/index.js';
 import { errorMessage } from '../error-message.js';
 import { MAX_PASSWORD, MIN_PASSWORD } from './limits.js';
 
@@ -15,7 +17,17 @@ const DAY = 24 * 60 * 60;
 // each decides whether cookies are `Secure`
 const origin = (secure: boolean) => (secure ? 'https://stralgo.invalid' : 'http://localhost');
 
-function build(db: ReturnType<typeof getAuthDb>, secret: string, secure: boolean) {
+/** Whose sign-in it is: a household's, or the system admin's, with a cookie of its own (SPEC §8.3). */
+export type Kind = 'household' | typeof SYSTEM;
+
+const KINDS = {
+  // A phone stays signed in while it is used
+  household: { cookiePrefix: 'stralgo', days: 90 },
+  system: { cookiePrefix: 'stralgo-system', days: 30 },
+} satisfies Record<Kind, unknown>;
+
+function build(db: ReturnType<typeof getAuthDb>, secret: string, secure: boolean, kind: Kind) {
+  const { cookiePrefix, days } = KINDS[kind];
   return betterAuth({
     baseURL: origin(secure),
     secret,
@@ -30,16 +42,25 @@ function build(db: ReturnType<typeof getAuthDb>, secret: string, secure: boolean
       minPasswordLength: MIN_PASSWORD,
       maxPasswordLength: MAX_PASSWORD,
     },
-    user: { additionalFields: { viewerId: { type: 'number', required: false, input: false }, householdId: { type: 'number', required: true, input: false } } },
-    // A phone stays signed in while it is used
-    session: { expiresIn: 90 * DAY, updateAge: DAY },
+    user: { additionalFields: { viewerId: { type: 'number', required: false, input: false }, householdId: { type: 'number', required: false, input: false } } },
+    session: { expiresIn: days * DAY, updateAge: DAY },
+    databaseHooks: {
+      session: {
+        create: {
+          // After the password was checked, and answered as a wrong one: each sign-in refuses the other's account
+          before: async ({ userId }) => {
+            if ((await isSystemAdmin(userId)) !== (kind === SYSTEM)) throw new APIError('UNAUTHORIZED');
+          },
+        },
+      },
+    },
     rateLimit: {
       enabled: true,
       storage: 'memory',
       customRules: { '/sign-in/*': { window: 60, max: 5 }, '/verify-password': { window: 60, max: 5 } },
     },
     advanced: {
-      cookiePrefix: 'stralgo',
+      cookiePrefix,
       useSecureCookies: secure,
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
     },
@@ -54,14 +75,17 @@ function build(db: ReturnType<typeof getAuthDb>, secret: string, secure: boolean
   });
 }
 
-/** The library set up with a secret: one instance for `https`, one for `localhost` over plain HTTP. */
+/**
+ * The library set up with a secret: for each kind of account one instance for `https`, and one for `localhost` over plain
+ * HTTP. They count the attempts together, by address.
+ */
 export function createAuth(secret: string) {
-  const built = new WeakMap<object, Partial<Record<'secure' | 'local', ReturnType<typeof build>>>>();
-  return (secure: boolean) => {
+  const built = new WeakMap<object, Partial<Record<`${Kind} ${'secure' | 'local'}`, ReturnType<typeof build>>>>();
+  return (secure: boolean, kind: Kind = 'household') => {
     const db = getAuthDb();
     const instances = built.get(db) ?? {};
     built.set(db, instances);
-    const auth = (instances[secure ? 'secure' : 'local'] ??= build(db, secret, secure));
+    const auth = (instances[`${kind} ${secure ? 'secure' : 'local'}`] ??= build(db, secret, secure, kind));
     return { auth, origin: origin(secure) };
   };
 }

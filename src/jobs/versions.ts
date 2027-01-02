@@ -1,12 +1,13 @@
 import { versionAnswers } from '../backtest/versions.js';
 import { loadSettings } from '../db/settings.js';
-import { addVersionRun, readVersionAnswers } from '../db/versions.js';
+import { readVersionAnswers } from '../db/versions.js';
 import { activeViewers } from '../db/labels.js';
 import { localDate } from '../day.js';
 import { learnerEnv } from '../env.js';
 import { health } from '../sources/learner.js';
 import { failsCheck, stopAsking, tabpfnVerdict } from './learner-machine.js';
 import { withAskingLearner } from './learner-replies.js';
+import { nextComparison } from './strategy-results.js';
 import { withSettings } from '../backtest/compare.js';
 import { type TasteOf, type Version, type VersionName, versions } from '../engine/scales.js';
 import { onlyOneSide } from '../engine/versions.js';
@@ -35,7 +36,7 @@ async function askedOfService<T>(
 ): Promise<T> {
   const verdict = await tabpfnVerdict();
   // The catalogue may have outgrown the machine since its check
-  if (failsCheck(verdict)) await stopAsking();
+  if (failsCheck(verdict)) await stopAsking('tabpfn');
   if (verdict.state !== 'can run') throw new Error(verdict.said);
   if (await due()) throw new ChainClose('a chain is close');
   const service = await health(learnerEnv().LEARNER_URL!);
@@ -68,7 +69,7 @@ export async function compareVersions(db: HouseholdDb, version: VersionName, { n
   const found = day.viewers.flatMap(({ id, slug }) =>
     onlyOneSide(present, other, servingRows(slug)).map((one) => ({ viewerId: id, ...one })),
   );
-  await addVersionRun(db, version, found);
+  await nextComparison(db, version, found);
   const counts = day.viewers.map(({ id }, index) => `${found.filter((one) => one.viewerId === id).length} for viewer-${index + 1}`);
   console.log(`versions ${version}: ${counts.join(', ')} to ask about`);
   return { rowsRead: day.candidates.length, rowsWritten: found.length };

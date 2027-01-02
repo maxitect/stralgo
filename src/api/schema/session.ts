@@ -21,6 +21,8 @@ export const sessionSchema = z.object({
   labelled: z.boolean(),
   /** Whether the caller lets the admin answer for them. Absent where there is no such switch. */
   letsAdmin: z.boolean().optional(),
+  /** Results of the household's tests have somewhere to go (SPEC §9.8), so every member has that one part of _Settings_. */
+  sharer: z.literal(true).optional(),
 });
 
 export const letAdminSchema = z.object({ allow: z.boolean() });

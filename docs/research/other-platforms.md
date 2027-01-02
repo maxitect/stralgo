@@ -6,6 +6,8 @@ Research of 2 January 2027 (spike S7, T156). It asks which other services could 
 
 ## 1. The recommendation
 
+**Decided on 2 January 2027 (D94):** as suggested in the table. Line 0 is T164 and the history from Jellyfin T165. What a server holds and a list on it have no ticket until the history has been looked at.
+
 The reason to do this is that more people could host stralgo, and not that anybody asked for it. So the order below goes by what self-hosters run today, and then by what each service allows.
 
 **If one is built, it should be Jellyfin.** Each line can be answered with _yes_, _no_ or _not now_.

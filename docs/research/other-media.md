@@ -6,6 +6,8 @@ Real figures come from a copy of the first household's library, with its viewers
 
 ## 1. The recommendation
 
+**Decided on 2 January 2027, after this was written (D93):** novels and comics, yes; podcasts, no; audiobooks as a form of a book. The blind list was answered and passed (section 4.3). Comics go against the advice below, so T162 looks for a source first. What follows is the recommendation as it stood before.
+
 **Build none of it now.** Of the four kinds, books alone are worth a second look, and one blind list of 30 books per viewer is the test of that (section 4). The maintainer's word on each kind is still to come.
 
 | Kind | Source | Coverage, on a sample | Terms | Signal | Cost | Verdict |
@@ -106,11 +108,21 @@ So the vectors say what a story is about, whatever it was told in. This proves t
 
 Within that space the kinds stand a little apart. The ten nearest titles of a well-known title have a mean similarity of 0.797, those of a novel 0.748 and of a comic 0.753. A book is therefore seldom among the ten nearest exemplars of a film, and **a row that mixed kinds by their raw similarity would hold films alone.** Each kind needs a ranking of its own.
 
-### 4.3 From watching to reading: not known yet
+### 4.3 From watching to reading: it passed, for one viewer
 
 Each viewer has a list of 30 books, mixed so that nothing shows which is which: 15 nearest to their taste in films and 15 drawn from the same popular novels without it, one book of an author. Both halves are about equally popular. Three of each 15 are books of a title they know, and the figures come with and without them. Books that `viewer-1` named, and others by those authors, are left out.
 
-**Nobody has answered, so whether taste in films picks books is not known.** What can be said without answers:
+**`viewer-1` answered on 2 January 2027**, after the rule below was set. `viewer-2` did not. Four books were left open and are not counted:
+
+| | Would read, by taste | Would read, popular | Difference in points (95%) |
+|---|---|---|---|
+| **Without adaptations of titles they know** | 9 of 10 | 4 of 11 | **+54 (+12 to +76)** |
+| With them | 11 of 12 | 6 of 14 | +49 (+12 to +71) |
+| Without adaptations, those left open counted as a no | 9 of 12 | 4 of 12 | +42 (+2 to +67) |
+
+The lower end is above zero, so by the rule books are worth building. It is one person's word on one evening, and says nothing yet of whether they would like what they read.
+
+What could be said without answers:
 
 - The two viewers' rankings of the 240 novels agree with a rank correlation of 0.68. Much of what "taste" ranks here is common to both.
 - It is not popularity in disguise: the correlation with how often a book is shelved is 0.17 and 0.15.
@@ -242,7 +254,7 @@ The trial sent some 88,000 tokens, for about $0.02.
 
 | If | Then |
 |---|---|
-| The blind list passes the rule of 4.3 | Books, as a module of their own under _More_, off by default |
+| The blind list passes the rule of 4.3. **It did** | Books, as a module of their own under _More_, off by default |
 | It does not | Books too are a _no_, and the notes of the dossier remain |
 | A member asks for podcasts | The blind list again, with shows of Podcast Index. The facts are there |
 | A source of comics appears that may be kept and knows a run from a volume | Comics join books: their vectors fit as well (4.2) |

@@ -204,9 +204,16 @@ The maintainer decided on 31 December 2026 to build it. T142 works out how (SPEC
 
 ## M8: Beyond films and Stremio
 
-Two spikes that the maintainer asked for on 2 January 2027. Each ends in a decision of the maintainer's, and only then come tickets that build something.
+Two spikes that the maintainer asked for on 2 January 2027, and what was decided after them on the same day: novels and comics (D93), and a household without Stremio, with Jellyfin first (D94). After T165 the work on Jellyfin stops for a look.
 
 | ID | Title | Depends on | Mig | Human |
 |---|---|---|---|---|
 | [T155](./T155-spike-other-media.md) | Spike S6: books, comics and podcasts beside films and series | | | ✔ |
 | [T156](./T156-spike-other-services.md) | Spike S7: stralgo with Plex, Jellyfin, Kobo and others, not Stremio alone | T155 | | ✔ |
+| [T159](./T159-books-in-the-catalogue.md) | Books: a catalogue of novels and comics of its own, off unless the server turns it on | | ✔ | |
+| [T160](./T160-books-vectors-and-picks.md) | Books: what each viewer might read, from what they watched | T159 | ✔ | |
+| [T161](./T161-books-page.md) | Books: a page under More, with answers | T160 | ✔ | |
+| [T162](./T162-comics-by-the-run.md) | Comics: a run is one thing to recommend, and not its volumes | T159 | ✔ | ✔ |
+| [T163](./T163-reading-history.md) | Bring in what was read from Goodreads, StoryGraph and others | T161 | ✔ | ✔ |
+| [T164](./T164-without-stremio.md) | A household without Stremio has its jobs, its rows and a setup that ends | | ✔ | |
+| [T165](./T165-jellyfin-history.md) | Bring in what was watched on Jellyfin | T164 | ✔ | ✔ |

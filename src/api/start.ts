@@ -191,8 +191,8 @@ export async function requestFirstJobs(db: HouseholdDb): Promise<void> {
   }
 }
 
-/** The data of the setup flow (SPEC §8.3), under `/api/start`. `file` is `config.json`. */
-export function startApi(file: Config) {
+/** The data of the setup flow (SPEC §8.3), under `/api/start`. `file` is `config.json`, and `token` the first household's. */
+export function startApi(file: Config, token: string) {
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
       const { principal } = c.var;
@@ -222,16 +222,18 @@ export function startApi(file: Config) {
       await setPutAway(c.var.db, c.var.principal.userId, parsed.data.away);
       return c.body(null, 204);
     })
-    // Shown this once: its hash alone is stored (SPEC §10.5)
+    // The one place that tells an addon's address, to its household's admin (SPEC §10.5)
     .post('/addon', async (c) => {
       const parsed = addonAskSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
       const { household } = c.var.db;
-      // The first one's is in the environment
-      if (household === FIRST_HOUSEHOLD) return c.body(null, 404);
-      const token = parsed.data.again ? await newToken(household) : await firstToken(household);
-      if (!token) return c.json({ error: 'Its address was shown already. Make a new one if you no longer have it.' }, 409);
-      return c.json({ url: addressOf(c, `/${token}/manifest.json`) } satisfies z.infer<typeof addonSchema>);
+      const answer = (own: string) => c.json({ url: addressOf(c, `/${own}/manifest.json`) } satisfies z.infer<typeof addonSchema>);
+      // Changed on the server alone, so `again` makes nothing
+      if (household === FIRST_HOUSEHOLD) return answer(token);
+      // Shown this once: its hash alone is stored
+      const made = parsed.data.again ? await newToken(household) : await firstToken(household);
+      if (!made) return c.json({ error: 'Its address was shown already. Make a new one if you no longer have it.' }, 409);
+      return answer(made);
     })
     .post('/apply', async (c) => {
       if (!(await chainsSince(c.var.db))) return c.json({ error: 'Connect Stremio first: the rows are made from what was watched there.' }, 409);

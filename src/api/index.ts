@@ -48,7 +48,7 @@ const withSeveralViewers: MiddlewareHandler<AccessEnv> = async (c, next) =>
  * The JSON the front end reads and writes. Who may call each route is decided by `access`, which goes in front. `file` is
  * `config.json`.
  */
-export function apiRoutes(authFor: AuthFor, file: z.infer<typeof configSchema>, setupCode: string | undefined, pushKey?: string) {
+export function apiRoutes(authFor: AuthFor, file: z.infer<typeof configSchema>, token: string, setupCode: string | undefined, pushKey?: string) {
   const save = answerSaver();
   const undos = undoStore();
   const signIn = passwordSignIn(authFor);
@@ -65,7 +65,7 @@ export function apiRoutes(authFor: AuthFor, file: z.infer<typeof configSchema>, 
     .route('/who', whoApi(undos))
     .route('/notifications', notificationsApi(pushKey))
     .route('/tastes', tastesApi(save, undos))
-    .route('/start', startApi(file))
+    .route('/start', startApi(file, token))
     .route('/lookup', lookupApi())
     .route('/outside', outsideApi())
     .route('/dismiss', dismissApi())

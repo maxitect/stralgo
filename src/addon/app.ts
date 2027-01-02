@@ -139,7 +139,7 @@ export function createApp({ token, config, authSecret, setupCode, pushKey }: Opt
         if (c.var.principal) c.set('config', await currentSettings(c.var.db, config));
         await next();
       })
-      .route('/api', apiRoutes(authFor, config, setupCode, pushKey))
+      .route('/api', apiRoutes(authFor, config, token, setupCode, pushKey))
       .get('/:old/admin', oldPageAddress)
       .get('/:old/admin/*', oldPageAddress)
       // Everything registered from here on needs the token as its first path segment

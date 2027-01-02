@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { postJson } from '@/lib/api';
 import { readSkipped, type Start, type Step, writeSkipped } from '@/lib/setup';
+import { installLink } from '@/lib/stremio-links';
 import { useLoad } from '@/lib/use-load';
 
 const JOB_STATE = { waiting: 'Waiting', running: 'Running', done: 'Done', failed: 'Failed' };
@@ -126,8 +127,8 @@ function Rows({ data, send }: { data: Start; send: (path: string) => void }) {
   );
 }
 
-/** An invited household's: the address is made here, and shown this once (SPEC §10.5). */
-function OwnAddon({ made, reload }: { made: boolean; reload: () => Promise<unknown> }) {
+/** `invited`: an invited household's address is made here and shown this once. Null for the first's, which stays (SPEC §10.5). */
+function Addon({ invited, reload }: { invited: Start['addon']; reload: () => Promise<unknown> }) {
   const [url, setUrl] = useState<string>();
   const [copied, setCopied] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -145,17 +146,25 @@ function OwnAddon({ made, reload }: { made: boolean; reload: () => Promise<unkno
     }
     setBusy(false);
   };
+  const link = url && installLink(url);
+  const gone = invited?.made && !url;
   return (
     <section className={PANEL}>
       <h2>Add the addon to Stremio</h2>
       <p className="text-sm text-muted-foreground">
-        Once, on any device signed in to your household’s Stremio account. In Stremio, open Addons, choose Add addon and paste
-        its address. Whoever has the address can see your rows, so keep it to yourself.
+        Once, on any device signed in to your household’s Stremio account. Whoever has the addon’s address
+        can see your rows, so keep it to yourself.
       </p>
       {url && (
         <div role="status" className="flex flex-col gap-2 rounded-lg border bg-secondary p-3">
+          {link && (
+            <Button asChild>
+              <a href={link}>Install in Stremio</a>
+            </Button>
+          )}
           <span>
-            <b>This is its address.</b> It is not shown again: copy it now.
+            {link ? 'If nothing opens, copy' : 'Copy'} this address. In Stremio, open Addons, choose Add addon and paste it.
+            {invited && <b> It is not shown again.</b>}
           </span>
           <Input readOnly value={url} aria-label="Address of the addon" onFocus={(event) => event.target.select()} />
           {/* Only a page of HTTPS or localhost has a clipboard */}
@@ -166,7 +175,7 @@ function OwnAddon({ made, reload }: { made: boolean; reload: () => Promise<unkno
           )}
         </div>
       )}
-      {!made && !url && (
+      {!gone && !url && (
         <Button disabled={busy} onClick={() => void make(false)}>
           Show the address
         </Button>
@@ -177,7 +186,7 @@ function OwnAddon({ made, reload }: { made: boolean; reload: () => Promise<unkno
           Open Stremio’s addons
         </a>
       </Button>
-      {made && !url && !asking && (
+      {gone && !asking && (
         <>
           <p className="text-sm">Its address was shown once already.</p>
           <Button variant="quiet" className="self-start" onClick={() => setAsking(true)}>
@@ -198,27 +207,6 @@ function OwnAddon({ made, reload }: { made: boolean; reload: () => Promise<unkno
           </div>
         </>
       )}
-    </section>
-  );
-}
-
-function Addon() {
-  return (
-    <section className={PANEL}>
-      <h2>Add the addon to Stremio</h2>
-      <p className="text-sm text-muted-foreground">
-        Once, on any device signed in to the household’s Stremio account. Its address is this site’s, then your{' '}
-        <code>ADDON_TOKEN</code> from <code>deploy/.env</code>, then <code>/manifest.json</code>. In Stremio, open Addons,
-        choose Add addon and paste it. Keep the address to yourself.
-      </p>
-      <p className="text-sm break-all">
-        <code>{`${location.origin}/<ADDON_TOKEN>/manifest.json`}</code>
-      </p>
-      <Button asChild variant="answer">
-        <a href="https://web.stremio.com/#/addons" rel="noreferrer" target="_blank">
-          Open Stremio’s addons
-        </a>
-      </Button>
     </section>
   );
 }
@@ -287,7 +275,7 @@ export function StartPage({ session }: { session: Session }) {
           </section>
         ))}
         <Rows data={data} send={(path) => void send(path)} />
-        {data.addon ? <OwnAddon made={data.addon.made} reload={reload} /> : session.isAdmin && <Addon />}
+        {session.isAdmin && <Addon invited={data.addon} reload={reload} />}
         {data.putAway ? (
           <Button variant="quiet" onClick={() => void send('put-away', { away: false })}>
             Show setup on Home again

@@ -130,7 +130,7 @@ The optional [TabPFN service](deploy/README.md#tabpfn), which tries out another 
 
 [Open an issue](https://github.com/maxitect/stralgo/issues/new/choose). Report a security or privacy problem [in private](SECURITY.md) instead.
 
-Code from outside cannot be merged yet: it needs an agreement that is being prepared. [`CONTRIBUTING.md`](CONTRIBUTING.md) says what is welcome now and how to set up, and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) how the code is laid out. [`docs/SPEC.md`](docs/SPEC.md) is the whole design.
+Code is welcome: open an issue about it first. [`CONTRIBUTING.md`](CONTRIBUTING.md) says how to set up and what is asked of a change, and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) how the code is laid out. [`docs/SPEC.md`](docs/SPEC.md) is the whole design.
 
 stralgo is built with [Claude Code](https://claude.com/claude-code): agents write the code, the tests and the documents from written [tickets](docs/tickets/README.md), a second agent reviews each change, and the maintainer decides what is built.
 

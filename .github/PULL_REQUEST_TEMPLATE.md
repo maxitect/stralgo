@@ -1,5 +1,5 @@
 <!--
-From outside the project? Code needs an agreement to be signed first, which is being prepared: see CONTRIBUTING.md.
+From outside the project? Please open an issue before you write code: see CONTRIBUTING.md.
 The title becomes the commit on main and decides the next version: fix: …, feat: …, docs: …
 -->
 

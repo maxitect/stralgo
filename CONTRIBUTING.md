@@ -4,9 +4,11 @@ Thank you for looking. stralgo is maintained by one person in their spare time, 
 
 ## What is welcome
 
-**Now:** reports of what goes wrong, questions, ideas, and word of where the documents lost you. [Open an issue](https://github.com/maxitect/stralgo/issues/new/choose). A security or privacy problem goes [in private](SECURITY.md).
+Reports of what goes wrong, questions, ideas, and word of where the documents lost you. [Open an issue](https://github.com/maxitect/stralgo/issues/new/choose). A security or privacy problem goes [in private](SECURITY.md).
 
-**Code: open an issue before you write any.** Code from outside needs a contributor agreement to be signed, and that agreement is being prepared. Until it is ready no code from outside can be merged, however good it is. An issue that describes the fault or the idea well is the most useful thing in the meantime.
+**Code is welcome too. Open an issue about it before you write any,** so that nobody works for nothing.
+
+You keep the copyright of what you contribute, and give it under the project's licence, [AGPL-3.0-only](LICENSE). For `learner/` that includes its [additional permission](learner/ADDITIONAL-PERMISSION.md). There is nothing to sign.
 
 Issues are public. Leave out your addon's address, keys, tokens, hostname and what you watched.
 

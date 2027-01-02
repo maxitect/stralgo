@@ -166,7 +166,7 @@ END_COMMIT_OVERRIDE
 
 [release-please](https://github.com/googleapis/release-please) keeps a pull request open with the next version in every file and its changelog. Choose _Approve workflows to run_ on it, so that CI checks it. Merging it makes the tag and the release on GitHub. Never change a version by hand.
 
-`.github/workflows/release.yml` does this only where the repository's variable `RELEASES` is `true` and its settings (_Actions_, _General_) allow GitHub Actions to create pull requests.
+`.github/workflows/release.yml` needs the repository's settings (_Actions_, _General_) to allow GitHub Actions to create pull requests.
 
 ## Data, attribution and licence
 

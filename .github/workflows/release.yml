@@ -4,8 +4,7 @@ name: Release
 # "Versions and releases"). Merging that pull request is the release: the run after it makes the tag and the release on
 # GitHub. Any other push only opens or refreshes the pull request, and no run merges it.
 #
-# Off until the repository's variable RELEASES is `true`, so that a fork makes no releases, and so that no run fails
-# before the repository lets Actions create pull requests (Settings, Actions, General).
+# The repository has to let Actions create pull requests (Settings, Actions, General), or every run fails.
 #
 # CI on that pull request waits for a person, since this workflow's own token opened it: choose "Approve workflows to
 # run" on it, after each refresh. ci.yml then runs the tests too, as for any author who is no member.
@@ -23,7 +22,6 @@ permissions: {}
 
 jobs:
   release:
-    if: vars.RELEASES == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

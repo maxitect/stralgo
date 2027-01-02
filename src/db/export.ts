@@ -6,8 +6,8 @@ import { householdTablesInOrder } from './removal.js';
 // own catalogue, so that one that is added is in it too
 
 /**
- * What no copy holds: keys, tokens, and the hashes of links. `export.test.ts` fails on a column that looks like one of
- * these in any other table.
+ * What no copy holds: keys, tokens, and the hashes of links. `invited-household.test.ts` fails on a column that looks
+ * like one of these in any other table.
  */
 export const LEFT_OUT = [
   'stremio_connection',

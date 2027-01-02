@@ -45,8 +45,10 @@ export async function removeHousehold(household: number): Promise<'removed' | 'n
         if (!(await tx.select({ id: households.id }).from(households).where(own).for('update')).length) return 'none';
         // What the guards of the append-only tables look for
         await tx.update(households).set({ leavingIn: sql`pg_current_xact_id()` }).where(own);
-        // It has no household of its own, and follows the run
-        await tx.delete(jobRunCounts).where(sql`${jobRunCounts.jobRunId} in (select ${jobRuns.id} from ${jobRuns} where ${eq(jobRuns.householdId, household)})`);
+        // They have no household of their own, and follow the run. Its row is held, or a run that ends now could add to them
+        const runs = eq(jobRuns.householdId, household);
+        await tx.select({ id: jobRuns.id }).from(jobRuns).where(runs).for('update');
+        await tx.delete(jobRunCounts).where(sql`${jobRunCounts.jobRunId} in (select ${jobRuns.id} from ${jobRuns} where ${runs})`);
         for (const name of await householdTablesInOrder(tx)) await tx.execute(sql`delete from ${sql.identifier(name)} where household_id = ${household}`);
         await tx.delete(households).where(own);
         return 'removed';

@@ -11,6 +11,7 @@ import { health } from './addon/health.js';
 import type { startSchema } from './api/schema/start.js';
 import type { systemPageSchema } from './api/schema/system.js';
 import type { welcomeSchema } from './api/schema/welcome.js';
+import { isItsName } from './api/leave.js';
 import { authSecret, createAccount, createSystemAdmin, password, sessionCookie } from './auth/test-session.js';
 import { configSchema } from './config.js';
 import { LEFT_OUT } from './db/export.js';
@@ -426,6 +427,16 @@ describe('with two households that have a row in every table', () => {
     expect(await everythingOf(2)).toEqual({});
   });
 
+  it.each([
+    ['The others’ home', "The others' home", true],
+    ['“Ours”', '"Ours"', true],
+    [' Kim  and Lee ', 'Kim and  Lee', true],
+    ['ours', 'Ours', false],
+    ['', 'Ours', false],
+  ])('takes %j for the name %j: %s', (typed, name, same) => {
+    expect(isItsName(typed, name)).toBe(same);
+  });
+
   it('never removes the first', async () => {
     await expect(leave(1)).rejects.toThrow('The first household cannot be removed');
     expect((await call('/api/leave', { name: 'First household', password }, await sessionCookie('quokkaleaf_admin'))).status).toBe(404);
@@ -456,6 +467,14 @@ describe('with two households that have a row in every table', () => {
       instanceDb().transaction(async (tx) => {
         await tx.execute(sql`update households set leaving_in = pg_current_xact_id() where id = 2`);
         await tx.execute(sql`delete from verdicts where household_id = 2`);
+      }),
+    ).rejects.toMatchObject({ cause: { code: '23001' } });
+    // Nor does taking the mark off again keep what went under it
+    await expect(
+      instanceDb().transaction(async (tx) => {
+        await tx.execute(sql`update households set leaving_in = pg_current_xact_id() where id = 2`);
+        await tx.execute(sql`delete from verdicts where household_id = 2`);
+        await tx.execute(sql`update households set leaving_in = null where id = 2`);
       }),
     ).rejects.toMatchObject({ cause: { code: '23001' } });
     // Nor does that of another transaction serve
@@ -499,6 +518,29 @@ describe('with two households that have a row in every table', () => {
     await writing;
     expect(await removing).toBe('removed');
     await expect(instanceDb().insert(schema.dismissals).values({ titleId: SHARED_TITLES[0], householdId: 2 })).rejects.toMatchObject({ cause: { code: '23503' } });
+    expect(await everythingOf(2)).toEqual({});
+  });
+
+  it('goes through where a run of its jobs ends meanwhile', async () => {
+    const runs = second();
+    const [run] = await runs.insert(schema.jobRuns).values({ jobName: 'sync', householdId: 2 }).returning({ id: schema.jobRuns.id });
+    const held = Promise.withResolvers<void>();
+    const goOn = Promise.withResolvers<void>();
+    // Holds the removal up between the counts of the runs and the runs
+    const holding = instanceDb().transaction(async (tx) => {
+      await tx.select().from(schema.homeRows).where(eq(schema.homeRows.householdId, 2)).for('update');
+      held.resolve();
+      await goOn.promise;
+    });
+    await held.promise;
+    const removing = removeHousehold(2);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const ending = runs.insert(schema.jobRunCounts).values({ jobRunId: run!.id, counter: schema.jobRunCounter.enumValues[0], value: 1 }).catch((error: unknown) => error);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    goOn.resolve();
+    await holding;
+    expect(await removing).toBe('removed');
+    expect(await ending).toMatchObject({ cause: { code: '23503' } });
     expect(await everythingOf(2)).toEqual({});
   });
 

@@ -16,6 +16,12 @@ import { exportAskSchema, leaveSchema } from './schema/welcome.js';
 export const WRONG_NAME = 'That is not what the household is called. Nothing was removed.';
 export const BUSY = 'Something is being written for the household right now, so nothing was removed. Try again in a minute.';
 
+// A phone types curly quotes, and a page shows several spaces as one
+const plain = (name: string) => name.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
+
+/** Whether what was typed to remove a household is what it is called. */
+export const isItsName = (typed: string, name: string) => plain(typed) === plain(name);
+
 /** An invited household's copy of its data, and its end (SPEC §8.3), under `/api/leave`. There is none for the first. */
 export function leaveApi(authFor: AuthFor) {
   const confirmPassword = passwordCheck(authFor);
@@ -39,7 +45,7 @@ export function leaveApi(authFor: AuthFor) {
     .post('/', async (c) => {
       const parsed = leaveSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
-      if (parsed.data.name.trim() !== (await ownHousehold(c.var.db)).name.trim()) return refuse(c, WRONG_NAME);
+      if (!isItsName(parsed.data.name, (await ownHousehold(c.var.db)).name)) return refuse(c, WRONG_NAME);
       const refused = await confirmPassword(c, parsed.data.password);
       if (refused) return refused;
       if ((await leave(c.var.db.household)) === 'busy') return refuse(c, BUSY);

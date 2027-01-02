@@ -7,14 +7,15 @@ AS $$
   SELECT EXISTS (SELECT FROM public.households h WHERE h.id = household AND h.leaving_in = pg_catalog.pg_current_xact_id_if_assigned());
 $$;
 --> statement-breakpoint
--- A mark never outlives its transaction: the household is gone at its end, or nothing of it is
+-- A household that was marked is gone at the end of the transaction, or nothing of it is: taking the mark off again does not
+-- keep what was deleted under it
 CREATE FUNCTION public.trg_households_leave_whole() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path TO ''
 AS $$
 BEGIN
-  IF EXISTS (SELECT FROM public.households WHERE id = NEW.id AND leaving_in IS NOT NULL) THEN
-    RAISE EXCEPTION 'household % is marked as leaving and was not removed', NEW.id USING ERRCODE = 'restrict_violation';
+  IF EXISTS (SELECT FROM public.households WHERE id = NEW.id) THEN
+    RAISE EXCEPTION 'household % was marked as leaving and was not removed', NEW.id USING ERRCODE = 'restrict_violation';
   END IF;
   RETURN NULL;
 END;

@@ -37,7 +37,7 @@ import { tabpfnVerdict } from '../jobs/learner-machine.js';
 import { leave } from '../jobs/leave.js';
 import { addressOf, RULES } from './accounts.js';
 import { categoriesFeature, refusedChoice } from './ai.js';
-import { BUSY, WRONG_NAME } from './leave.js';
+import { BUSY, isItsName, WRONG_NAME } from './leave.js';
 import { passwordCheck } from './password.js';
 import type { passwordSignIn } from './password-sign-in.js';
 import { type errorSchema, inviteAcceptSchema, type nextSchema } from './schema/accounts.js';
@@ -263,7 +263,7 @@ export function systemApi(authFor: AuthFor, file: Config, signIn: ReturnType<typ
       const { household, name, password } = parsed.data;
       const found = (await readHouseholds()).find(({ id }) => id === household);
       if (!found || household === FIRST_HOUSEHOLD) return refuse(c, 'That household cannot be removed.', 404);
-      if (name.trim() !== found.name.trim()) return refuse(c, WRONG_NAME);
+      if (!isItsName(name, found.name)) return refuse(c, WRONG_NAME);
       const refused = await confirmPassword(c, password);
       if (refused) return refused;
       return (await leave(household)) === 'busy' ? refuse(c, BUSY) : done(c);

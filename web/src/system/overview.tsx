@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { type PageProps, SURFACE } from './frame';
 import { usd } from './figures';
 
-const COUNTS = ['Nothing needs', 'One thing needs', 'Two things need', 'Three things need', 'Four things need', 'Five things need'];
+const COUNTS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 
 const age = (days: number) => (days === 0 ? 'less than a day' : days === 1 ? '1 day' : `${days} days`);
 
@@ -15,7 +15,7 @@ function State({ needs, backups }: Pick<PageProps['data'], 'needs' | 'backups'>)
       <Icon aria-hidden="true" strokeWidth={1.75} className={cn('size-10 shrink-0', needs.length > 0 && 'text-destructive')} />
       <div className="flex flex-col gap-1.5">
         <h1 className="text-[clamp(1.75rem,1.3rem+1.6vw,2.4rem)]">
-          {needs.length ? `${COUNTS[needs.length] ?? `${needs.length} things need`} you` : 'All is well'}
+          {needs.length ? `${COUNTS[needs.length] ?? needs.length} ${needs.length === 1 ? 'thing needs' : 'things need'} you` : 'All is well'}
         </h1>
         <p className="max-w-[44rem] text-pretty text-muted-foreground">
           {needs.length

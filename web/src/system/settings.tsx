@@ -37,8 +37,8 @@ export function Settings({ data, reload }: PageProps) {
         <Keys keys={data.keys} />
         <Section
           {...shared}
-          title="Language"
-          about="Of every household. Titles are stored once, in this language: those looked up from now on come in it, and those stored keep theirs."
+          title="Language of the titles"
+          about="Titles are stored once for every household, in this language: those looked up from now on come in it, and those stored keep theirs."
           held={language}
           body={(changed) => ({ group: 'language', language: changed.language!.trim() })}
         >

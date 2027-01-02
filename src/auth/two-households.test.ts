@@ -172,7 +172,7 @@ function calls(me: Seeded, them: Seeded): Call[] {
       const path = route.slice(4).replace(':viewer', slug).replace(':subject', 'horror').replace(':id', title).replace('*', 'none');
       if (['/rate', '/tastes', '/verdicts', '/outside', '/rows'].includes(path)) return [route, path, undefined, 303];
       // There is no system admin, so neither their pages nor invitations, and the first household has no page on what is kept
-      const missing = [...(isFirst ? ['/welcome'] : []), '/join', '/assets/none', '/icons/none', '/setup', '/system', '/system/sign-in', '/system/join', ...(several ? [] : ['/label', '/in-common'])].includes(path);
+      const missing = [...(isFirst ? ['/welcome'] : []), '/join', '/assets/none', '/icons/none', '/setup', ...(several ? [] : ['/label', '/in-common'])].includes(path) || /^\/system(\/|$)/.test(path);
       return [route, path, undefined, missing ? 404 : 200];
     }),
     ...['/rate', '/tastes', '/verdicts', '/outside'].map((base): Call => [`GET ${base}/:viewer`, `${base}/${them.slugs[0]}`, undefined, 404]),

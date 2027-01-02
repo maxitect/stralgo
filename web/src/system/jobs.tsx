@@ -30,11 +30,7 @@ export function Jobs({ data: { jobs, tmdb }, reload }: PageProps) {
           </a>
         }
       >
-        The work that this server does once for all households, by the clock of the first. How the jobs of one household ended is on{' '}
-        <a href="/system/households" className={LINK}>
-          Households
-        </a>
-        .
+        The work that this server does once for all households, by the clock of the first. How the jobs of one household ended is on the page Households.
       </Head>
       <Surface>
         <Table heads={['Job', 'Last run', 'Next run', <span className="sr-only">Actions</span>]}>
@@ -45,10 +41,10 @@ export function Jobs({ data: { jobs, tmdb }, reload }: PageProps) {
                   <span className="font-semibold">{job.name}</span>
                   <span className="block text-sm text-muted-foreground">{job.about}</span>
                 </Name>
-                <Cell label="Last run" className="min-[1100px]:whitespace-nowrap">
+                <Cell label="Last run" className="min-[900px]:min-w-48 min-[1100px]:whitespace-nowrap">
                   <Last last={job.last} />
                 </Cell>
-                <Cell label="Next run" className="tabular-nums min-[1100px]:whitespace-nowrap">
+                <Cell label="Next run" className="tabular-nums min-[900px]:min-w-32 min-[1100px]:whitespace-nowrap">
                   {job.due ?? 'No time set'}
                 </Cell>
                 <Cell className="empty:hidden min-[900px]:empty:table-cell">

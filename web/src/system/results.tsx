@@ -74,7 +74,7 @@ function Measure({ name, columns, reach }: { name: string; columns: Column[]; re
                   <Cell className="min-[900px]:w-[30%]">
                     <Chart figure={figure} reach={reach} />
                   </Cell>
-                  <Cell>
+                  <Cell className="min-[900px]:min-w-52">
                     <strong>{figure.verdict ? WORDS[figure.verdict] : 'No interval'}</strong>
                     <span className="block text-sm text-muted-foreground tabular-nums">{differenceOf(figure)}</span>
                   </Cell>

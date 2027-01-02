@@ -219,7 +219,7 @@ type BackupsProps = { backups: NonNullable<Data['backups']>; job: Job | undefine
 
 function Backups({ backups, job, done }: BackupsProps) {
   return (
-    <section className={PANEL}>
+    <section id="backups" className={PANEL}>
       <h2>Backups</h2>
       {backups.visible ? (
         <p>{backups.last ? `Last made ${backups.last.when}, ${backups.last.size}.` : 'No backup yet.'}</p>

@@ -38,7 +38,7 @@ A system admin is a second account, in no household. It has the households and t
 docker compose -f deploy/compose.yaml run --rm app job system-admin
 ```
 
-Put the server's address in the place of `<this server>`, open the link on a phone within 7 days, and choose a user name of its own and a password. The dashboard is at `https://<host>/system`, and no page links to it: keep a bookmark of `/system/sign-in`. It stands beside your household's sign-in on the same phone. From then on your own admin's pages say _Set for the whole server_ where those things were. Run again, the command replaces the link, or asks for a new password once the account exists.
+Put the server's address in the place of `<this server>`, open the link on a phone within 7 days, and choose a user name of its own and a password. Its pages are at `https://<host>/system`, and no page of your household links to them: keep a bookmark. They are made for a desk and work on a phone. You sign in to either at `/sign-in`, and one browser can hold both sign-ins. The one to the system lasts 30 days. If you are still signed in to your household after that, `/system` is an empty page: open `/sign-in` and sign in as the system admin. From then on your own admin's pages say _Set for the whole server_ where those things were. Run again, the command replaces the link, or asks for a new password once the account exists.
 
 To take the account away, which gives your admin everything back as it stands then, and deletes the results:
 
@@ -51,14 +51,14 @@ It is refused while there is more than one household, or an invitation to one is
 ## Several households
 
 1. Make yourself [a system admin](#a-system-admin), once.
-2. On its dashboard, under _Households_, choose _Invite a household_. Give it a name, its country and its limit in dollars a month, and send the link. It works once, for 7 days, and can be taken back until it is used.
+2. On its page _Households_, choose _Invite a household_. Give it a name, its country and its limit in dollars a month, and send the link. It works once, for 7 days, and can be taken back until it is used.
 3. Whoever opens the link chooses a user name and a password and is that household's admin. The pages lead them on: what is kept and who can read it, who watches, connecting their Stremio, and the address of their addon, shown once. Their jobs start when Stremio is connected.
 
 The household has the country you gave it, as its region and its one release region, and its admin can change both under _Settings_. Films come into its rows when they are out at home there. It has your language, because titles are stored in one.
 
 A version before the one that brought this does not start while the region or the release regions of a household differ from yours, and its log says which regions. Before going back, make them the same under each household's _Settings_.
 
-**Leaving.** Its admin can download a copy of its data and delete the household, under _More_, _Settings_. You can remove it on the dashboard, with its name and your password: tell its people first. Either way everything of theirs is deleted at once, and titles stay in the catalogue. The [weekly dumps](../deploy/README.md#backups) hold the household until the last of the 8 is replaced. Delete copies of them that you keep elsewhere yourself.
+**Leaving.** Its admin can download a copy of its data and delete the household, under _More_, _Settings_. You can remove it on the page _Households_, with its name and your password: tell its people first. Either way everything of theirs is deleted at once, and titles stay in the catalogue. The [weekly dumps](../deploy/README.md#backups) hold the household until the last of the 8 is replaced. Delete copies of them that you keep elsewhere yourself.
 
 **By hand.** A command makes a household too, once yours has its admin. It asks for a password for that admin, and shows the address of their addon once, which holds its token: send it to nobody else. They see the page on what is kept when they first sign in. With `--region FR` it is in another country than yours.
 
@@ -77,7 +77,7 @@ docker compose -f deploy/compose.yaml run --rm scheduler job rebuild --household
 
 ## After a restored dump
 
-[Restoring a weekly dump](../deploy/README.md#restore-a-weekly-dump) brings back the households that were there when it was made. If it holds more than one, a system admin, or an open link or invitation, `SEVERAL_HOUSEHOLDS=true` has to be set, or `app` does not start and its log says what was found. Add the line and run `up -d` again. Then, on the system admin's dashboard, at once:
+[Restoring a weekly dump](../deploy/README.md#restore-a-weekly-dump) brings back the households that were there when it was made. If it holds more than one, a system admin, or an open link or invitation, `SEVERAL_HOUSEHOLDS=true` has to be set, or `app` does not start and its log says what was found. Add the line and run `up -d` again. Then, on the system admin's page _Households_, at once:
 
 - **A household that left since** is there again, with its key to Stremio, and its jobs run. Remove it again.
 - **An invitation that was used or taken back since** is there again, if its 7 days are not over. Take it back.
@@ -85,9 +85,9 @@ docker compose -f deploy/compose.yaml run --rm scheduler job rebuild --household
 
 ## Going back to one household
 
-Leave `SEVERAL_HOUSEHOLDS=true` in place until step 3: the dashboard is there only with it. If you took it out already and `app` does not start, put it back and run `docker compose -f deploy/compose.yaml up -d` first.
+Leave `SEVERAL_HOUSEHOLDS=true` in place until step 3: the system admin's pages are there only with it. If you took it out already and `app` does not start, put it back and run `docker compose -f deploy/compose.yaml up -d` first.
 
-1. On the dashboard, take back every open invitation and remove every household but yours. Tell their people first: they can download a copy of their data before. Where households were made by hand and there is no system admin, [make one](#a-system-admin) first, or let each household's admin delete it under _Settings_.
+1. On the page _Households_, take back every open invitation and remove every household but yours. Tell their people first: they can download a copy of their data before. Where households were made by hand and there is no system admin, [make one](#a-system-admin) first, or let each household's admin delete it under _Settings_.
 2. Take the system admin away, which gives your admin everything back:
 
 ```sh

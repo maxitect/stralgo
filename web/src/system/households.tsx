@@ -266,13 +266,13 @@ function One({ household, reload, named }: { household: Household; reload: Reloa
     <>
       <Row id={`household-${id}`} className="first:max-[899px]:border-t-0">
         <Name className="font-semibold">{name}</Name>
-        <Cell label="Spent">
+        <Cell label="Spent" className="min-[900px]:min-w-52">
           <Spent household={household} />
         </Cell>
         <Cell label="Its jobs">
           <JobsOf household={household} />
         </Cell>
-        <Cell label="Latest rows">{rows ?? 'None yet'}</Cell>
+        <Cell label="Latest rows" className="min-[1100px]:whitespace-nowrap">{rows ?? 'None yet'}</Cell>
         <Cell>
           <Button
             variant="quiet"

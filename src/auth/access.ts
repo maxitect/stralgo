@@ -28,6 +28,8 @@ export type AccessEnv = {
     viewer: Viewer;
     /** With `viewer`: who answers for somebody else there, which is stored with each answer. Null on one's own. */
     givenBy: string | null;
+    /** On the addon's routes: the household's token, for the log to leave out. */
+    token: string;
   };
 };
 

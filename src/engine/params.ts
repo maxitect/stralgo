@@ -311,6 +311,12 @@ export const params = {
   never_rest_days: 30,
   never_check_days: 30,
   never_check_max_days: 365,
+  // SPEC §10.4: what an invited household's curator and dossiers may cost in a month, until whoever runs the instance
+  // sets another limit
+  household_month_usd: 25,
+  // SPEC §10.4: for how long a household's chain counts as having read the catalogue again, for those of the households after
+  // it. A day, and room for a chain that ran late
+  shared_read_hours: 36,
   // SPEC §8.3, categories judged by a Claude model: the titles of one request, the most it may answer with, and the
   // requests of one batch
   category_titles_per_request: 10,

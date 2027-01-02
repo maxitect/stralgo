@@ -54,12 +54,12 @@ const time = (name: string) => timestamp(name, { withTimezone: true, precision: 
 export const learnerChoices = pgTable(
   'learner_choices',
   {
-    learner: learnerName('learner').primaryKey(),
+    learner: learnerName('learner').notNull(),
     asking: boolean('asking').notNull(),
     chosenAt: time('chosen_at').notNull().defaultNow(),
     householdId: householdId(),
   },
-  (table) => [ofHousehold(), unique('learner_choices_household_learner_unique').on(table.householdId, table.learner)],
+  (table) => [ofHousehold(), primaryKey({ columns: [table.householdId, table.learner] })],
 );
 
 export const learnerTests = pgTable(
@@ -90,10 +90,7 @@ export const learnerTests = pgTable(
     householdId: householdId(),
   },
   (table) => [
-    // One test at a time
-    uniqueIndex('learner_tests_unfinished_unique')
-      .on(sql`(true)`)
-      .where(sql`${table.state} in ('waiting', 'running', 'paused')`),
+    // One test at a time in a household
     uniqueIndex('learner_tests_household_unfinished_unique')
       .on(table.householdId)
       .where(sql`${table.state} in ('waiting', 'running', 'paused')`),

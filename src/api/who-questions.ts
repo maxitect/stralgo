@@ -94,7 +94,7 @@ export async function questionCards(db: HouseholdDb, { timezone, language }: Hou
   const slug = new Map(active.map((viewer) => [viewer.id, viewer.slug]));
   const slugs = (found: number[]) => found.map((id) => slug.get(id)!);
   const cards = await readTitleCards(db, shown.map(({ item }) => item.titleId));
-  const facts = await readTitleFacts(shown.map(({ item }) => item.titleId));
+  const facts = await readTitleFacts(db, shown.map(({ item }) => item.titleId));
   const day = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: timezone });
   return shown.map(({ item, ask, rated, known, over, left, marked, played }) => {
     const { name, type, year, genres } = cards.get(item.titleId)!;

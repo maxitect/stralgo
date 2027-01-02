@@ -199,10 +199,9 @@ export const categoryCorrections = pgTable(
     householdId: householdId(),
   },
   (table) => [
-    primaryKey({ columns: [table.titleId, table.category] }),
+    primaryKey({ columns: [table.householdId, table.titleId, table.category] }),
     check('category_corrections_category_slug', sql`${table.category} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
     ofHousehold(),
-    unique('category_corrections_household_title_id_category_unique').on(table.householdId, table.titleId, table.category),
     foreignKey({
       name: 'category_corrections_user_id_household_fk',
       columns: [table.householdId, table.userId],

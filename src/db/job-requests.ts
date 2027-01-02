@@ -2,7 +2,6 @@ import { and, asc, eq, gt, inArray, isNull, lte, ne, notInArray, or, sql } from 
 import { params } from '../engine/params.js';
 import { errorMessage } from '../error-message.js';
 import { type HouseholdDb, householdWriteDb, instanceDb } from './index.js';
-import { inTurn } from './in-turn.js';
 import { householdOf } from './job-run.js';
 import { jobRequests } from './schema/index.js';
 
@@ -42,19 +41,17 @@ export async function requestJob(
   argument: Request['argument'] = '',
   notBefore: Request['notBefore'] = null,
 ): Promise<void> {
-  await inTurn(db, `request.${jobName}`, (tx) =>
-    tx
-      .insert(jobRequests)
-      .values({ jobName, argument, notBefore, householdId: householdOf(db, `${jobName} ${argument}`.trim()) })
-      .onConflictDoUpdate({
-        target: [jobRequests.householdId, jobRequests.jobName, jobRequests.argument],
-        targetWhere: isNull(jobRequests.startedAt),
-        set: {
-          notBefore: sql`case when ${jobRequests.notBefore} is null then null else excluded.not_before end`,
-          requestedAt: sql`case when ${jobRequests.notBefore} is null then ${jobRequests.requestedAt} else excluded.requested_at end`,
-        },
-      }),
-  );
+  await db
+    .insert(jobRequests)
+    .values({ jobName, argument, notBefore, householdId: householdOf(db, `${jobName} ${argument}`.trim()) })
+    .onConflictDoUpdate({
+      target: [jobRequests.householdId, jobRequests.jobName, jobRequests.argument],
+      targetWhere: isNull(jobRequests.startedAt),
+      set: {
+        notBefore: sql`case when ${jobRequests.notBefore} is null then null else excluded.not_before end`,
+        requestedAt: sql`case when ${jobRequests.notBefore} is null then ${jobRequests.requestedAt} else excluded.requested_at end`,
+      },
+    });
 }
 
 /**

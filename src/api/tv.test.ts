@@ -220,7 +220,7 @@ describe('what may be called', () => {
     expect(tv.heard).toEqual([]);
     expect(await theTv()).toMatchObject({ name: 'Living room', opensTitles: null });
     // They see its name, to open something there
-    expect(await (await get('/api/tv', 'sam')).json()).toEqual({ tvs: [{ id, name: 'Living room' }] });
+    expect(await (await get('/api/tv', 'sam')).json()).toEqual({ offered: true, tvs: [{ id, name: 'Living room' }] });
     expect(tvsSchema.parse(await (await get('/api/tv')).json()).tvs[0]).toMatchObject({ address: ADDRESS, opensTitles: null, encrypted: true });
   });
 

@@ -2,6 +2,7 @@ import { confirmationParts, confirmationPoints, type Part, testParts, testPoints
 import { loadFullData } from '../backtest/load.js';
 import { foldOf, orderedPairs } from '../backtest/opinion-order.js';
 import { sealAnswers } from '../backtest/splits.js';
+import { loadConfig } from '../config.js';
 import { requestJob, LEARNER_TEST } from '../db/job-requests.js';
 import { unendedRuns } from '../db/job-run.js';
 import { activeViewers } from '../db/labels.js';
@@ -30,12 +31,11 @@ import {
   withTestLock,
 } from '../db/learners.js';
 import { learnerName } from '../db/schema/index.js';
-import { loadSettings } from '../db/settings.js';
 import { params } from '../engine/params.js';
 import { type Version, versions } from '../engine/scales.js';
 import { learnerEnv } from '../env.js';
 import { errorMessage } from '../error-message.js';
-import { chainPassed, rebuildHold, scheduleWith } from '../schedule.js';
+import { chainPassed, everyClock, holdOver } from '../schedule.js';
 import { health, type LearnerHealth, LearnerLost } from '../sources/learner.js';
 import { afterChain, chainClose, tabpfnVerdict } from './learner-machine.js';
 import { sweepReplies, testLearner } from './learner-replies.js';
@@ -88,11 +88,10 @@ export async function confirmable(db: HouseholdDb, learner: Learner, viewerIds: 
 }
 
 /** Whether a chain is close, or one came due since the run began and waits for it: a test gives way to both (SPEC §10.4). */
-async function chainDue(db: HouseholdDb, began: Date): Promise<boolean> {
-  const settings = await loadSettings(db);
-  const chains = scheduleWith(settings.schedule, settings);
+async function chainDue(began: Date): Promise<boolean> {
+  const clocks = await everyClock(loadConfig());
   const now = new Date();
-  return rebuildHold(chains, settings.timezone, now) === 'all' || chainPassed(chains, settings.timezone, began, now);
+  return holdOver(clocks, now) === 'all' || clocks.some(({ chains, timezone }) => chainPassed(chains, timezone, began, now));
 }
 
 class Halt extends Error {
@@ -146,13 +145,13 @@ async function work(db: HouseholdDb, test: LearnerTest, { due, version }: TestOp
     last = now;
     const { stopRequested, finishedAt } = (await findTest(db, test.id))!;
     if (stopRequested || finishedAt) throw new Halt('stop');
-    if (await (due ? due() : chainDue(db, began))) throw new Halt('give way');
+    if (await (due ? due() : chainDue(began))) throw new Halt('give way');
   };
   await between();
   // A call takes far longer than a step, so none is begun where one could hold up a chain
   const beforeCall = async () => {
     await between();
-    if (!due && (await chainClose(db))) throw new Halt('chain close');
+    if (!due && (await chainClose())) throw new Halt('chain close');
   };
   // A version given stands for the learner: only TabPFN's own is asked of the service
   const service = test.learner === 'tabpfn' && !version ? await serviceFor(db, test) : undefined;
@@ -281,7 +280,7 @@ async function runTest(db: HouseholdDb, id: number, options: TestOptions) {
       }
       return { rowsWritten: 0 };
     }
-  }).finally(() => sweepReplies(db));
+  }).finally(() => sweepReplies());
   if (outcome === 'locked') {
     console.log('learner-test: another run is working on a test');
     return { rowsWritten: 0 };
@@ -313,7 +312,7 @@ export async function learnerTest(db: HouseholdDb, order: Order, options: TestOp
  * nothing kept in between fails: it may be what brings the scheduler down.
  */
 export async function resumeLearnerTest(db: HouseholdDb): Promise<void> {
-  await sweepReplies(db, { comparisons: true });
+  await sweepReplies({ comparisons: true });
   const test = await unfinishedTest(db);
   if (!test) return;
   if ((await unendedRuns(db, 'learner-test', test.progressedAt ?? test.requestedAt)) >= params.learner_test_cuts) {

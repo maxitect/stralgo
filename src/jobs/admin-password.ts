@@ -7,7 +7,7 @@ import { loadAuthSecret } from '../env.js';
 import type { HouseholdDb } from '../db/index.js';
 
 /** One line from the terminal, not shown as it is typed, or from whatever is piped in. */
-async function readPassword(prompt: string): Promise<string> {
+export async function readPassword(prompt: string): Promise<string> {
   const terminal = process.stdin.isTTY;
   const hidden = new Writable({ write: (_chunk, _encoding, done) => done() });
   const lines = createInterface({ input: process.stdin, output: hidden, terminal });

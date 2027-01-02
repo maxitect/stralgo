@@ -16,7 +16,9 @@ const redact = (text: string): string =>
   secrets()
     .reduce((redacted, secret) => redacted.replaceAll(secret, '<redacted>'), text)
     .replace(/\bpostgres(ql)?:\/\/\S+/gi, '<redacted>')
-    .replace(/:\/\/[^\s/@]+@/g, '://<redacted>@');
+    .replace(/:\/\/[^\s/@]+@/g, '://<redacted>@')
+    // The shape of an addon token: those of invited households are in no variable (SPEC §10.5)
+    .replace(/[0-9a-f]{64}/gi, '<redacted>');
 
 /** An error's message and those of its causes, safe to log and store: no secrets and no query parameters. */
 export function errorMessage(error: unknown): string {

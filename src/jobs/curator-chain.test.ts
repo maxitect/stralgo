@@ -19,7 +19,7 @@ import { ensureViewers } from '../db/viewers.js';
 import type { CuratorAgent } from '../sources/anthropic.js';
 import type { embedDocuments } from '../sources/embeddings.js';
 import { externalIdsSchema, movieSchema, moviePageSchema, seriesPageSchema, seriesSchema } from '../sources/tmdb.js';
-import { curator, ingestStep, traceStep } from './curator.js';
+import { bookStep, curator, ingestStep, traceStep } from './curator.js';
 import { correctionFor } from './curator-check.js';
 import { jobs } from './registry.js';
 
@@ -75,6 +75,7 @@ const chain = (agent: CuratorAgent, timeoutMs?: number) =>
     db,
     {
       brief: async () => brief,
+      book: (sent) => bookStep(db, sent),
       check: (call) => correctionFor(db, call, clients!.tmdb),
       ingest: (calls) => ingestStep(db, calls, clients),
       trace: (calls, why) => traceStep(db, calls, why),

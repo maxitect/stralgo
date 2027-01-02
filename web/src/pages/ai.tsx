@@ -23,7 +23,7 @@ type Feature = z.infer<typeof aiFeatureSchema>;
 type Provider = Feature['providers'][number];
 type Choice = { on: boolean; provider: Provider['id'] };
 
-const OUTCOMES = { succeeded: 'Worked,', failed: 'Failed,', running: 'Under way since' };
+const OUTCOMES = { succeeded: 'Worked,', failed: 'Failed,', running: 'Under way since', left_out: 'Left out,' };
 
 function FeatureCard({ feature, reload }: { feature: Feature; reload: () => Promise<unknown> }) {
   const [asking, setAsking] = useState<Choice>();

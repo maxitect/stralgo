@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { integer, pgPolicy, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { check, doublePrecision, integer, pgPolicy, pgTable, smallint, text, timestamp } from 'drizzle-orm/pg-core';
 
 // SPEC §10.3, _Households_ (D83). The first is the one the migration made, and a trigger keeps it
 export const households = pgTable(
@@ -8,12 +8,20 @@ export const households = pgTable(
     id: integer('id').primaryKey().generatedByDefaultAsIdentity(),
     name: text('name').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** What the curator and the dossiers may cost in a month. Null for the first alone, which has no limit (SPEC §10.4). */
+    monthUsd: doublePrecision('month_usd'),
+    /** SHA-256 of the addon's token, in hexadecimal. The first household's is `ADDON_TOKEN` (SPEC §10.5). */
+    tokenHash: text('token_hash').unique(),
   },
-  () => [pgPolicy('of_household', { using: sql`id = current_setting('stralgo.household')::int` })],
+  (table) => [
+    check('households_month_usd', sql`${table.monthUsd} >= 0 and (${table.id} = 1) = (${table.monthUsd} is null)`),
+    check('households_token_hash', sql`${table.tokenHash} is null or (${table.tokenHash} ~ '^[0-9a-f]{64}$' and ${table.id} <> 1)`),
+    pgPolicy('of_household', { using: sql`id = current_setting('stralgo.household')::int` }),
+  ],
 );
 
-// The household of the connection, or the first where none is set: the version before sets none
-const ofConnection = sql`coalesce(nullif(current_setting('stralgo.household', true), '')::int, 1)`;
+// The household of the connection. One past the policies has none, and has to say whose the row is
+const ofConnection = sql`nullif(current_setting('stralgo.household', true), '')::int`;
 
 /** Whose the row is. Every table of a household, a viewer or an account has it, with `ofHousehold`. */
 export const householdId = () =>
@@ -36,3 +44,6 @@ export const ofHouseholdOrNone = () =>
   pgPolicy('of_household', {
     using: sql`household_id is null or household_id = nullif(current_setting('stralgo.household', true), '')::int`,
   });
+
+/** The key of a table of one row from before there were households. The version before still names it in its queries. */
+export const formerKey = () => smallint('id').notNull().default(1);

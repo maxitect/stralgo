@@ -1,7 +1,8 @@
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadSettings } from '../db/settings.js';
-import { getDb, type HouseholdDb } from '../db/index.js';
+import { readByEarlier } from '../db/households.js';
+import { FIRST_HOUSEHOLD, getDb, type HouseholdDb } from '../db/index.js';
 import { notLatelyGone } from '../db/tmdb-data.js';
 import { readCredits, readFavourites } from '../db/people.js';
 import { jobRuns, libraryItems, titlePeople, titleRelated, titles, titleSources } from '../db/schema/index.js';
@@ -91,7 +92,10 @@ const films = (results: z.infer<typeof moviePageSchema>['results']): Candidate[]
 const shows = (results: z.infer<typeof seriesPageSchema>['results']): Candidate[] =>
   results.map(({ id, name, popularity }) => ({ type: 'series', tmdbId: id, name, popularity }));
 
-/** Watched library titles not expanded since this job first ran. One without a TMDB id waits for `enrich`. */
+/**
+ * Watched library titles not expanded since this job first ran, and for an invited household those not expanded at all:
+ * it came long after that. One without a TMDB id waits for `enrich`.
+ */
 async function selectSeeds(db: HouseholdDb) {
   const firstRun = sql`(select min(${jobRuns.startedAt}) from ${jobRuns} where ${jobRuns.jobName} like 'expand %tmdb_related%')`;
   const rows = await db
@@ -113,7 +117,12 @@ async function selectSeeds(db: HouseholdDb) {
     })
     .from(libraryItems)
     .innerJoin(titles, eq(titles.imdbId, libraryItems.titleId))
-    .where(and(or(isNull(titles.expandedAt), lt(titles.expandedAt, firstRun)), isNotNull(titles.tmdbId)))
+    .where(
+      and(
+        or(isNull(titles.expandedAt), db.household === FIRST_HOUSEHOLD ? lt(titles.expandedAt, firstRun) : undefined),
+        isNotNull(titles.tmdbId),
+      ),
+    )
     .orderBy(titles.imdbId);
   const audiences = await readAudiences(db, rows.map(({ imdbId }) => imdbId));
   return rows.flatMap(({ item, tmdbId, ...seed }) =>
@@ -192,7 +201,8 @@ function bestKnownWork({ cast, crew }: z.infer<typeof personCreditsSchema>) {
 
 /**
  * Grows the catalogue from the named sources of SPEC §4.2. A failed title or list is left for a later run. With
- * `only`, the `people` source reads those people alone, as favourites, for one a viewer has just named.
+ * `only`, the `people` source reads those people alone, as favourites, for one a viewer has just named. `readers`: the
+ * households whose people that source reads, in turn.
  */
 export async function expand(
   db: HouseholdDb,
@@ -200,6 +210,7 @@ export async function expand(
   client: typeof tmdb = tmdb,
   now = new Date(),
   only?: number[],
+  readers: readonly HouseholdDb[] = [db],
 ) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the expand job needs it to read titles');
@@ -380,7 +391,9 @@ export async function expand(
     async tmdb_related() {
       const seeds = await selectSeeds(db);
       const chosen = new Set(seeds.map(({ imdbId }) => imdbId));
-      const again = (await selectSeedsToRefresh(now)).filter(({ imdbId }) => !chosen.has(imdbId));
+      // Once a day for the catalogue, as `enrich` does
+      const old = (await readByEarlier(db, 'expand tmdb_related')) ? [] : await selectSeedsToRefresh(now);
+      const again = old.filter(({ imdbId }) => !chosen.has(imdbId));
       for (const { imdbId, tmdbId, type } of [...seeds, ...again]) {
         const before = failures.length;
         await attempt(imdbId, async () => {
@@ -446,13 +459,25 @@ export async function expand(
     },
 
     async people() {
-      for (const [personId, seedTitleId] of only ? [] : await selectPeople(db)) {
+      // First of all, and each person once however many households name them. Another household's failure is its own
+      const makers = new Map<number, string>();
+      const favoured = new Set(only);
+      for (const reader of only ? [] : readers) {
+        try {
+          for (const [personId, seed] of await selectPeople(reader)) if (!makers.has(personId)) makers.set(personId, seed);
+          for (const personId of await selectFavouredPeople(reader, now)) favoured.add(personId);
+        } catch (error) {
+          if (reader.household === db.household) throw error;
+          console.error(`expand: the people of household ${reader.household} cannot be read: ${errorMessage(error)}`);
+        }
+      }
+      for (const [personId, seedTitleId] of makers) {
         await attempt(`person ${personId}`, async () => {
           const { crew } = await api.fetchPersonCredits(personId, request);
           await collect('people', crew.filter(directs).map(work), seedTitleId);
         });
       }
-      for (const personId of only ?? (await selectFavouredPeople(db, now))) {
+      for (const personId of favoured) {
         await attempt(`person ${personId}`, async () => {
           const credits = await api.fetchPersonCredits(personId, request);
           const known = bestKnownWork(credits).slice(0, PERSON_LOOKUPS);

@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, integer, pgEnum, pgTable, smallint, text, timestamp, uniqueIndex, unique, foreignKey } from 'drizzle-orm/pg-core';
+import { boolean, check, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, foreignKey } from 'drizzle-orm/pg-core';
 import { users } from './auth.js';
 import { titles } from './titles.js';
-import { householdId, ofHousehold } from './households.js';
+import { formerKey, householdId, ofHousehold } from './households.js';
 
 const time = (name: string) => timestamp(name, { withTimezone: true, precision: 3 });
 
@@ -29,9 +29,6 @@ export const stremioLikes = pgTable(
     householdId: householdId(),
   },
   (table) => [
-    uniqueIndex('stremio_likes_standing_unique')
-      .on(table.titleId)
-      .where(sql`${table.takenBackAt} is null`),
     uniqueIndex('stremio_likes_household_standing_unique')
       .on(table.householdId, table.titleId)
       .where(sql`${table.takenBackAt} is null`),
@@ -44,16 +41,14 @@ export const stremioLikes = pgTable(
 export const stremioAnnouncement = pgTable(
   'stremio_announcement',
   {
-    id: smallint('id').primaryKey().default(1),
+    id: formerKey(),
     announcedAt: time('announced_at').notNull(),
     startedAt: time('started_at'),
-    householdId: householdId(),
+    householdId: householdId().primaryKey(),
   },
   (table) => [
-    check('stremio_announcement_one_row', sql`${table.id} = 1`),
     check('stremio_announcement_started_check', sql`${table.startedAt} >= ${table.announcedAt}`),
     ofHousehold(),
-    unique('stremio_announcement_household_unique').on(table.householdId),
   ],
 );
 

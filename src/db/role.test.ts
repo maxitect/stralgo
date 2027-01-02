@@ -1,11 +1,10 @@
 import { sql } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createAccount } from '../auth/test-session.js';
 import { APP_ROLE, getDb, householdDb, instanceDb } from './index.js';
 import { assertHouseholdsApart, grantAppRole, INSTANCE_VIEWS, makeAppRole } from './role.js';
 import * as schema from './schema/index.js';
 import { useTestDb } from './test-db.js';
-import { oldKeysLeft, second, seedShared, SHARED_TITLES } from './test-households.js';
+import { second } from './test-households.js';
 
 const db = useTestDb();
 afterEach(() => grantAppRole(instanceDb()));
@@ -98,19 +97,4 @@ describe('the rights of the role', () => {
     await Promise.all(Array.from({ length: 4 }, () => makeAppRole(instanceDb()).then(() => grantAppRole(instanceDb()))));
     await expect(assertHouseholdsApart()).resolves.toBeUndefined();
   });
-});
-
-// T144 drops them everywhere. Until then no second household can come into use
-it('still refuses a second household a title of the first, an admin and a row of its own in the tables of one row', async () => {
-  expect((await oldKeysLeft()).length).toBe(33);
-  await seedShared();
-  const taken = { cause: { code: '23505' } };
-  await db.insert(schema.dismissals).values({ titleId: SHARED_TITLES[0] });
-  await expect(second().insert(schema.dismissals).values({ titleId: SHARED_TITLES[0] })).rejects.toMatchObject(taken);
-  await db.insert(schema.householdSettings).values({ region: 'GB' });
-  await expect(second().insert(schema.householdSettings).values({ region: 'GB' })).rejects.toMatchObject(taken);
-  await expect(second().insert(schema.householdSettings).values({ id: 2, region: 'GB' })).rejects.toMatchObject({ cause: { code: '23514' } });
-  await createAccount('boss', 'admin');
-  await expect(createAccount('other', 'admin', undefined, 2)).rejects.toThrow();
-  await createAccount('member', 'user', undefined, 2);
 });

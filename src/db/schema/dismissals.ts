@@ -1,4 +1,4 @@
-import { check, integer, pgTable, primaryKey, text, timestamp, unique, foreignKey } from 'drizzle-orm/pg-core';
+import { check, integer, pgTable, primaryKey, text, timestamp, foreignKey } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { givenBy } from './given.js';
 import { opinion } from './opinions.js';
@@ -15,12 +15,12 @@ export const dismissals = pgTable(
   'dismissals',
   {
     titleId: text('title_id')
-      .primaryKey()
+      .notNull()
       .references(() => titles.imdbId),
     createdAt: time('created_at').notNull().defaultNow(),
     householdId: householdId(),
   },
-  (table) => [ofHousehold(), unique('dismissals_household_title_id_unique').on(table.householdId, table.titleId)],
+  (table) => [ofHousehold(), primaryKey({ columns: [table.householdId, table.titleId] })],
 );
 
 // SPEC §8.3, what "Not for {viewer}" wrote over, for its undo. It holds only while the answer in

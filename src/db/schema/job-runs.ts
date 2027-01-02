@@ -2,7 +2,8 @@ import { sql } from 'drizzle-orm';
 import { check, integer, pgEnum, pgPolicy, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 import { householdIdOrNone, ofHouseholdOrNone } from './households.js';
 
-export const jobOutcome = pgEnum('job_outcome', ['running', 'succeeded', 'failed']);
+// `left_out`: a paid run that the household's limit has no room for (SPEC §10.4)
+export const jobOutcome = pgEnum('job_outcome', ['running', 'succeeded', 'failed', 'left_out']);
 
 // `outcome` follows from `finished_at` and `error`, and the check keeps the three in step (SPEC §10.3)
 export const jobRuns = pgTable(
@@ -26,8 +27,8 @@ export const jobRuns = pgTable(
       'job_runs_outcome_check',
       sql`case ${table.outcome}
         when 'running' then ${table.finishedAt} is null and ${table.error} is null
-        when 'succeeded' then ${table.finishedAt} is not null and ${table.error} is null
-        else ${table.finishedAt} is not null and ${table.error} is not null
+        when 'failed' then ${table.finishedAt} is not null and ${table.error} is not null
+        else ${table.finishedAt} is not null and ${table.error} is null
       end`,
     ),
   ],

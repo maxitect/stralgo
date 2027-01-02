@@ -7,9 +7,11 @@ import { stremioConnection } from './schema/index.js';
 export const UNREADABLE_KEY = 'The stored Stremio key cannot be read';
 
 const USE = 'stralgo stremio auth key';
+// A key put beside another household cannot be read. The first one's was stored before there were others
+const boundTo = (household: number) => (household === FIRST_HOUSEHOLD ? '' : `household ${household}`);
 
 export async function saveConnection(db: HouseholdDb, authKey: string, now = new Date()): Promise<void> {
-  const values = { ...encrypt(USE, authKey), connectedAt: now };
+  const values = { ...encrypt(USE, authKey, boundTo(db.household)), connectedAt: now };
   await db.insert(stremioConnection).values(values).onConflictDoUpdate({ target: stremioConnection.householdId, set: values });
 }
 
@@ -20,7 +22,16 @@ export async function forgetConnection(db: HouseholdDb): Promise<void> {
 /** What was connected in the app, if anything. Its key is `null` when it cannot be decrypted. */
 export async function readConnection(db: HouseholdDb) {
   const [row] = await db.select().from(stremioConnection);
-  return row ? { connectedAt: row.connectedAt, key: decrypt(USE, row) } : null;
+  return row ? { connectedAt: row.connectedAt, key: decrypt(USE, row, boundTo(db.household)) } : null;
+}
+
+/**
+ * Since when the household's chains run, or nothing while they do not: an invited one's wait for its Stremio (SPEC
+ * §10.4). The first one's always run, and its key may be in the environment.
+ */
+export async function chainsSince(db: HouseholdDb): Promise<Date | undefined> {
+  if (db.household === FIRST_HOUSEHOLD) return new Date(0);
+  return (await readConnection(db))?.connectedAt;
 }
 
 /**

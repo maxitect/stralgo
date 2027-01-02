@@ -88,7 +88,7 @@ describe('a change', () => {
     await save({ group: 'place', region, releaseRegions, language });
     await save({ group: 'timezone', timezone });
     await save({ group: 'times', times: Object.fromEntries(times.map(({ job, at }) => [job, at])) });
-    await save({ group: 'limits', limits });
+    await save({ group: 'limits', limits: limits! });
     expect((await read()).saved).toEqual([]);
     expect(await db.select().from(householdSettings)).toEqual([]);
   });

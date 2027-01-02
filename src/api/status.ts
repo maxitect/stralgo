@@ -20,7 +20,7 @@ import type { errorSchema } from './schema/accounts.js';
 import { downloadSchema, runJobSchema, type statusAlertSchema, type statusSchema } from './schema/status.js';
 import { passwordCheck } from './password.js';
 import { dateFormat, lastSyncProblem, requestOf, statusJobs } from './status-jobs.js';
-import type { HouseholdDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
 
 type Status = z.infer<typeof statusSchema>;
 
@@ -69,27 +69,30 @@ export function statusApi(authFor: AuthFor) {
     .get('/', async (c) => {
       const date = dateFormat(c.var.config);
       const read = await lastSuccess(c.var.db, 'sync');
-      const tmdb = await tmdbAge();
-      const dump = await latestDump(backupDir());
+      const ofInstance = c.var.db.household === FIRST_HOUSEHOLD;
+      const tmdb = ofInstance && (await tmdbAge());
+      const dump = ofInstance ? await latestDump(backupDir()) : undefined;
       // None here although one was made: the scheduler writes them to a directory this process does not mount
       const elsewhere = dump === null && (await lastSuccess(c.var.db, 'backup')) !== undefined;
       return c.json({
         jobs: await statusJobs(c.var.db, c.var.config),
         stremio: { read: read ? date.format(read) : null, problem: await lastSyncProblem(c.var.db) },
-        backups: {
-          visible: dump !== undefined && !elsewhere,
-          last: dump ? { when: date.format(dump.mtime), size: size(dump.size) } : null,
-        },
+        backups: ofInstance
+          ? {
+              visible: dump !== undefined && !elsewhere,
+              last: dump ? { when: date.format(dump.mtime), size: size(dump.size) } : null,
+            }
+          : null,
         tmdb: tmdb ? { ...tmdb, oldest: date.format(tmdb.oldest), limit: params.tmdb_max_age_days } : null,
         playerEvents: await playerEvents(c.var.db, c.var.config),
-        categoryRuns: await categoryRuns(date),
+        categoryRuns: ofInstance ? await categoryRuns(date) : [],
       } satisfies Status);
     })
     .get('/alert', async (c) =>
       c.json({
         failed: (await statusJobs(c.var.db, c.var.config)).filter((job) => job.failed).map((job) => job.name),
         stremio: await lastSyncProblem(c.var.db),
-        tmdbLate: (await tmdbAge())?.late ?? false,
+        tmdbLate: c.var.db.household === FIRST_HOUSEHOLD && ((await tmdbAge())?.late ?? false),
       } satisfies z.infer<typeof statusAlertSchema>),
     )
     .post('/run', async (c) => {
@@ -108,6 +111,8 @@ export function statusApi(authFor: AuthFor) {
     .post('/download', async (c) => {
       const parsed = downloadSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.body(null, 400);
+      // It holds every household
+      if (c.var.db.household !== FIRST_HOUSEHOLD) return refuse(c, 'There is no backup to download.', 404);
       const refused = await confirmPassword(c, parsed.data.password);
       if (refused) return refused;
       const dump = await latestDump(backupDir());

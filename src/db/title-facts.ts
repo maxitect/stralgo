@@ -1,8 +1,8 @@
-import { and, asc, countDistinct, eq, gt, inArray } from 'drizzle-orm';
+import { and, asc, countDistinct, eq, exists, gt, inArray, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { titleFactsSchema } from '../api/schema/title.js';
-import { getDb } from './index.js';
-import { imdbRatings, people, seriesEpisodes, titlePeople, titles } from './schema/index.js';
+import { getDb, type HouseholdDb } from './index.js';
+import { imdbRatings, libraryItems, people, seriesEpisodes, titlePeople, titles } from './schema/index.js';
 
 export const CAST_SHOWN = 3;
 
@@ -15,8 +15,11 @@ export async function readRatings(titleIds: string[]) {
   return new Map(found.map(({ titleId, rating }) => [titleId, rating]));
 }
 
-/** What a card about one title says of it, by IMDb id. */
-export async function readTitleFacts(titleIds: string[]) {
+/**
+ * What a card about one title says of it, by IMDb id. Seasons are counted for the household's own library alone: the
+ * catalogue holds episodes of what is in somebody's, and would tell which series another household has (SPEC §10.3).
+ */
+export async function readTitleFacts(household: HouseholdDb, titleIds: string[]) {
   const db = getDb();
   const found = await db
     .select({
@@ -35,10 +38,16 @@ export async function readTitleFacts(titleIds: string[]) {
     .innerJoin(people, eq(people.id, titlePeople.personId))
     .where(inArray(titlePeople.titleId, titleIds))
     .orderBy(asc(titlePeople.billingOrder), asc(people.name), asc(people.id));
-  const seasons = await db
+  const seasons = await household
     .select({ titleId: seriesEpisodes.titleId, count: countDistinct(seriesEpisodes.seasonNumber) })
     .from(seriesEpisodes)
-    .where(and(inArray(seriesEpisodes.titleId, titleIds), gt(seriesEpisodes.seasonNumber, 0)))
+    .where(
+      and(
+        inArray(seriesEpisodes.titleId, titleIds),
+        gt(seriesEpisodes.seasonNumber, 0),
+        exists(household.select({ one: sql`1` }).from(libraryItems).where(eq(libraryItems.titleId, seriesEpisodes.titleId))),
+      ),
+    )
     .groupBy(seriesEpisodes.titleId);
   const counted = new Map(seasons.map(({ titleId, count }) => [titleId, count]));
   const credits = Map.groupBy(linked, ({ titleId }) => titleId);

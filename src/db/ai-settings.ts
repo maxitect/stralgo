@@ -41,7 +41,8 @@ export const picksTakenSince = async (db: HouseholdDb, since: Date): Promise<boo
 export const curatorRanSince = async (db: HouseholdDb, since: Date): Promise<boolean> =>
   (await picksTakenSince(db, since)) || (await db.$count(curatorTraceCalls, gte(curatorTraceCalls.startedAt, since))) > 0;
 
-const monthOf = (timezone: string, now: Date) =>
+/** The start of the month of `now` in the time zone. */
+export const monthOf = (timezone: string, now: Date) =>
   sql`date_trunc('month', ${now.toISOString()}::timestamptz at time zone ${timezone}) at time zone ${timezone}`;
 
 /** What the curator's calls to the Claude API cost this month, and how many ended without saying. */

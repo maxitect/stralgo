@@ -192,6 +192,7 @@ function OneTv({ tv, reload }: { tv: Tv; reload: () => Promise<unknown> }) {
 /** The TVs a title can be opened on (SPEC §8.3), on _Settings_. */
 export function Tvs() {
   const { data, failed, reload } = useLoad<z.infer<typeof tvsSchema>>('/api/tv');
+  if (data && !data.offered) return null;
   return (
     <section aria-labelledby="tvs" className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4">
       <h2 id="tvs">TVs</h2>

@@ -32,6 +32,7 @@ function steps() {
       ran.push('brief');
       return 'the brief';
     }),
+    book: vi.fn(async () => vi.fn(async () => {})),
     check: vi.fn(async (): Promise<string | undefined> => undefined),
     ingest: vi.fn(async (calls: readonly CuratorCall[]) => void ran.push(`ingest ${calls.map((call) => extractJson(call.reply)).join(' then ')}`)),
     trace: vi.fn(async () => {}),

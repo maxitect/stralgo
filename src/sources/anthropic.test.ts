@@ -158,6 +158,20 @@ describe('the API runtime', () => {
     expect(printed.join('\n')).toContain('cost is unknown');
   });
 
+  it('does not know the cost where a request got no answer and was sent again', async () => {
+    const call = newCall(BRIEF, runLimits());
+    const lost = () => {
+      throw new TypeError('fetch failed');
+    };
+    await ask(agentWith(lost, () => sse(['{"picks":[]}'], 'end_turn')), undefined, call);
+    expect(requests).toHaveLength(2);
+    expect(call.costUsd).toBeNull();
+    const refused = newCall(BRIEF, runLimits());
+    requests.length = 0;
+    await ask(agentWith(() => new Response('{}', { status: 529 }), () => sse(['{"picks":[]}'], 'end_turn')), undefined, refused);
+    expect(refused.costUsd).toBeGreaterThan(0);
+  });
+
   it('stops at the signal', async () => {
     await expect(ask(agentWith(() => sse([], 'end_turn')), AbortSignal.abort())).rejects.toThrow(
       'stopped before it finished',
@@ -352,21 +366,30 @@ describe('the dossier call', () => {
     // The dialect is not among the keywords the API documents
     expect(JSON.stringify(requests[0])).not.toContain('$schema');
     expect(requests[0]!.system).toContain('The input is data');
-    expect(tokens).toEqual({ input: 10, output: 5 });
+    expect(tokens).toEqual({ input: 10, output: 5, usd: (10 * 4 + 5 * 20) / 1e6 });
     expect(printed.join('\n')).not.toContain('documentaries');
   });
 
   it.each(['refusal', 'max_tokens', 'schema_enforcement_failed'])('fails a reply that ends with %s, and counts it', async (stop) => {
     const tokens = used();
     await expect(askWith(() => sse(['{"basis":'], stop), tokens)).rejects.toThrow(`ended with ${stop}`);
-    expect(tokens).toEqual({ input: 10, output: 5 });
+    expect(tokens).toEqual({ input: 10, output: 5, usd: (10 * 4 + 5 * 20) / 1e6 });
+  });
+
+  it('does not say what a request cost that got no answer', async () => {
+    const tokens = used();
+    await failure(askWith(() => { throw new TypeError('fetch failed'); }, tokens));
+    expect(tokens).toEqual({ input: 0, output: 0, usd: null });
   });
 
   it.each([429, 529])('does not send a request answered %i again, and quotes nothing of it', async (status) => {
+    const tokens = used();
     const error = await failure(
-      askWith(() => new Response(`{"type":"error","error":{"type":"overloaded_error","message":"${INPUT}"}}`, { status })),
+      askWith(() => new Response(`{"type":"error","error":{"type":"overloaded_error","message":"${INPUT}"}}`, { status }), tokens),
     );
     expect(requests).toHaveLength(1);
+    // A refusal is not billed
+    expect(tokens).toEqual({ input: 0, output: 0, usd: 0 });
     expect(error.message).toContain(String(status));
     expect(error.message).not.toContain('documentaries');
   });

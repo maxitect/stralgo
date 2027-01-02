@@ -19,7 +19,7 @@ export const statusJobSchema = z.object({
   last: z
     .object({
       when: z.string(),
-      outcome: z.enum(['succeeded', 'failed', 'running']),
+      outcome: z.enum(['succeeded', 'failed', 'running', 'left_out']),
       /** What went wrong, in fixed words. An error is never sent: it may hold an address. */
       note: z.string().nullable(),
     })
@@ -46,11 +46,14 @@ export const statusSchema = z.object({
     read: z.string().nullable(),
     problem: stremioProblemSchema.nullable(),
   }),
-  backups: z.object({
-    /** Whether this process sees the directory the dumps are written to. */
-    visible: z.boolean(),
-    last: z.object({ when: z.string(), size: z.string() }).nullable(),
-  }),
+  /** Null for an invited household: a backup holds every one, and is not its to see. Nor is the age of TMDB's data. */
+  backups: z
+    .object({
+      /** Whether this process sees the directory the dumps are written to. */
+      visible: z.boolean(),
+      last: z.object({ when: z.string(), size: z.string() }).nullable(),
+    })
+    .nullable(),
   /** When the oldest thing of TMDB's was read, and whether it is older than `limit` days. Null with nothing stored. */
   tmdb: z.object({ oldest: z.string(), days: z.number(), limit: z.number(), late: z.boolean() }).nullable(),
   /** What Stremio's players told on each of the last days that had any, the latest first. */

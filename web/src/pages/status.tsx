@@ -30,7 +30,7 @@ const PANEL = 'flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4';
 // How often the page reads again while a job is waiting or running
 const REFRESH_MS = 5000;
 
-const OUTCOMES = { succeeded: 'Worked', failed: 'Failed', running: 'Running since' };
+const OUTCOMES = { succeeded: 'Worked', failed: 'Failed', running: 'Running since', left_out: 'Left out' };
 
 const PROBLEMS: Record<z.infer<typeof stremioProblemSchema>, string> = {
   key: 'Stremio no longer accepts the key. Reconnect, or nothing new that is watched will be seen.',
@@ -234,7 +234,7 @@ function Download() {
   );
 }
 
-function Backups({ backups, job, done }: { backups: Data['backups']; job: Job | undefined; done: () => void }) {
+function Backups({ backups, job, done }: { backups: NonNullable<Data['backups']>; job: Job | undefined; done: () => void }) {
   return (
     <section className={PANEL}>
       <h2>Backups</h2>
@@ -296,8 +296,12 @@ export function StatusPage() {
         <div className="flex flex-col gap-5 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start">
           <div className="flex min-w-0 flex-col gap-5">
             <Stremio stremio={data.stremio} done={done} />
-            <Backups backups={data.backups} job={data.jobs.find((job) => job.id === 'backup')} done={done} />
-            <Tmdb tmdb={data.tmdb} />
+            {data.backups && (
+              <>
+                <Backups backups={data.backups} job={data.jobs.find((job) => job.id === 'backup')} done={done} />
+                <Tmdb tmdb={data.tmdb} />
+              </>
+            )}
             <PlayerEvents days={data.playerEvents} />
           </div>
           <section className={PANEL}>

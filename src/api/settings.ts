@@ -3,7 +3,7 @@ import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { requestJob, waitingRequests } from '../db/job-requests.js';
-import type { chainHead } from '../db/schema/index.js';
+import { type chainHead, instanceChains } from '../db/schema/index.js';
 import { savedSettings, saveSettings, traktApplication } from '../db/settings.js';
 import { startSending } from '../db/stremio-likes.js';
 import { askReplacement, confirmReplacement, endReplacement } from '../db/stremio-replacement.js';
@@ -12,10 +12,12 @@ import { isListedTimeZone, timeZones } from '../db/time-zone.js';
 import { params } from '../engine/params.js';
 import { recheckEstimate } from '../jobs/enrich.js';
 import { chainHeads, chainOf } from '../schedule.js';
+import type { errorSchema } from './schema/accounts.js';
 import { replaceStepSchema, type settingsPageSchema, type settingsRefusedSchema, settingsSaveSchema } from './schema/settings.js';
 import { dateFormat } from './status-jobs.js';
 import { stremioState } from './stremio-sending.js';
-import type { HouseholdDb } from '../db/index.js';
+import { severalHouseholds } from '../db/households.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
 
 type Config = z.infer<typeof configSchema>;
 type Head = (typeof chainHead.enumValues)[number];
@@ -39,11 +41,41 @@ const CHAINS: Record<Head, string> = {
   experiments: 'Ask about the experiments',
 };
 
-const timesOf = (config: Config) =>
-  chainHeads().map((head) => {
-    const { at, weekday } = chainOf(head, config.schedule);
-    return { job: head as Head, name: CHAINS[head as Head], weekly: !!weekday, at };
-  });
+const ofServer = (head: string) => instanceChains.some((one) => one === head);
+
+/** The times the household sets: those of the instance's chains are the first one's to set (SPEC §8.3). */
+const timesOf = ({ schedule }: Config, household: number) =>
+  chainHeads()
+    .filter((head) => household === FIRST_HOUSEHOLD || !ofServer(head))
+    .map((head) => {
+      const { at, weekday } = chainOf(head, schedule);
+      return { job: head as Head, name: CHAINS[head as Head], weekly: !!weekday, at };
+    });
+
+const FOR_SERVER = 'is set for the whole server';
+const PLACE_FIXED = 'cannot be changed on this server for now: a film’s release at home is known for one set of countries';
+
+/**
+ * Why a change is refused, by field. What holds for the whole instance is the first household's to change, and no
+ * household's region is while there are several (SPEC §8.3, until T150).
+ */
+async function notTheirs(change: z.infer<typeof settingsSaveSchema>, config: Config, household: number): Promise<Record<string, string>> {
+  const errors: Record<string, string> = {};
+  if (household !== FIRST_HOUSEHOLD) {
+    if ('language' in change && change.language !== undefined && change.language !== config.language) errors.language = FOR_SERVER;
+    for (const key of 'limits' in change ? Object.keys(change.limits) : []) errors[`limits.${key}`] = FOR_SERVER;
+    for (const head of 'times' in change ? Object.keys(change.times) : []) if (ofServer(head)) errors[`times.${head}`] = FOR_SERVER;
+  }
+  if (change.group === 'place') {
+    const region = change.region !== undefined && change.region !== config.region;
+    const releases = change.releaseRegions !== undefined && change.releaseRegions.join() !== config.releaseRegions.join();
+    if ((region || releases) && (await severalHouseholds())) {
+      if (region) errors.region = PLACE_FIXED;
+      if (releases) errors.releaseRegions = PLACE_FIXED;
+    }
+  }
+  return errors;
+}
 
 const recheckWaiting = async (db: HouseholdDb) => (await waitingRequests(db, 'enrich')).some(({ argument }) => argument === RECHECK);
 
@@ -61,12 +93,12 @@ export function settingsApi() {
         language,
         timezone,
         zones: await timeZones(),
-        times: timesOf(c.var.config),
-        limits: { maxPerRunUsd: categories.maxPerRunUsd, maxPerMonthUsd: categories.maxPerMonthUsd },
+        times: timesOf(c.var.config, c.var.db.household),
+        limits: c.var.db.household === FIRST_HOUSEHOLD ? { maxPerRunUsd: categories.maxPerRunUsd, maxPerMonthUsd: categories.maxPerMonthUsd } : null,
         stremio: { ...sending, startsAt: sending.startsAt && dateFormat(c.var.config).format(sending.startsAt) },
         trakt: { clientId: (await traktApplication(c.var.db))?.clientId ?? '', connected: await connectedAccounts(c.var.db) },
         saved: await savedSettings(c.var.db),
-        recheck: { ...(await recheckEstimate()), waiting: await recheckWaiting(c.var.db) },
+        recheck: c.var.db.household === FIRST_HOUSEHOLD ? { ...(await recheckEstimate()), waiting: await recheckWaiting(c.var.db) } : null,
       } satisfies z.infer<typeof settingsPageSchema>);
     })
     .post('/', async (c) => {
@@ -90,7 +122,9 @@ export function settingsApi() {
         ({ slug }) => !c.var.config.viewers.some((viewer) => viewer.slug === slug),
       );
       if (unknown >= 0) return refuse({ [`viewers.${unknown}.slug`]: 'is no viewer of this household' });
-      const times = Object.fromEntries(timesOf(c.var.config).map(({ job, at }) => [job, at]));
+      const refused = await notTheirs(change, c.var.config, c.var.db.household);
+      if (Object.keys(refused).length) return refuse(refused);
+      const times = Object.fromEntries(timesOf(c.var.config, c.var.db.household).map(({ job, at }) => [job, at]));
       await saveSettings(c.var.db, change, c.var.config, times);
       // A switch acts without waiting for a run: after long enough to tap it back
       if (change.group === 'stremio') {
@@ -124,6 +158,10 @@ export function settingsApi() {
       return c.body(null, 204);
     })
     .post('/recheck', async (c) => {
+      // It asks about every recent film of the catalogue again
+      if (c.var.db.household !== FIRST_HOUSEHOLD) {
+        return c.json({ error: 'That is for whoever runs this server to ask for.' } satisfies z.infer<typeof errorSchema>, 403);
+      }
       await requestJob(c.var.db, 'enrich', RECHECK);
       return c.body(null, 204);
     });

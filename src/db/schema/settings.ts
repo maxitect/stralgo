@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, doublePrecision, integer, pgEnum, pgTable, pgView, smallint, text, timestamp, unique } from 'drizzle-orm/pg-core';
+import { boolean, check, doublePrecision, integer, pgEnum, pgTable, pgView, primaryKey, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import { aiChoices } from './ai.js';
-import { householdId, ofHousehold } from './households.js';
+import { formerKey, householdId, ofHousehold } from './households.js';
 
 // SPEC §10.8: what the admin saved in the app. Whatever is not here is as `config.json` has it
 
@@ -11,7 +11,7 @@ const region = /* SQL */ `'^[A-Z]{2}$'`;
 export const householdSettings = pgTable(
   'household_settings',
   {
-    id: smallint('id').primaryKey().default(1),
+    id: formerKey(),
     region: text('region'),
     language: text('language'),
     timezone: text('timezone'),
@@ -30,10 +30,9 @@ export const householdSettings = pgTable(
     stremioLikes: boolean('stremio_likes'),
     // The household's application at Trakt, which wins over `TRAKT_CLIENT_ID` (SPEC §10.8). Public by Trakt's design
     traktClientId: text('trakt_client_id'),
-    householdId: householdId(),
+    householdId: householdId().primaryKey(),
   },
   (table) => [
-    check('household_settings_one_row', sql`${table.id} = 1`),
     check('household_settings_region', sql`${table.region} ~ ${sql.raw(region)}`),
     check(
       'household_settings_not_empty',
@@ -43,7 +42,6 @@ export const householdSettings = pgTable(
     check('household_settings_trakt_client_id', sql`${table.traktClientId} ~ ${sql.raw(`'^[A-Za-z0-9_-]{20,128}$'`)}`),
     check('household_settings_limits', sql`${table.categoryRunUsd} > 0 and ${table.categoryMonthUsd} > 0`),
     ofHousehold(),
-    unique('household_settings_household_unique').on(table.householdId),
   ],
 );
 
@@ -51,14 +49,14 @@ export const householdSettings = pgTable(
 export const releaseRegions = pgTable(
   'release_regions',
   {
-    position: integer('position').primaryKey(),
-    region: text('region').notNull().unique(),
+    position: integer('position').notNull(),
+    region: text('region').notNull(),
     householdId: householdId(),
   },
   (table) => [
     check('release_regions_region', sql`${table.region} ~ ${sql.raw(region)}`),
     ofHousehold(),
-    unique('release_regions_household_position_unique').on(table.householdId, table.position),
+    primaryKey({ columns: [table.householdId, table.position] }),
     unique('release_regions_household_region_unique').on(table.householdId, table.region),
   ],
 );
@@ -85,7 +83,7 @@ export const chainHead = pgEnum('chain_head', [
 export const jobTimes = pgTable(
   'job_times',
   {
-    job: chainHead('job').primaryKey(),
+    job: chainHead('job').notNull(),
     at: text('at').notNull(),
     chosenAt: timestamp('chosen_at', { withTimezone: true, precision: 3 }).notNull().defaultNow(),
     householdId: householdId(),
@@ -93,7 +91,7 @@ export const jobTimes = pgTable(
   (table) => [
     check('job_times_at', sql`${table.at} ~ ${sql.raw(`'^([01][0-9]|2[0-3]):[0-5][0-9]$'`)}`),
     ofHousehold(),
-    unique('job_times_household_job_unique').on(table.householdId, table.job),
+    primaryKey({ columns: [table.householdId, table.job] }),
   ],
 );
 

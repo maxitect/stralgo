@@ -538,7 +538,7 @@ describe('the database', () => {
     await createAccount('alex', 'user', ids.get('alex'));
     const row = (over: Partial<typeof users.$inferInsert>) => ({ id: 'x', name: 'x', email: 'x@x', username: 'x', ...over });
 
-    await expect(db.insert(users).values(row({ role: 'admin' }))).rejects.toMatchObject({ cause: { constraint: 'users_one_admin' } });
+    await expect(db.insert(users).values(row({ role: 'admin' }))).rejects.toMatchObject({ cause: { constraint: 'users_one_admin_of_household' } });
     await expect(db.insert(users).values(row({ viewerId: ids.get('alex') }))).rejects.toMatchObject({
       cause: { constraint: 'users_viewer_id_unique' },
     });

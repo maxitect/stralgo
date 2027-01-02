@@ -125,7 +125,7 @@ it('takes a correction once for a title and a category, under a slug', async () 
   const add = (category: string) => db.insert(categoryCorrections).values({ titleId: title, category, belongs: true });
   expect(await refusal(add('Not a slug'))).toBe('category_corrections_category_slug');
   expect(await refusal(add('sport'))).toBeUndefined();
-  expect(await refusal(add('sport'))).toBe('category_corrections_title_id_category_pk');
+  expect(await refusal(add('sport'))).toBe('category_corrections_household_id_title_id_category_pk');
 });
 
 it('keeps each wording of the definitions once', async () => {

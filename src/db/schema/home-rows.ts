@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, integer, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { boolean, check, integer, pgTable, primaryKey, text, unique } from 'drizzle-orm/pg-core';
 import { titleType } from './titles.js';
 import { householdId, ofHousehold } from './households.js';
 
@@ -8,7 +8,7 @@ import { householdId, ofHousehold } from './households.js';
 export const homeRows = pgTable(
   'home_rows',
   {
-    rowId: text('row_id').primaryKey(),
+    rowId: text('row_id').notNull(),
     shown: boolean('shown').notNull(),
     // Null until a row was moved
     position: integer('position'),
@@ -19,7 +19,7 @@ export const homeRows = pgTable(
   (table) => [
     check('home_rows_position', sql`${table.position} >= 0`),
     ofHousehold(),
-    unique('home_rows_household_row_id_unique').on(table.householdId, table.rowId),
+    primaryKey({ columns: [table.householdId, table.rowId] }),
   ],
 );
 
@@ -27,15 +27,15 @@ export const homeRows = pgTable(
 export const installedRows = pgTable(
   'installed_rows',
   {
-    rowId: text('row_id').primaryKey(),
+    rowId: text('row_id').notNull(),
     name: text('name').notNull(),
-    position: integer('position').notNull().unique(),
+    position: integer('position').notNull(),
     householdId: householdId(),
   },
   (table) => [
     check('installed_rows_position', sql`${table.position} >= 0`),
     ofHousehold(),
-    unique('installed_rows_household_row_id_unique').on(table.householdId, table.rowId),
+    primaryKey({ columns: [table.householdId, table.rowId] }),
     unique('installed_rows_household_position_unique').on(table.householdId, table.position),
   ],
 );

@@ -9,7 +9,6 @@ import {
   primaryKey,
   text,
   timestamp,
-  unique,
   foreignKey,
 } from 'drizzle-orm/pg-core';
 import { outsideSources } from './outside.js';
@@ -24,7 +23,7 @@ export const titleAudiences = pgTable(
   'title_audiences',
   {
     titleId: text('title_id')
-      .primaryKey()
+      .notNull()
       .references(() => titles.imdbId),
     source: audienceSource('source').notNull(),
     // The household's answer that nobody watched it. An audience that lost its viewers does not say so
@@ -38,7 +37,7 @@ export const titleAudiences = pgTable(
     // Only a person says so
     check('title_audiences_nobody_check', sql`not ${table.nobody} or ${table.source} = 'manual'`),
     ofHousehold(),
-    unique('title_audiences_household_title_id_unique').on(table.householdId, table.titleId),
+    primaryKey({ columns: [table.householdId, table.titleId] }),
   ],
 );
 

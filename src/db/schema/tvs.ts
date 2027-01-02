@@ -9,7 +9,7 @@ export const tvs = pgTable(
   {
     id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
     name: text('name').notNull(),
-    address: inet('address').notNull().unique(),
+    address: inet('address').notNull(),
     // SHA-256 of the certificate it showed when it was paired. Null: it was paired on the port without TLS
     certificate: text('certificate'),
     nonce: bytea('nonce').notNull(),
@@ -24,6 +24,8 @@ export const tvs = pgTable(
     householdId: householdId(),
   },
   (table) => [
+    // A call to a TV goes into the home the server stands in (SPEC §8.3)
+    check('tvs_first_household', sql`${table.householdId} = 1`),
     check('tvs_name', sql`length(${table.name}) between 1 and 60`),
     check(
       'tvs_private_address',

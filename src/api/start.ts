@@ -4,7 +4,7 @@ import { type AccessEnv, type Principal, viewersFor } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { claimedViewerIds } from '../db/accounts.js';
 import { dossierSubjects, readDossiers } from '../db/dossiers.js';
-import { latestJobRuns } from '../db/job-run.js';
+import { householdOf, latestJobRuns } from '../db/job-run.js';
 import { requestJob, waitingRequests } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
 import { latestRunItems, latestSucceededRun } from '../db/latest-run.js';
@@ -15,10 +15,10 @@ import { stremioKey } from '../db/stremio-connection.js';
 import { readAnnouncement, startsAt } from '../db/stremio-likes.js';
 import { countTastes } from '../db/tastes.js';
 import { params } from '../engine/params.js';
-import { rebuildHold, scheduleWith } from '../schedule.js';
+import { everyClock, holdOver } from '../schedule.js';
 import { putAwaySchema, type startSchema } from './schema/start.js';
 import { lastSyncProblem } from './status-jobs.js';
-import type { HouseholdDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
 
 type Config = z.infer<typeof configSchema>;
 type Start = z.infer<typeof startSchema>;
@@ -178,16 +178,17 @@ async function viewerSteps(db: HouseholdDb, principal: Principal): Promise<Start
 export async function requestFirstJobs(db: HouseholdDb): Promise<void> {
   for (const job of JOBS.flatMap((group) => group.jobs)) {
     const [name, argument] = job.split(' ');
+    // What the instance runs for all was done before an invited household came
+    if (db.household !== FIRST_HOUSEHOLD && householdOf(db, job) === null) continue;
     await requestJob(db, name!, argument);
   }
 }
 
-/** The data of the setup flow (SPEC §8.3), under `/api/start`. */
-export function startApi() {
+/** The data of the setup flow (SPEC §8.3), under `/api/start`. `file` is `config.json`. */
+export function startApi(file: Config) {
   return new Hono<AccessEnv>()
     .get('/', async (c) => {
       const { principal } = c.var;
-      const chains = scheduleWith(c.var.config.schedule, c.var.config);
       const jobs = await jobStates(c.var.db, principal.isAdmin);
       // A favourite's row may repeat a title
       const titles = new Set((await latestRunItems(c.var.db))?.items.map(({ titleId }) => titleId)).size;
@@ -201,7 +202,7 @@ export function startApi() {
         apply: {
           waiting,
           running: jobs.at(-1)!.state === 'running',
-          held: rebuildHold(chains, c.var.config.timezone, new Date()) === 'all',
+          held: holdOver(await everyClock(file), new Date()) === 'all',
         },
         household: principal.isAdmin ? await householdSteps(c.var.db, c.var.config, principal) : [],
         viewers: await viewerSteps(c.var.db, principal),

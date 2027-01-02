@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, pgEnum, pgTable, timestamp, unique } from 'drizzle-orm/pg-core';
+import { boolean, check, pgEnum, pgTable, primaryKey, timestamp } from 'drizzle-orm/pg-core';
 import { householdId, ofHousehold } from './households.js';
 
 // SPEC §8.3, "AI features": the three that use a language model, and who may run them
@@ -14,7 +14,7 @@ const time = (name: string) => timestamp(name, { withTimezone: true, precision: 
 export const aiChoices = pgTable(
   'ai_choices',
   {
-    feature: aiFeature('feature').primaryKey(),
+    feature: aiFeature('feature').notNull(),
     enabled: boolean('enabled').notNull(),
     provider: aiProvider('provider').notNull(),
     // No run that was due before this is made up for
@@ -25,7 +25,7 @@ export const aiChoices = pgTable(
   (table) => [
     check('ai_choices_jev_check', sql`${table.provider}::text <> 'jev' or ${table.feature} = 'categories'`),
     ofHousehold(),
-    unique('ai_choices_household_feature_unique').on(table.householdId, table.feature),
+    primaryKey({ columns: [table.householdId, table.feature] }),
   ],
 );
 

@@ -5,6 +5,8 @@ import { jobRunCounter, jobRunCounts, jobRuns } from './schema/index.js';
 
 type JobCounts = Pick<typeof jobRuns.$inferSelect, 'rowsRead' | 'rowsWritten' | 'rowsSkipped'> & {
   counters: Partial<Record<(typeof jobRunCounts.$inferSelect)['counter'], number>>;
+  /** What the job was to pay for had no room in the household's limit (SPEC §10.4). */
+  leftOut: boolean;
 };
 
 // SPEC §10.4: what the instance runs once, whatever the number of households
@@ -32,14 +34,14 @@ export async function withJobRun(db: HouseholdDb, name: string, fn: () => Promis
     );
     throw error;
   }
-  const { counters = {}, ...rowCounts } = counts ?? {};
+  const { counters = {}, leftOut = false, ...rowCounts } = counts ?? {};
   const counted = jobRunCounter.enumValues.flatMap((counter) => {
     const value = counters[counter];
     return value === undefined ? [] : [{ jobRunId: run!.id, counter, value }];
   });
   await db.transaction(async (tx) => {
     if (counted.length) await tx.insert(jobRunCounts).values(counted);
-    await finish({ ...rowCounts, outcome: 'succeeded' }, tx);
+    await finish({ ...rowCounts, outcome: leftOut ? 'left_out' : 'succeeded' }, tx);
   });
 }
 

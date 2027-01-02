@@ -180,7 +180,7 @@ describe('the scheduler and a requested rebuild', () => {
         await rebuild();
       },
     };
-    const scheduler = await startScheduler(db, far, jobs, new Date(), 5);
+    const scheduler = await startScheduler(far, jobs, new Date(), 5);
     await scheduler.caughtUp;
     ran.length = 0;
     return { ran, stop: scheduler.stop };

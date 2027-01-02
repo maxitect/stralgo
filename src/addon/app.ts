@@ -11,6 +11,7 @@ import { createAuth } from '../auth/auth.js';
 import { MAX_BODY } from '../auth/limits.js';
 import type { configSchema } from '../config.js';
 import { readBoard, servedType } from '../db/home-rows.js';
+import { householdOfToken } from '../db/households.js';
 import { FIRST_HOUSEHOLD, householdDb, householdWriteDb } from '../db/index.js';
 import { currentSettings } from '../db/settings.js';
 import { PICKED_ROW } from './rows.js';
@@ -21,7 +22,7 @@ import { recordImpressions } from './impressions.js';
 import { buildManifest } from './manifest.js';
 import { parsePlayerEvent, recordPlayerEvent } from './player-events.js';
 import { requestLog } from './request-log.js';
-import { matchesToken, rawSegments } from './token.js';
+import { matchesToken, rawSegments, TOKEN_SHAPE } from './token.js';
 
 // SPEC §8.1. Set per route, so that the pages can set their own
 const stremioHeaders: MiddlewareHandler = async (c, next) => {
@@ -96,18 +97,18 @@ function addonRoutes(file: z.infer<typeof configSchema>) {
  * An address of the pages from when the token opened them, saved on a phone. It leads to the same page without the
  * token. Any token's shape will do, so that a link outlives a rotated one.
  */
-const oldPageAddress = (token: string) => (c: Context) => {
+const oldPageAddress = (c: Context) => {
   const [first = ''] = rawSegments(c.req.url);
   if (!/^[0-9a-f]{64}$/i.test(first)) return emptyNotFound(c);
   const { pathname, search } = new URL(c.req.url);
   const rest = `${pathname.slice(`/${first}/admin`.length) || '/'}${search}`;
   c.header('Cache-Control', 'no-store');
   c.header('Referrer-Policy', 'no-referrer');
-  const repeats = [first, token].some((secret) => rest.toLowerCase().includes(secret.toLowerCase()));
-  return c.redirect(repeats ? '/' : safeNext(rest), 303);
+  return c.redirect(TOKEN_SHAPE.test(rest) ? '/' : safeNext(rest), 303);
 };
 
 type Options = {
+  /** `ADDON_TOKEN`, the first household's. Each other has one in the database (SPEC §10.5). */
   token: string;
   config: z.infer<typeof configSchema>;
   /** Signs the session cookies of the pages. */
@@ -140,14 +141,16 @@ export function createApp({ token, config, authSecret, setupCode, pushKey }: Opt
         if (c.var.principal) c.set('config', await currentSettings(c.var.db, config));
         await next();
       })
-      .route('/api', apiRoutes(authFor, setupCode, pushKey))
-      .get('/:old/admin', oldPageAddress(token))
-      .get('/:old/admin/*', oldPageAddress(token))
+      .route('/api', apiRoutes(authFor, config, setupCode, pushKey))
+      .get('/:old/admin', oldPageAddress)
+      .get('/:old/admin/*', oldPageAddress)
       // Everything registered from here on needs the token as its first path segment
       .use(async (c, next) => {
-        if (!matchesToken(rawSegments(c.req.url)[0] ?? '', token)) return emptyNotFound(c);
-        // `ADDON_TOKEN` is the first household's
-        c.set('db', householdDb(FIRST_HOUSEHOLD));
+        const given = rawSegments(c.req.url)[0] ?? '';
+        const household = matchesToken(given, token) ? FIRST_HOUSEHOLD : await householdOfToken(given);
+        if (household === undefined) return emptyNotFound(c);
+        c.set('token', given);
+        c.set('db', householdDb(household));
         await next();
       })
       .route('/:token', addonRoutes(config))

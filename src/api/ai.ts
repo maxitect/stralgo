@@ -17,8 +17,10 @@ import { mostRefreshUsd, mostUsd, refreshUsd } from '../sources/anthropic.js';
 import type { errorSchema } from './schema/accounts.js';
 import { aiChoiceSchema, type aiFeatureSchema, type aiPageSchema } from './schema/ai.js';
 import { categoryRuns } from './status.js';
-import { dateFormat, describeRun, latestOf, latestRuns, usd } from './status-jobs.js';
-import type { HouseholdDb } from '../db/index.js';
+import { dateFormat, describeRun, latestOf, latestRuns, NO_ROOM, usd } from './status-jobs.js';
+import { householdMoney } from '../db/costs.js';
+import { chainsSince } from '../db/stremio-connection.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
 
 type Config = z.infer<typeof configSchema>;
 type Feature = z.infer<typeof aiFeatureSchema>;
@@ -44,6 +46,16 @@ type Part = Pick<Feature, 'name' | 'about' | 'limits' | 'spent' | 'notes'> & {
   jev?: Omit<Provider, 'id' | 'name'>;
 };
 
+/** What an invited household may spend, in its own words, and a note once the month has no room for a run. */
+async function underLimit(db: HouseholdDb, timezone: string, most: number, now: Date): Promise<{ billed?: string; notes: string[] }> {
+  const { limit, spent } = await householdMoney(db, timezone, now);
+  if (limit === null) return { notes: [] };
+  return {
+    billed: `Paid by whoever runs this server. The weekly picks and the dossiers may cost ${usd(limit)} a month together, and ${usd(spent)} of it is taken.`,
+    notes: spent + most > limit ? [NO_ROOM] : [],
+  };
+}
+
 async function curatorPart(db: HouseholdDb, { timezone }: Config, runs: Runs, now: Date): Promise<Part> {
   const { usd: paid, unknown } = await curatorSpent(db, timezone, now);
   const whole = latestOf(runs, 'curator');
@@ -51,7 +63,8 @@ async function curatorPart(db: HouseholdDb, { timezone }: Config, runs: Runs, no
   // The API's run holds its ingest
   const inside = whole && ingest && whole.startedAt <= ingest.startedAt && (!whole.finishedAt || ingest.startedAt <= whole.finishedAt);
   const last = inside || !ingest || (whole && whole.startedAt > ingest.startedAt) ? whole : ingest;
-  const most = usd(mostUsd('x'.repeat(params.curator_brief_max_chars)));
+  const mostForRun = mostUsd('x'.repeat(params.curator_brief_max_chars));
+  const { billed, notes } = await underLimit(db, timezone, mostForRun, now);
   return {
     name: 'Weekly picks',
     about: 'An agent reads the dossiers and what you watched, searches the web and picks this week’s titles.',
@@ -61,16 +74,17 @@ async function curatorPart(db: HouseholdDb, { timezone }: Config, runs: Runs, no
     spent: `${usd(paid)} this month${unknown ? `, and ${unknown} ${unknown > 1 ? 'calls' : 'call'} cut off with the cost unknown` : ''}.`,
     api: {
       missing: notSet('ANTHROPIC_API_KEY', 'TMDB_API_KEY', 'GEMINI_API_KEY'),
-      limits: 'Billed to the key. It has no limit in dollars here: set one for the key in the Claude Console.',
-      cost: `A run usually costs about $1.50, and may come to about ${most} at most. It runs once a week.`,
+      limits: billed ?? 'Billed to the key. It has no limit in dollars here: set one for the key in the Claude Console.',
+      cost: `A run usually costs about $1.50, and may come to about ${usd(mostForRun)} at most. It runs once a week.`,
     },
     host: { missing: notSet('TMDB_API_KEY', 'GEMINI_API_KEY'), limits: PLAN },
-    notes: ['Switching this on or off adds or takes away the row of picks. Stremio shows that once you upgrade the addon there.'],
+    notes: [...notes, 'Switching this on or off adds or takes away the row of picks. Stremio shows that once you upgrade the addon there.'],
   };
 }
 
 async function refreshPart(db: HouseholdDb, { timezone }: Config, runs: Runs, now: Date): Promise<Part> {
   const dossiers = dossierSubjects(await activeViewers(db)).length;
+  const { billed, notes } = await underLimit(db, timezone, mostRefreshUsd(), now);
   return {
     name: 'Dossier refresh',
     about: 'A model rewrites a dossier from all the answers, on Sunday and when asked on the Dossier page.',
@@ -80,11 +94,11 @@ async function refreshPart(db: HouseholdDb, { timezone }: Config, runs: Runs, no
     spent: `About ${usd(refreshUsd(await refreshTokens(db, timezone, now)))} this month.`,
     api: {
       missing: notSet('ANTHROPIC_API_KEY'),
-      limits: 'Billed to the key.',
+      limits: billed ?? 'Billed to the key.',
       cost: `At most about ${usd(mostRefreshUsd())} for each dossier, so ${usd(mostRefreshUsd() * dossiers)} for a run over all ${dossiers}.`,
     },
     host: { missing: null, limits: PLAN },
-    notes: ['While this is on, the weekly picks no longer change the dossiers.'],
+    notes: [...notes, 'While this is on, the weekly picks no longer change the dossiers.'],
   };
 }
 
@@ -138,8 +152,11 @@ async function features(db: HouseholdDb, config: Config, now = new Date()): Prom
   const { runs } = await latestRuns(db, now);
   const reports = await hostReports(now);
   const date = dateFormat(config);
+  // The categories are the whole instance's, and the server's script works for the first household alone (SPEC §8.3)
+  const isFirst = db.household === FIRST_HOUSEHOLD;
+  const running = (await chainsSince(db)) !== undefined;
   return Promise.all(
-    aiFeature.enumValues.map(async (id) => {
+    aiFeature.enumValues.filter((id) => isFirst || id !== 'categories').map(async (id) => {
       const { enabled, runtime } = config[settingOf[id]];
       const { head, last, api, host, jev, ...part } = await PARTS[id](db, config, runs, now);
       return {
@@ -149,11 +166,13 @@ async function features(db: HouseholdDb, config: Config, now = new Date()): Prom
         provider: runtime,
         providers: [
           { id: 'api', name: 'Claude API', about: null, ...api },
-          { id: 'host', name: 'Claude Code', about: null, ...host, missing: host.missing ?? (reports.has(id) ? null : HOST_SILENT), cost: null },
+          ...(isFirst
+            ? [{ id: 'host' as const, name: 'Claude Code', about: null, ...host, missing: host.missing ?? (reports.has(id) ? null : HOST_SILENT), cost: null }]
+            : []),
           ...(jev ? [{ id: 'jev' as const, name: 'Jev', ...jev }] : []),
         ],
         last: last ? describeRun(last, date) : null,
-        due: !enabled
+        due: !enabled || !running
           ? null
           : runtime === 'host' && (await roundDue(db, id, config, now))
             ? 'As soon as the script on the server asks.'
@@ -172,9 +191,10 @@ export function aiApi() {
       if (!parsed.success) return c.body(null, 400);
       const { feature, on, provider, agreed } = parsed.data;
       const refuse = (error: string) => c.json({ error } satisfies z.infer<typeof errorSchema>, 409);
-      const now = (await features(c.var.db, c.var.config)).find(({ id }) => id === feature)!;
+      const now = (await features(c.var.db, c.var.config)).find(({ id }) => id === feature);
+      const chosen = now?.providers.find(({ id }) => id === provider);
+      if (!now || !chosen) return refuse('That is set for the whole server.');
       if (now.on === on && now.provider === provider) return c.body(null, 204);
-      const chosen = now.providers.find(({ id }) => id === provider)!;
       // Switching off always works
       if ((on || provider !== now.provider) && chosen.missing) return refuse(chosen.missing);
       if (on && chosen.cost && !agreed) return refuse('This can cost money. Agree to it first.');

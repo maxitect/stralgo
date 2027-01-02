@@ -27,7 +27,6 @@ export const tasteDossiers = pgTable(
   },
   (table) => [
     // The shared dossier has no viewer, and its versions are unique too
-    unique().on(table.viewerId, table.version).nullsNotDistinct(),
     unique('taste_dossiers_household_viewer_id_version_unique').on(table.householdId, table.viewerId, table.version).nullsNotDistinct(),
     check('taste_dossiers_version_check', sql`${table.version} > 0`),
     // A blank version would replace the current one and leave the brief without a dossier

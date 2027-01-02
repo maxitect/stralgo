@@ -316,7 +316,7 @@ describe('a backup', () => {
     const admin = app();
     expect((await read(admin)).backups).toEqual({ visible: true, last: null });
     await writeFile(join(directory, name), 'x'.repeat(2048));
-    expect((await read(admin)).backups.last!.size).toBe('2 KB');
+    expect((await read(admin)).backups!.last!.size).toBe('2 KB');
     // No failure is needed for _Back up now_
     expect((await run(admin, 'backup')).status).toBe(204);
     expect(await requests()).toEqual(['backup']);

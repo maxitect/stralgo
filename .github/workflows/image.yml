@@ -28,6 +28,11 @@ on:
 
 permissions: {}
 
+# bash with `pipefail`, so that half a pipe that fails stops the run
+defaults:
+  run:
+    shell: bash
+
 env:
   IMAGE: ghcr.io/maxitect/stralgo
   # Empty on a pull request, which publishes nothing
@@ -119,10 +124,10 @@ jobs:
           version=${TAG#v}
           minor=${version%.*}
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')
-          newest() { echo "$releases" | grep -E "^v$1[0-9.]+\$" | sort -V | tail -n 1; }
+          newest() { grep -F "$1" <<<"$releases" | sort -V | tail -n 1; }
           tags=()
-          [ "$(newest "${minor//./\\.}\\.")" != "$TAG" ] || tags+=(--tag "$IMAGE:$minor")
-          [ "$(newest '')" != "$TAG" ] || tags+=(--tag "$IMAGE:latest")
+          [ "$(newest "v$minor.")" != "$TAG" ] || tags+=(--tag "$IMAGE:$minor")
+          [ "$(newest v)" != "$TAG" ] || tags+=(--tag "$IMAGE:latest")
           [ ${#tags[@]} -eq 0 ] || docker buildx imagetools create "${tags[@]}" "$IMAGE:$version"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

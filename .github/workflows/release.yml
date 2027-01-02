@@ -7,7 +7,8 @@ name: Release
 # The repository has to let Actions create pull requests (Settings, Actions, General), or every run fails.
 #
 # CI on that pull request waits for a person, since this workflow's own token opened it: choose "Approve workflows to
-# run" on it, after each refresh. ci.yml then runs the tests too, as for any author who is no member.
+# run" on it, after each refresh. ci.yml then runs the tests too, as for any author who is no member. Without that
+# button, adding the label `full-ci` by hand starts the same run.
 
 on:
   push:
@@ -27,8 +28,11 @@ jobs:
     permissions:
       # The branch of the pull request, the tag and the release
       contents: write
-      # The pull request, its labels and the comment that names the release
+      # The pull request
       pull-requests: write
+      # Its labels, which the tool makes on its first run and finds the merged pull request by: GitHub refuses to make a
+      # label on `pull-requests` alone
+      issues: write
     steps:
       # By commit, since this one may write to the repository. It reads release-please-config.json
       - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4

@@ -104,7 +104,7 @@ function Invited({ invitation: { id, name, country, limit, until }, reload, gone
     await reload();
   };
   return (
-    <Row className="first:max-[899px]:border-t-0">
+    <Row className="first:max-[1099px]:border-t-0">
       <Name className="font-semibold">{name}</Name>
       <Cell label="Country">{country}</Cell>
       <Cell label="Limit">{usd(limit)} a month</Cell>
@@ -264,9 +264,9 @@ function One({ household, reload, named }: { household: Household; reload: Reloa
   const { id, name, rows } = household;
   return (
     <>
-      <Row id={`household-${id}`} className="first:max-[899px]:border-t-0">
+      <Row id={`household-${id}`} className="first:max-[1099px]:border-t-0">
         <Name className="font-semibold">{name}</Name>
-        <Cell label="Spent" className="min-[900px]:min-w-52">
+        <Cell label="Spent">
           <Spent household={household} />
         </Cell>
         <Cell label="Its jobs">
@@ -307,7 +307,7 @@ function Earlier({ households, earlier }: Pick<Data, 'households' | 'earlier'>) 
         <Table heads={['Household', ...earlier.map(({ month }) => month)]}>
           <Body>
             {households.map(({ id, name }) => (
-              <Row key={id} className="first:max-[899px]:border-t-0">
+              <Row key={id} className="first:max-[1099px]:border-t-0">
                 <Name className="font-semibold">{name}</Name>
                 {earlier.map((month) => (
                   <Cell key={month.month} label={month.month} className="tabular-nums">

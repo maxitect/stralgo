@@ -36,18 +36,18 @@ export function Jobs({ data: { jobs, tmdb }, reload }: PageProps) {
         <Table heads={['Job', 'Last run', 'Next run', <span className="sr-only">Actions</span>]}>
           <Body>
             {jobs.map((job) => (
-              <Row key={job.id} id={`job-${job.id.replaceAll(/\W+/g, '-')}`} className="first:max-[899px]:border-t-0">
+              <Row key={job.id} id={`job-${job.id.replaceAll(/\W+/g, '-')}`} className="first:max-[1099px]:border-t-0">
                 <Name>
                   <span className="font-semibold">{job.name}</span>
                   <span className="block text-sm text-muted-foreground">{job.about}</span>
                 </Name>
-                <Cell label="Last run" className="min-[900px]:min-w-48 min-[1100px]:whitespace-nowrap">
+                <Cell label="Last run" className="min-[1100px]:whitespace-nowrap">
                   <Last last={job.last} />
                 </Cell>
-                <Cell label="Next run" className="tabular-nums min-[900px]:min-w-32 min-[1100px]:whitespace-nowrap">
+                <Cell label="Next run" className="tabular-nums min-[1100px]:whitespace-nowrap">
                   {job.due ?? 'No time set'}
                 </Cell>
-                <Cell className="empty:hidden min-[900px]:empty:table-cell">
+                <Cell className="empty:hidden min-[1100px]:empty:table-cell">
                   {(job.failed || job.asked) && job.run && (
                     <div className="flex flex-col gap-2 [&>button]:whitespace-nowrap">
                       <RunButton job={job} label="Run again" done={() => void reload()} api="/api/system" />

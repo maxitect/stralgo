@@ -50,8 +50,8 @@ const WORDS = { better: 'Better', worse: 'Worse', 'no clear difference': 'No cle
 function Measure({ name, columns, reach }: { name: string; columns: Column[]; reach: number }) {
   return (
     <Body>
-      <tr role="row" className="block border-t min-[900px]:table-row">
-        <th role="columnheader" scope="colgroup" colSpan={5} className="block px-4 pt-3 font-semibold min-[900px]:table-cell">
+      <tr role="row" className="block border-t min-[1100px]:table-row">
+        <th role="columnheader" scope="colgroup" colSpan={5} className="block px-4 pt-3 font-semibold min-[1100px]:table-cell">
           {name}
         </th>
       </tr>
@@ -71,10 +71,10 @@ function Measure({ name, columns, reach }: { name: string; columns: Column[]; re
                   <Cell label="This way" className="tabular-nums">
                     {number(figure, figure.strategy)}
                   </Cell>
-                  <Cell className="min-[900px]:w-[30%]">
+                  <Cell className="max-w-md min-[1100px]:w-[30%]">
                     <Chart figure={figure} reach={reach} />
                   </Cell>
-                  <Cell className="min-[900px]:min-w-52">
+                  <Cell>
                     <strong>{figure.verdict ? WORDS[figure.verdict] : 'No interval'}</strong>
                     <span className="block text-sm text-muted-foreground tabular-nums">{differenceOf(figure)}</span>
                   </Cell>
@@ -107,7 +107,7 @@ function Measures({ names, columns }: { names: string[]; columns: Column[] }) {
   const all = columns.flatMap(({ result }) => result.people.flatMap(({ figures }) => figures)).filter(({ name }) => names.includes(name));
   const reach = (name: string) => reachOf(all.filter((one) => (all.find((own) => own.name === name)!.share ? one.share : one.name === name)));
   return (
-    <Table heads={HEADS} className="-mx-4 w-auto min-[900px]:mx-0 min-[900px]:w-full min-[900px]:table-auto">
+    <Table heads={HEADS} className="-mx-4 w-auto min-[1100px]:mx-0 min-[1100px]:w-full">
       {names.map((name) => (
         <Measure key={name} name={name} columns={columns} reach={reach(name)} />
       ))}
@@ -201,20 +201,20 @@ function One({ strategy, reload }: { strategy: Strategy; reload: () => Promise<u
           </label>
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">
-            <Button
-              variant="answer"
-              className="min-h-11 px-5"
-              aria-label={`Test ${name} for everyone`}
-              disabled={busy || !!learner.unavailable}
-              onClick={() => void send('test', asked, 'Asked for. Each household that shares is tested, one after another, when the server is free.')}
-            >
-              Test for everyone
-            </Button>
-            {learner.checkable && (
-              <Button variant="quiet" disabled={busy} onClick={() => void send('check', {}, 'Asked for. It takes a few minutes.')}>
-                Check the server again
+              <Button
+                variant="answer"
+                className="min-h-11 px-5"
+                aria-label={`Test ${name} for everyone`}
+                disabled={busy || !!learner.unavailable}
+                onClick={() => void send('test', asked, 'Asked for. Each household that shares is tested, one after another, when the server is free.')}
+              >
+                Test for everyone
               </Button>
-            )}
+              {learner.checkable && (
+                <Button variant="quiet" disabled={busy} onClick={() => void send('check', {}, 'Asked for. It takes a few minutes.')}>
+                  Check the server again
+                </Button>
+              )}
             </div>
             <p className="text-sm">
               {learner.unavailable ?? learner.machine ?? 'It is tested on the answers of each household that shares its results, one after another. The figures come in here as each is done.'}

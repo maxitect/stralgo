@@ -41,9 +41,9 @@ type Rule = {
   /**
    * `viewer`: of the viewer named by the path's `:viewer` segment. `sharer`: the admin, and every member while there is a
    * system admin, whom the results of their tests go to. The last two are the system admin's: its pages, and with no
-   * session the page of the link that makes the account. Where one is not the caller's it answers 404, but that nobody is
-   * led from a page to sign in. `joining`: open to all, and there only while there is a system admin. None of these three is
-   * there where `SEVERAL_HOUSEHOLDS` is off.
+   * session the page of the link that makes the account. Where one is not the caller's it answers 404, and a
+   * page leads a browser with no session at all to sign in. `joining`: open to all, and there only while there is a system
+   * admin. None of these three is there where `SEVERAL_HOUSEHOLDS` is off.
    */
   access: 'public' | 'joining' | 'signedIn' | 'viewer' | 'admin' | 'sharer' | 'system' | 'systemLink';
   /** Read by a script: a missing session is answered 401, or 404 for the system admin's, not with the sign-in page. */
@@ -377,8 +377,8 @@ function principalOf({ user, session }: Found): Principal | undefined {
 }
 
 /**
- * Whether the system admin's route is the caller's. Its own cookie alone opens one, and the account has to be that one. A
- * page is not there for who is signed in to a household, and leads nobody else to sign in.
+ * Whether the system admin's route is the caller's. Its own cookie alone opens one, and the account has to be that one. Who
+ * is signed in to a household finds no page there, and who has no session at all is led to sign in.
  */
 async function admitsToSystem(c: Context<AccessEnv>, authFor: AuthFor, { access: to, data }: Rule): Promise<'yes' | 'no' | 'sign in'> {
   if (to === 'systemLink') return (await hasSystemAdmin()) || (await hasSystemLink(new Date())) ? 'yes' : 'no';

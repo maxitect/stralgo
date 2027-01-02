@@ -12,7 +12,7 @@ The schema audited was that of `main` at commit `0a92876b` (migration 0080). T14
 4. **Money.** The maintainer pays, and sets a monthly limit for each invited household, $25 unless changed. At the limit no paid call starts until the next month, and everything unpaid goes on.
 5. **Learning across households.** No answer, watch or weight of one household reaches another's rows, model or brief. What the system admin gets is how well each strategy did on a household's own answers, as counts and scores, to decide what everybody is offered. A household is told so first and can say no.
 6. **A public service.** None is meant: this is for friends, by invitation, and no money is taken. Two households during the trial; a third comes after it. IMDb's, TMDB's and Stremio's terms and data protection stand against a public one. One of TMDB's terms, on machine learning and AI, is a question for an instance with a single household too.
-7. **Self-hosted first.** An instance with one household upgrades with no action, needs no system admin and shows no word about households. Whoever wants a second household runs one command on the server, which makes the system admin; every invitation, the first included, is made on that account's pages.
+7. **Self-hosted first.** An instance with one household upgrades with no action, needs no system admin and shows no word about households. Whoever wants a second household turns the setting on (D89) and runs one command on the server, which makes the system admin; every invitation, the first included, is made on that account's pages.
 
 The rest of this document gives the reasons.
 
@@ -328,5 +328,5 @@ A public service would hold working keys to many people's accounts, on an API th
 
 - The migration makes the first household and gives it everything. No name is asked for, and nothing in `config.json` or `.env` changes. The addon keeps its address.
 - With one household, no page, text or link speaks of households, to a member or an admin.
-- It needs no system admin. `job system-admin` on the server makes one, and that is the first step for whoever wants a second household. Every invitation, the first included, is made on that account's pages with no command, so no page of a household ever speaks of another.
-- `deploy/README.md` describes it in a section that somebody with one household can leave out.
+- It needs no system admin. `job system-admin` on the server makes one, and that is the first step after the setting for whoever wants a second household. Every invitation, the first included, is made on that account's pages with no command, so no page of a household ever speaks of another.
+- It is off unless the server's `SEVERAL_HOUSEHOLDS` turns it on (D89), and `docs/several-households.md` describes it, apart from the guide for one household.

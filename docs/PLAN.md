@@ -194,6 +194,7 @@ Decided by the maintainer on 31 December 2026 (`SPEC §11` D83), as a trial of w
 4. **The system admin** (T149): an account in no household, with the jobs, costs, limits, backups and keys of the instance, and how well each strategy did for each household.
 5. **An invitation** (T145): a household sets itself up, runs itself, and can leave.
 6. **Another country** (T150): release dates by country. It comes after T145 and T147, and holds up nothing above.
+7. **Off unless the server turns it on** (T151): the product is for one household, and several are an option of the server (`SPEC §11` D89).
 
 **Exit criteria:**
 

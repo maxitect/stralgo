@@ -27,7 +27,7 @@ pnpm lint
 pnpm test
 ```
 
-The tests need the database of `docker compose up`. They make databases of their own beside it, named after yours with `_test`, and call no outside service. `pnpm test <path>` runs one file.
+Stop `pnpm dev` first: `pnpm build` refuses while it runs. The tests need the database of `docker compose up`. They make databases of their own beside it, named after yours with `_test`, and call no outside service. `pnpm test <path>` runs one file.
 
 Some changes need more:
 

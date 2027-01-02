@@ -2,7 +2,7 @@
 
 **Rows of film and series recommendations on your household's Stremio home board: some for each person, some for all of you together.** You host it yourself, and it learns from what you have already watched.
 
-- **Is it for you?** You use Stremio, perhaps with others on one account, and have a machine that stays on. It serves no streams: it suggests what to watch, and Stremio does the rest.
+- **Is it for you?** You use [Stremio](https://www.stremio.com), an app that gathers films and series from many sources on one home board, perhaps with others on one account, and have a machine that stays on. It serves no streams: it suggests what to watch, and Stremio does the rest.
 - **What do you need?** Docker, a hostname with HTTPS, a free TMDB key and a Gemini key (about $1.50 for 50,000 titles). [The whole list](#to-run-it-for-real).
 - **How do you try it?** [On your own machine with made-up data](#try-it-with-made-up-data), in a few minutes, with no key and no Stremio account.
 
@@ -102,21 +102,21 @@ There is no telemetry. The running instance talks to these services:
 | The push service of your phone's maker | An encrypted message that names no title, such as "How was the film?" | Notifications. Only on devices that switch them on |
 | Posters and photos (`images.metahub.space`, `live.metahub.space`, `image.tmdb.org`) | The ids or addresses of the pictures, from the Stremio client or your browser | Posters, landscape art and faces |
 
-If you pair a TV, stralgo calls it over your home network.
+You can pair an LG TV, so that a title opens on it from your phone. stralgo then calls the TV over your home network.
 
 **What is written to Stremio.** Films that somebody answers as seen are marked as watched in the account. This is on by default, and the app gives a day's notice before the first time. Likes and loves are sent only if you turn that on, and nothing set in Stremio is overwritten unless you turn that on too. Each has a switch under _Settings_ ([deploy/README.md](deploy/README.md#what-is-written-to-stremio)).
 
-**What the language models get.** Nothing is sent without your own key (`ANTHROPIC_API_KEY`, or `TYPESAFE_API_KEY` for Jev) or Claude Code set up on your server. The admin switches each of these under _AI features_:
+**What the language models get.** Nothing is sent until you give the server a key (`ANTHROPIC_API_KEY`, or `TYPESAFE_API_KEY`), or set up [scripts for Claude Code](deploy/README.md#claude-code-on-the-server) there and choose it in the app. The admin switches each of these under _AI features_:
 
 - **The weekly curator** sends the Claude API a brief with each viewer's dossier, your household notes, recent watches and titles you turned down, under the viewers' slugs ([SPEC §7.2](docs/SPEC.md#72-run)). `config.example.json` has it on, so it runs on Sundays once there is a key.
 - **The dossier refresh** sends **every answer** of each viewer on titles, people, genres and themes, what was watched, the dossier and your household notes, under the viewer's slug ([SPEC §7.4](docs/SPEC.md#74-taste-dossier)). Off by default.
-- **Sorting titles into categories** sends public facts about titles (name, year, genres, keywords, categories, overview) and nothing about you, to the Claude API or to TypeSafe's (`api.typesafe.ai`) ([deploy/README.md](deploy/README.md#sorting-titles-into-categories)). Off by default.
+- **Sorting titles into categories** sends public facts about titles (name, year, genres, keywords, categories, overview) and nothing about you, to the Claude API or to Jev, a classification model of TypeSafe (`api.typesafe.ai`) ([deploy/README.md](deploy/README.md#sorting-titles-into-categories)). Off by default.
 
 A slug is often a first name: choose it with that in mind.
 
 Your history stays in your database and its backups. The addon token in the address is the only thing that protects the rows, and the pages need an account; `/health` is open and names no title or viewer.
 
-The optional [TabPFN service](deploy/README.md#tabpfn) fetches its weights from Hugging Face, and sends nothing of yours.
+The optional [TabPFN service](deploy/README.md#tabpfn), which tries out another way of ranking, fetches its weights from Hugging Face, and sends nothing of yours.
 
 ## Limits
 
@@ -130,7 +130,7 @@ The optional [TabPFN service](deploy/README.md#tabpfn) fetches its weights from 
 
 [Open an issue](https://github.com/maxitect/stralgo/issues/new/choose). Report a security or privacy problem [in private](SECURITY.md) instead.
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) says what is welcome and how to set up, and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) how the code is laid out. [`docs/SPEC.md`](docs/SPEC.md) is the whole design.
+Code from outside cannot be merged yet: it needs an agreement that is being prepared. [`CONTRIBUTING.md`](CONTRIBUTING.md) says what is welcome now and how to set up, and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) how the code is laid out. [`docs/SPEC.md`](docs/SPEC.md) is the whole design.
 
 stralgo is built with [Claude Code](https://claude.com/claude-code): agents write the code, the tests and the documents from written [tickets](docs/tickets/README.md), a second agent reviews each change, and the maintainer decides what is built.
 

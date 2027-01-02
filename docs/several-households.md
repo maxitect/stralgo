@@ -24,7 +24,7 @@ SEVERAL_HOUSEHOLDS=true
 docker compose -f deploy/compose.yaml up -d
 ```
 
-The value is `true` or `false`, and nothing or an empty value means `false`. While it is off, `job system-admin` and `job household add` refuse, and the pages of a system admin and of an invitation do not exist.
+The value is `true` or `false`, and nothing or an empty value means `false`. Any other word stops the start. While it is off, `job system-admin` and `job household add` refuse, and the pages of a system admin and of an invitation do not exist.
 
 It cannot be off where it is in use. With a second household, a system admin, an open link for one or an open invitation, `app` and `scheduler` do not start, and the log says what was found. **If your server has any of these from a version before this setting, add the line before you update.**
 

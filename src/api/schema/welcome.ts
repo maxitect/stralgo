@@ -12,8 +12,6 @@ export const welcomeSchema = z.object({
   ask: z
     .object({
       country: z.string(),
-      /** What to say to somebody who lives elsewhere. */
-      elsewhere: z.string(),
       language: z.string(),
       zones: z.array(z.string()),
       most: z.number(),

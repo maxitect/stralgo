@@ -24,6 +24,7 @@ import {
   titleCountries,
   titleEmbeddings,
   titleGenres,
+  titleHomeReleases,
   titleKeywords,
   titleNetworks,
   titlePeople,
@@ -85,6 +86,7 @@ export async function forgetGoneTitles(): Promise<number> {
           popularity: null,
           homeReleaseDate: null,
           homeReleaseCheckedAt: null,
+          homeReleasesReadAt: null,
           collectionId: null,
           productionFetchedAt: null,
           expandedAt: null,
@@ -92,7 +94,7 @@ export async function forgetGoneTitles(): Promise<number> {
         })
         .where(eq(titles.imdbId, imdbId));
       // The vector is made of TMDB's words
-      for (const table of [titleGenres, titleKeywords, titlePeople, titleNetworks, titleCompanies, titleCountries, seriesEpisodes, titleEmbeddings]) {
+      for (const table of [titleGenres, titleKeywords, titlePeople, titleNetworks, titleCompanies, titleCountries, titleHomeReleases, seriesEpisodes, titleEmbeddings]) {
         await tx.delete(table).where(eq(table.titleId, imdbId));
       }
       await tx.delete(titleRelated).where(or(eq(titleRelated.seedTitleId, imdbId), eq(titleRelated.titleId, imdbId)));

@@ -152,13 +152,9 @@ function Beginning({ ask, errors }: { ask: NonNullable<Welcome['ask']>; errors: 
           ))}
         </datalist>
         <p>
-          Country: <b className="font-semibold">{ask.country}</b>. Language: <b className="font-semibold">{ask.language}</b>, for everybody on
-          this server.
+          Country: <b className="font-semibold">{ask.country}</b>, which you can change later in Settings. Language:{' '}
+          <b className="font-semibold">{ask.language}</b>, for everybody on this server.
         </p>
-        <details>
-          <summary className="flex min-h-11 cursor-pointer items-center underline underline-offset-3">That is not my country</summary>
-          <p>{ask.elsewhere}</p>
-        </details>
       </section>
     </>
   );

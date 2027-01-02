@@ -28,6 +28,7 @@ import {
   titleCategories,
   titleCompanies,
   titleCountries,
+  titleHomeReleases,
   titleEmbeddings,
   titleGenres,
   titleImdbGenres,
@@ -99,7 +100,7 @@ const contents = async (tables: PgTable[], without: string[] = []) =>
     ),
   );
 
-const LINKS = [titleGenres, titleKeywords, titlePeople, titleNetworks, titleCompanies, titleCountries];
+const LINKS = [titleGenres, titleKeywords, titlePeople, titleNetworks, titleCompanies, titleCountries, titleHomeReleases];
 const SAID = [titleOpinions, personTastes, categoryCorrections, librarySnapshots, titleAudiences, titleAudienceViewers, titleImdbGenres, imdbRatings, titleSources];
 const JUDGED = [titleJudgements, titleCategories];
 
@@ -168,7 +169,7 @@ describe('a title read again', () => {
   it('changes its days alone when TMDB says the same', async () => {
     await household();
     await age(PERIOD + 1);
-    const days = ['enriched_at', 'production_fetched_at', 'home_release_checked_at', 'profile_fetched_at'];
+    const days = ['enriched_at', 'production_fetched_at', 'home_release_checked_at', 'home_releases_read_at', 'profile_fetched_at'];
     const all = [titles, people, ...LINKS, titleRelated, titleEmbeddings, categoryCallTitles, ...JUDGED, ...SAID];
     const before = await contents(all, days);
     const again = client();
@@ -261,7 +262,7 @@ describe('the categories of a title read again', () => {
 });
 
 describe('a title TMDB no longer has', () => {
-  const options = { timezone: 'UTC', curator: { enabled: false, runtime: 'api' as const } };
+  const options = { timezone: 'UTC', releaseRegions: ['GB'], curator: { enabled: false, runtime: 'api' as const } };
   /** Enough of a pool for a run to place something whatever becomes of the two. */
   const pool = async () => {
     const more = Array.from({ length: 30 }, (_, i) => ({ imdbId: `tt98000${String(i).padStart(2, '0')}`, tmdbId: 100 + i }));
@@ -295,7 +296,7 @@ describe('a title TMDB no longer has', () => {
     expect(later.fetchMovie).not.toHaveBeenCalled();
     const nothing = {
       tmdbId: null, originalLanguage: null, releaseDate: null, runtime: null, overview: null, tagline: null, tmdbVoteAverage: null,
-      popularity: null, homeReleaseDate: null, homeReleaseCheckedAt: null, collectionId: null, productionFetchedAt: null, expandedAt: null, enrichedAt: null,
+      popularity: null, homeReleaseDate: null, homeReleaseCheckedAt: null, homeReleasesReadAt: null, collectionId: null, productionFetchedAt: null, expandedAt: null, enrichedAt: null,
     };
     expect(await title(OWNED)).toMatchObject({ ...nothing, name: 'Film One in Stremio', type: 'movie' });
     expect(await title(OTHER)).toMatchObject({ ...nothing, name: OTHER });

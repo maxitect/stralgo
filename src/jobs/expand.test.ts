@@ -324,14 +324,14 @@ describe('expand with all sources', () => {
     await expect(expand(db, ['tmdb_discover'], client)).resolves.toEqual({ rowsRead: 1, rowsWritten: 1, rowsSkipped: 0 });
   });
 
-  it.each(['FR', 'GB'])('asks every discover list for the configured region, %s', async (region) => {
+  it.each(['FR', 'GB'])('asks for every list of films in the configured region, %s, and for the series once', async (region) => {
     const path = join(tmpdir(), `stralgo-expand-${process.pid}-${region}.json`);
     writeFileSync(path, JSON.stringify({ viewers: [{ slug: 'alex', name: 'Alex' }], region }));
     vi.stubEnv('CONFIG_PATH', path);
     const client = fakeClient();
     await expand(db, ['tmdb_discover'], client);
-    const asked = [...client.discoverMovies.mock.calls, ...client.discoverSeries.mock.calls].map(([first]) => first);
-    expect(asked).toEqual(Array(6).fill(region));
+    expect(client.discoverMovies.mock.calls.map(([first]) => first)).toEqual(Array(3).fill(region));
+    expect(client.discoverSeries).toHaveBeenCalledTimes(3);
   });
 });
 

@@ -118,12 +118,6 @@ describe('a change', () => {
     expect((await read()).rows.shared).toBe(long);
     expect((await save({ group: 'rows', rows: { picks: 'Picked' } })).status).toBe(204);
   });
-
-  it('can ask for the home release dates again', async () => {
-    expect((await post('/api/settings/recheck', {})).status).toBe(204);
-    expect((await waitingRequests(db, 'enrich')).map(({ argument }) => argument)).toEqual(['--recheck-home-release']);
-    expect((await read()).recheck).toEqual({ films: 0, minutes: 1, waiting: true });
-  });
 });
 
 describe('a bad value', () => {

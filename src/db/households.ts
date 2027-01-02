@@ -1,12 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { and, asc, eq, gt, gte, isNull, lt, lte, sql } from 'drizzle-orm';
 import type { z } from 'zod';
-import { configSchema } from '../config.js';
+import { configSchema, loadConfig } from '../config.js';
 import { params } from '../engine/params.js';
+import { errorMessage } from '../error-message.js';
 import { holdSystemAdmin } from './accounts.js';
 import { FIRST_HOUSEHOLD, getAuthDb, type HouseholdDb, householdDb, instanceDb, type Queries } from './index.js';
 import { householdInvitations, households, householdSettings, jobRuns, releaseRegions, viewers } from './schema/index.js';
-import { currentSettings } from './settings.js';
+import { currentSettings, loadSettings } from './settings.js';
 import { isListedTimeZone } from './time-zone.js';
 
 type Config = z.infer<typeof configSchema>;
@@ -20,8 +21,6 @@ export const listHouseholds = () =>
     .select({ id: households.id, name: households.name, monthUsd: households.monthUsd })
     .from(households)
     .orderBy(asc(households.id));
-
-export const severalHouseholds = async () => (await instanceDb().$count(households)) > 1;
 
 /**
  * Whether a household before this one had the job lately, and so read again what it reads of the whole catalogue. The
@@ -38,23 +37,24 @@ export const readByEarlier = async (db: HouseholdDb, jobName: string) =>
     ),
   )) > 0;
 
-/** Fails where the first household's countries are no longer the others', as after a change of `config.json` (SPEC §8.3). */
-export async function assertSameCountries(file: Config): Promise<void> {
-  const placeOf = ({ region, releaseRegions: releases }: Pick<Config, 'region' | 'releaseRegions'>) => `${region}; ${releases.toSorted().join(', ')}`;
-  const home = placeOf(await currentSettings(householdDb(FIRST_HOUSEHOLD), file));
-  const db = instanceDb();
-  const places = await db.select({ id: householdSettings.householdId, region: householdSettings.region }).from(householdSettings);
-  const releases = await db.select().from(releaseRegions);
-  for (const { id, region } of places) {
-    if (id === FIRST_HOUSEHOLD || !region) continue;
-    const theirs = placeOf({ region, releaseRegions: releases.filter((one) => one.householdId === id).map((one) => one.region) });
-    if (theirs === home) continue;
-    throw new Error(
-      `Invalid configuration: region and releaseRegions are now ${home}, and those of the other households ${theirs}. ` +
-        'They cannot be changed on this server for now, while it serves several households: put them back',
-    );
+type Place = Pick<Config, 'region' | 'releaseRegions'>;
+
+/** The region and release regions of every household, for what is read once for all. One whose settings cannot be read is left out. */
+export async function everyPlace(): Promise<Place[]> {
+  const file = loadConfig();
+  const places: Place[] = [];
+  for (const { id } of await listHouseholds()) {
+    try {
+      places.push(await currentSettings(householdDb(id), file));
+    } catch (error) {
+      console.error(`The region of household ${id} cannot be read: ${errorMessage(error)}`);
+    }
   }
+  return places;
 }
+
+/** What `titles.home_release_date` goes by, as in the version before T150. It goes with that column. */
+export const firstReleaseRegions = async () => (await loadSettings(householdDb(FIRST_HOUSEHOLD))).releaseRegions;
 
 /** Whose addon token it is. That of the first household is `ADDON_TOKEN`, and no row has it (SPEC §10.5). */
 export async function householdOfToken(token: string): Promise<Household['id'] | undefined> {
@@ -94,29 +94,26 @@ export type NewHousehold = Pick<Household, 'name'> &
   Pick<Config, 'viewers' | 'timezone'> & { monthUsd?: number; region?: string; releaseRegions?: string[] };
 
 /**
- * Makes an invited household, with no account and no Stremio yet. Its region and release regions are the first one's,
- * stored as its own. `file` is `config.json`.
+ * Makes an invited household, with no account and no Stremio yet. Without a region it has the first one's, and without
+ * release regions its region alone. `file` is `config.json`.
  */
 export async function addHousehold(
   { name, monthUsd = params.household_month_usd, region, releaseRegions: releases, ...given }: NewHousehold,
   file: Config,
 ): Promise<{ id: Household['id']; token: string }> {
-  const home = await currentSettings(householdDb(FIRST_HOUSEHOLD), file);
-  if ((region ?? home.region) !== home.region || (releases ?? home.releaseRegions).join() !== home.releaseRegions.join()) {
-    throw new Error(
-      `A household here has the region and the release regions of the first (${home.region}; ${home.releaseRegions.join(', ')}): ` +
-        'the date of a film’s release at home is stored for one set of countries. Another country needs ticket T150',
-    );
-  }
-  const { viewers: people, timezone } = configSchema.parse({ ...given, region: home.region });
+  const {
+    viewers: people,
+    timezone,
+    ...place
+  } = configSchema.parse({ ...given, region: region ?? (await currentSettings(householdDb(FIRST_HOUSEHOLD), file)).region, releaseRegions: releases });
   if (!(await isListedTimeZone(timezone))) throw new Error(`"${timezone}" is not a time zone that PostgreSQL lists`);
   const token = randomBytes(32).toString('hex');
   const id = await instanceDb().transaction(async (tx) => {
     const [made] = await tx.insert(households).values({ name, monthUsd, tokenHash: hashOf(token) }).returning({ id: households.id });
     const householdId = made!.id;
     await tx.insert(viewers).values(people.map((viewer, position) => ({ ...viewer, position, householdId })));
-    await tx.insert(householdSettings).values({ householdId, region: home.region, timezone, timezoneChosenAt: new Date() });
-    await tx.insert(releaseRegions).values(home.releaseRegions.map((one, position) => ({ householdId, region: one, position })));
+    await tx.insert(householdSettings).values({ householdId, region: place.region, timezone, timezoneChosenAt: new Date() });
+    await tx.insert(releaseRegions).values(place.releaseRegions.map((one, position) => ({ householdId, region: one, position })));
     return householdId;
   });
   return { id, token };
@@ -129,16 +126,11 @@ export const takeBackHousehold = (household: Household['id']) =>
     await tx.delete(households).where(eq(households.id, household));
   });
 
-/** Why a household in another country than the first one's is not taken (SPEC §8.3, until T150). */
-export const ONE_COUNTRY = 'Release dates are kept for one country so far, so this household’s rows would show films it cannot watch yet.';
-
 type Invitation = typeof householdInvitations.$inferSelect;
 export type NewInvitation = Pick<Invitation, 'codeHash' | 'name' | 'country' | 'monthUsd' | 'expiresAt'>;
 
-/** Stores an open link that makes a household, or says why not. `file` is `config.json`. */
-export async function saveInvitation(invitation: NewInvitation, file: Config): Promise<'made' | 'another country' | 'no system admin'> {
-  const { region } = await currentSettings(householdDb(FIRST_HOUSEHOLD), file);
-  if (invitation.country !== region) return 'another country';
+/** Stores an open link that makes a household, or says why not. */
+export async function saveInvitation(invitation: NewInvitation): Promise<'made' | 'no system admin'> {
   return getAuthDb().transaction(async (tx) => {
     if (!(await holdSystemAdmin(tx))) return 'no system admin';
     await tx.delete(householdInvitations).where(lte(householdInvitations.expiresAt, sql`now()`));
@@ -156,38 +148,34 @@ export async function takeBackInvitation(id: Invitation['id']): Promise<boolean>
 }
 
 class Undone extends Error {
-  constructor(readonly why: 'gone' | 'another country' | 'taken') {
+  constructor(readonly why: 'gone' | 'taken') {
     super(why);
   }
 }
 
 /**
- * Uses a link up, and makes its household, with the first one's regions as its own, and its admin: all of it, or nothing and
- * the link stays. Of two requests with one link, one gets it. `makeAdmin` writes in the transaction, and answers false
+ * Uses a link up, and makes its household, in the country the link names, and its admin: all of it, or nothing and the link
+ * stays. Of two requests with one link, one gets it. `makeAdmin` writes in the transaction, and answers false
  * where the user name is another's.
  */
 export async function joinHousehold(
   codeHash: string,
-  file: Config,
   makeAdmin: (tx: Queries, household: Household['id']) => Promise<boolean>,
   now = new Date(),
 ): Promise<'made' | Undone['why']> {
   const live = and(eq(householdInvitations.codeHash, codeHash), gt(householdInvitations.expiresAt, now));
-  // Anybody can call this: one with no link takes no connection from the rows, where the settings are read
+  // Anybody can call this: one with no link opens no transaction
   if (!(await getAuthDb().$count(householdInvitations, live))) return 'gone';
-  const home = await currentSettings(householdDb(FIRST_HOUSEHOLD), file);
   try {
     return await getAuthDb().transaction(async (tx): Promise<'made'> => {
       if (!(await holdSystemAdmin(tx))) throw new Undone('gone');
       const [invitation] = await tx.delete(householdInvitations).where(live).returning();
       if (!invitation) throw new Undone('gone');
       const { name, country, monthUsd } = invitation;
-      // The first one's may have changed since the link was made
-      if (country !== home.region) throw new Undone('another country');
       const [made] = await tx.insert(households).values({ name, monthUsd }).returning({ id: households.id });
       const householdId = made!.id;
       await tx.insert(householdSettings).values({ householdId, region: country });
-      await tx.insert(releaseRegions).values(home.releaseRegions.map((region, position) => ({ householdId, region, position })));
+      await tx.insert(releaseRegions).values({ householdId, region: country, position: 0 });
       if (!(await makeAdmin(tx, householdId))) throw new Undone('taken');
       return 'made';
     });

@@ -1,7 +1,11 @@
 import { and, eq, inArray } from 'drizzle-orm';
+import type { z } from 'zod';
+import type { configSchema } from '../config.js';
+import { localDate } from '../day.js';
 import type { HouseholdDb } from '../db/index.js';
 import { latestPicks } from '../db/curator.js';
 import { activeViewers } from '../db/labels.js';
+import { homeRelease } from '../db/home-releases.js';
 import { latestRun } from '../db/latest-run.js';
 import { poolMeans } from '../db/pool-means.js';
 import { homeRows, imdbRatings, titles } from '../db/schema/index.js';
@@ -16,15 +20,19 @@ const PLAYED_SINCE = 'Played since you said you’d watch it, so it is not recom
 const NOT_OUT = 'Not out at home yet, so it is not recommended for now.';
 const UNDER_FLOOR = 'Under the quality floor (IMDb rating or too few votes), so it is not recommended.';
 
-/** Why a title cannot reach the viewer's rows (SPEC §6.1), for those that cannot. `today` is the household's day. */
-export async function whyNot(db: HouseholdDb, titleIds: string[], viewerId: number, today: Date): Promise<Map<string, string>> {
+/** Of a household's settings, what says whether a film is out at home: its day and its release regions. */
+export type Place = Pick<z.infer<typeof configSchema>, 'timezone' | 'releaseRegions'>;
+
+/** Why a title cannot reach the viewer's rows (SPEC §6.1), for those that cannot. */
+export async function whyNot(db: HouseholdDb, titleIds: string[], viewerId: number, { timezone, releaseRegions }: Place): Promise<Map<string, string>> {
   if (!titleIds.length) return new Map();
+  const today = localDate(timezone, new Date());
   const found = await db
     .select({
       titleId: titles.imdbId,
       type: titles.type,
       releaseDate: titles.releaseDate,
-      homeReleaseDate: titles.homeReleaseDate,
+      homeReleaseDate: homeRelease(releaseRegions),
       averageRating: imdbRatings.averageRating,
       voteCount: imdbRatings.voteCount,
     })

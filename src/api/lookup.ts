@@ -80,7 +80,7 @@ export function lookupApi() {
       );
     }
     const ids = await Promise.all(found.results.map(({ tmdbId, type }) => titleByTmdbId(type!, tmdbId)));
-    const notes = await whyNot(db, ids.filter((id) => id !== undefined), viewerId, today(config));
+    const notes = await whyNot(db, ids.filter((id) => id !== undefined), viewerId, config);
     const answers = new Map((await readViewerOpinions(db, viewerId)).map((one) => [one.titleId, one.opinion]));
     const spans = await readSpans(ids.filter((id) => id !== undefined));
     return ids.map((id) => (id ? { id, answer: answers.get(id), note: notes.get(id), span: spans.get(id) } : {}));
@@ -161,7 +161,7 @@ export function lookupApi() {
       else if (titleId) {
         const whole = await covering(c.var.db, titleId, found);
         title = whole;
-        const note = (await whyNot(c.var.db, [titleId], c.var.viewer.id, today(c.var.config))).get(titleId);
+        const note = (await whyNot(c.var.db, [titleId], c.var.viewer.id, c.var.config)).get(titleId);
         message = [whole?.said ?? 'Added.', `${soon} It counts for your taste once it is prepared, usually within minutes.`, note].filter(Boolean).join(' ');
       } else {
         message = [`Added. ${soon}`, (answered === 'favourite' || answered === 'love') && 'Their films and series are brought in too, within a week at the latest.'].filter(Boolean).join(' ');

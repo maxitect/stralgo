@@ -24,7 +24,7 @@ export function searchApi() {
       viewerId === undefined ? [] : (await readViewerOpinions(c.var.db, viewerId)).map((one) => [one.titleId, one]),
     );
     const names = await usernames(c.var.db);
-    const notes = viewerId === undefined ? undefined : await whyNot(c.var.db, ids, viewerId, localDate(c.var.config.timezone, new Date()));
+    const notes = viewerId === undefined ? undefined : await whyNot(c.var.db, ids, viewerId, c.var.config);
     return c.json({
       groups: groups.map(({ ids: shown, ...one }) => ({
         ...one,

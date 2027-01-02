@@ -55,15 +55,22 @@ export const releaseDatesSchema = z.object({
 
 const HOME_RELEASE_TYPES = [4, 5, 6];
 
-/** The earliest digital, physical or TV release in any of the regions, as `YYYY-MM-DD` (SPEC §6.1). */
-export function homeReleaseDate({ results }: z.output<typeof releaseDatesSchema>, regions: readonly string[]) {
-  const dates = results
-    .filter((result) => regions.includes(result.iso_3166_1))
-    .flatMap((result) => result.release_dates)
-    .filter((release) => HOME_RELEASE_TYPES.includes(release.type))
-    .map((release) => release.release_date.slice(0, 10));
-  return dates.sort()[0] ?? null;
+/** The earliest digital, physical or TV release in each country that has one, as `YYYY-MM-DD` (SPEC §6.1). */
+export function homeReleases({ results }: z.output<typeof releaseDatesSchema>) {
+  const earliest = new Map<string, string>();
+  for (const { iso_3166_1: countryCode, release_dates } of results) {
+    if (!/^[A-Z]{2}$/.test(countryCode)) continue;
+    for (const { type, release_date } of release_dates) {
+      const releasedOn = release_date.slice(0, 10);
+      if (HOME_RELEASE_TYPES.includes(type) && !(releasedOn >= earliest.get(countryCode)!)) earliest.set(countryCode, releasedOn);
+    }
+  }
+  return [...earliest].map(([countryCode, releasedOn]) => ({ countryCode, releasedOn }));
 }
+
+/** The earliest of them in any of the regions. */
+export const homeReleaseDate = (releases: ReturnType<typeof homeReleases>, regions: readonly string[]): string | null =>
+  releases.flatMap(({ countryCode, releasedOn }) => (regions.includes(countryCode) ? [releasedOn] : [])).sort()[0] ?? null;
 
 export const movieSchema = z.object({
   ...detailsShape,
@@ -282,8 +289,8 @@ export const fetchSimilarSeries = (tmdbId: number, request: Request) =>
 export const discoverMovies = (region: string, filters: Record<string, string>, page: number, request: Request) =>
   get(moviePageSchema, '/discover/movie', { ...request, region }, { ...filters, page: String(page) });
 
-export const discoverSeries = (region: string, filters: Record<string, string>, page: number, request: Request) =>
-  get(seriesPageSchema, '/discover/tv', { ...request, region }, { ...filters, page: String(page) });
+export const discoverSeries = (filters: Record<string, string>, page: number, request: Request) =>
+  get(seriesPageSchema, '/discover/tv', request, { ...filters, page: String(page) });
 
 export const fetchTrendingMovies = (page: number, request: Request) =>
   get(moviePageSchema, '/trending/movie/week', request, { page: String(page) });

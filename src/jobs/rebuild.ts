@@ -113,11 +113,21 @@ export function household(
   });
 }
 
-type Options = { now?: Date; timezone?: string; curator?: ReturnType<typeof loadConfig>['curator'] };
+/** Of the household's settings, what its rows go by. */
+export type DaySettings = Pick<ReturnType<typeof loadConfig>, 'timezone' | 'curator' | 'releaseRegions'>;
+
+/** Those that are not given are read. With all given nothing is, for a caller with no configuration file. */
+export async function daySettings(db: HouseholdDb, { timezone, curator, releaseRegions }: Partial<DaySettings>): Promise<DaySettings> {
+  if (timezone && curator && releaseRegions) return { timezone, curator, releaseRegions };
+  const settings = await loadSettings(db);
+  return { timezone: timezone ?? settings.timezone, curator: curator ?? settings.curator, releaseRegions: releaseRegions ?? settings.releaseRegions };
+}
+
+type Options = { now?: Date } & Partial<DaySettings>;
 
 /** What the rows of a day are assembled from, read once, so that two versions of the engine can share it. */
-export async function loadDay(db: HouseholdDb, today: Date, timezone: string, curator: NonNullable<Options['curator']>) {
-  const { inputs, catalogue, poolMeans, favourites, tastes, impressions } = await loadRowsInputs(db);
+export async function loadDay(db: HouseholdDb, today: Date, { timezone, curator, releaseRegions }: DaySettings) {
+  const { inputs, catalogue, poolMeans, favourites, tastes, impressions } = await loadRowsInputs(db, releaseRegions);
   if (!inputs.viewers.length) throw new Error('No active viewer: nothing to rank for');
 
   const stored = await readPicks(db, curator.enabled, timezone, today);
@@ -209,12 +219,9 @@ export async function loadDay(db: HouseholdDb, today: Date, timezone: string, cu
 const INSERT_ROWS = 1000;
 
 /** Writes a new recommendation run holding the rows of the day in the configured time zone (SPEC §2.3). */
-export async function rebuild(db: HouseholdDb, { now = new Date(), timezone: zone, curator: given }: Options = {}) {
-  // Both given, nothing is read: a caller with no configuration file has them
-  const settings = zone && given ? undefined : await loadSettings(db);
-  const timezone = zone ?? settings!.timezone;
-  const curator = given ?? settings!.curator;
-  const { viewers, catalogue, candidates, tastes, sentences, know, assemble, neverCandidates } = await loadDay(db, localDate(timezone, now), timezone, curator);
+export async function rebuild(db: HouseholdDb, { now = new Date(), ...given }: Options = {}) {
+  const settings = await daySettings(db, given);
+  const { viewers, catalogue, candidates, tastes, sentences, know, assemble, neverCandidates } = await loadDay(db, localDate(settings.timezone, now), settings);
   const known = know();
   const rows = assemble(undefined, known);
   const toCheck = await neverCandidates(known);

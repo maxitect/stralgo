@@ -3,6 +3,7 @@ import { loadSettings } from '../db/settings.js';
 import { dayIn } from '../day.js';
 import { picksSince } from '../db/curator.js';
 import { readDismissals } from '../db/dismissals.js';
+import { homeRelease } from '../db/home-releases.js';
 import type { HouseholdDb } from '../db/index.js';
 import { activeViewers } from '../db/labels.js';
 import { loadTastes } from '../db/rows-inputs.js';
@@ -53,9 +54,15 @@ export async function readShareable(db: HouseholdDb, now: Date): Promise<Shareab
     ...[...refused.values()].flatMap((held) => [...held]),
   ]);
 
-  const day = dayIn((await loadSettings(db)).timezone, now);
+  const { timezone, releaseRegions } = await loadSettings(db);
+  const day = dayIn(timezone, now);
   const watchable = new Set(
-    (await db.select().from(titles).where(inArray(titles.imdbId, ids))).flatMap((title) => {
+    (
+      await db
+        .select({ imdbId: titles.imdbId, type: titles.type, releaseDate: titles.releaseDate, homeReleaseDate: homeRelease(releaseRegions) })
+        .from(titles)
+        .where(inArray(titles.imdbId, ids))
+    ).flatMap((title) => {
       const from = watchableDate(title);
       return from !== null && from <= day ? [title.imdbId] : [];
     }),

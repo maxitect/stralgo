@@ -69,7 +69,6 @@ const calls: [route: string, body: unknown, status: number][] = [
   ['POST /api/system/run', { job: 'backup' }, 204],
   ['POST /api/system/run', { job: 'ratings' }, 204],
   ['POST /api/system/run', { job: 'sync' }, 404],
-  ['POST /api/system/recheck', {}, 204],
   ['POST /api/system/download', { password: 'not the password' }, 403],
   ['POST /api/system/learners/check', {}, 409],
   ['POST /api/system/learners/test', { learner: 'linear' }, 204],

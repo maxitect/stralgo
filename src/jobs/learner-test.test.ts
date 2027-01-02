@@ -132,7 +132,7 @@ describe('a test of a learner', { timeout: 120_000 }, () => {
   });
 
   it('leaves the learner at no weight after a comparison, also one that throws', async () => {
-    const options = { timezone: 'UTC', now: date, curator: { enabled: false, runtime: 'api' as const } };
+    const options = { timezone: 'UTC', releaseRegions: ['GB'], now: date, curator: { enabled: false, runtime: 'api' as const } };
     await compareVersions(db, 'linear', options);
     expect(params.w_learned).toBe(0);
     const before = versions.linear.learned;
@@ -148,7 +148,7 @@ describe('a test of a learner', { timeout: 120_000 }, () => {
   });
 
   it('asks nothing about a learner that is switched off while its picks are worked out', async () => {
-    const options = { timezone: 'UTC', now: date, curator: { enabled: false, runtime: 'api' as const } };
+    const options = { timezone: 'UTC', releaseRegions: ['GB'], now: date, curator: { enabled: false, runtime: 'api' as const } };
     await saveLearnerChoice(db, 'linear', true);
     await askAbout(db, 'linear', options);
     expect(await latestVersionRun(db)).toMatchObject({ version: 'linear' });

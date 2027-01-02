@@ -33,11 +33,11 @@ function summary({ id, runtime, promptVersion, status, failureReason, calls, sco
 export const curatorTracesApi = () =>
   new Hono<AccessEnv>()
     .get('/', async (c) =>
-      c.json({ traces: (await scoredTraces(c.var.db, { limit: LISTED }, c.var.config.timezone)).map(summary) } satisfies z.infer<typeof curatorTracesSchema>),
+      c.json({ traces: (await scoredTraces(c.var.db, { limit: LISTED }, c.var.config)).map(summary) } satisfies z.infer<typeof curatorTracesSchema>),
     )
     .get('/:id', async (c) => {
       const id = idSchema.safeParse(c.req.param('id'));
-      const [trace] = id.success ? await scoredTraces(c.var.db, { id: id.data }, c.var.config.timezone) : [];
+      const [trace] = id.success ? await scoredTraces(c.var.db, { id: id.data }, c.var.config) : [];
       if (!trace) return c.body(null, 404);
       const searches = await readTraceSearches(c.var.db, trace.id);
       return c.json({

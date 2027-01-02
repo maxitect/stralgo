@@ -23,7 +23,7 @@ import {
   setAccountViewer,
   takeInvite,
 } from '../db/accounts.js';
-import { joinHousehold, ONE_COUNTRY } from '../db/households.js';
+import { joinHousehold } from '../db/households.js';
 import { activeViewers } from '../db/labels.js';
 import {
   type accountsSchema,
@@ -141,7 +141,7 @@ export function accountsApi(authFor: AuthFor, file: z.infer<typeof configSchema>
       const gone = () => refuse(c, 'This link has been used or has expired. Ask for a new one.');
       const user = inviteAcceptSchema.safeParse(await body(c));
       if (!user.success) return refuse(c, RULES);
-      const made = await joinHousehold(hashOfCode(user.data.code), file, async (tx, household) => {
+      const made = await joinHousehold(hashOfCode(user.data.code), async (tx, household) => {
         // Only for the holder of a live link: nobody else learns which user names exist
         if (await isUsernameTaken(user.data.username, tx)) return false;
         await createUser(c, user.data, 'admin', household, undefined, authFor(isSecure(c), 'household', tx).auth);
@@ -153,7 +153,6 @@ export function accountsApi(authFor: AuthFor, file: z.infer<typeof configSchema>
       });
       if (made === 'gone') return gone();
       if (made === 'taken') return refuse(c, 'That user name is taken.');
-      if (made === 'another country') return refuse(c, `${ONE_COUNTRY} Ask whoever invited you.`);
       await startSession(c, user.data);
       return go(c, '/welcome');
     })

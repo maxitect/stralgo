@@ -4,7 +4,7 @@ import { createApp } from './addon/app.js';
 import { newSetupCode } from './api/accounts.js';
 import { type configSchema, loadConfig } from './config.js';
 import { hasAccounts } from './db/accounts.js';
-import { assertSameCountries, listHouseholds } from './db/households.js';
+import { listHouseholds } from './db/households.js';
 import { closeDb, FIRST_HOUSEHOLD, type HouseholdDb, householdDb } from './db/index.js';
 import { requestJob } from './db/job-requests.js';
 import { householdOf } from './db/job-run.js';
@@ -67,7 +67,6 @@ async function main([mode, jobName, ...jobArgs]: string[]): Promise<void> {
   if (mode === 'serve' || mode === 'schedule') {
     await assertHouseholdsApart();
     await assertTimeZone(config.timezone);
-    await assertSameCountries(config);
   }
   // `config.json` and the environment are the first household's
   const db = householdDb(FIRST_HOUSEHOLD);

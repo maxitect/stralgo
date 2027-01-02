@@ -157,7 +157,6 @@ export const rules: Record<string, Rule> = {
   'POST /api/ai': adminData,
   'GET /api/settings': adminData,
   'POST /api/settings': adminData,
-  'POST /api/settings/recheck': adminData,
   'POST /api/settings/stremio/start': adminData,
   'POST /api/settings/stremio/replace': adminData,
   // An invited household's own: who is in it, its addon's address, a copy of its data, and its end. The routes see to it
@@ -271,7 +270,6 @@ export const rules: Record<string, Rule> = {
   'POST /api/system/settings': system,
   'POST /api/system/categories': system,
   'POST /api/system/run': system,
-  'POST /api/system/recheck': system,
   'POST /api/system/download': system,
   'POST /api/system/learners/check': system,
   'POST /api/system/learners/test': system,

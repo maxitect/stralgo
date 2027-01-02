@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { configSchema } from '../config.js';
 import { loadSettings } from '../db/settings.js';
 import { dayIn } from '../day.js';
 import { readScoredPicks, readTraces } from '../db/curator-traces.js';
@@ -57,10 +58,10 @@ export const scoreLines = (one: Score): string[] => [
 ];
 
 /** The stored traces with their scores, the latest first. */
-export async function scoredTraces(db: HouseholdDb, which: Parameters<typeof readTraces>[1], timezone: string) {
+export async function scoredTraces(db: HouseholdDb, which: Parameters<typeof readTraces>[1], { timezone, releaseRegions }: Pick<z.infer<typeof configSchema>, 'timezone' | 'releaseRegions'>) {
   const traces = await readTraces(db, which);
   const runIds = traces.flatMap(({ runId }) => runId ?? []);
-  const picks = runIds.length ? await readScoredPicks(db, runIds) : [];
+  const picks = runIds.length ? await readScoredPicks(db, runIds, releaseRegions) : [];
   return traces.map((trace) => ({
     ...trace,
     score: score([
@@ -80,7 +81,7 @@ export const costOf = (calls: readonly { costUsd: number | null }[]): number | n
 /** Prints the score of a trace, or of the latest. */
 export async function curatorScores(db: HouseholdDb, args: string[]): Promise<void> {
   const [id] = z.union([z.tuple([]), z.tuple([z.coerce.number().int().positive()])], { error: 'Usage: curator-score [trace id]' }).parse(args);
-  const [trace] = await scoredTraces(db, id === undefined ? { limit: 1 } : { id }, (await loadSettings(db)).timezone);
+  const [trace] = await scoredTraces(db, id === undefined ? { limit: 1 } : { id }, await loadSettings(db));
   if (!trace) throw new Error('There is no such trace');
   const cost = costOf(trace.calls);
   console.log(

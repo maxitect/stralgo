@@ -8,7 +8,7 @@ import { hashOfCode, linkExpiry, newLinkCode } from '../auth/link-code.js';
 import type { configSchema } from '../config.js';
 import { dayIn } from '../day.js';
 import { hasSystemAdmin, isUsernameTaken, restoreSystemLink, takeSystemLink } from '../db/accounts.js';
-import { ONE_COUNTRY, saveInvitation, takeBackInvitation } from '../db/households.js';
+import { saveInvitation, takeBackInvitation } from '../db/households.js';
 import { FIRST_HOUSEHOLD } from '../db/index.js';
 import { LEARNER_CHECK, LEARNER_FOR_ALL } from '../db/job-requests.js';
 import { type Learner, readService } from '../db/learners.js';
@@ -32,7 +32,6 @@ import { tmdbAge } from '../db/tmdb-data.js';
 import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
 import { latestDump } from '../jobs/backup.js';
-import { recheckEstimate } from '../jobs/enrich.js';
 import { tabpfnVerdict } from '../jobs/learner-machine.js';
 import { leave } from '../jobs/leave.js';
 import { addressOf, RULES } from './accounts.js';
@@ -55,7 +54,7 @@ import {
   systemSettingsSchema,
   takeBackSchema,
 } from './schema/system.js';
-import { RECHECK, refusedFields, timesOf } from './settings.js';
+import { refusedFields, timesOf } from './settings.js';
 import { backupDir, sendDump, size } from './status.js';
 import { dateFormat, nameOfJob, requestOf, sharedJobs, usd } from './status-jobs.js';
 import { resultsPage } from './system-results.js';
@@ -171,7 +170,6 @@ async function page(config: Config, username: string, now = new Date()): Promise
     limits: { maxPerRunUsd: config.categories.maxPerRunUsd, maxPerMonthUsd: config.categories.maxPerMonthUsd },
     times: timesOf(config, 'server'),
     categories: await categoriesFeature(config, sorting?.last ?? null, now),
-    recheck: { ...(await recheckEstimate()), waiting: requests.some((one) => one.jobName === 'enrich' && one.argument === RECHECK) },
   };
 }
 
@@ -246,8 +244,7 @@ export function systemApi(authFor: AuthFor, file: Config, signIn: ReturnType<typ
         return refuse(c, what === 'The limit' || !what ? 'A limit is a number of dollars, 0 or more.' : `${what} ${why}.`, 400);
       }
       const code = newLinkCode();
-      const made = await saveInvitation({ ...parsed.data, codeHash: hashOfCode(code), expiresAt: linkExpiry(new Date()) }, file);
-      if (made === 'another country') return refuse(c, ONE_COUNTRY);
+      const made = await saveInvitation({ ...parsed.data, codeHash: hashOfCode(code), expiresAt: linkExpiry(new Date()) });
       // `--remove` on the server got there first
       if (made === 'no system admin') return c.body(null, 404);
       return c.json({ name: parsed.data.name, url: addressOf(c, `/join#${code}`) } satisfies z.infer<typeof invitationSchema>);
@@ -309,11 +306,6 @@ export function systemApi(authFor: AuthFor, file: Config, signIn: ReturnType<typ
       if (job.run.blocked) return refuse(c, job.run.blocked);
       if (job.run.cost && !parsed.data.paid) return refuse(c, 'This run costs money. Agree to it first.');
       await requestShared(...requestOf(job.id)!);
-      return done(c);
-    })
-    .post('/recheck', async (c) => {
-      // It is about the whole catalogue, so it is asked for by nobody's household
-      await requestShared('enrich', RECHECK);
       return done(c);
     })
     .post('/download', async (c) => {

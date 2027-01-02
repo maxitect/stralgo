@@ -2,7 +2,6 @@ import { type Context, Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import { hasSystemAdmin } from '../db/accounts.js';
-import { ONE_COUNTRY } from '../db/households.js';
 import { FIRST_HOUSEHOLD } from '../db/index.js';
 import { requestJob } from '../db/job-requests.js';
 import { saysYes } from '../db/strategies.js';
@@ -29,7 +28,6 @@ export function welcomeApi() {
           principal.isAdmin && !config.viewers.length
             ? {
                 country: nameOf('region', config.region),
-                elsewhere: `${ONE_COUNTRY} Ask whoever invited you.`,
                 language: nameOf('language', config.language),
                 zones: await timeZones(),
                 most: params.household_viewers,

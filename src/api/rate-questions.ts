@@ -28,7 +28,7 @@ import type { rateLists } from './schema/rate.js';
 import { titlesToLookAt } from './look-again.js';
 import { cardIdOf, readCheck } from './still-never.js';
 import { endsQuestion } from './who-questions.js';
-import { whyNot } from './why-not.js';
+import { type Place, whyNot } from './why-not.js';
 import { type HouseholdDb, whenHouseholdGoes } from '../db/index.js';
 
 // The page holds these ready, and asks for more while it still has some
@@ -232,12 +232,12 @@ async function othersRated(viewerId: number, list: (typeof rateLists)[number], a
 }
 
 /** Every answer of one viewer, the latest first. */
-export async function rateAnswers(db: HouseholdDb, viewerId: number, today: Date) {
+export async function rateAnswers(db: HouseholdDb, viewerId: number, place: Place) {
   const answers = await readViewerOpinions(db, viewerId);
   const found = await cards(db, viewerId, answers);
   const names = await usernames(db);
   // A card opened from the list says what the title's own page does
-  const notes = await whyNot(db, answers.map(({ titleId }) => titleId), viewerId, today);
+  const notes = await whyNot(db, answers.map(({ titleId }) => titleId), viewerId, place);
   return found.map((card, i) => ({
     ...card,
     opinion: answers[i]!.opinion,
@@ -247,17 +247,17 @@ export async function rateAnswers(db: HouseholdDb, viewerId: number, today: Date
 }
 
 /** One title of the catalogue as the search would show it, or nothing. */
-export async function rateTitle(db: HouseholdDb, viewerId: number, titleId: string, today: Date) {
+export async function rateTitle(db: HouseholdDb, viewerId: number, titleId: string, place: Place) {
   if (!(await isKnownTitle(titleId))) return undefined;
-  const [found] = await answeredCards(db, viewerId, [titleId], today);
+  const [found] = await answeredCards(db, viewerId, [titleId], place);
   return found;
 }
 
 /** Each title with the viewer's own answer and why it cannot be recommended. */
-async function answeredCards(db: HouseholdDb, viewerId: number, ids: string[], today: Date) {
+async function answeredCards(db: HouseholdDb, viewerId: number, ids: string[], place: Place) {
   const answers = new Map((await readViewerOpinions(db, viewerId)).map((one) => [one.titleId, one]));
   const names = await usernames(db);
-  const notes = await whyNot(db, ids, viewerId, today);
+  const notes = await whyNot(db, ids, viewerId, place);
   const found = await cards(db, viewerId, ids.map((titleId) => ({ titleId })));
   return found.map((card) => {
     const answer = answers.get(card.id);
@@ -266,8 +266,8 @@ async function answeredCards(db: HouseholdDb, viewerId: number, ids: string[], t
 }
 
 /** The titles found by a description, as one group, the nearest first. */
-export async function rateDescribed(db: HouseholdDb, viewerId: number, ids: string[], today: Date) {
-  const byId = new Map((await answeredCards(db, viewerId, ids, today)).map((card) => [card.id, card]));
+export async function rateDescribed(db: HouseholdDb, viewerId: number, ids: string[], place: Place) {
+  const byId = new Map((await answeredCards(db, viewerId, ids, place)).map((card) => [card.id, card]));
   const group = { key: 'description', kind: 'description' as const, label: 'Nearest to your description', total: byId.size, close: false };
   return ids.flatMap((id) => (byId.has(id) ? [{ ...byId.get(id)!, group }] : []));
 }
@@ -276,10 +276,10 @@ export async function rateDescribed(db: HouseholdDb, viewerId: number, ids: stri
  * What answers `query`, group by group, each title with the viewer's own answer, why it cannot be recommended and the
  * group it was found in. A title may stand in two groups.
  */
-export async function rateSearch(db: HouseholdDb, viewerId: number, query: string, today: Date, group?: string, from?: number) {
+export async function rateSearch(db: HouseholdDb, viewerId: number, query: string, place: Place, group?: string, from?: number) {
   if (!query) return [];
   const groups = await searchGroups(db, query, group, from);
-  const cards = await answeredCards(db, viewerId, [...new Set(groups.flatMap(({ ids }) => ids))], today);
+  const cards = await answeredCards(db, viewerId, [...new Set(groups.flatMap(({ ids }) => ids))], place);
   const byId = new Map(cards.map((card) => [card.id, card]));
   return groups.flatMap(({ ids, ...found }) => ids.flatMap((id) => (byId.has(id) ? [{ ...byId.get(id)!, group: found }] : [])));
 }

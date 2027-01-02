@@ -24,7 +24,7 @@ const db = useTestDb();
 
 const alex = { slug: 'alex', name: 'Alex' };
 const sam = { slug: 'sam', name: 'Sam' };
-const options = { timezone: 'UTC', now: new Date('2026-06-15T12:00:00Z'), curator: { enabled: false, runtime: 'api' as const } };
+const options = { timezone: 'UTC', releaseRegions: ['GB'], now: new Date('2026-06-15T12:00:00Z'), curator: { enabled: false, runtime: 'api' as const } };
 
 // An angle from 0, what the household likes, to 1.5, what it does not
 const films = Array.from({ length: 400 }, (_, i) => ({ imdbId: `tt99${String(i).padStart(5, '0')}`, angle: (i % 200) / 132 }));

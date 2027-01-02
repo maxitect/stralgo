@@ -49,7 +49,6 @@ export const systemPageSchema = z.object({
   limits: settingsPageSchema.shape.limits.unwrap(),
   times: settingsPageSchema.shape.times,
   categories: aiFeatureSchema,
-  recheck: settingsPageSchema.shape.recheck.unwrap(),
 });
 
 const figureSchema = z.object({

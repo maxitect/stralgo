@@ -1,5 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
+import { homeRelease } from '../db/home-releases.js';
+import { firstReleaseRegions } from '../db/households.js';
 import { loadSettings } from '../db/settings.js';
 import { dayIn } from '../day.js';
 import { picksSince, turnedDownAnswers } from '../db/curator.js';
@@ -30,6 +32,7 @@ import {
   fetchSeasonList,
   fetchSeasons,
   fetchSeries,
+  homeReleaseDate,
   resolveTitle,
   searchMovies,
   searchSeries,
@@ -58,7 +61,7 @@ export const tmdb = {
   fetchSeasons,
   fetchSeriesMeta,
 };
-type Access = { api: typeof tmdb & NonNullable<Parameters<typeof resolveTitle>[2]>; request: Parameters<typeof resolveTitle>[1]; releaseRegions: readonly string[] };
+type Access = { api: typeof tmdb & NonNullable<Parameters<typeof resolveTitle>[2]>; request: Parameters<typeof resolveTitle>[1]; releaseRegions: readonly string[]; firstRegions: readonly string[] };
 
 /** TMDB in turn with the other jobs, with the key and the household's settings. */
 async function tmdbAccess(db: HouseholdDb, client: typeof tmdb): Promise<Access> {
@@ -81,6 +84,7 @@ async function tmdbAccess(db: HouseholdDb, client: typeof tmdb): Promise<Access>
     api: { ...api, findWhole: (entry: Parameters<typeof findWhole>[0]) => findWhole(entry, request, api) },
     request,
     releaseRegions,
+    firstRegions: await firstReleaseRegions(),
   };
 }
 
@@ -288,19 +292,36 @@ const missingOf = (checked: readonly Checked[]) =>
     ? Math.max(0, params.curator_correction_below - countedOf(checked).length - rejectedOf(checked).length)
     : 0;
 
+/** The dates of a title that TMDB was just asked about, as the household has them. */
+export const datesOf = ({ scalars, homeReleases }: NonNullable<Checked['details']>, { releaseRegions }: Pick<Access, 'releaseRegions'>) => ({
+  releaseDate: scalars.releaseDate,
+  homeReleaseDate: homeReleaseDate(homeReleases, releaseRegions),
+});
+
 /** The picks, each valid one with the dates it is new or old by: the catalogue's, or TMDB's for a title it does not hold. */
-async function withDates(checked: Checked[], { api, request, releaseRegions }: Access): Promise<Checked[]> {
+async function withDates(checked: Checked[], access: Access): Promise<Checked[]> {
   const ids = checked.flatMap(({ found, outcome }) => (outcome === 'valid' ? [found!.imdbId] : []));
-  const held = new Map((await getDb().select().from(titles).where(inArray(titles.imdbId, ids))).map((title) => [title.imdbId, title]));
+  const held = new Map(
+    (
+      await getDb()
+        .select({
+          imdbId: titles.imdbId,
+          enrichedAt: titles.enrichedAt,
+          dates: { releaseDate: titles.releaseDate, homeReleaseDate: homeRelease(access.releaseRegions) },
+        })
+        .from(titles)
+        .where(inArray(titles.imdbId, ids))
+    ).map((title) => [title.imdbId, title]),
+  );
   const dated: Checked[] = [];
   for (const one of checked) {
     const title = one.found && held.get(one.found.imdbId);
     if (one.outcome !== 'valid') dated.push(one);
-    else if (title?.enrichedAt) dated.push({ ...one, dates: title });
+    else if (title?.enrichedAt) dated.push({ ...one, dates: title.dates });
     else {
       try {
-        const details = await fetchDetails(one.pick.type, one.found!.tmdbId, api, request, releaseRegions);
-        dated.push({ ...one, details, dates: details.scalars });
+        const details = await fetchDetails(one.pick.type, one.found!.tmdbId, access.api, access.request, access.firstRegions);
+        dated.push({ ...one, details, dates: datesOf(details, access) });
       } catch (error) {
         if (isHttpStatus(error, 401)) throw error;
         // The ingest asks again

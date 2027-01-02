@@ -14,6 +14,7 @@ import {
   movieSchema,
   moviePageSchema,
   homeReleaseDate,
+  homeReleases,
   personCreditsSchema,
   personPageSchema,
   releaseDatesSchema,
@@ -80,7 +81,7 @@ describe('recorded responses', () => {
 
 describe('home release date', () => {
   // GB: theatrical, then digital and physical. US: theatrical only, before GB's digital date
-  const recorded = releaseDatesSchema.parse(read('movie-489999-release_dates.json'));
+  const recorded = homeReleases(releaseDatesSchema.parse(read('movie-489999-release_dates.json')));
 
   test('is the earliest home release across the regions, not an earlier cinema release', () => {
     expect(homeReleaseDate(recorded, ['GB', 'US'])).toBe('2018-12-24');
@@ -92,16 +93,33 @@ describe('home release date', () => {
     expect(homeReleaseDate(recorded, ['ZZ'])).toBeNull();
   });
 
+  test('has the earliest of each country that has one, and no cinema release', () => {
+    const at = (type: number, day: string) => ({ type, release_date: `${day}T00:00:00.000Z` });
+    const reply = releaseDatesSchema.parse({
+      results: [
+        { iso_3166_1: 'FR', release_dates: [at(3, '2026-01-01'), at(5, '2026-06-01'), at(4, '2026-05-01')] },
+        { iso_3166_1: 'GB', release_dates: [at(4, '2026-02-03')] },
+        { iso_3166_1: 'US', release_dates: [at(3, '2026-01-01')] },
+      ],
+    });
+    expect(homeReleases(reply)).toEqual([
+      { countryCode: 'FR', releasedOn: '2026-05-01' },
+      { countryCode: 'GB', releasedOn: '2026-02-03' },
+    ]);
+  });
+
   test('takes types 4, 5 and 6, and none of 1 to 3', () => {
     const of = (...types: number[]) =>
-      releaseDatesSchema.parse({
-        results: [
-          {
-            iso_3166_1: 'FR',
-            release_dates: types.map((type) => ({ type, release_date: `2020-0${type}-01T00:00:00.000Z` })),
-          },
-        ],
-      });
+      homeReleases(
+        releaseDatesSchema.parse({
+          results: [
+            {
+              iso_3166_1: 'FR',
+              release_dates: types.map((type) => ({ type, release_date: `2020-0${type}-01T00:00:00.000Z` })),
+            },
+          ],
+        }),
+      );
     expect(homeReleaseDate(of(1, 2, 3), ['FR'])).toBeNull();
     for (const type of [4, 5, 6]) expect(homeReleaseDate(of(1, type), ['FR'])).toBe(`2020-0${type}-01`);
   });
@@ -166,15 +184,18 @@ describe('discover', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   test.each([
-    ['movie', discoverMovies],
-    ['tv', discoverSeries],
-  ] as const)('sends the region, the page and the filters for %s', async (path, discover) => {
+    ['movie', (request_: typeof request) => discoverMovies('FR', { sort_by: 'popularity.desc' }, 2, request_), 'FR'],
+    // TMDB has one list of series for every region
+    ['tv', (request_: typeof request) => discoverSeries({ sort_by: 'popularity.desc' }, 2, request_), undefined],
+  ] as const)('sends the page and the filters for %s, and the region where the list goes by it', async (path, discover, region) => {
     const stub = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(read(`discover-${path}.json`))));
     vi.stubGlobal('fetch', stub);
-    await discover('FR', { sort_by: 'popularity.desc' }, 2, request);
+    await discover(request);
     const url = new URL(String(stub.mock.calls[0]?.[0]));
     expect(url.pathname).toBe(`/3/discover/${path}`);
-    expect(Object.fromEntries(url.searchParams)).toMatchObject({ region: 'FR', page: '2', sort_by: 'popularity.desc' });
+    const sent = Object.fromEntries(url.searchParams);
+    expect(sent).toMatchObject({ page: '2', sort_by: 'popularity.desc' });
+    expect(sent.region).toBe(region);
   });
 });
 

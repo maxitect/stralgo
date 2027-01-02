@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadSettings } from '../db/settings.js';
-import { readByEarlier } from '../db/households.js';
+import { everyPlace, firstReleaseRegions, readByEarlier } from '../db/households.js';
 import { FIRST_HOUSEHOLD, getDb, type HouseholdDb } from '../db/index.js';
 import { notLatelyGone } from '../db/tmdb-data.js';
 import { readCredits, readFavourites } from '../db/people.js';
@@ -214,7 +214,8 @@ export async function expand(
 ) {
   const { TMDB_API_KEY: apiKey } = envSchema.pick({ TMDB_API_KEY: true }).parse(process.env);
   if (!apiKey) throw new Error('TMDB_API_KEY is not set: the expand job needs it to read titles');
-  const { language, region, releaseRegions } = await loadSettings(db);
+  const { language } = await loadSettings(db);
+  const firstRegions = await firstReleaseRegions();
   const request = { apiKey, language };
 
   const limit = retrying(tmdbTurn);
@@ -257,7 +258,7 @@ export async function expand(
     const imdbId = external?.imdb_id;
     if (!imdbId || !isImdbId(imdbId)) return { added: false };
     if (storedIds.has(imdbId)) return { imdbId, added: false };
-    const details = await fetchDetails(type, tmdbId, api, request, releaseRegions).catch(notFound);
+    const details = await fetchDetails(type, tmdbId, api, request, firstRegions).catch(notFound);
     if (!details) return { added: false };
     if (accepts && !accepts(details.people)) return { added: false, refused: true };
     const added = await db.transaction(async (tx) => {
@@ -439,13 +440,16 @@ export async function expand(
           { ...popular, 'first_air_date.gte': since, 'first_air_date.lte': day(now) },
         ],
       ] as const;
+      // What a list of films holds may depend on the region, so each region of a household is asked about once. A list of
+      // series is the same for all
+      const regions = new Set((await everyPlace()).map(({ region }) => region));
       for (const [list, depth, filmFilters, showFilters] of lists) {
-        await walk('tmdb_discover', `${list} films`, depth, (page) =>
-          filmPage(api.discoverMovies(region, filmFilters, page, request)),
-        );
-        await walk('tmdb_discover', `${list} series`, depth, (page) =>
-          showPage(api.discoverSeries(region, showFilters, page, request)),
-        );
+        for (const region of regions) {
+          await walk('tmdb_discover', `${list} films`, depth, (page) =>
+            filmPage(api.discoverMovies(region, filmFilters, page, request)),
+          );
+        }
+        await walk('tmdb_discover', `${list} series`, depth, (page) => showPage(api.discoverSeries(showFilters, page, request)));
       }
     },
 

@@ -78,13 +78,12 @@ export const rateApi = (save: Save, undos: UndoStore) =>
       const found = await rateQuestions(c.var.db, c.var.viewer, list, held, new Date(), !!c.var.givenBy);
       return c.json({ now: Date.now(), ...found } satisfies z.infer<typeof rateQuestionsSchema>);
     })
-    .get('/:viewer/answers', async (c) => c.json((await rateAnswers(c.var.db, c.var.viewer.id, localDate(c.var.config.timezone, new Date()))) satisfies z.infer<typeof rateCardSchema>[]))
+    .get('/:viewer/answers', async (c) => c.json((await rateAnswers(c.var.db, c.var.viewer.id, c.var.config)) satisfies z.infer<typeof rateCardSchema>[]))
     .get('/:viewer/search', async (c) => {
       const query = searchQuerySchema.safeParse(c.req.query());
       if (!query.success) return c.body(null, 400);
       const { q, group, from } = query.data;
-      const today = localDate(c.var.config.timezone, new Date());
-      const found = await rateSearch(c.var.db, c.var.viewer.id, q.trim(), today, group, from);
+      const found = await rateSearch(c.var.db, c.var.viewer.id, q.trim(), c.var.config, group, from);
       return c.json(found satisfies z.infer<typeof rateCardSchema>[]);
     })
     .get('/:viewer/describe', (c) =>
@@ -103,8 +102,7 @@ export const rateApi = (save: Save, undos: UndoStore) =>
           return vector;
         });
         if (typeof found === 'string') return c.json({ error: DESCRIBE_LIMITS[found] }, 429);
-        const today = localDate(c.var.config.timezone, new Date());
-        return c.json((await rateDescribed(c.var.db, c.var.viewer.id, found, today)) satisfies z.infer<typeof rateCardSchema>[]);
+        return c.json((await rateDescribed(c.var.db, c.var.viewer.id, found, c.var.config)) satisfies z.infer<typeof rateCardSchema>[]);
       } catch (error) {
         // Its name alone: a message could quote the words
         console.error(`Search by description failed: ${error instanceof Error ? error.name : 'unknown'}`);
@@ -112,8 +110,7 @@ export const rateApi = (save: Save, undos: UndoStore) =>
       }
     })
     .get('/:viewer/title/:id', async (c) => {
-      const today = localDate(c.var.config.timezone, new Date());
-      const card = await rateTitle(c.var.db, c.var.viewer.id, c.req.param('id'), today);
+      const card = await rateTitle(c.var.db, c.var.viewer.id, c.req.param('id'), c.var.config);
       return card ? c.json({ now: Date.now(), card } satisfies z.infer<typeof rateTitleSchema>) : c.body(null, 404);
     })
     .post('/:viewer', async (c) => {

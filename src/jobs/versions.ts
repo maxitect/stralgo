@@ -1,5 +1,4 @@
 import { versionAnswers } from '../backtest/versions.js';
-import { loadSettings } from '../db/settings.js';
 import { readVersionAnswers } from '../db/versions.js';
 import { activeViewers } from '../db/labels.js';
 import { localDate } from '../day.js';
@@ -12,7 +11,7 @@ import { withSettings } from '../backtest/compare.js';
 import { type TasteOf, type Version, type VersionName, versions } from '../engine/scales.js';
 import { onlyOneSide } from '../engine/versions.js';
 import { servingRows } from '../api/serving-rows.js';
-import { loadDay } from './rebuild.js';
+import { daySettings, type DaySettings, loadDay } from './rebuild.js';
 import type { HouseholdDb } from '../db/index.js';
 
 const names = Object.keys(versions) as VersionName[];
@@ -25,7 +24,7 @@ export function parseVersionArgs([name = 'standard', ...rest]: string[]): Versio
 /** A chain is close, and no call to the learner service may hold it up. */
 export class ChainClose extends Error {}
 
-type Options = { due?: () => Promise<boolean>; now?: Date; timezone?: string; curator?: Parameters<typeof loadDay>[3]; tasteOf?: TasteOf };
+type Options = { due?: () => Promise<boolean>; now?: Date; tasteOf?: TasteOf } & Partial<DaySettings>;
 
 /** The rows with the learner of the service: they are built once to learn what to ask, and again with the replies. */
 async function askedOfService<T>(
@@ -56,11 +55,9 @@ async function askedOfService<T>(
  * one of the two puts first, to be asked about (SPEC §9.7). It writes no recommendation run, so the version is never
  * served. With `engine` there is no title to ask about, which ends the asking.
  */
-export async function compareVersions(db: HouseholdDb, version: VersionName, { now = new Date(), timezone, curator, tasteOf, due = async () => false }: Options = {}) {
-  // Both given, nothing is read: a caller with no configuration file has them
-  const settings = timezone && curator ? undefined : await loadSettings(db);
-  const zone = timezone ?? settings!.timezone;
-  const day = await loadDay(db, localDate(zone, now), zone, curator ?? settings!.curator);
+export async function compareVersions(db: HouseholdDb, version: VersionName, { now = new Date(), tasteOf, due = async () => false, ...given }: Options = {}) {
+  const settings = await daySettings(db, given);
+  const day = await loadDay(db, localDate(settings.timezone, now), settings);
   const present = day.assemble();
   const made: Version = tasteOf ? { taste: tasteOf } : versions[version];
   // Put back when it returns or throws: a rebuild runs in the same process

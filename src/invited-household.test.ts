@@ -15,7 +15,6 @@ import { isItsName } from './api/leave.js';
 import { authSecret, createAccount, createSystemAdmin, password, sessionCookie } from './auth/test-session.js';
 import { configSchema } from './config.js';
 import { LEFT_OUT } from './db/export.js';
-import { ONE_COUNTRY } from './db/households.js';
 import { householdDb, instanceDb, systemDb } from './db/index.js';
 import { removeHousehold } from './db/removal.js';
 import * as schema from './db/schema/index.js';
@@ -103,7 +102,7 @@ describe('an invitation', () => {
     expect(await instanceDb().select().from(schema.households).where(eq(schema.households.id, 2))).toMatchObject([
       { name: 'Friends', monthUsd: 10, tokenHash: null, sharesResults: false, leavingIn: null },
     ]);
-    expect(await second().select({ region: schema.releaseRegions.region }).from(schema.releaseRegions).orderBy(schema.releaseRegions.position)).toEqual([{ region: 'GB' }, { region: 'US' }]);
+    expect(await second().select({ region: schema.releaseRegions.region }).from(schema.releaseRegions).orderBy(schema.releaseRegions.position)).toEqual([{ region: 'GB' }]);
     expect(await second().select({ role: schema.users.role, username: schema.users.username }).from(schema.users)).toEqual([{ role: 'admin', username: 'kim' }]);
     expect(await join_(code, 'another')).toMatchObject({ status: 400, body: { error: expect.stringContaining('has been used or has expired') } });
     expect(await households()).toBe(2);
@@ -163,16 +162,27 @@ describe('an invitation', () => {
     expect((await join_(code, 'lee')).status).toBe(200);
   });
 
-  it('is refused for another country, in plain words, and makes no link', async () => {
-    expect(await invite('Friends', 'FR')).toMatchObject({ status: 409, code: '', body: { error: ONE_COUNTRY } });
-    expect(ONE_COUNTRY).toBe('Release dates are kept for one country so far, so this household’s rows would show films it cannot watch yet.');
-    expect(await instanceDb().$count(schema.householdInvitations)).toBe(0);
-    const { code } = await invite();
-    expect(code).not.toBe('');
-    // The first household moved meanwhile
+  it('is taken for another country, which the household has as its own', async () => {
+    const { status, code } = await invite('Friends', 'FR');
+    expect([status, code.length]).toEqual([200, 43]);
+    expect((await dashboard()).invitations).toMatchObject([{ name: 'Friends', country: 'FR' }]);
+    // The first household may move meanwhile
     await first().insert(schema.householdSettings).values({ region: 'IE' });
-    expect(await join_(code)).toMatchObject({ status: 400, body: { error: expect.stringContaining(ONE_COUNTRY) } });
-    expect([await households(), await instanceDb().$count(schema.householdInvitations)]).toEqual([1, 1]);
+    const { status: made, cookie } = await join_(code);
+    expect(made).toBe(200);
+    expect(await loadSettings(second())).toMatchObject({ region: 'FR', releaseRegions: ['FR'] });
+    const asked = (await call('/api/welcome', undefined, cookie)).body as z.infer<typeof welcomeSchema>;
+    expect(asked.ask).toMatchObject({ country: 'France' });
+    expect((await call('/api/welcome', { shares: true, viewers: ['Alex'], timezone: 'Europe/Paris' }, cookie)).status).toBe(204);
+
+    // And both may change theirs from then on
+    const place = async (given: string) => ((await call('/api/settings', undefined, given)).body as { region: string; releaseRegions: string[] });
+    expect((await call('/api/settings', { group: 'place', region: 'BE' }, cookie)).status).toBe(204);
+    expect(await place(cookie)).toMatchObject({ region: 'BE', releaseRegions: ['BE'] });
+    const boss = await sessionCookie('boss');
+    expect((await call('/api/settings', { group: 'place', releaseRegions: ['IE', 'GB'] }, boss)).status).toBe(204);
+    expect(await place(boss)).toMatchObject({ region: 'IE', releaseRegions: ['IE', 'GB'] });
+    expect(await place(cookie)).toMatchObject({ region: 'BE', releaseRegions: ['BE'] });
   });
 
   it('keeps the system admin in place while it is open, and there is none without one', async () => {
@@ -205,7 +215,6 @@ describe('the first page', () => {
     expect((await call('/welcome', undefined, cookie)).status).toBe(200);
     const asked = (await call('/api/welcome', undefined, cookie)).body as z.infer<typeof welcomeSchema>;
     expect(asked).toMatchObject({ told: false, isAdmin: true, ask: { country: 'United Kingdom', language: 'British English' }, sharing: { on: false, mayTurnOn: true } });
-    expect(asked.ask!.elsewhere).toBe(`${ONE_COUNTRY} Ask whoever invited you.`);
 
     const refused = async (body: unknown) => Object.keys(((await call('/api/welcome', body, cookie)).body as { errors: object }).errors);
     expect(await refused({ shares: true })).toEqual(['viewers']);
@@ -220,7 +229,7 @@ describe('the first page', () => {
       viewers: [{ slug: 'alex', name: 'Alex' }, { slug: 'zoe-o', name: 'Zoë Ó' }],
       timezone: 'Europe/Paris',
       region: 'GB',
-      releaseRegions: ['GB', 'US'],
+      releaseRegions: ['GB'],
       curator: { enabled: false },
       dossierRefresh: { enabled: false },
     });

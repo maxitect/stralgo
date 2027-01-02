@@ -86,6 +86,9 @@ export const settingsPageSchema = z.object({
   trakt: z.object({ clientId: z.string(), connected: z.number() }),
   /** The fields saved here, for which `config.json` no longer counts: `rows.picks`, `times.curator`. */
   saved: z.array(z.string()),
-  /** What asking for the home release dates again would take, and whether it waits to start. */
-  recheck: z.object({ films: z.number(), minutes: z.number(), waiting: z.boolean() }),
+  /**
+   * What asking for the home release dates again would take, and whether it waits to start. Null for an invited household:
+   * it is for the whole catalogue.
+   */
+  recheck: z.object({ films: z.number(), minutes: z.number(), waiting: z.boolean() }).nullable(),
 });

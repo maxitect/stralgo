@@ -641,7 +641,7 @@ docker compose -f deploy/compose.yaml run --rm app job household add \
   --name 'The others' --viewer alex=Alex --viewer sam=Sam --timezone Europe/London --admin others
 ```
 
-It asks for a password for that admin, who signs in at the same address and connects their Stremio. Their jobs start then. The command shows the address of their addon once, which holds its token: send it to nobody else. The household has your region, release regions and language. One in another country is refused for now, and while there are several none can change its region, in the app or in `config.json`.
+It asks for a password for that admin, who signs in at the same address and connects their Stremio. Their jobs start then. The command shows the address of their addon once, which holds its token: send it to nobody else. The household has your region, release regions and language. One in another country is refused for now, and while there are several none can change its region, in the app or in `config.json`: after such a change of the file the app and the scheduler do not start, and the log says what to put back.
 
 ```sh
 # What each cost this month, and its limit

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, eq, gte, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, lt, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { configSchema } from '../config.js';
 import { params } from '../engine/params.js';
@@ -22,17 +22,38 @@ export const listHouseholds = () =>
 
 export const severalHouseholds = async () => (await instanceDb().$count(households)) > 1;
 
-/** Whether the job has lately done for another household's chain what it does for the catalogue as a whole. */
-export const ranForAnother = async (db: HouseholdDb, jobName: string) =>
+/**
+ * Whether a household before this one had the job lately, and so read again what it reads of the whole catalogue. The
+ * first always reads it: with each leaving it to any other, several could go on leaving it to each other.
+ */
+export const readByEarlier = async (db: HouseholdDb, jobName: string) =>
   (await instanceDb().$count(
     jobRuns,
     and(
       eq(jobRuns.jobName, jobName),
       eq(jobRuns.outcome, 'succeeded'),
-      ne(jobRuns.householdId, db.household),
+      lt(jobRuns.householdId, db.household),
       gte(jobRuns.finishedAt, sql`now() - make_interval(hours => ${params.shared_read_hours})`),
     ),
   )) > 0;
+
+/** Fails where the first household's countries are no longer the others', as after a change of `config.json` (SPEC §8.3). */
+export async function assertSameCountries(file: Config): Promise<void> {
+  const placeOf = ({ region, releaseRegions: releases }: Pick<Config, 'region' | 'releaseRegions'>) => `${region}; ${releases.toSorted().join(', ')}`;
+  const home = placeOf(await currentSettings(householdDb(FIRST_HOUSEHOLD), file));
+  const db = instanceDb();
+  const places = await db.select({ id: householdSettings.householdId, region: householdSettings.region }).from(householdSettings);
+  const releases = await db.select().from(releaseRegions);
+  for (const { id, region } of places) {
+    if (id === FIRST_HOUSEHOLD || !region) continue;
+    const theirs = placeOf({ region, releaseRegions: releases.filter((one) => one.householdId === id).map((one) => one.region) });
+    if (theirs === home) continue;
+    throw new Error(
+      `Invalid configuration: region and releaseRegions are now ${home}, and those of the other households ${theirs}. ` +
+        'They cannot be changed on this server for now, while it serves several households: put them back',
+    );
+  }
+}
 
 /** Whose addon token it is. That of the first household is `ADDON_TOKEN`, and no row has it (SPEC §10.5). */
 export async function householdOfToken(token: string): Promise<Household['id'] | undefined> {

@@ -3,7 +3,7 @@ import { and, eq, exists, isNotNull, isNull, lt, not, or, sql } from 'drizzle-or
 import { z } from 'zod';
 import { keepJudgement } from '../db/categories.js';
 import { loadSettings } from '../db/settings.js';
-import { ranForAnother } from '../db/households.js';
+import { readByEarlier } from '../db/households.js';
 import { getDb, type HouseholdDb, type Queries } from '../db/index.js';
 import {
   collections,
@@ -547,8 +547,8 @@ export async function enrich(db: HouseholdDb, client: typeof tmdb = tmdb, maxTit
   // Cleared first, so that an interrupted run is finished by the next one
   if (recheckHomeRelease) await db.update(titles).set({ homeReleaseCheckedAt: null }).where(inBackfillWindow);
   const added = await selectPending(maxTitles);
-  // The day's share of the catalogue is read once, in the chain of whichever household comes first
-  const readToday = await ranForAnother(db, 'enrich');
+  // The day's share of the catalogue is read once: in the first household's chain, or the next one's where that did not run
+  const readToday = await readByEarlier(db, 'enrich');
   const refreshed = readToday ? [] : await selectRefresh(new Date());
   // New titles first
   const pending = [...added, ...refreshed];

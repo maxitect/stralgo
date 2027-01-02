@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { loadSettings } from '../db/settings.js';
-import { ranForAnother } from '../db/households.js';
+import { readByEarlier } from '../db/households.js';
 import { FIRST_HOUSEHOLD, getDb, type HouseholdDb } from '../db/index.js';
 import { notLatelyGone } from '../db/tmdb-data.js';
 import { readCredits, readFavourites } from '../db/people.js';
@@ -391,8 +391,8 @@ export async function expand(
     async tmdb_related() {
       const seeds = await selectSeeds(db);
       const chosen = new Set(seeds.map(({ imdbId }) => imdbId));
-      // Once a day for the catalogue, in the chain of whichever household comes first
-      const old = (await ranForAnother(db, 'expand tmdb_related')) ? [] : await selectSeedsToRefresh(now);
+      // Once a day for the catalogue, as `enrich` does
+      const old = (await readByEarlier(db, 'expand tmdb_related')) ? [] : await selectSeedsToRefresh(now);
       const again = old.filter(({ imdbId }) => !chosen.has(imdbId));
       for (const { imdbId, tmdbId, type } of [...seeds, ...again]) {
         const before = failures.length;

@@ -158,6 +158,20 @@ describe('the API runtime', () => {
     expect(printed.join('\n')).toContain('cost is unknown');
   });
 
+  it('does not know the cost where a request got no answer and was sent again', async () => {
+    const call = newCall(BRIEF, runLimits());
+    const lost = () => {
+      throw new TypeError('fetch failed');
+    };
+    await ask(agentWith(lost, () => sse(['{"picks":[]}'], 'end_turn')), undefined, call);
+    expect(requests).toHaveLength(2);
+    expect(call.costUsd).toBeNull();
+    const refused = newCall(BRIEF, runLimits());
+    requests.length = 0;
+    await ask(agentWith(() => new Response('{}', { status: 529 }), () => sse(['{"picks":[]}'], 'end_turn')), undefined, refused);
+    expect(refused.costUsd).toBeGreaterThan(0);
+  });
+
   it('stops at the signal', async () => {
     await expect(ask(agentWith(() => sse([], 'end_turn')), AbortSignal.abort())).rejects.toThrow(
       'stopped before it finished',

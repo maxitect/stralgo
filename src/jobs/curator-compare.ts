@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { loadSettings } from '../db/settings.js';
 import { dayIn } from '../day.js';
 import { readTraces } from '../db/curator-traces.js';
-import type { HouseholdDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
 import { titles } from '../db/schema/index.js';
 import { params } from '../engine/params.js';
 import { envSchema } from '../env.js';
@@ -93,6 +93,8 @@ export async function curatorCompare(
   client = tmdb,
   now = () => new Date(),
 ): Promise<void> {
+  // Its own limit is not the household's
+  if (db.household !== FIRST_HOUSEHOLD) throw new Error('curator-compare runs for the first household alone: it is not under the monthly limit of another');
   const prompts = paths.map((path) => {
     const text = readFileSync(path, 'utf8');
     return { path, version: versionOf(text), agent: agentFor(text), judged: [] as Scored[], costs: [] as { costUsd: number | null }[] };

@@ -121,7 +121,14 @@ export function claudeAgent({
   // Without this the SDK would look for a token or a sign-in profile
   if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not set: the curator needs it with curator.runtime "api"');
   // `logLevel` off, so that ANTHROPIC_LOG cannot print a request
-  const client = new Anthropic({ apiKey, authToken: null, logLevel: 'off', fetch });
+  // The SDK sends a request again that got no answer, and the one lost may have been billed
+  let unanswered = false;
+  const counting: typeof globalThis.fetch = (...request) =>
+    (fetch ?? globalThis.fetch)(...request).catch((error: unknown) => {
+      unanswered = true;
+      throw error;
+    });
+  const client = new Anthropic({ apiKey, authToken: null, logLevel: 'off', fetch: counting });
 
   return async (sent, signal, searches, call) => {
     const messages: Anthropic.Beta.BetaMessageParam[] = [
@@ -135,6 +142,7 @@ export function claudeAgent({
     let billed = 0;
     let usd: number | null = 0;
     let unfinished = false;
+    unanswered = false;
     const count = (usage: Anthropic.Beta.BetaUsage, served: string) => {
       for (const { model: by, input, output } of attempts(usage)) {
         call.inputTokens += input;
@@ -193,6 +201,7 @@ export function claudeAgent({
       }
     } finally {
       call.finishedAt = new Date();
+      unfinished ||= unanswered;
       // A failed search is not billed, and counts against the limit all the same
       const made = call.searches.filter(({ error }) => error !== 'max_uses_exceeded').length;
       call.left.searches = searchesLeft - Math.max(billed, made);

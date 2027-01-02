@@ -10,7 +10,7 @@ import { authSecret, createAccount, password, sessionCookie } from './auth/test-
 import { configSchema } from './config.js';
 import { addDossierVersion } from './db/dossiers.js';
 import { bookCost, householdMoney, settleCost } from './db/costs.js';
-import { listHouseholds } from './db/households.js';
+import { assertSameCountries, listHouseholds } from './db/households.js';
 import { householdDb, type HouseholdDb, instanceDb } from './db/index.js';
 import { requestJob } from './db/job-requests.js';
 import { writeOpinion } from './db/opinions.js';
@@ -27,6 +27,7 @@ import { embed } from './jobs/embed.js';
 import { enrich } from './jobs/enrich.js';
 import { expand } from './jobs/expand.js';
 import { household } from './jobs/household.js';
+import { curatorCompare } from './jobs/curator-compare.js';
 import { sweepReplies } from './jobs/learner-replies.js';
 import { jobs as registry } from './jobs/registry.js';
 import { sync } from './jobs/sync.js';
@@ -97,7 +98,7 @@ describe('the command', () => {
 
     const cookie = await sessionCookie('others');
     const page = await app().request('/api/settings', { headers: { cookie } });
-    expect(await page.json()).toMatchObject({ viewers: [{ slug: 'alex' }], limits: null });
+    expect(await page.json()).toMatchObject({ viewers: [{ slug: 'alex' }], limits: null, recheck: null });
   });
 
   it.each([
@@ -126,6 +127,18 @@ describe('the command', () => {
     await instanceDb().delete(schema.users);
     await expect(household(ADD, async () => password)).rejects.toThrow('no admin yet');
     expect(await households()).toBe(1);
+  });
+
+  it('stops a server whose config.json has another country than the households have', async () => {
+    const abroad = { ...config, region: 'FR', releaseRegions: ['FR'] };
+    await expect(assertSameCountries(abroad)).resolves.toBeUndefined();
+    await second();
+    await expect(assertSameCountries({ ...config, releaseRegions: ['US', 'GB'] })).resolves.toBeUndefined();
+    await expect(assertSameCountries(abroad)).rejects.toThrow('region and releaseRegions are now FR; FR, and those of the other households GB; GB, US');
+    // What was saved in the app counts, and not the file
+    await first.insert(schema.householdSettings).values({ region: 'GB' });
+    await first.insert(schema.releaseRegions).values(['GB', 'US'].map((region, position) => ({ region, position })));
+    await expect(assertSameCountries(abroad)).resolves.toBeUndefined();
   });
 
   it('sets a limit and a token for an invited household, and neither for the first', async () => {
@@ -433,6 +446,13 @@ describe('the money', () => {
     expect((await householdMoney(first, 'Europe/London', new Date())).spent).toBe(0);
   });
 
+  it('compares no prompts for an invited household, whose limit would not count them', async () => {
+    const { db } = await second();
+    const agentFor = vi.fn();
+    await expect(curatorCompare(db, { prompt: ['a', 'b'], brief: [], runs: 1, limit: 99, out: 'none' }, agentFor)).rejects.toThrow('first household alone');
+    expect(agentFor).not.toHaveBeenCalled();
+  });
+
   it('writes the dossiers that fit, and leaves the others out', async () => {
     const { db } = await second('--viewer', 'sam=Sam', '--limit', '1');
     await addFilms(1);
@@ -513,23 +533,49 @@ describe('the catalogue', () => {
     expect(await instanceDb().$count(schema.titles)).toBe(numbers.length);
   });
 
-  it('is read again once a day, whichever household’s chain comes first', async () => {
+  /** Reads the catalogue for the household, and tells whether any of it was read again. */
+  async function catalogueReader() {
     vi.stubEnv('TMDB_API_KEY', 'a-key');
     await addFilms(...Array.from({ length: 40 }, (_, i) => i + 1));
-    await instanceDb().execute(sql`update titles set enriched_at = now() - interval '149 days'`);
-    const { db } = await second();
-    const client = { fetchMovie: vi.fn(async () => { throw new Error('TMDB /movie/1 returned HTTP 404'); }), findByImdbId: vi.fn(async () => ({ movie_results: [], tv_results: [] })) };
-    const read = async (on: HouseholdDb) => {
-      await registry.enrich!([], on).catch(() => {});
-      return enrich(on, client as unknown as Parameters<typeof enrich>[1]).catch(() => {});
+    let asked = 0;
+    vi.stubGlobal('fetch', async () => ((asked += 1), Response.json({ page: 1, total_pages: 1, total_results: 0, results: [] })));
+    return async (on: HouseholdDb, job: 'enrich' | 'expand') => {
+      await instanceDb().execute(sql`update titles set enriched_at = now() - interval '149 days', expanded_at = now() - interval '149 days'`);
+      const before = asked;
+      await registry[job]!(job === 'expand' ? ['tmdb_related'] : [], on).catch(() => {});
+      await instanceDb().update(schema.jobRuns).set({ outcome: 'succeeded', error: null });
+      return asked > before;
     };
-    await first.insert(schema.jobRuns).values({ jobName: 'enrich', outcome: 'succeeded', finishedAt: new Date() });
-    await read(db);
-    expect(client.fetchMovie).not.toHaveBeenCalled();
-    await instanceDb().update(schema.jobRuns).set({ startedAt: sql`now() - interval '1 day'`, finishedAt: sql`now() - interval '1 day'` });
-    await read(db);
-    expect(client.fetchMovie).toHaveBeenCalled();
-  });
+  }
+  const pass = (hours: number) =>
+    instanceDb().execute(sql`update job_runs set started_at = started_at - make_interval(hours => ${hours}), finished_at = finished_at - make_interval(hours => ${hours})`);
+
+  it.each(['enrich', 'expand'] as const)('is read again by the first household’s %s, and by another’s only where that did not run', async (job) => {
+    const { db } = await second();
+    const read = await catalogueReader();
+    expect(await read(db, job)).toBe(true);
+    expect(await read(first, job)).toBe(true);
+    expect(await read(db, job)).toBe(false);
+    await pass(24);
+    expect(await read(db, job)).toBe(false);
+    await pass(24);
+    expect(await read(db, job)).toBe(true);
+  }, 30_000);
+
+  it('is read again every day, however the chains of several lie in the day', async () => {
+    const { db } = await second();
+    await household([...ADD.with(8, 'third')], async () => password);
+    const third = householdDb((await listHouseholds()).at(-1)!.id);
+    const read = await catalogueReader();
+    for (let day = 0; day < 3; day += 1) {
+      let reads = 0;
+      for (const on of [first, db, third]) {
+        if (await read(on, 'enrich')) reads += 1;
+        await pass(8);
+      }
+      expect(reads).toBe(1);
+    }
+  }, 30_000);
 });
 
 it('keeps what a paused test of one household has of the learner service, when one of another ends', async () => {

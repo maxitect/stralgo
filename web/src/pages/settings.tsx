@@ -119,7 +119,7 @@ function Section({ title, about, held, body, fieldOf = (place) => place, reload,
   );
 }
 
-function Recheck({ recheck, reload }: { recheck: Settings['recheck']; reload: () => Promise<unknown> }) {
+function Recheck({ recheck, reload }: { recheck: NonNullable<Settings['recheck']>; reload: () => Promise<unknown> }) {
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
   const ask = async () => {
@@ -463,7 +463,7 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
           language: language?.trim(),
         })}
         fieldOf={(place) => place.split('.')[0]!}
-        after={<Recheck recheck={recheck} reload={reload} />}
+        after={recheck && <Recheck recheck={recheck} reload={reload} />}
       >
         {(errors) => (
           <>

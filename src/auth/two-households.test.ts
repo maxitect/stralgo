@@ -256,7 +256,7 @@ function calls(me: Seeded, them: Seeded): Call[] {
     ['POST /api/settings', '/api/settings', { group: 'viewers', viewers: [{ slug, name: 'Renamed' }] }, 204],
     ['POST /api/settings', '/api/settings', { group: 'viewers', viewers: [{ slug: them.slugs[0], name: 'Renamed' }] }, 400],
     ['POST /api/settings', '/api/settings', { group: 'times', times: { rebuild: '05:55' } }, 204],
-    ['POST /api/settings/recheck', '/api/settings/recheck', {}, 204],
+    ['POST /api/settings/recheck', '/api/settings/recheck', {}, isFirst ? 204 : 403],
     ['POST /api/settings/stremio/start', '/api/settings/stremio/start', {}, 204],
     ['POST /api/settings/stremio/replace', '/api/settings/stremio/replace', { step: 'off' }, 204],
     ['POST /api/experiments/asking', '/api/experiments/asking', { learner: 'linear', asking: true }, 204],

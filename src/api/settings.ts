@@ -12,6 +12,7 @@ import { isListedTimeZone, timeZones } from '../db/time-zone.js';
 import { params } from '../engine/params.js';
 import { recheckEstimate } from '../jobs/enrich.js';
 import { chainHeads, chainOf } from '../schedule.js';
+import type { errorSchema } from './schema/accounts.js';
 import { replaceStepSchema, type settingsPageSchema, type settingsRefusedSchema, settingsSaveSchema } from './schema/settings.js';
 import { dateFormat } from './status-jobs.js';
 import { stremioState } from './stremio-sending.js';
@@ -97,7 +98,7 @@ export function settingsApi() {
         stremio: { ...sending, startsAt: sending.startsAt && dateFormat(c.var.config).format(sending.startsAt) },
         trakt: { clientId: (await traktApplication(c.var.db))?.clientId ?? '', connected: await connectedAccounts(c.var.db) },
         saved: await savedSettings(c.var.db),
-        recheck: { ...(await recheckEstimate()), waiting: await recheckWaiting(c.var.db) },
+        recheck: c.var.db.household === FIRST_HOUSEHOLD ? { ...(await recheckEstimate()), waiting: await recheckWaiting(c.var.db) } : null,
       } satisfies z.infer<typeof settingsPageSchema>);
     })
     .post('/', async (c) => {
@@ -157,6 +158,10 @@ export function settingsApi() {
       return c.body(null, 204);
     })
     .post('/recheck', async (c) => {
+      // It asks about every recent film of the catalogue again
+      if (c.var.db.household !== FIRST_HOUSEHOLD) {
+        return c.json({ error: 'That is for whoever runs this server to ask for.' } satisfies z.infer<typeof errorSchema>, 403);
+      }
       await requestJob(c.var.db, 'enrich', RECHECK);
       return c.body(null, 204);
     });

@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
 import type { configSchema } from '../config.js';
-import { localDate } from '../day.js';
 import { requestJob } from '../db/job-requests.js';
 import { createAddition, createLookup, readAddition, readLookup, titleByTmdbId } from '../db/lookups.js';
 import { readTitleCards, readViewerOpinions } from '../db/opinions.js';
@@ -56,7 +55,6 @@ const idOf = (text: string) => (/^\d{1,9}$/.test(text) ? Number(text) : 0);
 
 /** Lookups at TMDB for a page (SPEC §8.3), under `/api/lookup`. The scheduler does the asking. */
 export function lookupApi() {
-  const today = (config: z.infer<typeof configSchema>) => localDate(config.timezone, new Date());
 
   /** A request the scheduler never hears of would wait for ever, so this one is not swallowed. */
   const ask = (db: HouseholdDb, job: 'lookup' | 'add', id: number) =>

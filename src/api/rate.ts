@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import type { z } from 'zod';
 import type { AccessEnv } from '../auth/access.js';
-import { localDate } from '../day.js';
 import { rebuildAfterAnswers } from '../db/job-requests.js';
 import { activeViewers } from '../db/labels.js';
 import {

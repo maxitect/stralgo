@@ -12,7 +12,6 @@ import { connectedAccounts } from '../db/trakt.js';
 import { isListedTimeZone, timeZones } from '../db/time-zone.js';
 import { params } from '../engine/params.js';
 import { chainHeads, chainOf } from '../schedule.js';
-import type { errorSchema } from './schema/accounts.js';
 import { replaceStepSchema, type settingsPageSchema, type settingsRefusedSchema, settingsSaveSchema } from './schema/settings.js';
 import { dateFormat } from './status-jobs.js';
 import { stremioState } from './stremio-sending.js';

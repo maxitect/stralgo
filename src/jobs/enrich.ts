@@ -402,7 +402,7 @@ const selectUnchecked = (households: readonly (readonly string[])[]) =>
         or(
           isNull(titles.homeReleasesReadAt),
           and(
-            or(...households.map(withoutHomeRelease)),
+            or(sql`false`, ...households.map(withoutHomeRelease)),
             sql`${titles.releaseDate} >= current_date - ${params.film_home_window_days}::int`,
             lt(titles.homeReleasesReadAt, sql`now() - ${`${RECHECK_DAYS} days`}::interval`),
           ),

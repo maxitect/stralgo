@@ -59,7 +59,7 @@ export async function readShareable(db: HouseholdDb, now: Date): Promise<Shareab
   const watchable = new Set(
     (
       await db
-        .select({ imdbId: titles.imdbId, type: titles.type, releaseDate: titles.releaseDate, homeReleaseDate: homeRelease(releaseRegions) })
+        .select({ imdbId: titles.imdbId, type: titles.type, releaseDate: titles.releaseDate, homeReleaseDate: await homeRelease(db, releaseRegions) })
         .from(titles)
         .where(inArray(titles.imdbId, ids))
     ).flatMap((title) => {

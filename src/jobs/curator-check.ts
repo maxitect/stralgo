@@ -299,7 +299,7 @@ export const datesOf = ({ scalars, homeReleases }: NonNullable<Checked['details'
 });
 
 /** The picks, each valid one with the dates it is new or old by: the catalogue's, or TMDB's for a title it does not hold. */
-async function withDates(checked: Checked[], access: Access): Promise<Checked[]> {
+async function withDates(db: HouseholdDb, checked: Checked[], access: Access): Promise<Checked[]> {
   const ids = checked.flatMap(({ found, outcome }) => (outcome === 'valid' ? [found!.imdbId] : []));
   const held = new Map(
     (
@@ -307,7 +307,7 @@ async function withDates(checked: Checked[], access: Access): Promise<Checked[]>
         .select({
           imdbId: titles.imdbId,
           enrichedAt: titles.enrichedAt,
-          dates: { releaseDate: titles.releaseDate, homeReleaseDate: homeRelease(access.releaseRegions) },
+          dates: { releaseDate: titles.releaseDate, homeReleaseDate: await homeRelease(db, access.releaseRegions) },
         })
         .from(titles)
         .where(inArray(titles.imdbId, ids))
@@ -389,7 +389,7 @@ export async function checkReplies(db: HouseholdDb, replies: readonly string[], 
   const access = await tmdbAccess(db, client);
   const seen = new Set<string>();
   const offer = { titles: new Set((await readShareable(db, now)).map(({ titleId }) => titleId)), taken: false };
-  const known = async (picks: Checked[]) => withNevers(db, await withDates(picks, access));
+  const known = async (picks: Checked[]) => withNevers(db, await withDates(db, picks, access));
   let checked = await known(await validate(db, output.picks, await resolvePicks(output.picks, access), now, seen, offer));
   const day = dayIn(timezone, now);
   if (replacements.length) {

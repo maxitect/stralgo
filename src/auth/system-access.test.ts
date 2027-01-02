@@ -75,7 +75,7 @@ const calls: [route: string, body: unknown, status: number][] = [
   ['POST /api/system/learners/test', { learner: 'tabpfn' }, 409],
   ['POST /api/system/learners/offer', { learner: 'linear', offered: false }, 204],
   ['POST /api/system/invite', { name: 'Friends', country: 'GB', monthUsd: 10 }, 200],
-  ['POST /api/system/invite', { name: 'Friends', country: 'FR', monthUsd: 10 }, 409],
+  ['POST /api/system/invite', { name: 'Friends', country: 'FR', monthUsd: 10 }, 200],
   ['POST /api/system/invite', { name: '', country: 'GB', monthUsd: 10 }, 400],
   ['POST /api/system/invite', { name: 'Friends', country: 'GB', monthUsd: -1 }, 400],
   ['GET /api/system', undefined, 200],

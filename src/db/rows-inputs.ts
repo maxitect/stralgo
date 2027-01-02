@@ -39,7 +39,7 @@ export async function loadRowsInputs(db: HouseholdDb, releaseRegions: readonly s
       type: titles.type,
       name: titles.name,
       releaseDate: titles.releaseDate,
-      homeReleaseDate: homeRelease(releaseRegions),
+      homeReleaseDate: await homeRelease(db, releaseRegions),
       averageRating: imdbRatings.averageRating,
       voteCount: imdbRatings.voteCount,
     })

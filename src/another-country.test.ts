@@ -98,9 +98,25 @@ describe('a film out at home in one country and not in another', () => {
   beforeEach(seedCatalogue);
 
   it('is in the rows of the household where it is out, by the earliest of its release regions', async () => {
-    // One that was not read by country yet has the one date there was
     expect(await placed(first)).toEqual([OUT_IN_US, UNREAD, LATER_IN_FR]);
-    expect(await placed(second)).toEqual([OUT_IN_FR, UNREAD]);
+    expect(await placed(second)).toEqual([OUT_IN_FR]);
+  });
+
+  it('has the one date there was until its countries are read, for a household with the first one’s release regions alone', async () => {
+    const neighbour = await abroad('GB', 'Third');
+    for (const titleId of ['tt8700001', 'tt8700002']) {
+      await writeOpinion(neighbour, { titleId, viewerId: (await viewerOf(neighbour)).id, opinion: 'loved', updatedAt: new Date(NOW.getTime() - 86_400_000) });
+    }
+    // That date may be the one of a country that this household did not name
+    expect(await placed(neighbour)).not.toContain(UNREAD);
+    await saveSettings(neighbour, { releaseRegions: ['US', 'GB'] }, await loadSettings(neighbour), {});
+    expect(await placed(neighbour)).toContain(UNREAD);
+
+    await instanceDb().insert(titleHomeReleases).values({ titleId: UNREAD, countryCode: 'FR', releasedOn: '2099-06-02' });
+    await instanceDb().update(titles).set({ homeReleasesReadAt: NOW }).where(eq(titles.imdbId, UNREAD));
+    expect(await placed(second)).toContain(UNREAD);
+    expect(await placed(first)).not.toContain(UNREAD);
+    expect(await placed(neighbour)).not.toContain(UNREAD);
   });
 
   it('says on its page why it is not recommended, and names no country', async () => {
@@ -120,11 +136,13 @@ describe('a film out at home in one country and not in another', () => {
     expect(await noteOf('others', 'sam', OUT_IN_US)).toBe(notOut);
     expect(await noteOf('boss', 'alex', OUT_IN_FR)).toBe(notOut);
     expect(await noteOf('others', 'sam', OUT_IN_FR)).toBeUndefined();
+    // Not read yet: the date there is says nothing of the other country
+    expect([await noteOf('boss', 'alex', UNREAD), await noteOf('others', 'sam', UNREAD)]).toEqual([undefined, notOut]);
   });
 
   it('follows a change of release regions at the next rebuild, and nothing is asked', async () => {
     await saveSettings(second, { releaseRegions: ['FR', 'US'] }, await loadSettings(second), {});
-    expect(await placed(second)).toEqual([OUT_IN_US, OUT_IN_FR, UNREAD]);
+    expect(await placed(second)).toEqual([OUT_IN_US, OUT_IN_FR]);
     expect(await placed(first)).toEqual([OUT_IN_US, UNREAD, LATER_IN_FR]);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -217,7 +235,7 @@ describe('the curator', () => {
     });
   const clients = () => {
     const names = [...PICKS, ...Array.from({ length: 12 }, (_, i) => `Other ${i}`)];
-    const searchMovies = vi.fn(async (title: string, _request: { region?: string }) =>
+    const searchMovies = vi.fn<Parameters<typeof checkReplies>[2]['searchMovies']>(async (title) =>
       moviePageSchema.parse({ page: 1, total_pages: 1, total_results: 1, results: [{ id: 7000 + names.indexOf(title), title, release_date: '2099-05-15', popularity: 1 }] }),
     );
     const details = { ...FILM, release_date: '2099-05-15', release_dates: { results: [{ iso_3166_1: 'FR', release_dates: [{ type: 4, release_date: '2099-06-01T00:00:00.000Z' }] }] } };

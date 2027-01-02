@@ -137,7 +137,7 @@ export async function readScoredPicks(db: HouseholdDb, runIds: readonly number[]
       forOther: curatorPicks.forOther,
       type: curatorPicks.type,
       releaseDate: titles.releaseDate,
-      homeReleaseDate: homeRelease(releaseRegions),
+      homeReleaseDate: await homeRelease(db, releaseRegions),
       known: sql<boolean>`${exists(
         db
           .select({ one: sql`1` })

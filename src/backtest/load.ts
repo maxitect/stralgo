@@ -26,7 +26,7 @@ export async function loadBacktestData(db: HouseholdDb): Promise<Data> {
       type: titles.type,
       name: titles.name,
       releaseDate: titles.releaseDate,
-      homeReleaseDate: homeRelease(releaseRegions),
+      homeReleaseDate: await homeRelease(db, releaseRegions),
     })
     .from(titles);
   // IMDb's table holds its whole dataset, so only the catalogue's rows are read

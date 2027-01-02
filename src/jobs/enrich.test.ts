@@ -447,7 +447,7 @@ describe('enrich: episodes', () => {
     await db.insert(librarySnapshots).values(items.map(toLibraryRow));
     await db.insert(titles).values({ imdbId: ABSENT, name: 'Unnamed', type: 'series', tmdbId: 4613, enrichedAt: new Date() });
   };
-  const stored = () =>
+  const stored = async () =>
     db
       .select({
         titleId: seriesEpisodes.titleId,
@@ -607,9 +607,9 @@ describe('enrich: home release dates', () => {
   };
   const asked = (client: ReturnType<typeof fakeClient>) =>
     client.fetchReleaseDates.mock.calls.map(([id]) => id - RECENT).sort((a, b) => a - b);
-  const stored = () =>
+  const stored = async () =>
     db
-      .select({ home: homeRelease(['GB', 'US']), checked: titles.homeReleasesReadAt })
+      .select({ home: await homeRelease(db, ['GB', 'US']), checked: titles.homeReleasesReadAt })
       .from(titles)
       .orderBy(titles.imdbId);
 

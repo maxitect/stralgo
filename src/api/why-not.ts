@@ -32,7 +32,7 @@ export async function whyNot(db: HouseholdDb, titleIds: string[], viewerId: numb
       titleId: titles.imdbId,
       type: titles.type,
       releaseDate: titles.releaseDate,
-      homeReleaseDate: homeRelease(releaseRegions),
+      homeReleaseDate: await homeRelease(db, releaseRegions),
       averageRating: imdbRatings.averageRating,
       voteCount: imdbRatings.voteCount,
     })

@@ -3,7 +3,6 @@ import type { z } from 'zod';
 import { posterUrl } from '../addon/catalog.js';
 import type { AccessEnv } from '../auth/access.js';
 import { usernames } from '../db/accounts.js';
-import { localDate } from '../day.js';
 import { readTitleCards, readViewerOpinions } from '../db/opinions.js';
 import { searchQuerySchema } from './schema/search.js';
 import type { searchPageSchema, subjectCardSchema } from './schema/title-search.js';

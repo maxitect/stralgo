@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Books beside films and series</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+<script src="shared/mock.js"></script>
+<style>
+/* The five tabs as they are since T108, with Watch as the round button. The older mock-ups show four */
+.tabs.five{grid-template-columns:repeat(5,1fr)}
+.tabs.three{grid-template-columns:repeat(3,1fr)}
+.tabs.five .play{position:relative;padding:0}
+.tabs.five .play span{position:absolute;top:-1.5rem;display:grid;place-items:center;width:4.5rem;height:4.5rem;border-radius:50%;border:3px solid var(--background);background:var(--viewer);color:var(--viewer-foreground)}
+.tabs.five .play[aria-current]{box-shadow:none}
+.tabs.five .play[aria-current]::after{content:"";position:absolute;bottom:.4rem;width:2rem;height:.25rem;border-radius:1rem;background:var(--viewer)}
+.shell{padding-bottom:calc(var(--tabs-height) + var(--safe) + 2.5rem)}
+.strip{list-style:none;display:flex;gap:.75rem;margin:0 -1rem;padding:.4rem 1rem;overflow-x:auto}
+.strip li{flex:none;width:7rem;font-size:.875rem;line-height:1.2;display:flex;flex-direction:column;gap:.25rem}
+.strip .art{height:10.5rem}
+.why{color:var(--muted-foreground);font-size:.8rem}
+.seg a{display:grid;place-items:center;min-height:2.75rem;border-radius:calc(var(--radius) - .25rem);font-weight:600;text-decoration:none}
+.seg a[aria-current]{background:var(--card)}
+.mode{max-width:30rem;width:100%;margin:0 auto;padding:0 1rem .9rem}
+.book{container-type:inline-size;position:relative;width:100%;height:100%;border-radius:.3rem calc(var(--radius) - .25rem) calc(var(--radius) - .25rem) .3rem;padding:.7rem .6rem .7rem 1rem;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.book::before{content:"";position:absolute;inset:0 auto 0 0;width:.4rem;background:rgb(0 0 0 / .22)}
+.book b{font-size:clamp(.85rem,15cqi,1.5rem);line-height:1.08}
+.book small{font-size:max(.68rem,8cqi);font-weight:600}
+@media (min-width:900px){.tabs.five .play span{position:static;width:auto;height:auto;border:0;background:none;color:inherit}}
+</style>
+</head>
+<body>
+<script>
+/* global document, location, URLSearchParams, mock */
+// T155. Where books could stand, for whoever turns them on. Every title is invented.
+//   place=switch|more|apart   at the top of the app, under More, or an app of its own
+//   on=1                      turned on. Without it every place gives the present page
+//   page=home|watch|more      the present pages
+//   page=books                the page that the place adds
+const params = new URLSearchParams(location.search);
+const on = params.get('on') === '1';
+const place = params.get('place') ?? 'switch';
+const page = params.get('page') ?? 'watch';
+const at = (next) => `?${new URLSearchParams({ place, ...(on && { on: '1' }), page, ...(params.has('theme') && { theme: params.get('theme') }), ...next })}`;
+if (params.get('theme') === 'dark') document.documentElement.classList.add('dark');
+
+const books = {
+  tide: { name: 'The Tide Clerk', by: 'Mara Ellwood', paper: '#1f5c63', ink: '#fdf0d5' },
+  nine: { name: 'Nine Keys to Fenwick Lane', by: 'Tobias Crane', paper: '#8c2f39', ink: '#fff3e0' },
+  salt: { name: 'A Ledger of Small Storms', by: 'Ines Okafor', paper: '#f2c14e', ink: '#2b2233' },
+  moth: { name: 'Moth Season', by: 'Petra Lind', paper: '#2b2a5e', ink: '#ffe08a' },
+  glass: { name: 'The Glass Orchard', by: 'Rhys Calder', paper: '#3d6b45', ink: '#f6f3df' },
+  north: { name: 'North of the Signal', by: 'June Abara', paper: '#5b3758', ink: '#fdf0d5' },
+};
+const cover = (id) => {
+  const { name, by, paper, ink } = books[id];
+  return `<div class="book" style="background:${paper};color:${ink}"><b>${name}</b><small>${by}</small></div>`;
+};
+const strip = (ids, art, under) => `<ul class="strip">${ids.map((id) => `<li><div class="art">${art(id)}</div>${under(id)}</li>`).join('')}</ul>`;
+const films = (title, ids) => `<section><h2>${title}</h2>${strip(ids, mock.poster, (id) => mock.titles[id].name)}</section>`;
+const shelf = (title, ids, why) => `<section><h2>${title}</h2>${strip(ids, cover, (id) => `<span class="why">${why[id] ?? books[id].by}</span>`)}</section>`;
+const task = (title, about, href = '#') => `<li><a class="task grow" href="${href}"><b>${title}</b><span class="muted">${about}</span></a></li>`;
+
+const present = {
+  home: () => `<main class="home"><section class="question"><div class="dots" role="img" aria-label="Question 1 of 3"><i class="on"></i><i></i><i></i></div>
+    <div class="stage"><div class="art">${mock.poster('aquarium')}</div><div><h1>Who watched Night Shift at the Aquarium?</h1><p class="muted">Series, 2023. Played on Tuesday evening.</p></div></div>
+    <div class="answers who"><button class="btn guess"><span class="chip">Our guess</span>Alex and Sam<small>Likeliest on a weekday evening</small></button><button class="btn">Alex</button><button class="btn">Sam</button></div>
+    <div class="row-actions"><button class="quiet">Ask me later</button></div></section></main>`,
+  watch: () => `<main class="page"><h1>Watch</h1>${films('For Us', ['harbour', 'ledger', 'comets', 'salt'])}${films('For Alex', ['orchard', 'aquarium', 'salt', 'ledger'])}</main>`,
+  more: (added = '') => `<main class="page more"><h1>More</h1><section><h2>Yours</h2><ul class="list">
+    ${task('Would you watch these?', 'Judge today’s rows, one title at a time')}${task('Notifications', 'What is new, and what waits for your answer')}${task('Your dossier', 'What the curator is told about you')}${task('Other services', 'Bring in what was watched and rated elsewhere')}${task('Not for me', 'Take a title out of your rows')}${added}</ul></section></main>`,
+};
+
+const reasons = { tide: 'Like Harbour Nine', moth: 'Like Paper Comets', glass: 'Like The Quiet Orchard', nine: 'Like Harbour Nine' };
+const question = `<section class="question"><div class="stage"><div class="art">${cover('north')}</div><div><h1>Have you read this?</h1><p class="muted">North of the Signal. June Abara, 2018. Novel, the first of three.</p></div></div>
+  <div class="answers who"><button class="btn">Loved it</button><button class="btn">Liked it</button><button class="btn">Gave up on it</button><button class="btn">Not read</button></div></section>`;
+const shelves = `${shelf('Read next', ['tide', 'moth', 'glass', 'nine'], reasons)}${shelf('On your list', ['salt', 'north'], {})}`;
+const reading = {
+  switch: () => `<main class="page"><h1>Read</h1>${shelves}</main>`,
+  more: () => `<main class="page"><h1>Books</h1>${shelf('Read next', ['tide', 'moth', 'glass', 'nine'], reasons)}${question}</main>`,
+  apart: () => `<main class="page">${question}${shelves}</main>`,
+};
+
+const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const icons = {
+  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
+  rate: 'm12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z',
+  tastes: 'M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  play: 'M8 5v14l11-7z',
+  book: 'M4 5c3-1 6-.5 8 1.5C14 4.5 17 4 20 5v13c-3-1-6-.5-8 1.5C10 17.5 7 17 4 18zM12 6.5V19',
+};
+const tab = (name, d, href, here) => `<a href="${href}"${here ? ' aria-current="page"' : ''}>${icon(d)}${name}</a>`;
+const isReading = on && page === 'books';
+const own = isReading && place === 'apart';
+const middle = isReading && place === 'switch' ? ['Read', icons.book, 'books'] : ['Watch', icons.play, 'watch'];
+const five = `<nav class="tabs five" aria-label="Main">${tab('Home', icons.home, at({ page: 'home' }), page === 'home')}${tab('Rate', icons.rate, '#')}
+  <a class="play" aria-label="${middle[0]}" href="${at({ page: middle[2] })}"${page === middle[2] ? ' aria-current="page"' : ''}><span>${icon(middle[1])}</span></a>
+  ${tab('Tastes', icons.tastes, '#')}${tab('More', icons.more, at({ page: 'more' }), page === 'more' || (isReading && place === 'more'))}</nav>`;
+const three = `<nav class="tabs three" aria-label="Main">${tab('Read', icons.book, at({}), true)}${tab('Tastes', icons.tastes, '#')}${tab('More', icons.more, '#')}</nav>`;
+const mode = `<nav class="mode" aria-label="Watching or reading"><div class="seg"><a href="${at({ page: 'watch' })}"${isReading ? '' : ' aria-current="true"'}>Watching</a><a href="${at({ page: 'books' })}"${isReading ? ' aria-current="true"' : ''}>Reading</a></div></nav>`;
+const line = on && place === 'more' ? task('Books', 'What to read next, from what you watch and read', at({ page: 'books' })) : '';
+const body = isReading ? reading[place]() : page === 'more' ? present.more(line) : (present[page] ?? present.watch)();
+
+document.body.insertAdjacentHTML('afterbegin', `<div class="shell"><header class="top"><span class="brand">${own ? 'Stralgo Books' : 'Stralgo'}</span><span class="me">Alex <span class="avatar" aria-hidden="true">A</span></span></header>${on && place === 'switch' ? mode : ''}${body}${own ? three : five}</div>`);
+</script>
+</body>
+</html>

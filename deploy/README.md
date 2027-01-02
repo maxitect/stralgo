@@ -690,6 +690,8 @@ curl -i http://127.0.0.1:8080/health
 
    As it starts, `app` gives the roles `stralgo_app` and `stralgo_system` their rights to the restored tables, which a dump does not hold. Everything the app reads and writes goes through the first. On another PostgreSQL whose user may not create a role, it says what to run, and stops where it is the first that is missing.
 
+   Only if the dump is from when the server took in several households: see [what to do after a restored dump](../docs/several-households.md#after-a-restored-dump) before you go on.
+
 4. A dump holds no title vectors, because they can be recreated from the catalogue. Run the `embed` job once, then `rebuild`. `Unknown job: embed` means your version stores no vectors: carry on with `rebuild`.
 
 ```sh
@@ -697,9 +699,7 @@ docker compose -f deploy/compose.yaml run --rm scheduler job embed </dev/null
 docker compose -f deploy/compose.yaml run --rm scheduler job rebuild
 ```
 
-5. Only where the server takes in several households: see [what to do again after a restored dump](../docs/several-households.md#after-a-restored-dump).
-
-6. Once the rows look right, delete the old database. This cannot be undone:
+5. Once the rows look right, delete the old database. This cannot be undone:
 
 ```sh
 docker compose -f deploy/compose.yaml exec -T db dropdb -U stralgo stralgo_before_restore

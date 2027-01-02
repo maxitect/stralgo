@@ -77,7 +77,7 @@ docker compose -f deploy/compose.yaml run --rm scheduler job rebuild --household
 
 ## After a restored dump
 
-[Restoring a weekly dump](../deploy/README.md#restore-a-weekly-dump) brings back the households that were there when it was made. If it holds more than one, or a system admin, `SEVERAL_HOUSEHOLDS=true` has to be set, or `app` does not start. Then, on the system admin's dashboard, at once:
+[Restoring a weekly dump](../deploy/README.md#restore-a-weekly-dump) brings back the households that were there when it was made. If it holds more than one, a system admin, or an open link or invitation, `SEVERAL_HOUSEHOLDS=true` has to be set, or `app` does not start and its log says what was found. Add the line and run `up -d` again. Then, on the system admin's dashboard, at once:
 
 - **A household that left since** is there again, with its key to Stremio, and its jobs run. Remove it again.
 - **An invitation that was used or taken back since** is there again, if its 7 days are not over. Take it back.
@@ -85,7 +85,9 @@ docker compose -f deploy/compose.yaml run --rm scheduler job rebuild --household
 
 ## Going back to one household
 
-1. On the dashboard, take back every open invitation and remove every household but yours. Tell their people first: they can download a copy of their data before.
+Leave `SEVERAL_HOUSEHOLDS=true` in place until step 3: the dashboard is there only with it. If you took it out already and `app` does not start, put it back and run `docker compose -f deploy/compose.yaml up -d` first.
+
+1. On the dashboard, take back every open invitation and remove every household but yours. Tell their people first: they can download a copy of their data before. Where households were made by hand and there is no system admin, [make one](#a-system-admin) first, or let each household's admin delete it under _Settings_.
 2. Take the system admin away, which gives your admin everything back:
 
 ```sh

@@ -199,3 +199,12 @@ The maintainer decided on 31 December 2026 to build it. T142 works out how (SPEC
 | [T152](./T152-first-load-of-ratings.md) | The first load of IMDb's ratings takes seconds, whatever came before it | T151 | | |
 | [T153](./T153-one-version.md) | Every package has a version, and a release says what changed | T152 | | ✔ |
 | [T154](./T154-system-admin-in-pages.md) | The system admin's dashboard in pages, made for a desktop, and one sign-in for everybody | T149, T145, T151 | | |
+
+## M8: Beyond films and Stremio
+
+Two spikes that the maintainer asked for on 2 January 2027. Each ends in a decision of the maintainer's, and only then come tickets that build something.
+
+| ID | Title | Depends on | Mig | Human |
+|---|---|---|---|---|
+| [T155](./T155-spike-other-media.md) | Spike S6: books, comics and podcasts beside films and series | | | ✔ |
+| [T156](./T156-spike-other-services.md) | Spike S7: stralgo with Plex, Jellyfin, Kobo and others, not Stremio alone | T155 | | ✔ |

@@ -203,6 +203,17 @@ Decided by the maintainer on 31 December 2026 (`SPEC §11` D83), as a trial of w
 - The system admin runs the instance without seeing a title, an answer or a viewer's name.
 - The invited household gets from a link to filled rows with no command. After two weeks its people say whether their rows are worth having.
 
+### M8: Beyond films and Stremio
+
+Asked for by the maintainer on 2 January 2027. Nothing is decided but to find out.
+
+**Goal.** The maintainer can decide, on evidence, whether stralgo also recommends things to read and hear, and whether it works with services other than Stremio.
+
+1. **Spike S6** (T155): books, comics and podcasts. Where the facts come from, whether taste carries from one kind to another, and where it would stand without cluttering the app.
+2. **Spike S7** (T156): Plex, Jellyfin, Kobo and others. What each lets in and out, and what in the code assumes Stremio.
+
+**Exit criteria:** each spike has its decision in `SPEC §11`, and a _no_ counts as much as a _yes_.
+
 ---
 
 ## 4. Dependency graph
@@ -224,6 +235,7 @@ graph LR
   M4 --> M5
   M5 --> M6[M6 Interface + setup]
   M6 --> M7[M7 More than one household]
+  M6 --> M8[M8 Beyond films and Stremio]
 ```
 
 **Parallelism.** S1 to S5 are independent. In M2, ratings, expansion and episode data are independent of each other; the engagement engine depends only on the library schema and can be built beside them. The labelling pass needs the user, so it should start as early in M2 as the embeddings allow. M4's dossier and brief work can start once the profiles exist, alongside M3.
@@ -287,6 +299,7 @@ Several steps cannot be automated: choosing the hostname, creating API keys, ins
 | **E9 Operations** | M5 | Job monitoring. Backups and a restore rehearsal. Runbook. Open-source readiness |
 | **E10 Interface** | M6 | Design. Front end. Guided setup |
 | **E11 Households** | M7 | The model. Households in the database. A second household. The system admin. Invitations. Another country |
+| **E12 Other media and services** | M8 | S6 and S7, one ticket each |
 
 **Ticket template:** context (with a link to the spec section), scope (in and out), notes, acceptance criteria (each with a verification method). See `tickets/_TEMPLATE.md`.
 

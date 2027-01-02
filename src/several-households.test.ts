@@ -76,6 +76,8 @@ const tokenSaid = () => /\/([0-9a-f]{64})\/manifest\.json/.exec(said.join('\n'))
 async function second(...more: string[]): Promise<{ db: HouseholdDb; id: number; token: string }> {
   await household([...ADD, ...more], async () => password);
   const { id } = (await listHouseholds()).at(-1)!;
+  // Its admin has seen the page on what is kept
+  await instanceDb().update(schema.users).set({ toldAt: new Date() }).where(eq(schema.users.householdId, id));
   return { db: householdDb(id), id, token: tokenSaid() };
 }
 const households = async () => (await listHouseholds()).length;

@@ -158,3 +158,24 @@ BEGIN
   RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
 END;
 $$;
+--> statement-breakpoint
+-- No key says that a verdict points to the item, so no order of the tables would do
+CREATE OR REPLACE FUNCTION public.trg_run_items_keep_judged() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO ''
+AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    IF public.is_leaving(OLD.household_id) THEN
+      RETURN OLD;
+    END IF;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.verdicts WHERE run_id = OLD.run_id AND title_id = OLD.title_id AND row_id = OLD.row_id) THEN
+    RAISE EXCEPTION 'a verdict is on title % of run %', OLD.title_id, OLD.run_id USING ERRCODE = 'foreign_key_violation';
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END;
+$$;

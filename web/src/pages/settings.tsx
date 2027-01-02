@@ -3,6 +3,7 @@ import type { systemSettingsSchema } from '@schema/system';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import type { z } from 'zod';
 import { Experiments } from '@/components/experiments';
+import { Leave, People } from '@/components/household';
 import { ForServer } from '@/components/for-server';
 import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
@@ -374,7 +375,7 @@ export const LIMITS = [
 ] as const;
 
 function Sections({ settings, reload }: { settings: Settings; reload: () => Promise<unknown> }) {
-  const { viewers, rows, region, releaseRegions, language, timezone, zones, times, limits, saved, recheck, stremio, trakt, forServer } = settings;
+  const { viewers, rows, region, releaseRegions, language, timezone, zones, times, limits, saved, recheck, stremio, trakt, forServer, invited } = settings;
   const here = (name: string) => saved.includes(name);
   // A row only a household of one or of several has
   const shownRows = ROWS.filter(({ people }) => !people || (people === 1) === (viewers.length === 1));
@@ -406,6 +407,7 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
           </>
         )}
       </Section>
+      {invited && <People viewers={viewers} full={invited.full} reload={reload} />}
       <Section
         title="Viewers’ names"
         about="Shows in the app at once. In the names of the rows in Stremio, after the addon is installed again there."
@@ -567,6 +569,8 @@ function Sections({ settings, reload }: { settings: Settings; reload: () => Prom
       <div className="min-w-0 min-[900px]:col-span-2">
         <Experiments />
       </div>
+
+      {invited && <Leave name={invited.name} />}
     </div>
   );
 }
@@ -591,8 +595,14 @@ export function SettingsPage() {
     <Page wide className="min-[900px]:max-w-5xl">
       <h1>Settings</h1>
       <p>
-        What is saved here holds from then on, with no restart. For a field marked “Saved here”, <code>config.json</code> on
-        the server no longer counts. The others are still as the file has them.
+        What is saved here holds from then on{data?.invited ? '.' : ', with no restart.'}
+        {data && !data.invited && (
+          <>
+            {' '}
+            For a field marked “Saved here”, <code>config.json</code> on the server no longer counts. The others are still as the
+            file has them.
+          </>
+        )}
       </p>
       {!data ? <Loading failed={failed} retry={reload} /> : <Sections settings={data} reload={reload} />}
     </Page>

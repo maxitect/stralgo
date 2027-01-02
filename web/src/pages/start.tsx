@@ -1,9 +1,12 @@
+import type { addonAskSchema, addonSchema } from '@schema/welcome';
 import { useEffect, useState } from 'react';
+import type { z } from 'zod';
 import { Loading } from '@/components/load';
 import { Notice } from '@/components/notice';
 import type { Session } from '@/components/session';
 import { Page } from '@/components/shell';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { postJson } from '@/lib/api';
 import { readSkipped, type Start, type Step, writeSkipped } from '@/lib/setup';
 import { useLoad } from '@/lib/use-load';
@@ -123,6 +126,82 @@ function Rows({ data, send }: { data: Start; send: (path: string) => void }) {
   );
 }
 
+/** An invited household's: the address is made here, and shown this once (SPEC §10.5). */
+function OwnAddon({ made, reload }: { made: boolean; reload: () => Promise<unknown> }) {
+  const [url, setUrl] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const make = async (again: boolean) => {
+    setBusy(true);
+    const sent = await postJson<z.infer<typeof addonSchema>>('/api/start/addon', { again } satisfies z.infer<typeof addonAskSchema>);
+    setError(sent.ok ? undefined : sent.error);
+    if (sent.ok) {
+      setUrl(sent.data.url);
+      setCopied(false);
+      setAsking(false);
+      await reload();
+    }
+    setBusy(false);
+  };
+  return (
+    <section className={PANEL}>
+      <h2>Add the addon to Stremio</h2>
+      <p className="text-sm text-muted-foreground">
+        Once, on any device signed in to your household’s Stremio account. In Stremio, open Addons, choose Add addon and paste
+        its address. Whoever has the address can see your rows, so keep it to yourself.
+      </p>
+      {url && (
+        <div role="status" className="flex flex-col gap-2 rounded-lg border bg-secondary p-3">
+          <span>
+            <b>This is its address.</b> It is not shown again: copy it now.
+          </span>
+          <Input readOnly value={url} aria-label="Address of the addon" onFocus={(event) => event.target.select()} />
+          {/* Only a page of HTTPS or localhost has a clipboard */}
+          {navigator.clipboard && (
+            <Button variant="answer" onClick={() => void navigator.clipboard.writeText(url).then(() => setCopied(true))}>
+              {copied ? 'Copied' : 'Copy'}
+            </Button>
+          )}
+        </div>
+      )}
+      {!made && !url && (
+        <Button disabled={busy} onClick={() => void make(false)}>
+          Show the address
+        </Button>
+      )}
+      {error && <Notice bad>{error}</Notice>}
+      <Button asChild variant="answer">
+        <a href="https://web.stremio.com/#/addons" rel="noreferrer" target="_blank">
+          Open Stremio’s addons
+        </a>
+      </Button>
+      {made && !url && !asking && (
+        <>
+          <p className="text-sm">Its address was shown once already.</p>
+          <Button variant="quiet" className="self-start" onClick={() => setAsking(true)}>
+            I no longer have the address
+          </Button>
+        </>
+      )}
+      {asking && (
+        <>
+          <p className="text-sm">With a new address the old one stops working at once: the rows go from Stremio until the addon is installed again.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="answer" className="px-6" disabled={busy} onClick={() => void make(true)}>
+              Make a new address
+            </Button>
+            <Button variant="quiet" onClick={() => setAsking(false)}>
+              Keep the old one
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Addon() {
   return (
     <section className={PANEL}>
@@ -208,7 +287,7 @@ export function StartPage({ session }: { session: Session }) {
           </section>
         ))}
         <Rows data={data} send={(path) => void send(path)} />
-        {session.isAdmin && <Addon />}
+        {data.addon ? <OwnAddon made={data.addon.made} reload={reload} /> : session.isAdmin && <Addon />}
         {data.putAway ? (
           <Button variant="quiet" onClick={() => void send('put-away', { away: false })}>
             Show setup on Home again

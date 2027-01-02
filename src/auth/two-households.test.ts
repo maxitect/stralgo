@@ -166,8 +166,8 @@ function calls(me: Seeded, them: Seeded): Call[] {
     ...pages.map((route): Call => {
       const path = route.slice(4).replace(':viewer', slug).replace(':subject', 'horror').replace(':id', title).replace('*', 'none');
       if (['/rate', '/tastes', '/verdicts', '/outside', '/rows'].includes(path)) return [route, path, undefined, 303];
-      // The last three are the system admin's, and there is none
-      const missing = ['/assets/none', '/icons/none', '/setup', '/system', '/system/sign-in', '/system/join', ...(several ? [] : ['/label', '/in-common'])].includes(path);
+      // There is no system admin, so neither their pages nor invitations, and the first household has no page on what is kept
+      const missing = [...(isFirst ? ['/welcome'] : []), '/join', '/assets/none', '/icons/none', '/setup', '/system', '/system/sign-in', '/system/join', ...(several ? [] : ['/label', '/in-common'])].includes(path);
       return [route, path, undefined, missing ? 404 : 200];
     }),
     ...['/rate', '/tastes', '/verdicts', '/outside'].map((base): Call => [`GET ${base}/:viewer`, `${base}/${them.slugs[0]}`, undefined, 404]),
@@ -218,6 +218,14 @@ function calls(me: Seeded, them: Seeded): Call[] {
     ['POST /api/setup', '/api/setup', { code: 'x', username: 'another', password }, 404],
     ['POST /api/sign-in', '/api/sign-in', { username: them.admin, password: 'wrong password' }, 401],
     ['POST /api/invite', '/api/invite', { code: 'x', username: 'another', password }, 400],
+    ['POST /api/join', '/api/join', { code: 'x', username: 'another', password }, 404],
+    ['GET /api/welcome', '/api/welcome', undefined, isFirst ? 404 : 200],
+    ['POST /api/welcome', '/api/welcome', {}, isFirst ? 404 : 204],
+    ['POST /api/start/addon', '/api/start/addon', { again: false }, isFirst ? 404 : 200],
+    ['POST /api/start/addon', '/api/start/addon', { again: true }, isFirst ? 404 : 200],
+    ['POST /api/leave/export', '/api/leave/export', { password }, isFirst ? 404 : 200],
+    // By the name of the other
+    ['POST /api/leave', '/api/leave', { name: isFirst ? 'Second household' : 'First household', password }, isFirst ? 404 : 409],
     ['POST /api/let-admin', '/api/let-admin', { allow: true }, 400],
     ['POST /api/picked', '/api/picked', { title, on: true }, 204],
     ['POST /api/picked', '/api/picked', { title: SHARED_TITLES[1], on: false }, 204],
@@ -242,6 +250,7 @@ function calls(me: Seeded, them: Seeded): Call[] {
     ['POST /api/stremio/check', '/api/stremio/check', {}, 409],
     ['POST /api/stremio/confirm', '/api/stremio/confirm', {}, 409],
     ['POST /api/stremio/cancel', '/api/stremio/cancel', {}, 204],
+    ['POST /api/start/apply', '/api/start/apply', {}, 204],
     ['POST /api/stremio/disconnect', '/api/stremio/disconnect', { password }, 204],
     ['POST /api/ai', '/api/ai', { feature: 'dossier_refresh', on: true, provider: 'api', agreed: true }, 204],
     // What holds for the whole instance is the first household's to change
@@ -269,7 +278,6 @@ function calls(me: Seeded, them: Seeded): Call[] {
     ['POST /api/sharing', '/api/sharing', { on: false }, 404],
     ...Object.keys(rules).flatMap((route): Call[] => (/ \/api\/system(\/|$)/.test(route) ? [[route, route.split(' ')[1]!, {}, 404]] : [])),
     ['POST /api/start/put-away', '/api/start/put-away', { away: false }, 204],
-    ['POST /api/start/apply', '/api/start/apply', {}, 204],
     ['POST /api/start/retry', '/api/start/retry', {}, 409],
     ['POST /api/dossier/draft', '/api/dossier/draft', { viewer: slug }, 204],
     ['POST /api/dossier', '/api/dossier', { viewer: slug, base: 1, body: 'Likes films.' }, 200],
@@ -321,9 +329,20 @@ function calls(me: Seeded, them: Seeded): Call[] {
     ['POST /api/accounts/remove', '/api/accounts/remove', { id: me.memberId }, 204],
     ['POST /api/accounts/viewer', '/api/accounts/viewer', { viewer: them.slugs[0] }, 400],
     ['POST /api/accounts/viewer', '/api/accounts/viewer', { viewer: '' }, 204],
+    ['POST /api/viewers', '/api/viewers', { change: 'remove', slug: them.slugs[0] }, 409],
+    ['POST /api/viewers', '/api/viewers', { change: 'add', name: 'Somebody' }, isFirst ? 409 : 204],
     ['POST /api/sign-out-everywhere', '/api/sign-out-everywhere', {}, 200],
     ['POST /api/sign-out', '/api/sign-out', {}, 401],
   ];
+}
+
+async function ask(app: ReturnType<typeof createApp>, cookie: string, [route, path, body]: Call) {
+  const response = await app.request(path, {
+    method: route.split(' ')[0],
+    headers: { cookie, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+    body: route.startsWith('POST') ? JSON.stringify(body) : undefined,
+  });
+  return { status: response.status, reply: `${[...response.headers].join()} ${await response.text()}` };
 }
 
 describe.each([
@@ -348,14 +367,10 @@ describe.each([
     const before = await everythingOf(other + 1);
     const wrong: unknown[] = [];
     let replies = '';
-    for (const [route, path, body, status] of table) {
-      const response = await app.request(path, {
-        method: route.split(' ')[0],
-        headers: { cookie, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
-        body: route.startsWith('POST') ? JSON.stringify(body) : undefined,
-      });
-      const reply = `${[...response.headers].join()} ${await response.text()}`;
-      if (response.status !== status) wrong.push([route, path, status, response.status, reply.slice(-200)]);
+    for (const call of table) {
+      const [route, path, , status] = call;
+      const { status: got, reply } = await ask(app, cookie, call);
+      if (got !== status) wrong.push([route, path, status, got, reply.slice(-200)]);
       if (reply.includes(theirs)) wrong.push([route, path, 'tells of the other']);
       replies += reply;
     }
@@ -363,6 +378,37 @@ describe.each([
     expect(await everythingOf(other + 1)).toEqual(before);
     // What it asked for it was told
     for (const own of ['dossier', 'source', 'brief', 'query', 'reason', 'result', ...(asked ? [] : ['TV'])]) expect(replies).toContain(`${mine} ${own}`);
+  });
+
+  it('a member gets nothing of the other, and what it has is answered as what nobody has', { timeout: 60_000 }, async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + (4 + people[1] * 2 + asked) * 120_000 });
+    const { seeded, app } = await seed(people);
+    const [me, them] = [seeded[asked]!, seeded[other]!];
+    // The same requests with the ids of no household
+    const nobody: Seeded = { ...them, slugs: ['nobody-0'], memberId: 'nobody', admin: 'nobody', sourceId: 99_001, lookupId: 99_002, additionId: 99_003, traceId: 99_004, runId: 99_005, versionRunId: 99_006, tvId: me.tvId === undefined ? 99_007 : undefined };
+    const [table, made] = [calls(me, them), calls(me, nobody)];
+    const before = await everythingOf(other + 1);
+    const wrong: unknown[] = [];
+    let compared = 0;
+    const plain = (reply: string, [, path]: Call) => reply.replaceAll(path, '').replaceAll(/nonce(-|=")[\w+/=]+/g, '');
+    for (const who of [`${mine}_member`, me.admin]) {
+      const cookie = await sessionCookie(who);
+      for (const [at, call] of table.entries()) {
+        const [route, path, body] = call;
+        const same = JSON.stringify([path, body]) === JSON.stringify([made[at]![1], made[at]![2]]);
+        // The admin's other requests are in the test above. That a user name is taken cannot be hidden (SPEC §8.3)
+        if ((who === me.admin && same) || route === 'POST /api/accounts' || / \/api\/sign-/.test(route)) continue;
+        const { status, reply } = await ask(app, cookie, call);
+        if (reply.includes(theirs)) wrong.push([who, route, path, 'tells of the other']);
+        if (same) continue;
+        const another = await ask(app, cookie, made[at]!);
+        compared += 1;
+        if (status !== another.status || plain(reply, call) !== plain(another.reply, made[at]!)) wrong.push([who, route, path, status, another.status, reply.slice(-200), another.reply.slice(-200)]);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(compared).toBeGreaterThan(60);
+    expect(await everythingOf(other + 1)).toEqual(before);
   });
 
   it('every job reads and changes nothing of the other', { timeout: 60_000 }, async () => {

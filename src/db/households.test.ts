@@ -134,7 +134,7 @@ async function gaps(on: Queries): Promise<string[]> {
     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v') and has_table_privilege('stralgo_app', c.oid, r.name)`);
   for (const { name, right } of rights) {
     if (right === 'TRUNCATE') found.push(`${name}: the app may empty it past the policies`);
-    if (['households', 'strategy_offers', 'system_admin_link', ...INSTANCE_VIEWS, ...SYSTEM_VIEWS].includes(name)) found.push(`${name}: the app may ${right}`);
+    if (['households', 'strategy_offers', 'system_admin_link', 'household_invitations', ...INSTANCE_VIEWS, ...SYSTEM_VIEWS].includes(name)) found.push(`${name}: the app may ${right}`);
   }
   // Of the system admin's role any right on any column counts, and of the app's on what is not for it to see
   const { rows: seen } = await on.execute<{ role: string; name: string; rights: string[] }>(sql`
@@ -144,7 +144,7 @@ async function gaps(on: Queries): Promise<string[]> {
       and (has_any_column_privilege(r.role, c.oid, p.name) or has_table_privilege(r.role, c.oid, case p.name when 'REFERENCES' then 'DELETE, TRUNCATE, TRIGGER' else p.name end))
     group by 1, 2`);
   for (const { role, name, rights: held } of seen) {
-    const allowed = role === 'stralgo_system' ? (SYSTEM_RIGHTS[name] ?? []) : ['system_admin_link', ...SYSTEM_VIEWS].includes(name) ? [] : held;
+    const allowed = role === 'stralgo_system' ? (SYSTEM_RIGHTS[name] ?? []) : ['system_admin_link', 'household_invitations', ...SYSTEM_VIEWS].includes(name) ? [] : held;
     for (const right of held) if (!allowed.includes(right)) found.push(`${name}: ${role} may ${right === 'REFERENCES' ? 'do more' : right}`);
   }
   return found.sort();
@@ -191,6 +191,7 @@ describe('the schema', () => {
     ['one column of it', sql`grant select (error) on job_runs to stralgo_system`, 'job_runs: stralgo_system may SELECT'],
     ['a view of the system admin that the app may read', sql`grant select on system_households to stralgo_app`, 'system_households: stralgo_app may SELECT'],
     ['the link that the app may read', sql`grant select on system_admin_link to stralgo_app`, 'system_admin_link: stralgo_app may SELECT'],
+    ['the invitations that the app may read', sql`grant select on household_invitations to stralgo_app`, 'household_invitations: stralgo_app may SELECT'],
     ['a write to the instance’s settings', sql`grant update on instance_settings to stralgo_app`, 'instance_settings: the app may UPDATE'],
   ])('is caught with %s', async (_, change, gap) => {
     const undone = new Error('undone');

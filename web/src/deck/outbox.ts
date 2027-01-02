@@ -1,5 +1,5 @@
 import { ANSWERED_BY } from '../../../src/auth/limits';
-import { whoIsSignedIn } from './me';
+import { type Me, whoIsSignedIn } from './me';
 import { type Fetch, request, RequestError } from './request';
 import type { Others } from './together';
 
@@ -35,7 +35,38 @@ export type Entry = {
   earlier?: string;
   /** Who gave it. An entry of a page from before this does not say. */
   by?: string;
+  /** The invited household it was given in. Those of the first say nothing, as did every one before there were others. */
+  household?: string;
 };
+
+/**
+ * Whether the signed-in account may send the entry: two households may have viewers of one slug. A user name is one
+ * person's on the whole server, so it tells for an entry that names no household. One that names nobody either is from
+ * before there was a second.
+ */
+export const isMine = (entry: Pick<Entry, 'by' | 'household'>, me: Me | undefined): boolean => {
+  if (!me) return true;
+  if (entry.household !== undefined && entry.household !== me.household) return false;
+  return entry.by ? entry.by === me.username : me.household === undefined;
+};
+
+/** Takes the answers of a household that is gone off this phone. */
+export function forgetWaiting(storage: () => Storage, household: string | undefined) {
+  if (!household) return;
+  try {
+    const held = storage();
+    for (const key of Object.keys(held)) {
+      if (!Object.keys(KINDS).some((kind) => key.startsWith(`${kind}:`))) continue;
+      try {
+        if ((JSON.parse(held.getItem(key)!) as Entry).household === household) held.removeItem(key);
+      } catch {
+        // One that cannot be read is nobody's
+      }
+    }
+  } catch {
+    // Without storage nothing waits
+  }
+}
 
 export type Outbox = ReturnType<typeof createOutbox>;
 
@@ -85,7 +116,7 @@ export function createOutbox({ kind, slug, storage, fetcher, onChange, onStored,
       try {
         const entry = JSON.parse(held.getItem(key)!) as Entry;
         // Somebody else's answer waits for them to sign in
-        if (!me || !entry.by || entry.by === me.username) entries.push({ ...entry, key });
+        if (isMine(entry, me)) entries.push({ ...entry, key });
       } catch {
         // One that cannot be read must not hold back the others
       }
@@ -162,7 +193,7 @@ export function createOutbox({ kind, slug, storage, fetcher, onChange, onStored,
     state,
     pump,
     add(answer: Omit<Entry, 'key'>) {
-      const entry = { by: me?.username, ...answer, key: `${prefix}${answer.at}-${Math.random().toString(36).slice(2)}` };
+      const entry = { by: me?.username, household: me?.household, ...answer, key: `${prefix}${answer.at}-${Math.random().toString(36).slice(2)}` };
       try {
         storage().setItem(entry.key, JSON.stringify(entry));
       } catch {

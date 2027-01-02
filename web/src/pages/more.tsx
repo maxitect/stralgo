@@ -44,6 +44,9 @@ export function MorePage({ session, viewer }: { session: Session; viewer: Viewer
             about="Bring in what was watched and rated elsewhere"
           />
           <RowLink href="/dismiss" title="Not for me" about="Take a title out of your rows" />
+          {session.sharer && !session.isAdmin && (
+            <RowLink href="/settings" title="Settings" about="Whether the results of your tests are shared with whoever runs the server" />
+          )}
           {session.labelled && <RowLink href="/in-common" title="In common" about="What two of you like, and where you differ" />}
         </ul>
       </section>

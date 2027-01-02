@@ -33,6 +33,8 @@ Every table is shared, the instance's, or belongs to one household (`docs/SPEC.m
 
 `src/db/households.test.ts` fails on a table that lacks one of these, on a unique key that leaves the household out, and on a view that is not `security_invoker`.
 
+The system admin's role, `stralgo_system`, reads views alone: one that it needs goes into `src/db/schema/system.ts` with each column named, into `SYSTEM_VIEWS` in `src/db/role.ts`, and into the audit. It holds no title, viewer, error text, count of a household's rows or time of day of its jobs. An instance's table that the app may not read or write is taken from it by name in `grantAppRole`.
+
 ## Relationships and domains
 
 - **No polymorphic references.** A foreign key targets one table. Never add a pair such as `target_type` and `target_id`.

@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { boolean, index, integer, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, unique, foreignKey } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, unique, foreignKey } from 'drizzle-orm/pg-core';
 import { viewers } from './viewers.js';
-import { householdId, ofHousehold } from './households.js';
+import { householdId, householdIdOrNone, ofHousehold } from './households.js';
 
 // SPEC §10.3: the tables of the sign-in library. Their ids, the columns stralgo never reads and the made-up
 // email address are the shape it asks for. Property names are the names it knows the columns by
@@ -11,6 +11,9 @@ const updated = () => time('updated_at').notNull().defaultNow();
 
 /** When a person is notified (SPEC §8.3). */
 export const pushWhen = pgEnum('push_when', ['next_morning', 'right_after']);
+
+/** The role of the account that runs the instance and belongs to no household (SPEC §8.3). */
+export const SYSTEM = 'system';
 
 export const users = pgTable(
   'users',
@@ -36,9 +39,17 @@ export const users = pgTable(
     pushWhen: pushWhen('push_when').notNull().default('next_morning'),
     /** Set by the person alone (SPEC §8.3): the admin may then answer for their viewer. */
     adminMayAnswer: boolean('admin_may_answer').notNull().default(false),
-    householdId: householdId(),
+    /** None for the system admin alone, whom no household's connection reaches. */
+    householdId: householdIdOrNone(),
   },
   (table) => [
+    check(
+      'users_household_or_system',
+      sql`(${table.role} = ${sql.raw(`'${SYSTEM}'`)}) = (${table.householdId} is null) and (${table.householdId} is not null or ${table.viewerId} is null)`,
+    ),
+    uniqueIndex('users_one_system_admin')
+      .on(table.role)
+      .where(sql`${table.role} = ${sql.raw(`'${SYSTEM}'`)}`),
     uniqueIndex('users_one_admin_of_household')
       .on(table.householdId, table.role)
       .where(sql`${table.role} = 'admin'`),

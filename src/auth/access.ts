@@ -4,10 +4,10 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { matchedRoutes } from 'hono/route';
 import type { z } from 'zod';
 import type { configSchema } from '../config.js';
-import { claimedViewerIds, closedViewerIds, hasAccounts } from '../db/accounts.js';
+import { claimedViewerIds, closedViewerIds, hasAccounts, hasSystemAdmin, hasSystemLink } from '../db/accounts.js';
 import { activeViewers } from '../db/labels.js';
-import type { viewers } from '../db/schema/index.js';
-import { type AuthFor, CLIENT_IP_HEADER } from './auth.js';
+import { SYSTEM, type viewers } from '../db/schema/index.js';
+import { type AuthFor, CLIENT_IP_HEADER, type Kind } from './auth.js';
 import { ANSWERED_BY } from './limits.js';
 import { householdDb, type HouseholdDb } from '../db/index.js';
 
@@ -28,14 +28,20 @@ export type AccessEnv = {
     viewer: Viewer;
     /** With `viewer`: who answers for somebody else there, which is stored with each answer. Null on one's own. */
     givenBy: string | null;
+    /** On the system admin's pages alone, which have none of the above: who is signed in there. */
+    system: Pick<Principal, 'userId' | 'username'>;
     /** On the addon's routes: the household's token, for the log to leave out. */
     token: string;
   };
 };
 
 type Rule = {
-  /** `viewer`: of the viewer named by the path's `:viewer` segment. */
-  access: 'public' | 'signedIn' | 'viewer' | 'admin';
+  /**
+   * `viewer`: of the viewer named by the path's `:viewer` segment. `sharer`: the admin, and every member while there is a
+   * system admin, whom the results of their tests go to. The last three are the system admin's: its pages, and with no
+   * session its sign-in and the page of the link that makes the account. Where one is not the caller's it answers 404.
+   */
+  access: 'public' | 'signedIn' | 'viewer' | 'admin' | 'sharer' | 'system' | 'systemSignIn' | 'systemLink';
   /** Read by a script: a missing session is answered 401, not with the sign-in page. */
   data?: true;
 };
@@ -47,6 +53,7 @@ const viewer: Rule = { access: 'viewer' };
 const signedInData: Rule = { access: 'signedIn', data: true };
 const adminData: Rule = { access: 'admin', data: true };
 const viewerData: Rule = { access: 'viewer', data: true };
+const system: Rule = { access: 'system' };
 
 /**
  * Who may call each route that is not the addon's or `/health` (SPEC §8.3). A route that is not here answers 404
@@ -88,7 +95,8 @@ export const rules: Record<string, Rule> = {
   'GET /stats': adminOnly,
   'GET /status': adminOnly,
   'GET /ai': adminOnly,
-  'GET /settings': adminOnly,
+  // A member finds there whether results are shared, once there is somebody to share them with
+  'GET /settings': { access: 'sharer' },
   'GET /title/:id': signedIn,
   'GET /category/:subject': signedIn,
   'GET /in-common': signedIn,
@@ -148,6 +156,9 @@ export const rules: Record<string, Rule> = {
   'POST /api/experiments/test': adminData,
   'POST /api/experiments/stop': adminData,
   'POST /api/experiments/check': adminData,
+  // Any member may say no, and the admin alone yes: the route sees to it
+  'GET /api/sharing': { access: 'sharer', data: true },
+  'POST /api/sharing': { access: 'sharer', data: true },
   'GET /api/about': signedInData,
   'GET /api/label': adminData,
   'GET /api/start': signedInData,
@@ -229,6 +240,25 @@ export const rules: Record<string, Rule> = {
   'POST /api/accounts/password': adminData,
   'POST /api/accounts/remove': adminData,
   'POST /api/accounts/viewer': adminData,
+
+  // The system admin's, with a cookie of their own. They reach no household's connection
+  'GET /system/sign-in': { access: 'systemSignIn' },
+  'POST /api/system/sign-in': { access: 'systemSignIn' },
+  'GET /system/join': { access: 'systemLink' },
+  'POST /api/system/join': { access: 'systemLink' },
+  'GET /system': system,
+  'GET /api/system': system,
+  'GET /api/system/results': system,
+  'POST /api/system/sign-out': system,
+  'POST /api/system/limit': system,
+  'POST /api/system/settings': system,
+  'POST /api/system/categories': system,
+  'POST /api/system/run': system,
+  'POST /api/system/recheck': system,
+  'POST /api/system/download': system,
+  'POST /api/system/learners/check': system,
+  'POST /api/system/learners/test': system,
+  'POST /api/system/learners/offer': system,
 };
 
 /** Their own viewer, and for the admin one that is not among `closed`. */
@@ -287,15 +317,32 @@ export const appendCookies = (c: Context, headers: Headers) => {
   for (const cookie of headers.getSetCookie()) c.header('Set-Cookie', cookie, { append: true });
 };
 
-async function readPrincipal(c: Context, authFor: AuthFor): Promise<Principal | undefined> {
+/** The account that the request's cookie of this kind signs in, whichever kind of account it is. */
+async function readUser(c: Context, authFor: AuthFor, kind: Kind) {
   if (!c.req.header('cookie')) return undefined;
-  const { auth } = authFor(isSecure(c));
+  const { auth } = authFor(isSecure(c), kind);
   const { response, headers } = await auth.api.getSession({ headers: sessionHeaders(c), returnHeaders: true });
   // Also the cookie's renewal, or its removal once the session is over
   appendCookies(c, headers);
-  if (!response) return undefined;
-  const { id, username, role, viewerId, householdId: household } = response.user;
-  return { userId: id, sessionId: response.session.id, username: username ?? '', isAdmin: role === 'admin', viewerId: viewerId ?? null, household };
+  return response ?? undefined;
+}
+
+type Found = NonNullable<Awaited<ReturnType<typeof readUser>>>;
+
+function principalOf({ user, session }: Found): Principal | undefined {
+  const { id, username, role, viewerId, householdId: household } = user;
+  if (role === SYSTEM || household == null) return undefined;
+  return { userId: id, sessionId: session.id, username: username ?? '', isAdmin: role === 'admin', viewerId: viewerId ?? null, household };
+}
+
+/** Whether the system admin's route is the caller's. Only its own cookie is read, and the account has to be that one. */
+async function admitsToSystem(c: Context<AccessEnv>, authFor: AuthFor, { access: to }: Rule): Promise<boolean> {
+  if (to === 'systemSignIn') return hasSystemAdmin();
+  if (to === 'systemLink') return (await hasSystemAdmin()) || hasSystemLink(new Date());
+  const user = (await readUser(c, authFor, SYSTEM))?.user;
+  if (user?.role !== SYSTEM) return false;
+  c.set('system', { userId: user.id, username: user.username ?? '' });
+  return true;
 }
 
 /** The one place that decides who may call a route. Register it before every route. `refuse` draws a page's refusal. */
@@ -318,7 +365,14 @@ export const access =
     if (!rule) return c.body(null, 404);
     if (rule.access === 'public') return next();
 
-    const signedInAs = await readPrincipal(c, authFor);
+    if (rule.access === 'system' || rule.access === 'systemSignIn' || rule.access === 'systemLink') {
+      return (await admitsToSystem(c, authFor, rule)) ? next() : c.body(null, 404);
+    }
+
+    const found = await readUser(c, authFor, 'household');
+    const signedInAs = found && principalOf(found);
+    // The system admin has no page of a household, by whichever cookie the session came
+    if (found && !signedInAs) return c.body(null, 404);
     // An answer that waited on a phone is its giver's to send: under another account it waits, as with no session
     const giver = c.req.header(ANSWERED_BY);
     const principal = giver === undefined || giver === signedInAs?.username ? signedInAs : undefined;
@@ -330,7 +384,7 @@ export const access =
     }
     c.set('principal', principal);
     c.set('db', householdDb(principal.household));
-    if (rule.access === 'admin' && !principal.isAdmin) {
+    if ((rule.access === 'admin' || (rule.access === 'sharer' && !(await hasSystemAdmin()))) && !principal.isAdmin) {
       return rule.data ? c.body(null, 403) : refuse(c, 'Only the admin can open this.', 403);
     }
     if (rule.access === 'viewer') {

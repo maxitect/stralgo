@@ -49,6 +49,8 @@ export function useTestDb() {
       await assertTestDatabase(tx, name);
       await tx.execute(sql`truncate ${sql.join(tables, sql`, `)} restart identity cascade`);
       await tx.execute(sql`delete from households where id <> ${FIRST_HOUSEHOLD}`);
+      // As the migration leaves it
+      await tx.execute(sql`update households set shares_results = true where not shares_results`);
     }),
   );
   afterAll(() => closeDb());

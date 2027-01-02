@@ -11,10 +11,12 @@ type JobCounts = Pick<typeof jobRuns.$inferSelect, 'rowsRead' | 'rowsWritten' | 
 
 // SPEC §10.4: what the instance runs once, whatever the number of households
 const OF_INSTANCE =
-  /^(ratings|imdb-genres|wiki-genres|backup|prune-lookups|backfill|learner-check|categories(-next|:ask)?|expand tmdb_discover tmdb_trending people)( |$)/;
+  /^(ratings|imdb-genres|wiki-genres|backup|prune-lookups|backfill|learner-check|learner-for-all|categories(-next|:ask)?|expand tmdb_discover tmdb_trending people)( |$)/;
+
+export const isOfInstance = (jobName: string) => OF_INSTANCE.test(jobName);
 
 /** Whose a run or a request is: the household's it was for, or nobody's. */
-export const householdOf = (db: HouseholdDb, jobName: string): number | null => (OF_INSTANCE.test(jobName) ? null : db.household);
+export const householdOf = (db: HouseholdDb, jobName: string): number | null => (isOfInstance(jobName) ? null : db.household);
 
 /** Runs a job and records it in `job_runs`. A row count the job does not return stays 0, and a counter has no row. */
 export async function withJobRun(db: HouseholdDb, name: string, fn: () => Promise<Partial<JobCounts> | void>): Promise<void> {

@@ -60,6 +60,10 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/setup', async (c) => ((await hasAccounts()) ? c.body(null, 404) : page(c)))
     .get('/sign-in', async (c) => ((await hasAccounts()) ? page(c) : c.redirect('/setup', 303)))
     .get('/invite', page)
+    // The system admin's: `access` answers 404 to everybody else
+    .get('/system', page)
+    .get('/system/sign-in', page)
+    .get('/system/join', page)
     .get('/label', withSeveralViewers)
     .get('/in-common', withSeveralViewers);
 }

@@ -39,6 +39,7 @@ import { chainPassed, everyClock, holdOver } from '../schedule.js';
 import { health, type LearnerHealth, LearnerLost } from '../sources/learner.js';
 import { afterChain, chainClose, tabpfnVerdict } from './learner-machine.js';
 import { sweepReplies, testLearner } from './learner-replies.js';
+import { shareAfterTest } from './strategy-results.js';
 import type { HouseholdDb } from '../db/index.js';
 
 const usage = `Usage: learner-test ${learnerName.enumValues.join('|')} [confirm] [--date <day>] | --read-until <date>`;
@@ -260,6 +261,7 @@ async function runTest(db: HouseholdDb, id: number, options: TestOptions) {
     try {
       const rowsWritten = await work(db, test, options);
       console.log(`learner-test ${test.learner}: ${test.kind} finished, ${rowsWritten} figures`);
+      await shareAfterTest(db, id);
       return { rowsWritten };
     } catch (error) {
       if (error instanceof Halt && error.why === 'stop') {

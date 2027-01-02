@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { afterEach, describe, expect, it } from 'vitest';
-import { APP_ROLE, getDb, householdDb, instanceDb } from './index.js';
-import { assertHouseholdsApart, grantAppRole, INSTANCE_VIEWS, makeAppRole } from './role.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { APP_ROLE, createDb, getDb, householdDb, instanceDb, systemDb } from './index.js';
+import { assertHouseholdsApart, grantAppRole, grantSystemRole, INSTANCE_VIEWS, makeAppRole, makeSystemRole } from './role.js';
 import * as schema from './schema/index.js';
 import { useTestDb } from './test-db.js';
 import { second } from './test-households.js';
@@ -74,7 +74,12 @@ describe('the rights of the role', () => {
 
     await grantAppRole(instanceDb());
     const given = await rights();
-    for (const [name, held] of given) expect([name, held]).toEqual([name, INSTANCE_VIEWS.includes(name) || name === 'households' ? 'SELECT' : 'DELETE INSERT SELECT UPDATE']);
+    const wanted = (name: string) => {
+      if (INSTANCE_VIEWS.includes(name) || ['households', 'strategy_offers'].includes(name)) return 'SELECT';
+      return name.startsWith('strategy_result') ? 'DELETE INSERT SELECT' : 'DELETE INSERT SELECT UPDATE';
+    };
+    for (const [name, held] of given) expect([name, held]).toEqual([name, wanted(name)]);
+    expect(given.has('system_admin_link')).toBe(false);
     expect(given.has('title_opinions')).toBe(true);
     expect(await db.$count(schema.titles)).toBe(0);
   });
@@ -94,7 +99,51 @@ describe('the rights of the role', () => {
   });
 
   it('can be made and given by several processes at once', async () => {
-    await Promise.all(Array.from({ length: 4 }, () => makeAppRole(instanceDb()).then(() => grantAppRole(instanceDb()))));
+    const one = async () => {
+      await makeAppRole(instanceDb());
+      await makeSystemRole(instanceDb());
+      await grantAppRole(instanceDb());
+      await grantSystemRole(instanceDb());
+    };
+    await Promise.all(Array.from({ length: 4 }, one));
     await expect(assertHouseholdsApart()).resolves.toBeUndefined();
+    await expect(systemDb().execute(sql`select * from system_households`)).resolves.toMatchObject({ rowCount: 1 });
+  });
+});
+
+describe('a database user who may not make a role', () => {
+  // A user of this test's own, on a server whose roles are every database's
+  const name = `stralgo_test_user_${process.env.VITEST_POOL_ID ?? 0}`;
+  const limited = () => {
+    const url = new URL(process.env.DATABASE_URL!);
+    [url.username, url.password] = [name, name];
+    return createDb(url.href, { max: 1 });
+  };
+  const asUser = async (run: (db: ReturnType<typeof createDb>) => Promise<void>) => {
+    // Left by a run that was cut off
+    await instanceDb().execute(sql`drop role if exists ${sql.identifier(name)}`);
+    await instanceDb().execute(sql`create role ${sql.identifier(name)} login password ${sql.raw(`'${name}'`)}`);
+    const own = limited();
+    try {
+      await run(own);
+    } finally {
+      await own.$client.end();
+      await instanceDb().execute(sql`drop role ${sql.identifier(name)}`);
+    }
+  };
+
+  it('is told what to run for the system admin’s, and goes on', async () => {
+    const said = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await asUser(async (own) => {
+      await makeSystemRole(own);
+      // It has no such role, so there is nothing to give
+      await grantSystemRole(own);
+    });
+    expect(said.mock.calls.flat().join()).toMatch(/"stralgo_system" could not be made .* GRANT stralgo_system TO "stralgo_test_user_\d+";/);
+    said.mockRestore();
+  });
+
+  it('is stopped for the app’s, which every connection needs', async () => {
+    await asUser(async (own) => expect(makeAppRole(own)).rejects.toThrow(/may not make the role "stralgo_app"/));
   });
 });

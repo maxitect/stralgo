@@ -20,11 +20,13 @@ import { PeoplePage } from './pages/people';
 import { PickViewerPage } from './pages/pick-viewer';
 import RatePage from './pages/rate';
 import { SearchPage } from './pages/search';
-import { SettingsPage } from './pages/settings';
+import { MemberSettingsPage, SettingsPage } from './pages/settings';
 import { StartPage } from './pages/start';
 import { InvitePage, SetupPage, SignInPage } from './pages/sign-in';
 import { StatsPage } from './pages/stats';
 import { StatusPage } from './pages/status';
+import { SystemPage } from './pages/system';
+import { SystemJoinPage, SystemSignInPage } from './pages/system-sign-in';
 import TastesPage from './pages/tastes';
 import { TitlePage } from './pages/title';
 import { TraktReturnPage } from './pages/trakt-return';
@@ -32,8 +34,16 @@ import VerdictsPage from './pages/verdicts';
 import { WatchPage } from './pages/watch';
 import { TitleViewer } from './title/viewer';
 
-/** The pages seen without a session, by address. */
-const BARE: Record<string, () => React.ReactNode> = { '/sign-in': SignInPage, '/setup': SetupPage, '/invite': InvitePage, '/trakt/return': TraktReturnPage };
+/** The pages that no household's session draws, by address: those seen without one, and the system admin's. */
+const BARE: Record<string, () => React.ReactNode> = {
+  '/sign-in': SignInPage,
+  '/setup': SetupPage,
+  '/invite': InvitePage,
+  '/trakt/return': TraktReturnPage,
+  '/system': SystemPage,
+  '/system/sign-in': SystemSignInPage,
+  '/system/join': SystemJoinPage,
+};
 
 // Why the server refused this page, if it did (`src/auth/access.ts`)
 const refused = document.querySelector<HTMLMetaElement>('meta[name=refused]')?.content;
@@ -74,7 +84,7 @@ function SignedIn({ path }: { path: string }) {
     if (path === '/stats') return <StatsPage />;
     if (path === '/status') return <StatusPage />;
     if (path === '/ai') return <AiPage />;
-    if (path === '/settings') return <SettingsPage />;
+    if (path === '/settings') return session.isAdmin ? <SettingsPage /> : <MemberSettingsPage />;
     if (path === '/label') return <LabelPage />;
     if (path === '/in-common') return <InCommonPage slug={viewer?.slug === session.viewer ? undefined : viewer?.slug} />;
     if (path === '/notifications') return <NotificationsPage session={session} />;

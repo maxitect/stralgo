@@ -2,7 +2,7 @@
 import { createApp } from '../addon/app.js';
 import { FIRST_HOUSEHOLD, getAuthDb } from '../db/index.js';
 import { sessions, users } from '../db/schema/index.js';
-import { createAuth } from './auth.js';
+import { createAuth, type Kind } from './auth.js';
 
 export const authSecret = 'a-secret-for-tests-only-0123456789abcdef';
 export const password = 'correct horse battery';
@@ -14,9 +14,17 @@ export async function createAccount(username: string, role: 'admin' | 'user', vi
   return (await auth.api.createUser({ body })).user.id;
 }
 
+/** The account that runs the instance, which is of no household (SPEC §8.3). */
+export async function createSystemAdmin(username = 'root') {
+  const { auth } = createAuth(authSecret)(false, 'system');
+  // The library's type knows its own two roles
+  const body = { email: `${username}@stralgo.invalid`, password, name: username, role: 'system' as 'admin', data: { username } };
+  return (await auth.api.createUser({ body })).user.id;
+}
+
 /** Signs in without the form, so that the limit on attempts plays no part. The `cookie` header of the session. */
-export async function sessionCookie(username: string) {
-  const { auth } = createAuth(authSecret)(false);
+export async function sessionCookie(username: string, kind: Kind = 'household') {
+  const { auth } = createAuth(authSecret)(false, kind);
   const { headers } = await auth.api.signInUsername({ body: { username, password }, returnHeaders: true });
   return headers.getSetCookie().map((cookie) => cookie.split(';', 1)[0]).join('; ');
 }

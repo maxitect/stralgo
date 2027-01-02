@@ -97,8 +97,10 @@ export const jobTimes = pgTable(
 
 // SPEC §10.3: the settings of the whole instance are stored with the first household's, which no other household can read.
 // These views have their owner's rights, go past the policies and show nothing but what is the instance's. The app may
-// only read them
-export const instanceSettings = pgView('instance_settings').as((qb) =>
+// only read them, and the system admin's role writes through them: the option keeps out a row that they would not show
+const ofInstance = { checkOption: 'cascaded' } as const;
+
+export const instanceSettings = pgView('instance_settings').with(ofInstance).as((qb) =>
   qb
     .select({
       language: householdSettings.language,
@@ -110,7 +112,7 @@ export const instanceSettings = pgView('instance_settings').as((qb) =>
 );
 
 /** Whether the titles are sorted into categories, and by whom. */
-export const instanceAiChoices = pgView('instance_ai_choices').as((qb) =>
+export const instanceAiChoices = pgView('instance_ai_choices').with(ofInstance).as((qb) =>
   qb
     .select({ feature: aiChoices.feature, enabled: aiChoices.enabled, provider: aiChoices.provider, chosenAt: aiChoices.chosenAt })
     .from(aiChoices)
@@ -130,7 +132,7 @@ export const instanceChains = [
 ] as const satisfies readonly (typeof chainHead.enumValues)[number][];
 
 /** Their times. */
-export const instanceJobTimes = pgView('instance_job_times').as((qb) =>
+export const instanceJobTimes = pgView('instance_job_times').with(ofInstance).as((qb) =>
   qb
     .select({ job: jobTimes.job, at: jobTimes.at, chosenAt: jobTimes.chosenAt })
     .from(jobTimes)

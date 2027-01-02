@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { params } from '../engine/params.js';
 import type { RankerInput } from './baselines.js';
-import { compareViewer, comparisonReport, parseSettings, type Side } from './compare.js';
+import { compareAll, compareViewer, comparisonReport, parseSettings, type Side } from './compare.js';
+import { handedIn } from './shared.js';
 import { foldOf, isHeldOut } from './opinion-order.js';
 import type { Data } from './run.js';
 import { answer, day, inputs, viewers } from './test-history.js';
@@ -208,5 +209,29 @@ describe('the paired difference of log rank', () => {
     expect(difference([far, near]).value).toBeCloseTo(-14 / 15);
     // Drawn on the same titles, a difference is at most one on any draw
     expect(difference([near, far]).high).toBeCloseTo(1);
+  });
+});
+
+describe('what is handed to the system admin', () => {
+  it('is the comparison itself, with how many answers and watches it rests on, for each viewer', () => {
+    const made = data(2);
+    const skipped = { ...made.inputs.titles.at(-1)!, titleId: 'skipped', opinions: [answer(1, 'skip')] };
+    const given = { ...made, inputs: { ...made.inputs, titles: [...made.inputs.titles, skipped] } };
+    const compared = compareAll(given, { sides }, { date });
+    const [one, two] = handedIn(given, compared);
+    // The one on the hidden film is the first viewer's alone, and a skip is no answer
+    expect([one, two]).toMatchObject([
+      { viewerId: 1, answers: 19, watches: 15 },
+      { viewerId: 2, answers: 18, watches: 15 },
+    ]);
+    const recall = compared[0]!.figures.find(({ name }) => name === 'recall@100')!;
+    expect(one!.figures.find(({ measure }) => measure === 'recall_15')).toEqual({
+      measure: 'recall_15',
+      engine: recall.base!.value,
+      strategy: recall.other!.value,
+      low: recall.difference!.low,
+      high: recall.difference!.high,
+    });
+    expect(comparisonReport(given, { sides }, { date }, compared)).toBe(comparisonReport(given, { sides }, { date }));
   });
 });

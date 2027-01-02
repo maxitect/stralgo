@@ -317,6 +317,9 @@ export const params = {
   // SPEC §10.4: for how long a household's chain counts as having read the catalogue again, for those of the households after
   // it. A day, and room for a chain that ran late
   shared_read_hours: 36,
+  // SPEC §8.3: the age of a backup that the system admin is told of, and for how long a household's failed job is one that
+  // still runs. The longest gap between two runs, and a day
+  weekly_late_days: 8,
   // SPEC §8.3, categories judged by a Claude model: the titles of one request, the most it may answer with, and the
   // requests of one batch
   category_titles_per_request: 10,
@@ -392,6 +395,10 @@ export const params = {
   // can be called ahead
   version_depth: 20,
   version_min_answers: 20,
+  // SPEC §9.8: the answers a person's figures must rest on before the system admin sees any, and the days between two
+  // results of one strategy and household
+  strategy_min_answers: 100,
+  strategy_gap_days: 7,
   // SPEC §8.3, search: a typo is forgiven in a word of this many letters, two in one of that many
   search_typo_letters: 4,
   search_two_typos_letters: 8,

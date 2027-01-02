@@ -39,7 +39,7 @@ async function householdFor(jobName: string, given: string[]): Promise<{ db: Hou
   const id = Number(args[at + 1]);
   if (!(await listHouseholds()).some((one) => one.id === id)) throw new Error(`There is no household ${args[at + 1] ?? '(none given)'}`);
   const db = householdDb(id);
-  const ofNobody = ['household', 'migrate'].includes(jobName) || householdOf(db, [jobName, ...rest].join(' ')) === null;
+  const ofNobody = ['household', 'migrate', 'system-admin'].includes(jobName) || householdOf(db, [jobName, ...rest].join(' ')) === null;
   if (ofNobody && id !== FIRST_HOUSEHOLD) throw new Error(`${jobName} is run once for the whole instance, and takes no --household`);
   return { db, args: rest };
 }

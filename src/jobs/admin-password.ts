@@ -26,6 +26,11 @@ export async function readPassword(prompt: string): Promise<string> {
 export async function adminPassword(db: HouseholdDb, read = readPassword): Promise<void> {
   const account = (await listAccounts(db)).find(({ role }) => role === 'admin');
   if (!account) throw new Error('There is no admin account yet: open the pages and use the code in the log of the app');
+  await setPassword(account, read);
+}
+
+/** Asks for a new password for the account, and signs it out everywhere. */
+export async function setPassword(account: { id: string; username: string }, read: typeof readPassword): Promise<void> {
   const password = await read(`New password for ${account.username}: `);
   if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
     throw new Error(`A password is ${MIN_PASSWORD} to ${MAX_PASSWORD} characters. Nothing was changed`);

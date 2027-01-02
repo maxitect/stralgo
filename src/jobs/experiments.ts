@@ -2,8 +2,8 @@ import { requestJob } from '../db/job-requests.js';
 import { readLearnerChoices } from '../db/settings.js';
 import { learnerName } from '../db/schema/index.js';
 import type { Learner } from '../db/learners.js';
-import { addVersionRun } from '../db/versions.js';
 import { afterChain, chainClose } from './learner-machine.js';
+import { nextComparison } from './strategy-results.js';
 import { ChainClose, compareVersions } from './versions.js';
 import type { HouseholdDb } from '../db/index.js';
 
@@ -32,6 +32,6 @@ export async function askAbout(db: HouseholdDb, learner: Learner, options?: Para
     await requestJob(db, 'experiments', '', afterChain());
     return { rowsWritten: 0 };
   }
-  if (!(await askedLearners(db)).includes(learner)) await addVersionRun(db, 'engine', []);
+  if (!(await askedLearners(db)).includes(learner)) await nextComparison(db, 'engine');
   return counts;
 }

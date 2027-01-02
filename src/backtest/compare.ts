@@ -220,17 +220,20 @@ export function cell(estimate: Estimate | undefined, digits: number, signed = fa
 
 const line = (name: string, ...cells: string[]) => name.padEnd(30) + cells.map((one) => one.padEnd(26)).join('').trimEnd();
 
-/** The printed comparison, which names no title. */
-export function comparisonReport(
-  data: Data,
-  comparison: Comparison,
-  { anonymise = false, date, ranker }: { anonymise?: boolean; date: Date; ranker?: Ranker },
-): string {
+type Options = { anonymise?: boolean; date: Date; ranker?: Ranker };
+
+/** Both sides for every viewer, in configuration order. */
+export const compareAll = (data: Data, comparison: Comparison, { anonymise = false, date, ranker }: Options) =>
+  data.inputs.viewers.map((viewer, index) => {
+    const label = anonymise ? `viewer-${index + 1}` : viewer.slug;
+    return { viewer, label, ...compareViewer(data, viewer, comparison, { date, label, ranker }) };
+  });
+
+/** The printed comparison, which names no title. `compared` is what `compareAll` found, where it is at hand. */
+export function comparisonReport(data: Data, comparison: Comparison, options: Options, compared = compareAll(data, comparison, options)): string {
   const [base, other] = comparison.sides;
   const { folds = [0], seal } = comparison;
-  const tables = data.inputs.viewers.map((viewer, index) => {
-    const label = anonymise ? `viewer-${index + 1}` : viewer.slug;
-    const { hidden, gained, lost, held, counts, figures } = compareViewer(data, viewer, comparison, { date, label, ranker });
+  const tables = compared.map(({ label, hidden, gained, lost, held, counts, figures }) => {
     return [
       `${label}: ${other.name} against ${base.name}; ${hidden} hidden; ${held} answers held out (fold ${folds.join(', ')}` +
         `${seal === undefined ? '' : `, fold ${seal} sealed`}), pairs: liked over disliked ${counts.liked}, ` +

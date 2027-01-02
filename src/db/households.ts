@@ -172,14 +172,14 @@ export async function joinHousehold(
   makeAdmin: (tx: Queries, household: Household['id']) => Promise<boolean>,
   now = new Date(),
 ): Promise<'made' | Undone['why']> {
+  const live = and(eq(householdInvitations.codeHash, codeHash), gt(householdInvitations.expiresAt, now));
+  // Anybody can call this: one with no link takes no connection from the rows, where the settings are read
+  if (!(await getAuthDb().$count(householdInvitations, live))) return 'gone';
   const home = await currentSettings(householdDb(FIRST_HOUSEHOLD), file);
   try {
     return await getAuthDb().transaction(async (tx): Promise<'made'> => {
       if (!(await holdSystemAdmin(tx))) throw new Undone('gone');
-      const [invitation] = await tx
-        .delete(householdInvitations)
-        .where(and(eq(householdInvitations.codeHash, codeHash), gt(householdInvitations.expiresAt, now)))
-        .returning();
+      const [invitation] = await tx.delete(householdInvitations).where(live).returning();
       if (!invitation) throw new Undone('gone');
       const { name, country, monthUsd } = invitation;
       // The first one's may have changed since the link was made

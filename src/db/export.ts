@@ -38,7 +38,8 @@ async function read(db: Queries, name: string, columns: string[], where: SQL): P
   return rows.length ? csv(columns, rows.map(({ row }) => row)) : undefined;
 }
 
-const ABOUT = `This is everything this server keeps of your household, a file for each kind of thing, as text that any spreadsheet opens.
+const ABOUT = `This is everything this server keeps of your household, a file for each kind of thing, as text that any spreadsheet opens. A
+kind that there is nothing of has no file.
 
 title_opinions.csv holds the answers about titles, person_tastes.csv, concept_tastes.csv, company_tastes.csv, network_tastes.csv
 and keyword_tastes.csv the tastes, library_snapshots.csv what was watched in Stremio, outside_items.csv with outside_plays.csv
@@ -67,6 +68,8 @@ export const exportHousehold = (db: HouseholdDb): Promise<{ name: string; text: 
       for (const table of tables) {
         add(table, await read(tx, table, columnsOf(table).filter((column) => column !== 'household_id'), own));
       }
+      // It has no household of its own, and follows the run
+      add('job_run_counts', await read(tx, 'job_run_counts', columnsOf('job_run_counts'), sql`job_run_id in (select id from job_runs where ${own})`));
       // What the ids of the shared tables stand for, and only of those that are named above
       const { rows: references } = await tx.execute<{ child: string; column: string; parent: string; key: string }>(sql`
         select c.relname as child, a.attname as column, p.relname as parent, k.attname as key from pg_constraint r

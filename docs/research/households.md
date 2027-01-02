@@ -202,7 +202,7 @@ The version before goes on serving while T143 migrates, as the superuser, so the
 
 > **Before you start.** This app runs on somebody's own server, and the person who invited your household runs it.
 >
-> - **What is kept there:** what you watched on Stremio, what you answer here, what you bring in from other services, what an AI writes about your taste, and a key to your household's Stremio account.
+> - **What is kept there:** what you watched on Stremio, what you answer here, what you bring in from other services, what an AI writes about your taste, and a key to your household's Stremio account. For a sign-in, also the network address it came from.
 > - **What the key can do:** probably most of what your Stremio app can; Stremio does not say. This app reads your library with it, and marks films as watched there unless you switch that off. It never sees your Stremio password.
 > - **Who can read it:** the pages show it to your household alone. Its admin sees more than the others, and can download a copy of everything. The person who runs the server can still read all of it if they look in its files or its backups. Join only if you are fine with that.
 > - **What leaves the server:** titles are looked up at TMDB, Stremio, Wikidata and Wikipedia. A name that you search for and that is not here yet goes to TMDB. Descriptions of titles go to Google and, where the server sorts titles into categories, to another AI service. None of that says who asked or who watched. A search by description goes to Google in your words. Your phone loads the pictures from TMDB and Metahub, and notifications, if you want them, reach it through its maker, encrypted.

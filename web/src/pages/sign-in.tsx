@@ -33,8 +33,8 @@ export function SignInPage() {
         <h1>Everything is deleted</h1>
         <p>Nothing of your household is left here but the copies in the server’s weekly backups, which are gone after about 8 weeks.</p>
         <p className="text-muted-foreground">
-          In Stremio, take the addon out. In your Stremio account you can also sign out every device, which ends whatever a key
-          could still do. You can close this page.
+          This server forgot its key to your Stremio account, and signed nothing out there. In Stremio, take the addon out. You
+          can close this page.
         </p>
       </Bare>
     );

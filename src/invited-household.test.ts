@@ -562,7 +562,7 @@ describe('with two households that have a row in every table', () => {
 
     const wanted = (await householdTables()).filter((name) => !LEFT_OUT.includes(name)).map((name) => `${name}.csv`);
     expect([...files.keys()].toSorted()).toEqual(
-      ['READ ME.txt', 'household.csv', ...wanted, ...['companies', 'keywords', 'networks', 'people', 'titles'].map((name) => `names/${name}.csv`)].toSorted(),
+      ['READ ME.txt', 'household.csv', 'job_run_counts.csv', ...wanted, ...['companies', 'keywords', 'networks', 'people', 'titles'].map((name) => `names/${name}.csv`)].toSorted(),
     );
     const all = [...files.values()].join('\n');
     expect(all).not.toMatch(/quokkaleaf|First household|Own of 1/);

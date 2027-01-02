@@ -28,7 +28,8 @@ const WhatIsKept = ({ shared }: { shared: boolean }) => (
     <dl className="flex flex-col gap-3">
       <Said title="What is kept there">
         What you watched on Stremio, what you answer here, what you bring in from other services, what an AI writes about
-        your taste, and a key to your household’s Stremio account.
+        your taste, and a key to your household’s Stremio account. For a sign-in, also the network address it
+        came from.
       </Said>
       <Said title="What the key can do">
         Probably most of what your Stremio app can; Stremio does not say. This app reads your library with it, and marks

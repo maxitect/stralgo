@@ -1,5 +1,6 @@
 // SPEC §10.3: two households on one instance. Every route and every job, run for one, tells and changes nothing of the
 // other. The one test that goes over all of them: a new route or job fails here until it is in its table
+import { isUtf8 } from 'node:buffer';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -27,6 +28,7 @@ import { jobs } from '../jobs/registry.js';
 import { sync } from '../jobs/sync.js';
 import { libraryItemSchema } from '../sources/stremio.js';
 import { externalIdsSchema, moviePageSchema, movieSchema, seriesPageSchema, seriesSchema } from '../sources/tmdb.js';
+import { unzip } from '../test-zip.js';
 import { rules } from './access.js';
 import { authSecret, password, sessionCookie } from './test-session.js';
 
@@ -340,13 +342,21 @@ function calls(me: Seeded, them: Seeded): Call[] {
   ];
 }
 
+/** What a reply says: of a ZIP, the names and texts of its files. Any other has to be text, or a search would miss what it holds. */
+function textOf(route: string, type: string | null, body: Buffer) {
+  if (type === 'application/zip') return [...unzip(body)].flat().join('\n');
+  expect(isUtf8(body), `${route} replies with text`).toBe(true);
+  return body.toString();
+}
+
 async function ask(app: ReturnType<typeof createApp>, cookie: string, [route, path, body]: Call) {
   const response = await app.request(path, {
     method: route.split(' ')[0],
     headers: { cookie, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
     body: route.startsWith('POST') ? JSON.stringify(body) : undefined,
   });
-  return { status: response.status, reply: `${[...response.headers].join()} ${await response.text()}` };
+  const text = textOf(route, response.headers.get('content-type'), Buffer.from(await response.arrayBuffer()));
+  return { status: response.status, reply: `${[...response.headers].join()} ${text}` };
 }
 
 describe.each([
@@ -377,7 +387,8 @@ describe.each([
       if (got !== status) wrong.push([route, path, status, got, reply.slice(-200)]);
       if (reply.includes(theirs)) wrong.push([route, path, 'tells of the other']);
       if (tellsRegion(reply, other)) wrong.push([route, path, 'names the region of the other']);
-      replies += reply;
+      // The export holds all there is, so it would prove nothing of the other routes
+      if (route !== 'POST /api/leave/export') replies += reply;
     }
     expect(wrong).toEqual([]);
     expect(await everythingOf(other + 1)).toEqual(before);

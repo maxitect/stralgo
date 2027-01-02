@@ -1,8 +1,9 @@
 import { Agent } from 'node:https';
 import { sendNotification, WebPushError } from 'web-push';
+import { SOURCE_URL } from '../source-url.js';
 
 // Who a push service writes to about this server's messages (RFC 8292). Apple refuses a made-up address
-const CONTACT = 'https://github.com/maxitect/stralgo';
+const CONTACT = SOURCE_URL;
 // A phone that is switched off gets it when it is on again, within a day
 const KEPT_SECONDS = 86_400;
 const TIMEOUT_MS = 10_000;

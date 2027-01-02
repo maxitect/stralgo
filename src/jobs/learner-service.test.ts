@@ -433,9 +433,9 @@ describe('the page for TabPFN', { timeout: 120_000 }, () => {
 
   it('can be switched on and tested where the machine is good enough, with the time it takes', async () => {
     const { post, tabpfn, about } = await setUp();
-    expect(await about()).toEqual({ tabpfn: false });
+    expect(await about()).toMatchObject({ tabpfn: false });
     await passes();
-    expect(await about()).toEqual({ tabpfn: true });
+    expect(await about()).toMatchObject({ tabpfn: true });
     expect(await tabpfn()).toMatchObject({ unavailable: null, machine: { said: 'It can run here, on the processor.', checkable: true } });
     expect((await post('asking', { learner: 'tabpfn', asking: true })).status).toBe(204);
     expect((await post('test', { learner: 'tabpfn' })).status).toBe(204);

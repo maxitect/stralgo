@@ -156,4 +156,8 @@ Narrower genres come from [Wikidata](https://www.wikidata.org), under [CC0](http
 
 stralgo is not affiliated with, endorsed by or sponsored by Stremio, TMDB, IMDb or the Wikimedia Foundation.
 
-The code is released under the [MIT licence](LICENSE). It covers the code only, not the data that an instance downloads.
+Copyright (c) 2026 maxitect. The code is under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`). Use it and change it freely. If others use your changed version over a network, offer them its source: the address that _About_ links to is in `src/source-url.ts`.
+
+The learner service in `learner/` is under the same licence, with an [additional permission](learner/ADDITIONAL-PERMISSION.md) to combine it with TabPFN, whose weights are under the Prior Labs License.
+
+The licence covers the code only, not the data that an instance downloads.

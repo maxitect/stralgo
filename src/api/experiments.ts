@@ -23,6 +23,7 @@ import { readLearnerChoices, saveLearnerChoice } from '../db/settings.js';
 import { learnerName } from '../db/schema/index.js';
 import { latestVersionRun, readVersionAnswers, versionRunsOf } from '../db/versions.js';
 import { params } from '../engine/params.js';
+import { SOURCE_URL } from '../source-url.js';
 import { countVectors } from '../db/embeddings.js';
 import { tabpfnVerdict, verdictOf as machineVerdict } from '../jobs/learner-machine.js';
 import { confirmable } from '../jobs/learner-test.js';
@@ -218,7 +219,7 @@ async function notAllowed(learner: Learner): Promise<string | undefined> {
 /** What _About_ names besides its sources (SPEC §10.9). */
 export const aboutApi = () =>
   new Hono<AccessEnv>().get('/', async (c) =>
-    c.json({ tabpfn: !!(await readService('tabpfn'))?.answering } satisfies z.infer<typeof aboutSchema>),
+    c.json({ tabpfn: !!(await readService('tabpfn'))?.answering, source: SOURCE_URL } satisfies z.infer<typeof aboutSchema>),
   );
 
 /**

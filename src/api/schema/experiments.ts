@@ -78,5 +78,5 @@ export const testStopSchema = z.object({ learner });
 /** _Check again_, for the learner that a service runs. */
 export const checkAskSchema = z.object({ learner: learner.extract(['tabpfn']) });
 
-/** What _About_ has to say besides the sources: whether TabPFN runs here, which its licence asks to be named. */
-export const aboutSchema = z.object({ tabpfn: z.boolean() });
+/** What _About_ has to say besides the sources: whether TabPFN runs here, which its licence asks to be named, and where the source is. */
+export const aboutSchema = z.object({ tabpfn: z.boolean(), source: z.url() });

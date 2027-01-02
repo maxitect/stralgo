@@ -17,7 +17,7 @@ skills: []
 
 ## Context
 
-T042 landed the READMEs, the attributions and the scan script, and T056 the screenshot and TMDB's logo. The licence (D14, MIT) is in place. What is left needs the maintainer, or has to wait until every feature is built.
+T042 landed the READMEs, the attributions and the scan script, and T056 the screenshot and TMDB's logo. The licence (D88, AGPL-3.0-only) is in place. What is left needs the maintainer, or has to wait until every feature is built.
 
 ## Scope
 
@@ -40,7 +40,7 @@ T042 landed the READMEs, the attributions and the scan script, and T056 the scre
 
 ## Acceptance criteria
 
-- [x] **AC1**: The licence is in place and matches D14.
+- [x] **AC1**: The licence is in place and matches D88.
   - _Verify (code):_ `LICENSE` exists; `package.json` and `SPEC §11` agree with it.
 - [ ] **AC2**: The history and the pull requests hold none of the maintainer's terms.
   - _Verify (cli):_ the three scans report zero matches, or each match is listed with the maintainer's decision.

@@ -574,7 +574,7 @@ The scripts take the commands and paths they call as variables, named at the top
 ./deploy/update.sh
 ```
 
-It pulls the code, carries on with the `update.sh` it has just pulled, adds an `AUTH_SECRET` to `deploy/.env` if it has none, builds the image, adds a key pair for [phone notifications](#phone-notifications) if it has none, migrates the database, runs `rebuild`, restarts and checks `/health`. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If `rebuild` fails, as it does on a fresh install with nothing to rank, the update warns and goes on. If Docker needs root, keep `git` running as yourself:
+It pulls the code, carries on with the `update.sh` it has just pulled, adds an `AUTH_SECRET` to `deploy/.env` if it has none, builds the image, adds a key pair for [phone notifications](#phone-notifications) if it has none, migrates the database, runs `rebuild`, restarts, checks `/health` and ends with the version that now runs, which _About_ shows too. [`CHANGELOG.md`](../CHANGELOG.md) says what each version brought, and under _Breaking changes_ what it asks of you. It fails if `/health` is not `ok` within 60 seconds. If the pull, the build or a migration fails, it stops there: the database is unchanged and the previous version keeps running. If `rebuild` fails, as it does on a fresh install with nothing to rank, the update warns and goes on. If Docker needs root, keep `git` running as yourself:
 
 ```sh
 DOCKER='sudo docker' ./deploy/update.sh

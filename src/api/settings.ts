@@ -18,7 +18,8 @@ import { replaceStepSchema, type settingsPageSchema, type settingsRefusedSchema,
 import { dateFormat } from './status-jobs.js';
 import { stremioState } from './stremio-sending.js';
 import { severalHouseholds } from '../db/households.js';
-import type { HouseholdDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
+import { ownHousehold } from '../db/welcome.js';
 
 type Config = z.infer<typeof configSchema>;
 type Head = (typeof chainHead.enumValues)[number];
@@ -110,9 +111,11 @@ export function settingsApi() {
         limits: ofInstance ? { maxPerRunUsd: categories.maxPerRunUsd, maxPerMonthUsd: categories.maxPerMonthUsd } : null,
         stremio: { ...sending, startsAt: sending.startsAt && dateFormat(c.var.config).format(sending.startsAt) },
         trakt: { clientId: (await traktApplication(c.var.db))?.clientId ?? '', connected: await connectedAccounts(c.var.db) },
-        saved: await savedSettings(c.var.db),
+        // With no file of its own there is nothing else that could count
+        saved: c.var.db.household === FIRST_HOUSEHOLD ? await savedSettings(c.var.db) : [],
         recheck: ofInstance ? { ...(await recheckEstimate()), waiting: await recheckWaiting(c.var.db) } : null,
         forServer: await hasSystemAdmin(),
+        invited: c.var.db.household === FIRST_HOUSEHOLD ? null : { name: (await ownHousehold(c.var.db)).name, full: viewers.length >= params.household_viewers },
       } satisfies z.infer<typeof settingsPageSchema>);
     })
     .post('/', async (c) => {

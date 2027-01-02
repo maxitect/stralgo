@@ -103,6 +103,21 @@ export const getAuthDb = (): Db =>
 /** For the system admin's pages alone. A query on a table of a household fails: the role has no right to any. */
 export const systemDb = (): Db => (system ??= guarded({ max: 3, connectionTimeoutMillis: 5_000, statement_timeout: 5_000 }, undefined, SYSTEM_ROLE));
 
+const keepers = new Set<(household: number) => void>();
+
+/** Names what a module keeps in memory of a household, to be let go when the household is removed. */
+export const whenHouseholdGoes = (forget: (household: number) => void): void => void keepers.add(forget);
+
+/** Lets go of what this process holds of a household that is gone: what was kept in memory, and its connections. */
+export async function forgetHousehold(household: number): Promise<void> {
+  for (const forget of keepers) forget(household);
+  const open = [households, requestWrites].flatMap((pools) => pools.get(household) ?? []);
+  households.delete(household);
+  requestWrites.delete(household);
+  // Each waits for the queries that are under way
+  await Promise.all(open.map((db) => db.$client.end()));
+}
+
 export async function closeDb(): Promise<void> {
   const open = [shared, instance, signIns, system, ...households.values(), ...requestWrites.values()];
   shared = instance = signIns = system = undefined;

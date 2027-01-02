@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import { type AccessEnv, answerableBy } from '../auth/access.js';
 import type { configSchema } from '../config.js';
 import { hasAccounts } from '../db/accounts.js';
+import { FIRST_HOUSEHOLD } from '../db/index.js';
 import { currentSettings } from '../db/settings.js';
 import { serviceWorker } from './service-worker.js';
 import { appIcons, builtAssets, shell, webManifest } from './shell.js';
@@ -28,6 +29,9 @@ export function pageRoutes(config: z.infer<typeof configSchema>) {
     .get('/manifest.webmanifest', webManifest(config.addon.name))
     .get('/sw.js', serviceWorker)
     .get('/', page)
+    .get('/join', page)
+    // Of an invited household alone
+    .get('/welcome', (c) => (c.var.db.household === FIRST_HOUSEHOLD ? c.body(null, 404) : page(c)))
     .get('/more', page)
     .get('/about', page)
     .get('/start', page)

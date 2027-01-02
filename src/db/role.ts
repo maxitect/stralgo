@@ -13,6 +13,7 @@ export const INSTANCE_VIEWS = ['instance_settings', 'instance_ai_choices', 'inst
 /** Those that the system admin's pages read, and the app may not (SPEC §10.3). */
 export const SYSTEM_VIEWS = [
   'system_households',
+  'system_invitations',
   'system_household_costs',
   'system_household_jobs',
   'system_jobs',
@@ -90,8 +91,8 @@ export const grantAppRole = (db: Db): Promise<void> =>
     await tx.execute(sql`grant temporary on database ${sql.identifier(rows[0]!.name)} to ${role}`);
     await tx.execute(sql`revoke all on households from ${role}`);
     await tx.execute(sql`grant select, update (name, shares_results) on households to ${role}`);
-    // What is the system admin's: the link that makes the account, and which learners are offered
-    await tx.execute(sql`revoke all on system_admin_link from ${role}`);
+    // What is the system admin's: the links that make the account or a household, and which learners are offered
+    await tx.execute(sql`revoke all on system_admin_link, household_invitations from ${role}`);
     await tx.execute(sql`revoke insert, update, delete on strategy_offers from ${role}`);
     // A result is added or deleted, and never put right
     for (const name of ['strategy_results', 'strategy_result_people', 'strategy_result_figures', 'strategy_result_points']) {

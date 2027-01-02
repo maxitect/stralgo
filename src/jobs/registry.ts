@@ -229,6 +229,8 @@ export const jobs: Record<string, (args: string[], db: HouseholdDb) => Promise<v
   },
   // Every answer asks for `mark-watched` by itself, and the daily rebuild is the next try (SPEC §10.4)
   rebuild: async (_args, db) => {
+    // Rows of a household with no jobs would only grow old, and be told of as if something had stopped
+    if (!(await chainsSince(db))) return console.log('rebuild: Stremio is not connected, no rows are made');
     await withJobRun(db, 'rebuild', () => rebuild(db));
     await jobs[MARK_JOB]!([], db).catch((error: unknown) => console.error(`${MARK_JOB}: ${errorMessage(error)}`));
   },

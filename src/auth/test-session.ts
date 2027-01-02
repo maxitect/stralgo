@@ -10,7 +10,7 @@ export const password = 'correct horse battery';
 /** Makes an account through the library, as the app does. */
 export async function createAccount(username: string, role: 'admin' | 'user', viewerId?: number, householdId = FIRST_HOUSEHOLD) {
   const { auth } = createAuth(authSecret)(false);
-  const body = { email: `${username}@stralgo.invalid`, password, name: username, role, data: { username, viewerId, householdId } };
+  const body = { email: `${username}@stralgo.invalid`, password, name: username, role, data: { username, viewerId, householdId, toldAt: new Date() } };
   return (await auth.api.createUser({ body })).user.id;
 }
 

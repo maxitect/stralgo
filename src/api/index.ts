@@ -13,6 +13,7 @@ import { aboutApi, experimentsApi } from './experiments.js';
 import { homeRowsApi } from './home-rows.js';
 import { inCommonApi } from './in-common.js';
 import { labelApi } from './label.js';
+import { leaveApi } from './leave.js';
 import { lookupApi } from './lookup.js';
 import { notificationsApi } from './notifications.js';
 import { outsideApi } from './outside.js';
@@ -34,6 +35,7 @@ import { tastesApi } from './tastes.js';
 import { titleApi } from './title.js';
 import { tvApi } from './tv.js';
 import { answerSaver } from './undo.js';
+import { viewersApi, welcomeApi } from './welcome.js';
 import { verdictsApi, verdictStatsApi } from './verdicts.js';
 import { whoApi } from './who.js';
 import { undoStore } from './who-undo.js';
@@ -52,7 +54,10 @@ export function apiRoutes(authFor: AuthFor, file: z.infer<typeof configSchema>, 
   const signIn = passwordSignIn(authFor);
   return new Hono<AccessEnv>()
     .route('/', sessionApi())
-    .route('/', accountsApi(authFor, setupCode, signIn))
+    .route('/', accountsApi(authFor, file, setupCode, signIn))
+    .route('/welcome', welcomeApi())
+    .route('/viewers', viewersApi())
+    .route('/leave', leaveApi(authFor))
     .route('/rate', rateApi(save, undos))
     .route('/title', titleApi())
     .route('/category', categoryApi())

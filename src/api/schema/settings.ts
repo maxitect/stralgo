@@ -3,10 +3,11 @@ import { chainHead } from '../../db/schema/settings.js';
 import * as field from '../../settings-fields.js';
 
 // Longer than any name a row or a tab can show. A character PostgreSQL cannot store is refused with the rest
-const name = field.name
+export const plainName = field.name
   .max(60, { error: 'must be 60 characters at most' })
   .regex(/^[^\p{Cc}]*$/u, { error: 'must be plain text' });
 
+const name = plainName;
 const rows = z.strictObject({ picked: name, shared: name, viewer: name, single: name, picks: name, because: name });
 const limits = z.strictObject({ maxPerRunUsd: field.dollars, maxPerMonthUsd: field.dollars });
 const place = z.strictObject({
@@ -93,6 +94,11 @@ export const settingsPageSchema = z.object({
   recheck: z.object({ films: z.number(), minutes: z.number(), waiting: z.boolean() }).nullable(),
   /** The language, the limits and the times of the shared jobs are the system admin's to set. */
   forServer: z.boolean(),
+  /**
+   * For an invited household: what it is called, which its admin types to remove it, and whether anybody else can be added.
+   * Null for the one that `config.json` describes.
+   */
+  invited: z.object({ name: z.string(), full: z.boolean() }).nullable(),
 });
 
 /** Whether the results of the household's tests go to the system admin (SPEC §9.8), and whether the caller may say yes. */

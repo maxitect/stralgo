@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { matchesToken } from '../addon/token.js';
 import { type AccessEnv, appendCookies, isSecure, safeNext, sessionHeaders } from '../auth/access.js';
 import type { AuthFor } from '../auth/auth.js';
+import type { configSchema } from '../config.js';
 import { MIN_PASSWORD } from '../auth/limits.js';
 import { hashOfCode, linkExpiry, newLinkCode } from '../auth/link-code.js';
 import {
@@ -22,6 +23,7 @@ import {
   setAccountViewer,
   takeInvite,
 } from '../db/accounts.js';
+import { joinHousehold, ONE_COUNTRY } from '../db/households.js';
 import { activeViewers } from '../db/labels.js';
 import {
   type accountsSchema,
@@ -48,8 +50,14 @@ const bare = (code: string) => code.toLowerCase().replace(/[^0-9a-f]/g, '');
 
 const body = async (c: Context): Promise<unknown> => c.req.json().catch(() => null);
 
-/** Signing in and out, the first account, invites and the admin's accounts (SPEC §8.3), under `/api`. */
-export function accountsApi(authFor: AuthFor, setupCode: string | undefined, signIn: ReturnType<typeof passwordSignIn>) {
+/** An address of this server, as whoever asks has it: the one a link is for. */
+export const addressOf = (c: Context, path: string) => `${URL.parse(c.req.header('origin') ?? '')?.origin ?? new URL(c.req.url).origin}${path}`;
+
+/**
+ * Signing in and out, the first account, invites, joining with a household of one's own, and the admin's accounts (SPEC
+ * §8.3), under `/api`. `file` is `config.json`.
+ */
+export function accountsApi(authFor: AuthFor, file: z.infer<typeof configSchema>, setupCode: string | undefined, signIn: ReturnType<typeof passwordSignIn>) {
   const library = (c: Context) => authFor(isSecure(c)).auth;
 
   const createUser = (
@@ -58,8 +66,9 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined, sig
     role: 'admin' | 'user',
     householdId: number,
     viewerId?: number,
+    on = library(c),
   ) =>
-    library(c).api.createUser({
+    on.api.createUser({
       // The library wants an address. Nothing is ever sent to it
       body: { email: `${username}@stralgo.invalid`, password, name: username, role, data: { username, viewerId, householdId } },
     });
@@ -128,6 +137,26 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined, sig
       await startSession(c, user.data);
       return go(c, '/');
     })
+    .post('/join', async (c) => {
+      const gone = () => refuse(c, 'This link has been used or has expired. Ask for a new one.');
+      const user = inviteAcceptSchema.safeParse(await body(c));
+      if (!user.success) return refuse(c, RULES);
+      const made = await joinHousehold(hashOfCode(user.data.code), file, async (tx, household) => {
+        // Only for the holder of a live link: nobody else learns which user names exist
+        if (await isUsernameTaken(user.data.username, tx)) return false;
+        await createUser(c, user.data, 'admin', household, undefined, authFor(isSecure(c), 'household', tx).auth);
+        return true;
+      }).catch((error: unknown) => {
+        // The user name went to another account meanwhile. The link stays
+        if (error instanceof APIError) return 'taken' as const;
+        throw error;
+      });
+      if (made === 'gone') return gone();
+      if (made === 'taken') return refuse(c, 'That user name is taken.');
+      if (made === 'another country') return refuse(c, `${ONE_COUNTRY} Ask whoever invited you.`);
+      await startSession(c, user.data);
+      return go(c, '/welcome');
+    })
     .post('/sign-out', async (c) => {
       const { headers } = await library(c).api.signOut({ headers: sessionHeaders(c), returnHeaders: true });
       appendCookies(c, headers);
@@ -179,9 +208,7 @@ export function accountsApi(authFor: AuthFor, setupCode: string | undefined, sig
       if (!viewer) return refuse(c, 'That viewer has an account.');
       const code = newLinkCode();
       await saveInvite(c.var.db, hashOfCode(code), viewer.id, linkExpiry(new Date()));
-      // The address the admin is on is the one the link is for
-      const origin = URL.parse(c.req.header('origin') ?? '')?.origin ?? new URL(c.req.url).origin;
-      return c.json({ viewer: viewer.name, url: `${origin}/invite#${code}` } satisfies z.infer<typeof inviteLinkSchema>);
+      return c.json({ viewer: viewer.name, url: addressOf(c, `/invite#${code}`) } satisfies z.infer<typeof inviteLinkSchema>);
     })
     .post('/accounts/password', async (c) => {
       const parsed = newPasswordSchema.safeParse(await body(c));

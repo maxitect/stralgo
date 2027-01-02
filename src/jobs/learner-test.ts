@@ -144,8 +144,9 @@ async function work(db: HouseholdDb, test: LearnerTest, { due, version }: TestOp
     const now = Date.now();
     await addSeconds(db, test.id, (now - last) / 1000);
     last = now;
-    const { stopRequested, finishedAt } = (await findTest(db, test.id))!;
-    if (stopRequested || finishedAt) throw new Halt('stop');
+    const held = await findTest(db, test.id);
+    // None once the household has left
+    if (!held || held.stopRequested || held.finishedAt) throw new Halt('stop');
     if (await (due ? due() : chainDue(began))) throw new Halt('give way');
   };
   await between();

@@ -1,10 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, asc, eq, gte, lt, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, isNull, lt, lte, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { configSchema } from '../config.js';
 import { params } from '../engine/params.js';
-import { FIRST_HOUSEHOLD, getAuthDb, type HouseholdDb, householdDb, instanceDb } from './index.js';
-import { households, householdSettings, jobRuns, releaseRegions, viewers } from './schema/index.js';
+import { holdSystemAdmin } from './accounts.js';
+import { FIRST_HOUSEHOLD, getAuthDb, type HouseholdDb, householdDb, instanceDb, type Queries } from './index.js';
+import { householdInvitations, households, householdSettings, jobRuns, releaseRegions, viewers } from './schema/index.js';
 import { currentSettings } from './settings.js';
 import { isListedTimeZone } from './time-zone.js';
 
@@ -75,6 +76,16 @@ export async function newToken(household: Household['id']): Promise<string> {
   return token;
 }
 
+/** As `newToken`, for a household that has none yet. Nothing where it has one: of two requests at once, one makes it. */
+export async function firstToken(household: Household['id']): Promise<string | undefined> {
+  const token = randomBytes(32).toString('hex');
+  const { rowCount } = await instanceDb()
+    .update(households)
+    .set({ tokenHash: hashOf(token) })
+    .where(and(eq(households.id, household), isNull(households.tokenHash)));
+  return rowCount ? token : undefined;
+}
+
 /** What the household's curator and dossiers may cost in a month. None at 0. */
 export const setMonthLimit = (household: Household['id'], monthUsd: number) =>
   invited({ monthUsd }, household, 'The first household has no limit in dollars');
@@ -117,3 +128,71 @@ export const takeBackHousehold = (household: Household['id']) =>
     for (const table of [viewers, householdSettings, releaseRegions]) await tx.delete(table).where(eq(table.householdId, household));
     await tx.delete(households).where(eq(households.id, household));
   });
+
+/** Why a household in another country than the first one's is not taken (SPEC §8.3, until T150). */
+export const ONE_COUNTRY = 'Release dates are kept for one country so far, so this household’s rows would show films it cannot watch yet.';
+
+type Invitation = typeof householdInvitations.$inferSelect;
+export type NewInvitation = Pick<Invitation, 'codeHash' | 'name' | 'country' | 'monthUsd' | 'expiresAt'>;
+
+/** Stores an open link that makes a household, or says why not. `file` is `config.json`. */
+export async function saveInvitation(invitation: NewInvitation, file: Config): Promise<'made' | 'another country' | 'no system admin'> {
+  const { region } = await currentSettings(householdDb(FIRST_HOUSEHOLD), file);
+  if (invitation.country !== region) return 'another country';
+  return getAuthDb().transaction(async (tx) => {
+    if (!(await holdSystemAdmin(tx))) return 'no system admin';
+    await tx.delete(householdInvitations).where(lte(householdInvitations.expiresAt, sql`now()`));
+    await tx.insert(householdInvitations).values(invitation);
+    return 'made';
+  });
+}
+
+/** False where there was none to take back: it was used, or has run out. */
+export async function takeBackInvitation(id: Invitation['id']): Promise<boolean> {
+  const { rowCount } = await getAuthDb()
+    .delete(householdInvitations)
+    .where(and(eq(householdInvitations.id, id), gt(householdInvitations.expiresAt, sql`now()`)));
+  return !!rowCount;
+}
+
+class Undone extends Error {
+  constructor(readonly why: 'gone' | 'another country' | 'taken') {
+    super(why);
+  }
+}
+
+/**
+ * Uses a link up, and makes its household, with the first one's regions as its own, and its admin: all of it, or nothing and
+ * the link stays. Of two requests with one link, one gets it. `makeAdmin` writes in the transaction, and answers false
+ * where the user name is another's.
+ */
+export async function joinHousehold(
+  codeHash: string,
+  file: Config,
+  makeAdmin: (tx: Queries, household: Household['id']) => Promise<boolean>,
+  now = new Date(),
+): Promise<'made' | Undone['why']> {
+  const home = await currentSettings(householdDb(FIRST_HOUSEHOLD), file);
+  try {
+    return await getAuthDb().transaction(async (tx): Promise<'made'> => {
+      if (!(await holdSystemAdmin(tx))) throw new Undone('gone');
+      const [invitation] = await tx
+        .delete(householdInvitations)
+        .where(and(eq(householdInvitations.codeHash, codeHash), gt(householdInvitations.expiresAt, now)))
+        .returning();
+      if (!invitation) throw new Undone('gone');
+      const { name, country, monthUsd } = invitation;
+      // The first one's may have changed since the link was made
+      if (country !== home.region) throw new Undone('another country');
+      const [made] = await tx.insert(households).values({ name, monthUsd }).returning({ id: households.id });
+      const householdId = made!.id;
+      await tx.insert(householdSettings).values({ householdId, region: country });
+      await tx.insert(releaseRegions).values(home.releaseRegions.map((region, position) => ({ householdId, region, position })));
+      if (!(await makeAdmin(tx, householdId))) throw new Undone('taken');
+      return 'made';
+    });
+  } catch (error) {
+    if (error instanceof Undone) return error.why;
+    throw error;
+  }
+}

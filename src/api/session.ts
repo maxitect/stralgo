@@ -1,14 +1,24 @@
+import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import type { z } from 'zod';
 import { type AccessEnv, answerableBy } from '../auth/access.js';
 import { adminMayAnswer, claimedViewerIds, hasSystemAdmin, setAdminMayAnswer } from '../db/accounts.js';
 import { dossierSubjects, readDossiers } from '../db/dossiers.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
 import { activeViewers } from '../db/labels.js';
 import { libraryCounts } from '../db/library-counts.js';
 import { countRatings } from '../db/setup.js';
 import { countTastes } from '../db/tastes.js';
+import { ownHousehold } from '../db/welcome.js';
 import { type householdSchema, letAdminSchema, type sessionSchema, type summarySchema } from './schema/session.js';
 import { conceptsToAnswer } from './taste-changes.js';
+
+/** Tells the household of an answer that waits on a phone from another's. It says nothing of how many there are. */
+async function phoneMark(db: HouseholdDb): Promise<string | undefined> {
+  if (db.household === FIRST_HOUSEHOLD) return undefined;
+  const { createdAt } = await ownHousehold(db);
+  return createHash('sha256').update(`${db.household} ${createdAt.toISOString()}`).digest('hex').slice(0, 16);
+}
 
 /** Who is signed in, and what the home page lists (SPEC §8.3), under `/api`. */
 export function sessionApi() {
@@ -35,6 +45,7 @@ export function sessionApi() {
         letsAdmin: !principal.isAdmin && principal.viewerId !== null ? await adminMayAnswer(c.var.db, principal.userId) : undefined,
         labelled: c.var.config.viewers.length > 1,
         sharer: (await hasSystemAdmin()) || undefined,
+        household: await phoneMark(c.var.db),
       } satisfies z.infer<typeof sessionSchema>);
     })
     // Only the caller's own account is written: no one switches it on for somebody else

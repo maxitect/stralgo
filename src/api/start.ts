@@ -11,14 +11,18 @@ import { latestRunItems, latestSucceededRun } from '../db/latest-run.js';
 import { libraryCounts } from '../db/library-counts.js';
 import { countRatings, hasEmbeddedTitles, isPutAway, setPutAway } from '../db/setup.js';
 import { stremioSwitches } from '../db/settings.js';
-import { stremioKey } from '../db/stremio-connection.js';
+import { chainsSince, stremioKey } from '../db/stremio-connection.js';
 import { readAnnouncement, startsAt } from '../db/stremio-likes.js';
 import { countTastes } from '../db/tastes.js';
 import { params } from '../engine/params.js';
 import { everyClock, holdOver } from '../schedule.js';
 import { putAwaySchema, type startSchema } from './schema/start.js';
 import { lastSyncProblem } from './status-jobs.js';
-import type { HouseholdDb } from '../db/index.js';
+import { FIRST_HOUSEHOLD, type HouseholdDb } from '../db/index.js';
+import { firstToken, newToken } from '../db/households.js';
+import { ownHousehold } from '../db/welcome.js';
+import { addressOf } from './accounts.js';
+import { addonAskSchema, type addonSchema } from './schema/welcome.js';
 
 type Config = z.infer<typeof configSchema>;
 type Start = z.infer<typeof startSchema>;
@@ -39,8 +43,10 @@ const JOBS = [
 ];
 
 async function jobStates(db: HouseholdDb, isAdmin: boolean): Promise<Start['jobs']> {
+  // The key of Stremio is each household's own. The other keys and the log are for whoever has the server
+  const hasServer = isAdmin && (await runsInstance(db));
   const runs = await latestJobRuns(db, JOBS.flatMap((group) => group.jobs));
-  const who = isAdmin ? 'The scheduler’s log says why.' : 'Ask whoever runs this to look.';
+  const who = hasServer ? 'The scheduler’s log says why.' : 'Ask whoever runs this to look.';
   return JOBS.map(({ name, jobs, help }) => {
     const found = jobs.map((job) => runs.find((run) => run.jobName === job)?.outcome);
     const state = found.includes('running')
@@ -50,7 +56,7 @@ async function jobStates(db: HouseholdDb, isAdmin: boolean): Promise<Start['jobs
         : found.every((outcome) => outcome === 'succeeded')
           ? 'done'
           : 'waiting';
-    return { name, state, help: state === 'failed' ? (isAdmin ? `${help} ${who}` : who) : null };
+    return { name, state, help: state === 'failed' ? (hasServer || (isAdmin && jobs.includes('sync')) ? `${help} ${who}` : who) : null };
   });
 }
 
@@ -206,6 +212,7 @@ export function startApi(file: Config) {
           held: holdOver(await everyClock(file), new Date()) === 'all',
         },
         household: principal.isAdmin ? await householdSteps(c.var.db, c.var.config, principal) : [],
+        addon: principal.isAdmin && c.var.db.household !== FIRST_HOUSEHOLD ? { made: (await ownHousehold(c.var.db)).hasToken } : null,
         viewers: await viewerSteps(c.var.db, principal),
       } satisfies Start);
     })
@@ -215,7 +222,19 @@ export function startApi(file: Config) {
       await setPutAway(c.var.db, c.var.principal.userId, parsed.data.away);
       return c.body(null, 204);
     })
+    // Shown this once: its hash alone is stored (SPEC §10.5)
+    .post('/addon', async (c) => {
+      const parsed = addonAskSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.body(null, 400);
+      const { household } = c.var.db;
+      // The first one's is in the environment
+      if (household === FIRST_HOUSEHOLD) return c.body(null, 404);
+      const token = parsed.data.again ? await newToken(household) : await firstToken(household);
+      if (!token) return c.json({ error: 'Its address was shown already. Make a new one if you no longer have it.' }, 409);
+      return c.json({ url: addressOf(c, `/${token}/manifest.json`) } satisfies z.infer<typeof addonSchema>);
+    })
     .post('/apply', async (c) => {
+      if (!(await chainsSince(c.var.db))) return c.json({ error: 'Connect Stremio first: the rows are made from what was watched there.' }, 409);
       // Anyone signed in may ask, so nobody can keep the scheduler busy. A failed run may be asked for again at once
       const made = (await latestSucceededRun(c.var.db))?.createdAt;
       if (made && Date.now() - made.getTime() < params.apply_gap_minutes * 60_000) {

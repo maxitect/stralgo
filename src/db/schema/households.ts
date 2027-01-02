@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, doublePrecision, integer, pgPolicy, pgTable, smallint, text, timestamp } from 'drizzle-orm/pg-core';
+import { boolean, check, customType, doublePrecision, integer, pgPolicy, pgTable, smallint, text, timestamp } from 'drizzle-orm/pg-core';
+
+const xid8 = customType<{ data: string }>({ dataType: () => 'xid8' });
 
 // SPEC §10.3, _Households_ (D83). The first is the one the migration made, and a trigger keeps it
 export const households = pgTable(
@@ -14,10 +16,16 @@ export const households = pgTable(
     tokenHash: text('token_hash').unique(),
     /** Whether the results of its tests go to the system admin (SPEC §9.8). The migration set it for the first household. */
     sharesResults: boolean('shares_results').notNull().default(false),
+    /**
+     * The transaction that removes the household, and nothing at any other time. The guards of the append-only tables let
+     * its rows go in that one alone, and triggers see to the rest (SPEC §10.3). The app's role may not write it.
+     */
+    leavingIn: xid8('leaving_in'),
   },
   (table) => [
     check('households_month_usd', sql`${table.monthUsd} >= 0 and (${table.id} = 1) = (${table.monthUsd} is null)`),
     check('households_token_hash', sql`${table.tokenHash} is null or (${table.tokenHash} ~ '^[0-9a-f]{64}$' and ${table.id} <> 1)`),
+    check('households_first_stays', sql`${table.id} <> 1 or ${table.leavingIn} is null`),
     pgPolicy('of_household', { using: sql`id = current_setting('stralgo.household')::int` }),
   ],
 );

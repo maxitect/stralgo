@@ -23,6 +23,11 @@ export const sessionSchema = z.object({
   letsAdmin: z.boolean().optional(),
   /** Results of the household's tests have somewhere to go (SPEC §9.8), so every member has that one part of _Settings_. */
   sharer: z.literal(true).optional(),
+  /**
+   * For an invited household alone: what an answer that waits on a phone is kept with, since two households may have
+   * viewers of one slug. It is no number, which would count the households.
+   */
+  household: z.string().optional(),
 });
 
 export const letAdminSchema = z.object({ allow: z.boolean() });

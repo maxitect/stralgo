@@ -33,6 +33,8 @@ export const startSchema = z.object({
   }),
   /** The household's steps, for the admin alone. */
   household: z.array(stepSchema),
+  /** For an invited household's admin: whether its addon has an address, which is shown once. Null for everybody else. */
+  addon: z.object({ made: z.boolean() }).nullable(),
   /** Each viewer's own steps. `mine`: the caller answers for them. */
   viewers: z.array(z.object({ slug: z.string(), name: z.string(), mine: z.boolean(), steps: z.array(stepSchema) })),
 });

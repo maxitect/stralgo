@@ -41,6 +41,7 @@ export default defineConfig(
       'src/db/job-requests.ts',
       'src/db/migrate.ts',
       'src/db/prune.ts',
+      'src/db/removal.ts',
       'src/db/tmdb-data.ts',
     ],
     rules: {

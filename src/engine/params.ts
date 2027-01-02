@@ -314,6 +314,8 @@ export const params = {
   // SPEC §10.4: what an invited household's curator and dossiers may cost in a month, until whoever runs the instance
   // sets another limit
   household_month_usd: 25,
+  // SPEC §8.3: how many people an invited household can have
+  household_viewers: 8,
   // SPEC §10.4: for how long a household's chain counts as having read the catalogue again, for those of the households after
   // it. A day, and room for a chain that ran late
   shared_read_hours: 36,

@@ -11,7 +11,7 @@ import { chainsSince } from './db/stremio-connection.js';
 import { dayIn, movedSince } from './day.js';
 import { params } from './engine/params.js';
 import { errorMessage } from './error-message.js';
-import { FIRST_HOUSEHOLD, householdDb, type HouseholdDb } from './db/index.js';
+import { FIRST_HOUSEHOLD, forgetHousehold, householdDb, type HouseholdDb } from './db/index.js';
 
 /**
  * SPEC §10.4. A chain runs its jobs in order at its time in the configured timezone, daily unless it names a weekday.
@@ -397,6 +397,7 @@ export async function startScheduler(
       if (ids.includes(id)) continue;
       board.crons.forEach((one) => one.stop());
       boards.delete(id);
+      void forgetHousehold(id).catch((error: unknown) => console.error(`schedule: ${errorMessage(error)}`));
     }
     for (const id of ids) {
       const board = boards.get(id);

@@ -12,6 +12,7 @@ import {
   systemHouseholdCosts,
   systemHouseholdJobs,
   systemHouseholds,
+  systemInvitations,
   systemJobs,
   systemRequests,
   systemResultFigures,
@@ -77,6 +78,8 @@ export const saveInstanceCategories = ({ enabled, provider }: Pick<typeof instan
   writing((tx) => put(tx, instanceAiChoices, { feature: 'categories', enabled, provider, chosen_at: chosenAt.toISOString() }, 'feature'));
 
 export const readHouseholds = () => systemDb().select().from(systemHouseholds).orderBy(asc(systemHouseholds.id));
+
+export const readInvitations = () => systemDb().select().from(systemInvitations).orderBy(asc(systemInvitations.expiresAt));
 
 /** What each household cost in the month that it is on its own clock. */
 export const readMonths = () => systemDb().select().from(systemHouseholdCosts).orderBy(desc(systemHouseholdCosts.month));
